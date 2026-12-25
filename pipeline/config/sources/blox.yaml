@@ -4,21 +4,33 @@
 platform:
   id: blox
   name: TownNews BLOX sites' closings (station pages and the closings application's files)
-  operator: 'Several owners on TownNews BLOX: Morgan Murphy Media (KOAM, KXLY), WRCB, Draper Media (Coast
-    TV), Rincon (WRSP, WICS, KHQA; Sinclair partner stations)'
+  operator: 'Several owners on TownNews BLOX: Morgan Murphy Media (KOAM, KXLY, WISC, WKBT), WRCB, Draper
+    Media (Coast TV, WBOC), Rincon (WRSP, WICS, KHQA; Sinclair partner stations), the University of Missouri
+    (KOMU)'
   adapter: blox
   poll_minutes: 10
   terms:
     automated_access: forbidden
-    summary: Each site has its own BLOX terms page. Coast TV's (https://www.coasttv.com/site/terms.html,
-      read 2026-09-27) prohibits manipulating the service 'by any means, including but not limited to
-      the use of bots, botnets, automated scripts or other automated or electronic means'; the Rincon
-      sites' (WRSP foxillinois.com, WICS newschannel20.com, KHQA khqa.com; Sinclair's template) prohibit
-      accessing the service 'with any mining, scraping, data extraction or other tools'. KOAM's terms
-      answered HTTP 429 (TownNews throttling) and KXLY's and WRCB's were not found. The project owner
-      decided on 2026-09-25 to read the closings lists anyway for this non-commercial project (owner_decision
-      below); the terms stay recorded here. TownNews answers bursts with HTTP 429; the poller paces each
-      host and backs off, and never retries around a refusal.
+    summary: 'Each site has its own BLOX terms page. Coast TV''s (https://www.coasttv.com/site/terms.html,
+      read 2026-09-27) prohibits manipulating the service ''by any means, including but not limited to
+      the use of bots, botnets, automated scripts or other automated or electronic means''; the Rincon
+      sites'' (WRSP foxillinois.com, WICS newschannel20.com, KHQA khqa.com; Sinclair''s template) prohibit
+      accessing the service ''with any mining, scraping, data extraction or other tools''. KOAM''s terms
+      answered HTTP 429 (TownNews throttling) and KXLY''s and WRCB''s were not found. KOMU''s terms (https://www.komu.com/site/terms.html,
+      dated December 5, 2005; read 2026-12-24) say nothing of software: the material may be downloaded
+      for personal use only, and no one may ''modify, publish, transmit, ... create derivative works,
+      or in any way exploit'' it. WISC''s terms (https://www.channel3000.com/site/terms.html, read 2026-12-24)
+      are for ''the personal noncommercial use of Members and users only'' and count as prohibited ''Any
+      automated use of the system, such as using scripts to add friends''. WKBT''s terms (https://www.news8000.com/site/terms.html,
+      read 2026-12-24) are for ''the personal noncommercial use of Members and users only'' and count
+      as prohibited ''Any automated use of the system, such as using scripts to add friends''. WBOC''s
+      terms (https://www.wboc.com/site/terms.html, read 2026-12-24) forbid it too: ''You will not manipulate
+      the Service by any means, including but not limited to the use of bots, botnets, automated scripts
+      or other automated or electronic means'', and its content may not be ''used, copied, reproduced,
+      distributed ... without our prior written consent''. The project owner decided on 2026-09-25 to
+      read the closings lists anyway for this non-commercial project (owner_decision below); the terms
+      stay recorded here. TownNews answers bursts with HTTP 429; the poller paces each host and backs
+      off, and never retries around a refusal.'
     evidence:
     - url: https://www.coasttv.com/site/terms.html
       read_at: '2026-09-27T06:25:41Z'
@@ -43,6 +55,35 @@ platform:
       sha256: c78e56fcb0a30d723f27f936ae4e26c6417fc4bc52ba561387b3ab0ded8d7ff0
       excerpt:
       - Access the Service with any mining, scraping, data extraction or other tools;
+    - url: https://www.komu.com/site/terms.html
+      read_at: '2026-12-24T20:53:36Z'
+      sha256: e2d6f9547fc2b3549d683a7338c4ff68aeab621865d91bbf28026ee741c27342
+      excerpt:
+      - User may not modify, publish, transmit, participate in the transfer or sale, create derivative
+        works, or in any way exploit, any of the content, in whole or in part. User may download copyrighted
+        material for User's personal use only.
+    - url: https://www.channel3000.com/site/terms.html
+      read_at: '2026-12-24T20:55:37Z'
+      sha256: dd80504379f2e541fdd405a0b6988469841063631def8098a673a9328aeb5382
+      excerpt:
+      - The Website (except for the “Classifieds” sections) is for the personal noncommercial use of Members
+        and users only,
+      - Any automated use of the system, such as using scripts to add friends;
+    - url: https://www.news8000.com/site/terms.html
+      read_at: '2026-12-24T20:57:37Z'
+      sha256: 56cc62023161718e5f14c80c5bdf722e8395a485d41bc1a56d8ab0f046a5ae3f
+      excerpt:
+      - The Website is for the personal noncommercial use of Members and users only,
+      - Any automated use of the system, such as using scripts to add friends;
+    - url: https://www.wboc.com/site/terms.html
+      read_at: '2026-12-24T20:59:37Z'
+      sha256: 2c84e3022a1056f8cac0ddde50e158860c73f785bc43d477af447628980336e1
+      excerpt:
+      - You will not manipulate the Service by any means, including but not limited to the use of bots,
+        botnets, automated scripts or other automated or electronic means.
+      - the content of the Service may not be used, copied, reproduced, distributed, transmitted, broadcast,
+        displayed, sold, licensed, modified, adapted, sideloaded, used in derivative works or otherwise
+        exploited for any other purposes whatsoever without our prior written consent.
     permission: null
     owner_decision:
       decided_by: the project owner (Snowlight)
@@ -63,11 +104,12 @@ platform:
         file is requested (no crawling), requests are paced per host (any Crawl-delay is a floor) with
         conditional requests and backoff on 429 and 5xx answers, and a station that blocks the project
         (a 403, or a bot challenge) is not worked around.'
-  notes: 'Stations on TownNews BLOX sites whose closings the first-hand check of 2026-09-26 found: KOAM
-    and KXLY load a closings XML file by script, WRCB frames the closings application''s HTML export,
-    Coast TV writes each closing as an article card, and the Rincon/Sinclair partner stations WRSP, WICS
-    and KHQA write rows into hidden weather-closings tables. The live poller reads the list file where
-    the page names one, else the page.'
+  notes: 'Stations on TownNews BLOX sites whose closings the first-hand check of 2026-09-26 found, and
+    those added on 2026-12-24 as further lists of snowy markets: KOAM, KXLY, KOMU, WISC and WKBT load
+    a closings XML file by script, WRCB frames the closings application''s HTML export, Coast TV and WBOC
+    write each closing as an article card, and the Rincon/Sinclair partner stations WRSP, WICS and KHQA
+    write rows into hidden weather-closings tables. The live poller reads the list file where the page
+    names one, else the page.'
   shared_paths: []
 stations:
 - id: blox-koam
@@ -642,3 +684,386 @@ stations:
     - webzio-extended
     - youbot
     sha256: 9f547e73ab0b8ac1d75b19427d1a55714d4243d2856b054da889a440c3b7452c
+- id: blox-komu
+  platform: blox
+  call_sign: KOMU
+  name: KOMU 8 (komu.com)
+  market: Columbia - Jefferson City, MO
+  dma: Columbia - Jefferson City, MO DMA
+  states: [MO]
+  counties:
+    basis: dma
+    source: 'DMA county list: alex-patton/US-TVDMA-BY-COUNTY usa-tvdma-county.csv at commit 7f254b8c1843c62ec976a71c40d366d45f6f29cd
+      (sha256 2e2cd00265a8d704...), names resolved to FIPS with the Census 2025 county Gazetteer; Connecticut
+      via the Census county-to-town crosswalk (snowlight.sources.stations.dma); market ''Columbia - Jefferson
+      City, MO DMA'''
+    fips: ['29007', '29019', '29027', '29041', '29051', '29053', '29089', '29125', '29131', '29135', '29139',
+      '29141', '29151', '29175']
+  page_url: https://www.komu.com/weather/closings/
+  data_url: https://www.komu.com/app/closings.xml
+  export_url: null
+  archive_urls:
+  - https://www.komu.com/weather/closings/
+  - https://www.komu.com/app/closings.xml
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand reads of 2026-12-24, for a second list in a market that rested on KRCG''s. Live
+    read of https://www.komu.com/weather/closings/ 2026-12-24T13:27:18Z: HTTP 200, 355155 bytes, Last-Modified
+    Thu, 24 Dec 2026 13:22:24 GMT; the script of its closings block requests /app/closings.xml and writes
+    each RECORD''s name and COMPLETE_STATUS under "School Closings". Live read of https://www.komu.com/app/closings.xml
+    2026-12-24T20:57:00Z: HTTP 200, 2714 bytes, Last-Modified Thu, 24 Dec 2026 20:45:02 GMT; blox-newsticker-xml,
+    empty (NUM_CLOSINGS 0). Read at 13:45:01Z the same day too, last written at 13:40:02 GMT then: the
+    station''s NewsTicker writes the file anew through the day.'
+  list_files:
+  - url: https://www.komu.com/app/closings.xml
+    loaded_by: script
+    seen: The station's closings page's list script requests it and writes each RECORD's name and COMPLETE_STATUS
+      into the page (live read 2026-12-24).
+  page_check: null
+  robots:
+  - url: https://www.komu.com/weather/closings/
+    checked_at: '2026-12-24T20:52:36Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: db2a4109bc22144a137699f52807c0c460f0c7a09750776cdb5f4fa0d9fbd41d
+  - url: https://www.komu.com/app/closings.xml
+    checked_at: '2026-12-24T20:52:36Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: db2a4109bc22144a137699f52807c0c460f0c7a09750776cdb5f4fa0d9fbd41d
+- id: blox-wisc
+  platform: blox
+  call_sign: WISC
+  name: Channel 3000 (channel3000.com)
+  market: Madison, WI
+  dma: Madison, WI DMA
+  states: [WI]
+  counties:
+    basis: dma
+    source: 'DMA county list: alex-patton/US-TVDMA-BY-COUNTY usa-tvdma-county.csv at commit 7f254b8c1843c62ec976a71c40d366d45f6f29cd
+      (sha256 2e2cd00265a8d704...), names resolved to FIPS with the Census 2025 county Gazetteer; Connecticut
+      via the Census county-to-town crosswalk (snowlight.sources.stations.dma); market ''Madison, WI DMA'''
+    fips: ['55021', '55025', '55043', '55045', '55049', '55057', '55065', '55077', '55103', '55105', '55111']
+  page_url: https://www.channel3000.com/weather/school-closings/
+  data_url: https://www.channel3000.com/app/school-closings/closings.xml
+  export_url: null
+  archive_urls:
+  - https://www.channel3000.com/weather/school-closings/
+  - https://www.channel3000.com/app/school-closings/closings.xml
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand reads of 2026-12-24, for a further list of the market beside WKOW''s and WMTV''s.
+    Live read of https://www.channel3000.com/weather/school-closings/ 2026-12-24T13:26:38Z: HTTP 200,
+    298658 bytes, Last-Modified Thu, 24 Dec 2026 13:24:37 GMT; the script of its closings block requests
+    /app/school-closings/closings.xml and writes each Closing''s Name1, EntityType, Status, Status2 and
+    UpdateTime into the page. Live read of https://www.channel3000.com/app/school-closings/closings.xml
+    2026-12-24T21:02:28Z: HTTP 200, 88 bytes, Last-Modified Thu, 24 Dec 2026 21:01:39 GMT, blox-sc-xml,
+    empty (0 rows).'
+  list_files:
+  - url: https://www.channel3000.com/app/school-closings/closings.xml
+    loaded_by: script
+    seen: The station's closings page's list script requests it and writes each Closing's Name1, EntityType,
+      Status, Status2 and UpdateTime into the table (live read 2026-12-24).
+  page_check: null
+  robots:
+  - url: https://www.channel3000.com/weather/school-closings/
+    checked_at: '2026-12-24T20:54:36Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: 6f19a4336aee04c9b94a76f5eac119d15041c8c86733851aba7c690d85a45c8e
+  - url: https://www.channel3000.com/app/school-closings/closings.xml
+    checked_at: '2026-12-24T20:54:36Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: 6f19a4336aee04c9b94a76f5eac119d15041c8c86733851aba7c690d85a45c8e
+- id: blox-wkbt
+  platform: blox
+  call_sign: WKBT
+  name: News 8000 (news8000.com)
+  market: La Crosse - Eau Claire, WI
+  dma: LaCrosse - Eau Claire, WI - MN DMA
+  states: [MN, WI]
+  counties:
+    basis: dma
+    source: 'DMA county list: alex-patton/US-TVDMA-BY-COUNTY usa-tvdma-county.csv at commit 7f254b8c1843c62ec976a71c40d366d45f6f29cd
+      (sha256 2e2cd00265a8d704...), names resolved to FIPS with the Census 2025 county Gazetteer; Connecticut
+      via the Census county-to-town crosswalk (snowlight.sources.stations.dma); market ''LaCrosse - Eau
+      Claire, WI - MN DMA'''
+    fips: ['27055', '27169', '55011', '55017', '55019', '55023', '55035', '55053', '55063', '55081', '55107',
+      '55121', '55123']
+  page_url: https://www.news8000.com/weather/school-closings
+  data_url: https://www.news8000.com/app/bticlosings/WKBT-closings-C.xml
+  export_url: null
+  archive_urls:
+  - https://www.news8000.com/weather/school-closings
+  - https://www.news8000.com/app/bticlosings/WKBT-closings-C.xml
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand reads of 2026-12-24, for a further list of the market beside WXOW''s, WQOW''s,
+    WEAU''s and WLAX''s. Live read of https://www.news8000.com/weather/school-closings 2026-12-24T13:26:59Z:
+    HTTP 200, 302673 bytes, Last-Modified Thu, 24 Dec 2026 13:18:18 GMT; the script of its closings block
+    requests /app/bticlosings/WKBT-closings-C.xml and writes each Closing''s Name1, County, Status and
+    Status2 into the page (its alert banner counts the same file''s closings). Live read of https://www.news8000.com/app/bticlosings/WKBT-closings-C.xml
+    2026-12-24T21:08:56Z: HTTP 200, 83 bytes, Last-Modified Thu, 24 Dec 2026 20:58:28 GMT, blox-sc-xml,
+    empty (0 rows).'
+  list_files:
+  - url: https://www.news8000.com/app/bticlosings/WKBT-closings-C.xml
+    loaded_by: script
+    seen: The station's closings page's list script requests it and writes each Closing's Name1, County,
+      Status and Status2 into the table; the site's alert banner counts the same file's closings (live
+      read 2026-12-24).
+  page_check: null
+  robots:
+  - url: https://www.news8000.com/weather/school-closings
+    checked_at: '2026-12-24T20:56:37Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: ea799ed213b7350cd1685ec4f8654efe148e417ed7957fb5b50eb879a7d569f4
+  - url: https://www.news8000.com/app/bticlosings/WKBT-closings-C.xml
+    checked_at: '2026-12-24T20:56:37Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: ea799ed213b7350cd1685ec4f8654efe148e417ed7957fb5b50eb879a7d569f4
+- id: blox-wboc
+  platform: blox
+  call_sign: WBOC
+  name: WBOC TV (wboc.com)
+  market: Salisbury, MD (Delmarva)
+  dma: Salisbury, MD - DE DMA
+  states: [DE, MD, VA]
+  counties:
+    basis: observed
+    source: 'The ten counties the station''s own site names in its Local News menu (seen on its closings
+      page, 2026-12-24): Wicomico (24045), Worcester (24047), Somerset (24039), Dorchester (24019), Caroline
+      (24011), Talbot (24041) and Queen Anne''s (24035), Maryland; Sussex (10005) and Kent (10001), Delaware
+      (the menu puts this Kent beside Sussex, after Maryland''s); Accomack (51001), Virginia. The four
+      of them that the crosswalk of the other lists (snowlight.sources.stations.dma) gives the market
+      ''Salisbury, MD - DE DMA'' are Sussex, Somerset, Wicomico and Worcester.'
+    fips: ['10001', '10005', '24011', '24019', '24035', '24039', '24041', '24045', '24047', '51001']
+  page_url: https://www.wboc.com/closings/
+  data_url: null
+  export_url: null
+  archive_urls:
+  - https://www.wboc.com/closings/
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand reads of 2026-12-24, for a further list of the market beside Coast TV''s (WRDE),
+    the only other one that covers Somerset, Wicomico and Worcester. The page holds the list itself: its
+    closings block (class ''closings'') is the one Coast TV''s page has, from the same owner, where each
+    closing is an article card. First read 2026-12-24T13:25:25Z: HTTP 200, 192566 bytes, Last-Modified
+    Thu, 24 Dec 2026 13:22:03 GMT, blox-closings-cards, empty, under the words ''There are no closings
+    at this time.''. Live read of https://www.wboc.com/closings/ 2026-12-24T21:12:11Z: HTTP 200, 199170
+    bytes, Last-Modified Thu, 24 Dec 2026 21:07:53 GMT, blox-closings-cards, 1 row, a church''s, written
+    as Coast TV''s cards are. Matched with these ten counties, no name of a school or district in them
+    or in the four counties next to them finds another''s (NCES 2024-25). With the market''s four alone,
+    no name of the other six counties matches; with the ten, 5 school names of those four are shared with
+    a school of the six and match none.'
+  list_files: []
+  page_check: null
+  robots:
+  - url: https://www.wboc.com/closings/
+    checked_at: '2026-12-24T20:58:37Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents: []
+    sha256: 5308b33e7962c20aaf23e50075129b5cbf4e1bfed5fe14839f3a0353df60cc4e

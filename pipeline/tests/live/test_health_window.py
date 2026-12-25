@@ -35,13 +35,20 @@ PASS_READS = timedelta(seconds=43)
 @dataclass(frozen=True, slots=True)
 class Taken:
     outcome: Outcome
+    moved: bool = False
+    redated: tuple[bytes, ...] = ()
 
 
 class Ledger:
     """The ledger's part G12b needs: every read taken as it came."""
 
     def observe(
-        self, _source_id: str, outcome: Outcome, _fetched_at: datetime, _rows: object
+        self,
+        _source_id: str,
+        outcome: Outcome,
+        _fetched_at: datetime,
+        _rows: object,
+        **_told: object,
     ) -> Taken:
         return Taken(outcome)
 
@@ -53,6 +60,7 @@ class Health:
     def __init__(self) -> None:
         self.ingest = Ingest.__new__(Ingest)
         self.ingest.ledger = Ledger()  # type: ignore[assignment]
+        self.ingest.stations = {}
         self.ingest.recent = deque()
         self.ingest.present = {}
         self.ingest.failed = set()

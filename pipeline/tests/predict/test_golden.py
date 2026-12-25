@@ -7,6 +7,9 @@ A second one, ``golden/late_alert_predictions.json``, is a SYNTHETIC morning wit
 too late to count (``why.alert_from``). It is a file of its own because the app's fixtures copy
 the first byte for byte (ios/tools/sync-fixtures.mjs).
 
+A third, ``golden/watch_predictions.json``, is a SYNTHETIC morning with a winter storm watch and an
+extreme cold watch out (``why.watch``), one of its days beside an alert that starts too late.
+
 Set SNOWLIGHT_WRITE_GOLDEN=1 to write them again after a deliberate change.
 """
 
@@ -17,7 +20,7 @@ from datetime import date, time
 from pathlib import Path
 
 from predict import world
-from snowlight.predict.alerts_live import UgcIndex, live_events
+from snowlight.predict.alerts_live import UgcIndex, heads_ups_out, live_events
 from snowlight.predict.opens import SaidOpen
 from snowlight.predict.serve import (
     ServeModel,
@@ -28,13 +31,21 @@ from snowlight.predict.serve import (
     forecast_file,
     pass_days,
     unit_classes,
+    watches_on,
 )
 from snowlight.predict.situations import Window
-from snowlight.schemas.predictions import AlertFrom, Forecast, NoThreat, PredictionsFile
+from snowlight.schemas.predictions import (
+    AlertFrom,
+    DayWatch,
+    Forecast,
+    NoThreat,
+    PredictionsFile,
+)
 from snowlight.sources.nws.alerts import parse_active
 
 GOLDEN = Path(__file__).parent / "golden" / "synthetic_predictions.json"
 LATE = Path(__file__).parent / "golden" / "late_alert_predictions.json"
+WATCHES = Path(__file__).parent / "golden" / "watch_predictions.json"
 NOW = world.utc("2026-01-07T02:00:00")  # 8 PM in Chicago on a Tuesday
 LATE_NOW = world.utc("2026-01-07T13:00:00")  # 7 AM there on Wednesday
 
@@ -213,3 +224,88 @@ def test_the_late_alerts_golden_file_names_each_alert_on_the_day_it_starts() -> 
     # Each is out for both of its days, though it starts on one: the day it does not start on
     # names nothing.
     assert world.says_alert_out(LATE.read_bytes())
+
+
+def watch_file() -> PredictionsFile:
+    """Wednesday morning: a winter storm watch for the Kansas City and Kansas zones from 6 PM
+    Wednesday to 6 PM Thursday, with a winter advisory from 1 PM Thursday in Kansas (too late for
+    that day), and an extreme cold watch for the Utah zone from midnight to noon Thursday."""
+    model = build_model(world.directory(), world.model(), world.CONFIG, lambda _lon, _lat: None)
+    lon, lat = world.lon_lat()
+    index = UgcIndex.build(lon, lat, world.ugc_areas())
+    window = Window(time(18), time(9), 21)
+    days = pass_days(LATE_NOW, world.CONFIG)
+    sent = "2026-01-06T21:00:00+00:00"
+    features = [
+        world.feature(
+            "/O.NEW.KEAX.WS.A.0002.260108T0000Z-260109T0000Z/",
+            ("MOZ028", "KSZ104"),
+            sent=sent,
+            onset="2026-01-08T00:00:00+00:00",
+            ends="2026-01-09T00:00:00+00:00",
+            event="Winter Storm Watch",
+        ),
+        world.feature(
+            "/O.NEW.KEAX.WW.Y.0007.260108T1900Z-260109T0600Z/",
+            ("KSZ104",),
+            sent=sent,
+            onset="2026-01-08T19:00:00+00:00",
+            ends="2026-01-09T06:00:00+00:00",
+        ),
+        world.feature(
+            "/O.NEW.KSLC.EC.A.0003.260108T0700Z-260108T1900Z/",
+            ("UTZ105",),
+            sent=sent,
+            onset="2026-01-08T07:00:00+00:00",
+            ends="2026-01-08T19:00:00+00:00",
+            event="Extreme Cold Watch",
+        ),
+    ]
+    feed = parse_active(world.feed_bytes(features, LATE_NOW.isoformat()))
+    events = live_events(feed)
+    classes, private = unit_classes(model, events, index, days, LATE_NOW, window, 0.5)
+    return forecast_file(
+        model,
+        classes,
+        days,
+        LATE_NOW,
+        closed_on=lambda _day: None,
+        last=None,
+        private_classes=private,
+        alert_out=alerts_out(model, events, index, LATE_NOW, 0.5),
+        alert_from=alerts_from(model, events, index, days, LATE_NOW, window, 0.5),
+        watches=watches_on(model, heads_ups_out(feed), index, days, LATE_NOW, window, 0.5),
+    )
+
+
+def test_the_watch_golden_file_is_what_the_pass_writes() -> None:
+    data = watch_file().to_json_bytes()
+    if os.environ.get("SNOWLIGHT_WRITE_GOLDEN") == "1":
+        WATCHES.write_bytes(data)
+    assert WATCHES.read_bytes() == data
+
+
+def test_the_watch_golden_file_names_each_watch_on_the_day_it_is_out_for() -> None:
+    found = PredictionsFile.from_json_bytes(WATCHES.read_bytes())
+    storm = DayWatch(alert="winter_storm_watch", at=world.utc("2026-01-08T00:00:00"))
+    cold = DayWatch(alert="extreme_cold_watch", at=world.utc("2026-01-08T07:00:00"))
+    late = AlertFrom(alert="advisory", at=world.utc("2026-01-08T19:00:00"))
+
+    def named(day: Forecast | NoThreat) -> tuple[DayWatch | None, AlertFrom | None]:
+        assert isinstance(day, Forecast)
+        return day.why.watch, day.why.alert_from
+
+    of = {world.DISTRICTS[entry.district]: entry.days for entry in found.districts}
+    assert {named(days[0]) for days in of.values()} == {(None, None)}
+    assert {leaid: named(days[1]) for leaid, days in of.items()} == {
+        "2000004": (storm, late),
+        "2900001": (storm, None),
+        "2900002": (storm, None),
+        "2900003": (storm, None),
+        "4900005": (cold, None),
+    }
+    assert [named(found.outlook_of(school)[1]) for school in found.schools] == [
+        (storm, None),
+        (storm, None),
+        (cold, None),
+    ]

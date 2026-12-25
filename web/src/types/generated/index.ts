@@ -1565,6 +1565,33 @@ export interface PredictionsFile {
 }
 
 /**
+ * A district's day right after a day it had no school under a winter alert, whose chance
+ * follows that day's forecast high (``config/predict.yaml`` ``model.day_after_high``): about
+ * ``points`` in 100, less the warmer the day gets. ``high`` is the high the chance was worked
+ * out from; with none, it was not read, and the words say so rather than that it is warm or
+ * cold. ``lower``: the district is in a state whose days start lower than the one the rule was
+ * counted in. With ``alert`` or ``weather``: a day of that alert class right after such a day,
+ * which starts no lower than this chance.
+ * A kind of its own, so a reader that does not know it shows the chance with no words for
+ * it.
+ */
+export interface AfterHighBase {
+  readonly kind: 'after_high';
+  readonly points: Percent;
+  /** The alert of the day itself, whose day starts no lower than this chance. */
+  readonly alert?: AlertKind | null;
+  /**
+   * The day's forecast high the chance follows (whole degrees F, National Weather Service); absent
+   * where it was not read.
+   */
+  readonly high?: number | null;
+  /** The district's state starts lower than the state records the rule was counted from. */
+  readonly lower?: boolean;
+  /** The same, for a class whose alerts mix codes or have no published kind. */
+  readonly weather?: CountedWeather | null;
+}
+
+/**
  * The district's own record: it closed or went remote on about ``points`` in 100 of its
  * recorded days with ``alert`` (the days the archive read, never every alert issued).
  */
@@ -1605,7 +1632,14 @@ export type AlertKind =
 
 /** Where the chance starts, before any reason. */
 export type Base =
-  AlertBase | DayAfterBase | SimilarDaysBase | PooledBase | ClassBase | StateRecordBase;
+  | AlertBase
+  | DayAfterBase
+  | SimilarDaysBase
+  | PooledBase
+  | ClassBase
+  | StateRecordBase
+  | DaysOffBase
+  | AfterHighBase;
 
 /**
  * A chance of no school, from 0.01 to 0.99 in hundredths: never a certainty, so how it adds up
@@ -1685,6 +1719,41 @@ export interface DayAfterBase {
 
 /** One district's outlook for one day. */
 export type DayForecast = Forecast | NoThreat;
+
+/**
+ * The watch out for a day with no alert class: which one, and when it starts, as its newest
+ * message says (a watch under way gives the time of its last update). It overlaps the day's own
+ * hours, 6 PM the evening before to 9:00 that morning, on the school's own clock.
+ */
+export interface DayWatch {
+  readonly alert: WatchKind;
+  /** When it starts: before 9:00 on the day, in the unit's time zone. */
+  readonly at: UtcInstant;
+}
+
+/**
+ * A district's first school day after days off that a winter storm was out over, with no
+ * alert class of its own, whose chance starts from ``state``'s own school records: districts
+ * stayed closed or went remote on about ``points`` in 100 of such days
+ * (``config/predict.yaml`` ``model.days_off``, off until its switch is on). ``storm`` names what
+ * was out over the days off, never an alert of the day itself: the day has none.
+ * A kind of its own, so a reader that does not know it shows the chance with no words for
+ * it.
+ */
+export interface DaysOffBase {
+  readonly kind: 'days_off';
+  readonly points: Percent;
+  /** The state whose own school records the days are (MO: Missouri's). */
+  readonly state: RecordState;
+  /**
+   * The strongest winter alert out over the days off just before the day: an advisory, or a winter
+   * storm, ice storm or blizzard warning.
+   */
+  readonly storm: DaysOffStorm;
+}
+
+export type DaysOffStorm =
+  'advisory' | 'winter_storm_warning' | 'ice_storm_warning' | 'blizzard_warning';
 
 /** One district's outlook for each day in the file's days. */
 export interface DistrictForecast {
@@ -2257,6 +2326,9 @@ export interface TrialReason {
   readonly delay_before?: Probability | null;
 }
 
+/** A watch: the weather service says a winter storm, or very dangerous cold, may come. */
+export type WatchKind = 'winter_storm_watch' | 'extreme_cold_watch';
+
 /** Weather that already happened, with its time. */
 export type WeatherEvent = SnowStarted | SnowStopped;
 
@@ -2308,6 +2380,15 @@ export interface Why {
    * floored to tenths.
    */
   readonly snow?: Inches | null;
+  /**
+   * On a school day with no alert class, a winter storm watch or an extreme cold watch that is out
+   * now for the day's own hours, for at least half a district's schools (or for the private school
+   * itself): the storm watch before the cold one, and its earliest start that reaches them. Absent
+   * where none is, where the district or private school said that school is on, or where the file
+   * has no room for it. It moves no chance. Only with a base that names no alert or weather, so
+   * never with alert_over.
+   */
+  readonly watch?: DayWatch | null;
 }
 
 /** The wind makes it feel like ``feels_like`` at the bus stop: it only adds points. */

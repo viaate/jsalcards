@@ -46,6 +46,7 @@ _BROADCASTERS: Final = (
     "hearst",
     "heritage",
     "hubbard",
+    "kvrr",
     "lockwood",
     "nbc-owned",
     "ncpr",
@@ -62,6 +63,7 @@ _BROADCASTERS: Final = (
     "tegna",
     "townsquare",
     "whdh",
+    "wibx",
     "wral",
     "wtop",
 )
@@ -100,13 +102,15 @@ BOARD_ROW_DATES: Final[Mapping[str, str]] = {
     "eventdelay": "closure_date",
     "gohsep": "closure_date",
     "scdoe": "closure_date",
+    "wibx": "closure_date",
     "wveis": "closure_date",
 }
 """For each platform whose rows say which day they are for, the row field that holds it: a row
 lights that day alone, and nothing when the field is empty or its words say another day. It is the
 row's date also where the row carries a stamp of its own (South Carolina's reports say both the
 day they are for and when they were made): the stamp then only says when it was posted. Most are
-boards; WDEL's widget is a TV and radio market's list that files each closing under its day."""
+boards; WDEL's widget is a TV and radio market's list that files each closing under its day, and
+WIBX's sheet a radio station's with one day at its top."""
 
 BOARD_ROW_DISTRICTS: Final[Mapping[str, str]] = {
     "alsde": "leaid",
@@ -128,18 +132,30 @@ WHOLE_LISTS: Final = frozenset({"alsde", "gohsep", "scdoe"})
 nothing ages off such a list during its day, as rows do off a TV list, so a row gone from it was
 taken back or changed, and lights nothing from then on (:mod:`snowlight.live.merge`)."""
 
-DAY_LISTS: Final = frozenset({"wveis"})
+DAY_LISTS: Final = frozenset({"wibx", "wveis"})
 """Platforms whose list holds the announcements of one day at a time, all of them until it moves
 to the next: a row gone from it while others of its day are still there was taken back, and
 lights nothing from then on. Where its whole day is gone, :data:`MORNING_LISTS` asks when."""
 
-MORNING_LISTS: Final = frozenset({"eventdelay", "wveis"})
+MORNING_LISTS: Final = frozenset({"eventdelay", "wibx", "wveis"})
 """Platforms whose list still shows a day's rows that morning, so one not seen there at
 :data:`MORNING_KEPT` or later of its own day, and gone, was taken back, its whole day with it or
 not. Gone later, the list may have moved on to the next day or been cleared, which says nothing
 of the row, and it stays through its day as a TV list's row does. West Virginia's lists held
 their own day at 8:56 AM (Feb 23, 2026) and 12:45 PM (Jan 29, 2026), and the earliest posting
-seen for a next day is of 11:08 AM; WDEL's widget held its own at 12:46 PM (Jan 8, 2025)."""
+seen for a next day is of 11:08 AM; WDEL's widget held its own at 12:46 PM (Jan 8, 2025), and
+WIBX's sheet still held that of Dec 21, 2026 on Dec 24."""
+
+NOT_YET_LIT: Final = frozenset({"wibx"})
+"""Platforms that are read as any list while their rows light nothing and stand against nothing
+(``excluded_platform``, :mod:`snowlight.live.resolve`), because how the list goes from one storm
+to the next has not been seen and could show open schools as closed.
+
+WIBX's sheet has its day in one cell, typed by hand. When the station types the new day before
+it takes the last storm's rows away, every old row reads as one for the new day, and nothing on
+the sheet tells that moment from a finished one. The sheet held rows of Dec 21, 2026 over the
+winter break, and none has been read on its own day. Take it out of here once a day's change has
+been seen from start to end and the reader waits out such a moment."""
 
 MORNING_KEPT: Final = time(9)
 """The local time of its own day from which a row of :data:`MORNING_LISTS` is kept once seen."""

@@ -6,8 +6,8 @@
 * ``competitor score``: every pair whose day is over, scored against what the districts did
   (the live host's day timelines), with the archive backtest beside it, into
   ``v1/competitor/scoreboard.json``, which the admin view's Competitor tab reads, with the fair
-  board (:mod:`fair`), the leaderboard (:mod:`leaderboard`) and how early each chance rose
-  (:mod:`leadtime`).
+  board (:mod:`fair`), the weekly check of the levels of Dec 22 (:mod:`levels_check`), the
+  leaderboard (:mod:`leaderboard`) and how early each chance rose (:mod:`leadtime`).
 * ``competitor backtest`` (internal): the archive's labeled days, our walk-forward chances
   against the formula on the blend's archived forecasts; writes only aggregate scores.
 * ``competitor calibrate``: each model's calibration (tables, ECE, MCE, intercept and slope,
@@ -40,6 +40,7 @@ from snowlight.competitor import (
     fair,
     leaderboard,
     leadtime,
+    levels_check,
     mapping,
     pairs,
     places,
@@ -53,7 +54,7 @@ from snowlight.competitor import (
 from snowlight.competitor.pairs import Issue, PairFile
 from snowlight.competitor.places import Directory, Zctas, ZipPlaces
 from snowlight.competitor.rows import rows_of
-from snowlight.predict import morning_reads, nbm
+from snowlight.predict import anchor, morning_reads, nbm
 from snowlight.predict import trial as trial_model
 from snowlight.predict.config import PredictConfig
 from snowlight.schemas.live import DayTimeline
@@ -613,17 +614,19 @@ def kept_rows(
     return merged, files
 
 
-def scoreboard(
+def scoreboard(  # noqa: PLR0913, PLR0917 - each of its keys
     frame: pl.DataFrame,
     backtest: Mapping[str, Any] | None,
     generated: datetime,
     trial: Mapping[str, Any] | None = None,
     fair_key: Mapping[str, Any] | None = None,
+    levels: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The published scoreboard: the live board on every closing, the live board on winter
     weather only (:func:`score.winter_only`), the archive backtest's and, with ``trial``, A, B
-    and C on the trial's rows (:mod:`trial_board`), and with ``fair_key``, the fair board
-    (:mod:`fair`)."""
+    and C on the trial's rows (:mod:`trial_board`), with ``fair_key``, the fair board
+    (:mod:`fair`), and with ``levels``, the check of the levels of Dec 22
+    (:mod:`levels_check`)."""
     live = score.board(frame)
     winter = score.board(score.winter_only(frame))
     for board in (live, winter):
@@ -641,6 +644,8 @@ def scoreboard(
         found["trial"] = dict(trial)
     if fair_key is not None:
         found["fair"] = dict(fair_key)
+    if levels is not None:
+        found["levels"] = dict(levels)
     return found
 
 
@@ -898,6 +903,73 @@ def fair_board(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have
         return _held_key(held, "fair")
 
 
+def levels_scored(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have them
+    held: Mapping[str, Any] | None,
+    days: LiveDays,
+    directory: Directory,
+    trialed: trial_board.Result,
+    now: datetime,
+    lists: Callable[[], fair.Lists] = fair.Lists.load,
+) -> Mapping[str, Any] | None:
+    """The scoreboard's ``levels`` key (:mod:`levels_check`): a new block when another whole week
+    is over, else ``held``, the block as published (``None``: there is none yet). Nothing is
+    scored once the levels before Dec 22 are the served ones again, nor in a run whose trial part
+    did not read everything. It may raise."""
+    if anchor.earlier_priors(PredictConfig.load()) is None:
+        _out("competitor: levels: the levels before Dec 22 are served again; no longer checked")
+        return held
+    if "error" in trialed.key or trialed.key.get("hold") is not None:
+        _out("competitor: levels: not scored this run (the trial's part did not read)")
+        return held
+    checked = trialed.key.get("checked_through")
+    through = levels_check.week_end(
+        None if checked is None else date.fromisoformat(checked), now.date()
+    )
+    if through is None or levels_check.stands(held, through):
+        return held
+    told = _told_by_day(days)
+    choices = fair.Choices.of(
+        days.timelines,
+        told,
+        audience_of(days, directory, told),
+        days.final,
+        directory,
+        lists(),
+        days.read,
+    )
+    return levels_check.made(held, trialed.c_files, trialed.rows, choices, through)
+
+
+def levels_key(  # noqa: PLR0913, PLR0917 - the run's inputs, as the boards have them
+    published: bytes | None,
+    days: LiveDays,
+    directory: Directory,
+    trialed: trial_board.Result,
+    now: datetime,
+    lists: Callable[[], fair.Lists] = fair.Lists.load,
+) -> Mapping[str, Any] | None:
+    """:func:`levels_scored`, or the key as it was held when it fails (logged): nothing in it may
+    stop the board. It says whether the levels stay on every run, in one line, a warning where the
+    rule sends them back, and warns in a second where the two choices of districts differ."""
+    held = _held_key(published, "levels")
+    try:
+        found = levels_scored(held, days, directory, trialed, now, lists)
+        if found is None:
+            _out("competitor: levels: no week checked yet; the first one ends Jan 10, 2027")
+            return None
+        warning = "::warning::" if levels_check.warns(found) else ""
+        lines = [warning + "competitor: levels: " + levels_check.first_line(found)]
+        if (parted := levels_check.parted(found)) is not None:
+            lines.append("::warning::competitor: levels: " + parted)
+        lines += ["competitor: levels: " + line for line in levels_check.more_lines(found)]
+    except Exception as error:  # nothing in the check may stop the board
+        _out(f"::warning::competitor: levels: not scored, left as they were held ({error!r})")
+        return held
+    for line in lines:
+        _out(line)
+    return found
+
+
 def _held_key(held: bytes | None, name: str) -> dict[str, Any] | None:
     """One key of the published scoreboard as it stands (``None``: there is none)."""
     try:
@@ -949,7 +1021,8 @@ def score_days(  # noqa: PLR0913, PLR0917 - the run's inputs, read
 ) -> Scored:
     """Every board, the trial and its switch from what the run read (``held``: each month's kept
     rows). The fair board is worked out once: the trial's switch asks for it with the C files it
-    read, and the scoreboard then says what the switch saw."""
+    read, and the scoreboard then says what the switch saw. The check of the levels of Dec 22 comes
+    last, from what the trial read (:func:`levels_key`)."""
     fresh_frame = scored_rows(found, days, directory, zips, zctas)
     fresh = fresh_issues(found, days, directory)
     frame, files = kept_rows(fresh_frame, fresh, directory, held)
@@ -968,7 +1041,8 @@ def score_days(  # noqa: PLR0913, PLR0917 - the run's inputs, read
         store, frame, fresh_frame, fresh, directory, held, trialed, now
     )
     files.update(leadtime_files(store, passes, fresh_frame, fresh, directory, held, trialed, now))
-    board = scoreboard(frame, backtest, now, trialed.key, fair_key)
+    levels = levels_key(published, days, directory, trialed, now)
+    board = scoreboard(frame, backtest, now, trialed.key, fair_key, levels)
     data = json.dumps(board, separators=(",", ":"), sort_keys=True, default=str).encode()
     if scoreboard_changed(published, board):
         files[pairs.SCOREBOARD_KEY] = data

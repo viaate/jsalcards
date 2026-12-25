@@ -358,6 +358,7 @@ from snowlight.classify.text import (
     normalize_stamped,
     normalize_stretch,
     one_of,
+    tight_dates,
     trie,
     within_limit,
     words,
@@ -10784,6 +10785,7 @@ def _read_stretches(text: str) -> tuple[str, list[_ChunkFacts]] | None:
         or normalized[-1] == ","
         or "as of" in normalized
         or (" school" in normalized and ("after" in normalized or "before" in normalized))
+        or tight_dates(normalized) != normalized
     ):
         return None
     return normalized, read  # type: ignore[return-value]

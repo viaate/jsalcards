@@ -516,8 +516,8 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   (docs/predict.md, "Stated causes read as dark"). Nothing writes a code above 7 yet.
 - **Plain details** (`snowlight/live/details.py`, Nov 9, 2026). Beside a lit status the panel
   and status notifications say a closed set of details in the site's own words
-  (`web/src/copy-details.ts`), never a list's: who (students and staff; staff report, students
-  stay home; staff report late), buses (snow routes, emergency routes, paved roads only,
+  (`web/src/copy-details.ts`), never a list's: who (students and staff; staff go in, students
+  stay home; staff start late too), buses (snow routes, emergency routes, paved roads only,
   limited routes, no buses), meals (no breakfast, no lunch, no hot lunch, grab-and-go meals),
   pre-K (no morning, no afternoon, no pre-K), after school (activities, after-school
   activities or evening activities cancelled; childcare closed or open) and offices (closed,
@@ -629,7 +629,10 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   such a list lights that day alone (`board_date` when its words say another day, or when the
   field is empty), whenever it went up and however long it stays up:
   - Its adapter writes the day into the words the status reader gets ("Closed on Tuesday,
-    January 12, 2027"), so a closing put up days ahead or at midday lights too.
+    January 12, 2027"), so a closing put up days ahead or at midday lights too. Where the list has
+    words of its own that may go on after the status (WIBX's Notes, WDEL's details), the day
+    stands before it ("Tuesday, January 12, 2027: Closed. elementary only"): between the two it
+    would part them, and a closing of the elementary schools would be read as the district's.
   - It needs no posting time to be read. One whose posting time cannot be bounded (a first read,
     a list back after more than 36 hours) lights its day as posted at an unknown time: a different
     word for that school and day is then a conflict, as for a row dated by its own words.
@@ -640,29 +643,65 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   - Its status is for that day alone. "Closed until further notice" adds no later day, as it does
     for a TV list's row: such a list says the next day in a row of its own.
   - Where the list still shows a day's rows that morning (`MORNING_LISTS` in
-    `snowlight/live/provenance.py`: West Virginia's lists and WDEL's widget), a row that was not
-    seen there at 9 AM or later of its own day, and is gone, was taken back and goes dark, its
-    whole day with it or not. So a closing for Tuesday that is corrected at 5:30 AM to Wednesday
-    leaves Tuesday, and a list cleared then leaves the day dark, never open. What counts is the
-    last read that had the row, not the one that found it gone, so a morning of failed reads
-    brings nothing back. A row gone later stays to the end of its day, as a TV list's does: the
-    list may have moved on to the next day. The archive holds West Virginia's lists with their
-    own day at 8:56 AM and 12:45 PM and no posting for a next day before 11:08 AM, and WDEL's
-    widget with its own at 12:46 PM.
+    `snowlight/live/provenance.py`: West Virginia's lists, WDEL's widget and WIBX's sheet), a
+    row that was not seen there at 9 AM or later of its own day, and is gone, was taken back and
+    goes dark, its whole day with it or not. So a closing for Tuesday that is corrected at
+    5:30 AM to Wednesday leaves Tuesday, and a list cleared then leaves the day dark, never open.
+    What counts is the last read that had the row, not the one that found it gone, so a morning
+    of failed reads brings nothing back. A row gone later stays to the end of its day, as a TV
+    list's does: the list may have moved on to the next day. The archive holds West Virginia's
+    lists with their own day at 8:56 AM and 12:45 PM and no posting for a next day before
+    11:08 AM, and WDEL's widget with its own at 12:46 PM. WIBX's sheet keeps its day for days.
   - A row for a day that is over is dropped at the read (`source_read` in
     `snowlight/live/reads.py`), and a read that holds no other counts as empty, judged from old
-    rows. A list left over from yesterday, or an old copy of one, lights nothing.
+    rows. Such a list left over from yesterday, or an old copy of it, lights nothing. (For lists
+    that say no day, see "A list back after a quiet spell".)
   - WDEL's widget (`eventdelay-wdel`, Delaware) is one since Dec 23, 2026. It shows the coming
     days with each closing under its own, and until then that day never reached the status reader:
     "Closed" put up on a Sunday evening for Tuesday lit Monday. A closing whose dates name two
     days, or not the day it is filed under, or that has none, lights nothing.
+  - WIBX's sheet (`wibx-utica`, Utica, New York) is a Google Sheet that a radio station types by
+    hand: the day in its first cell, a header, a row for each district. It stays up for days
+    (that of Dec 21, 2026 still stood on Dec 25), so each row is for the day in the first cell
+    and no other. A sheet whose day is over is empty, judged from old rows. One with no
+    day at its top, two, or one that is no date, with another header, or with a second day
+    further down is an error, and lights nothing.
+    - **It lights nothing yet** (`NOT_YET_LIT` in `snowlight/live/provenance.py`): its rows are read
+      and withheld (`excluded_platform`), and stand against no other list's word. A new day typed
+      above the old rows, before they are taken away, would show the old districts closed on the
+      new day, and a sheet typed over row by row keeps them up for as long as that takes. Nothing on
+      the sheet tells such a moment from a finished one, and no one has seen how the station goes
+      from one day to the next. The market's schools rest on `allen-wktv` and `nexstar-wutr` until a
+      person has seen a day's change from start to end and the reader waits it out. What follows is
+      how its rows are read, and what they light from then on.
+    - It holds one day at a time (`DAY_LISTS`): a district taken off while others stay goes dark.
+    - "No AM BOCES" beside a delay is taken out of what the status reader gets
+      (`snowlight/sources/stations/wibx.py`): BOCES is a vocational center several districts
+      share, and its having no session says nothing of a district's own day. **On every other
+      list those words still hold the whole row back** (`partial_program`): "2 Hour Delay, No AM
+      BOCES" lights nothing there, and stands against another list's delay for the district.
+    - Its silence is no word that a school is open (`SILENT_LISTS`).
+- **A list only ever seen empty.** KVRR's (`kvrr-fargo`, Fargo and Grand Forks, since Dec 24,
+  2026) is a Google document that the station's program writes again through the day. No document
+  with a closing in it has been seen, and how one writes a school is not guessed:
+  - It is read as empty only when its whole text is the one it had when it held nothing, with a
+    heading for today or tomorrow, and only on the day it says it was made, in Fargo's time
+    (`DAY_PLATFORMS` in `snowlight/sources/stations/fetch.py`). Yesterday's document, one with no
+    time or with another heading is an error, never an empty list. So the first reads after
+    midnight are errors until the station's program has written the new day's.
+  - Any other text under the heading is an error too, one that says a first filled document was
+    met: it lights nothing and opens the `filled` alert ([Alerts](#alerts)). A person then reads the
+    document, and the form of its rows is added to `snowlight/sources/stations/kvrr.py`.
+  - **Until then the list gives no closing**, and it is no proof for any school: its silence is no
+    word, and an empty read of it is no second list that backs another's (`SILENT_LISTS` in
+    `snowlight/predict/labels.py`). The market's schools still rest on `gray-kvly` alone.
 - **State boards.** A state's or a county's own board lights a day only when the row's own date
   says that day (`BOARD_ROW_DATES` in `snowlight/live/provenance.py`), or, on a board with no row
   date, by a row stamp of the last 18 hours. District ids of its own (`leaids`) say which
   districts a state's board is counted for in the coverage, and do not hold it back. They hold
   back every other source that has them, a county office's list (Santa Cruz's) and each district's
-  own page: those rows are read and withheld (`excluded_platform`). South Carolina's
-  (`scdoe-statewide`, since Dec 23, 2026) lights:
+  own page: those rows are read and withheld (`excluded_platform`, as WIBX's sheet is). South
+  Carolina's (`scdoe-statewide`, since Dec 23, 2026) lights:
   - It is asked for today and tomorrow, all the map shows, with one request a pass on the same
     cadence as every list (every 5 minutes in the windows and under an alert, else every 30),
     never closer than robots.txt's `Crawl-delay` of 5 s. An answer that is an error, a page, one
@@ -1184,6 +1223,7 @@ Where an alert goes depends on the mode:
 | `health` | healthy share under 60% for 3 passes in a row (a real reading problem lasts) | 2 passes at 60% or more |
 | `platform` | at least 3 and at least half of one platform's polled lists have had no good read for 60 minutes, errors and blocks alike ([Lists that stop reading](#lists-that-stop-reading)) | fewer than that are failing, for 30 minutes (3 hours where it opened again within a day of its last closing) |
 | `source` | the daily digest (after 15:00 UTC) names a list with no good read for over 24 h, or none on record ([Lists that stop reading](#lists-that-stop-reading)) | every list it named has read well again (or is no longer polled) |
+| `filled` | a list only ever seen empty (KVRR's) said something for the first time, in a form its adapter does not know yet. Nothing lights by it: **read the list while it is up**, and add the form of its rows ([Lists that stop reading](#lists-that-stop-reading)) | it reads well again (or is no longer polled) |
 | `breaker` | the breaker or the spike hold fired | 2 clean passes |
 | `edition` | a mismatch, a blank, an unreadable deployment, or code ahead of the deploy for 15 min | the handshake is good |
 | `cold` | 20 or more candidate rows and over 25% `unknown_start` in a morning window | the window ends |
@@ -1228,6 +1268,12 @@ memory was empty, closed the issue as recovered 80 minutes later.
   A list of a platform whose alert is open is not added, but a list once named stays named
   until it reads well. A digest made before the last one could be told counts that one's names
   as new still.
+- **`filled`** opens at the pass that meets the first filled document of a list only ever seen
+  empty (the cause `first_filled`, below), whatever the other lists do. The two above are too slow
+  for it: one list is no platform's half, and such a list may be cleared before it has gone
+  unread for a day (KVRR takes a day's list down after 4 PM). The issue names the list and none of
+  its words. It stays open until the list reads well again, so a list that fills, is cleared and
+  fills again opens a second issue.
 
 A replay of made-up reads shaped as those days (`test_list_health.py`: half the platform's lists
 failing by 19:43 UTC, all 46 by 21:25, handovers every 5 h 20 min) opens `platform` at 20:30 with
@@ -1243,20 +1289,21 @@ any such change does, on a day the public closings file holds few rows.
 **What `unknown_start` counts.** The `cold` alert's `unknown_start` is the resolver's count of
 rows withheld because their posting time cannot be bounded (`Withheld.UNKNOWN_START`): a present
 row with no row stamp near its first sighting whose `lo` is unknown from a cold start
-(`Start.COLD`). A row starts cold three ways: its list had no good read in the 36 hours before
+(`Start.COLD`). A row starts cold four ways: its list had no good read in the 36 hours before
 the read that first held it (a first read, or a reader gap); it came back after 3 hours or more
-on a later day; or it is a successor whose predecessor ties with another (the ledger's rules,
-`live/ledger.py`). The count is of rows, not of districts, and a row stays withheld as long as it
+on a later day, on a list that shows no sign of a new storm (below); it is a successor whose predecessor ties with another; or it was on the first
+good read of its list at a new address (the ledger's rules, `live/ledger.py`). The count is of rows, not of districts, and a row stays withheld as long as it
 stands, so the same rows are counted pass after pass. From Oct 27 to Nov 2 the `cold` alert's
 `unknown_start` field read 116, then 115 on 5 mornings, then 117, of a `candidates` field of 115
 to 161 (CALL-TIME-1's measure). Which of
-the three made them is inferred, not measured, until the census: `live state export` (the end of
+the ways made them is inferred, not measured, until the census: `live state export` (the end of
 every live-read run) prints one counts-only line, `ledger cold census:` (read only, never
 raising, no ids). It counts the standing rows the resolver withholds as `unknown_start` when it
 reaches them: present, `lo` unknown from a cold start, and no row stamp in the 36 hours up to
 their first sighting (a row with one is dated by it, never withheld). It splits them into those
 first seen with no good read of their list in the 36 hours before, those with one (back after 3
-hours, a tied successor, or new as a cleared list was taken) and those older than the 14 days of good reads the ledger keeps, with
+hours, a tied successor, a list first read at a new address, or new as a cleared list was
+taken) and those older than the 14 days of good reads the ledger keeps, with
 the rows by UTC first-seen day and how many lists hold them. The ledger keeps only the UTC
 hours of the good reads, so a read in the hour of the 36-hour edge, or in the hour of the row's
 first sighting, can count on either side of it. Beside it the export prints `read causes:`
@@ -1265,8 +1312,8 @@ list with an archive audience, `audiences.json.gz`; `B`: a county-proven list wi
 `read-sources.json.gz`; `other`: every other source the state holds), the count of lists by the
 cause of their last read (`ok`, `empty`, `stale`, `refused_401`, `refused_403`, `refused_429`,
 `http_4xx`, `http_5xx`, `no_answer`, `timeout` for the pass deadline, `deferred`, `partial`,
-`error`), those `never read` (no cause kept and no ledger row) and those `dark` (no good read in
-45 days, the ledger's `last_good_at`). The cause is kept per source in `cadence.json` from each
+`first_filled` for a list only ever seen empty that said something, `error`), those `never read`
+(no cause kept and no ledger row) and those `dark` (no good read in 45 days, the ledger's `last_good_at`). The cause is kept per source in `cadence.json` from each
 pass's pool result and its last health record, since the ledger keeps only the outcome (a 401
 and a 403 are both `blocked` there). With status words such a row names its districts `*` (every day) in
 the morning record each slot, so the prediction's call time never counts a district it names as
@@ -1624,7 +1671,8 @@ successors and their returns on a later day take their `earliest`), and for a ke
 posting bound on a cold read (more than 36 hours after the source's last good read, successors and returning
 keys too: their words may have gone up any time in the gap), the earliest of that source's
 previous good read and every sighting the ledger holds of it. When any of those sightings is of
-a row written before the column, `earliest` stays unknown. The resolver bounds a successor by
+a row written before the column, `earliest` stays unknown, and so it does for every row a list
+adds on its first good read at a new address (below). The resolver bounds a successor by
 its predecessor the same way when it settles how the successor is dated (both readings, and the
 widened one, carry the earlier sighting), so a row held on a cold read and re-worded on the
 next warm read stays held. A row is self-dated only when its `earliest` dates it to the same
@@ -1655,6 +1703,96 @@ live reads up to Nov. 7, 2026 that round 4 measured, every list group counted "n
 and of the 193 rows the cold census held as `unknown_start`, 0 came from a first read of their
 source or a gap.
 
+A list read at another address starts anew. When the registry gives a list a new page or data
+file, that file may have held its rows for weeks, and the ledger knows only what the old one
+showed: read as before, "Closed" left there since December would light the morning after the
+change. So the ledger keeps, per source, a digest of the address its last good read was at
+(`sources.address`: 16 bytes under the ledger's own secret, never the address, since some carry
+a key; `list_address` in `snowlight/live/ingest.py` says what counts: the data file and the body
+it is asked with, else the page and the files it may lead to, as the registry has them). On the
+first good read after it changes, every row the old address was not showing at its last read has
+no known start, no predecessor and no `earliest`, so nothing dates it but a posting time of its
+own or the day its list files it under, and words with a full date ("Closed 1/4") stay held too.
+A row both addresses show keeps its date. From the next read on the list is dated as any other:
+what goes up there lights. A partial read does not take the new address, and a 304 without its
+rows confirms nothing from it. The digest is a nullable column a ledger written before gets on
+open. None kept means the address is taken as unchanged and written down, unless the registry
+names an earlier address of the list (`former_urls`): then its next good read is taken as the first
+at the new one. So the lists whose address changes in the same push as this rule are covered too
+(WCYB, WLOS, WTOV and WSTM), and so is every other list with an earlier address in the registry: up
+to 15 lists are named once on the first passes. The log names each by its id (`ledger: ... first
+read at its new address`). A closing put up between the two reads stays dark, so an address changes
+on a day without closings.
+
+A list back after a quiet spell. A district that closed on Dec 22 and closes again on Jan 4 is on
+its list with the same words, and so is an old copy of the list. What tells them apart is a
+listing the list never had: an old copy holds only listings the ledger knows. After at least 36
+hours of good reads that were all empty (`QUIET`), the first read to show a listing the ledger
+has no key of, gone ones included, says the list is live. Every row that read adds, back or in new
+words, is then dated as new from the last good read, with no predecessor. Rows the list had shown
+since the spell ended, held until then, are dated from the last empty read, if that was no more
+than 6 hours before (`SAME_STORM`) and they still stand. So "Closed" put up again at 4:35 AM is
+held, and lights at 4:45 with the first district the list did not have before the break. A held row
+that gets new words or another heading in the very read that shows the list is live is dated from
+the last empty read too, so "Closed" up since 11 AM is not taken for a 5 PM closing of the next day.
+What stays held:
+
+- **A list of known listings alone**, however long the spell (up to the 14 days the ledger keeps
+  a key): it may be an old copy. The rows of the list's last three days (`LAST_DAYS`) are forgotten
+  together with its last one, so a copy from before the list went down does not pass its first rows
+  off as new.
+- **The last list before the spell, row for row, however long ago.** After 14 days without its keys
+  the ledger knows no listing, and an old copy looks like a new storm. It keeps a digest of the last
+  list of 3 rows or more (`sources.shown`, 16 bytes of its keys, which are made under the ledger's
+  secret), and the read that ends a spell is held when it is exactly that list. After those 14 days
+  one row more, one less or in other words is a new storm; so is a list of one or two rows. A small
+  list whose same few districts close again, all put up between two reads and in the same words,
+  stays dark too, as it does within the 14 days.
+- **Known listings beside what only looks new.** A row that moved to another heading in the same
+  words is the row it was, and a row that says it is a test (by its words, its heading or its name,
+  "Test School") is a station trying its list out. Neither says that the list is live.
+- **Rows a churn read added**, whatever comes after them: they may be an old copy's under other
+  names. So are those a list shows new beside a second short read (below), while rows are held since
+  a quiet spell; at any other time the day in their words can date them.
+- **Rows back after less than 36 hours**, new district or not: one night, or the next day's storm,
+  reads as it always did.
+- **The old list, or nearly that, with a few new rows on it.** The list was hidden and put back, or
+  its feed was down. Its rows stay held for good, and the new ones light. While the ledger holds the
+  old list, the read that ends the spell is taken for it in the first two cases, and a later one in
+  the third:
+  - it is the last list before the spell, row for row (3 or more, `OLD_LIST`), with fewer new
+    listings than that beside it;
+  - it is nearly the last list, or nearly the fullest one of its last three days (a list often goes
+    down row by row before it is cleared): at least 5 rows (`NEAR_LIST`) and 80% of either list
+    (`NEAR_SHARE`) are the same listing in the same words, and the new listings are fewer than a
+    quarter of the known ones (`FEW_NEW`);
+  - a page cut short showed only some of it at first. A later read then completes the last list
+    before the spell, row for row (3 or more), with fewer new listings than that beside it, and at
+    least half of the list came back at that one read.
+
+  So 11 of December's 12 rows with one new are held, and so are the 11 alone, whatever comes after
+  them. Nine of the 12 with one new, 11 with three, or the 12 in new words are a new storm, and so
+  is a list that fills up a few rows a read. The price is a real storm that brings nearly the same
+  list back between two reads, with hardly a new district: those rows stay dark on that list for
+  the day, and districts that join later light. That was chosen, because the other mistake shows
+  open schools as closed. A list of fewer than 5 rows is judged row for row only.
+- **Rows beside one that says it is old.** A row whose words name a day that has been over for 2 to
+  21 days ("Closed 12/23" on Jan 4), and none from the day before to 30 days ahead, was on the list
+  before, and so were the bare rows it came back with. They stay held, and new ones light. "1/2" is
+  read as a half here ("1/2 day"), not as January 2.
+- **Rows on a page that was never clean.** An empty read judged from old rows still on the page
+  (`SourceRead.stale`) is no part of a spell, since one new row there makes all of them read as
+  current again. Nor is a time with no good read for more than 36 hours, or one in which code from
+  before this rule read the list and saw rows. A failed read neither counts nor ends a spell.
+
+The ledger keeps the first empty read (`sources.quiet_since`) and the last one of a spell that
+ended with known listings alone (`sources.woke_from`). Like `shown` they are nullable columns a
+ledger written before gets on open: a list's first spell counts from its first empty read under
+this code, so the code has to run for 36 hours before a storm for the rule to help, and that read
+takes the digest of the last list the ledger still holds. The new columns add about 40 KB to the
+packed state for 900 lists. The log says how many held rows a read dated (`ledger: ... live after
+a quiet spell, 2 held rows dated`).
+
 A self-dated row gives no announced time, and merge takes it as posted at an unknown time: when
 it is the newest word for a school and day, every other row for that school and day counts as
 posted at the same time, so an earlier retraction or a different status still darkens it. It
@@ -1664,9 +1802,15 @@ never lights a day it does not name and never outlasts that day. The resolver co
 `unknown_start`, since their posting time is as unknown as before, so it reads as it did before
 the rule; the cold census still counts them too, since it reads the ledger's dating and not the
 words. A row date that does not exist ("2026-02-30 12:00" in a board's day field) keeps the hold
-and never stops the pass. A board row keeps its board rule (G5), and a row the ledger holds at a
-known posting bound over 36 hours (`interval_too_long`, a re-worded successor dated from its
-predecessor's posting) is not self-dated. A row whose reading carries a note other than
+and never stops the pass. A board row keeps its board rule (G5). A row held because it may be the
+posting it replaced (`reworded`, or `interval_too_long`: a re-worded successor dated from its
+predecessor's posting, over 36 hours before) is never dated by a weekday, but it is by its dates:
+"Closed Wednesday" before a quiet week and "Closed 1/4", "Closed Jan. 4" or "Closed 1-4-27" after
+it lights January 4, because that is the same day whichever posting it is. Every day the words
+claim must be a date they state, under the date rules above, and read at the earliest they can
+have been on the list they must say the same or a day too far off to read then ("Closed today,
+1/4" stays held). Such rows count as `self_dated:reworded` and `self_dated:interval_too_long`,
+which the `cold` alert does not add. A row whose reading carries a note other than
 `undated` and `unread_words` keeps its `note` hold: "Closed Thursday / No Activities" names its
 weekday, but the reader's `activities_cancelled` note holds it, self-dated or not.
 
@@ -1814,6 +1958,38 @@ Exit codes:
 
 A refusal is never retried by hand: the next pass decides again.
 
+One more command is run by hand, now and then in the season and whenever a Sinclair list has
+been quiet while its market's schools closed:
+
+| Command | What it does |
+|---|---|
+| `uv run snowlight stations sinclair-check [--only ID ...]` | Asks each Sinclair station's closings page which list it shows, and compares that with the list we read. |
+
+The reader reads a Sinclair station's list file, not its page. When the station moves its list,
+the page shows the new file and the old one stays up with nothing on it, which looks like a quiet
+day, so no alert speaks. The check reads the page, the display page it frames (when the frame is
+no list we read) and the list we read, each once, with the project's User-Agent and pace
+("Politeness", below). It changes nothing. Each station gets one line:
+
+- `shown`: the page shows the list we read.
+- `other`: the page shows a list we read under another id, named in the line. That is right for
+  `sinclair-krcg`: its page shows the list `sinclair-krcg-ross` reads, and the station still
+  writes the older file too.
+- `moved`: the page shows a list at an address we do not read. Put it in
+  `pipeline/config/sources/sinclair.yaml` (the old one goes into `former_urls`). A site that
+  changed its domain reads so too: on 2026-12-24 `sinclair-kdnl`'s page led to `stl30.com`, and
+  the old address still served the same file.
+- `unread`: the page, its frame or the list could not be read, or the page names no list. A
+  `401` or `403` stays as it is.
+
+A line ends with "not written for N days" when the list's file is 30 days old or older (not for
+a list read through its display page, whose own date says nothing of the list). Sinclair
+rewrites most of its files through the day, closings or not, so an old one is worth a look: if
+its market's schools have closed since, nobody writes it, as with WKEF's
+(`docs/research/firsthand/gaps.md`, "Retired lists to re-check"). The command exits `1` when a
+page is `moved` or `unread`, else `0`. It prints no list's rows, and no address's query but the
+`station` that tells two lists apart: a display page's address for its list carries a key.
+
 ## The emergency stop
 
 `live blank` (and live-blank.yml) works the same whatever `LIVE_PUBLISH` says. A shadow reader
@@ -1935,6 +2111,7 @@ A station's list mostly holds one line per school or district, and the line's wo
 - **The last word stays the last word.** Once a line has new words, its old words light nothing, also after the line has left the list. So a school that went from "2 Hour Delay" to "Closed" stays closed to the end of its day when the list is emptied at 10 AM, as a school that said "Closed" from the start does. A closing changed to another day, taken back, or changed to words the reader cannot read goes dark at once and does not come back.
 - **New words that repeat the old ones keep the day.** "Closed tomorrow" on Monday evening becomes "Closed today" after midnight. The reader cannot tell when the new words were written, so they light nothing themselves. But read when they first appeared, they give Tuesday the same status and the same length as the old line did, so the old line keeps Tuesday. It keeps only the days that every later wording repeats, and only while those say the same: "Closed tomorrow" read on Tuesday moves the closing to Wednesday, and "3 Hour Delay" does not repeat "2 Hour Delay". Words that state they were posted earlier than that day ("Closed today" with an age of a day, a stamp or a row date of Monday), or that carry a stamp with no day, repeat nothing.
 - **New words count from the last read without them.** They may have been put up at any time since that read, so they are read at each of those times too, and a day they drop at one of them is not kept. "Closed Monday and Tuesday" narrowed at 11:58 PM on Monday to "Closed today" means Monday only, so Tuesday goes dark also when we first read the new words at 12:25 AM. Words that cannot be read at one of those times, or that may have moved the closing to another day, keep nothing. "Closed tomorrow" changed to "Closed today" around midnight keeps its day: nobody closes a school day that is over.
+- **New words that state their date light it.** "Closed Wednesday" before the winter break and "Closed 1/4" after it: the date is January 4 whenever the words were written, so the new line lights that day itself. A weekday alone ("Closed Monday") may be last week's and lights nothing. When the words were written stays unknown, so an "open" or another status that another station posted since the old line still takes the day away.
 
 The old line keeps its own posting time, so an "open", a delay or a closing that another station posts after it still wins when the reader can date those words. Another station's closing or delay whose own words are an undated rewording gives no status, so it does not contest this one or any other; an "open" or a retraction in such words still darkens. It counts as a line that is gone: after an emergency stop is released it does not light again. It shows only the day and the status: the plain details of the old words ("staff report") go, and so does their reason, unless every later wording gives the same reason. The health file's count of statuses lit only by lines that are gone (`held_vanishes`) leaves it out while the station still lists it in new words, and counts it apart under `merge` as `held_reworded`.
 
@@ -1975,8 +2152,8 @@ The workflow that serves the repository root, and the one-time shadow check, are
 
 A pass reads the sources due through a concurrent pool (`snowlight/live/pool.py`) on the cadence (`snowlight/live/cadence.py`).
 
-- **Politeness.** One request in flight per host and starts at least `max(5 s, Crawl-delay)` apart, across all 24 workers. Each of Gray's list files, path-style on `s3.amazonaws.com`, is paced under its own bucket (owner decision Q3), the same as its documented per-station address. robots.txt is read at most once per origin a day (kept in `robots.json`), and is still a record, never a gate. A robots.txt that fails, or that asks for a `Retry-After` the pass will not wait for, is kept as unreachable for the day; that wait holds every source on the origin as `deferred` until it ends, and a stopped source starts no further request. A request must answer by its source's deadline (plus a second): its connection, opened fresh for it, is shut then, so a server that trickles its headers or body holds the host no longer. A file several sources read (Cowles' five stations share one) is asked once a pass, and a `Retry-After` or a slow answer it gave is what every source reading it gets for that pass.
-- **Deadlines.** A source gets 60 s, attempts and follows included (two attempts); nothing starts after 240 s into the pass. A source cut off is `late` and due next pass. A server's `Retry-After` is honoured: the source is `deferred` until that wait has passed (at most 24 hours: a longer one is a server's mistake), and no other source waits for it. A 403 or 401 blocks the source for 24 hours. A refusal is never worked around.
+- **Politeness.** One request in flight per host and starts at least `max(5 s, Crawl-delay)` apart, across all 24 workers. Each of Gray's list files, path-style on `s3.amazonaws.com`, is paced under its own bucket (owner decision Q3), the same as its documented per-station address. The sites of TownNews' BLOX are the other way round: 12 lists on 12 hosts that stand on two servers of one company, which answers 429 when it is asked too fast (KOAM's and WRCB's reads of Dec 24, 2026 ended so), and sometimes to a first request. They share one pace key (`BLOX_HOSTS` in `pool.py`), so they are read one after another, about a minute for all of them; a new BLOX list's host goes into that set, and a test holds the registry to it. robots.txt is read at most once per origin a day (kept in `robots.json`), and is still a record, never a gate. A robots.txt that fails, or that asks for a `Retry-After` the pass will not wait for, is kept as unreachable for the day; that wait holds every source on the origin as `deferred` until it ends, and a stopped source starts no further request. A request must answer by its source's deadline (plus a second): its connection, opened fresh for it, is shut then, so a server that trickles its headers or body holds the host no longer. A file several sources read (Cowles' five stations share one) is asked once a pass, and a `Retry-After` or a slow answer it gave is what every source reading it gets for that pass.
+- **Deadlines.** A source gets 60 s, attempts and follows included (two attempts); nothing starts after 240 s into the pass. A BLOX list gets 30 s (`BLOX_SOURCE_DEADLINE`), and none is asked later than 90 s into the pass (`BLOX_DEADLINE`): a pass publishes only when its slowest lane is done, and one lane of 12 lists on a server that is down would hold back every closing of every other list for minutes. A source cut off is `late` and due next pass, where those the last pass left waiting go first in their lane, the one begun longest ago ahead, so no list is left out for good. A server's `Retry-After` is honoured: the source is `deferred` until that wait has passed (at most 24 hours: a longer one is a server's mistake), and no other source waits for it. A 403 or 401 blocks the source for 24 hours. A refusal is never worked around.
 - **Cadence.** Every 5 minutes from 18:00 to 23:00 and from 04:00 to 09:00 in the station's own zone (the zone most of its counties are in; real zone rules, so the windows follow daylight saving time), and while an NWS alert of an allowlisted type covers one of its counties (an alert that names an old Connecticut county counts for each planning region with a town in it, `cli.CONNECTICUT`; the alerts are read every 5 minutes; a failed read keeps the last set for 2 hours). Otherwise every 30 minutes, or the registry's `poll_minutes` when longer. A source the pass did not get to (`late`) is due at the next pass; a failed read (`error`, such as a 429 or 5xx without `Retry-After`) keeps its cadence, so outside the windows and alerts it waits its calm interval, a successor's first read of it included (the successor shows its carried statuses meanwhile). A source is never read again in the same 5-minute grid slot, nor less than 4 minutes after its last pass.
 - **Health share.** G12b counts the sources due in the passes of the last 15 minutes, and every source blocked now but a standing block (below), each by its latest read in that time. Both windows are counted from the passes' starts: a read is kept under the start of the pass that picked its source, the moment the cadence counted that source due, and both are dropped by the same test on the same start, so a source due in the window always has its picking pass's read in it, and that read is its latest (only a pass that picks a source reads it). A pass that read 10 sources or more also counts its own reads alone, and the gate takes the lower share: an outage that starts at a pass is refused at that pass, not only once the window holds nothing but failing reads (up to two passes later after a half-hourly sweep). From Oct 25 to 29 each of the 1261 uploaded passes with 10 reads or more had 84% or more of them good. This makes the gate stricter in one case: a broad degradation that keeps a pass's own reads under 60% (late reads of our pool and deferred reads count as not good, as in the window, since neither gives a fresh say) now refuses every pass until reads recover. Before, good reads still in the window from a half-hourly sweep before the degradation began could carry passes through it. A refusal is exit 3 and the loop goes on; v1 keeps its last good pass, and the `stale` alert opens once the served file is over 15 minutes old. Watch the own share (the commit's good over due) on the first storm-day soak. (Until Oct 30 the reads were kept under their own fetch times and measured from the clock after the reads: each :10 and :40 pass, 15 minutes after a half-hourly sweep, counted the sweep's sources due without their reads, dipped to 37-53% and was refused, 48 times from Oct 25 to 29.) The host commit's good and due stay the pass's raw reads (a standing block's refused re-read included).
 - **Standing blocks.** A standing block is a source whose every read for 12 hours or more was a 401 or 403: `cadence.json` keeps, as `refused_since`, the start of the pass that first refused it in its unbroken run of refusals, and any other answer (a good read, an empty list, an error, a 429, a late or deferred read) ends the run. So does a refusal more than 12 hours after the end of the hold the one before set (the live loop reads a source again within minutes of its hold's end, so only a stretch unread, such as the runs stopping or a station paused and put back, does this): it starts a new block. A manual `live sweep` keeps only the waits and refusals it reads, so its good read of a source does not end that source's run. G12b leaves the standing blocks out of the due sources and out of the pass's own reads, but only while all blocked sources, new and standing together, are no more than 15% of the polled sources (127 of 853 at the landing). Past that every block counts as before, all or nothing: a broad block lowers the share in full from its first pass and for as long as it lasts, and a pass is refused wherever that share is under 60% (or under half the previous pass's), exactly as before (a broad block of a few hundred lists can leave morning passes above 60%, and then they publish, as they did before this). A new block counts as not healthy for its first 12 hours, at its first pass and every pass after, so an onset still dips day passes, can refuse them and can open the `health` alert, as before Dec 1 (the standing blocks no longer pad its bad count, so a small new block under the cap dips the share without, in practice, refusing a pass). Why 12 hours: it is the morning record's read band (09:00-21:00 UTC), so a block first refused at any hour counts in every pass the read labels look at for the next 12 hours, whatever the zone, and it stands before the next day's first morning window (11:30 UTC) when it began by the evening before. Why 15%: 7 sources were held before Dec 1 and 97 to 102 since, which leaves 25 to 30 to spare, while the largest platform's 158 polled lists, a second event the size of Dec 1's on top of today's, or any block of 300 can never leave the share (20% would let the largest platform alone leave). A standing block is read again when its 24-hour hold ends: a refusal there confirms the block and keeps its run, so it stays out (counting each refused re-read would cost the slots of the daily re-read band every day for no safety, since the cap counts those sources either way), and any other answer counts at once. Evidence: from about 15:15 UTC Dec 1 2026 about 65 to 70 more lists answered 403 to the runner; morning passes fell from 0.98 to 0.84-0.88 (about 0.99 without the blocks), day passes to 0.35-0.58; run-start passes read 0.45 and 0.58 and were refused, the `health` alert was open on and off from 17:50 UTC Dec 1, and the read labels read nothing on the school days audited from Dec 2 (Dec 2-4 and Dec 7). A pass leaving k standing blocks out reads what the gate would read had those k lists been retired (the baseline before Dec 1); a pass leaving none out reads exactly as before. One relaxation is accepted: a new failure of another kind (timeouts, errors) is refused at the same share as before Dec 1, not earlier because the standing blocks pad its bad count. The count shows on every pass's log line (`blocks: N blocked, S standing, L left out (cap C)`), in `health.json` (`blocks`) and in the morning record (`left_out`, per slot). The `health` alert does not count standing blocks under the cap; when they are at least half of a platform's lists that platform's `platform` alert is open for them, and restoring or retiring those lists stays an operator's job. A pass whose recently due sources are all standing blocks has nothing left to count: it reads 0 and is refused, as it was before. A block kept before this landed (no `refused_since`) counts from its last refusal.

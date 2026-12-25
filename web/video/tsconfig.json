@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "node"],
+    // make.ts runs in Node as it is, which wants a file's whole name in an import.
+    "allowImportingTsExtensions": true
+  },
+  "include": ["**/*.ts", "../src/env.d.ts", "../src/**/*.d.ts"],
+  "exclude": ["out"]
+}

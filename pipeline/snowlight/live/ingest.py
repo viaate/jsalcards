@@ -152,6 +152,20 @@ def orphan_station(source_id: str) -> Station:
     return Station.model_validate_json(json.dumps(body))
 
 
+def list_address(station: Station) -> str | None:
+    """Where the reader reads a station's list, for the ledger's digest of it
+    (:mod:`snowlight.live.ledger`): its data file with the body it is asked with, else its page
+    with the files the page may lead to. It is what the registry says, never the address an
+    answer came from (a page may lead to one that changes at every read). ``None`` for a
+    station with no address. Never logged: some carry a key."""
+    if station.data_url is not None:
+        return "\n".join(("data", station.data_url, station.data_post or ""))
+    if station.page_url is None:
+        return None
+    loads = station.page_check.loads if station.page_check is not None else ()
+    return "\n".join(("page", station.page_url, station.export_url or "", *sorted(loads)))
+
+
 def station_zone(station: Station, directory: LiveDirectory) -> str:
     """The zone most of the station's counties' schools are in (for a row stamp with none)."""
     fips = set(station.counties.fips) if station.counties is not None else set()
@@ -369,9 +383,16 @@ class Ingest:
         self.stale = set()
         for read in reads:
             self.beat()
+            station = self.stations.get(read.source_id)
             try:
                 observed = self.ledger.observe(
-                    read.source_id, read.outcome, read.fetched_at, read.rows
+                    read.source_id,
+                    read.outcome,
+                    read.fetched_at,
+                    read.rows,
+                    address=None if station is None else list_address(station),
+                    has_moved=station is not None and bool(station.former_urls),
+                    stale=read.stale,
                 )
             except Exception as error:
                 LOG.error("observe %s: %s", read.source_id, type(error).__name__)
@@ -387,6 +408,14 @@ class Ingest:
                 self.recent.append((at or read.fetched_at, read.source_id, False))
                 continue
             outcomes[observed.outcome.value] += 1
+            if observed.moved:
+                LOG.info("ledger: %s first read at its new address", read.source_id)
+            if observed.redated:
+                LOG.info(
+                    "ledger: %s live after a quiet spell, %d held rows dated",
+                    read.source_id,
+                    len(observed.redated),
+                )
             if observed.outcome in GOOD:
                 self.taken.add(read.source_id)
                 self.carried.pop(read.source_id, None)

@@ -12,6 +12,9 @@
  * A second one (golden/late_alert_predictions.json, the same test) is a SYNTHETIC
  * morning with two winter alerts that start too late to count for their day, each
  * read through to the words the panel shows.
+ *
+ * A third (golden/watch_predictions.json) is one with a winter storm watch and a cold
+ * watch out for its second day.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -207,16 +210,13 @@ describe('the golden predictions file', () => {
   });
 });
 
-describe('the golden file of a morning with alerts that start too late', () => {
-  const file = golden('late_alert_predictions.json');
-  const WHY = 'Most schools decide before then, so it does not raise this chance.';
-
-  /** The why a unit's panel shows at `now`, on the school's own clock. */
-  function whyAt(
+/** The why a unit's panel shows at `now`, on the school's own clock, from one file. */
+function panelOf(file: PredictionsFile) {
+  return (
     unit: { readonly district: number } | { readonly school: number },
     now: string,
     posted = false,
-  ): WhyView | null {
+  ): WhyView | null => {
     const outlook = schoolOutlook({
       district: 'district' in unit ? unit.district : null,
       ...('school' in unit ? { school: unit.school } : {}),
@@ -238,7 +238,14 @@ describe('the golden file of a morning with alerts that start too late', () => {
       timeZone: outlook.timeZone,
     });
     return view?.why ?? null;
-  }
+  };
+}
+
+describe('the golden file of a morning with alerts that start too late', () => {
+  const file = golden('late_alert_predictions.json');
+  const WHY = 'Most schools decide before then, so it does not raise this chance.';
+
+  const whyAt = panelOf(file);
 
   it('reads each day that names one, and only those, and every why still adds up', () => {
     const named: string[] = [];
@@ -294,6 +301,95 @@ describe('the golden file of a morning with alerts that start too late', () => {
       const why = whyAt(unit, '2026-01-07T14:30:00Z');
       expect(why?.headline).toBe(`A winter storm warning starts at noon on Thursday. ${WHY}`);
       expect(why?.rows[0]?.title).toBe('No winter alert before school');
+    }
+  });
+});
+
+describe('the golden file of a morning with watches out', () => {
+  const file = golden('watch_predictions.json');
+  const whyAt = panelOf(file);
+  // From 7:30 AM on the 7th on each school's clock (Chicago's, Denver's) the 8th is its panel's day.
+  const CENTRAL = '2026-01-07T13:30:00Z';
+  const MOUNTAIN = '2026-01-07T14:30:00Z';
+  const STORM =
+    'A winter storm watch is out for Thursday. The National Weather Service is watching for a big storm. If the watch turns into a warning, this chance goes up.';
+  const COLD =
+    'A cold watch is out for Thursday. The National Weather Service is watching for very cold air. If the watch turns into a warning, this chance goes up.';
+
+  it('reads each day that names one, whole, and only those', () => {
+    const named: string[] = [];
+    for (const entry of file.districts) {
+      entry.days.forEach((value, at) => {
+        if (value.state !== 'forecast') throw new Error('every day here is a school day');
+        const day = file.days[at] ?? '';
+        const { why } = forecastDetail(value, {
+          day,
+          districts: file.directory.districts,
+          generatedAt: new Date(file.generated_at),
+          neighbors: entry.neighbors ?? [],
+          timeZone: entry.time_zone,
+        });
+        expect(why?.base.points).toBe(Math.round(value.p_no_school * 100));
+        const watch = why?.watch;
+        expect(watch?.at.toISOString().replace('.000Z', 'Z')).toBe(value.why.watch?.at);
+        expect(watch?.alert).toBe(value.why.watch?.alert);
+        if (watch !== undefined) named.push(`${String(entry.district)} ${day} ${watch.alert}`);
+      });
+    }
+    expect(named).toEqual([
+      '0 2026-01-08 winter_storm_watch',
+      '1 2026-01-08 winter_storm_watch',
+      '2 2026-01-08 winter_storm_watch',
+      '3 2026-01-08 winter_storm_watch',
+      '4 2026-01-08 extreme_cold_watch',
+    ]);
+  });
+
+  it('names the watch on the panel of a district, a school and a private school', () => {
+    for (const [unit, now, said] of [
+      [{ district: 1 }, CENTRAL, STORM],
+      [{ school: 7 }, CENTRAL, STORM],
+      [{ district: 4 }, MOUNTAIN, COLD],
+      [{ school: 9 }, MOUNTAIN, COLD],
+    ] as const) {
+      const why = whyAt(unit, now);
+      expect(why?.headline).toBe(said);
+      expect(why?.rows[0]?.title).toBe('No warning or advisory for this day');
+    }
+    // The 7th has none: at 7:05 AM its own words stand.
+    expect(whyAt({ district: 1 }, '2026-01-07T13:05:00Z')?.headline).toBe(
+      'No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it.',
+    );
+  });
+
+  it('says the late alert alone where the day has both', () => {
+    const why = whyAt({ district: 0 }, CENTRAL);
+    expect(why?.headline).toBe(
+      'A winter advisory starts at 1\u00a0PM on Thursday. Most schools decide before then, so it does not raise this chance.',
+    );
+    expect(why?.rows[0]?.title).toBe('No winter alert before school');
+  });
+
+  it('says what it said before of the same file with no watch in it, and every number stays', () => {
+    const text = JSON.stringify(file, (key, value: unknown) =>
+      key === 'watch' ? undefined : value,
+    );
+    const old = parsePredictions(JSON.parse(text));
+    if (old === null) throw new Error('the file without the field does not read');
+    const before = panelOf(old);
+    for (const unit of [{ district: 1 }, { school: 7 }]) {
+      const was = before(unit, CENTRAL);
+      const now = whyAt(unit, CENTRAL);
+      expect(was?.headline).toBe(
+        'No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it.',
+      );
+      expect(was?.rows[0]?.title).toBe('No winter alert');
+      const numbers = (why: WhyView | null) => ({
+        ...why,
+        headline: null,
+        rows: why?.rows.map((one, i) => (i === 0 ? { ...one, title: '' } : one)),
+      });
+      expect(numbers(now)).toEqual(numbers(was));
     }
   });
 });

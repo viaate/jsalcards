@@ -1,0 +1,141 @@
+# Station registry for one platform. Loaded with every other file in this folder
+# by snowlight.sources.stations.registry; see its docstring for the fields.
+# `snowlight stations robots --update` rewrites the robots blocks in place.
+platform:
+  id: kvrr
+  name: KVRR's report of school closings (Fargo and Grand Forks, a published Google document)
+  operator: KVRR (Fargo, ND), on Google Docs
+  adapter: kvrr
+  poll_minutes: 10
+  terms:
+    automated_access: permitted
+    summary: 'KVRR''s terms of use (https://www.kvrr.com/site/terms.html, read 2026-12-24): the site is
+      for personal, noncommercial use, and its material may not be copied, republished or put into another
+      site or service without the station''s written permission. They speak of access ''whether automated
+      or otherwise'' as use of the site, and hold no clause against robots, scraping, crawling or automated
+      access. The list itself is a document published to the web on Google Docs. Google''s Terms of Service
+      (read 2026-12-24) bar ''using automated means to access content from any of our services in violation
+      of the machine-readable instructions on our web pages (for example, robots.txt files ...)''; docs.google.com''s
+      robots.txt allows /document (Crawl-delay 1), and the live poller reads only that document.'
+    evidence:
+    - url: https://www.kvrr.com/site/terms.html
+      read_at: '2026-12-24T23:39:55Z'
+      sha256: a4efcbe24d535d325307e31d8e889e7560db4ee03ad30506ee7fbf6a60e2e796
+      excerpt:
+      - Accessing the Site, in any manner, whether automated or otherwise, constitutes use of the Site
+        and your agreement to be bound by these Terms of Service.
+      - The Site is provided solely for your personal noncommercial use.
+      - You may, however, from time to time, download and/or print one copy of individual pages of the
+        Site for your personal, non-commercial use, provided that you keep intact all copyright and other
+        proprietary notices.
+      - However, you may not, without our prior written permission, frame or inline link any of the content
+        of our Site, or incorporate into another website or other service any of our material, content
+        or intellectual property.
+      - (no clause on robots, spiders, scraping, crawling or forbidding automated access was found in
+        the page's text)
+    - url: https://policies.google.com/terms?hl=en-US
+      read_at: '2026-12-24T23:45:13Z'
+      sha256: 80a117479e1f86f2518044647a45936744e67efdd706c7de2d145dc5045e6f2e
+      excerpt:
+      - using automated means to access content from any of our services in violation of the machine-readable
+        instructions on our web pages (for example, robots.txt files that disallow crawling, training,
+        or other activities)
+    permission: null
+    owner_decision: null
+  notes: 'The second list of the Fargo - Grand Forks market, beside gray-kvly. A program of the station''s
+    writes the document again through the day: today''s list until 4 PM, tomorrow''s from 5 PM on. NO
+    DOCUMENT WITH A CLOSING IN IT HAS BEEN SEEN, so the adapter reads the empty document alone and gives
+    no rows. Any other text under the heading is an error that says a first filled document was met; it
+    opens the `filled` alert (docs/live.md), and nothing lights. Until a person has read that document
+    and added the form of its rows, this list is no proof for any school: it gives no closing, and its
+    silence says nothing (snowlight.predict.labels.SILENT_LISTS).'
+  shared_paths: []
+stations:
+- id: kvrr-fargo
+  platform: kvrr
+  call_sign: KVRR
+  name: KVRR Local News (kvrr.com)
+  market: Fargo-Grand Forks
+  dma: Fargo - Valley City, ND - MN DMA
+  states: [MN, ND]
+  counties:
+    basis: dma
+    source: 'DMA county list: alex-patton/US-TVDMA-BY-COUNTY usa-tvdma-county.csv at commit 7f254b8c1843c62ec976a71c40d366d45f6f29cd
+      (sha256 2e2cd00265a8d704...), names resolved to FIPS with the Census 2025 county Gazetteer; Connecticut
+      via the Census county-to-town crosswalk (snowlight.sources.stations.dma); market ''Fargo - Valley
+      City, ND - MN DMA'''
+    fips: ['27005', '27027', '27029', '27069', '27077', '27087', '27089', '27107', '27111', '27113', '27119',
+      '27125', '27135', '27167', '38003', '38005', '38017', '38019', '38021', '38027', '38031', '38035',
+      '38039', '38045', '38063', '38067', '38071', '38073', '38077', '38081', '38091', '38093', '38095',
+      '38097', '38099']
+  page_url: https://www.kvrr.com/weather/school-closings/
+  data_url: https://docs.google.com/document/d/e/2PACX-1vQAXtDpd-FIiV298lrC_PaUt21jMQjbj-2VXsJjq_U996iOzjSGayLlpobmBnxEFQ6_BJSH12J3uyul/pub?embedded=true
+  export_url: null
+  archive_urls:
+  - https://www.kvrr.com/weather/school-closings/
+  - https://docs.google.com/document/d/e/2PACX-1vQAXtDpd-FIiV298lrC_PaUt21jMQjbj-2VXsJjq_U996iOzjSGayLlpobmBnxEFQ6_BJSH12J3uyul/pub?embedded=true
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand check of 2026-12-24. Live read of https://www.kvrr.com/weather/school-closings/
+    2026-12-24T23:39:12Z: HTTP 200, 264727 bytes, Last-Modified Thu, 24 Dec 2026 23:03:55 GMT; it holds
+    no list of its own and frames the document. Live read of the document 2026-12-24T23:39:17Z: HTTP 200,
+    181085 bytes, no Last-Modified; made ''Thursday December 24 2026 17:38:06'', heading ''Tomorrow''s
+    School Closings or Delays:'', ''No announcements at this time.'' That morning it had said the same
+    under ''Today''s School Closings or Delays:'', made at 07:38:07: both headings were seen, both empty.
+    Read by this station''s entry and adapter 2026-12-24T23:51:51Z: HTTP 200, 181192 bytes, kvrr-standings,
+    empty, 0 rows, made 17:43:06, five minutes after the one before. No document with a closing in it
+    has been seen, and how one writes a school is not known: the first one is an error (kvrr: ''a first
+    filled document was met''), must be read by a person, and the form of its rows is added then.'
+  list_files:
+  - url: https://docs.google.com/document/d/e/2PACX-1vQAXtDpd-FIiV298lrC_PaUt21jMQjbj-2VXsJjq_U996iOzjSGayLlpobmBnxEFQ6_BJSH12J3uyul/pub?embedded=true
+    loaded_by: frame
+    seen: The station's closings page frames it (<iframe src=... width="100%" height="1500">, live read
+      2026-12-24).
+  page_check: null
+  robots:
+  - url: https://www.kvrr.com/weather/school-closings/
+    checked_at: '2026-12-24T23:46:07Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - ai2bot
+    - ai2bot-dolma
+    - anthropic-ai
+    - applebot-extended
+    - bytespider
+    - ccbot
+    - chatgpt-user
+    - claude-web
+    - claudebot
+    - cohere-ai
+    - diffbot
+    - facebookbot
+    - friendlycrawler
+    - google-extended
+    - gptbot
+    - iaskspider/2.0
+    - icc-crawler
+    - imagesiftbot
+    - img2dataset
+    - meta-externalagent
+    - oai-searchbot
+    - omgili
+    - omgilibot
+    - perplexitybot
+    - petalbot
+    - scrapy
+    - timpibot
+    - velenpublicwebcrawler
+    - webzio-extended
+    - youbot
+    sha256: ad706f32e4a0b0b1b798b598866def868dd85e31446706ab1ba5def1f6b49e47
+  - url: https://docs.google.com/document/d/e/2PACX-1vQAXtDpd-FIiV298lrC_PaUt21jMQjbj-2VXsJjq_U996iOzjSGayLlpobmBnxEFQ6_BJSH12J3uyul/pub?embedded=true
+    checked_at: '2026-12-24T23:46:07Z'
+    state: parsed
+    allowed: true
+    rule: 'Allow: /document'
+    crawl_delay: 1.0
+    disallowed_agents: []
+    sha256: c961ee90a56ffca2483087a7896bc4fc819a29ac0e7f0f8bba17df8a5da47a37

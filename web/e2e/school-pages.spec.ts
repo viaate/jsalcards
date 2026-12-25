@@ -202,8 +202,8 @@ test.describe('the open site', () => {
       'Chance of no school on ',
       // The one plain reason the panel shows under the chance (its Wednesday's: Tuesday is closed).
       `<p class="reason">${chanceFormat.plain.headline.calm(30)}</p>`,
-      // What the forecast is for, by the directory's one entry.
-      'This forecast is for Shawnee Mission East High as the federal school directory lists it: one entry, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
+      // Which school the chance is for: its name, grades and address.
+      '<p class="for">This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.</p>',
       'href="/?school=201164001574"',
     ]) {
       expect(html).toContain(text);
@@ -225,6 +225,7 @@ test.describe('the open site', () => {
     await expect(page.locator('main')).toContainText(
       'The chance of a snow day is on the live map.',
     );
+    await expect(page.locator('p.for')).toHaveCount(0);
     await expect(page.locator('main')).toContainText(`No closing, delay or remote day posted for`);
     await context.close();
   });
@@ -264,7 +265,7 @@ test.describe('the open site', () => {
       '<h1>Page not found</h1>',
       'By name: https://snowlightmap.com/schools/&lt;state&gt;/names/&lt;first two letters of the name&gt;.txt',
       'By NCES id: https://snowlightmap.com/schools/ids/&lt;first 7 digits of the id&gt;.txt',
-      '<a href="/schools/">https://snowlightmap.com/schools/</a>',
+      '<p class="map"><a href="/">Live map</a></p><p class="map"><a href="/schools/">Schools by state</a></p>',
     ]) {
       expect(html).toContain(text);
     }
@@ -284,6 +285,11 @@ test.describe('the open site', () => {
     await still.goto(`${site}${guess}`);
     await expect(still.locator('h1')).toHaveText('Page not found');
     await expect(still.locator('main')).toContainText('By NCES id: ');
+    // A person meets the live map first, then the states, above the lines for tools.
+    await expect(still.locator('main a')).toHaveText(['Live map', 'Schools by state']);
+    await still.getByRole('link', { name: 'Schools by state' }).click();
+    await expect(still.locator('h1')).toHaveText('Schools by state');
+    await still.goBack();
     expect(still.url()).toBe(`${site}${guess}`);
     await plain.close();
     // With one, the school found by its id, open in the Snowlight map.

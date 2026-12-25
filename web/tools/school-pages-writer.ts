@@ -22,6 +22,7 @@ import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { dayAfterLent } from './day-after-switch.ts';
 import type { StagedFiles } from './school-pages.ts';
 import { stagedNaming } from './school-names.ts';
 import type { NameFixes } from '../src/text/school-names.ts';
@@ -152,9 +153,14 @@ function hookSiteImports(): void {
   });
 }
 
-/** The builder, loaded from its source under `root` (the web folder). */
+/**
+ * The builder, loaded from its source under `root` (the web folder), with the forecast's setting
+ * the panel's words read (src/app/steps.ts), which the bundler gives the site (vite.config.ts): a
+ * page then says what the panel says.
+ */
 async function loadBuilder(root: string): Promise<PagesBuilder> {
   hookSiteImports();
+  Object.assign(globalThis, { __DAY_AFTER_LENT__: dayAfterLent() });
   const url = pathToFileURL(path.join(root, 'src', 'pages', 'build.ts')).href;
   return (await import(url)) as PagesBuilder;
 }

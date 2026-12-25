@@ -53,3 +53,6 @@ Thumbs.db
 *.swp
 pipeline/.cache/
 pipeline/out/
+
+# The videos web/video/make.ts makes, their frames and the files it keeps
+web/video/out/

@@ -78,11 +78,11 @@ is recent). For each school and local day:
    district's schools, which then have rows of their own. One whose list holds one day's rows
    at a time (West Virginia's, :attr:`~snowlight.live.resolve.Resolved.day_by_day`) keeps none
    for a day it still has other rows of. A list that still shows a day's rows that morning
-   (West Virginia's, WDEL's: :attr:`~snowlight.live.resolve.Resolved.holds_mornings`) keeps none
-   that it was not seen to have at :data:`~snowlight.live.provenance.MORNING_KEPT` or later of
-   its own day, so a closing moved to the next day at 5:30 AM, or a list cleared then, leaves
-   the day dark. Once such a list has moved to the next day, its rows for this one are kept as
-   a TV list's.
+   (West Virginia's, WDEL's, WIBX's: :attr:`~snowlight.live.resolve.Resolved.holds_mornings`)
+   keeps none that it was not seen to have at :data:`~snowlight.live.provenance.MORNING_KEPT` or
+   later of its own day, so a closing moved to the next day at 5:30 AM, or a list cleared
+   then, leaves the day dark. Once such a list has moved to the next day, its rows for this
+   one are kept as a TV list's.
 4. **Until further notice** (F14): a status the reader marks open-ended also covers
    the school days after its first, up to the school's local today and three
    school days in all, while its row is present and its source held. Never one of a list whose

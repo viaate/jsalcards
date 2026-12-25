@@ -67,17 +67,27 @@ Variants this adapter reads:
     The "Closings Display" page Sinclair's Chameleon ticker renders into (KATV's
     ``sbgcg.com`` page, WZTV's ``/resources/ftptransfer/wztv/closings/report.html``):
     a script application whose data address is written base64-encoded
-    (``const jsonUrl = atob('...')``). ``DEFERRED``, following the decoded address
-    (the Chameleon query, which carries the page's own public key).
+    (``const jsonUrl = atob('...')``). The page the Ross-Flow writer makes on
+    ``sbgcg.com`` (``/TickCore/Ross-Flow/closings-output.php?station=WSTM``, WSTM's and
+    KRCG's lists, read 2026-12-24) has the same title and holds the address as a
+    constant of its own, decoded two lines on (``const encodedJsonUrl = "..."``, then
+    ``jsonUrl = encodedJsonUrl ? atob(encodedJsonUrl) : ""``). ``DEFERRED``, following
+    the decoded address (the Chameleon query, which carries the page's own public
+    key: no error here repeats it). A page whose address is missing, empty or broken
+    shows "NO CLOSINGS AT THIS TIME." itself; it has no list to read, so it raises
+    :class:`~snowlight.sources.stations.model.ShapeError` and is never an empty list.
 
 ``chameleon-json``
     The Chameleon query's answer: ``{"generated": ..., "bladeQueryItem": [...]}``
     or ``{"closingGroup": {"closingList": [...]}}`` (the display page reads
-    either). Each item is a row: ``institution_name`` (else ``name``) is the name,
-    ``statusName`` the status and ``lastModified`` the update text, as the display
-    page shows them; every other field goes in ``raw_extra`` under its own name.
-    An empty list is the empty state (the display page then says "NO CLOSINGS AT
-    THIS TIME.").
+    either); since December 2026 also the file WCYB's, WLOS' and WTOV's display pages
+    load beside themselves (``/resources/ftptransfer/{call}/closings/cham-closings.json``).
+    Each item is a row: ``institution_name`` (else ``name``) is the name,
+    ``statusName`` the status and ``lastModified`` (else ``modifiedDate``) the update
+    text, as the display pages show them; every other field goes in ``raw_extra``
+    under its own name. A list of one closing may be that closing alone, without its
+    brackets: every display page reads it so. An empty list is the empty state (the
+    display page then says "NO CLOSINGS AT THIS TIME.").
 
 Anything else raises :class:`~snowlight.sources.stations.model.ShapeError`.
 """
@@ -113,15 +123,22 @@ _EMBED = "NewsCustomPage_htmlEmbed"
 _EMBED_HTML = re.compile(r'NewsCustomPage_htmlEmbed[^"\\]*\\*"\s*,\s*\\*"html\\*"\s*:\s*\\*"')
 _IFRAME_SRC = re.compile(r"<iframe\b[^>]*?\bsrc\s*=\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
 _LIST_FRAME = re.compile(
-    r"/resources/ftptransfer/|ftptransfer\.sinclairstoryline\.com/|sbgcg\.com/Ticker/",
+    r"/resources/ftptransfer/|ftptransfer\.sinclairstoryline\.com/"
+    r"|sbgcg\.com/(?:Ticker|TickCore/Ross-Flow)/",
     re.IGNORECASE,
 )
 _ATOB = re.compile(r"const\s+jsonUrl\s*=\s*atob\(\s*'([A-Za-z0-9+/=]+)'\s*\)")
-_CHAMELEON_TITLE = "<title>Closings Display</title>"
+_ENCODED = re.compile(r'const\s+encodedJsonUrl\s*=\s*"([A-Za-z0-9+/=]*)"\s*;')
+_DECODED = re.compile(
+    r'\bjsonUrl\s*=\s*encodedJsonUrl\s*\?\s*atob\(\s*encodedJsonUrl\s*\)\s*:\s*""\s*;'
+)
+DISPLAY_TITLE = "<title>Closings Display</title>"
+_ESCAPED_SPACE = re.compile(r"\\+[nrt]")
 _ESCAPES = {"u003c": "<", "u003e": ">", "u0026": "&", "u0027": "'"}
 _WINDOW = 4000
 _EMBED_END = "presentationKey"
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_TEXT_ROW = re.compile(rb"([0-9a-f]+):T([0-9a-f]+),")
 _EMBED_REF = re.compile(r"\$([0-9a-f]+)\\*\"")
 _PUSH = re.compile(r'self\.__next_f\.push\(\[1,\s*"((?:[^"\\]|\\.)*)"\]\)')
 _SHELL = "sinclairDigital.siteSlug"
@@ -130,12 +147,14 @@ _SHELL_SLUG = re.compile(r"sinclairDigital\.siteSlug\s*=\s*\"([^\"]*)\"")
 _INJECTED_KEY = re.compile(r'"injectedMarkup"\s*:\s*(?=")')
 _BASE64 = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 _NAME_KEYS = ("institution_name", "name")
+_STAMP_KEYS = ("lastModified", "modifiedDate")
 _ROW_KEYS = frozenset({"institution_name", "statusName", "lastModified"})
 
 
 def _unescape_payload(fragment: str) -> str:
-    """Undo the script payload's string escaping around an embed (backslashes, \\u00XX)."""
-    text = fragment.replace("\\", "")
+    """Undo the script payload's string escaping around an embed: \\u00XX, every other
+    backslash, and an escaped line break or tab, which reads as a space."""
+    text = _ESCAPED_SPACE.sub(" ", fragment).replace("\\", "")
     for escaped, character in _ESCAPES.items():
         text = text.replace(escaped, character)
     return text
@@ -157,15 +176,25 @@ def _rsc_stream(text: str) -> str:
 
 
 def _rsc_text(stream: str, reference: str) -> str:
-    """Return the stream's text chunk ``{reference}:T{hex byte length},{text}``."""
-    found = re.search(rf"(?:^|\n){reference}:T([0-9a-f]+),", stream)
-    if found is None:
-        raise ShapeError(f"the page's closings embed refers to ${reference}, which it lacks")
-    length = int(found.group(1), 16)
-    raw = stream[found.end() :].encode()
-    if len(raw) < length:
-        raise ShapeError(f"the page's text chunk ${reference} is cut short")
-    return raw[:length].decode(errors="replace")
+    """Return the stream's text chunk ``{reference}:T{hex byte length},{text}``.
+
+    A text row has its length and no line break after it, so the next row, another text's
+    perhaps, begins where it ends; every other row ends at its line break.
+    """
+    raw = stream.encode(errors="replace")
+    start = 0
+    while start < len(raw):
+        found = _TEXT_ROW.match(raw, start)
+        if found is None:
+            start = raw.find(b"\n", start) + 1 or len(raw)
+            continue
+        start = found.end() + int(found.group(2), 16)
+        if found.group(1).decode() != reference:
+            continue
+        if start > len(raw):
+            raise ShapeError(f"the page's text chunk ${reference} is cut short")
+        return raw[found.end() : start].decode(errors="replace")
+    raise ShapeError(f"the page's closings embed refers to ${reference}, which it lacks")
 
 
 def _embed_html(text: str, start: int) -> tuple[str, str | None]:
@@ -234,16 +263,37 @@ def _facade_page(text: str) -> Listing:
     return deferred(FACADE_PAGE, (found[0],))
 
 
-def _chameleon_page(text: str) -> Listing:
+def _data_address(text: str) -> tuple[str, str]:
+    """Return a display page's data address, still encoded, and the script that holds it.
+
+    Raises:
+        ShapeError: the page names none, an empty one, or more than one.
+    """
     match = _ATOB.search(text)
-    if match is None:
+    if match is not None:
+        return match.group(1), f"{match.group(0)};"
+    decoded = _DECODED.search(text)
+    held = {found.group(1): found.group(0) for found in _ENCODED.finditer(text)}
+    if decoded is None or not held:
         raise ShapeError("the Chameleon display page names no data address")
+    if len(held) > 1:
+        raise ShapeError(f"the Chameleon display page names {len(held)} data addresses")
+    ((address, line),) = held.items()
+    if not address:
+        raise ShapeError("the Chameleon display page holds an empty data address: no list to read")
+    return address, f"{line}{decoded.group(0)}"
+
+
+def _chameleon_page(text: str) -> Listing:
+    """Follow a display page to its data address (no error repeats it: it carries a key)."""
     try:
-        url = base64.b64decode(match.group(1), validate=True).decode("ascii")
+        url = base64.b64decode(_data_address(text)[0], validate=True).decode("ascii")
     except (binascii.Error, UnicodeDecodeError) as error:
-        raise ShapeError(f"the Chameleon data address does not decode: {error}") from error
+        raise ShapeError(
+            f"the Chameleon data address does not decode: {type(error).__name__}"
+        ) from None
     if not url.startswith("https://"):
-        raise ShapeError(f"the Chameleon data address is not an https URL: {url[:60]!r}")
+        raise ShapeError("the Chameleon data address is not an https URL")
     return deferred(CHAMELEON_PAGE, (url,))
 
 
@@ -255,7 +305,8 @@ def _chameleon_row(item: object) -> ParsedRow | None:
         raise ShapeError("a Chameleon closing has no statusName")
     name = next((found for key in _NAME_KEYS if (found := text_field(item, key))), "")
     skip = _ROW_KEYS | ({"name"} if not text_field(item, "institution_name") else set())
-    return row(name, status, text_field(item, "lastModified"), extra_from(item, skip))
+    stamp = next((key for key in _STAMP_KEYS if text_field(item, key)), "lastModified")
+    return row(name, status, text_field(item, stamp), extra_from(item, skip | {stamp}))
 
 
 def parse_chameleon(data: object) -> Listing:
@@ -269,6 +320,8 @@ def parse_chameleon(data: object) -> Listing:
         items = data["bladeQueryItem"]
     else:
         raise ShapeError("the Chameleon answer holds neither bladeQueryItem nor closingList")
+    if items and isinstance(items, Mapping):
+        items = [items]  # one closing alone, as the display pages' normalizeList reads it
     if not isinstance(items, list):
         raise ShapeError("the Chameleon closing list is not a list")
     rows: list[ParsedRow] = []
@@ -316,7 +369,7 @@ def parse(body: bytes) -> Listing:
     header = allen.read_header_table(text)
     if header is not None:
         return header
-    if _CHAMELEON_TITLE in text:
+    if DISPLAY_TITLE in text:
         return _chameleon_page(text)
     page = read_page(text)
     if page is not None:
@@ -358,9 +411,7 @@ def slice_body(body: bytes) -> bytes:
         facade = f'sinclairDigital.facade = {{"data":{{"injectedMarkup":{json.dumps(injected)}}}}};'
         return document(f"<script>{shell}\n{facade}</script>")
     if listing_read.variant == CHAMELEON_PAGE:
-        found = _ATOB.search(text)
-        line = found.group(0) if found is not None else ""
-        return document(f"{_CHAMELEON_TITLE}<script>{line};</script>")
+        return document(f"{DISPLAY_TITLE}<script>{_data_address(text)[1]}</script>")
     if listing_read.variant == FRAME_PAGE:
         frame = next(m for m in _IFRAME_SRC.finditer(text) if _LIST_FRAME.search(m.group(1)))
         return document(f'<iframe src="{frame.group(1)}"></iframe>')

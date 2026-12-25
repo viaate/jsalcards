@@ -80,7 +80,7 @@ describe('the notification', () => {
     const delayed = { kind: 'status', status: 'delayed', shift: 120, clock: 600 };
     expect(show({ ...delayed, details: [0, 3, 8] }).options.body).toBe(
       'Delayed start today (Tue, Jan 12). 2-hour delay. Starts at 10:00\u00a0AM. ' +
-        'Students and staff. Buses run snow routes. No breakfast.',
+        'For students and staff. Buses run snow routes. No breakfast.',
     );
     // Details only add: a payload without them, or with ones that do not read, says the status.
     for (const details of [undefined, [], 'x', [8, 3], [3, 3], [22], [-1], ['3'], [1.5]]) {
@@ -106,7 +106,7 @@ describe('the notification', () => {
     expect(body.length).toBeLessThanOrEqual(160);
     // Whole sentences, from the first detail on, in order.
     expect(body.slice(status.length + 2)).toBe(
-      'Students and staff. Staff report, students stay home. Staff report late.',
+      'For students and staff. Staff go in, students stay home. Staff start late too.',
     );
     expect(`${body} Buses run snow routes.`.length).toBeGreaterThan(160);
     const closed = show({
@@ -117,7 +117,7 @@ describe('the notification', () => {
       details: [1],
     });
     expect(closed.options.body).toBe(
-      'Closed today (Tue, Jan 12). Staff report, students stay home.',
+      'Closed today (Tue, Jan 12). Staff go in, students stay home.',
     );
   });
 
@@ -184,7 +184,7 @@ describe('the notification', () => {
       'Tomorrow (Tue, Jan 12): 62% chance of no school',
     );
     expect(show({ kind: 'chance', percent: 82, rise: true }, evening).options.body).toBe(
-      'Tomorrow (Tue, Jan 12): up to 82% chance of no school',
+      'Tomorrow (Tue, Jan 12): 82% chance of no school. It went up.',
     );
     const night = show({ kind: 'night', percent: 35 }, evening);
     expect(night.options.body).toBe('Tomorrow (Tue, Jan 12): 35% chance of no school');

@@ -530,8 +530,9 @@ def test_the_forecast_arriving_is_not_said_as_up_from_and_each_later_change_is()
 def test_a_record_s_start_holds_and_the_read_only_raises_from_it() -> None:
     """The day after a winter closing starts at its record (own or borrowed, 32% here): with a
     quiet read or none, exactly that, at every pass; a snowy read never takes it under it, nor
-    over the district's advisory day after a closing with the same read where that is higher."""
-    model = model_with(ON)
+    over the district's advisory day after a closing with the same read where that is higher. (A
+    start by the day's forecast high: test_after_high.py.)"""
+    model = model_with(ON, world.day_after_lent(world.CONFIG, "on"))
     record = model.after_record[1]
     quiet, heavy = Forecasts({DAYS[0]: {1: QUIET}}), Forecasts({DAYS[0]: {1: HEAVY}})
     after = SITUATION_POSITION["advisory_after"]

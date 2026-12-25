@@ -281,6 +281,22 @@ def test_the_day_after_a_private_school_closed() -> None:
     # The day after a recorded closing borrows the plain day's days, and says so.
     assert after.why.base.kind in {"similar_days", "day_after", "pooled"}
     assert getattr(after.why.base, "borrowed", True)
+    # No state's record serves a private school: with every district closed under an alert too, the
+    # same day and every other private school's, whether Missouri's is lent to other states or not.
+    for to in ("off", "alert_days", "on"):
+        config = world.day_after_lent(world.CONFIG, to)
+        same = forecast_file(
+            build_model(world.directory(), world.model(), config, chicago),
+            classes,
+            days,
+            NOW,
+            closed_on=lambda _d: frozenset(range(5)),
+            last=None,
+            private_classes=private,
+            closed_schools=lambda day: frozenset({7}) if day == date(2026, 1, 5) else None,
+            closed_alerted=lambda _d: frozenset(range(5)),
+        )
+        assert (same.schools, same.outlooks) == (found.schools, found.outlooks)
 
 
 def test_a_private_school_s_day_with_no_class_says_a_winter_alert_is_out() -> None:

@@ -57,8 +57,6 @@ including a sheet without that header row, a cell outside the header's columns,
 a school row before any district, and a sheet that lists no school.
 """
 
-import csv
-import io
 import re
 from dataclasses import dataclass
 from html import escape, unescape
@@ -67,7 +65,7 @@ from selectolax.parser import HTMLParser, Node
 
 from snowlight.sources.stations.body import decode
 from snowlight.sources.stations.gap_markup import (
-    collapse,
+    csv_rows,
     deferred,
     document,
     html_text,
@@ -194,20 +192,13 @@ def _table(tree: HTMLParser) -> Listing:
     return _grid_rows(rows, TABLE)
 
 
-def _csv(text: str) -> Listing:
-    rows = list(csv.reader(io.StringIO(text)))
-    if not rows or len({len(row) for row in rows}) != 1:
-        raise ShapeError("a closure sheet's CSV rows are not all the same width")
-    return _grid_rows([[collapse(cell) for cell in row] for row in rows], CSV)
-
-
 def parse(body: bytes) -> Listing:
     """Read a county office's closure sheet (any form), or a page on the way to it."""
     text = html_text(body)
     head = text[:4000].lower()
     if "<html" not in head and "<!doctype" not in head:
         if UPDATED_LABEL in text:
-            return _csv(text)
+            return _grid_rows(csv_rows(text), CSV)
         raise ShapeError("neither a closure sheet nor a page that frames one")
     tree = HTMLParser(text)
     if tree.css_first("table.waffle") is not None:

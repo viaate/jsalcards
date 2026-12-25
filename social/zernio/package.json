@@ -1,0 +1,11 @@
+{
+  "name": "snowlight-social-zernio",
+  "private": true,
+  "type": "module",
+  "description": "Posts to Instagram and TikTok through Zernio. Runs by hand, never on the site.",
+  "scripts": {
+    "zernio": "node --env-file-if-exists=../../.env zernio.mjs",
+    "test": "node --test"
+  },
+  "dependencies": { "@zernio/node": "0.4.482" }
+}

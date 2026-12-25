@@ -39,6 +39,8 @@ const RECORDS: SearchRecord[] = [
     ),
   ),
   record('school', 'SYNT99', 'Tarrowby Elementary', 'Tarrowby, TX', 30, -97, 20),
+  record('school', 'SYNP1', 'Pellwick Christian Schools', 'Wrackby, MN', 45, -94, 30),
+  record('school', 'SYNP2', 'Oxfell Christian', 'Pellwick, OH', 40, -82, 900),
   record('school', 'SYNH1', 'Harlowe School', 'Wrackby, MN', 45, -94, 900),
   record('school', 'SYNH2', 'Marlowe Elementary', 'Oxfell, OH', 40, -82, 20),
 ];
@@ -80,6 +82,10 @@ describe('the word school typed after a name', () => {
     const near = { lat: 40, lon: -82, km: 40 };
     expect(ids('quenby school', 16, near)).toEqual(['SYND1', 'SYNQ1', 'SYNQ2']);
     expect(ids('corvane high school', 16, near)).toEqual(ids('corvane high school'));
+  });
+
+  it('counts "Schools" in a name as good as the "school" typed', () => {
+    expect(ids('pellwick christian school')).toEqual(['SYNP1', 'SYNP2']);
   });
 
   it('changes no other text', () => {

@@ -95,8 +95,9 @@ not polled. robots.txt does not exclude a station: the owner decided on
 URL's verdict is recorded in ``robots`` (by ``snowlight stations robots``) and in
 every live read's health. Counties are five-digit county FIPS codes; ``basis`` says
 where they come from (``dma``: the station's market in a published DMA county list;
-``observed``: counties that appear in the station's own lists; ``state``: a
-statewide list, every county of its state).
+``observed``: counties that appear in the station's own lists, or that its own
+site names as the ones it covers; ``state``: a statewide list, every county of its
+state).
 """
 
 import json

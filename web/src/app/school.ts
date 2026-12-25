@@ -127,7 +127,7 @@ export interface StatusLineView {
   readonly detail: string | null;
   /** "Winter storm · Posted 5:12 AM", or null. */
   readonly note: string | null;
-  /** "Students and staff. Buses run snow routes. No breakfast.", or null (src/copy-details.ts). */
+  /** "For students and staff. Buses run snow routes.", or null (src/copy-details.ts). */
   readonly said: string | null;
   /**
    * The school's own day the line is for, by the clock its status was read by; null for a

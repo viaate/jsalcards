@@ -202,12 +202,14 @@ UNCLASSIFIED: Final[frozenset[str]] = frozenset(
         "ecc",
         "eventdelay",
         "heritage",
+        "kvrr",
         "lockwood",
         "ncpr",
         "npg",
         "npg-articles",
         "riba",
         "weatherthreat",
+        "wibx",
     }
 )
 """Platforms no replay critic has classified yet, out until one does."""

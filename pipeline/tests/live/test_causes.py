@@ -21,7 +21,7 @@ from snowlight.live.pool import PassResult, SourceResult
 from snowlight.live.reads import keep_pass
 from snowlight.live.state import ARCHIVE
 from snowlight.sources.stations.fetch import RunResult
-from snowlight.sources.stations.model import HealthStatus, SourceHealth
+from snowlight.sources.stations.model import FIRST_FILLED, HealthStatus, SourceHealth
 
 NOW = datetime(2026, 1, 16, 12, tzinfo=UTC)
 
@@ -32,6 +32,7 @@ def result(
     *,
     health: HealthStatus | None = None,
     in_health: int | None = None,
+    reason: str = "synthetic",
 ) -> SourceResult:
     """SYNTHETIC: one source's read of a pass, with a last health record when ``health``."""
     found = RunResult()
@@ -39,7 +40,7 @@ def result(
         found.health.append(
             SourceHealth(
                 source_id="tv", url=None, checked_at=NOW, status=health, rows=0,
-                http_status=in_health, reason="synthetic" if health is not HealthStatus.EMPTY
+                http_status=in_health, reason=reason if health is not HealthStatus.EMPTY
                 else None,
             )
         )  # fmt: skip
@@ -65,6 +66,27 @@ def result(
         (result(Outcome.DEFERRED, None), Cause.DEFERRED),
         (result(Outcome.PARTIAL, 200), Cause.PARTIAL),
         (result(Outcome.ERROR, 302), Cause.ERROR),
+        (result(Outcome.ERROR, 200, health=HealthStatus.ERROR, in_health=200), Cause.ERROR),
+        (
+            result(
+                Outcome.ERROR,
+                200,
+                health=HealthStatus.ERROR,
+                in_health=200,
+                reason=f"unrecognized shape: {FIRST_FILLED}, for 2027-01-12: SYNTHETIC",
+            ),
+            Cause.FIRST_FILLED,
+        ),
+        (
+            result(
+                Outcome.ERROR,
+                200,
+                health=HealthStatus.ERROR,
+                in_health=200,
+                reason=f"unrecognized shape: 'SYNTHETIC {FIRST_FILLED}'",
+            ),
+            Cause.ERROR,  # words a page holds are not the adapter's
+        ),
     ],
 )
 def test_each_cause(read: SourceResult, cause: Cause) -> None:

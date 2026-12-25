@@ -82,6 +82,42 @@ model:
       closed: 1586
       days: 4882
       weather_sha256: 7550449a8e8a78a984c3c2edc4f502ce3b1aa2bb42461df991ba504441075c11
+  # What of Missouri's number above is lent to every state with no record of its own, right after a
+  # winter closing. "alert_days", as the site serves it: a day with an alert class starts no lower
+  # there, and a day with none does not take the number. "on": both. "off": neither, so an alert day
+  # keeps its class's level. "on" is off the table outside Missouri: of the 257 such days with no
+  # alert through Dec 17, 2026, 2 had no school (3 of 264 with Dec 18). Only 17 days had an alert,
+  # too few to take the floor away. While day_after_high below is on, no day with no alert reads this
+  # line; with that switch off, such a day outside Missouri keeps none_after's fallback above.
+  # docs/predict.md, "The day after a winter closing in every state".
+  day_after_lent: "alert_days"  # off | alert_days | on. Keep the quotes: a bare off is refused
+  # The school day right after a winter closing follows that day's forecast high, in every state (the
+  # ruling of 2026-12-25). It takes the place of day_after's flat 32% on a day with no alert class,
+  # and is the floor of a day with one where it says more. THE SWITCH is its first line: "off" gives
+  # day_after and day_after_lent above alone, and changes the site's words with it, read when the
+  # site is built (web/tools/day-after-switch.ts).
+  # The chance is 1 / (1 + exp(-(at_warm + cooling * c - L))): c is 0 at a high of 45 F or more, 1 at
+  # 32 F or less and in a straight line between; L is 0 in the states of full, lower in every other.
+  # So 8% to 49% in Missouri and Kentucky and 1% to 14% elsewhere. A high not read yet: the last good
+  # read of that day's high, else day_after's share at the state's own level (32%, or 8%).
+  # Not typed in: `uv run snowlight predict day-after-high --weather <labels>/weather.parquet` counts
+  # at_warm and cooling from the record, data/predict/mo-highs.csv.gz (its SHA-256 below) and the
+  # class history, prints the held-out scores by storm and by school year, and with --check fails
+  # when these numbers differ. lower and full are rulings: no other state's record counts its open
+  # days. Kentucky takes Missouri's level: its own calendar files, never in the fit, bear that level
+  # out on cold days, and say far more stayed closed than the other states' level would.
+  # docs/predict.md, "The day after a winter closing, by the forecast high", has the scores, what
+  # stays unproven, and what January 2027 may change here and when.
+  day_after_high:
+    serve: "on"  # on | off. Keep the quotes
+    warm: 45
+    cold: 32
+    at_warm: -2.436
+    cooling: 2.397
+    lower: 1.75
+    full: [mo, ky]
+    highs_sha256: cad9b5b5b5a0ce4136dd2038d19b32f64829bbc7c6f86d43457072a0b28eafbc
+    weather_sha256: 43dd6732a73c7649a44c98622913e127564e7de8260cc9986463f6a317fb77d0
   # Missouri's alert days (the lead's ruling of 2026-12-15; it overrules LR-9 and the region
   # delta's clip for Missouri only). A Missouri district takes the record's share, closed of
   # days, in place of its class's level on an advisory, snow warning or cold day: the first
@@ -104,6 +140,26 @@ model:
         first: {closed: 439, days: 567}
         later: {closed: 191, days: 198}
       weather_sha256: 7550449a8e8a78a984c3c2edc4f502ce3b1aa2bb42461df991ba504441075c11
+  # A storm over the days off, in Missouri (docs/predict.md, "A storm over the days off"). With
+  # serve "on", a Missouri district's first school day back, with no alert class of its own, starts
+  # at the record's share, closed of days, when the days off just before it (a weekend, or a weekend
+  # and one more day off) had a winter advisory (advisory) or a winter storm, ice storm or blizzard
+  # warning (warning), unless it had no school the school day before: then the day after's own rule
+  # stands. Off: every chance is what it was. It rests on few storms (22 dates and 7) and Missouri's
+  # rows were seen before the rule was written, so they prove nothing about it. It stays off until West
+  # Virginia's and New Mexico's records are scored (the lead's ruling of 2026-12-25). On Missouri's
+  # rows neither number is proven better than 1%: drawn by date, the change in Brier score reaches
+  # +0.007 (advisory) and +0.057 (warning). After a warning no district closed on 4 of the 7 dates,
+  # and without the largest one the 42% is 30%. Not typed in:
+  # `uv run snowlight predict state-test-levels --check` counts them
+  # (data/predict/state-test.json, off_advisory and off_warning), and a test holds the two alike.
+  days_off:
+    mo:
+      serve: "off"            # off | on. Keep the quotes: a bare off is YAML's false and is refused
+      advisory: {closed: 699, days: 3346}
+      warning: {closed: 253, days: 596}
+      weather_sha256: 43dd6732a73c7649a44c98622913e127564e7de8260cc9986463f6a317fb77d0
+      weather_off_sha256: 7428c95563f93fb9ee5c98e1779f4509bd3eac0cfdc7a79249dbf027e7218b04
 
 # The backtest (spec c.3).
 backtest:
@@ -144,8 +200,8 @@ serve:
   # live outcome-blind labels, the plausibility pull; all set by live_score below), never from an
   # archive closure share. Off: the served chain, as before.
   anchor: true
-  # Piece 3 (docs/predict.md, "The reasons"): off until the lead turns them on. Off, every chance
-  # is the base alone, byte for byte as before piece 3.
+  # Piece 3 (docs/predict.md, "The reasons"): closed for good on Dec 24, 2026, so off they stay. Off,
+  # every chance is the base alone, byte for byte as before piece 3.
   reasons: false              # the reasons' terms (forecast amounts, districts next door) move the chance
   announces: false            # a district's usual posting time is its forecasts' announces_at
   reasons_gate_override: ""   # names the lead who signed off on serving terms whose backtest v2 gate failed; empty: refused
@@ -163,9 +219,10 @@ serve:
   # newest run until its class snapshot (9 PM the evening before on the school's clock), the
   # snapshot's from then on, each counting its snow and ice from the snapshot.
   forecast_adjust: "on"       # off | on
-  # S7-F (docs/predict.md, "The night-before outlook"): with PREDICT_OUTLOOK on, a district whose zone
-  # has no forecast run under 3 hours old gets the issued-alerts-only chance (identity, the lead's
-  # decision of 2026-10-20), or the pass goes dark (dark). Off and shadow publish as before either way.
+  # S7-F (docs/predict.md, "The night-before outlook": closed for good on Dec 24, 2026, and off):
+  # with PREDICT_OUTLOOK on, a district whose zone has no forecast run under 3 hours old gets the
+  # issued-alerts-only chance (identity, the lead's decision of 2026-10-20), or the pass goes dark
+  # (dark). Off and shadow publish as before either way.
   forecast_stale: identity
   # The night chart (docs/predict.md, "The night chart"; option (iv), NBM 1-hour snowfall): on since
   # Nov 1, 2026, with the owner's OK. On, a gated pass reads the blend (at most chart_hold_seconds)
@@ -515,7 +572,7 @@ live_score:
     supply: {dates: 8, date_classes: 10, states: 3, rows: 300, max_date_share: 0.40}  # evidence (switching on only): moved dates, moved date-classes, states, rows, the largest date's share
     class_min: {rows: 100, date_classes: 3}  # a class binds once it holds these rows over these moved date-classes
   call_time:                      # predict-next CALL-TIME (Nov 3; docs/predict.md, "The usual call time"): each district's usual call time u and a decline past it, while every required list proves the district silent; the term off (CALL-TIME-1), nothing served changes
-    serve: "off"                  # off only: config refuses any other until LIVE-READS lands (CALL-TIME-2 plugs into the shared live switch at the end of predict read-labels with its own switch_call_time block, arms the names off and on and no frozen_key, and its code in live_switch.TERMS: groups fitted only on dates before D, its extra checks)
+    serve: "off"                  # off only: config refuses any other. The decline is closed for good since Dec 24, 2026 (docs/predict.md): CALL-TIME-2, the part that would switch it on, does not come; the view in the log stays
     classes: [advisory, warning, cold]  # a call is a map time on a day of these serving classes
     evening_from: "18:00"         # D-1 local: before it a call is ahead (no sample); from it to midnight, evening (kept apart, never in u)
     morning_until: "09:30"        # 00:00 to this local on D: a morning call (in u); later, late (never in u)

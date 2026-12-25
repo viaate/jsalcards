@@ -3,7 +3,7 @@ check (snowlight.predict.day_after). SYNTHETIC: every LEAID, day and call here i
 
 import argparse
 import hashlib
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -89,6 +89,23 @@ CLASSES = {
     ("2999909", date(2025, 1, 6)): 2,
     ("2999910", date(2024, 12, 19)): 1,
 }
+
+
+def test_the_closed_day_is_the_day_before_or_a_friday_as_the_site_says_it() -> None:
+    """The site says when school was off from the day alone (web/src/data/school-calendar.ts,
+    schoolDayBefore): Friday for a Monday and for the Tuesday after the third Monday of January and
+    of February, else the day before. Held here on every day of forty years that has a closed day,
+    so a change of the calendar fails here until the site's side follows."""
+    day, back = date(2015, 8, 1), set()
+    while day < date(2055, 8, 1):
+        closed = closed_day(day)
+        if closed is not None:
+            holiday = day.weekday() == 1 and day.month <= 2 and 16 <= day.day <= 22
+            days = 3 if day.weekday() == 0 else 4 if holiday else 1
+            assert (day - closed).days == days, day
+            back.add(days)
+        day += timedelta(days=1)
+    assert back == {1, 3, 4}
 
 
 def test_a_pair_is_a_no_school_alert_day_and_the_next_school_day_with_no_alert() -> None:

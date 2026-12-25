@@ -11,6 +11,7 @@ from snowlight.competitor import truth
 from snowlight.predict import calendar
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.labels import (
+    SILENT_LISTS,
     WEATHER_REASONS,
     DayLit,
     LabelInputs,
@@ -279,6 +280,18 @@ def test_an_empty_read_alone_on_a_storm_day_needs_a_market_peer() -> None:
     elsewhere = {"kaaa": "Kansas City", "kbbb": "Wichita"}
     found = label_day(DAY, inputs(reads=[empty, peer], market_of=elsewhere), {}, SETTINGS)
     assert outcomes(found)["d1"] == "unknown"
+
+
+def test_a_list_whose_silence_says_nothing_backs_no_other_lists_empty_read() -> None:
+    # KVRR's stands beside a list of its market, and no filled one of it has ever been read: its
+    # empty read is no second word that a storm day's schools were open.
+    empty = read("kaaa", "2025-01-06T13:00:00", state="empty", rows=0)
+    for silent in sorted(SILENT_LISTS):
+        beside = read(silent, "2025-01-06T13:20:00", state="empty", rows=0)
+        market = {"kaaa": "Kansas City", silent: "Kansas City"}
+        found = label_day(DAY, inputs(reads=[empty, beside], market_of=market), {}, SETTINGS)
+        assert outcomes(found) == {"d1": "unknown", "d2": "open"}
+        assert whys(found)["d1"] == "empty_uncorroborated"
 
 
 TROPICAL_ONLY = (Reason.FLOODING, Reason.SEVERE_STORMS, Reason.HURRICANE)

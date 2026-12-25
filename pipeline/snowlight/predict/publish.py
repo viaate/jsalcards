@@ -230,6 +230,10 @@ class State:
     """Each district's weather class per school day as the passes up to its training snapshot
     saw it (:func:`snowlight.predict.live_labels.record_snapshots`): what the live days'
     labels are counted under."""
+    days_off: dict[str, object] = field(default_factory=dict)
+    """Each district's weather class on the days off of the last 10 days, taken as the school
+    days' are (:mod:`snowlight.predict.days_off`), apart from ``snapshots``: neither the labels
+    nor the evidence store read it. Empty: not known."""
     products: list[dict[str, object]] = field(default_factory=list)
     """The outlook's product log (S7-F, :class:`snowlight.predict.alerts_live.ProductLog`):
     kept only while ``PREDICT_OUTLOOK`` is shadow or on."""
@@ -297,7 +301,8 @@ class State:
     def _outlook_json(self, when: Callable[[datetime | None], str | None]) -> dict[str, object]:
         """The outlook's keys, only when it keeps any (so a pass with the outlook off keeps
         the state it kept before S7-F F3, byte for byte), and those of the evidence record, of
-        who carries whom and of when the remembered alerts start, only when they hold any."""
+        who carries whom, of when the remembered alerts start and of the days off, only when they
+        hold any."""
         found: dict[str, object] = {}
         if self.products or self.products_since is not None:
             found["products"] = self.products
@@ -321,6 +326,8 @@ class State:
             found["boundaries_held_since"] = when(self.boundaries_held_since)
         if self.alert_starts:
             found["alert_starts"] = self.alert_starts
+        if self.days_off:
+            found["days_off"] = self.days_off
         if self.memory_taken is not None:
             found["memory_taken"] = self.memory_taken
         if self.checked_at is not None:
@@ -339,6 +346,7 @@ class State:
         since = value.get("memory_since")
         observed = value.get("observed_at")
         snapshots = value.get("snapshots")
+        days_off = value.get("days_off")
         products = value.get("products")
         products_since = value.get("products_since")
         products_observed = value.get("products_observed")
@@ -380,6 +388,7 @@ class State:
             memory_taken=taken if isinstance(taken, str) and taken else None,
             checked_at=checked_at,
             snapshots=dict(snapshots) if isinstance(snapshots, dict) else {},
+            days_off=dict(days_off) if isinstance(days_off, dict) else {},
             products=list(products) if isinstance(products, list) else [],
             products_since=datetime.fromisoformat(products_since)
             if isinstance(products_since, str)

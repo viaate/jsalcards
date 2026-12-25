@@ -34,8 +34,9 @@ raw text:
     (``thin_station``), or on a storm day one under ``capture_min_share`` of its source's
     median rows (``small_capture``); an empty read is void while another source of its market
     holds ``market_rows_void`` rows in the window (``voided_empty``), and on a storm day empty
-    reads alone count only when another source of the market read too
-    (``empty_uncorroborated``). The counts and medians are the record's (it keeps 10 days).
+    reads alone count only when another source of the market read too, other than one whose
+    silence says nothing (``empty_uncorroborated``). The counts and medians are the record's
+    (it keeps 10 days).
   - A district a present row of any list named for D, or for every day (a withheld,
     undated or dissenting row), from the day before through the end of its window, is never
     ``open`` (``listed_unread``; stricter than the archive, which lets a district any of
@@ -96,6 +97,7 @@ from snowlight.predict.day_status import READING, last_statuses
 from snowlight.predict.geography import state_of_leaid
 from snowlight.predict.labels import (
     LABEL_SCHEMA,
+    SILENT_LISTS,
     LitStatus,
     Outcome,
     StationRead,
@@ -147,6 +149,46 @@ def _iso(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat()
 
 
+def take_classes(  # noqa: PLR0913 - the entries, the days, the pass's classes and when
+    found: dict[str, object],
+    days: Iterable[tuple[int, date]],
+    *,
+    content: str,
+    zones: Sequence[str],
+    classes: npt.NDArray[np.int64],
+    now: datetime,
+    window: Window,
+) -> None:
+    """Take this pass's classes into the entries ``found`` holds by day: for each of ``days``
+    (its column in ``classes`` and the day) and each zone whose snapshot time has not passed,
+    every district of that zone gets its class now, and the zone its time taken. An entry of
+    another directory content restarts."""
+    size = len(zones)
+    by_zone: dict[str, list[int]] = defaultdict(list)
+    for index, zone in enumerate(zones):
+        by_zone[zone].append(index)
+    for d, day in days:
+        key = day.isoformat()
+        earlier = found.get(key)
+        entry: dict[str, object] = (
+            earlier
+            if isinstance(earlier, dict)
+            and earlier.get("content") == content
+            and len(str(earlier.get("classes", ""))) == size
+            else {"content": content, "classes": UNKNOWN_CLASS * size, "taken": {}}
+        )
+        chars = list(str(entry["classes"]))
+        before = entry.get("taken")
+        taken: dict[str, object] = dict(before) if isinstance(before, dict) else {}
+        for zone, members in sorted(by_zone.items()):
+            if now > window.snapshot(day, zone):
+                continue
+            for index in members:
+                chars[index] = str(int(classes[index, d]))
+            taken[zone] = _iso(now)
+        found[key] = {"content": content, "classes": "".join(chars), "taken": taken}
+
+
 def record_snapshots(  # noqa: PLR0913 - the record, the pass's classes and when
     snapshots: Mapping[str, object],
     *,
@@ -181,32 +223,10 @@ def record_snapshots(  # noqa: PLR0913 - the record, the pass's classes and when
         ):
             continue
         found[key] = value
-    size = len(zones)
-    by_zone: dict[str, list[int]] = defaultdict(list)
-    for index, zone in enumerate(zones):
-        by_zone[zone].append(index)
-    for d, day in enumerate(days):
-        if not is_school_day(day):
-            continue
-        key = day.isoformat()
-        earlier = found.get(key)
-        entry: dict[str, object] = (
-            earlier
-            if isinstance(earlier, dict)
-            and earlier.get("content") == content
-            and len(str(earlier.get("classes", ""))) == size
-            else {"content": content, "classes": UNKNOWN_CLASS * size, "taken": {}}
-        )
-        chars = list(str(entry["classes"]))
-        before = entry.get("taken")
-        taken: dict[str, object] = dict(before) if isinstance(before, dict) else {}
-        for zone, members in sorted(by_zone.items()):
-            if now > window.snapshot(day, zone):
-                continue
-            for index in members:
-                chars[index] = str(int(classes[index, d]))
-            taken[zone] = _iso(now)
-        found[key] = {"content": content, "classes": "".join(chars), "taken": taken}
+    school = [(d, day) for d, day in enumerate(days) if is_school_day(day)]
+    take_classes(
+        found, school, content=content, zones=zones, classes=classes, now=now, window=window
+    )
     return dict(sorted(found.items()))
 
 
@@ -677,7 +697,7 @@ class _Windows:
             window = station_window(qualified, every, self.morning, self.settings)
             readers: dict[str, set[str]] = defaultdict(set)
             for source, item in window.items():
-                if item.populated or item.empty:
+                if (item.populated or item.empty) and source not in SILENT_LISTS:
                     readers[self.morning.market_of.get(source, source)].add(source)
             self.found[key] = (window, readers)
         return self.found[key]
