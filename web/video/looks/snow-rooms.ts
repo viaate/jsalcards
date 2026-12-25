@@ -1,5 +1,5 @@
 /**
- * The places of a day of snow, on a stage in meters: a door with the night and its snow behind it, a
+ * The places of a day of snow, on a stage in meters: a door with a gray morning and its snow behind it, a
  * teacher's desk with a puddle on a tray, a laptop full of faces, the window over it, a letter, and
  * the board on which a child's height is kept.
  */
@@ -106,7 +106,7 @@ function pine(g: Pen, [x, y]: V2, high: number, light: number): void {
   }
 }
 
-/** An opening in the wall at `y`, and the snowy night behind it. `through` draws what goes out there. */
+/** An opening in the wall at `y`, and the snowy morning behind it. `through` draws what goes out there. */
 export function doorway(
   g: Pen,
   on: Stage,
@@ -120,8 +120,9 @@ export function doorway(
   within(g, hole, () => {
     const far = mix(low, top, 0.47);
     const sky = g.createLinearGradient(0, top, 0, far);
-    sky.addColorStop(0, 'rgb(12 10 14)');
-    sky.addColorStop(1, 'rgb(62 48 46)');
+    // The sun is up behind the clouds: school has begun.
+    sky.addColorStop(0, 'rgb(98 95 98)');
+    sky.addColorStop(1, 'rgb(158 149 140)');
     g.fillStyle = sky;
     g.fillRect(left - 40, top - 10, right - left + 80, far - top + 20);
     const w = right - left;
@@ -276,7 +277,8 @@ export function drawPuddle(
     const down = clamp(flag);
     const high = wide * 0.56;
     const shakes = hit > 0 && hit < 9 ? 0.2 * Math.exp(-hit * 5) * Math.sin(hit * 24) : 0;
-    drawGrade(g, [fx + 90 * (1 - down), fy - (1 - down) * 620], high, t, 0.05 + shakes - 0.35 * (1 - down)); // prettier-ignore
+    // It comes down beside the face, not across it.
+    drawGrade(g, [fx + 430 * (1 - down) ** 0.7, fy - (1 - down) * 620], high, t, 0.05 + shakes + 0.3 * (1 - down)); // prettier-ignore
   }
 }
 

@@ -1032,7 +1032,8 @@ export const snowman = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         if (home <= 0) return;
         const go = glide(home);
         const last = groupAt(atStart());
-        const [u, by] = [1 - go, [1000, last.foot[1] - 60]] as const;
+        // Low enough that its hat stays under her last word.
+        const [u, by] = [1 - go, [1000, last.foot[1] + 330]] as const;
         const foot: V2 = [
           u * u * 1420 + 2 * u * go * by[0] + go * go * last.foot[0],
           u * u * 760 + 2 * u * go * by[1] + go * go * last.foot[1],
