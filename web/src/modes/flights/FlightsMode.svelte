@@ -1271,6 +1271,11 @@
     color: var(--text-3);
   }
 
+  /* On the lit row the dim words would sink into it. */
+  .fl-option.is-target .fl-option-kind {
+    color: var(--text-2);
+  }
+
   .fl-option-name {
     font-size: 14px;
     line-height: 19px;

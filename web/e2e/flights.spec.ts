@@ -18,6 +18,7 @@ import sharp from 'sharp';
 import { flightsCopy } from '../src/copy-flights';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { OFFSHORE_OPEN_ZOOM } from '../src/modes/flights/us-offshore';
+import { contrastOf } from './contrast';
 
 /** Schools' layers on the shared map (src/modes/schools-layers.ts SCHOOL_LAYER_IDS). */
 const SCHOOL_LAYER_IDS = [
@@ -748,7 +749,9 @@ test('searches a route and shows Best time to fly, then a flight from it', async
   const field = page.getByRole('combobox', { name: 'Search an airport, flight or route' });
   await expect(field).toBeVisible({ timeout: 60_000 });
   await field.fill('MCI to LAX');
-  await expect(page.getByRole('option', { name: /MCI to LAX/ })).toBeVisible();
+  const option = page.getByRole('option', { name: /MCI to LAX/ });
+  await expect(option).toHaveClass(/is-target/);
+  expect(await contrastOf(option.locator('.fl-option-kind'))).toBeGreaterThanOrEqual(4.5);
   // Picked from the keyboard: the panel takes the focus, as Schools' does.
   await field.press('Enter');
   await expect(page).toHaveURL(/route=MCI-LAX/);
@@ -1888,6 +1891,13 @@ test('draws Flights in the light theme in its own tokens', async ({ page, contex
   const background = await panel.evaluate((element) => getComputedStyle(element).backgroundColor);
   // Daylight's surface is white; Midnight's is near black.
   expect(background).toBe('rgb(255, 255, 255)');
+  // The kind of place beside the row the keyboard is on.
+  await page
+    .getByRole('combobox', { name: 'Search an airport, flight or route' })
+    .fill('MCI to LAX');
+  const option = page.getByRole('option', { name: /MCI to LAX/ });
+  await expect(option).toHaveClass(/is-target/);
+  expect(await contrastOf(option.locator('.fl-option-kind'))).toBeGreaterThanOrEqual(4.5);
 });
 
 test('draws the switch as a sibling of the search under Snowball, its words whole in either face', async ({

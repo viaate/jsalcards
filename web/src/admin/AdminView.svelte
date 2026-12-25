@@ -309,6 +309,12 @@
     border-radius: 8px;
   }
 
+  /* The browser's own gray does not read on every theme's fields. */
+  .admin :global(input::placeholder) {
+    color: var(--text-2);
+    opacity: 1;
+  }
+
   .admin :global(.button) {
     height: 34px;
     padding: 0 12px;

@@ -587,6 +587,23 @@
     min-height: 52px;
   }
 
+  /* What a row says in place of a switch is whole: on two lines where a small phone has no room
+     for one. */
+  .notify .group .row .value {
+    text-align: right;
+    text-wrap: balance;
+    white-space: normal;
+  }
+
+  /* The title keeps its word and the note of a save its own: the reason gives way to both. */
+  .notify .group .head .label {
+    min-width: max-content;
+  }
+
+  .notify .group .head .value {
+    flex-shrink: 1;
+  }
+
   h3 {
     margin: 0;
     font-size: 16px;

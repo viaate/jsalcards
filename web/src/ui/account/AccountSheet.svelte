@@ -622,8 +622,10 @@
 
   /* Under the account control on a wide screen; a sheet from the foot of a phone's. */
   .sheet {
-    /* Rows that undo something: Turn off everywhere (NotifySettings.svelte), Delete account. */
-    --destructive: #ff6961;
+    /* Rows that undo something: Turn off everywhere (NotifySettings.svelte), Delete account. A
+       theme whose cards this red does not read on brings its own (theme/themes.ts undo), and
+       Daylight's is under this rule. */
+    --destructive: var(--undo, #ff6961);
 
     position: fixed;
     top: calc(var(--inset-top) + var(--edge) + var(--bar-height) + 8px);
@@ -654,6 +656,11 @@
       0 0 0 1px var(--bg),
       0 16px 40px rgb(var(--shadow) / 0.6);
     animation: arrive 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  /* The same red for a light card. */
+  :global(:root[data-theme='daylight']) .sheet {
+    --destructive: #d70015;
   }
 
   header {
