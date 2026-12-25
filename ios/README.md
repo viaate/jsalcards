@@ -2918,20 +2918,20 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 
 - **Sent, tapped, live.** Messages sent the card and wrote "Delivered" under it. The bubble said "Tap to see this.": the
   simulator tells a bubble which message it stands for no more than before. A tap on it opened the card over the chat, iOS
-  handing the message over, with no step of the test's. The open card then went by itself from 41% to 53%, to 64%,
-  round to the full ring and "Closed", and back to 41% when the closing was taken back; light, dark and at the largest
-  text; nothing was sent again.
-- **The bubble behind it.** After the tap the log has the same bubble draw 41% and then 53% by what the opened card
-  handed on. It was behind the opened card then, so there is no picture of it.
+  handing the message over, with no step of the test's. Closed again, the same bubble in the chat said 41% and went by itself to
+  64%, to 91%, to the whole snowflake and "Closed", and back to 41% when the closing was taken back; light and dark; nothing was
+  sent again. With no network it kept what it said, and an hour and a half later it was gray and said "No update".
+- **The light.** From one number to another and to a closing it moved at the screen's own pace, 60 pictures a second.
 - **The address.** The app opened by a card's own address shows that school with its live number, over another home school and
   with no school picked. A tap on the opened card does it too: the app came to the front at the card's school.
 - **Both sides.** The bubble not tapped yet says "Tap to see this." on the sender's side and on the side that got it, at once
   and later. Tapped there, it showed 41% and kept it in the chat.
-- **Room and memory.** Every face fits the card's height at four text sizes, up to the second accessibility size, and
-  no words are smaller than iOS's caption, 12 points at the standard size. One school's card's reads took
-  25 MB in an app of their own, ten cards of ten schools 25 MB, and 63 MB with a predictions file as large as the whole
-  country's; the ten read each shared file once. In Messages itself the card's part stood at 62 to 64 MB with the small
-  files, 72 MB at its peak (`footprint`), so the country's file may take it to about 110 MB there: not measured.
+- **Room and memory.** Every face fits the card's height at four text sizes, up to the largest, and in a bubble whose height is
+  from the standard one. The smallest words are a very long school name's, just under 10 points at the standard size. The first
+  picture of a card took 0.6 s in an app just started and 0.05 s after that. In Messages itself the card's part stood at
+  about 63 MB with the small files, 82 MB at its peak (`footprint`). Each school's card reads for itself: ten cards of ten schools took
+  2 MB more than one in an app of their own, and about 285 MB more where the host had no small parts and each read a file as large
+  as the whole country's.
 - **The app taken off the phone.** The same chat, opened after Snowlight was deleted, shows the last picture Messages kept
   of each bubble, still, with "Get Snowlight" under the one that was received.
 

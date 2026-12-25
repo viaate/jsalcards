@@ -11,12 +11,6 @@ public struct HillPlan: Sendable {
         public let size: Double
         public let at: Double
         public let room: Double
-
-        public init(size: Double, at: Double, room: Double) {
-            self.size = size
-            self.at = at
-            self.room = room
-        }
     }
 
     public let height: Double
