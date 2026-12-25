@@ -23,6 +23,7 @@ from predict.test_forecast_adjust import DAY, NATION, SETTINGS, forecast
 from snowlight.predict import anchor as an
 from snowlight.predict import cli, forecast_live, labels, serve, standing
 from snowlight.predict import forecast_adjust as fa
+from snowlight.predict.after_high import level
 from snowlight.predict.artifact import SITUATION_KEYS
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.exposure import CLASSES, Exposure, Tally
@@ -775,6 +776,101 @@ def test_the_how_page_says_the_starts_the_config_holds() -> None:
     target = {klass: 100 * prior[klass].target for klass in CLASSES}
     assert STARTS_RAISED.format(**target) in words
     assert (START_FROM_LISTS in words) is (round(target["cold"], 6) == 10.0)
+
+
+NEXT_DAY: dict[world.Lent, tuple[str, ...]] = {
+    "on": (
+        "We use that number in every state.",
+        "We use it when school was off under a winter alert.",
+        "If the next day has no alert, it starts at that number. If it has an alert, it starts no"
+        " lower.",
+    ),
+    "alert_days": (
+        "We use that number when school was off under a winter alert.",
+        "If the next day has an alert, it starts no lower than that number, in every state.",
+        "If it has no alert, it starts at that number only in Missouri.",
+    ),
+    "off": (
+        "We use that number only in Missouri.",
+        "We use it when school was off under a winter alert.",
+        "If the next day has no alert, it starts at that number. If it has an alert, it starts no"
+        " lower.",
+    ),
+}
+"""The How page's words on where Missouri's number for the day after a winter closing is used, by
+``model.day_after_lent``."""
+NEXT_DAY_ELSEWHERE = (
+    "In other states, the next day with no alert starts low, like other days with no alert."
+)
+"""... and, where a day with no alert does not take it, on every other state's."""
+NEXT_DAY_BY_HIGH = (
+    "They stayed closed more often when it stayed cold.",
+    "So the chance follows the next day\u2019s forecast high.",
+    "It is highest at {cold} degrees or less, and lowest at {warm} degrees or more.",
+    "In most other states, fewer schools stay closed a second day, so the chance starts lower"
+    " there.",
+    "We use this when school was off under a winter alert and the next day has none.",
+    "If the next day has an alert, it starts no lower than the share in Missouri\u2019s list, in"
+    " every state.",
+    "Until we have the forecast high, that day starts at a set number.",
+)
+"""The How page's words on that day while it follows its forecast high
+(``model.day_after_high.serve``)."""
+
+
+def test_the_how_page_says_where_missouri_s_next_day_number_is_used() -> None:
+    """The page holds the words of each setting and shows the one the config says: a build of the
+    site reads the same line (web/tools/day-after-switch.ts, held by web/tests), so turning the
+    line leaves neither the page nor the chances behind. Each setting's words are what the model
+    does with it: every district takes the number, or only Missouri's, on the next day with no
+    alert, as the floor under one with an alert, or on both; and where the first does not take it,
+    another state's next day starts where its other days with no alert do."""
+    words = (WEB / "copy-how.ts").read_text()
+    assert "${NEXT_DAY}" in words
+    assert "typeof __DAY_AFTER_LENT__ === 'string' ? __DAY_AFTER_LENT__ : 'off'" in words
+    assert "${nextDayCopy[NEXT_DAY_SET]}" in words
+    for to, parts in NEXT_DAY.items():
+        said = re.search(rf"^  {to}:\s+'(.*)',$", words, re.MULTILINE)
+        assert said is not None, to
+        elsewhere = () if to == "on" else (NEXT_DAY_ELSEWHERE,)
+        assert said[1] == " ".join((*parts, *elsewhere)), to
+    built = (WEB.parent / "vite.config.ts").read_text()
+    assert "__DAY_AFTER_LENT__: JSON.stringify(dayAfterLent())" in built
+    every = list(range(len(world.DISTRICTS)))
+    missouri = [i for i in every if world.DISTRICTS[i].startswith("29")]
+    takers: dict[world.Lent, tuple[list[int], list[int]]] = {
+        "on": (every, every),
+        "alert_days": (missouri, every),
+        "off": (missouri, missouri),
+    }
+    for to, (calm_days, alert_days) in takers.items():
+        config = world.day_after_lent(CONFIG, to)
+        found = build_model(world.directory(), world.model(), config, lambda _x, _y: None)
+        assert sorted(found.after_record) == alert_days
+        assert [i for i, r in sorted(found.after_record.items()) if not r.floor_only] == calm_days
+        calm, after = (SITUATION_POSITION[key] for key in ("none", "none_after"))
+        assert np.array_equal(found.p[:, after], found.p[:, calm])
+        assert float(found.p[:, after].max()) <= 0.05  # "low" on the panel too (LOW_POINTS)
+    assert CONFIG.model.fallback["none_after"] == "none"
+
+
+def test_the_how_page_says_how_the_next_day_follows_its_forecast_high() -> None:
+    """The words shown while the forecast high decides, each held to the committed rule: the two
+    highs it stops at, the lower level of other states, and the floor of a day with an alert."""
+    words = (WEB / "copy-how.ts").read_text()
+    said = re.search(r"^  by_high:\s+'(.*)',$", words, re.MULTILINE)
+    rule = CONFIG.model.day_after_high
+    assert said is not None
+    assert rule is not None
+    cold, warm = int(rule.cold), int(rule.warm)
+    assert said[1] == " ".join(NEXT_DAY_BY_HIGH).format(cold=cold, warm=warm)
+    full, lower = ([level(rule, high, full=at) for high in range(20, 56)] for at in (True, False))
+    for chances in (full, lower):
+        assert chances == sorted(chances, reverse=True)
+        assert {chances[high - 20] for high in range(20, cold + 1)} == {max(chances)}
+        assert {chances[high - 20] for high in range(warm, 56)} == {min(chances)}
+    assert all(less < more for less, more in zip(lower, full, strict=True))
+    assert CONFIG.model.day_after_lent == "alert_days"  # the floor, in every state
 
 
 NEXT_DOOR_OFF = "When districts next door post a closing, that does not change the chance."

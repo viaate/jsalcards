@@ -27,9 +27,16 @@ learns the share on all school years but one and scores it on that one, for each
 score and log loss, the chance clipped to [0.001, 0.999] for the log), against the 1% floor the
 pass served before. One pooled level: splitting it by D's class did worse held out.
 
-Every other state's district takes the same level on the same days until its state has a
-record of its own (the lead's ruling of 2026-12-15; ``serve.after_records``, its base
-``borrowed``).
+With the config's ``model.day_after_high`` on, a day with no alert follows its forecast high in
+every state (:mod:`snowlight.predict.after_high`, counted from these same pairs). This level is then
+what Missouri's day says while its high is not read, and the floor of a day with an alert.
+
+What a district of every other state takes of it, until its state has a record of its own, is the
+config's ``model.day_after_lent`` (``serve.after_records``, its base ``borrowed``). ``"on"``: the
+same level on the same days (the lead's ruling of 2026-12-15), and as the floor under a day with an
+alert. ``"alert_days"``: that floor alone, a day with no alert keeping the chain's day after
+(``none_after``) where it has no high to follow. ``"off"``: neither. docs/predict.md says which is
+served.
 
 Codes, dates and counts only: no district name. Its lines hold counts by school year only.
 """
@@ -118,6 +125,15 @@ def closed_day(day: date) -> date | None:
     if (day - found).days > MAX_GAP_DAYS or found.month in OUT_OF_SEASON:
         return None
     return found
+
+
+def days_off_before(day: date) -> tuple[date, ...]:
+    """The days off between the school day before ``day`` and ``day`` (:func:`closed_day`); none
+    where the two are next to each other, or where no day before it is counted."""
+    school = closed_day(day)
+    if school is None:
+        return ()
+    return tuple(school + timedelta(days=n) for n in range(1, (day - school).days))
 
 
 @dataclass(frozen=True, slots=True)

@@ -36,7 +36,14 @@ import numpy as np
 import numpy.typing as npt
 
 from snowlight.directory.points import NO_DISTRICT, Points
-from snowlight.predict import alert_levels, day_after, forecast_adjust, forecast_values, trial_guard
+from snowlight.predict import (
+    after_high,
+    alert_levels,
+    day_after,
+    forecast_adjust,
+    forecast_values,
+    trial_guard,
+)
 from snowlight.predict import standing as standing_file
 from snowlight.predict.alerts_live import LiveEvent, Starts, UgcIndex, first_starts
 from snowlight.predict.anchor import (
@@ -58,10 +65,10 @@ from snowlight.predict.artifact import (
     RecordDay,
     Settings,
 )
-from snowlight.predict.calendar import forecast_days, is_school_day, previous_school_day
-from snowlight.predict.config import LabelSettings, PredictConfig
+from snowlight.predict.calendar import forecast_days, is_school_day
+from snowlight.predict.config import DayAfterHigh, LabelSettings, PredictConfig
 from snowlight.predict.exposure import CLASS_OF_WEATHER, CLASSES
-from snowlight.predict.forecast_values import NO_FORECASTS, Forecasts
+from snowlight.predict.forecast_values import NO_FORECASTS, NO_HIGHS, Forecasts, Highs
 from snowlight.predict.geography import REGION_OF, districts_near, neighbors, state_of_leaid
 from snowlight.predict.habit_record import FullRow
 from snowlight.predict.labels import NO_SCHOOL, WEATHER_REASONS
@@ -93,17 +100,22 @@ from snowlight.predict.situations import (
     SITUATIONS,
     Event,
     Group,
+    HeadsUp,
     Situation,
     WeatherClass,
     Window,
     counts,
     district_class,
+    heads_up_strength,
+    in_effect,
 )
 from snowlight.predict.terms import NO_TERMS
 from snowlight.predict.terms import Model as TermsModel
 from snowlight.predict.why import (
     ALERT_KIND,
+    DAYS_OFF_STORM,
     LATE_ALERT,
+    WATCH_NAME,
     WEATHER_NAME,
     Of,
     Standing,
@@ -119,8 +131,12 @@ from snowlight.schemas.predictions import (
     MAX_OUTLOOKS,
     MAX_SCHOOL_NEIGHBORS,
     MAX_ZONES,
+    AfterHighBase,
     AlertFrom,
     ClassBase,
+    DaysOffBase,
+    DaysOffStorm,
+    DayWatch,
     DistrictForecast,
     Forecast,
     NoThreat,
@@ -426,9 +442,9 @@ class PrivateServe:
 @dataclass(frozen=True, slots=True)
 class AfterRecord:
     """A deployed district's day after a winter closing from its state's own school records
-    (``model.day_after``), or from Missouri's where its state has none of its own: the chance
-    and late start it publishes, and the record's days it is said over (``closed`` of
-    ``days``)."""
+    (``model.day_after``), or from Missouri's where its state has none of its own and the config
+    lends it (``model.day_after_lent``): the chance and late start it publishes, and the record's
+    days it is said over (``closed`` of ``days``)."""
 
     state: RecordState
     """The state whose record it is."""
@@ -441,7 +457,55 @@ class AfterRecord:
     days: int
     borrowed: bool = False
     """The district is in another state, which has no record of its own: ``state``'s is lent
-    to it (the lead's ruling of Dec 15, 2026; its base says so)."""
+    to it (``model.day_after_lent``; its base says so)."""
+    floor_only: bool = False
+    """It is lent as the floor under an alert day alone (``model.day_after_lent``
+    ``"alert_days"``): a day with no alert class keeps the chain's ``none_after``."""
+
+
+@dataclass(frozen=True, slots=True)
+class HighStart:
+    """Where a district's day right after a winter closing starts, by its forecast high
+    (:class:`HighRule`)."""
+
+    level: float
+    """The rule's chance before publishing rounds it (the frozen record's ``pr``)."""
+    p: float
+    q: float
+    q_rate: float
+    high: int | None
+    """The day's forecast high it follows (degrees F); ``None``: not read."""
+    lower: bool
+    """The district's state starts lower than the record's."""
+
+
+@dataclass(frozen=True, slots=True)
+class HighRule:
+    """The day after a winter closing by its forecast high, in every state
+    (``model.day_after_high`` with its switch on, :mod:`snowlight.predict.after_high`)."""
+
+    settings: DayAfterHigh
+    share: float
+    """The record's flat share (``model.day_after``), where a high not read starts from."""
+    full: tuple[bool, ...]
+    """By deployed district index: its state is at the record's level (``settings.full``)."""
+    q_rate: tuple[float, ...]
+    """By deployed district index: its ``none_after`` late-start rate."""
+    floor: float
+    ceiling: float
+
+    def start(self, index: int, high: int | None, q_rate: float | None = None) -> HighStart:
+        """The day's start at ``high``, published as the chain's chances are
+        (:func:`publish_rates`); ``q_rate``: the day's own late-start rate, for an alert day."""
+        full = self.full[index]
+        level = (
+            after_high.unread_level(self.settings, self.share, full=full)
+            if high is None
+            else after_high.level(self.settings, high, full=full)
+        )
+        late = self.q_rate[index] if q_rate is None else q_rate
+        p, q = publish_rates(np.array([level]), np.array([late]), self.floor, self.ceiling)
+        return HighStart(level, float(p[0]), float(q[0]), late, high, lower=not full)
 
 
 RECORD_CLASSES: Final = frozenset(
@@ -601,10 +665,21 @@ class ServeModel:
     why); ``None``: it was, or there is no class anchor."""
     after_record: Mapping[int, AfterRecord] = field(default_factory=dict)
     """By deployed district index: its state's own record of the day after a winter closing
-    (``model.day_after``), or Missouri's where its state has none, which a day with no alert
-    class right after a day it had no school under a winter alert class publishes
-    (:func:`forecast_file`); with no record configured, none is here and every district keeps
-    the chain's ``none_after``."""
+    (``model.day_after``), or Missouri's where its state has none and the config lends it
+    (``model.day_after_lent``), which a day with no alert class right after a day it had no
+    school under a winter alert class publishes (:func:`forecast_file`), but for one lent as a
+    floor alone (``floor_only``). A district not here keeps the chain's ``none_after``, and no
+    floor under its alert days."""
+    after_high: HighRule | None = None
+    """The day after a winter closing by its forecast high (``model.day_after_high``). Where it is
+    set, every district's day with no alert class right after such a closing starts there, in the
+    place of ``after_record``, and an alert day that ``after_record`` holds up starts no lower
+    than it either. ``None``: its switch is off."""
+    days_off_record: Mapping[int, Mapping[WeatherClass, AfterRecord]] = field(default_factory=dict)
+    """By deployed district index, only where its own state's record has its switch on
+    (``model.days_off``, ``serve: "on"``): that record of the first school day after days off a
+    winter storm was out over, by the strongest class of those days (:func:`days_off_records`).
+    Empty with the switch off: no chance reads the days off then."""
     alert_record: Mapping[int, Mapping[tuple[int, bool], AlertLevel]] = field(default_factory=dict)
     """By deployed district index: its state's own record of its alert days
     (``model.alert_levels``), by class and whether a day is a later day; its first days' levels
@@ -658,11 +733,14 @@ def after_records(
 ) -> dict[int, AfterRecord]:
     """Each deployed district's state record of the day after a winter closing
     (``model.day_after``), its chance published as the chain's are (:func:`publish_rates`,
-    with the district's ``none_after`` late-start rate in ``q_rate``, one per district). A
-    district whose state has no record of its own takes Missouri's, the same counts, marked
-    ``borrowed`` (the lead's ruling of Dec 15, 2026: every state, by Missouri's rule, until it
-    has a record of its own); so does one whose LEAID names no state (a Bureau of Indian
-    Education LEA, ``59...``), whose state can have no record.
+    with the district's ``none_after`` late-start rate in ``q_rate``, one per district).
+
+    Unless ``model.day_after_lent`` is ``"off"``, a district whose state has no record of its own
+    takes Missouri's, the same counts, marked ``borrowed``; so does one whose LEAID names no state
+    (a Bureau of Indian Education LEA, ``59...``), whose state can have no record. ``"on"`` lends
+    it for both kinds of day (the lead's ruling of Dec 15, 2026), ``"alert_days"`` as the floor
+    under a day with an alert class alone (``floor_only``): docs/predict.md, "The day after a
+    winter closing in every state", says which is served and why. Off, neither has a record here.
 
     Raises:
         ServeError: a record's share as the website says it is not true of its days.
@@ -671,7 +749,9 @@ def after_records(
     levels = config.model.day_after
     if not levels:
         return found
-    lender, lent_by = levels.get(day_after.STATE), day_after.STATE.upper()
+    lent = config.model.day_after_lent
+    lender = levels.get(day_after.STATE) if lent != "off" else None
+    lent_by = day_after.STATE.upper()
     for index, leaid in enumerate(deployed):
         state = state_of_leaid(leaid)
         own = levels.get(state.lower()) if state is not None else None
@@ -691,6 +771,7 @@ def after_records(
             closed=record.closed,
             days=record.days,
             borrowed=own is None,
+            floor_only=own is None and lent == "alert_days",
         )
     if found:
         cells = list(found.values())
@@ -702,6 +783,81 @@ def after_records(
         )
         if not bool(np.all(true)):
             raise ServeError("a day-after record's share is not true of its days")
+    return found
+
+
+def high_rule(
+    deployed: Sequence[str],
+    q_rate: npt.NDArray[np.float64],
+    config: PredictConfig,
+    settings: Settings,
+) -> HighRule | None:
+    """The day after a winter closing by its forecast high (``model.day_after_high``) for the
+    deployed districts (``q_rate``: each one's ``none_after`` late-start rate), or ``None`` where
+    its switch is off. A district whose LEAID names no state (a Bureau of Indian Education LEA)
+    is in no state at the record's level."""
+    by_high = config.model.day_after_high
+    if by_high is None or by_high.serve != "on":
+        return None
+    states = [state_of_leaid(leaid) for leaid in deployed]
+    return HighRule(
+        settings=by_high,
+        share=config.model.day_after[day_after.STATE].level,
+        full=tuple(state is not None and state.lower() in by_high.full for state in states),
+        q_rate=tuple(q_rate.tolist()),
+        floor=settings.floor,
+        ceiling=settings.ceiling,
+    )
+
+
+def days_off_records(
+    deployed: Sequence[str],
+    q_rate: npt.NDArray[np.float64],
+    config: PredictConfig,
+    settings: Settings,
+) -> dict[int, dict[WeatherClass, AfterRecord]]:
+    """Each deployed district's state record of the first school day after days off that a winter
+    storm was out over (``model.days_off``), by the strongest class of those days
+    (:data:`snowlight.predict.why.DAYS_OFF_STORM`), its chance published as the day after's is
+    (:func:`after_records`; ``q_rate``: the district's ``none`` late-start rate, one per
+    district). Only a state's own districts, and only with its switch on: no record is lent to
+    another state, and one switched off gives nothing.
+
+    Raises:
+        ServeError: a record's share as the website says it is not true of its days.
+    """
+    found: dict[int, dict[WeatherClass, AfterRecord]] = {}
+    for index, leaid in enumerate(deployed):
+        state = state_of_leaid(leaid)
+        own = config.model.days_off.get(state.lower()) if state is not None else None
+        if state is None or own is None or own.serve != "on":
+            continue
+        found[index] = {}
+        for weather in DAYS_OFF_STORM:
+            record = own.advisory if weather is WeatherClass.ADVISORY else own.warning
+            p, q = publish_rates(
+                np.array([record.level]), np.array([float(q_rate[index])]), settings.floor,
+                settings.ceiling,
+            )  # fmt: skip
+            found[index][weather] = AfterRecord(
+                state=record_state(state),
+                level=record.level,
+                p=float(p[0]),
+                q=float(q[0]),
+                q_rate=float(q_rate[index]),
+                closed=record.closed,
+                days=record.days,
+            )
+    cells = [cell for by_storm in found.values() for cell in by_storm.values()]
+    if cells:
+        true = says_true(
+            points_of(np.array([c.p for c in cells])),
+            np.array([float(c.closed) for c in cells]),
+            np.array([float(c.days) for c in cells]),
+            settings.almost_share,
+        )
+        if not bool(np.all(true)):
+            raise ServeError("a days off record's share is not true of its days")
     return found
 
 
@@ -1445,6 +1601,12 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
         steps=standing_built,
         steps_error=steps_error,
         after_record=after,
+        after_high=high_rule(
+            deployed, q_rate[rows][:, SITUATION_POSITION["none_after"]], config, settings
+        ),
+        days_off_record=days_off_records(
+            deployed, q_rate[rows][:, SITUATION_POSITION["none"]], config, settings
+        ),
         alert_record=alert_record,
         record_check=record_check,
     )
@@ -2190,33 +2352,120 @@ def alerts_from(  # noqa: PLR0913, PLR0917 - as alerts_out, and the days, their 
                 )
     if begins is None:
         return NO_ALERTS_FROM
-    found = begins
-
-    def named(schools: npt.NDArray[np.int64], d: int) -> AlertFrom | None:
-        mine = found[schools, d]
-        if not schools.size or (mine == _NEVER).all():
-            return None
-        needed = math.ceil(share * schools.size)
-        for weather in sorted(LATE_ALERT, reverse=True):
-            soonest = np.sort(mine[:, weather:].min(axis=1))
-            by = soonest[needed - 1]
-            if by == _NEVER:
-                continue
-            own = mine[:, weather]
-            at = datetime.fromtimestamp(int(own[own <= by].max()), UTC)
-            return AlertFrom(alert=LATE_ALERT[weather], at=at)
-        return None
+    found, strongest_first = begins, sorted(LATE_ALERT, reverse=True)
 
     def every(units: Iterable[npt.NDArray[np.int64]]) -> dict[tuple[int, int], AlertFrom]:
         return {
-            (unit, d): late
-            for unit, schools in enumerate(units)
-            for d in range(len(days))
-            if (late := named(schools, d)) is not None
+            unit_day: AlertFrom(alert=LATE_ALERT[WeatherClass(kind)], at=at)
+            for unit_day, (kind, at) in _reaching(found, units, strongest_first, share).items()
         }
 
     private = model.private
     return AlertsFrom(
+        districts=every(model.eligible),
+        schools={} if private is None else every(private.positions[:, None]),
+    )
+
+
+def _reaching(
+    begins: npt.NDArray[np.int64],
+    units: Iterable[npt.NDArray[np.int64]],
+    kinds: Sequence[int],
+    share: float,
+) -> dict[tuple[int, int], tuple[int, datetime]]:
+    """What reaches ``share`` of each unit's schools on each day, by ``(unit, day)``, and when it
+    starts. ``begins``: the earliest start (seconds, :data:`_NEVER` for none) by school, day and
+    kind, a stronger kind at a higher place; ``kinds``: the ones to name, strongest first. The
+    kind is the strongest that, with the stronger ones, reaches the share; the time is that kind's
+    own start by the time the share is reached, so one of it does start then in the unit."""
+    found: dict[tuple[int, int], tuple[int, datetime]] = {}
+    for unit, schools in enumerate(units):
+        needed = math.ceil(share * schools.size)
+        for d in range(begins.shape[1]):
+            mine = begins[schools, d]
+            if (mine == _NEVER).all():
+                continue
+            for kind in kinds:
+                by = np.sort(mine[:, kind:].min(axis=1))[needed - 1]
+                if by == _NEVER:
+                    continue
+                own = mine[:, kind]
+                at = datetime.fromtimestamp(int(own[own <= by].max()), UTC)
+                found[unit, d] = (int(kind), at)
+                break
+    return found
+
+
+@dataclass(frozen=True, slots=True)
+class Watches:
+    """The watch out for each unit-day (:func:`watches_on`), by ``(unit, position in the pass's
+    days)``."""
+
+    districts: Mapping[tuple[int, int], DayWatch] = field(default_factory=dict)
+    """Deployed districts, by index."""
+    schools: Mapping[tuple[int, int], DayWatch] = field(default_factory=dict)
+    """Served private schools, by their order in ``model.private``."""
+
+
+NO_WATCHES: Final = Watches()
+
+
+def watches_on(  # noqa: PLR0913, PLR0917 - as unit_classes: the model, the watches and the day window
+    model: ServeModel,
+    heads: Sequence[LiveEvent],
+    ugcs: UgcIndex,
+    days: Sequence[date],
+    now: datetime,
+    window: Window,
+    share: float,
+    heights: npt.NDArray[np.float64] | None = None,
+    margin: float = 0.0,
+) -> Watches:
+    """The winter storm watch or extreme cold watch (:data:`~snowlight.predict.why.WATCH_NAME`)
+    out at ``now`` for each unit-day, for the words alone (``why.watch``): in effect in the hours
+    that count for the day (``window``, in the unit's own zone, as for a class) over at least
+    ``share`` of a district's eligible schools, or the private school itself, by the rule a class
+    has (:func:`~snowlight.predict.situations.district_heads_up`, the heads-ups' own order). Only a
+    day with no alert class says it (:func:`_forecast`); the rest of the pass never reads it.
+
+    ``heads``: the heads-ups of the feed the pass read, less what its newer messages take back
+    (:func:`~snowlight.predict.alerts_live.heads_ups_out`); no memory and no history. A watch
+    under way gives the time of its last update as its start, and so it is named with that."""
+    zone_names, school_zone = _school_zones(model)
+    strongest_first = [heads_up_strength(kind) for kind in WATCH_NAME]
+    begins: npt.NDArray[np.int64] | None = None
+    for item in heads:
+        event = item.event
+        if event.heads_up not in WATCH_NAME or (event.end is not None and event.end <= now):
+            continue
+        on = [
+            (z, d)
+            for z, name in enumerate(zone_names)
+            for d, day in enumerate(days)
+            if in_effect(event, day, name, window, now)
+        ]
+        if not on:
+            continue
+        if begins is None:
+            shape = (len(model.directory.points), len(days), len(HeadsUp))
+            begins = np.full(shape, _NEVER, dtype=np.int64)
+        reached, _unknown = reached_by(item, ugcs, heights, margin)
+        kind, start = heads_up_strength(event.heads_up), int(event.start.timestamp())
+        for z, d in on:
+            group = reached[school_zone[reached] == z]
+            begins[group, d, kind] = np.minimum(begins[group, d, kind], start)
+    if begins is None:
+        return NO_WATCHES
+    found, name_of = begins, {heads_up_strength(kind): name for kind, name in WATCH_NAME.items()}
+
+    def every(units: Iterable[npt.NDArray[np.int64]]) -> dict[tuple[int, int], DayWatch]:
+        return {
+            unit_day: DayWatch(alert=name_of[kind], at=at)
+            for unit_day, (kind, at) in _reaching(found, units, strongest_first, share).items()
+        }
+
+    private = model.private
+    return Watches(
         districts=every(model.eligible),
         schools={} if private is None else every(private.positions[:, None]),
     )
@@ -2315,6 +2564,9 @@ def alerts_over(  # noqa: PLR0913, PLR0917 - as unit_classes, and the classes it
     )
 
 
+type StormsOff = Callable[[date], Sequence[WeatherClass | None]]
+"""Each deployed district's strongest winter class over the days off just before a school day, or
+``None`` where it is not known or there are none (:func:`forecast_file` ``storms_off``)."""
 type ClosedOn = Callable[[date], frozenset[int] | None]
 """The deployed districts (or private schools, by directory position) that had no school for
 weather on a day, or ``None`` when not published (then none counts as the day after)."""
@@ -2429,7 +2681,7 @@ def _recorded_days(
     last: PredictionsFile | None, *, alert: bool = False
 ) -> frozenset[tuple[int, date]]:
     """The district-days the last file served from a state's record of the day after, or
-    (``alert``) of an alert class."""
+    (``alert``) of an alert class, or from the day after's floor under it."""
     if last is None:
         return frozenset()
     return frozenset(
@@ -2437,9 +2689,78 @@ def _recorded_days(
         for entry in last.districts
         for day, item in zip(last.days, entry.days, strict=True)
         if isinstance(item, Forecast)
-        and isinstance(item.why.base, StateRecordBase)
+        and (
+            isinstance(item.why.base, StateRecordBase)
+            or (alert and isinstance(item.why.base, AfterHighBase))
+        )
         and (item.why.base.alert is not None or item.why.base.weather is not None) == alert
     )
+
+
+type HighBases = Mapping[tuple[int, date], AfterHighBase]
+
+
+def _high_bases(last: PredictionsFile | None) -> HighBases:
+    """The base of each district-day the last file started from its forecast high."""
+    if last is None:
+        return {}
+    return {
+        (entry.district, day): item.why.base
+        for entry in last.districts
+        for day, item in zip(last.days, entry.days, strict=True)
+        if isinstance(item, Forecast) and isinstance(item.why.base, AfterHighBase)
+    }
+
+
+def _names_none(base: AfterHighBase) -> bool:
+    """Whether the base is a no-alert day's."""
+    return base.alert is None and base.weather is None
+
+
+def _start_moved(last: AfterHighBase, now: HighStart) -> bool:
+    """Whether a day that follows its forecast high in the last file and in this one starts
+    elsewhere for another cause than that high: it was read or lost, or the rule changed."""
+    if (last.high is None) != (now.high is None) or last.lower != now.lower:
+        return True
+    return last.high == now.high and last.points != percent(now.p)
+
+
+def _days_off_days(last: PredictionsFile | None) -> frozenset[tuple[int, date]]:
+    """The district-days the last file served from a state's record of the days off."""
+    if last is None:
+        return frozenset()
+    return frozenset(
+        (entry.district, day)
+        for entry in last.districts
+        for day, item in zip(last.days, entry.days, strict=True)
+        if isinstance(item, Forecast) and isinstance(item.why.base, DaysOffBase)
+    )
+
+
+def _off_records(
+    model: ServeModel,
+    day: date,
+    storms: Sequence[WeatherClass | None],
+    closed_on: ClosedOn | None,
+) -> dict[int, tuple[AfterRecord, DaysOffStorm]]:
+    """The districts whose school day ``day`` starts at their state's record of the days off, were
+    it to have no alert class of its own: the record's days are first days back from days off that
+    a winter storm was out over (``storms``: each district's strongest class over them, ``None``
+    not known or no such days), after a school day the district held and with no closing said on
+    the days off either (``closed_on``; the site gives Martin Luther King Jr. Day a chance, and
+    so a closing)."""
+    closed = closed_before(closed_on, day)
+    if closed_on is not None:
+        for off in day_after.days_off_before(day):
+            if is_school_day(off):
+                closed |= closed_on(off) or frozenset()
+    found: dict[int, tuple[AfterRecord, DaysOffStorm]] = {}
+    for index, records in model.days_off_record.items():
+        storm = storms[index]
+        if storm is None or storm not in records or index in closed:
+            continue
+        found[index] = (records[storm], DAYS_OFF_STORM[storm])
+    return found
 
 
 def _moved_classes(
@@ -2579,9 +2900,12 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     trial_a: dict[tuple[int, date], Forecast] | None = None,
     trial_reads: TrialReads | None = None,
     closed_alerted: ClosedOn | None = None,
+    highs: Highs = NO_HIGHS,
+    storms_off: StormsOff | None = None,
     alert_out: AlertsOut = NO_ALERTS_OUT,
     alert_over: AlertsOver = NO_ALERTS_OVER,
     alert_from: AlertsFrom = NO_ALERTS_FROM,
+    watches: Watches = NO_WATCHES,
 ) -> PredictionsFile:
     """The predictions file of one pass (see the module docstring): every district, and with
     ``private_classes`` (from :func:`unit_classes`) every served private school; ``fit``: what
@@ -2645,9 +2969,9 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
 
     ``closed_alerted``: the districts that had no school under a winter alert class on a day
     (:func:`closed_districts`, ``alerted``). A district with its state's record of the day
-    after (``model.after_record``: Missouri's, lent to every state with none of its own)
-    publishes that record on a day with no alert class right after such a day, by the record's
-    own calendar
+    after (``model.after_record``: Missouri's own, lent to every state with none of its own only
+    while ``model.day_after_lent`` is on) publishes that record on a day with no alert class
+    right after such a day, by the record's own calendar
     (:func:`snowlight.predict.day_after.closed_day`: never on a day the record counts as most
     districts' day off, and over a weekend and one day off at most), with a base of its own
     kind (``state_record``), the forecast's snow still able to raise it as on any no-alert day.
@@ -2656,7 +2980,27 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     not a change in the weather. A day with an alert class of its own right after such a day
     (the same calendar) starts no lower than the district's record (own or borrowed), whatever
     the class (:func:`_after_floor`, the lead's ruling of Dec 19, 2026); a day that moves onto
-    that floor or off it since ``last`` makes no new previous chance either.
+    that floor or off it since ``last`` makes no new previous chance either. Where the setting is
+    ``"alert_days"``, another state has the floor alone (``floor_only``) and its day with no alert
+    class is the chain's. A district with no such record has neither: its day after is the
+    chain's, its alert days its classes'.
+
+    ``highs``: the forecast high of each day right after such a closing
+    (:mod:`snowlight.predict.forecast_high`). Where the model holds the rule (``model.after_high``:
+    its switch is on), every district's day with no alert class right after a closing starts from
+    it instead (base ``after_high``), in every state, and an alert day held up by the record starts
+    no lower than it either. A high this pass did not read is the last file's for the same day, and
+    with none there, the base says it was not read. A new high is a change in the weather, with a
+    previous chance; a high read for the first time or lost, or a start that moved under the same
+    high, is not.
+
+    ``storms_off``: each deployed district's strongest winter class over the days off just before a
+    school day (:func:`snowlight.predict.days_off.strongest_before`). Read only where the model
+    holds a record of such days (``model.days_off_record``: its state's switch is on): a day with
+    no alert class whose days off had a winter advisory or a storm warning, with no closing the
+    school day before or on the days off, publishes that record, with a base of its own kind
+    (``days_off``), the forecast's snow still able to raise it as on the day after. A day that
+    moves onto it or off it since ``last`` makes no new previous chance.
 
     A district whose state's record serves its alert days (``model.alert_levels``) publishes the
     record's first or later level on an advisory, snow warning or cold day the record counts
@@ -2672,9 +3016,11 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     alerts that are over (:func:`alerts_over`): each says so (``why.alert_over``), so its words
     say the alert was out, never that it is. ``alert_from``: the winter alert that starts on each
     unit-day too late to count for it (:func:`alerts_from`): a day that says a winter alert is out
-    names it (``why.alert_from``). Nothing else reads the three: no chance moves. The private
-    schools' shared table is made again without the late alerts named, then with no alert said to
-    be over either, where they alone overflow the table.
+    names it (``why.alert_from``). ``watches``: the watch out for each unit-day
+    (:func:`watches_on`): a day with no alert class names it (``why.watch``). Nothing else reads
+    the four: no chance moves. The private schools' shared table is made again without the watches
+    named, then without the late alerts named, then with no alert said to be over either, where
+    they alone overflow the table.
 
     Raises:
         TableError: the private schools' outlooks are more than the file may hold.
@@ -2698,30 +3044,37 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         and standing is not None
         and same.standing != standing
     )
-    after_sets = {
-        day: (closed_on(previous_school_day(day)) or frozenset())
-        if is_school_day(day)
-        else frozenset()
-        for day in days
-    }
+    after_sets = {day: closed_before(closed_on, day) for day in days}
     # The record's own calendar (day_after.closed_day): the no-school day its pairs read the
     # day after from, so the days served are the days the record counts.
     alerted_sets: dict[date, frozenset[int]] = dict.fromkeys(days, frozenset())
-    if closed_alerted is not None and model.after_record:
+    if closed_alerted is not None and (model.after_record or model.after_high is not None):
         for day in days:
             closed = day_after.closed_day(day) if is_school_day(day) else None
             if closed is not None:
                 alerted_sets[day] = closed_alerted(closed) or frozenset()
+    off_records: dict[date, dict[int, tuple[AfterRecord, DaysOffStorm]]] = {}
+    if storms_off is not None and model.days_off_record:
+        off_records = {
+            day: _off_records(model, day, storms_off(day), closed_on)
+            for day in days
+            if is_school_day(day)
+        }
+    off_last = _days_off_days(same) if fit.previous else frozenset()
     recorded_last = _recorded_days(same) if fit.previous else frozenset()
-    # A state's record of its alert days (model.alert_levels): a later day is one after a day
-    # the district had no school for weather, by the record's own calendar.
-    record_later: dict[date, frozenset[int]] = dict.fromkeys(days, frozenset())
-    if model.alert_record:
-        for day in days:
-            before = day_after.closed_day(day) if is_school_day(day) else None
-            if before is not None:
-                record_later[day] = closed_on(before) or frozenset()
     alerted_last = _recorded_days(same, alert=True) if fit.previous else frozenset()
+    high_last = _high_bases(same)
+
+    def day_high(index: int, day: date) -> int | None:
+        """The day's forecast high: this pass's, else the last file's. Where the snow did not
+        read and the last file's raise is kept, its high is too: a raise is kept only over the
+        start it was made on."""
+        before = high_last.get((index, day))
+        if before is not None and (index, day) in kept and forecasts.get(day, index) is None:
+            return before.high
+        found = highs.get(day, index)
+        return before.high if found is None and before is not None else found
+
     moved = _moved_classes(model, classes, days, after_sets, bases)
     lined: Container[tuple[int, date]] = trial_guard.lazily(
         "the last file's trial steps", lambda: _stepped_days(same), EVERY, _trial_lined, same
@@ -2741,24 +3094,39 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         levels), as the file makes it: the day's forecast, made when called."""
         weather = WeatherClass(int(classes[index, d]))
         serving = _on_day(of, index, day)
+        follows = index in alerted_sets[day]
+        by_high = (
+            serving.after_high.start(index, day_high(index, day))
+            if serving.after_high is not None and follows and weather is WeatherClass.NONE
+            else None
+        )
         record = (
             serving.after_record.get(index)
-            if weather is WeatherClass.NONE and index in alerted_sets[day]
+            if weather is WeatherClass.NONE and follows and by_high is None
+            else None
+        )
+        if record is not None and record.floor_only:
+            record = None  # lent to the days with an alert class alone
+        started = by_high if by_high is not None else record
+        # The first day back from days off a winter storm was out over (its switch on), where the
+        # day after a closing does not say more.
+        off = (
+            off_records[day].get(index)
+            if off_records and weather is WeatherClass.NONE and started is None
             else None
         )
         levels = serving.alert_record.get(index)
         alert_level = (
-            levels.get((int(weather), index in record_later[day]))
+            levels.get((int(weather), index in after_sets[day]))
             if levels is not None and weather in RECORD_CLASSES
             else None
         )
-        # A day the record serves is a day after a closing, though the site's calendar
-        # may name another day before it (a holiday Monday). An alert day from a state's
-        # record is a later day by the record's own calendar.
+        # A day the record of the day after serves is one, and an alert day from a state's record
+        # is a later day, by the calendar every day before is told by (closed_before).
         situation = (
             Situation.of(weather, alert_level.later)
             if alert_level is not None
-            else Situation.of(weather, record is not None or index in after_sets[day])
+            else Situation.of(weather, started is not None or index in after_sets[day])
         )
         k = SITUATION_POSITION[situation.key]
         counted = serving.effective[k]
@@ -2787,8 +3155,9 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             calm = _calm_model(of, index, day)
             try:
                 moved_by, forecast_read = _no_alert(
-                    calm, index, k, day, forecasts, situation, kept_now, record
-                )
+                    calm, index, k, day, forecasts, situation, kept_now,
+                    started if off is None else off[0],
+                )  # fmt: skip
             except Exception as error:
                 if calm is serving:
                     raise  # the served model itself: as before there were two
@@ -2805,7 +3174,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         # The class order inside the state (PHYS-R3-S1): an ice storm or blizzard warning
         # day starts no lower than the record's advisory chance for the same day.
         floored = (
-            _record_floor(serving, index, weather, k, index in record_later[day], moved_by)
+            _record_floor(serving, index, weather, k, index in after_sets[day], moved_by)
             if levels is not None and line is None
             else None
         )
@@ -2815,13 +3184,22 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         # The day after a winter closing (the lead's ruling of Dec 19, 2026): an alert class
         # day right after a day the district had no school under a winter alert class, by
         # the record's own calendar, starts no lower than its record of the day after, own
-        # or borrowed, as an ice storm or blizzard warning day starts no lower than above.
+        # or borrowed (none where nothing is lent: model.day_after_lent), as an ice storm or
+        # blizzard warning day starts no lower than above.
         after_floor = (
             _after_floor(serving, index, k, alert_level, moved_by)
-            if weather is not WeatherClass.NONE and index in alerted_sets[day] and line is None
+            if weather is not WeatherClass.NONE and follows and line is None
             else None
         )
-        if after_floor is not None:
+        # ... nor than its forecast high gives such a day, where that says more still.
+        high_floor = (
+            _high_floor(serving, index, k, alert_level, moved_by, day_high(index, day))
+            if weather is not WeatherClass.NONE and follows and line is None
+            else None
+        )
+        if high_floor is not None:
+            after_floor, by_high = None, high_floor
+        if after_floor is not None or high_floor is not None:
             moved_by, forecast_read, read = None, None, None
             alert_level, record = None, after_floor
         cell = (
@@ -2829,6 +3207,8 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             if alert_level is not None
             else None
         )
+        cell = cell or (_days_off_cell(*off, situation) if off is not None else None)
+        cell = cell or (_high_cell(by_high, situation) if by_high is not None else None)
         cell = cell or (
             _Cell(
                 p=float(serving.p[index, k]),
@@ -2865,6 +3245,8 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
                 after_floor=after_floor is not None,
             )
         )
+        before = high_last.get((index, day))
+        floored_now = after_floor is not None or high_floor is not None
         return functools.partial(
             _forecast,
             cell,
@@ -2888,21 +3270,34 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             record_moved=(
                 weather is WeatherClass.NONE
                 and (index, day) not in bases
-                and (record is not None) != ((index, day) in recorded_last)
+                and (
+                    (record is not None) != ((index, day) in recorded_last)
+                    or (off is not None) != ((index, day) in off_last)
+                    or (by_high is not None) != (before is not None and _names_none(before))
+                )
             )
+            # The same start read or lost, or another rule's number under the same high.
+            or (by_high is not None and before is not None and _start_moved(before, by_high))
             # Onto an alert record (or the day after's floor) from the class's level, or off
-            # it to the class's: the method changed, not the weather.
-            or ((alert_level is not None or after_floor is not None) and (index, day) in bases)
+            # it to the class's: the method changed, not the weather. So it did from one of the
+            # day after's floors to the other.
+            or ((alert_level is not None or floored_now) and (index, day) in bases)
             or (
                 alert_level is None
-                and after_floor is None
+                and not floored_now
                 and weather is not WeatherClass.NONE
                 and (index, day) in alerted_last
+            )
+            or (
+                floored_now
+                and (index, day) in alerted_last
+                and (high_floor is not None) != (before is not None)
             )
             or (alert_level is not None and forecast_read is not None and restood),
             alert_out=weather is WeatherClass.NONE and index in alert_out.districts,
             alert_over=(index, d) in alert_over.districts,
             alert_from=alert_from.districts.get((index, d)),
+            watch=watches.districts.get((index, d)),
         )
 
     held_calls: dict[int, Callable[..., Forecast]] = {}
@@ -3017,22 +3412,25 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             moved=moved,
             alert_out=alert_out.schools,
         )
-        try:
-            schools, table, zones = private_days(
-                alert_over=alert_over.schools, alert_from=alert_from.schools
-            )
-        except TableError:
-            # An alert that is over, or a late one's name and start, tells two outlooks apart: it
-            # never costs the file a school. The late one's goes first: its day still says that an
-            # alert is out, where a day with no word that its alert is over says it still is.
-            if not alert_over.schools and not alert_from.schools:
-                raise
+        # An alert that is over, and the name and start of a late one or of a watch, tell two
+        # outlooks apart: they never cost the file a school. The watch goes first (its day has no
+        # alert), then the late one's name (its day still says that an alert is out), and last the
+        # word that an alert is over (without it the day says that it still is).
+        tries = [private_days]
+        if alert_over.schools:
+            tries.append(functools.partial(tries[-1], alert_over=alert_over.schools))
+        if alert_from.schools:
+            tries.append(functools.partial(tries[-1], alert_from=alert_from.schools))
+        if watches.schools:
+            tries.append(functools.partial(tries[-1], watches=watches.schools))
+        while True:
+            private_table = tries.pop()
             try:
-                schools, table, zones = private_days(alert_over=alert_over.schools)
+                schools, table, zones = private_table()
+                break
             except TableError:
-                if not alert_over.schools:
+                if not tries:
                     raise
-                schools, table, zones = private_days()
     return PredictionsFile(
         schema_version=SCHEMA_VERSION,
         generated_at=generated,
@@ -3394,7 +3792,7 @@ def _no_alert(  # noqa: PLR0911, PLR0913, PLR0917 - the cell, the day, its forec
     forecasts: Forecasts,
     situation: Situation,
     kept: Kept,
-    record: AfterRecord | None = None,
+    record: AfterRecord | HighStart | None = None,
 ) -> tuple[Moved | None, bool | None]:
     """A no-alert day's chance with the forecast snow (the snow-follow switch, A-F1c:
     :func:`snowlight.predict.forecast_adjust.no_alert_chance`), from the read :func:`_adjusted`
@@ -3407,8 +3805,9 @@ def _no_alert(  # noqa: PLR0911, PLR0913, PLR0917 - the cell, the day, its forec
     where it does not rise, and on a pass whose national check fails (the forecast is then out
     of every chance). Where this pass's read failed, the last file's raise at the same level
     is kept, as on alert days. Then whether the forecast was read for it (``None``: the switch
-    off or no anchor). ``record``: the day's chance is its state's record of the day after, which
-    the forecast raises from instead of the chain's."""
+    off or no anchor). ``record``: the day's chance is its state's record of the day after, or
+    the one its forecast high gives such a day, which the forecast raises from instead of the
+    chain's."""
     anchor = model.anchor
     if (
         anchor is None
@@ -3723,6 +4122,7 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     alert_out: frozenset[int] = frozenset(),
     alert_over: frozenset[tuple[int, int]] = frozenset(),
     alert_from: Mapping[tuple[int, int], AlertFrom] | None = None,
+    watches: Mapping[tuple[int, int], DayWatch] | None = None,
 ) -> tuple[tuple[SchoolForecast, ...], tuple[Forecast | NoThreat, ...], tuple[str, ...]]:
     """Every served private school's days, and the distinct outlooks and time zones they name,
     each in the order first named; ``records``: with the record days under own bases;
@@ -3732,20 +4132,16 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     add theirs (:func:`_moved_private`); ``alert_out``: the schools (by directory
     position) a winter alert is out for now, whose days with no alert class say so;
     ``alert_over``: the days (by the school's order here and the day's) whose alert is over;
-    ``alert_from``: the late alert of each day that has one, by the same two.
+    ``alert_from``: the late alert of each day that has one, by the same two; ``watches``: the
+    watch out for each day that has one, the same way.
 
     Raises:
         TableError: more outlooks or time zones than the file may hold, found before any
             school's entry is made (its index would not validate).
     """
     last_bases = bases or {}
-    late = alert_from or {}
-    after_sets = {
-        day: (closed_on(previous_school_day(day)) if closed_on is not None else None) or frozenset()
-        if is_school_day(day)
-        else frozenset()
-        for day in days
-    }
+    late, watched = alert_from or {}, watches or {}
+    after_sets = {day: closed_before(closed_on, day) for day in days}
     moved |= _moved_private(private, classes, days, after_sets, last_bases)
     table: dict[Forecast | NoThreat, int] = {}
     zones: dict[str, int] = {}
@@ -3786,6 +4182,7 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
                     alert_out=weather is WeatherClass.NONE and position in alert_out,
                     alert_over=(i, d) in alert_over,
                     alert_from=late.get((i, d)),
+                    watch=watched.get((i, d)),
                 )
             named.append(table.setdefault(outlook, len(table)))
         if len(table) > MAX_OUTLOOKS:
@@ -3809,9 +4206,9 @@ def possible_outlooks(
     situation (each weather, the day after or not), with the scope and own record its rates
     name there, said open or not, a winter alert out now or not on a day with no alert class, its
     alert over or not on a day with one, and the no-threat day. Such a pass's shared table is a
-    subset once no late alert is named in it (``why.alert_from``: a start can be any minute, so
-    :func:`forecast_file` makes a table that overflows again without them), so while there are no
-    more than :data:`MAX_OUTLOOKS` that step never overflows."""
+    subset once no late alert and no watch is named in it (``why.alert_from``, ``why.watch``: a
+    start can be any minute, so :func:`forecast_file` makes a table that overflows again without
+    them), so while there are no more than :data:`MAX_OUTLOOKS` that step never overflows."""
     generated = datetime(2000, 1, 1, tzinfo=UTC)
     found: set[Forecast | NoThreat] = {NoThreat(state="no_threat")}
     for k, situation in enumerate(SITUATIONS):
@@ -3909,6 +4306,12 @@ class _Cell:
     """With ``after``: the day has an alert class of its own, right after a winter closing, and
     the rates are the record of the day after's, which it starts no lower than
     (:func:`_after_floor`)."""
+    days_off: tuple[RecordState, DaysOffStorm] | None = None
+    """The rates are this state's own record of the first school day after days off, and what was
+    out over them (its base says so: :func:`~snowlight.predict.why.base_for`)."""
+    by_high: HighStart | None = None
+    """The rates are the ones the day's forecast high gives a day right after a winter closing
+    (its base says so: :func:`~snowlight.predict.why.after_high_base`)."""
 
 
 def _record_floor(  # noqa: PLR0913, PLR0917 - the model, the cell and what the forecast made
@@ -3951,7 +4354,8 @@ def _after_floor(
     2026): the district's record of the day after (``model.after_record``, its own state's or
     Missouri's lent), with the day's own late-start share, where it is over the chance the
     day's class (or its state's record of the class, ``level``) and the forecast give it
-    (whole percent); else ``None``. Missouri's alert days on its record are all over it."""
+    (whole percent); else ``None``, as where the district has no such record. Missouri's alert
+    days on its record are all over it."""
     record = model.after_record.get(index)
     if record is None:
         return None
@@ -3972,6 +4376,50 @@ def _after_floor(
     return replace(record, p=float(p[0]), q=float(q[0]), q_rate=q_rate)
 
 
+def _high_floor(  # noqa: PLR0913, PLR0917 - as _after_floor, and the day's high
+    model: ServeModel,
+    index: int,
+    k: int,
+    level: AlertLevel | None,
+    moved: Moved | None,
+    high: int | None,
+) -> HighStart | None:
+    """An alert class day's floor right after a winter closing by its forecast ``high``
+    (``model.after_high``), with the day's own late-start share, where it says more than the day's
+    own chance and than the flat record that holds the day up (:func:`_after_floor`; whole
+    percent); else ``None``, as where the district has no such record or the high was not read."""
+    rule, record = model.after_high, model.after_record.get(index)
+    if rule is None or record is None or high is None:
+        return None
+    shown = (
+        moved.p_no_school
+        if moved is not None
+        else level.p
+        if level is not None
+        else float(model.p[index, k])
+    )
+    q_rate = float(model.q_rate[index, k]) if model.q_rate.size else record.q_rate
+    start = rule.start(index, high, q_rate)
+    return start if percent(start.p) > percent(max(shown, record.p)) else None
+
+
+def _high_cell(start: HighStart, situation: Situation) -> _Cell:
+    """A district's day right after a winter closing at the chance its forecast high gives it
+    (``model.day_after_high``), with an alert class of its own or with none."""
+    return _Cell(
+        p=start.p,
+        q=start.q,
+        q_rate=start.q_rate,
+        own=False,
+        scope="state",
+        counted=situation,
+        live=False,
+        records={},
+        of="districts",
+        by_high=start,
+    )
+
+
 def _alert_cell(level: AlertLevel, situation: Situation, *, floor: bool = False) -> _Cell:
     """A district's alert day from its state's own record (``model.alert_levels``): the
     record's chance and late start, said over the state's days of the class (``floor``: of its
@@ -3988,6 +4436,23 @@ def _alert_cell(level: AlertLevel, situation: Situation, *, floor: bool = False)
         of="districts",
         alert_record=(level.state, level.later),
         record_floor=floor,
+    )
+
+
+def _days_off_cell(record: AfterRecord, storm: DaysOffStorm, situation: Situation) -> _Cell:
+    """A district's first school day after days off a winter storm was out over, from its state's
+    own record (``model.days_off``), said over the state's days like it."""
+    return _Cell(
+        p=record.p,
+        q=record.q,
+        q_rate=record.q_rate,
+        own=False,
+        scope="state",
+        counted=situation,
+        live=False,
+        records={},
+        of="districts",
+        days_off=(record.state, storm),
     )
 
 
@@ -4023,6 +4488,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     alert_out: bool = False,
     alert_over: bool = False,
     alert_from: AlertFrom | None = None,
+    watch: DayWatch | None = None,
 ) -> Forecast:
     """One unit's forecast for one school day. ``said_open``: the unit said school is on that
     day, so its chance of no school is the floor and of a delay 0 (:mod:`snowlight.predict.
@@ -4041,11 +4507,13 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     and this one differ in whether C served the day, or served it under another fit or phase (a
     regime change, never a change in the weather: no new previous chance, the level-moved rule's
     way); ``record_moved``: one of the last file and this one serves the day from its state's
-    record of the day after and the other does not (the same: not a change in the weather).
+    record of the day after (or of the days off) and the other does not (the same: not a change in
+    the weather).
     ``alert_out``: a winter alert is out for the unit now though none counts for the day
     (``why.alert_out``), and ``alert_from`` the one that starts on the day too late to count
     (``why.alert_from``, only with the other). ``alert_over``: the day's class comes only from
-    alerts that are over (``why.alert_over``, where the base names the day's alert or weather)."""
+    alerts that are over (``why.alert_over``, where the base names the day's alert or weather).
+    ``watch``: the watch out for the day (``why.watch``, only on a day with no alert class)."""
     p, q = cell.p, cell.q
     floor = FLOOR if said_open else None
     lines = None
@@ -4144,6 +4612,8 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         record_floor=cell.record_floor,
         lent=cell.lent,
         after_floor=cell.after_floor,
+        days_off=cell.days_off,
+        by_high=None if cell.by_high is None else (cell.by_high.high, cell.by_high.lower),
     )
     if lines is not None:
         why = Why(base=why.base, reasons=lines.reasons)
@@ -4160,13 +4630,19 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         # What the forecast step read (WHY-TRANSPARENT): a forecast left out, or what it read.
         why = Why(base=why.base, reasons=why.reasons, **read.fields())  # type: ignore[arg-type]
     if (
-        alert_out
+        (alert_out or watch is not None)
         and situation.weather is WeatherClass.NONE
         and getattr(why.base, "alert", None) is None
         and getattr(why.base, "weather", None) is None
     ):
         # Only a base that names no alert's days can be read as "none is out" (a calm day).
-        why = Why(base=why.base, reasons=why.reasons, alert_out=True, alert_from=alert_from)
+        why = Why(
+            base=why.base,
+            reasons=why.reasons,
+            alert_out=alert_out,
+            alert_from=alert_from if alert_out else None,
+            watch=watch,
+        )
     if alert_over and (
         getattr(why.base, "alert", None) is not None
         or getattr(why.base, "weather", None) is not None
@@ -4201,6 +4677,18 @@ def _alerted(weather: WeatherClass | None, *, winter: bool = False) -> bool:
     if weather is None or weather is WeatherClass.NONE:
         return False
     return not (winter and weather is WeatherClass.TROPICAL)
+
+
+def closed_before(closed_on: ClosedOn | None, day: date) -> frozenset[int]:
+    """The units that had no school for weather on the school day before ``day``. One calendar
+    tells that day everywhere, the record of the day after's
+    (:func:`snowlight.predict.day_after.closed_day`): a weekend and one day off back at most, so
+    no closing before a longer break is ever "the day before", and a day most Missouri districts
+    have off has none."""
+    if closed_on is None or not is_school_day(day):
+        return frozenset()
+    found = day_after.closed_day(day)
+    return frozenset() if found is None else closed_on(found) or frozenset()
 
 
 def morning_minute(labels: LabelSettings) -> int:

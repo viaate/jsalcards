@@ -9,4 +9,4 @@ import type fingerprint from '../../../../schemas/fingerprint.json';
  * `npm run gen:types` runs again.
  */
 export const SCHEMAS_FINGERPRINT: keyof typeof fingerprint =
-  '3a9f3e25f2aab484e6d68604c7ce19abce5f5d6555d16907eb36cc9f66528591';
+  '728b62a1c5b6642109eeef9b6d87250e18cf7f68200ee4b615f5c53d6ca2ba75';

@@ -127,3 +127,23 @@ class Forecasts:
 
 
 NO_FORECASTS = Forecasts()
+
+
+@dataclass(frozen=True, slots=True)
+class Highs:
+    """The forecast high of a school day right after a winter closing, by day and district
+    (:mod:`snowlight.predict.forecast_high`). Kept apart from :class:`Forecasts`: a high that
+    does not read never makes a run count as unread."""
+
+    by_day: Mapping[date, Mapping[int, int]] = field(default_factory=dict)
+    """Whole degrees F by district index. A district not here was not read: never warm, never
+    cold."""
+    problems: tuple[str, ...] = ()
+    """Why a day's highs did not read (the pass reports them)."""
+
+    def get(self, day: date, district: int) -> int | None:
+        """A district's high on ``day``, or ``None`` when none was read."""
+        return self.by_day.get(day, {}).get(district)
+
+
+NO_HIGHS = Highs()

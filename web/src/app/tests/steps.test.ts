@@ -1,7 +1,7 @@
 // @vitest-environment node
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { chanceFormat, trialSaid } from '../../copy-chance';
 import type { Zones } from '../../copy-chance';
@@ -187,6 +187,10 @@ const cold = (points: number, feels: number) =>
   ({ kind: 'wind_chill', points, feelsLike: feels, at: null }) as unknown as ReasonDetail;
 
 describe('the why in plain words', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('reads a Tahoe-Truckee storm warning day as the build-up: the start, two rows, the total and its past days', () => {
     const read = { fc: null, snow: 4.7, feels: 12, ice: null, held: 'low' } as const;
     const view = stepsView(input(classDay(30, [snow(-9), cold(1, 12)], read), 0.22));
@@ -483,6 +487,84 @@ describe('the why in plain words', () => {
     if (view !== null) readsPlain(view);
   });
 
+  it('says the same where that day’s chance is counted over other days, as it is outside Missouri', () => {
+    // What the pass writes there right after a closing with Missouri's number lent to no such day (as
+    // these tests read the panel): too few such days are on record, so the base is a place's days
+    // with no alert, `borrowed`.
+    const pool = {
+      kind: 'pooled',
+      points: 1,
+      scope: 'region',
+      alert: null,
+      borrowed: true,
+      live: false,
+      of: 'districts',
+    };
+    const raise = {
+      kind: 'snow_total',
+      points: 6,
+      low: 2,
+      high: 3,
+      overnight: false,
+      against: 'none',
+      at: null,
+    };
+    const seen = (why: object, chance = 0.01, more: Partial<StepsInput> = {}): PlainWhyView => {
+      const view = stepsView({ ...input(why as unknown as WhyDetail, chance), ...more });
+      if (view === null) throw new Error('no why');
+      readsPlain(view);
+      return view;
+    };
+    const OFF = 'School was off the day before.';
+    for (const base of [pool, { kind: 'similar_days', points: 1, borrowed: true, live: false }]) {
+      expect(seen({ base, reasons: [] }).headline).toBe(
+        `${OFF} No winter warning or advisory is out now, so the chance is low.`,
+      );
+      const lines = ['The forecast has 2 to 3 inches of snow.'];
+      expect(seen({ base, reasons: [raise] }, 0.07, { lines }).headline).toBe(
+        `${OFF} No winter warning or advisory is out now. The forecast has snow or ice, so the chance goes up.`,
+      );
+      expect(seen({ base, reasons: [], alertOut: true }).headline).toBe(OFF);
+    }
+    // Counted over days that name an alert it is no such day, and nothing of the day is claimed.
+    const named = { ...pool, points: 90, alert: 'winter_storm_warning' };
+    expect(seen({ base: named, reasons: [] }, 0.9).headline).toBeNull();
+    // The site's build says what the forecast lends (tools/day-after-switch.ts). With an alert day's
+    // floor alone, the line is the same. With the number lent to every such day (`on`), or every such
+    // day following its forecast high (`by_high`), the few it
+    // does not reach (a private school's, or after a closing under no alert) say nothing of it, as
+    // before the line was written; an alert that starts too late and a watch are named either way.
+    const START = 'A winter storm watch is out for Thursday.';
+    for (const [to, first] of [
+      ['alert_days', OFF],
+      ['off', OFF],
+      ['on', null],
+      ['by_high', null],
+    ] as const) {
+      vi.stubGlobal('__DAY_AFTER_LENT__', to);
+      for (const base of [pool, { kind: 'similar_days', points: 1, borrowed: true, live: false }]) {
+        const calm = seen({ base, reasons: [] }).headline;
+        const snow = seen({ base, reasons: [raise] }, 0.07, {
+          lines: ['The forecast has 2 to 3 inches of snow.'],
+        }).headline;
+        const out = seen({ base, reasons: [], alertOut: true }).headline;
+        if (first === null) expect([calm, snow, out]).toEqual([null, null, null]);
+        else for (const line of [calm, snow, out]) expect(line?.startsWith(first)).toBe(true);
+        const late = { alert: 'winter_storm_warning', at: new Date('2026-11-19T16:00:00Z') };
+        expect(seen({ base, reasons: [], alertOut: true, alertFrom: late }).headline).toMatch(
+          first === null
+            ? /^A winter storm warning starts at /u
+            : /^School was off the day before\. A winter storm warning starts at /u,
+        );
+        const watch = { alert: 'winter_storm_watch', at: new Date('2026-11-18T20:00:00Z') };
+        const watched = seen({ base, reasons: [], watch }).headline ?? '';
+        expect(watched).toContain(START);
+        expect(watched.startsWith(START)).toBe(first === null);
+      }
+      expect(seen({ base: named, reasons: [] }, 0.9).headline).toBeNull();
+    }
+  });
+
   it('never says no winter alert is out while one is out now, though none counts for the day', () => {
     const calm = {
       base: { kind: 'similar_days', points: 1, borrowed: false, live: false },
@@ -569,6 +651,9 @@ describe('the why in plain words', () => {
       [{ ...mo, points: 98, alert: 'winter_storm_warning', floor: null }, [], {}],
       [{ ...mo, points: 40, alert: 'ice_storm_warning', floor: 'advisory' }, [], {}],
       [{ ...mo, points: 32, alert: 'advisory', floor: 'day_after' }, [], {}],
+      [{ kind: 'after_high', points: 49, high: 25, lower: false }, [], {}],
+      [{ kind: 'after_high', points: 8, high: null, lower: true }, [], {}],
+      [{ kind: 'after_high', points: 49, high: 25, lower: false, weather: 'advisory' }, [], {}],
       [{ kind: 'day_after', points: 2, live: false }, [], {}],
       [{ kind: 'alert', points: 90, alert: 'winter_storm_warning', ...mine }, [], {}],
       [{ kind: 'similar_days', points: 2, ...mine }, [snowLine], {}],
@@ -618,6 +703,7 @@ describe('the why in plain words', () => {
     const similar = base({ kind: 'similar_days', points: 1 });
     const pool = base({ kind: 'pooled', points: 1, scope: 'region', alert: null, of: 'districts' });
     const record = base({ kind: 'state_record', points: 32, state: 'MO' });
+    const back = base({ kind: 'days_off', points: 42, state: 'MO', storm: 'winter_storm_warning' });
     const raise = {
       kind: 'snow_total',
       points: 6,
@@ -645,15 +731,15 @@ describe('the why in plain words', () => {
         ['its own days', day(similar), LATE, 'No winter alert before school'],
         ['a pool', day(pool), LATE, 'No winter alert before school'],
         [
-          'other days than its own',
+          'the day after a day off, counted over days with no alert',
           day({ ...similar, borrowed: true }),
-          LATE,
+          `School was off the day before. ${LATE}`,
           'No winter alert before school',
         ],
         [
-          'a pool of other days',
+          'the same, over a pool of them',
           day({ ...pool, borrowed: true }),
-          LATE,
+          `School was off the day before. ${LATE}`,
           'No winter alert before school',
         ],
         [
@@ -681,9 +767,21 @@ describe('the why in plain words', () => {
           'Right after a day with no school',
         ],
         [
+          'the first day back after a storm on days off',
+          day(back),
+          `A winter storm warning was out over the days off. In Missouri, more than 2 in 5 districts have no school the first day back. ${LATE}`,
+          'First day back after a storm',
+        ],
+        [
           'the same number, lent to another state',
           day({ ...record, borrowed: true }),
           `School was closed or remote for winter weather the day before. In Missouri, more than 3 in 10 districts have no school the next day too. We use Missouri’s number here. ${LATE}`,
+          'Right after a day with no school',
+        ],
+        [
+          'the day after a winter closing by its forecast high',
+          day(base({ kind: 'after_high', points: 24, high: 38, lower: false })),
+          `School was off the day before. The forecast high is 38 degrees. The colder it stays, the higher the chance. ${LATE}`,
           'Right after a day with no school',
         ],
       ];
@@ -696,12 +794,23 @@ describe('the why in plain words', () => {
           /No winter warning or advisory|No winter alert for this day/u,
         );
         // Missouri's days had none before school: this one has one, later on.
-        const list = {
-          said: 'Those are days right after a winter day with no school. They had no winter alert before school.',
-          alone: 'Those are days with no winter alert, right after a winter day with no school.',
-        };
+        const kind = why.base.kind;
+        const list =
+          kind === 'days_off'
+            ? {
+                said: 'They had no winter alert before school.',
+                alone: 'They had no winter alert.',
+              }
+            : {
+                said: 'Those are days right after a winter day with no school. They had no winter alert before school.',
+                alone:
+                  'Those are days with no winter alert, right after a winter day with no school.',
+              };
         const text = view.rows[0]?.text ?? '';
-        expect([name, text.includes(list.said)]).toEqual([name, why.base.kind === 'state_record']);
+        expect([name, text.includes(list.said)]).toEqual([
+          name,
+          kind === 'state_record' || kind === 'days_off',
+        ]);
         expect(text.replace(list.said, ''), name).not.toMatch(/no winter alert/u);
         // The words alone differ from the same day with no late alert named.
         const bare = day(why.base, why.reasons, { alertOut: true });
@@ -763,6 +872,228 @@ describe('the why in plain words', () => {
       const beside = see(day(similar, [outlook]));
       expect(beside.headline).toBeNull();
       expect(beside.rows[0]?.title).toBe('No winter alert for this day');
+    });
+  });
+
+  describe('a watch out for the day', () => {
+    const EVE = new Date('2026-11-19T01:00:00Z');
+    const AT = new Date('2026-11-19T02:00:00Z');
+    const storm = { watch: { alert: 'winter_storm_watch', at: AT } } as const;
+    const cold = { watch: { alert: 'extreme_cold_watch', at: AT } } as const;
+    const base = (fields: object): object => ({ borrowed: false, live: false, ...fields });
+    const day = (of: object, reasons: readonly object[] = [], out: object = storm): WhyDetail =>
+      ({ base: of, reasons, ...out }) as unknown as WhyDetail;
+    const similar = base({ kind: 'similar_days', points: 1 });
+    const pool = base({ kind: 'pooled', points: 1, scope: 'region', alert: null, of: 'districts' });
+    const after = base({ kind: 'day_after', points: 1 });
+    const record = base({ kind: 'state_record', points: 32, state: 'MO' });
+    const back = base({ kind: 'days_off', points: 42, state: 'MO', storm: 'winter_storm_warning' });
+    const raise = {
+      kind: 'snow_total',
+      points: 6,
+      low: 2,
+      high: 3,
+      overnight: false,
+      against: 'none',
+      at: null,
+    };
+    const LINE = 'The forecast has 2 to 3 inches of snow.';
+    const seen = (why: WhyDetail, extra: Partial<StepsInput> = {}): PlainWhyView => {
+      const points = why.base.points + why.reasons.reduce((sum, one) => sum + one.points, 0);
+      const view = stepsView({
+        ...input(why, points / 100),
+        lines: why.reasons.map(() => LINE),
+        now: EVE,
+        ...extra,
+      });
+      if (view === null) throw new Error('no why');
+      readsPlain(view);
+      return view;
+    };
+    const OUT =
+      'A winter storm watch is out for Thursday. The National Weather Service is watching for a big storm.';
+    const COLD =
+      'A cold watch is out for Thursday. The National Weather Service is watching for very cold air.';
+    const GOES = 'If the watch turns into a warning, this chance goes up.';
+    const CAN = 'If the watch turns into a warning, this chance can go up.';
+    const SNOW = 'The forecast has snow or ice, so the chance goes up.';
+    const TITLE = 'No warning or advisory for this day';
+    const AFTER = 'Right after a day with no school';
+    const OFF =
+      'School was off the day before. No winter warning or advisory is out now, so the chance is low.';
+    const BACK =
+      'A winter storm warning was out over the days off. In Missouri, more than 2 in 5 districts have no school the first day back.';
+    const FIRST = 'First day back after a storm';
+    const CLOSED =
+      'School was closed or remote for winter weather the day before. In Missouri, more than 3 in 10 districts have no school the next day too.';
+    const high = (points: number, at: number, lower = false): object =>
+      base({ kind: 'after_high', points, high: at, lower });
+    const MILD =
+      'School was off the day before. The forecast high is 38 degrees. The colder it stays, the higher the chance.';
+    const FREEZE =
+      'School was off the day before, and it stays below freezing. The forecast high is 25 degrees. On days this cold, more schools stay closed.';
+
+    it('says which watch, what it is about and what a warning would do, on every kind of day', () => {
+      const cases: readonly (readonly [string, WhyDetail, string, string])[] = [
+        ['its own days', day(similar), `${OUT} ${GOES}`, TITLE],
+        ['a pool', day(pool), `${OUT} ${GOES}`, TITLE],
+        ['a cold watch', day(similar, [], cold), `${COLD} ${GOES}`, TITLE],
+        [
+          'the day after a day off, counted over days with no alert',
+          day({ ...similar, borrowed: true }),
+          `${OFF} ${OUT} ${GOES}`,
+          TITLE,
+        ],
+        [
+          'the same, over a pool of them',
+          day({ ...pool, borrowed: true }),
+          `${OFF} ${OUT} ${GOES}`,
+          TITLE,
+        ],
+        [
+          'an alert out now that does not count for the day',
+          day(similar, [], { ...storm, alertOut: true }),
+          `${OUT} ${GOES}`,
+          TITLE,
+        ],
+        [
+          'a day the forecast raised',
+          day(similar, [raise]),
+          `${OUT} ${SNOW} If the watch turns into a warning, it can go up more.`,
+          TITLE,
+        ],
+        [
+          'a cold watch on a day the snow raised',
+          day(similar, [raise], cold),
+          `${COLD} ${SNOW}`,
+          TITLE,
+        ],
+        ['the day after a day off', day(after), `${OFF} ${OUT} ${GOES}`, AFTER],
+        [
+          'the day after a day off, raised',
+          day(after, [raise]),
+          `School was off the day before. No winter warning or advisory is out now. ${SNOW} ${OUT} ${CAN}`,
+          AFTER,
+        ],
+        [
+          'the day after a day off, an alert out now',
+          day(after, [], { ...storm, alertOut: true }),
+          `School was off the day before. ${OUT} ${GOES}`,
+          AFTER,
+        ],
+        ['Missouri’s day after a winter closing', day(record), `${CLOSED} ${OUT} ${GOES}`, AFTER],
+        ['the same, a cold watch', day(record, [], cold), `${CLOSED} ${COLD} ${GOES}`, AFTER],
+        [
+          'the first day back after a storm on days off',
+          day(back),
+          `${BACK} ${OUT} ${GOES}`,
+          FIRST,
+        ],
+        [
+          'the same, raised',
+          day(back, [raise]),
+          `${BACK} ${OUT} ${SNOW} If the watch turns into a warning, it can go up more.`,
+          FIRST,
+        ],
+        [
+          'the same, raised',
+          day(record, [raise]),
+          `${CLOSED} ${OUT} ${SNOW} If the watch turns into a warning, it can go up more.`,
+          AFTER,
+        ],
+        [
+          'the same number, lent to another state',
+          day({ ...record, borrowed: true }),
+          `${CLOSED} We use Missouri’s number here. ${OUT} ${CAN}`,
+          AFTER,
+        ],
+        [
+          'the lent number, a cold watch',
+          day({ ...record, borrowed: true }, [], cold),
+          `${CLOSED} We use Missouri’s number here. ${COLD}`,
+          AFTER,
+        ],
+        // By its forecast high: as high as Missouri's number or over it, a warning day may start at
+        // that same chance; under it, and where a state starts lower, a warning raises every one.
+        ['its forecast high', day(high(24, 38)), `${MILD} ${OUT} ${GOES}`, AFTER],
+        ['a state that starts lower', day(high(5, 38, true)), `${MILD} ${OUT} ${GOES}`, AFTER],
+        [
+          'the same, a cold watch',
+          day(high(5, 38, true), [], cold),
+          `${MILD} ${COLD} ${GOES}`,
+          AFTER,
+        ],
+        ['a freezing day', day(high(49, 25)), `${FREEZE} ${OUT} ${CAN}`, AFTER],
+        ['a freezing day, a cold watch', day(high(49, 25), [], cold), `${FREEZE} ${COLD}`, AFTER],
+      ];
+      for (const [name, why, said, title] of cases) {
+        const view = seen(why);
+        expect([name, view.headline]).toEqual([name, said]);
+        expect([name, view.rows[0]?.title]).toEqual([name, title]);
+        // The start row never says that the day, or the days it counts, had no alert at all.
+        const start = `${view.rows[0]?.title ?? ''} ${view.rows[0]?.text ?? ''}`;
+        expect(start, name).not.toMatch(/no winter alert/iu);
+        // It never says the chance is nothing, or a word a page read later would have wrong.
+        expect(view.headline, name).not.toMatch(/no chance|\b(?:today|tomorrow)\b/iu);
+        // Every number, row and box is the same day's with no watch out.
+        const rest = day(why.base, why.reasons, why.alertOut === true ? { alertOut: true } : {});
+        const bare = stepsView({
+          ...input(rest, view.rows.reduce((sum, one) => sum + one.points, 0) / 100),
+          lines: why.reasons.map(() => LINE),
+          now: EVE,
+        });
+        const [listed, alone] =
+          why.base.kind === 'days_off'
+            ? ['They had no winter warning or advisory.', 'They had no winter alert.']
+            : [
+                'Those are days right after a winter day with no school. They had no winter warning or advisory.',
+                'Those are days with no winter alert, right after a winter day with no school.',
+              ];
+        const same = (one: PlainWhyView | null) => ({
+          ...one,
+          headline: null,
+          rows: one?.rows.map((row, i) =>
+            i === 0 ? { ...row, title: '', text: row.text.replace(listed, alone) } : row,
+          ),
+        });
+        expect([name, same(view)]).toEqual([name, same(bare)]);
+        expect([name, bare?.headline]).not.toEqual([name, view.headline]);
+      }
+    });
+
+    it('says it of a private school', () => {
+      const school = day(
+        base({ kind: 'pooled', points: 1, scope: 'state', alert: null, of: 'private_schools' }),
+      );
+      const view = seen(school, {
+        ...input(school, 0.01, { unit: { kind: 'school', index: 0 } }),
+        district: 'Lake Tahoe School',
+        lines: [],
+        now: EVE,
+      });
+      expect(view.headline).toBe(`${OUT} ${GOES}`);
+      expect(view.rows[0]?.title).toBe(TITLE);
+    });
+
+    it('promises no raise where the district said that school is on', () => {
+      const open = { kind: 'said_open', points: -31, on: '2026-11-18' };
+      const view = seen(day(record, [open]), { lines: ['Lake Tahoe Unified said school is on.'] });
+      expect(view.headline).toBe('Tahoe-Truckee said school is on, so the chance is low.');
+    });
+
+    it('lets a late alert’s line stand alone, and is held back beside an outlook', () => {
+      const late = {
+        ...storm,
+        alertOut: true,
+        alertFrom: { alert: 'winter_storm_warning', at: new Date('2026-11-19T18:00:00Z') },
+      } as const;
+      const alone = { alertOut: true, alertFrom: late.alertFrom } as const;
+      for (const of of [similar, after, record]) {
+        expect(seen(day(of, [], late))).toEqual(seen(day(of, [], alone)));
+        expect(seen(day(of, [], late)).headline).not.toContain('watch');
+      }
+      const outlook = { ...raise, kind: 'outlook' };
+      expect(seen(day(similar, [outlook]))).toEqual(seen(day(similar, [outlook], {})));
     });
   });
 
@@ -920,6 +1251,44 @@ describe('the why in plain words', () => {
     if (view !== null) readsPlain(view);
   });
 
+  it('says a first day back after a storm on days off comes from Missouri’s own list', () => {
+    const back = (points: number, storm: string, reasons: readonly object[] = []): WhyDetail =>
+      ({
+        base: { kind: 'days_off', points, state: 'MO', storm, borrowed: false, live: false },
+        reasons,
+      }) as unknown as WhyDetail;
+    const view = stepsView(input(back(42, 'winter_storm_warning'), 0.42));
+    expect(view?.headline).toBe(
+      'A winter storm warning was out over the days off. In Missouri, more than 2 in 5 districts have no school the first day back.',
+    );
+    expect(view?.rows).toEqual([
+      {
+        key: 'start',
+        number: '42%',
+        points: 42,
+        title: 'First day back after a storm',
+        text: 'This chance comes from Missouri’s list of school days lost to weather. Those are first days back after a winter storm, ice storm or blizzard warning. They had no winter alert. More than 2 in 5 of those days had no school.',
+        parts: null,
+      },
+    ]);
+    expect(view?.total).toEqual({ label: 'All together', number: '42%' });
+    // Beside a row that names a storm warning, never that the chance has nothing to do with one.
+    expect(JSON.stringify(view)).not.toContain('does not come from storm warning days');
+    if (view !== null) readsPlain(view);
+    // The forecast's snow raises it from there, as it raises the day after a winter closing.
+    const line = 'The forecast has 6 to 8 inches of snow.';
+    const snow = { kind: 'snow_total', points: 15, low: 6, high: 8, against: 'none', at: null };
+    const raised = stepsView({
+      ...input(back(21, 'advisory', [{ ...snow, overnight: false }]), 0.36),
+      lines: [line],
+    });
+    expect(raised?.headline).toBe(
+      'A winter advisory was out over the days off. In Missouri, more than 1 in 5 districts have no school the first day back.',
+    );
+    expect(raised?.rows.map((one) => one.points)).toEqual([21, 15]);
+    if (raised !== null) readsPlain(raised);
+  });
+
   it('says another state’s day after a winter closing comes from Missouri’s record, plainly', () => {
     const lent = {
       base: { kind: 'state_record', points: 32, state: 'MO', borrowed: true, live: false },
@@ -953,6 +1322,118 @@ describe('the why in plain words', () => {
     );
     expect(other?.headline).toContain('In Missouri, 1 in 3 districts have no school the next day');
     if (other !== null) readsPlain(other);
+  });
+
+  describe('the day after a winter closing by its forecast high', () => {
+    const LIST =
+      'This chance comes from Missouri’s list of school days lost to weather. Those are days right after a winter day with no school.';
+    const WARMER = 'The warmer the day, the lower the chance.';
+    const LOWER =
+      'In most other states, fewer schools stay closed a second day, so we start lower.';
+    const seen = (base: object, points: number, why: object = {}): PlainWhyView => {
+      const view = stepsView(
+        input(
+          {
+            base: {
+              kind: 'after_high',
+              points,
+              lower: false,
+              borrowed: false,
+              live: false,
+              ...base,
+            },
+            reasons: [],
+            ...why,
+          } as unknown as WhyDetail,
+          points / 100,
+        ),
+      );
+      if (view === null) throw new Error('no why');
+      readsPlain(view);
+      return view;
+    };
+
+    it('says a freeze, a thaw and what is between them', () => {
+      const cases: readonly (readonly [number, number, string])[] = [
+        [
+          49,
+          25,
+          'and it stays below freezing. The forecast high is 25 degrees. On days this cold, more schools stay closed.',
+        ],
+        [
+          49,
+          -4,
+          'and it stays below freezing. The forecast high is 4 degrees below zero. On days this cold, more schools stay closed.',
+        ],
+        [
+          49,
+          31,
+          'and it stays below freezing. The forecast high is 31 degrees. On days this cold, more schools stay closed.',
+        ],
+        [8, 45, 'but it warms up to 45 degrees. On days this warm, most schools open again.'],
+        [8, 58, 'but it warms up to 58 degrees. On days this warm, most schools open again.'],
+      ];
+      for (const [points, high, said] of cases) {
+        expect(seen({ high }, points).headline).toBe(`School was off the day before, ${said}`);
+      }
+      for (const [points, high] of [
+        [49, 32],
+        [24, 38],
+        [10, 44],
+      ] as const) {
+        expect(seen({ high }, points).headline).toBe(
+          `School was off the day before. The forecast high is ${String(high)} degrees. The colder it stays, the higher the chance.`,
+        );
+      }
+      expect(seen({ high: 25 }, 49).rows).toEqual([
+        {
+          key: 'start',
+          number: '49%',
+          points: 49,
+          title: 'Right after a day with no school',
+          text: `${LIST} ${WARMER}`,
+          parts: null,
+        },
+      ]);
+    });
+
+    it('says why another state starts lower', () => {
+      const view = seen({ high: 25, lower: true }, 14);
+      expect(view.headline).toBe(seen({ high: 25 }, 49).headline);
+      expect(view.rows[0]?.text).toBe(`${LIST} ${WARMER} ${LOWER}`);
+      expect(view.total).toEqual({ label: 'All together', number: '14%' });
+    });
+
+    it('says that the chance starts at a set number until there is a high, never that it is warm or cold', () => {
+      const own = seen({ high: null }, 32);
+      const other = seen({ high: null, lower: true }, 8);
+      for (const view of [own, other]) {
+        expect(view.headline).toBe(
+          'School was off the day before. Until we have the forecast high, the chance starts at a set number.',
+        );
+        expect(JSON.stringify(view)).not.toMatch(/degrees|freezing|warm|cold/u);
+      }
+      expect(own.rows[0]?.text).toBe(
+        'This chance comes from Missouri’s list of school days lost to weather. Those are days with no winter alert, right after a winter day with no school. More than 3 in 10 of those days had no school.',
+      );
+      expect(other.rows[0]?.text).toBe(`${LIST} ${LOWER}`);
+    });
+
+    it('says an alert day starts no lower, and names its alert', () => {
+      const view = seen({ high: 25, weather: 'advisory' }, 49);
+      expect(view.headline).toBe(
+        'School was off the day before. A winter advisory is out. The forecast high is 25 degrees. The chance starts no lower than with no alert.',
+      );
+      expect(view.rows[0]?.title).toBe('Winter advisory');
+      expect(view.rows[0]?.text).toBe(
+        `${LIST} ${WARMER} With a winter advisory, this day starts no lower.`,
+      );
+      expect(seen({ high: 25, alert: 'ice_storm_warning' }, 49).rows[0]?.title).toBe(
+        'Ice storm warning',
+      );
+      const over = seen({ high: 25, weather: 'advisory' }, 49, { alertOver: true });
+      expect(over.headline).toContain('It is over now');
+    });
   });
 
   it('says an alert day right after a winter closing starts no lower than the day after’s number', () => {
