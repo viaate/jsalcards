@@ -201,6 +201,16 @@ enum AppWords {
     /// (myschool-chance-light.html:54 `64<small>%</small>`; ui/ChanceSection.svelte:130); the
     /// owner approved D1 (R28).
     static let percent = ShownText("%")
+    // My School's posted status: the weather beside its word, the card of the chance beside it, and the
+    // schools around (the Closed screen as the renders draw it).
+    /// PENDING OWNER: under the closed day's own snow, "5 to 8 in". The renders draw a temperature there,
+    /// which no file gives.
+    static let snowForecast = ShownText("Snow forecast")
+    /// PENDING OWNER: the same where the forecast is of ice.
+    static let iceForecast = ShownText("Ice forecast")
+    /// Approved: the owner's own render of the closed screen: the reason in the next school day's card,
+    /// while its night's chart shows.
+    static let snowForecastOvernight = ShownText("Snow forecast overnight")
     /// PENDING OWNER: the key of the card that counts the schools around.
     static let nearby = ShownText("Nearby")
     /// PENDING OWNER: after those counts ("11 closed · 3 delayed within 10 miles").

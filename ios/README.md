@@ -894,7 +894,8 @@ lines come from `Words/SchoolLines.swift` (the site's `statusLine`, `statusLines
 `seasonLine` and `splitName`, ported, and the two ruled lines `districtLine` and
 `seasonCard`), and the app's 19 words of M1 (the 12 month names, "Grades", "closed",
 "delayed", "since" and three separators) are typed in `Words/AppWords.swift` and listed in
-`tools/app-words.txt`. Two golden families hold the model to the site:
+`tools/app-words.txt`. What the renders add to the closed page is in "What the renders add to a
+status's page" below. Two golden families hold the model to the site:
 
 - **`school-view.json`**: 4,008 cases in four blocks (the six closings fixtures at every
   school, six school zones and twelve times; 30 one-change mutations; five season files;
@@ -921,7 +922,7 @@ first reads end, nothing of the school but loading (route step 8, "The first rea
 reach and the update line" below). The chance's late start is drawn under a leading chance (D1b) and,
 from route step 12, in the card of a chance that does not lead (D1c). The model's `nextChange` is the site's panel's next turn
 (`Days/PanelTurns.swift`): the earlier of the chance's (7:30 AM, or the buses) and the
-map's. The school's zone the app will hand the model is the one the panel tells from the
+map's; or the next moment a word of the chance's details turns, where that is sooner. The school's zone the app will hand the model is the one the panel tells from the
 file (`toldSchoolZone`), the unread mark of its state while none is read. The viewer's zone
 is the phone's where the app's zone check accepts it (`MySchoolInput.viewerClock(phone:)`,
 route step 1c), and none otherwise: the model then tells no time on the viewer's clock (no
@@ -932,7 +933,8 @@ Posted), where the site would tell it in UTC. A third family holds all of it to 
   D1's file, the examples file with Tuesday's chance of a late start at 0, which
   `tour-chance-no-delay` holds (`MySchoolChanceTests`: the zone, the chance and its late
   start, the decided days, the lines and the lead, the next turn, and the words, which are
-  those of the same input with no file and the chance's own; from step 6 also that a leading
+  those of the same input with no file, the chance's own and the weather of the status's day;
+  from step 6 also that a leading
   chance, and only a leading chance, is drawn with its chip and its rest, the season card
   held and not handed, a chance that does not lead held (alone where it has no late start:
   `tour-closed` by the examples file with Wednesday's chance of a delay at 0), and that
@@ -1007,10 +1009,12 @@ spec's section 3; LEAD-RULINGS R17 to R23), and nothing else:
 
 - **Data the app does not have:** no map picture in M1 (a plain map-coloured ground with
   the marker and the callout; the live map stands there since R36, but not in the tour's
-  pictures, which make no request); no snowfall and no weather; no crests (the callout's own
+  pictures, which make no request); no snowfall; the weather, the reason and the night in the next
+  day's card, the strip of school days and the schools around made by the model and not drawn yet
+  ("What the renders add to a status's page" below); no crests (the callout's own
   no-crest form, and the header's tile left out, so the district line starts at the content
-  edge); no chance card until route step 12 draws D1c's, without its reason and night (the season card
-  moves up as the draft's CSS places a first card); no strip of school days (the card is 54 pt shorter); made-up names, the callout
+  edge); no chance card until route step 12 draws D1c's (the season card
+  moves up as the draft's CSS places a first card, and is 54 pt shorter without its strip); made-up names, the callout
   showing the same whole name as the header.
 - **Words that are the site's:** the details line is the site's sentence ("No buses.
   After-school activities cancelled."); the district line is "<district> · Grades <grades>"
@@ -1503,7 +1507,39 @@ the name, the season card, the update line) is that page's.
   "This school year" ("since Oct 27: closed 2 days, delayed 1, remote 1."), one run in the counts'
   type in `ink`, wrapping (`d7-season-site-form`).
 
-At the accessibility text sizes, which no sheet draws, they follow LEAD-RULINGS R24 as the closed
+### What the renders add to a status's page
+
+The renders of the closed page show more than the first drawings did. `SnowlightCore` makes all of
+it, and the views draw none of it yet. Nothing here is a guess: each part is a value one of the
+app's files already has, and where the file has none, the part is not there.
+
+| Part | Where the model has it | Where it comes from, and when it is not there |
+|---|---|---|
+| The weather at the right of the big word: "5 to 8 in", "Snow forecast" | `Posted.weather` (`Words/DayWeatherLines.swift`) | The forecast the predictions file has for the status's own day: the snow, its low end rounded down and its high end up, from 1 inch; else the ice; else how cold it feels at the bus stop. No file has a temperature, so none is said. Not there when the file has no forecast of that day, is old, or is of another edition of the directory |
+| The next day's card: its reason, "Why 41%" and the night | `ChanceCard.reason`, `ChanceCard.night`; the link and its page are the chance's own `details` | The same details a leading chance has. The reason is "Snow forecast overnight" while the night shows, else the first of the details' rows that gives one ("Snow 2 to 4 in", "Winter advisory", "No winter alert"). The bars are the hours of the site's night chart, from two hours before the snow, or from now; the site opens that chart 24 hours before 7 AM |
+| When the next chance shows, where the next day is no school day | `waitCard` | The site's own line ("Monday’s chance of no school shows up here on Sunday."), under a status posted for today. The site says it only on a page with nothing posted (`waitsBeside`, `Days/ChanceDay.swift`, is the app's own rule) |
+| The strip of days in the season card | `strip` (`Screens/SeasonStrip.swift`) | The days behind the counts, `marks` in `live/season.json`. **The live file does not have them yet**, and then there is no strip. A pin is a day counted and nothing else, so the pins are always as many as the words say; today is a mark of its own |
+| The schools around: "11 closed · 3 delayed within 10 miles" | `nearby(_:under:)` (`Screens/Nearby.swift`), beside the model | The map's own lights within 10 miles, the school itself left out. How many schools there are in all is not said, since one with nothing posted is not known to be open |
+
+For the map behind the page, `MapModel.placing` can stand a zoom and a half further out on one
+column (zoom 11, 7 to 8 miles from side to side) than beside a floating panel (12.5), so that the
+towns around and their lights are in it. The views do not ask for it yet: every map stands at 12.5.
+
+`marks` is one flat list of whole numbers: for each school in the file's order, one for each day
+counted, rising, the days since `since` times four plus the status (0 closed, 1 delayed, 2 remote,
+3 early dismissal). It is read only where every school's days are the ones its four counts count; if
+not, there is no strip and the counts stand as they are. A reader that does not know the key passes it by.
+
+The lengths are in `State/ClosedBands.swift`. Four made-up fixtures show it: `tour-closed-next` (a
+closed Tuesday at 8:14 AM, with 41% for Wednesday and a snowy night), `tour-closed-friday` (closed
+for ice, with no school day ahead), `tour-closed-first` (the first closing on file, which has no
+season card) and `tour-map-town`, the places of their 20 schools (`MapLiveInput.around`). No picture
+takes them yet. `DayWeatherTests`, `SeasonStripTests` and `NearbyTests` hold the parts, with
+`ChanceDetailsTests` and `NextChanceTests` for the two cards.
+
+### At the largest text sizes
+
+At the accessibility text sizes, which no sheet draws, the other states follow LEAD-RULINGS R24 as the closed
 screen does: no word is broken inside itself and nothing is cut. "Delayed", "Remote" and "dismissal"
 are wider than "Closed", and at the largest sizes wider than an iPhone's column, so such a big word
 is drawn as wide as the column (`MySchool/StatusBlock.swift`), the two words of "Early dismissal" at
@@ -3182,6 +3218,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Days/MySchoolDay.swift` | the app's one new rule (PLAN section 4, rules A and B2): the big status and the other posted days | `MySchoolDayTests` |
 | `Words/SiteWords.swift` | the fixed words M0 needs (`copy.ts`, `copy-details.ts`, `copy-chance.ts`) | `SiteWordsTests`, `DetailsWordsTests` |
 | `Words/SiteFormat.swift` | `format.number`, `clock`, `time`, `day`, `dayWithYear`, `liveAt`, `updatedAt`, `offline`, `posted`, `statusOn`, `delay`, `dismissal`, `chance`, `grades` (`copy-format.ts`); `weekday`, `chanceOn`, `waiting`, `chanceNumber`, `delayInstead` (`copy-chance.ts`); `dotted` | `ClockAndTimeTests`, `DaysTests`, `StampsTests`, `StatusOnTests`, `ShiftTests`, `ChanceWordsTests`, `NextChanceTests`, `GradesTests` |
+| `Words/DayWeatherLines.swift` | the app's own words for the amounts `chanceView` says of a day (`app/chance.ts`) | `DayWeatherTests` |
 | `Words/DetailsWords.swift` | `detailsFormat.said` (`copy-details.ts`) | `DetailsWordsTests` |
 | `Words/SeasonWords.swift` | `seasonFormat.line` (`copy-season.ts`) | `SeasonTests` |
 | `Words/ShareLines.swift` (lead R39) | the share card's text (`copy-share.ts` `alt`, `asOf`, `cardDay`; `app/share-card.ts` `cardModel`; `app/share-offer.ts`) and the panel's address and phone (`app/school.ts` `factsOf`) | `SchoolShareTests` |

@@ -212,7 +212,13 @@ final class MySchoolStatesTests: XCTestCase {
     /// Step 12's fixtures (sheet D's D1c and D4), word for word.
     func testStepTwelvesFixturesWords() throws {
         let closed = tabs + [school, "Closed", district, school, "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today"]
-        XCTAssertEqual(try words("tour-beside"), closed + ["41", "%", "Chance of no school Wednesday", "23% chance of a late start instead", "41%", "Wednesday", "Chance of no school"] + season)
+        // Its file has the closed day's snow, and the next day's cold and the run before; its sum is not
+        // the chance's, so there is no why, and no reason in the card.
+        let weather = ["6 to 9\u{00A0}in", "Snow forecast", "6 to 9 inches"]
+        XCTAssertEqual(try words("tour-beside"), Array(closed[..<9]) + weather + Array(closed[9...]) + [
+            "41", "%", "Chance of no school Wednesday", "23% chance of a late start instead", "41%",
+            "\u{2212}8°", "Cold at the bus stop", "8 degrees below zero", "Up from 30% last night", "Wednesday", "Chance of no school",
+        ] + season)
         XCTAssertEqual(try words("tour-days"), closed + ["Wednesday", "Closed tomorrow", "Posted 6:02\u{00A0}AM", "Thursday", "Delayed start Thu, Jan 14", "2-hour delay · Starts at 10:00\u{00A0}AM", "Winter storm · Posted 6:02\u{00A0}AM"] + season)
         XCTAssertEqual(try words("tour-evening"), tabs + [school, "64%", district, school, "Closed today", " · Posted 5:42\u{00A0}AM", "64", "%", "Chance of no school Wednesday", "64%", "High chance", "−8°", "Cold at the bus stop", "8 degrees below zero", "Up from 30% last night"])
         XCTAssertEqual(try words("tour-early-posted"), tabs + [school, district, school, "Closed tomorrow", "Wednesday, January 13", "Posted 12:58\u{00A0}PM"] + season)
