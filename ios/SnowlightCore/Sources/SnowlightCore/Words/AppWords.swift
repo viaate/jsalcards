@@ -68,6 +68,9 @@ enum AppWords {
     static let callItPayouts = ShownText("Payouts follow the")
     /// Approved: the drawing, after the percent.
     static let callItForecast = ShownText("forecast.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), in its place where a tile is held to the most a pick brings, before that
+    /// number ("Payouts follow the 1% forecast, up to 1,000.").
+    static let callItUpTo = ShownText("forecast, up to")
     /// Approved: the drawing.
     static let callItNoCash = ShownText("Flakes have no cash value.")
     /// Approved: the drawing ("Picked Closed").
@@ -78,8 +81,25 @@ enum AppWords {
     static let callItCloses = ShownText("Picks close at")
     /// Approved: the drawing's own full stop, after that time.
     static let callItStop = ShownText(".")
-    /// Approved: lead R36, what a pick is settled by: a posting, never what a school did.
-    static let callItSettles = ShownText("Settled by what your school posts.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), what a pick is settled by: the closings found, which are not every one posted.
+    static let callItSettles = ShownText("Settled by the closings we find.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), while a pick waits, before its day: when the answer is there at the latest.
+    static let callItKnow = ShownText("You’ll know by")
+    /// Approved: lead, Dec 25 2026 (lane callit2), after that day ("You’ll know by Tuesday afternoon.").
+    static let callItAfternoon = ShownText("afternoon")
+    /// Approved: lead, Dec 25 2026 (lane callit2), after that, for a reader whose own afternoon is over by then.
+    static let callItAtSchool = ShownText("at the school")
+    /// Approved: lead, Dec 25 2026 (lane callit2), before the chance a pick was made at, while another is shown ("You picked at 64%.").
+    static let callItPickedAt = ShownText("You picked at")
+    /// Approved: lead, Dec 25 2026 (lane callit2), once picks for a day have closed, before that day.
+    static let callItPicksFor = ShownText("Picks for")
+    /// Approved: lead, Dec 25 2026 (lane callit2), after it ("Picks for Tuesday are locked."). Not "closed", which on this page is a
+    /// side: it would read as news of the school.
+    static let callItAreLocked = ShownText("are locked.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), for a pick still untold at 3:30 PM of its day, before that day.
+    static let callItStillWaiting = ShownText("Still waiting for")
+    /// Approved: lead, Dec 25 2026 (lane callit2), right after it ("Still waiting for Tuesday’s closings.").
+    static let callItClosings = ShownText("’s closings.")
     /// Approved: lead, Dec 24 2026, where no pick can be made: the site's wait line said of the
     /// pick, its day after it ("on Sunday", "Sunday, Jan 3").
     static let callItNext = ShownText("Your next pick shows up here")
@@ -91,12 +111,53 @@ enum AppWords {
     static let callItBeforeSchool = ShownText("the day before school")
     /// Approved: lead R36, over the last picks, where the drawing has "Friends".
     static let callItList = ShownText("Your picks")
+    /// Approved: lead, Dec 25 2026 (lane callit2), under it, before how many the person had right this school year ("Right this year:
+    /// you 12 of 15, the forecast 13 of 15.").
+    static let callItYear = ShownText("Right this year: you")
+    /// Approved: lead, Dec 25 2026 (lane callit2), right after those, before how many the forecast had right.
+    static let callItForecasts = ShownText(", the forecast")
+    /// Approved: lead, Dec 25 2026 (lane callit2), under that line, before the most right picks in a row there have been, where that
+    /// is more than the flame says.
+    static let callItBest = ShownText("Best streak")
     /// Approved: lead R36, before the flakes a right pick brought.
     static let callItWon = ShownText("Won")
     /// Approved: lead R36, before the flakes a wrong pick cost.
     static let callItLost = ShownText("Lost")
     /// Approved: lead R36, after the flakes given back for a day that could not be told.
     static let callItBack = ShownText("back")
+    /// Approved: lead, Dec 25 2026 (lane callit2), in the same place on the row of a pick that waits.
+    static let callItWaiting = ShownText("Waiting")
+    /// Approved: lead, Dec 25 2026 (lane callit2), the result of a right Closed, before its day ("You got Tuesday right. Won 156 flakes.").
+    static let callItYouGot = ShownText("You got")
+    /// Approved: lead, Dec 25 2026 (lane callit2), after that day.
+    static let callItRight = ShownText("right.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), the result of a right Open, before its day ("Your pick for Tuesday won 278 flakes."):
+    /// no closing was found, which does not tell that the school was open.
+    static let callItYourPick = ShownText("Your pick for")
+    /// Approved: lead, Dec 25 2026 (lane callit2), after that day, before what it won.
+    static let callItPickWon = ShownText("won")
+    /// Approved: lead, Dec 25 2026 (lane callit2), the result of a wrong Open, after its day.
+    static let callItClosedWins = ShownText("was posted closed or remote, so Closed wins.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), the result of a wrong Closed, before its day ("No closing was up for Tuesday when we
+    /// checked, so Open wins."): one can have been up and gone.
+    static let callItNoClosing = ShownText("No closing was up for")
+    /// Approved: lead, Dec 25 2026 (lane callit2), after that day.
+    static let callItOpenWins = ShownText("when we checked, so Open wins.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), the result of a day that could not be told, after it.
+    static let callItNoCount = ShownText("doesn’t count. Your 100 flakes are back.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), the button under a wrong Closed: the last word on their own school is the person's.
+    static let callItWasClosed = ShownText("My school was closed")
+    /// Approved: lead, Dec 25 2026 (lane callit2), over the four lines a person reads until their first pick has settled, where
+    /// "Your picks" goes after it.
+    static let callItWorks = ShownText("How it works")
+    /// Approved: lead, Dec 25 2026 (lane callit2), the first of them: when a pick is made, and of what.
+    static let callItWorksPick = ShownText("The evening before a school day, call Closed or Open.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), the second: what a pick costs and brings (`CallIt.stake`, `CallIt.paysMost`).
+    static let callItWorksFlakes = ShownText("A pick costs 100 flakes. A right one wins them back and more, up to 1,000.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), the third: which side a posting is, and that it has to be found.
+    static let callItWorksSides = ShownText("Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal.")
+    /// Approved: lead, Dec 25 2026 (lane callit2), the fourth: the flame's number, "Streak 4" to VoiceOver.
+    static let callItWorksStreak = ShownText("The flame is your streak of right picks in a row. Skip a day and it stays.")
 
     // My School: the pieces of its day line, district line and season card (M1 4.2a). Each
     // is in the owner-approved draft-3 picture, or is the punctuation between its words, and

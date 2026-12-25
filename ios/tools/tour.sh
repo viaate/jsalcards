@@ -594,13 +594,22 @@ for mode in light dark; do
   shoot "$mode" "$mode-pick-first" myschool diff -tour.pick first
 done
 # Call it (R36): the game on a made-up book (Tour/TourCallIt.swift), with the status bar at the
-# draft's 8:20: Closed picked for Tuesday at 64%, light and dark; and a school closed today
-# with no chance on file, so no pick can be made, light.
+# draft's 8:20: Closed picked for Tuesday at 64%, light and dark; the same pick at 9:05 PM at the
+# school, once picks have closed (10:05 on the reader's clock), light; a school closed today with no
+# chance on file, so no pick can be made, light; Monday's wrong Closed told, light; and a person's
+# first evening, How it works under the question, light, and once more at the largest text size (the
+# system's own key, as for light-myschool-closed-ax5 below): the tab's longest page.
 status_bar_at "8:20"
 for mode in light dark; do
   shoot "$mode" "$mode-callit-picked" callit diff -tour.callit picked
 done
 shoot light light-callit-waits callit diff -tour.callit waits
+shoot light light-callit-told callit diff -tour.callit told
+shoot light light-callit-first callit diff -tour.callit first
+shoot light light-callit-first-ax5 callit diff -tour.callit first \
+  -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+status_bar_at "10:05"
+shoot light light-callit-closed callit diff -tour.callit closed
 status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing

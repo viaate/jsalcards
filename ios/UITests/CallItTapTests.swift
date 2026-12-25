@@ -1,16 +1,19 @@
-// The Call it tiles, tapped (R36, lane CALLIT). The picture tour makes its pick through the
-// store's own call; this test makes one with a finger's tap, as a person does.
+// The Call it tab's buttons, tapped (R36, lane CALLIT). The picture tour makes its pick through the
+// store's own call; these tests tap with a finger, as a person does.
 //
-// It starts the app once with light-callit-picked's launch arguments (Tour/TourCallIt.swift: a
+// One starts the app with light-callit-picked's launch arguments (Tour/TourCallIt.swift: a
 // made-up book, Closed picked for Tuesday), taps the other tile and reads off the screen that
 // the pick moved there, that the first tile let it go and that the flakes are as they were: a
 // side changes for nothing more. Which tile is picked is its "selected" trait, as VoiceOver
-// says it. What it finds is printed, starting "ui-read".
+// says it. The other starts it with light-callit-told's (Monday's Closed called wrong, 1,240
+// flakes), picks for Tuesday, which must leave Monday's card with its button where it is, and taps
+// "My school was closed": the 100 come back and Monday's row says so. What they find is printed,
+// starting "ui-read".
 
 import XCTest
 
 final class CallItTapTests: XCTestCase {
-    /// How many times the screen is read before the test gives up on a tile: once a second.
+    /// How many times the screen is read before a test gives up on what it waits for: once a second.
     private static let tries = 60
 
     @MainActor
@@ -22,29 +25,77 @@ final class CallItTapTests: XCTestCase {
 
         let closed = CallItTapTests.tile("Closed", in: app)
         let open = CallItTapTests.tile("Open", in: app)
-        for _ in 1...CallItTapTests.tries {
-            if open.exists && closed.exists {
-                break
-            }
-            Thread.sleep(forTimeInterval: 1)
-        }
+        CallItTapTests.wait { open.exists && closed.exists }
         XCTAssertTrue(open.exists && closed.exists, "the two tiles are not buttons on the screen")
         XCTAssertTrue(closed.isSelected, "Closed is the tour's pick")
         XCTAssertFalse(open.isSelected)
 
         open.tap()
-        for _ in 1...CallItTapTests.tries {
-            if open.isSelected {
-                break
-            }
-            Thread.sleep(forTimeInterval: 1)
-        }
+        CallItTapTests.wait { open.isSelected }
         print("ui-read\tcallit tapped\tOpen selected \(open.isSelected)\tClosed selected \(closed.isSelected)")
         XCTAssertTrue(open.isSelected, "a tap on Open picks it")
         XCTAssertFalse(closed.isSelected, "and lets Closed go")
-        let flakes = app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label == %@", "1,240 flakes"))
-        XCTAssertGreaterThan(flakes.count, 0, "for no more flakes")
+        XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "for no more flakes")
         app.terminate()
+    }
+
+    @MainActor
+    func testMySchoolWasClosedGivesTheFlakesBack() throws {
+        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        let app = XCUIApplication()
+        app.launchArguments = ["-tour.screen", "callit", "-tour.name", "light-callit-told", "-tour.callit", "told"]
+        app.launch()
+
+        let closed = app.buttons["My school was closed"]
+        let open = CallItTapTests.tile("Open", in: app)
+        CallItTapTests.wait { closed.exists && open.exists }
+        XCTAssertTrue(closed.exists, "the button under Monday's result is not on the screen")
+        XCTAssertTrue(open.exists, "the Open tile is not on the screen")
+        XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app))
+        XCTAssertTrue(CallItTapTests.monday("Lost 100", in: app).exists, "Monday's row says Lost 100")
+
+        // Tuesday's pick first: the card stays, and the tile under the finger with it.
+        let place = open.frame
+        open.tap()
+        CallItTapTests.wait { open.isSelected }
+        XCTAssertTrue(open.isSelected, "a tap on Open picks it")
+        XCTAssertTrue(CallItTapTests.says("1,140 flakes", in: app))
+        XCTAssertTrue(closed.exists, "the pick took the button away")
+        XCTAssertEqual(Double(open.frame.minY), Double(place.minY), accuracy: 1, "the pick moved the tiles")
+
+        closed.tap()
+        CallItTapTests.wait { !closed.exists }
+        let isBack = CallItTapTests.monday("100 back", in: app).exists
+        print("ui-read\tcallit set aside\tbutton left \(closed.exists)\t100 back in Monday's row \(isBack)")
+        XCTAssertFalse(closed.exists, "tapped once, the button is gone")
+        XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "the 100 flakes are back")
+        XCTAssertTrue(isBack, "and Monday's row says so")
+        app.terminate()
+    }
+
+    /// Reads the screen once a second until something holds, or the tries are up.
+    @MainActor
+    private static func wait(until holds: () -> Bool) {
+        for _ in 1...tries {
+            if holds() {
+                return
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
+    /// Whether an element of the screen has this label.
+    @MainActor
+    private static func says(_ label: String, in app: XCUIApplication) -> Bool {
+        app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label == %@", label)).count > 0
+    }
+
+    /// The row of Monday, January 11, with what it brought: one element, its words joined.
+    @MainActor
+    private static func monday(_ end: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: XCUIElement.ElementType.any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Mon, Jan 11", end))
+            .firstMatch
     }
 
     /// A side's tile: the button whose label starts with the side's word ("Open, Win 278 flakes").

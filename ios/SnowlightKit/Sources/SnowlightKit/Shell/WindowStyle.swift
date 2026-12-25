@@ -65,6 +65,9 @@ final class CallItStore: ObservableObject {
     private var reads: CallItReads?
     /// The debug tour's fixture, which stands at a moment of its own.
     private var fixture: MySchoolInput?
+    /// Whether the last pick's result, on the screen when a tile or its button was tapped, stays there until
+    /// the tab is left.
+    private var keepsResult = false
     private let store: UserDefaults
 
     init(store: UserDefaults = .standard) {
@@ -84,6 +87,12 @@ final class CallItStore: ObservableObject {
         look()
     }
 
+    /// The tab is shown: a look, and a result that stayed after the next pick was made goes.
+    func open() {
+        keepsResult = false
+        look()
+    }
+
     /// Settles what the files tell and shows the game, at this moment.
     func look() {
         guard let seen = input else {
@@ -91,7 +100,7 @@ final class CallItStore: ObservableObject {
             return
         }
         take(book.seen(seen))
-        show(callItModel(book, seen))
+        show(callItModel(book, seen, keepsResult: keepsResult))
     }
 
     /// Picks a side for the day shown. The one call that does: the tiles make it, and so does
@@ -100,8 +109,22 @@ final class CallItStore: ObservableObject {
         guard let seen = input else {
             return
         }
+        // The card stands over the tiles: gone at once, they would move under the finger.
+        keepsResult = model?.result != nil
         take(book.picking(side, in: seen))
-        show(callItModel(book, seen))
+        show(callItModel(book, seen, keepsResult: keepsResult))
+    }
+
+    /// Sets the shown result aside: the school was closed, whatever the files had. The one call that does,
+    /// made by the button under a wrong Closed. With no such result it changes nothing.
+    func sayClosed() {
+        guard let seen = input else {
+            return
+        }
+        // It then says that the flakes are back, the next pick made or not.
+        keepsResult = model?.result != nil
+        take(book.sayingClosed(in: seen))
+        show(callItModel(book, seen, keepsResult: keepsResult))
     }
 
     /// The screen's input at this moment, on the phone's own clock and zone.

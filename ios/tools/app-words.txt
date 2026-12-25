@@ -35,20 +35,47 @@ approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Each pick is 100 flakes.
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Payouts follow the
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	forecast.
+approved	lead, Dec 25 2026 (lane callit2)	forecast, up to
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Flakes have no cash value.
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Picked
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Streak
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Picks close at
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	.
-approved	lead R36, no drawing has these words (R36 lane CALLIT)	Settled by what your school posts.
+approved	lead, Dec 25 2026 (lane callit2)	Settled by the closings we find.
+approved	lead, Dec 25 2026 (lane callit2)	You’ll know by
+approved	lead, Dec 25 2026 (lane callit2)	afternoon
+approved	lead, Dec 25 2026 (lane callit2)	at the school
+approved	lead, Dec 25 2026 (lane callit2)	You picked at
+approved	lead, Dec 25 2026 (lane callit2)	Picks for
+approved	lead, Dec 25 2026 (lane callit2)	are locked.
+approved	lead, Dec 25 2026 (lane callit2)	Still waiting for
+approved	lead, Dec 25 2026 (lane callit2)	’s closings.
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	Your next pick shows up here
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	on
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	later today
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	the day before school
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Your picks
+approved	lead, Dec 25 2026 (lane callit2)	Right this year: you
+approved	lead, Dec 25 2026 (lane callit2)	, the forecast
+approved	lead, Dec 25 2026 (lane callit2)	Best streak
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Won
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Lost
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	back
+approved	lead, Dec 25 2026 (lane callit2)	Waiting
+approved	lead, Dec 25 2026 (lane callit2)	You got
+approved	lead, Dec 25 2026 (lane callit2)	right.
+approved	lead, Dec 25 2026 (lane callit2)	Your pick for
+approved	lead, Dec 25 2026 (lane callit2)	won
+approved	lead, Dec 25 2026 (lane callit2)	was posted closed or remote, so Closed wins.
+approved	lead, Dec 25 2026 (lane callit2)	No closing was up for
+approved	lead, Dec 25 2026 (lane callit2)	when we checked, so Open wins.
+approved	lead, Dec 25 2026 (lane callit2)	doesn’t count. Your 100 flakes are back.
+approved	lead, Dec 25 2026 (lane callit2)	My school was closed
+approved	lead, Dec 25 2026 (lane callit2)	How it works
+approved	lead, Dec 25 2026 (lane callit2)	The evening before a school day, call Closed or Open.
+approved	lead, Dec 25 2026 (lane callit2)	A pick costs 100 flakes. A right one wins them back and more, up to 1,000.
+approved	lead, Dec 25 2026 (lane callit2)	Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal.
+approved	lead, Dec 25 2026 (lane callit2)	The flame is your streak of right picks in a row. Skip a day and it stays.
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[0]	January
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[1]	February
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[2]	March

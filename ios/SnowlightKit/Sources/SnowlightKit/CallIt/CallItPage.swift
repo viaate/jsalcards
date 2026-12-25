@@ -2,7 +2,11 @@
 // (design/app/premium/d3t/callit-light.html, "C" below) for one person: the panel over the map
 // with the title, the flakes and the streak, the question with its chance and its two tiles,
 // and the school's last picks where the draft has Friends. The other players on the map and
-// the crest are left out.
+// the crest are left out. Ours are the card under the title that says how the last pick went, while it
+// is news, the record, one or two grey lines between the list's title and its rows, and How it works, four
+// lines in the list's place until a person's first pick has settled; without them the page is as drawn. A
+// tap on a tile leaves that card where it is until the tab is left (`CallItStore.open`), so the tiles stay
+// under the finger.
 //
 // The panel, the map's window and the school's marker and callout are My School's own
 // (Panel/PanelStage.swift, MySchool/MapWindow.swift), placed as under the chance (PanelPlace; the
@@ -23,15 +27,18 @@ struct CallItPage: View {
 
     var body: some View {
         if let model = game.model {
-            CallItScreen(model: model, plain: plain) { side in
-                game.pick(side)
-            }
+            CallItScreen(
+                model: model,
+                plain: plain,
+                pick: { side in game.pick(side) },
+                sayClosed: { game.sayClosed() }
+            )
             // Looked at again each time the tab is shown: the wait below runs only while it is,
             // so 9 PM may have struck since the game was last told anything.
             .onAppear {
-                game.look()
+                game.open()
             }
-            // Shown again when the clock alone may change it: picks close at 9 PM.
+            // Shown again when the clock alone may change it: picks open at 3:30 PM and close at 9 PM.
             .task(id: model.nextLook) {
                 while let wait = game.model?.nextLook {
                     do {
@@ -53,6 +60,8 @@ struct CallItScreen: View {
     let plain: PlainScreenModel
     /// Called with the tile that was tapped.
     let pick: (CallSide) -> Void
+    /// Called when the button under a wrong Closed was tapped.
+    let sayClosed: () -> Void
 
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -103,6 +112,10 @@ struct CallItScreen: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             CallItHead(model: model)
+            if let result = model.result {
+                CallItResult(result: result, sayClosed: sayClosed)
+                    .padding(.top, CallItLength.schoolGap)
+            }
             if let school = model.school {
                 ShownLabel(school)
                     .typeStyle(.panelLine)
@@ -121,17 +134,41 @@ struct CallItScreen: View {
                     .padding(.top, CallItLength.askGap)
             }
             if let title = model.listTitle {
-                ShownLabel(title)
-                    .typeStyle(.titleSection)
-                    .foregroundStyle(Color.token(.ink))
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, CallItLength.listGap)
+                heading(title)
+                ForEach(model.record.indices, id: \.self) { index in
+                    under(model.record[index])
+                }
                 ForEach(model.rows.indices, id: \.self) { index in
                     CallItRow(row: model.rows[index], ruled: index > 0)
                 }
             }
+            if let works = model.howItWorks {
+                heading(works.title)
+                ForEach(works.lines.indices, id: \.self) { index in
+                    under(works.lines[index])
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// The title over the picks, and over How it works.
+    private func heading(_ title: ShownText) -> some View {
+        ShownLabel(title)
+            .typeStyle(.titleSection)
+            .foregroundStyle(Color.token(.ink))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, CallItLength.listGap)
+    }
+
+    /// A line under a title: the record's, and How it works' four.
+    private func under(_ line: ShownText) -> some View {
+        ShownLabel(line)
+            .typeStyle(.panelLine)
+            .foregroundStyle(Color.token(.ink2))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, CallItLength.lineGap)
     }
 }
 
@@ -147,6 +184,11 @@ enum CallItLength {
     static let chipLeading: CGFloat = 9
     static let chipTrailing: CGFloat = 12
     static let chipMark: CGFloat = 18
+    /// The result's card (ours): between its words and its button, and under the button, whose finger's
+    /// reach goes 5 past its drawing on each side; the card's other edges are a tile's side.
+    static let resultCut: CGFloat = 3
+    static let resultFoot: CGFloat = 9
+    static let reach: CGFloat = 44
     /// C:29 .mkt { margin-top: 12px }; C:31 its line is the crest's 26 high.
     static let schoolGap: CGFloat = 12
     static let schoolLine: CGFloat = 26
@@ -178,6 +220,8 @@ enum CallItLength {
     static let fineGap: CGFloat = 9
     /// C:52 .fh { margin-top: 18px }
     static let listGap: CGFloat = 18
+    /// Over each line under a title: the record's, and How it works' (ours).
+    static let lineGap: CGFloat = 8
     /// C:53-54 .fr { height: 58px; gap: 12px }, its avatar 36, the rule from the words' edge.
     static let row: CGFloat = 58
     static let rowGap: CGFloat = 12
