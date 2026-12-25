@@ -1102,7 +1102,7 @@ function joined(first: string, then: string | null): string {
  * district (`goes`), or in nearly every one (`can`), as the served chances of all of them say
  * (docs/predict.md, "A watch is out", has the counts). Null, and nothing is said of it, where it
  * mostly would not: a cold warning on a day the forecast's snow or ice raised already, or on one
- * that starts at another state's number for the day after a closing, or as high as Missouri's by its
+ * that starts at another state's number for the day after a closing, or as high as that number by its
  * forecast high (a warning day there starts no lower than that same chance); and any alert where
  * the district said that school is on (a file from before Dec 25, 2026: a later one names no watch on
  * such a day).
@@ -1111,7 +1111,7 @@ function riseOf(why: WhyDetail, alert: WatchKind, snowy: boolean): 'goes' | 'can
   if (why.reasons.some((line) => line.kind === 'said_open')) return null;
   const lent =
     (why.base.kind === 'state_record' && why.base.borrowed) ||
-    (why.base.kind === 'after_high' && !why.base.lower && why.base.points >= 32);
+    (why.base.kind === 'after_high' && why.base.points >= 32);
   if (!snowy && !lent) return 'goes';
   return alert === 'extreme_cold_watch' ? null : 'can';
 }
@@ -1267,7 +1267,14 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
       // The day after a winter closing by its forecast high; an alert day starts at that chance or higher.
       // The list is Missouri's, so another state at its level says that it is lent; one that starts
       // lower says why it does.
-      text = row.ordHigh(p, base.high, base.lower, late !== null, watch !== undefined);
+      const here = input.state === 'MO' || input.state === 'KY';
+      text = row.ordHigh(
+        p,
+        base.high,
+        base.lower && here ? 'here' : base.lower,
+        late !== null,
+        watch !== undefined,
+      );
       const lent = base.lower || input.state === 'MO' ? '' : ` ${row.ordLent('MO')}`;
       if (named === null) {
         text = `${text}${lent}`;

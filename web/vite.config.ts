@@ -29,7 +29,7 @@ import { legalPages } from './tools/legal-pages.ts';
 import { flightsSwitch } from './tools/flights-switch.ts';
 import { openFiles } from './tools/open-files.ts';
 import { opener } from './tools/opener.ts';
-import { dayAfterLent } from './tools/day-after-switch.ts';
+import { dayAfterHigh, dayAfterLent } from './tools/day-after-switch.ts';
 import { daysOffServed } from './tools/days-off-switch.ts';
 import { schoolPages } from './tools/school-pages.ts';
 
@@ -88,6 +88,8 @@ export default defineConfig(({ mode }) => {
           // number, for the same page and the school panel (tools/day-after-switch.ts; src/copy-how.ts,
           // src/app/steps.ts).
           __DAY_AFTER_LENT__: JSON.stringify(dayAfterLent()),
+          // Which states start at which chance by that high, for the page alone.
+          __DAY_AFTER_HIGH__: JSON.stringify(dayAfterHigh()),
         },
     // One static page and no client-side routes: unknown paths 404, as on GitHub Pages.
     appType: 'mpa',

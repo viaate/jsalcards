@@ -98,6 +98,9 @@ model:
   # site is built (web/tools/day-after-switch.ts).
   # The chance is 1 / (1 + exp(-(at_warm + cooling * c - L))): c is 0 at a high of 45 F or more, 1 at
   # 32 F or less and in a straight line between; L is 0 in the states of full, lower in every other.
+  # full can hold mo (always), ky, wv and nm. mo_ky is L in Missouri and Kentucky (those of the two in
+  # full): 0, a number up to lower, or "flat": they start at day_after's 32% again, whatever the high,
+  # while every other state keeps the rule. The site's words follow all three when it is built.
   # So 8% to 49% in Missouri and Kentucky and 1% to 14% elsewhere. A high not read yet: the last good
   # read of that day's high, else day_after's share at the state's own level (32%, or 8%).
   # Not typed in: `uv run snowlight predict day-after-high --weather <labels>/weather.parquet` counts
@@ -107,7 +110,7 @@ model:
   # days. Kentucky takes Missouri's level: its own calendar files, never in the fit, bear that level
   # out on cold days, and say far more stayed closed than the other states' level would.
   # docs/predict.md, "The day after a winter closing, by the forecast high", has the scores, what
-  # stays unproven, and what January 2027 may change here and when.
+  # stays unproven, what January 2027 may change here and when, and how ("Turning what January decides").
   day_after_high:
     serve: "on"  # on | off. Keep the quotes
     warm: 45
@@ -116,6 +119,7 @@ model:
     cooling: 2.397
     lower: 1.75
     full: [mo, ky]
+    mo_ky: 0  # 0 | a number up to lower, such as 0.9 | "flat"
     highs_sha256: cad9b5b5b5a0ce4136dd2038d19b32f64829bbc7c6f86d43457072a0b28eafbc
     weather_sha256: 43dd6732a73c7649a44c98622913e127564e7de8260cc9986463f6a317fb77d0
   # Missouri's alert days (the lead's ruling of 2026-12-15; it overrules LR-9 and the region

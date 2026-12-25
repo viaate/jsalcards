@@ -1027,6 +1027,13 @@ describe('the why in plain words', () => {
         ],
         ['a freezing day', day(high(49, 25)), `${FREEZE} ${OUT} ${CAN}`, AFTER],
         ['a freezing day, a cold watch', day(high(49, 25), [], cold), `${FREEZE} ${COLD}`, AFTER],
+        // The same chance in a state that starts lower, at a level that still says so much.
+        [
+          'a freezing day in a state a little lower, a cold watch',
+          day(high(37, 25, true), [], cold),
+          `${FREEZE} ${COLD}`,
+          AFTER,
+        ],
       ];
       for (const [name, why, said, title] of cases) {
         const view = seen(why);
@@ -1342,8 +1349,8 @@ describe('the why in plain words', () => {
     const LOWER =
       'In most other states, fewer schools stay closed a second day, so we start lower.';
     const seen = (base: object, points: number, why: object = {}): PlainWhyView => {
-      const view = stepsView(
-        input(
+      const view = stepsView({
+        ...input(
           {
             base: {
               kind: 'after_high',
@@ -1358,7 +1365,9 @@ describe('the why in plain words', () => {
           } as unknown as WhyDetail,
           points / 100,
         ),
-      );
+        // Kansas starts lower.
+        ...('lower' in base && base.lower === true ? { state: 'KS' } : {}),
+      });
       if (view === null) throw new Error('no why');
       readsPlain(view);
       return view;
@@ -1548,6 +1557,24 @@ describe('the why in plain words', () => {
       expect(own).not.toContain('other states');
       expect(text(base, points, 'KY')).toBe(`${own} ${LENT}`);
       expect(text(base, points, null)).toBe(`${own} ${LENT}`);
+    }
+    // Missouri, or a Kentucky, that starts lower than the list: not for the other states' reason,
+    // and on a day with no high no share of the list's days (its number is not that share).
+    for (const [base, points] of [
+      [{ high: 25, lower: true }, 28],
+      [{ high: null, lower: true }, 16],
+      [{ high: 25, lower: true, weather: 'advisory' }, 37],
+    ] as const) {
+      const here = text(base, points, 'MO');
+      expect(here).toContain(' We start lower here than that list says.');
+      expect(here).not.toMatch(/other states|School was off again/u);
+      expect(text(base, points, 'KY')).toBe(here);
+      expect(text(base, points, 'WV')).toBe(
+        here.replace(
+          'We start lower here than that list says.',
+          'In most other states, fewer schools stay closed a second day, so we start lower.',
+        ),
+      );
     }
     // A state that starts lower says why, and nothing more.
     const lower = text({ high: 25, lower: true }, 14, 'OH');

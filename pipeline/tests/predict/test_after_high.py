@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import polars as pl
@@ -21,7 +21,7 @@ from pydantic import ValidationError
 
 from predict import world
 from predict.test_forecast_adjust import NATION, SETTINGS, forecast
-from snowlight.predict import after_high, frozen, serve
+from snowlight.predict import after_high, drill, frozen, serve
 from snowlight.predict import anchor as an
 from snowlight.predict.config import CONFIG_PATH, DayAfterHigh, PredictConfig
 from snowlight.predict.day_after import Pair
@@ -52,6 +52,7 @@ DAYS = (WEDNESDAY, THURSDAY)
 AT = world.utc("2026-01-07T02:00:00")
 LATER = world.utc("2026-01-07T02:30:00")
 EVERYBODY = range(len(world.DISTRICTS))
+DISTRICTS = world.DISTRICTS
 
 
 def settings() -> DayAfterHigh:
@@ -105,6 +106,7 @@ def test_the_shipped_rule_gives_the_chances_of_its_ruling() -> None:
     rule = settings()
     assert rule.serve == "on"
     assert rule.full == ("mo", "ky")
+    assert (rule.lower, rule.mo_ky) == (1.75, 0)
 
     def said(full: bool) -> list[int]:
         return [round(100 * after_high.level(rule, h, full=full)) for h in after_high.SHOWN]
@@ -141,10 +143,19 @@ def test_the_switch_is_one_line_and_its_words_are_checked(tmp_path: Path) -> Non
         with pytest.raises(ValidationError, match="day_after_high"):
             with_line(put)
     # Kentucky at the other states' level is one word less on one line.
-    assert text.count("    full: [mo, ky]\n") == 1
-    path.write_text(text.replace("    full: [mo, ky]\n", "    full: [mo]\n"))
+    full = re.compile(r"^    full: \[.*\]\n", re.MULTILINE)
+    assert len(full.findall(text)) == 1
+    path.write_text(full.sub("    full: [mo]\n", text))
     found = PredictConfig.load(path).model.day_after_high
     assert found == settings().model_copy(update={"full": ("mo",)})
+    # The word flat is the same with its quotes or without, as the site's build reads it
+    # (web/tests/day-after-switch.test.ts): it is no word of YAML's own, as off is.
+    own = re.compile(r"^    mo_ky: \S+", re.MULTILINE)
+    assert len(own.findall(text)) == 1
+    for flat in ("flat", '"flat"', "'flat'"):
+        path.write_text(own.sub(f"    mo_ky: {flat}", text))
+        found = PredictConfig.load(path).model.day_after_high
+        assert found == settings().model_copy(update={"mo_ky": "flat"})
 
 
 def test_a_rule_that_cannot_be_is_refused() -> None:
@@ -154,9 +165,24 @@ def test_a_rule_that_cannot_be_is_refused() -> None:
         ({"full": ("ky",)}, "full names Missouri"),
         ({"full": ("mo", "mo")}, "each state once"),
         ({"full": ("mo", "oh")}, "full"),
+        ({"full": ("mo", "wv", "wv")}, "each state once"),
+        ({"full": ("ky", "wv", "nm")}, "full names Missouri"),
+        ({"full": ("MO",)}, "full"),
+        ({"lower": 0}, "lower"),  # every state at the record's level is full's to say
+        ({"lower": -0.9}, "lower"),
+        ({"lower": True}, "lower"),
+        ({"mo_ky": -0.1}, "mo_ky"),
+        ({"mo_ky": 1.76, "lower": 1.75}, "mo_ky is at most lower"),
+        ({"mo_ky": 0.91, "lower": 0.9}, "mo_ky is at most lower"),
+        ({"mo_ky": True}, "mo_ky"),
+        ({"mo_ky": "0.9"}, "mo_ky"),
+        ({"mo_ky": "off"}, "mo_ky"),
+        ({"mo_ky": None}, "mo_ky"),
     ):
         with pytest.raises(ValidationError, match=says):
             DayAfterHigh.model_validate({**good, **wrong})
+    with pytest.raises(ValidationError, match="mo_ky"):  # a file that does not say it
+        DayAfterHigh.model_validate({key: v for key, v in good.items() if key != "mo_ky"})
     bare = SHIPPED.model.model_dump() | {"day_after": {}}
     with pytest.raises(ValidationError, match="a high not read needs"):
         type(SHIPPED.model).model_validate(bare)
@@ -174,12 +200,12 @@ def test_the_states_at_the_record_s_level_are_the_config_s() -> None:
     ):
         rule = serve.high_rule(deployed, q_rate, config, of)
         assert rule is not None
-        assert rule.full == full
-        assert [round(100 * rule.start(i, 30).p) for i in range(4)] == [
-            49 if at_level else 14 for at_level in full
+        assert rule.less == tuple(0 if at_level else 1.75 for at_level in full)
+        starts = [rule.start(i, 30) for i in range(4)]
+        assert [(s.p, s.lower) for s in starts if s is not None] == [
+            (0.49, False) if at_level else (0.14, True) for at_level in full
         ]
-        assert [rule.start(i, 30).lower for i in range(4)] == [not at for at in full]
-        assert [rule.start(i, 30).q_rate for i in range(4)] == q_rate.tolist()
+        assert [s.q_rate for s in starts if s is not None] == q_rate.tolist()
     assert serve.high_rule(deployed, q_rate, OFF, of) is None
 
 
@@ -556,7 +582,7 @@ def test_kentucky_takes_missouri_s_level_and_nothing_else_moves(
     for make in (model, classed, adjusting):
         full, lower = make(both), make(ON)
         assert full.after_high is not None
-        assert full.after_high.full[0]
+        assert full.after_high.less[0] == 0
         for high in (25, 38, 52, None):
             read = Highs() if high is None else highs(dict.fromkeys(EVERYBODY, high))
             for given in (
@@ -577,7 +603,9 @@ def test_kentucky_takes_missouri_s_level_and_nothing_else_moves(
                     assert here.p_no_school == missouri.p_no_school
                 assert here.p_no_school >= day_of(other, 0).p_no_school
                 if "classes" in given:
-                    start = percent(full.after_high.start(0, high).p)
+                    found = full.after_high.start(0, high)
+                    assert found is not None
+                    start = percent(found.p)
                     held = 32 if high is None else max(32, start)
                     assert percent(here.p_no_school) >= held
                     if isinstance(here.why.base, AfterHighBase):
@@ -587,6 +615,172 @@ def test_kentucky_takes_missouri_s_level_and_nothing_else_moves(
                         assert here.why.base.borrowed
 
 
+# --- what January's judging may change ----------------------------------------------------------
+
+type January = tuple[tuple[Literal["mo", "ky", "wv", "nm"], ...], float, float | Literal["flat"]]
+"""``full``, ``lower`` and ``mo_ky``."""
+RECORD = [8, 11, 15, 18, 21, 24, 28, 32, 36, 40, 44, 49, 32]
+"""The chances at :data:`~snowlight.predict.after_high.SHOWN` and with no high read, at the record's
+level, ..."""
+LESS = {
+    0.9: [3, 5, 7, 8, 10, 11, 13, 16, 18, 21, 25, 28, 16],
+    1.75: [1, 2, 3, 4, 4, 5, 6, 7, 9, 10, 12, 14, 8],
+    3.0: [1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 2],
+}
+"""... and that much lower."""
+JANUARY: tuple[tuple[January, tuple[list[int], list[int], list[int], list[int]]], ...] = (
+    # Missouri; Kentucky; West Virginia and New Mexico; Ohio and a district in no state.
+    ((("mo", "ky"), 1.75, 0), (RECORD, RECORD, LESS[1.75], LESS[1.75])),
+    ((("mo", "ky", "wv", "nm"), 1.75, 0), (RECORD, RECORD, RECORD, LESS[1.75])),
+    ((("mo", "ky"), 3.0, 0), (RECORD, RECORD, LESS[3.0], LESS[3.0])),
+    ((("mo", "ky"), 0.9, 0), (RECORD, RECORD, LESS[0.9], LESS[0.9])),
+    ((("mo", "ky"), 1.75, 0.9), (LESS[0.9], LESS[0.9], LESS[1.75], LESS[1.75])),
+    ((("mo", "ky"), 0.9, 0.9), (LESS[0.9], LESS[0.9], LESS[0.9], LESS[0.9])),
+    ((("mo", "ky", "wv", "nm"), 3.0, 0.9), (LESS[0.9], LESS[0.9], RECORD, LESS[3.0])),
+    ((("mo", "ky"), 1.75, "flat"), ([32] * 13, [32] * 13, LESS[1.75], LESS[1.75])),
+    ((("mo", "ky", "wv", "nm"), 0.9, "flat"), ([32] * 13, [32] * 13, RECORD, LESS[0.9])),
+    # A Kentucky that is not in full goes with the other states, whatever mo_ky says.
+    ((("mo",), 1.75, "flat"), ([32] * 13, LESS[1.75], LESS[1.75], LESS[1.75])),
+    ((("mo",), 1.75, 0.9), (LESS[0.9], LESS[1.75], LESS[1.75], LESS[1.75])),
+)
+STATES = ("2100004", "5400004", "3500004", "3900004", "5900004")
+"""SYNTHETIC LEAIDs: Kentucky, West Virginia, New Mexico, Ohio, and one that names no state."""
+
+
+def january(setting: January, lent: world.Lent = "alert_days") -> PredictConfig:
+    full, lower, mo_ky = setting
+    made = world.day_after_high(world.CONFIG, *full, lower=lower, mo_ky=mo_ky)
+    return made.model_copy(update={"model": made.model.model_copy(update={"day_after_lent": lent})})
+
+
+@pytest.mark.parametrize(
+    ("setting", "chances"), JANUARY, ids=[str(setting) for setting, _ in JANUARY]
+)
+def test_january_s_changes_are_lines_of_the_config(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    setting: January,
+    chances: tuple[list[int], ...],
+) -> None:
+    """Each setting loads from the file with those lines alone turned, and a pass says its numbers
+    in the states it names and in no other: on a day with no alert, at each high and with none
+    read, with no "Up from" on the first file after the turn."""
+    full, lower, mo_ky = setting
+    text = CONFIG_PATH.read_text()
+    said = f'"{mo_ky}"' if isinstance(mo_ky, str) else f"{mo_ky}"
+    for key, value in (("full", f"[{', '.join(full)}]"), ("lower", f"{lower}"), ("mo_ky", said)):
+        line = re.compile(rf"^    {key}: (?:\[[a-z, ]+\]|[\d.]+|\"?flat\"?)(.*)$", re.MULTILINE)
+        assert len(line.findall(text)) == 1
+        text = line.sub(rf"    {key}: {value}\1", text)
+    path = tmp_path / "predict.yaml"
+    path.write_text(text)
+    assert PredictConfig.load(path).model.day_after_high == settings().model_copy(
+        update={"full": full, "lower": lower, "mo_ky": mo_ky}
+    )
+    missouri, *others = chances
+    for leaid, want in zip(
+        STATES, (others[0], others[1], others[1], others[2], others[2]), strict=True
+    ):
+        monkeypatch.setattr(world, "DISTRICTS", (leaid, *DISTRICTS[1:]))
+        monkeypatch.setitem(world.ZONES, leaid, world.ZONES["2000004"])
+        built, before = model(january(setting)), model(january(JANUARY[0][0]))
+        for high, mine, theirs in zip((*after_high.SHOWN, None), want, missouri, strict=True):
+            read = Highs() if high is None else highs(dict.fromkeys(EVERYBODY, high))
+            old = file(before, read)
+            made = file(built, read, last=old, now=LATER)
+            here = [day_of(made, i) for i in range(4)]
+            assert [percent(item.p_no_school) for item in here] == [mine, theirs, theirs, theirs]
+            assert all(item.previous is None for item in here)
+            assert (made.schools, made.outlooks) == (
+                (then := file(before, read, last=old, now=LATER)).schools,
+                then.outlooks,
+            )
+            assert made.districts[0].days[1] == then.districts[0].days[1]
+
+
+def test_a_state_back_at_the_flat_number_says_whose_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``mo_ky: "flat"``: Missouri's and Kentucky's days are the ones the forecast high's switch
+    being off with the number lent (``day_after_lent: "on"``) gave them, to the field, with an alert
+    and with none, whatever ``day_after_lent`` says now; and every other state's are the rule's."""
+    monkeypatch.setattr(world, "DISTRICTS", ("2100004", *DISTRICTS[1:]))
+    monkeypatch.setitem(world.ZONES, "2100004", world.ZONES["2000004"])
+    advisory = classes(*((i, WeatherClass.ADVISORY) for i in EVERYBODY))
+    snowy = Forecasts({WEDNESDAY: {i: forecast(8.0) for i in EVERYBODY}})
+    lents: tuple[world.Lent, ...] = ("alert_days", "on", "off")
+    for make in (classed, adjusting):
+        was = make(world.day_after_lent(world.CONFIG, "on"))
+        for lent in lents:
+            flat = make(january((("mo", "ky"), 1.75, "flat"), lent))
+            rule = make(january((("mo", "ky"), 1.75, 0), lent))
+            for high in (25, 38, 52):
+                read = highs(dict.fromkeys(EVERYBODY, high))
+                for given in (
+                    {},
+                    {"classes": advisory},
+                    {"adjust": True, "forecasts": snowy},
+                    {"adjust": True, "forecasts": snowy, "classes": advisory},
+                ):
+                    if "adjust" in given and make is not adjusting:
+                        continue
+                    now, old = file(flat, read, **given), file(was, read, **given)
+                    assert now.districts[:4] == old.districts[:4]
+                    assert now.districts[4] == file(rule, read, **given).districts[4]
+    built = model(january((("mo", "ky"), 1.75, "flat")))
+    calm = file(built, highs(dict.fromkeys(EVERYBODY, 25)))
+    assert day_of(calm, 0).why.base == StateRecordBase(
+        kind="state_record", points=32, state="MO", borrowed=True
+    )
+
+
+def test_a_lowered_missouri_is_held_at_the_flat_number_on_an_alert_day() -> None:
+    """``mo_ky: 0.9`` says at most 28%, under the 32% that holds an alert day up in every state; one
+    so little lower that it still says more than 32% on a freezing day holds it there, and the base
+    says that it starts lower than the record."""
+    advisory = classes(*((i, WeatherClass.ADVISORY) for i in EVERYBODY))
+    read = highs(dict.fromkeys(EVERYBODY, 25))
+    eased = file(classed(january((("mo",), 1.75, 0.9))), read, classes=advisory)
+    assert day_of(eased, 1).why.base == StateRecordBase(
+        kind="state_record", points=32, state="MO", weather="advisory", floor="day_after"
+    )
+    built = classed(january((("mo",), 1.75, 0.5)))
+    assert day_of(file(built, read, classes=advisory), 1).why.base == AfterHighBase(
+        kind="after_high", points=37, high=25, lower=True, weather="advisory"
+    )
+    # The frozen record keeps the lowered rule's own chance before rounding.
+    item = day_of(file(built, highs({1: 36})), 1)
+    k = SITUATION_POSITION["none_after"]
+    share, _late = frozen._unrounded(built, 1, k, item, None, set())
+    assert share == after_high.level_less(settings(), 36, 0.5)
+    assert item.why.base == AfterHighBase(kind="after_high", points=22, high=36, lower=True)
+
+
+def test_the_drill_s_day_after_starts_where_missouri_s_does() -> None:
+    cases: tuple[tuple[January, tuple[int, str, str]], ...] = (
+        ((("mo", "ky"), 1.75, 0), (40, "after_high", "a high of 34 F")),
+        ((("mo", "ky"), 1.75, 0.9), (21, "after_high", "a high of 34 F")),
+        ((("mo", "ky"), 1.75, "flat"), (32, "state_record", "Missouri's record")),
+    )
+    for setting, start in cases:
+        assert drill._day_after_start(january(setting)) == start
+
+
+def test_the_command_says_what_missouri_and_kentucky_start_at() -> None:
+    found = after_high.count(_rows(), 45, 32, 0.32)
+    for mo_ky, line in (
+        (0, None),
+        (0.9, "  but 0.9 lower in mo, ky: 45 F"),
+        ("flat", "  but in mo, ky the flat number, whatever the high"),
+    ):
+        ruled = settings().model_copy(update={"full": ("mo", "ky"), "mo_ky": mo_ky})
+        said = after_high.lines(found, ruled, "0" * 64)
+        assert [text for text in said if text.startswith("  but")] == (
+            [] if line is None else [next(text for text in said if text.startswith(line))]
+        )
+
+
+# --- the record and the file --------------------------------------------------------------------
+
+
 def test_the_frozen_record_keeps_the_rule_s_unrounded_chance() -> None:
     built = model()
     rule = built.after_high
@@ -594,7 +788,9 @@ def test_the_frozen_record_keeps_the_rule_s_unrounded_chance() -> None:
     item = day_of(file(built, highs({0: 36, 1: 36})), 1)
     k = SITUATION_POSITION["none_after"]
     share, late = frozen._unrounded(built, 1, k, item, None, set())
-    assert share == rule.start(1, 36).level
+    start = rule.start(1, 36)
+    assert start is not None
+    assert share == start.level
     assert share == pytest.approx(0.3155, abs=5e-4)
     assert late == (1.0 - item.p_no_school) * rule.q_rate[1]
     # An alert day held up by it: the rule's chance, and its own class's late starts.
@@ -603,7 +799,9 @@ def test_the_frozen_record_keeps_the_rule_s_unrounded_chance() -> None:
     k = SITUATION_POSITION["advisory_after"]
     share, late = frozen._unrounded(built, 1, k, day_of(held, 1), None, set())
     assert built.after_high is not None
-    assert share == built.after_high.start(1, 25).level
+    held_at = built.after_high.start(1, 25)
+    assert held_at is not None
+    assert share == held_at.level
     assert late == pytest.approx((1.0 - 0.49) * float(built.q_rate[1, k]))
 
 

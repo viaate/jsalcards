@@ -1301,8 +1301,9 @@ def _day_after_start(config: PredictConfig) -> tuple[int, str, str]:
     """Where Missouri's day after a winter closing starts as ``config`` serves it: the percent, the
     base's kind, and what it comes from."""
     record, rule = config.model.day_after.get("mo"), config.model.day_after_high
-    if rule is not None and rule.serve == "on":
-        start = percent(after_high.level(rule, HIGH, full=True))
+    less = rule.less("mo") if rule is not None and rule.serve == "on" else None
+    if rule is not None and less is not None:
+        start = percent(after_high.level_less(rule, HIGH, less))
         return start, "after_high", f"a high of {HIGH} F"
     return percent(record.level) if record else 1, "state_record", "Missouri's record"
 
@@ -1389,8 +1390,8 @@ def verdicts(
     )
     # The story is in Missouri: its day after a closing under a warning, with no alert of its
     # own, starts at the chance its forecast high gives such a day (model.day_after_high; with that
-    # switch off, at Missouri's record of such days, model.day_after), never the calm 1%, and with
-    # the snow-follow switch on only its forecast line raises it from there.
+    # switch off, or its mo_ky flat, at Missouri's record of such days, model.day_after), never the
+    # calm 1%, and with the snow-follow switch on only its forecast line raises it from there.
     start, kind, source = _day_after_start(config)
     on_record = sum(
         1

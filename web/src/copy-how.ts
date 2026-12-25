@@ -52,12 +52,103 @@ export const daysOffCopy = /* @__PURE__ */ deepFreeze({
  */
 declare const __DAY_AFTER_LENT__: keyof typeof nextDayCopy | undefined;
 
-/** What the page says of that day: that it follows its forecast high in every state (`by_high`), or
+/** The rule by the forecast high as the forecast's settings have it (`model.day_after_high`;
+ * tools/day-after-switch.ts). */
+export interface NextDayHigh {
+  /** The states but Missouri at the level of Missouri's list (`full`). */
+  readonly full: readonly (keyof typeof LEVEL_STATES)[];
+  /** How far under that level every other state starts (`lower`: a size to compare, never said). */
+  readonly lower: number;
+  /** The same for Missouri and Kentucky (`mo_ky`), or `flat`: they start at the list's one number. */
+  readonly moKy: number | 'flat';
+  /** A day with an alert is held up in every state (`day_after_lent` but for "off"). */
+  readonly held: boolean;
+}
+const LEVEL_STATES = { KY: 'Kentucky', WV: 'West Virginia', NM: 'New Mexico' };
+
+/** A build says the settings as __DAY_AFTER_HIGH__; a test, which has no build, reads those of the
+ * ruling of Dec 25, 2026. */
+declare const __DAY_AFTER_HIGH__: NextDayHigh | undefined;
+const RULED: NextDayHigh = { full: ['KY'], lower: 1.75, moKy: 0, held: true };
+
+/**
+ * What the page says while the day follows its forecast high, for any of those settings: which
+ * states start at the chance of Missouri's list, which lower, and which at one number. That fewer
+ * schools stayed closed this winter, or that one number was closer, is what January's judging has to
+ * find before `mo_ky` is turned (docs/predict.md, "How January will judge it"), and that West
+ * Virginia's or New Mexico's lists show the same is what the state test has to find.
+ */
+export function byHigh({ full, lower, moKy, held }: NextDayHigh): string {
+  const flat = moKy === 'flat';
+  const eased = !flat && moKy > 0;
+  const kentucky = full.includes('KY');
+  const pair = kentucky ? 'Missouri and Kentucky' : 'Missouri';
+  const lists = full
+    .filter((state) => state !== 'KY')
+    .map((state) => `${LEVEL_STATES[state]}’s`)
+    .join(' and ');
+  const fewer = `In most ${flat ? 'of them' : 'other states'}, fewer schools stay closed a second day, so the chance starts`;
+  const apart =
+    lists === ''
+      ? []
+      : [
+          `${lists} school lists show much the same as Missouri’s.`,
+          'So a day like this starts at the chance those lists give.',
+        ];
+  const states = flat
+    ? [
+        `${fewer} lower than Missouri’s list says.`,
+        ...apart,
+        `${pair} ${kentucky ? 'are' : 'is'} different.`,
+        'This winter, one number for every day was closer there.',
+        'So a day with no alert starts at about 1 in 3 there, warm or cold.',
+      ]
+    : eased
+      ? [
+          `This winter, fewer schools in ${pair} stayed closed a second day.`,
+          'So the chance starts lower there than Missouri’s list says.',
+          lower === moKy
+            ? `It starts just as low in ${lists === '' ? 'all' : 'most'} other states.`
+            : `${fewer} even lower there.`,
+          ...apart,
+        ]
+      : [
+          ...(kentucky ? ['Kentucky’s own school calendars show much the same on cold days.'] : []),
+          ...(lists === ''
+            ? []
+            : [
+                kentucky
+                  ? `So do ${lists} school lists.`
+                  : `${lists} school lists show much the same.`,
+              ]),
+          ...(full.length === 0 ? [] : ['So a day like this starts at the same chance there.']),
+          `${fewer} lower there.`,
+        ];
+  return [
+    'They stayed closed more often when it stayed cold.',
+    `So ${flat ? 'in most states, ' : ''}the chance follows the next day’s forecast high.`,
+    'It is highest at 32 degrees or less, and lowest at 45 degrees or more.',
+    ...states,
+    'We use this when school was off under a winter alert and the next day has none.',
+    ...(held
+      ? [
+          'If the next day has an alert, it starts at least as high as it would with no alert.',
+          'In every state, it also starts at about 1 in 3 or higher.',
+        ]
+      : [
+          `In ${flat ? pair : 'Missouri'}, a next day with an alert starts at least as high as with none.`,
+          'It also starts at about 1 in 3 or higher there.',
+          'In other states, the alert alone sets where that day starts.',
+        ]),
+    'If we have no forecast high for that day, the chance starts at a set number.',
+  ].join(' ');
+}
+
+/** What the page says of that day: that it follows its forecast high (`by_high`, :func:`byHigh`), or
  * where Missouri's number is used, in every state (`on`), in other states only when the next day has
  * an alert (`alert_days`), or in Missouri only (`off`). */
 export const nextDayCopy = /* @__PURE__ */ deepFreeze({
-  by_high:
-    'They stayed closed more often when it stayed cold. So the chance follows the next day’s forecast high. It is highest at 32 degrees or less, and lowest at 45 degrees or more. Kentucky’s own school calendars show much the same on cold days. So a day like this starts at the same chance there. In most other states, fewer schools stay closed a second day, so the chance starts lower there. We use this when school was off under a winter alert and the next day has none. If the next day has an alert, it starts at least as high as it would with no alert. In every state, it also starts at about 1 in 3 or higher. If we have no forecast high for that day, the chance starts at a set number.',
+  by_high: byHigh(typeof __DAY_AFTER_HIGH__ === 'object' ? __DAY_AFTER_HIGH__ : RULED),
   on: 'We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts at least that high.',
   alert_days:
     'We use that number when school was off under a winter alert. If the next day has an alert, it starts at least that high, in every state. If it has no alert, it starts at that number only in Missouri. In other states, the next day with no alert starts low, like other days with no alert.',

@@ -3610,15 +3610,17 @@ def _highs(
 ) -> Highs:
     """The forecast high of each district's day right after a day it had no school under a winter
     alert (:func:`snowlight.predict.day_after.closed_day`), and of no other: a pass with no such
-    district asks for nothing. Any failure of the read is no high: the last file's stands, else
-    the day says it was not read (:func:`snowlight.predict.serve.forecast_file`). It never stops a
-    pass."""
-    if run.highs is None or model.after_high is None:
+    district asks for nothing, nor for one whose state takes the flat number. Any failure of the
+    read is no high: the last file's stands, else the day says it was not read
+    (:func:`snowlight.predict.serve.forecast_file`). It never stops a pass."""
+    rule = model.after_high
+    if run.highs is None or rule is None:
         return NO_HIGHS
     wanted: dict[date, frozenset[int]] = {}
     for day in days:
         closed = day_after.closed_day(day) if is_school_day(day) else None
         rows = closed_alerted(closed) if closed is not None else None
+        rows = frozenset(i for i in rows or () if rule.less[i] is not None)
         if rows:
             wanted[day] = rows
     if not wanted:

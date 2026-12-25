@@ -10,8 +10,10 @@ their own, the chance follows ``H``, the day's high in the Weather Service's gri
     chance = 1 / (1 + exp(-(at_warm + cooling * c - L)))
 
 ``L`` is 0 in the states of ``full`` (Missouri, and Kentucky, whose own files were never in the fit)
-and ``lower`` in every other. A high not read is never taken as a warm or a cold one: the day starts
-at the record's flat share (``model.day_after``), less the same ``L`` (:func:`unread_level`).
+and ``lower`` in every other. ``mo_ky`` is Missouri's and Kentucky's own ``L`` in place of that 0,
+or ``"flat"``: no high is asked there (:meth:`~snowlight.predict.config.DayAfterHigh.less`). A high
+not read is never taken as a warm or a cold one: the day starts at the record's flat share
+(``model.day_after``), less the same ``L`` (:func:`unread_level`).
 
 ``snowlight predict day-after-high`` counts ``at_warm`` and ``cooling`` from Missouri's committed
 school record (:func:`snowlight.predict.day_after.pairs`), the forecast highs of its 52 dates
@@ -87,14 +89,24 @@ def coldness(high: float, warm: float, cold: float) -> float:
 def level(settings: DayAfterHigh, high: int, *, full: bool) -> float:
     """The chance on a day whose forecast high is ``high`` (degrees F), before rounding;
     ``full``: in a state at the level of Missouri's record."""
+    return level_less(settings, high, 0.0 if full else settings.lower)
+
+
+def level_less(settings: DayAfterHigh, high: int, less: float) -> float:
+    """:func:`level` in a state whose log odds are ``less`` less than the record's."""
     odds = settings.at_warm + settings.cooling * coldness(high, settings.warm, settings.cold)
-    return _share(odds if full else odds - settings.lower)
+    return _share(odds - less)
 
 
 def unread_level(settings: DayAfterHigh, share: float, *, full: bool) -> float:
     """The chance where no high was read: the record's flat ``share`` (``model.day_after``), and
     in a state not at its level the same number ``lower`` down."""
-    return share if full else _share(math.log(share / (1.0 - share)) - settings.lower)
+    return unread_less(share, 0.0 if full else settings.lower)
+
+
+def unread_less(share: float, less: float) -> float:
+    """:func:`unread_level` in a state whose log odds are ``less`` less than the record's."""
+    return share if less == 0 else _share(math.log(share / (1.0 - share)) - less)
 
 
 # --- the record's rows --------------------------------------------------------------------------
@@ -300,8 +312,11 @@ def lines(found: Counted, settings: DayAfterHigh, weather_sha256: str) -> list[s
         }
     )
 
-    def said(full: bool) -> str:
-        return ", ".join(f"{high} F {level(counted, high, full=full):.0%}" for high in SHOWN)
+    def said(less: float) -> str:
+        return ", ".join(f"{high} F {level_less(counted, high, less):.0%}" for high in SHOWN)
+
+    own = counted.mo_ky
+    judged = [state for state in counted.full if state in {"mo", "ky"}]
 
     return [
         f"predict day-after-high: mo: {rows.closed.size:,} pairs, {int(rows.closed.sum()):,}"
@@ -313,8 +328,15 @@ def lines(found: Counted, settings: DayAfterHigh, weather_sha256: str) -> list[s
             for item in found.scores
         ),
         f"  {'better than' if found.better else 'NOT better than'} every flat number held out",
-        f"  at the record's level, in {', '.join(counted.full)}: {said(True)}",
-        f"  {counted.lower} lower, in every other state: {said(False)}",
+        f"  at the record's level, in {', '.join(counted.full)}: {said(0.0)}",
+        *(
+            [f"  but in {', '.join(judged)} the flat number, whatever the high"]
+            if own == "flat"
+            else [f"  but {own} lower in {', '.join(judged)}: {said(own)}"]
+            if own
+            else []
+        ),
+        f"  {counted.lower} lower, in every other state: {said(counted.lower)}",
         "config/predict.yaml model.day_after_high:",
         f"    at_warm: {counted.at_warm}",
         f"    cooling: {counted.cooling}",

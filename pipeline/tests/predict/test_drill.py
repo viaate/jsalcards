@@ -55,7 +55,7 @@ from snowlight.predict import (
 )
 from snowlight.predict.alerts_live import live_events, live_heads_ups
 from snowlight.predict.anchor import Grid
-from snowlight.predict.config import PIPELINE_ROOT, PredictConfig
+from snowlight.predict.config import CONFIG_PATH, PIPELINE_ROOT, PredictConfig
 from snowlight.predict.publish import Mode
 from snowlight.predict.situations import Situation, WeatherClass
 from snowlight.schemas.live import DayTimeline
@@ -107,9 +107,33 @@ def _once[T](factory: pytest.TempPathFactory, name: str, build: Callable[[], T])
         return value
 
 
+def _ruled(folder: Path) -> Path:
+    """The committed config as a file in ``folder``, with the day after a winter closing as ruled
+    on Dec 25, 2026 (``model.day_after_high``): the story's Missouri numbers here are that ruling's,
+    whatever January makes of it. CI's own drill (ci.yml) runs the committed file as it is."""
+    text = CONFIG_PATH.read_text(encoding="utf-8")
+    start = text.index("\n  day_after_high:\n")
+    head, block = text[:start], text[start:]
+    for key, value in (
+        ("serve", '"on"'), ("lower", "1.75"), ("full", "[mo, ky]"), ("mo_ky", "0"),
+    ):  # fmt: skip
+        block, found = re.subn(
+            rf"^    {key}: (?:\[[^]]*\]|\S+)",
+            f"    {key}: {value}",
+            block,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        assert found == 1
+    path = folder / "predict.yaml"
+    path.write_text(head + block, encoding="utf-8")
+    return path
+
+
 @pytest.fixture(scope="module")
-def world_inputs() -> Inputs:
-    return Inputs(PredictConfig.load(), artifact.load(), exposure.load())
+def world_inputs(tmp_path_factory: pytest.TempPathFactory) -> Inputs:
+    config = PredictConfig.load(_ruled(tmp_path_factory.mktemp("drill-config")))
+    return Inputs(config, artifact.load(), exposure.load())
 
 
 @pytest.fixture(scope="module")
@@ -179,7 +203,7 @@ def _snapshot(folder: Path) -> dict[str, tuple[int, int]]:
 
 
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND
-GUARDED_ARGS: tuple[str, ...] = ("predict", "drill", "--size", "--frozen-day", "--scale", "0.01")
+GUARDED_ARGS: tuple[str, ...] = ("drill", "--size", "--frozen-day", "--scale", "0.01")
 
 
 def _at(path: Any, dir_fd: int | None) -> str:
@@ -205,6 +229,7 @@ def _guarded(tmp_path_factory: pytest.TempPathFactory) -> Guarded:
     tmpdir.mkdir()
     json_path = home / "out" / "drill.json"
     json_path.parent.mkdir()
+    config = _ruled(tmp_path_factory.mktemp("drill-config"))
     calls: Counter[str] = Counter()
     sleeps: list[float] = []
     writes: list[str] = []
@@ -269,7 +294,9 @@ def _guarded(tmp_path_factory: pytest.TempPathFactory) -> Guarded:
         patch.setattr(os, "mkdir", spy_mkdir)
         with io.StringIO() as sink, pytest.MonkeyPatch.context() as quiet:
             quiet.setattr(sys, "stdout", sink)
-            code = main([*GUARDED_ARGS, "--json", str(json_path)])
+            code = main(
+                ["predict", "--config", str(config), *GUARDED_ARGS, "--json", str(json_path)]
+            )
             printed = sink.getvalue().splitlines()
     return Guarded(
         document=json.loads(json_path.read_text()),
