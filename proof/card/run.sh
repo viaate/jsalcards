@@ -114,5 +114,10 @@ xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 look "$UDID" "$WHAT"
 kill $SERVER
+if [ -f out/gallery/movement.mov ]; then
+  # The pictures of the movement, cut from the film: where it begins is found by the sheet's maker from the screen itself.
+  swift proof/card/frames.swift out/gallery/movement.mov out/gallery 0 45 0.25
+fi
+python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install pillow && "$RUNNER_TEMP/py/bin/python" proof/card/sheet.py out
 sudo sntp -sS time.apple.com > /dev/null 2>&1; date
 echo "[$SECONDS s] done"

@@ -7,7 +7,7 @@ GitHub's Macs, on a push to that branch.
   A test puts both widgets on the simulator's own Lock Screen by hand, and photographs it as the clock and the served
   files change. Of the app's code only the three addresses are another, and that iOS lets it read from the Mac.
 - `card/`: the live card's own proof, from side/shots-card, with the few lines it changes in `change.py`. For the branch side/app-text
-  `.github/workflows/live-text-proof.yml` runs it too, on a small iPhone and an iPad as well.
+  `.github/workflows/card-proof.yml` runs it too, on a small iPhone and an iPad as well.
 - `store/`: `store.sh archive`, then an export of it with a made-up team and no account, which must fail: it shows whether
   Xcode refuses the archive itself, or only misses the account.
 

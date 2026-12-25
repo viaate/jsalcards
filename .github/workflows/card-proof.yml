@@ -1,12 +1,12 @@
 # The live card in Messages on a simulator, for the branch that builds its face (proof/README.md).
-name: Live text proof
+name: Card proof
 on:
   push:
     branches: [side/app-text]
 permissions:
   contents: read
 concurrency:
-  group: live-text-proof
+  group: card-proof
   cancel-in-progress: true
 jobs:
   proof:
