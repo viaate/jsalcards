@@ -51,13 +51,14 @@ class OneList:
     def ledger(self) -> Ledger:
         return self.world.ledger
 
-    def read(
+    def read(  # noqa: PLR0913 - what a read is
         self,
         when: str,
         rows: dict[str, str],
         *,
         outcome: Outcome | None = None,
         address: str | None = None,
+        has_moved: bool = False,
         stale: bool = False,
     ) -> Outcome:
         found = [row(f"SYNTHETIC {name}", text) for name, text in rows.items()]
@@ -66,6 +67,7 @@ class OneList:
             found,
             outcome=outcome or (Outcome.OK if rows else Outcome.EMPTY),
             address=address or self.address,
+            has_moved=has_moved,
             stale=stale,
         )
 

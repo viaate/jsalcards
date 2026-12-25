@@ -370,9 +370,12 @@ class World:
         source: str = "gray-synthetic",
         outcome: ReadOutcome = ReadOutcome.OK,
         address: str | None = None,
+        has_moved: bool = False,
         stale: bool = False,
     ) -> ReadOutcome:
-        observed = self.ledger.observe(source, outcome, when, rows, address=address, stale=stale)
+        observed = self.ledger.observe(
+            source, outcome, when, rows, address=address, has_moved=has_moved, stale=stale
+        )
         confirmed = outcome is ReadOutcome.NOT_MODIFIED and not rows
         if not confirmed and observed.outcome in {
             ReadOutcome.OK,

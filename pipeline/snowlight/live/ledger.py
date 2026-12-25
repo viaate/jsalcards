@@ -90,8 +90,9 @@ Rules (spec 7.2):
   no predecessor and no ``earliest``, so nothing dates it but its own row stamp or the day its
   list says it is for; the rows both show keep theirs. From the next read on it is dated as
   any list. The ledger keeps a digest of the address under its secret, never the address (some
-  carry a key); a source with none kept (a ledger from before the column) is taken as read at
-  the address it had;
+  carry a key). A source with none kept (a ledger from before the column) is taken as read at
+  the address it had, unless the caller says its list has had another (``has_moved``): then its
+  last read may have been there, and this one is taken as the first at the new address;
 * keys unseen for 14 days are pruned; those last seen within ``LAST_DAYS`` (3 days) before the
   source's last list showed a row go with that list, so that while the ledger knows any of a
   storm's rows, the rest of them are not taken for listings never seen;
@@ -751,6 +752,7 @@ class Ledger:
         rows: Sequence[SeenRow] = (),
         *,
         address: str | None = None,
+        has_moved: bool = False,
         stale: bool = False,
     ) -> Observed:
         """Fold one read of a source into the ledger (see the module's rules).
@@ -759,6 +761,8 @@ class Ledger:
         good read as it was (see :meth:`_confirm`). Pass the rows when the fetch layer
         has them, so the read is checked like any other. ``address`` is where the list was
         read; ``None`` when the caller does not say (it is then taken as unchanged).
+        ``has_moved``: the registry names an earlier address of the list, which decides only
+        while the ledger keeps none.
         ``stale`` is an empty read judged from old rows the page still shows: it takes them
         down like any, and is no part of a quiet spell.
         """
@@ -772,7 +776,7 @@ class Ledger:
                 self._set_outcome(source_id, Outcome.LATE, previous)
                 return Observed(outcome=Outcome.LATE)
             digest = None if address is None else self._address(source_id, address)
-            moved = last is not None and self._moved(source_id, digest)
+            moved = last is not None and self._moved(source_id, digest, has_moved=has_moved)
             if outcome is Outcome.NOT_MODIFIED and not rows:
                 if moved:  # it confirms a body the ledger never took from this address
                     self._set_outcome(source_id, Outcome.PARTIAL, previous)
@@ -796,13 +800,16 @@ class Ledger:
         digest = hmac.digest(self._secret, "\x1f".join(parts).encode("utf-8"), "sha256")
         return digest[:_DIGEST_BYTES]
 
-    def _moved(self, source_id: str, digest: bytes | None) -> bool:
-        """Whether the source's last good read was at another address. One with no digest kept
-        (none told, or a ledger from before the column) is not known to have moved."""
+    def _moved(self, source_id: str, digest: bytes | None, *, has_moved: bool) -> bool:
+        """Whether the source's last good read was at another address. With no digest kept
+        (none told, or a ledger from before the column) it may have been when the list
+        ``has_moved``, and else is not known to."""
         (kept,) = self._db.execute(
             "SELECT address FROM sources WHERE source_id = ?", (source_id,)
         ).fetchone()
-        return digest is not None and kept is not None and kept != digest
+        if digest is None:
+            return False
+        return has_moved if kept is None else kept != digest
 
     def _read_at(self, source_id: str, digest: bytes | None) -> None:
         if digest is not None:

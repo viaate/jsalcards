@@ -348,6 +348,7 @@ class Ingest:
                     read.fetched_at,
                     read.rows,
                     address=None if station is None else list_address(station),
+                    has_moved=station is not None and bool(station.former_urls),
                     stale=read.stale,
                 )
             except Exception as error:

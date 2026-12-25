@@ -1,6 +1,7 @@
 """A list read at another address starts anew: what the new file or page already held lights
 nothing, as nothing tells when it went up. The ledger keeps a digest of the address each list
-is read at; one with none kept is taken as unmoved. Every name and status is SYNTHETIC."""
+is read at; one with none kept is taken as unmoved, unless the registry names an earlier
+address of it. Every name and status is SYNTHETIC."""
 
 import logging
 import sqlite3
@@ -146,6 +147,23 @@ def test_a_list_that_did_not_say_its_address_is_not_moved() -> None:
     assert one.lit() == {"D0", "D1"}
 
 
+def test_a_list_known_to_have_moved_is_new_until_its_address_is_kept() -> None:
+    """Its address changed in the same push as the digest came in: the ledger has a last read,
+    and nothing says where."""
+    for known in (False, True):
+        one = OneList()
+        one.empties("2026-12-18 06:00", "2027-01-04 04:00")
+        one.read("2027-01-04 05:00", {"D0": "Closed"}, address=NEW, has_moved=known)
+        assert one.lit() == (set() if known else {"D0"})
+        rows = {"D0": "Closed", "D1": "Closed"}
+        one.read("2027-01-04 05:05", rows, address=NEW, has_moved=known)
+        assert one.lit() == ({"D1"} if known else set(rows))  # its address is kept since 5:00
+    one = OneList()
+    one.empties("2026-12-18 06:00", "2027-01-04 04:00")
+    one.read("2027-01-04 05:00", {"D0": "Closed"}, has_moved=True)
+    assert one.lit() == {"D0"}  # a read that does not say where it was moves nothing
+
+
 def test_only_a_good_read_takes_the_new_address() -> None:
     ledger = Ledger(":memory:")
     ten = [row(f"SYNTHETIC D{n}") for n in range(10)]
@@ -280,3 +298,23 @@ def test_a_pass_lights_nothing_a_station_with_a_new_address_already_showed(
         assert _published(folder) == ({(0, "CLOSED")} if data_url is None else set())
     lines = [text for text in caplog.messages if text.startswith("ledger: ")]
     assert lines == [f"ledger: {A} first read at its new address"]
+
+
+def test_a_station_moved_in_the_same_push_as_the_digest_lights_nothing_it_already_showed(
+    tmp_path: Path,
+) -> None:
+    """The ledger was written by the code before the digest, at the old address."""
+    now = at("2026-11-17 11:05")
+    found: tuple[SeenRow, ...] = (row("SYNTHETIC Alpha Elementary", "Closed due to snow"),)
+    former = {"former_urls": [{"url": OLD, "evidence": "SYNTHETIC"}], "archive_urls": [NEW, OLD]}
+    for formerly in ({}, former):
+        world = _world()
+        _warm(world, A, now)
+        (kept,) = world.ledger._db.execute("SELECT DISTINCT address FROM sources").fetchall()
+        assert kept == (None,)
+        world.stations[A] = _station(data_url=NEW, **formerly)
+        folder = tmp_path / str(len(formerly))
+        ingest = _ingest(world, folder)
+        report = ingest.run_pass([SourceRead(A, Outcome.OK, now, found)], now)
+        assert report.exit is Exit.OK
+        assert _published(folder) == (set() if formerly else {(0, "CLOSED")})

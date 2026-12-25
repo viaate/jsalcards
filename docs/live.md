@@ -1678,10 +1678,12 @@ own or the day its list files it under, and words with a full date ("Closed 1/4"
 A row both addresses show keeps its date. From the next read on the list is dated as any other:
 what goes up there lights. A partial read does not take the new address, and a 304 without its
 rows confirms nothing from it. The digest is a nullable column a ledger written before gets on
-open; none kept means the address is taken as unchanged and written down, so a list whose
-address changes in the same push as this rule is not covered by it. The log names such a list by
-its id (`ledger: ... first read at its new address`). A closing put up between the two reads
-stays dark, so an address changes on a day without closings.
+open. None kept means the address is taken as unchanged and written down, unless the registry
+names an earlier address of the list (`former_urls`): then its next good read is taken as the first
+at the new one. So the lists whose address changes in the same push as this rule are covered too
+(WCYB, WLOS, WTOV and WSTM). The log names each list by its id (`ledger: ... first read at its new
+address`). A closing put up between the two reads stays dark, so an address changes on a day
+without closings.
 
 A list back after a quiet spell. A district that closed on Dec 22 and closes again on Jan 4 is on
 its list with the same words, and so is an old copy of the list. What tells them apart is a
