@@ -960,6 +960,7 @@
           },
           {
             "bar": 3,
+            "after": 0.26,
             "say": "This one is *real*.",
             "shot": "Hard cut to the dark country, one warm light at the tip of the big lake. The drop begins.",
             "fact": "A sixth-grader sent the superintendent cookies and a note thanking him for that day's snow day."
@@ -997,7 +998,7 @@
           },
           {
             "bar": 9.25,
-            "say": "But they did not hurt either.",
+            "say": "But they / did not hurt / either.",
             "shot": "The box again, close: there are fewer cookies than before. One has a bite out of it. Crumbs. No person is seen eating.",
             "fact": "The cookies in no way influenced this decision but also did not hurt it either."
           },

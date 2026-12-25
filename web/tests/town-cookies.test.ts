@@ -6,11 +6,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { mercator } from '../video/camera.ts';
+import { LETS_GO, shoved, speedOf } from '../video/looks/cookie-things.ts';
 import { NOTE } from '../video/looks/parcel.ts';
-import { HEAP, TIERS, edgeOf } from '../video/looks/sweets.ts';
+import { TIERS, edgeOf } from '../video/looks/sweets.ts';
 import {
   DAYS,
-  LAST,
   LEFT,
   closes,
   cookies,
@@ -18,6 +18,7 @@ import {
   lateBy,
   momentsOf,
   peeks,
+  weighs,
 } from '../video/looks/town-cookies.ts';
 import { sightOf } from '../video/looks/town-ground.ts';
 import type { TownPlay } from '../video/looks/town-play.ts';
@@ -30,7 +31,7 @@ import { readTown } from '../video/town-words.ts';
 
 /** A canvas that is none, there before the pictures are loaded: it keeps its colors and its words. */
 const { drawn, pen } = vi.hoisted(() => {
-  const drawn = { colors: new Set<string>(), texts: new Set<string>() };
+  const drawn = { colors: new Set<string>(), texts: new Set<string>(), spots: [] as string[] };
   const canvas = { width: 1080, height: 1920 };
   function pen(): CanvasRenderingContext2D {
     const kept: Record<string, unknown> = { canvas, globalAlpha: 1 };
@@ -44,6 +45,8 @@ const { drawn, pen } = vi.hoisted(() => {
         if (name in own) return own[name];
         if (name.startsWith('create')) return () => gradient;
         if (name === 'measureText') return (text: string) => ({ width: text.length * 30 });
+        if (name === 'lineTo')
+          return (x: number, y: number) => drawn.spots.push(`${x.toFixed(0)} ${y.toFixed(0)}`);
         if (name === 'fillText') return (text: string) => drawn.texts.add(text);
         return () => undefined;
       },
@@ -89,9 +92,10 @@ beforeAll(() => {
 });
 
 /** Everything the play itself draws at `t`. */
-function paint(t: number): { colors: string[]; texts: string[] } {
+function paint(t: number): { colors: string[]; texts: string[]; spots: string[] } {
   drawn.colors.clear();
   drawn.texts.clear();
+  drawn.spots.length = 0;
   const now = clock.now(t);
   const shot = play[now.line];
   if (shot === undefined) throw new Error(`nothing is drawn for line ${String(now.line)}`);
@@ -109,7 +113,7 @@ function paint(t: number): { colors: string[]; texts: string[] } {
   const frame = { t, g: pen(), room, ground, scale, bearing, floor: () => ({}) as Path2D };
   shot.draw(frame, now);
   shot.over?.(frame, now);
-  return { colors: [...drawn.colors], texts: [...drawn.texts] };
+  return { colors: [...drawn.colors], texts: [...drawn.texts], spots: [...drawn.spots] };
 }
 /** Whether a color is of the blue that says closed, or near it. */
 const isBlue = (color: string): boolean => {
@@ -193,6 +197,25 @@ describe('what happens in them', () => {
     expect(LEFT.map((_, look) => count(look))).toEqual([...LEFT]);
   });
 
+  it('pushes the box before it slides, and lets the snow stop it', () => {
+    const way = Array.from({ length: 101 }, (_, i) => shoved(i / 100));
+    expect(way).toEqual([...way].sort((a, b) => a - b));
+    expect([way[0], way[100]]).toEqual([0, 1]);
+    expect(speedOf(LETS_GO)).toBeCloseTo(1, 9);
+    // It is at its fastest where he lets go, and has no jump there.
+    expect(shoved(LETS_GO + 1e-6) - shoved(LETS_GO - 1e-6)).toBeLessThan(1e-4);
+    expect(speedOf(0.99)).toBeLessThan(0.05);
+  });
+
+  it('lets the cookies weigh more until the snow lands as she names them', () => {
+    const [from, thud, last] = [cutOf(8), at.them + 0.02, at.weighed + 0.06];
+    const tipsAt = (t: number): number => weighs(t, from, thud, last).tips;
+    expect(tipsAt(from)).toBeLessThan(-0.9);
+    expect(tipsAt(at.notThem)).toBeLessThan(-0.4);
+    expect(tipsAt(thud)).toBeLessThan(-0.2);
+    for (let t = thud + 0.2; t < cutOf(9); t += 0.05) expect(tipsAt(t)).toBeGreaterThan(0.75);
+  });
+
   it('takes a bite out of an edge there and nowhere else', () => {
     const bites = [{ at: 1, size: 0.5 }];
     expect(edgeOf(1, bites)).toBeLessThan(0.75);
@@ -227,11 +250,19 @@ describe('what stands in the picture to be read', () => {
     expect(facts).toContain(`are ${String(today)} ${String(tomorrow)}`);
   });
 
-  it('is nothing else but a snow day, and the bus', () => {
+  it('is nothing else but a snow day, the boards of a school and its office, and the bus', () => {
     const texts = new Set<string>();
     for (let t = 0; t < seconds; t += 0.25) for (const text of paint(t).texts) texts.add(text);
     expect([...texts].sort()).toEqual(
-      [...NOTE.flat(), DAYS.again, 'SCHOOL BUS', 'snow day'].sort(),
+      [
+        ...NOTE.flat(),
+        DAYS.again,
+        'SCHOOL',
+        'SCHOOL BUS',
+        'SCHOOL DISTRICT',
+        'Superintendent',
+        'snow day',
+      ].sort(),
     );
     const real = play[3];
     expect(real?.plate?.(clock.now(at.year + 0.2))).toMatchObject({ text: DAYS.first });
@@ -247,12 +278,15 @@ describe('the end', () => {
     // The town is at the same place of the picture.
     expect(Math.abs(end.x - first.x)).toBeLessThan(12);
     expect(Math.abs(end.y - first.y)).toBeLessThan(12);
-    expect(LAST.at[0] + LAST.r).toBeLessThan(1000);
-    expect(HEAP.length).toBe(12);
+    // And the plate's lines are at the same pixels: nearly all that the last picture draws is in the first.
+    const [last, start] = [paint(seconds - 1e-4).spots, new Set(paint(0).spots)];
+    expect(last.length).toBeGreaterThan(2000);
+    expect(last.filter((one) => start.has(one)).length / last.length).toBeGreaterThan(0.9);
   });
 
   it('writes our name once', () => {
     expect(play[10]?.written?.(clock.now(cutOf(10)))).toBe(false);
     expect(play[10]?.written?.(clock.now(at.doesnt))).toBe(true);
+    expect(play[10]?.written?.(clock.now(at.days))).toBe(true);
   });
 });

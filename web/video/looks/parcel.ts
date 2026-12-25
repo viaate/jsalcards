@@ -253,7 +253,7 @@ export function drawNote(
 
 /** Where the note's halves end on the right, in its own 800 by 600: there a cookie has its place. */
 export const NOTE_SPOTS = [
-  [288, 158],
-  [290, 388],
+  [280, 158],
+  [280, 384],
 ] as const satisfies readonly V2[];
 export const along = (a: V2, b: V2, t: number): V2 => [mix(a[0], b[0], t), mix(a[1], b[1], t)];

@@ -78,7 +78,7 @@ export function wheel(g: Pen, put: Put, [x, y, up]: V3, r: number, a: number): v
 /** The house at the end of the street: dark windows with snow on their sills, and one with a lamp. */
 export function office(g: Pen, on: Place, t: number): void {
   const { p, wide } = on;
-  const [a, b, high] = [2.9, 6.9, 2.4];
+  const [a, b, high] = [2.9, 6.9, 2.2];
   const fat = Math.max(3, wide * 0.011);
   const front = [p(a, WALL), p(b, WALL), p(b, WALL, high), p(a, WALL, high)];
   const lit = g.createLinearGradient(...p(a, WALL, high), ...p(b, WALL));
@@ -200,6 +200,14 @@ const WEIGHED: readonly Cookie[] = [
   },
 ];
 
+/** Where the scale's beam turns, how long each arm is, and how far its plates hang. */
+const BEAM = { x: -0.05, high: 1.8, arm: 0.99, hang: 0.86 } as const;
+/** The middle of a plate and how high it is: -1 the snow's, 1 the cookies'. */
+export const panOf = (tips: number, side: -1 | 1): readonly [x: number, up: number] => {
+  const a = -0.86 * tips;
+  return [BEAM.x + side * BEAM.arm * Math.cos(a), BEAM.high - side * BEAM.arm * Math.sin(a) - BEAM.hang]; // prettier-ignore
+};
+
 /** An old scale: `tips` 0 is level, 1 the snow's side on the floor. `leap` is how high each cookie is. */
 export function balance(
   g: Pen,
@@ -209,9 +217,11 @@ export function balance(
 ): void {
   const { p, wide } = on;
   const fat = wide * 0.05;
-  const [mx, high, arm] = [-0.05, 1.8, 0.99];
-  const a = -0.86 * tips;
-  const end = (side: number): readonly [number, number] => [mx + side * arm * Math.cos(a), high + side * arm * Math.sin(-a)]; // prettier-ignore
+  const { x: mx, high, hang: HANG } = BEAM;
+  const end = (side: -1 | 1): readonly [number, number] => {
+    const [x, up] = panOf(tips, side);
+    return [x, up + HANG];
+  };
   const brass = 'rgb(255 206 128)';
   const bar = (points: readonly V2[], width: number): void => {
     g.strokeStyle = 'rgb(255 236 196)';
@@ -234,7 +244,6 @@ export function balance(
   g.arc(hx, hy, fat * 1.15, 0, 7);
   g.fillStyle = brass;
   g.fill();
-  const HANG = 0.86;
   for (const [side, [ex, eh]] of [
     [-1, l],
     [1, r],

@@ -8,8 +8,31 @@
  */
 import { mercator } from '../camera.ts';
 import type { TownClock } from '../town-time.ts';
-import { DOOR, WALL, balance, bigClock, entry, office, shove, wheel } from './cookie-rooms.ts';
-import { blinks, drawBlock, drawBox, handsOf, pose, someone, strideOf } from './block.ts';
+import {
+  DOOR,
+  WALL,
+  balance,
+  bigClock,
+  entry,
+  office,
+  panOf,
+  shove,
+  wheel,
+} from './cookie-rooms.ts';
+import {
+  LETS_GO,
+  drawHand,
+  drawSchoolBoard,
+  officeSign,
+  shoved,
+  sledge,
+  snowLump,
+  snowPour,
+  snowSpray,
+  snowTrack,
+  speedOf,
+} from './cookie-things.ts';
+import { blinks, drawBlock, handsOf, pose, someone, strideOf } from './block.ts';
 import type { Block } from './block.ts';
 import { rgb } from './blob.ts';
 import type { Pen, V2 } from './blob.ts';
@@ -32,7 +55,8 @@ import {
   flatPut,
   onPut,
 } from './sweets.ts';
-import type { Cookie } from './sweets.ts';
+import type { Cookie, Put } from './sweets.ts';
+import { sightOf } from './town-ground.ts';
 import { COUNTRY, NORTH } from './town-play.ts';
 import type { Stage, TownPlay, TownSet } from './town-play.ts';
 import { drawBar, pane, wall } from './town-school.ts';
@@ -61,7 +85,8 @@ export function momentsOf({ said, lines }: Pick<TownClock, 'said' | 'lines'>) {
   const done = (line: number): number => lines[line]?.to ?? 0;
   return {
     price: said('cookies', 0),
-    one: said('late', 1),
+    one: (lines[1]?.from ?? 0) + 0.18,
+    late: said('late', 1),
     two: said('two', 1),
     summer: said('Summer', 2),
     wedding: said('wedding', 2),
@@ -105,7 +130,7 @@ export const closes = (t: number, from: number, to: number, i: number, count: nu
 
 /** The shop's clock, in minutes: two cookies are two hours, one for each. */
 export const lateBy = (t: number, { one, two }: Pick<Moments, 'one' | 'two'>): number =>
-  60 * arrive((t - one - 0.34) / 0.4) + 60 * arrive((t - two - 0.3) / 0.4);
+  60 * arrive((t - one - 0.18) / 0.62) + 60 * arrive((t - two - 0.3) / 0.4);
 
 /** How many cookies are in the box at each look into it, the first to the last. */
 export const LEFT = [9, 4, 1] as const;
@@ -189,14 +214,35 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
   const SCHOOL = { x: 116, y: 362 };
   const above = (since: number): Seat => ({
     on: hub,
-    x: SCHOOL.x - 9 * since,
+    x: SCHOOL.x - 5 * since,
     y: SCHOOL.y,
     zoom: 16.05 + 0.03 * since,
     pitch: 58,
     bearing: LAKE + 0.7 * since,
   });
   /** The plate's middle (meters to the right of the school and towards us), and half its width. */
-  const PLATE = { right: 74, down: 88, r: 88 };
+  const PLATE = { right: 72, down: 92, r: 79 };
+  /** That camera's ground as a stage: the school's place is its zero. */
+  const opening = (frame: Frame): Place => stageAt(frame, hub, (LAKE + 2) * deg, meter);
+  /** The same as it stands in the very first picture, wherever the camera is now. */
+  const atStart = (frame: Frame): Place => {
+    const seat = above(0);
+    const size = 512 * 2 ** seat.zoom;
+    return opening({ ...frame, ...sightOf({ ...seat, size, scale: meter * size }) });
+  };
+  /** Snow lies under the plate and the lamps shine on it; the plate throws its shadow there. */
+  const under = (g: CanvasRenderingContext2D, on: Place, much = 1): void => {
+    const [px, py] = on.p(PLATE.right, PLATE.down);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.translate(px, py);
+    g.scale(1, 0.55);
+    gleam(g, [0, 0], on.wide * PLATE.r * 2.7, [255, 232, 204], 0.42 * much);
+    g.restore();
+  };
+  const steam = (g: CanvasRenderingContext2D, on: Place, t: number, much = 1): void => {
+    drawSteam(g, on.p(PLATE.right, PLATE.down, PLATE.r * 0.7), t, { high: 230, wide: on.wide * PLATE.r * 1.25, much: 0.8 * much }); // prettier-ignore
+  };
 
   // ---- 3 and 7: every school of the district, seen from high above.
   /** From one end of the town to the other, the way the lake's shore runs. */
@@ -204,16 +250,18 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
     .map((one, i) => ({ one, i, far: one[0] - one[1] }))
     .sort((a, b) => a.far - b.far);
   /** The visited one closes last: it is the one that stands in the middle. */
+  const HERE = shore.filter(({ one }) => Math.hypot(one[0] - heart[0], one[1] - heart[1]) <= 100 * meter).length; // prettier-ignore
   const order = [
     ...shore.filter(({ one }) => Math.hypot(one[0] - heart[0], one[1] - heart[1]) > 100 * meter),
     ...shore.filter(({ one }) => Math.hypot(one[0] - heart[0], one[1] - heart[1]) <= 100 * meter),
   ];
+  const isHere = (i: number): boolean => i >= order.length - HERE;
   const district = (
     frame: Frame,
     t: number,
     { wide, light, closed, hop }: {
       wide: number;
-      light: number;
+      light: (i: number) => number;
       closed: (i: number) => number;
       hop: (i: number) => number;
     },
@@ -223,7 +271,7 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
       .map(({ one }, i) => ({ one, i, y: frame.room.cast(...frame.ground(one), 0)[1] }))
       .sort((a, b) => a.y - b.y)
       .forEach(({ one, i }) => {
-        drawToySchool(frame, one, { size, closed: closed(i), hop: hop(i), t: t + i * 0.7, light });
+        drawToySchool(frame, one, { size, closed: closed(i), hop: hop(i), t: t + i * 0.7, light: light(i) });
       });
   }; // prettier-ignore
 
@@ -234,11 +282,17 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
       on: hub,
       x: mix(mix(196, 190, far), 180, city),
       y: mix(mix(396, 432, far), 404, city),
-      zoom: mix(4.3 + 0.2 * since, 10.05, far) + (16.55 - 10.05) * city + 0.03 * held,
+      zoom: mix(5.7 + 0.3 * since, 10.05, far) + (16.55 - 10.05) * city + 0.03 * held,
       pitch: 44 * far + 14 * city,
       bearing: mix(-8 * far, axis + 28, city) + 1.2 * held,
     };
   };
+
+  // ---- 5: the box on its way: the share of its time that is over.
+  const FROM = 0.72;
+  const goes5 = (t: number): number => (t - at.sent + 0.04) / (at.cookies - at.sent + 0.06);
+  /** So long after its push begins he lets go of it. */
+  const freed = at.sent - 0.04 + LETS_GO * (at.cookies - at.sent + 0.06);
 
   // ---- 6 and 9: the box, close.
   const BOX = { half: [0.62, 0.44], high: 0.42 } as const;
@@ -254,8 +308,11 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
   });
 
   // ---- 10: the plate and the cake at our name.
-  const top = name.top * 3 + 4;
-  const rest = name.right * 3 - 158;
+  /** On its last letters, clear of them and of the address to their left. */
+  const top = name.top * 3 - 12;
+  const rest = 905;
+  /** How far the name has gone at the very end, for the town that comes back. */
+  const goneAt = (left: number): number => smooth((0.3 - left) / 0.26);
 
   return {
     0: {
@@ -264,50 +321,46 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
       sign: { x: 180, y: 178 },
       draw: (frame, { t, since }) => {
         const { g, room } = frame;
-        const way = LAKE + 2;
-        const on = stageAt(frame, hub, way * deg, meter);
-        // Snow lies there: the lamps shine on it.
-        const [px, py] = on.p(PLATE.right, PLATE.down);
-        const ground = on.wide * PLATE.r;
-        g.save();
-        g.globalCompositeOperation = 'lighter';
-        g.translate(px, py);
-        g.scale(1, 0.55);
-        gleam(g, [0, 0], ground * 2.7, [255, 232, 204], 0.42);
-        g.restore();
-        // The bus rolls up to the school.
-        const come = 30 * (arrive((since + 0.5) / 2.6) - 1);
-        const { x: bx, y: by } = on.at(-34 + come, 62);
-        lit(g, 0.45, () => {
-          drawBus(ink, spot(room, bx, by, 62 * on.scale, on.turn(UP - 0.12)));
+        const on = opening(frame);
+        under(g, on);
+        // A lamp over the school's door, and a board that says what it is.
+        gleam(g, on.p(-6, 34, 6), 330, LAMP, 0.34);
+        drawFlag(frame, [hub[0] + (-44 * Math.cos((LAKE + 2) * deg) - 22 * Math.sin((LAKE + 2) * deg)) * meter, hub[1] + (-44 * Math.sin((LAKE + 2) * deg) + 22 * Math.cos((LAKE + 2) * deg)) * meter], { tall: 74, t }); // prettier-ignore
+        lit(g, 0.3, () => {
+          drawSchoolBoard(ink, on, [2, 20]);
         });
-        const [fx, fy] = [-34, 26];
-        const [c, n] = [Math.cos(way * deg), Math.sin(way * deg)];
-        drawFlag(frame, [hub[0] + (fx * c - fy * n) * meter, hub[1] + (fx * n + fy * c) * meter], { tall: 74, t }); // prettier-ignore
         lit(g, 0.34, () => {
           const put = onPut(on.p, [PLATE.right, PLATE.down, 0]);
           shape(ink, Array.from({ length: 40 }, (_, i) => put(Math.cos((i / 20) * Math.PI) * PLATE.r * 1.02 + 6, Math.sin((i / 20) * Math.PI) * PLATE.r * 1.02 + 5, 0)), 'rgb(0 0 0 / 0.55)'); // prettier-ignore
-          // One more is paid: it drops on the others as she says what it costs, and all of them give.
-          const falls = clamp((t - at.price + 0.26) / 0.3);
-          const bump = Math.exp(-Math.max(0, t - at.price - 0.04) * 7);
-          const shake = t > at.price + 0.04 ? 0.055 * bump * Math.abs(Math.sin((t - at.price - 0.04) * 15)) : 0; // prettier-ignore
+          // One more is paid: it comes in from the right with its face to us and lands on the others
+          // as she says what it costs, and all of them give.
+          const lands = at.price + 0.06;
+          const falls = clamp((t - lands + 0.42) / 0.42);
+          const since_ = t - lands;
+          const shake = since_ > 0 ? 0.13 * Math.exp(-since_ * 6.5) * Math.abs(Math.sin(since_ * 14)) : 0; // prettier-ignore
           drawPlateful(ink, put, PLATE.r, {
             lifts: (i) => shake * (0.4 + chance(i, 5)),
           });
           if (falls > 0) {
             const lies = HEAP.at(-1)?.at ?? [0, 0, 0];
+            const arc = 0.62 * Math.sin(Math.PI * falls ** 1.2);
             drawCookie(ink, onPut(put, [0, 0, 0], PLATE.r), {
-              at: [mix(0.1, 0.24, falls), 0.42, mix(3.2, lies[2] - 0.06, falls * falls) + shake],
+              at: [mix(2.1, 0.26, falls), 0.42, mix(0.1, lies[2] - 0.06, falls) + arc + shake],
               r: 0.34,
-              lean: mix(-0.5, 0.62, falls),
+              lean: 0.62,
               to: UP - 0.5,
-              spin: 2 * falls,
+              spin: -4.2 * (1 - falls),
               seed: 21,
             });
           }
         });
-        const [sx, sy] = on.p(PLATE.right, PLATE.down, PLATE.r * 0.7);
-        drawSteam(g, [sx, sy], t, { high: 250, wide: ground * 1.25, much: 0.8 });
+        // The bus rolls up to the school, before all of it.
+        const come = 16 * (arrive((since + 0.5) / 2.6) - 1);
+        const { x: bx, y: by } = on.at(-15 + come, 104);
+        lit(g, 0.3, () => {
+          drawBus(ink, spot(room, bx, by, 80 * on.scale, on.turn(UP - 0.1)));
+        });
+        steam(g, on, t);
         drawSnowfall(g, t + 4, { count: 260 });
       },
     },
@@ -315,22 +368,22 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
     // The shop: a late start is two cookies.
     1: {
       stage: ({ since }) =>
-        stage({ y: 486, scale: 150 * near(since), pitch: 70, bearing: -2 + 1.6 * since }),
-      captions: 0.38,
+        stage({ y: 520, scale: 150 * near(since), pitch: 70, bearing: -2 + 1.6 * since }),
+      captions: 0.235,
       draw: (frame, { t }) => {
         const { g, room } = frame;
         const on = place(frame);
-        const [first, second] = [at.one + 0.06, at.two + 0.02];
+        const [first, second] = [at.one, at.two + 0.02];
         const back = -1.15;
         const minutes = lateBy(t, at);
         lit(g, 0.42, () => {
-          wall(ink, on, back, on.p(0, back, 1.6), 0.42);
-          bigClock(ink, on, [0, back, 1.86], 480 + minutes, t);
+          wall(ink, on, back, on.p(0, back, 1.5), 0.42);
+          bigClock(ink, on, [0, back, 1.73], 480 + minutes, t);
         });
         // The first is laid down, then a look at the clock, then one more.
-        const lays = (from: number): number => pose(t, from - 0.34, 0.2, 0.16);
+        const lays = (from: number): number => pose(t, from - 0.24, 0.2, 0.1);
         const down = Math.max(lays(first), lays(second));
-        const waits = pose(t, first + 0.32, 0.16, second - first - 0.8);
+        const waits = pose(t, first + 0.18, 0.16, second - first - 0.84);
         const glad = pose(t, second + 0.42, 0.16);
         const who: Who = {
           ...KID,
@@ -342,7 +395,7 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           look: 0.25 * waits,
           cheer: glad,
           hop: 0.05 * glad * Math.abs(Math.sin((t - second) * 8)),
-          mood: glad > 0.4 ? 'smile' : 'flat',
+          mood: waits > 0.4 && lateBy(t, at) < 59 ? 'oh' : down > 0.5 ? 'flat' : 'smile',
           blink: blinks(5, t),
         };
         const stands: Point = [0, -0.42];
@@ -354,19 +407,26 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           drawBar(ink, on, { y: -0.12, deep: 0.86, up });
           [
             { x: -0.4, lands: first, seed: 3, from: -9 },
-            { x: 0.4, lands: second, seed: 6, from: first + 0.5 },
+            { x: 0.4, lands: second, seed: 6, from: second - 0.78 },
           ].forEach(({ x, lands, seed, from }) => {
             const there = smooth((t - from) / 0.14);
             if (there <= 0) return;
-            const lay = glide((t - lands + 0.2) / 0.2);
+            const lay = clamp((t - lands + 0.17) / 0.17) ** 1.6;
             const m = on.wide;
             const [hx, hy] = hands.mid;
             // In the hands it is seen from the front; on the counter it lies.
             const flat = on.p(x, 0.36, up);
-            const [cx, cy] = [mix(hx, flat[0], lay), mix(hy - 20, flat[1], lay)];
+            // First it is held up for us to see, and then it goes down hard.
+            const held = Math.sin(Math.PI * clamp((t - lands + 0.62) / 0.62) ** 1.5);
+            const [cx, cy] = [mix(hx, flat[0], lay), mix(hy + 26 - 30 * held, flat[1], lay)];
             const lands_ = Math.exp(-Math.max(0, t - lands) * 9) * (t > lands ? 1 : 0);
             const put = flatPut(cx, cy - 26 * lands_ * Math.abs(Math.sin((t - lands) * 14)), m, 62);
             drawCookie(ink, put, { at: [0, 0, 0.04], r: 0.285 * mix(0.5, 1, there), lean: (1.05 + 0.22 * Math.sin(t * 5.5)) * (1 - lay), to: UP, seed, spin: seed }); // prettier-ignore
+            // Both hands have it by its edge until it lies there.
+            for (const side of [-1, 1]) {
+              const size = 0.12 * m * there * (1 - smooth((t - lands - 0.03) / 0.1));
+              drawHand(ink, [cx + side * m * mix(0.265, 0.29, lay), cy + m * mix(0.1, 0.0, lay)], size); // prettier-ignore
+            }
             // A puff of crumbs as it is put down.
             if (t > lands) drawCrumbs(ink, onPut(on.p, [x, 0.36, up]), [0, 0, 0.05], { age: t - lands, r: 0.16, floor: 0, seed, count: 7 }); // prettier-ignore
           });
@@ -379,6 +439,8 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
       stage: ({ since }) =>
         stage({ y: 478, scale: 101 * near(since), pitch: 79, bearing: 3 - 2 * since }),
       captions: 0.235,
+      // The words of the shop end with the shop, also while she still says the last of them.
+      written: ({ t }) => t >= at.summer - 1e-6,
       draw: (frame, { t, since }) => {
         const { g } = frame;
         const on = place(frame);
@@ -463,10 +525,48 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         const shuts = shot.from + 0.8;
         const lights = smooth((high - 5) / 1.5) * (1 - smooth((high - 8.4) / 1.2));
         for (const { one } of order) drawSchoolLight(frame, one, { r: 8, light: lights });
-        const toys = smooth((high - 8.2) / 1.2) * (1 - smooth((high - 11.6) / 1.6));
+        const [hx, hy] = frame.room.cast(...frame.ground(heart), 0);
+        // It closes with the others, and stays so on the whole way down: its light turns blue, too.
+        const blue = closes(t, shuts, shuts + 0.6, order.length - 1, order.length);
+        if (blue > 0 && high < 15.4) {
+          g.save();
+          g.globalCompositeOperation = 'color';
+          const turn = g.createRadialGradient(hx, hy, 0, hx, hy, 100);
+          turn.addColorStop(0, `rgb(127 212 255 / ${blue.toFixed(3)})`);
+          turn.addColorStop(0.8, `rgb(127 212 255 / ${blue.toFixed(3)})`);
+          turn.addColorStop(1, 'rgb(127 212 255 / 0)');
+          g.fillStyle = turn;
+          g.fillRect(hx - 100, hy - 100, 200, 200);
+          g.globalCompositeOperation = 'multiply';
+          g.fillStyle = `rgb(127 212 255 / ${blue.toFixed(3)})`;
+          g.beginPath();
+          g.arc(hx, hy, 26, 0, 7);
+          g.fill();
+          g.restore();
+        }
+        // The cookie of the prices becomes the light of the real town: this one.
+        const far = arrive(since / 0.5);
+        if (since < 0.62) {
+          gleam(g, [hx, hy], mix(520, 150, far), LAMP, 0.5 * (1 - smooth((since - 0.3) / 0.32)));
+          g.strokeStyle = `rgb(255 222 176 / ${(0.8 * (1 - smooth(since / 0.6))).toFixed(3)})`;
+          g.lineWidth = 6;
+          for (const lag of [0, 0.14]) {
+            const age = since - lag;
+            if (age <= 0) continue;
+            g.beginPath();
+            g.arc(hx, hy, 60 + 175 * arrive(age / 0.6), 0, 7);
+            g.stroke();
+          }
+          lit(g, 0.4, () => {
+            drawCookie(ink, flatPut(hx, hy, mix(178, 0, glide((since + 0.06) / 0.5)), 90), { at: [0, 0, 0], r: 1, lean: UP - 0.12, to: UP, spin: 1.4 * since, seed: 12 }); // prettier-ignore
+          });
+        }
+        const toys = smooth((high - 8.2) / 1.2);
         district(frame, t, {
           wide: mix(56, 84, smooth((high - 8.5) / 1.5)),
-          light: toys,
+          // The one we fly to hands over to its real building: the same size, the same blue.
+          light: (i) =>
+            toys * (1 - smooth((high - (isHere(i) ? 14 : 11.6)) / (isHere(i) ? 1 : 1.6))),
           closed: (i) => closes(t, shuts, shuts + 0.6, i, order.length),
           hop: () => 0,
         });
@@ -476,53 +576,48 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         }
         const on = stageAt(frame, hub, (axis + 28) * deg, meter);
         const lands = smooth((high - 14.6) / 1.4);
-        // What the blue is.
-        const [tx, ty] = on.p(0, 0, 0);
         const said_ = spring((t - at.year + 0.06) / 0.3, 2);
         // It has the day off: down past the school on a sled.
         const goes = (t - at.year - 0.05) / (shot.to - at.year - 0.05);
         if (goes > 0 && scale > 0) {
           const run = goes * 1.02;
-          const [sx, sy] = [mix(-118, 26, run), mix(86, 122, run)];
-          const tall = 42;
-          const bob = 1.2 * Math.abs(Math.sin(run * 17));
-          lit(g, 0.5, () => {
+          const path = (f: number): V2 => [mix(-104, 40, f), mix(62, 74, f)];
+          const [sx, sy] = path(run);
+          const tall = 36;
+          const bob = 0.9 * Math.abs(Math.sin(run * 17));
+          lit(g, 0.4, () => {
             // The snow it throws up behind.
             for (let i = 0; i < 26; i++) {
               const back = (i / 26) * 0.2;
               if (run - back < 0) continue;
-              const [qx, qy] = [mix(-118, 26, run - back), mix(86, 122, run - back)];
+              const [qx, qy] = path(run - back);
               const flies = Math.sin(Math.min(1, back / 0.2 + 0.1) * Math.PI);
-              const [ax, ay] = on.p(qx - 8, qy + 14 * (chance(i, 71) - 0.5), 13 * flies * chance(i, 72)); // prettier-ignore
+              const [ax, ay] = on.p(qx - 12, qy + 12 * (chance(i, 71) - 0.5), 12 * flies * chance(i, 72)); // prettier-ignore
               ink.beginPath();
-              ink.arc(ax, ay, mix(11, 4, back / 0.2) * (0.6 + 0.6 * chance(i, 73)), 0, 7);
+              ink.arc(ax, ay, mix(10, 4, back / 0.2) * (0.6 + 0.6 * chance(i, 73)), 0, 7);
               ink.fillStyle = `rgb(255 250 240 / ${(0.85 * (1 - back / 0.2)).toFixed(3)})`;
               ink.fill();
             }
-            const { x, y } = on.at(sx, sy);
-            const turn = on.turn(0.13);
-            for (const [up, wide, high_] of [[1.5, 15, 2.6]] as const) {
-              drawBox(ink, frame.room, { x, y, up: (up + bob) * on.scale, size: [34 * on.scale, wide * on.scale, high_ * on.scale], turn, wear: 'coral', bright: true }, tall * on.scale); // prettier-ignore
-            }
+            sledge(ink, frame, on, [sx, sy], bob);
           });
           people(frame, g, on, [
             {
-              at: [sx, sy],
-              who: { ...KID, tall, turn: 0.95, sit: 1, floor: true, hop: (3.2 + bob) / tall, cheer: 0.9 + 0.1 * Math.sin(t * 11), lean: -0.12, mood: 'smile' }, // prettier-ignore
+              at: [sx - 3, sy],
+              who: { ...KID, pants: 'gray', tall, turn: 0.8, sit: 1, floor: true, hop: (5 + bob) / tall, cheer: 0.9 + 0.1 * Math.sin(t * 11), lean: -0.1, mood: 'smile' }, // prettier-ignore
             },
           ]);
         }
         drawSnowfall(g, t, { count: 230, much: lands });
-        if (t > at.year - 0.06) drawTag(g, [tx - 20, ty - 192], 'snow day', { size: 66, blue: true, grown: said_ }); // prettier-ignore
+        // What the blue is: a second board under the day's.
+        if (t > at.year - 0.06) drawTag(g, [mix(536, 520, since / 4), 712], 'snow day', { size: 62, blue: true, grown: said_ }); // prettier-ignore
       },
     },
 
     // Along the street, to the one lamp that is on.
     5: {
       stage: ({ t, since }) => {
-        const go = glide((t - at.sent + 0.2) / (at.cookies - at.sent - 0.05));
         return stage({
-          on: [mix(0.72, DOOR.x + 0.36, go), 0],
+          on: [mix(FROM, DOOR.x + 0.36, shoved(goes5(t))), 0],
           y: 474,
           scale: 112 * near(since),
           pitch: 80,
@@ -540,17 +635,22 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         field.addColorStop(1, 'rgb(62 58 54)');
         g.fillStyle = field;
         g.fillRect(0, 780, W, foot - 780);
+        const u = goes5(t);
+        const x = mix(FROM, DOOR.x, shoved(u));
+        // Behind the box he runs, lets go of it, and comes to a stop.
+        const let_ = mix(FROM, DOOR.x, shoved(LETS_GO)) - 0.52;
+        const his = t < freed ? x - 0.52 : let_ + 0.42 * arrive((t - freed) / 0.4);
         lit(g, 0.3, () => {
           drawSnowStreet(ink, on, { back: WALL, from: -3, to: 9 });
+          snowTrack(ink, on, { from: FROM - 0.27, to: x - 0.2, steps: his - 0.1, down: 0.32, half: 0.2 }); // prettier-ignore
         });
         // Through the door while it is open a crack, and shut behind it.
         const opens = smooth((t - at.cookies - 0.02) / 0.24) * (1 - smooth((t - at.cookies - 0.86) / 0.2)); // prettier-ignore
         const enters = glide((t - at.cookies - 0.24) / 0.6);
         lit(g, 0.42, () => {
           office(ink, on, t);
+          officeSign(ink, on, [DOOR.x - 0.13, WALL + 0.02, 1.76]);
         });
-        const slides = glide((t - at.sent + 0.02) / (at.cookies - at.sent - 0.02));
-        const x = mix(0.72, DOOR.x, slides);
         const deep = mix(0.32, WALL - 0.62, enters);
         const inside = deep < WALL + 0.2;
         // One look at what is in it; then the lid, then the bow.
@@ -571,42 +671,34 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           entry(ink, on, opens, inside ? parcel : undefined);
         };
         lit(g, 0.35, door);
-        // It ties the bow, gives the box a push, and waves after it.
-        const ties = 1 - smooth((t - at.sent + 0.34) / 0.14);
-        const pushes = pose(t, at.sent - 0.24, 0.16, 0.2);
-        const waves = pose(t, at.sent + 0.42, 0.2);
-        if (since < 2.4) {
-          people(frame, g, on, [
-            {
-              at: [0.2 + 0.16 * pushes, 0.24],
-              who: {
-                ...KID,
-                tall: 1.42,
-                turn: mix(0.85, 0.35, pushes),
-                carry: Math.max(ties, pushes),
-                lean: 0.2 * ties + 0.42 * pushes + 0.05 * Math.sin(since * 14) * ties,
-                nod: 0.16 * ties,
-                point: waves,
-                aim: 1 + 0.35 * Math.sin(t * 9),
-                mood: waves > 0.4 ? 'smile' : 'flat',
-                blink: blinks(5, t),
-              },
+        // It ties the bow, is glad of it, runs with the box, and waves after it.
+        const ties = 1 - smooth((since - 0.62) / 0.14);
+        const pushes = smooth((t - at.sent + 0.26) / 0.2) * (1 - smooth((t - freed) / 0.16));
+        const runs = smooth((u - 0.02) / 0.1) * (1 - smooth((t - freed - 0.16) / 0.24));
+        const waves = pose(t, freed + 0.2, 0.18);
+        const tall = 1.42;
+        people(frame, g, on, [
+          {
+            at: [his, 0.24],
+            who: {
+              ...KID,
+              tall,
+              turn: mix(0.85, 0.36, pushes),
+              walk: runs,
+              run: runs * smooth(u / 0.2),
+              step: ((his - FROM) / tall / strideOf({ age: 'child', run: 0.8 })) * 2 * Math.PI,
+              carry: Math.max(ties, pushes),
+              lean: 0.2 * ties + 0.5 * pushes + 0.05 * Math.sin(since * 14) * ties,
+              nod: 0.16 * ties - 0.3 * pushes,
+              point: waves,
+              aim: 1 + 0.35 * Math.sin(t * 9),
+              mood: since > 0.68 ? 'smile' : 'flat',
+              blink: blinks(5, t),
             },
-          ]);
-        }
+          },
+        ]);
         if (!inside) lit(g, 0.3, parcel);
-        // Snow it throws up on its way.
-        const speed = slides > 0.02 && slides < 0.98 ? Math.sin(Math.PI * slides) : 0;
-        g.fillStyle = 'rgb(255 250 240)';
-        for (let i = 0; i < 18; i++) {
-          const age = (t * 2.1 + chance(i, 61)) % 1;
-          const [ax, ay] = on.p(x - 0.3 - age * 0.7, 0.45 + 0.2 * (chance(i, 62) - 0.5), 0.3 * Math.sin(age * Math.PI) * chance(i, 63)); // prettier-ignore
-          g.globalAlpha = speed * (1 - age) * 0.9;
-          g.beginPath();
-          g.arc(ax, ay, 3 + 7 * chance(i, 64) * (1 - age), 0, 7);
-          g.fill();
-        }
-        g.globalAlpha = 1;
+        snowSpray(g, on, [x, 0.36], t, speedOf(u));
         drawSnowfall(g, t, { count: 190, wind: 40 });
       },
     },
@@ -623,7 +715,7 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         const open = arrive((since + 0.06) / 0.34);
         const rises = arrive((since - 0.1) / 0.42);
         const falls = spring((since - 0.42) / 0.36, 1.3);
-        const wide = 830;
+        const wide = 800;
         const put = onPut(on.p, [0, 0.42, 0]);
         lit(g, 0.34, () => {
           drawParcel(ink, put, {
@@ -635,7 +727,17 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         });
         const sway = 0.012 * Math.sin(t * 2.4);
         const y = mix(1180, 568, rises) + 5 * Math.sin(t * 2.1);
-        const x = 498;
+        const x = 538;
+        // It is before the box, and its shadow lies on the lid.
+        g.save();
+        g.globalAlpha = 0.55 * smooth((since - 0.12) / 0.2);
+        g.shadowColor = 'rgb(20 10 6)';
+        g.shadowBlur = 46;
+        g.shadowOffsetX = 14 + W * 2;
+        g.shadowOffsetY = 26;
+        const half = wide * mix(0.3, 1, rises) * 0.5;
+        g.fillRect(x - half - W * 2, y, half * 2, half * 0.75 * (1 + clamp(falls)));
+        g.restore();
         lit(g, 0.14, () => {
           ink.save();
           ink.globalAlpha = smooth((since - 0.08) / 0.1);
@@ -648,11 +750,11 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           const goes = glide((t - at.could - 0.1) / Math.max(0.3, at.bribe - at.could - 0.3));
           const k = wide / 800;
           const [nx, ny] = along(NOTE_SPOTS[0], NOTE_SPOTS[1], goes);
-          const bow = 46 * Math.sin(Math.PI * goes);
+          const bow = 12 * Math.sin(Math.PI * goes);
           const rest_ = t > at.bribe ? 0.1 * Math.sin((t - at.bribe) * 9) * Math.exp(-(t - at.bribe) * 2.5) : 0; // prettier-ignore
           const cx = x + (nx + bow) * k;
           const cy = y + ny * k;
-          drawCookie(ink, flatPut(cx, cy, 98 * comes, 90, sway), {
+          drawCookie(ink, flatPut(cx, cy, 90 * comes, 90, sway), {
             at: [0, 0, 0],
             r: 1,
             lean: UP - 0.14,
@@ -690,7 +792,7 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         const jump = t - at.both - 0.06;
         district(frame, t, {
           wide: 96,
-          light: 1,
+          light: () => 1,
           closed: (i) => closes(t, at.none - 0.12, at.both + 0.02, i, order.length),
           // All shut: now they jump for it, once and then a little.
           hop: (i) => {
@@ -703,36 +805,36 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
       },
     },
 
-    // The scale.
+    // The scale: the cookies are the heavier ones, until the snow comes.
     8: {
       stage: ({ since }) =>
-        stage({ y: 500, scale: 105 * near(since), pitch: 80, bearing: 1.5 - since }),
+        stage({ y: 500, scale: 96 * near(since), pitch: 80, bearing: 1.5 - since }),
       captions: 0.235,
-      draw: (frame, { t, since, shot }) => {
+      draw: (frame, { t, shot }) => {
         const { g } = frame;
         const on = place(frame);
         gleam(g, [540, 960], 900, LAMP, 0.2);
-        // The snow comes down on it all at once; after that nothing moves it.
-        const thud = 0.34;
-        const tips = since < thud ? 0.08 + 0.92 * clamp(since / thud) ** 2.2 : 1 + 0.07 * Math.exp(-(since - thud) * 6) * Math.sin((since - thud) * 24); // prettier-ignore
-        const leaps = [thud + shot.from - 0.02, at.notThem, at.them - 0.02, at.weighed + 0.02];
+        const thud = at.them + 0.02;
+        const last = at.weighed + 0.06;
+        const { tips, snow } = weighs(t, shot.from, thud, last);
         lit(g, 0.42, () => {
           balance(ink, on, tips, {
-            snow: clamp(since / 0.22),
+            snow,
             leap: (i) => {
-              const last = leaps.findLast((from) => t >= from + 0.03 * i);
-              if (last === undefined) return 0;
-              const own = t - last - 0.03 * i;
-              const big = last === leaps.at(-1) ? 0.27 : last === leaps[0] ? 0.24 : 0.15;
-              const long = last === leaps.at(-1) ? 0.46 : 0.36;
-              const f = own / long;
-              if (f < 1) return big * 4 * f * (1 - f);
-              // Then they fidget.
-              return 0.045 * Math.abs(Math.sin((own - long) * 13 + i));
+              const leap = (from: number, high: number, long: number): number => {
+                const f = (t - from - 0.025 * i) / long;
+                return f <= 0 || f >= 1 ? 0 : high * 4 * f * (1 - f);
+              };
+              // Thrown up once as the snow lands, a little after that, and once more at the last lump.
+              return leap(thud + 0.05, 0.34, 0.42) + leap(thud + 0.48, 0.07, 0.17) + leap(last + 0.02, 0.18, 0.28); // prettier-ignore
             },
           });
+          const pan = panOf(tips, -1);
+          const peak = pan[1] + 0.94 * snow;
+          snowPour(ink, on, { x: pan[0], top: 2.95, to: peak - 0.25, t, much: 1 - smooth((t - at.weighed) / 0.3) }); // prettier-ignore
+          snowLump(ink, on, { x: pan[0] - 0.05, top: 2.74, to: peak - 0.1, r: 0.27, age: t - thud }); // prettier-ignore
+          snowLump(ink, on, { x: pan[0] - 0.05, top: 2.2, to: peak - 0.1, r: 0.2, age: t - last });
         });
-        // Flakes land on the snow's side all the while.
         drawSnowfall(g, t, { count: 60, much: 0.55, wind: 20 });
       },
     },
@@ -813,54 +915,99 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         };
       },
       // The name stands there large and blue: it is not written twice.
-      written: ({ t }) => t >= at.doesnt - 1e-6,
-      draw: ({ g, room, ground }, { left }) => {
-        const falls = clamp((0.5 - left) / 0.5);
-        if (falls <= 0) return;
-        const [x, y] = room.cast(...ground(heart), 0);
-        gleam(g, [x, y], 60 + 150 * falls * falls, LAMP, 0.9 * smooth(falls / 0.5));
-      },
-      over: ({ g }, { t, left }) => {
-        // On the letters' tops: the plate comes, and is sent back; then the cake.
-        const shift = (from: number, back: number): { x: number; tilt: number; gone: number } => {
+      written: ({ t, left }) => t >= at.doesnt - 1e-6 && left > 0.2,
+      warm: true,
+      draw: () => undefined,
+      over: (frame, { t, left, beats, shot }) => {
+        const { g } = frame;
+        // The plate comes, waits, and is sent back; then the cake.
+        const shift = (from: number, back: number, wide: number): { x: number; y: number; tilt: number; gone: number } => {
           const comes = arrive((t - from) / 0.42);
           const out = clamp((t - back) / 0.3);
+          // While it waits it hops on each beat, for it would like to be taken.
+          const f = ((beats % 1) - 0.02) / 0.4;
+          const waits = t > from + 0.42 && t < back - 0.1 && f > 0 && f < 1 ? 4 * f * (1 - f) : 0;
           return {
-            x: mix(1330, rest, comes) + 430 * out ** 1.7 + (t > back - 0.12 && t < back ? -9 : 0) * smooth((t - back + 0.12) / 0.06), // prettier-ignore
-            tilt: 0.1 * Math.sin(Math.PI * comes) * (comes < 1 ? 1 : 0) + 0.16 * out,
+            x: mix(1330, rest - wide, comes) + 430 * out ** 1.7 + (t > back - 0.12 && t < back ? -9 : 0) * smooth((t - back + 0.12) / 0.06),
+            y: -20 * waits,
+            tilt: 0.1 * Math.sin(Math.PI * comes) * (comes < 1 ? 1 : 0) + 0.05 * waits * Math.sin(Math.floor(beats) * 2.2) + 0.16 * out,
             gone: out,
           };
-        };
-        const plate = shift(at.doesnt - 0.42, at.sweet - 0.06);
-        const cake = shift(at.only - 0.16, at.days - 0.08);
+        }; // prettier-ignore
+        const plate = shift(shot.from - 0.14, at.sweet - 0.06, 0);
+        const cake = shift(at.only - 0.2, at.days - 0.08, 22);
         lit(g, 0.3, () => {
-          if (t > at.doesnt - 0.45 && plate.gone < 1) {
-            drawPlateful(ink, flatPut(plate.x, top, 145, 72, plate.tilt), 1);
+          if (plate.gone < 1) {
+            drawPlateful(ink, flatPut(plate.x, top - 34 + plate.y, 116, 73, plate.tilt), 1);
           }
-          if (t > at.only - 0.2 && cake.gone < 1) {
-            drawCake(ink, flatPut(cake.x, top, 285, 80, cake.tilt), 1, t);
+          if (t > at.only - 0.22 && cake.gone < 1) {
+            drawCake(ink, flatPut(cake.x, top - 16 + cake.y, 222, 80, cake.tilt), 1, t);
           }
-          for (const back of [at.sweet - 0.06, at.days - 0.08]) shove(ink, [rest - 176, top - 26], t - back + 0.06); // prettier-ignore
+          for (const back of [at.sweet - 0.06, at.days - 0.08]) shove(ink, [rest - 120, top - 46], t - back + 0.06); // prettier-ignore
         });
-        // The plate goes home, up north; the first picture has it there.
-        const home = clamp((0.56 - left) / 0.52);
+        // The words make room: first the line the plate comes to stand on, then all of it.
+        const veil = (y0: number, y1: number, much: number): void => {
+          if (much <= 0) return;
+          const dark = g.createLinearGradient(0, y0, 0, y1);
+          for (const [where, share] of [[0, 0], [0.16, 1], [0.84, 1], [1, 0]] as const) {
+            dark.addColorStop(where, `rgb(0 0 0 / ${(much * share).toFixed(3)})`);
+          }
+          g.fillStyle = dark;
+          g.fillRect(0, y0, W, y1 - y0);
+        }; // prettier-ignore
+        veil(994, 1062, smooth((0.72 - left) / 0.24));
+        veil(340, 730, goneAt(left));
+        // The town's own light, where the camera falls to.
+        const falls = clamp((0.5 - left) / 0.5);
+        const [tx, ty] = frame.room.cast(...frame.ground(heart), 0);
+        gleam(g, [tx, ty], 60 + 150 * falls * falls, LAMP, 0.9 * smooth(falls / 0.5));
+        // The plate goes home, up north: at the end it stands to the pixel as the first picture has it.
+        const home = clamp((0.72 - left) / 0.68);
         if (home <= 0) return;
         const go = glide(home);
-        const spots = { from: [1260, 470], by: [985, 1180], to: LAST.at } as const;
-        const u = 1 - go;
-        const x = u * u * spots.from[0] + 2 * u * go * spots.by[0] + go * go * spots.to[0];
-        const y = u * u * spots.from[1] + 2 * u * go * spots.by[1] + go * go * spots.to[1];
+        const town = atStart(frame);
+        const there = onPut(town.p, [PLATE.right, PLATE.down, 0]);
+        const [ex, ey] = there(0, 0, 0);
+        const [u, by] = [1 - go, [1010, ey - 60]] as const;
+        const x = u * u * 1290 + 2 * u * go * by[0] + go * go * ex;
+        const y = u * u * 640 + 2 * u * go * by[1] + go * go * ey;
+        const flies = flatPut(x, y, 150 / PLATE.r, 70, 0.14 * Math.sin(Math.PI * home));
+        const put: Put = (...at_) => {
+          const [a, b] = [flies(...at_), there(...at_)];
+          return [mix(a[0], b[0], go), mix(a[1], b[1], go)];
+        };
+        under(g, town, smooth((go - 0.5) / 0.5));
         lit(g, 0.34, () => {
-          drawPlateful(ink, flatPut(x, y, mix(120, LAST.r, go ** 1.4), mix(72, 58, go), 0.14 * Math.sin(Math.PI * home)), 1); // prettier-ignore
+          drawPlateful(ink, put, PLATE.r);
         });
-        drawSteam(g, [x, y - LAST.r * 0.6 * go], t + 0.02, { high: 250 * go, wide: LAST.r * 1.25 * go, much: 0.8 * smooth((home - 0.4) / 0.6) }); // prettier-ignore
+        // The first picture's own snow and steam are there before it.
+        steam(g, town, t - clock.seconds, smooth((go - 0.8) / 0.2));
+        drawSnowfall(g, t - clock.seconds + 4, { count: 260, much: smooth((0.4 - left) / 0.36) });
       },
     },
   };
 };
 
-/** Where the plate stands in the first picture, in its pixels: there the last one leaves it. */
-export const LAST = { at: [612, 1262], r: 318 } as const;
+/**
+ * The scale at `t`: 1 is the snow's side on the floor, -1 the cookies'. Snow gathers and the beam creeps
+ * towards level; at `thud` it falls, trembles, and rests, and at `last` it is struck once more.
+ */
+export function weighs(
+  t: number,
+  from: number,
+  thud: number,
+  last: number,
+): { tips: number; snow: number } {
+  const over = clamp((t - from) / (thud - from));
+  const creeps = -0.96 + 0.62 * over ** 1.5 + 0.035 * Math.sin((t - from) * 11) * (1 - over);
+  const down = clamp((t - thud) / 0.13) ** 1.5;
+  const shakes = (since: number, much: number): number =>
+    since <= 0 ? 0 : -much * Math.exp(-since * 6.5) * Math.abs(Math.sin(since * 17));
+  return {
+    tips: mix(creeps, 1, down) + shakes(t - thud - 0.13, 0.17) + shakes(t - last, 0.09),
+    snow: 0.1 + 0.6 * over + 0.24 * smooth((t - thud) / 0.08) + 0.06 * smooth((t - last) / 0.08),
+  };
+}
 
 /** Which look into the box it is, how far its lid is up, and seconds since it last clapped shut. */
 export function peeks(
