@@ -1765,8 +1765,8 @@ file out of form is refused whole and asked for again.
   Map tab's sheet; "Recently searched", the schools last opened from what Search found, newest first, five at
   most, none of them a saved one, with "Clear" beside the heading; and "Schools near you", Pick's row for the
   phone's place with "Never sent to us" (`Pick/PlaceRow.swift`). A heading with nothing under it is not
-  there, so a new user has that row alone, under the page's title. The title stands only where the field is the
-  system's, at the window's foot. A line that the list did not come stands over all of it, and the page is
+  there, so a new user has that row alone, under the page's title. The title is the system's own large
+  one, over the field of iOS 27 as over the page of iOS 26, and stands only where the field is the system's. A line that the list did not come stands over all of it, and the page is
   still there to be used. A tap on "Schools near you" puts what comes of it in the page's place, under the
   same words, with "Clear" to go back; a letter typed and taken away again, and leaving the tab, go back too
   (`PickState.isAtRest`, `isNear`; `RecentSchoolsTests`).

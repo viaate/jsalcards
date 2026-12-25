@@ -247,15 +247,12 @@ struct SearchTab: View {
 
     // The page as on any other phone ------------------------------------------------------------
 
-    /// Its title stands over the page while nothing is asked, as over every other tab's: the field is at the
-    /// window's foot. What is found has the room to itself.
+    /// Its title is the system's large one, since only the system can keep it over a field that iOS 26 has at the
+    /// window's foot and iOS 27 at the top of the page. It goes while the field is in use, and as the page is scrolled.
     private var system: some View {
         NavigationStack {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
-                    if search.state.isAtRest {
-                        PageTitle(start.title)
-                    }
                     results
                         .padding(.horizontal, 20)
                         .padding(.bottom, 20)
@@ -271,6 +268,7 @@ struct SearchTab: View {
                 Color.token(.page)
                     .ignoresSafeArea()
             }
+            .navigationTitle(start.title.text)
             .searchable(text: $query.typed, prompt: model.prompt.text)
             .searchFocused($typing)
             // A school's name is no word of the dictionary's: it is searched as typed, as on Pick.
