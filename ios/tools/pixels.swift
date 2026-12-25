@@ -414,7 +414,7 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
 ///   - tour-closed-first: the chance's card with no night to 565, then the schools around, a dot each, at 644 to 656;
 ///   - tour-closed-cold: the same page, whose forecast is how cold it feels, "−8°". It is about 43 wide, so it stands
 ///     from about 339 to 382 and its sign ends at about 332: a box from 85% (341.7) is the value's own ink.
-///     Worked out in the same way, and not drawn by any run yet.
+///     Worked out in the same way, and so drawn in run 51740269524.
 func closedDayPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
     let fill = dark ? Wanted.fillDark : Wanted.fillLight
