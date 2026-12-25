@@ -60,8 +60,22 @@ const NORTH = { lat: 49, from: -121.5, to: -93 } as const;
 const CHIP = '999 000 001 234 567';
 
 /** A thing that comes and goes: from `a` to `b`, over `x` and `y` seconds. */
-const during = (t: number, a: number, b: number, x = 0.4, y = 0.4): number =>
+export const during = (t: number, a: number, b: number, x = 0.4, y = 0.4): number =>
   smooth((t - a) / x) * (1 - smooth((t - b) / y));
+
+/** It breathes. */
+export const alive = (pose: Pose, t: number, much = 1): Pose => ({
+  ...pose,
+  spine: pose.spine.map(([x, y, z], i): V3 => [
+    x,
+    y,
+    z + (i > 0 && i < 5 ? 0.008 * much * Math.sin(t * 2.6) : 0),
+  ]),
+  head: [pose.head[0], pose.head[1], pose.head[2] + 0.005 * much * Math.sin(t * 2.6 + 0.5)],
+});
+/** Its eyes close for a moment at each of `times`. */
+export const blink = (t: number, times: readonly number[]): number =>
+  1 - Math.max(0, ...times.map((at) => 1 - clamp(Math.abs(t - at) / 0.13)));
 
 export function bobcat(set: Stand): Play {
   const { hub, meter, axis, said } = set;
@@ -137,19 +151,6 @@ export function bobcat(set: Stand): Play {
   const stage = (frame: Frame, at: Point, way: number, grown = 1): Stage =>
     stageAt(frame, at, way * deg, meter, grown);
 
-  /** It breathes. */
-  const alive = (pose: Pose, t: number, much = 1): Pose => ({
-    ...pose,
-    spine: pose.spine.map(([x, y, z], i): V3 => [
-      x,
-      y,
-      z + (i > 0 && i < 5 ? 0.008 * much * Math.sin(t * 2.6) : 0),
-    ]),
-    head: [pose.head[0], pose.head[1], pose.head[2] + 0.005 * much * Math.sin(t * 2.6 + 0.5)],
-  });
-  /** Its eyes close for a moment at each of `times`. */
-  const blink = (t: number, times: readonly number[]): number =>
-    1 - Math.max(0, ...times.map((at) => 1 - clamp(Math.abs(t - at) / 0.13)));
   /** A gray veil over the map: what stands on it is a room of its own. */
   const veil = (g: CanvasRenderingContext2D, much: number): void => {
     if (much <= 0) return;
@@ -741,12 +742,12 @@ export function bobcat(set: Stand): Play {
   };
 }
 
-function add3(a: V3, b: V3): V3 {
+export function add3(a: V3, b: V3): V3 {
   return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 }
 
 /** A place `far` meters along a soft way through `points` (right, down), and the way it goes. */
-function walkOn(points: readonly V3[], far: number): { x: number; y: number; way: number } {
+export function walkOn(points: readonly V3[], far: number): { x: number; y: number; way: number } {
   const line: V2[] = [];
   for (let i = 0; i < points.length - 1; i++) {
     const [a, b, c, d] = [i - 1, i, i + 1, i + 2].map(

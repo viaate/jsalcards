@@ -383,7 +383,8 @@ export const look: Look<TownJob> = async (job, { g }) => {
       }
     }
     const post = postFor(now, shot);
-    if (post !== null) {
+    // A thumbnail's type stands where the sign does.
+    if (post !== null && job.thumbnail === null) {
       const light = scene === 'real' ? smooth((now.since - DROP * 0.62) / 0.2) : 1;
       drawSign(g, sight, post, { town: job.town, state: job.state, light });
     }

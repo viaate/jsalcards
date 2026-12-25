@@ -96,6 +96,89 @@
         "It was a house cat. / It went home too.",
         "Snowlight can't predict cats / of any size, / only snow days."
       ],
+      "inThisTown": {
+        "bars": 12,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, / the *cat* / decides when / school ends.",
+            "shot": "The town at night with its sign. A giant orange cat lies around the school. It lifts its head, blinks once, and the children walk out in a line.",
+            "fact": "were sent home early because of an animal in the building"
+          },
+          {
+            "bar": 1.25,
+            "say": "You see, / the cat has / *no locker*.",
+            "shot": "A hallway. Children open their lockers one by one. The cat sits before the piece of wall that has none and looks at us.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.25,
+            "say": "It never does / *the reading*.",
+            "shot": "The cat lies down on an open book. A child beside it raises a hand, and takes it down again.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3,
+            "say": "It only shows up / for *lunch*.",
+            "shot": "The cafeteria in plain light. The cat walks along the whole counter, and one head after another turns. It sits down and looks at us.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 4,
+            "say": "This one is *real*.",
+            "shot": "The dark country, one warm light with two ears on it, and the drop.",
+            "fact": "students at West Scranton High School in Scranton, Pennsylvania were sent home early because of an animal in the building."
+          },
+          {
+            "bar": 4.5,
+            "say": "Scranton, Pennsylvania, / 2021.",
+            "shot": "The drop lands on the real streets.",
+            "fact": "On Tuesday, June 1, 2021, students at West Scranton High School in Scranton, Pennsylvania",
+            "stay": true
+          },
+          {
+            "bar": 5.5,
+            "say": "It looked like / a *bobcat*.",
+            "shot": "Through the security camera: a huge shadow with pointed ears crosses the empty cafeteria.",
+            "fact": "Surveillance video showed what looked like a bobcat in the cafeteria."
+          },
+          {
+            "bar": 6.25,
+            "say": "The official / word was / *bobcat*.",
+            "shot": "A paper. One stamp lands, then the second.",
+            "fact": "animal control and the Game Commission had both identified it as a bobcat"
+          },
+          {
+            "bar": 7.25,
+            "say": "So everyone / went home / early.",
+            "shot": "The children run out along the street. The last one comes back for a backpack, and the school's light goes out.",
+            "fact": "that was when everyone was dismissed"
+          },
+          {
+            "bar": 8.25,
+            "say": "It was somebody's / *house cat*.",
+            "shot": "The large shadow on the wall, the scanner finds the chip, the shadow shrinks to a small cat's, and the stamp falls off.",
+            "fact": "It was really a pet house cat that had been missing for months."
+          },
+          {
+            "bar": 9.25,
+            "say": "It still / hasn't done / *the reading*.",
+            "shot": "The open door at home. Somebody kneels, the cat walks in, and lies down on the open book.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 10.25,
+            "say": "Snowlight / can't predict cats / of any size, / only *snow days*.",
+            "shot": "The country at night, the cat asleep on the name, the real closings one by one. Last it lifts its head.",
+            "fact": "deadpan, no claim about the story"
+          }
+        ],
+        "caption": "In this town, the cat decides when school ends.\nWhat's the weirdest animal that ever got into your school?\n#scranton #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "*THE CAT* / ENDED SCHOOL",
+          "at": 3.1
+        }
+      },
       "facts": [
         {
           "fact": "On Tuesday, June 1, 2021, students at West Scranton High School in Scranton, Pennsylvania were sent home early because of an animal in the building.",

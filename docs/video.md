@@ -458,7 +458,7 @@ as one of theirs. She says about 2.6 words a second: 12 bars hold 62 to 72 words
   bottom wherever the street map is seen.
 
 The school is lit in a warm light, never in blue: these schools did not close for snow. Its name stands
-nowhere. The map's data knows few houses in some towns, and sometimes not the school's building. There
+nowhere. Where the map cuts its building in two, it is drawn as one. The map's data knows few houses in some towns, and sometimes not the school's building. There
 `town-ground.ts` puts plain toy houses along the small streets and one plain block at the school's
 point. They are a stand-in for a town, not a picture of these streets: say nothing about them.
 
@@ -470,6 +470,8 @@ from the frame and from `now` alone: seconds since the cut and to the next, the 
 A shot may lift the captions (`captions`), and draw over our name at the end (`over`; `name` says where it
 stands). Figures for the `why` stories fit in as they are: both draw in the same room. `town-chickens.ts`
 is a small one to start from; its words are the test's (`tests/fixtures/video/town-chickens.json`).
+`town-bobcat.ts` has a scene for each of its lines, on the map and on stages, and `town-school.ts` the
+things of a school to draw them with: lockers, a clock, a desk, a book, a board, lamps, a tray.
 
 Keep y 270 to 330 px free for the address, and y 810 to 950 for the captions: no face and nothing the line is about stands there.
 

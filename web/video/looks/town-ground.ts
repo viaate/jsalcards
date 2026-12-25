@@ -77,6 +77,8 @@ interface House {
   readonly height: number;
   readonly mid: Point;
   readonly school: boolean;
+  /** Its lines, by ring and number, where the map cut one building in two: no wall stands there. */
+  readonly seams?: ReadonlySet<string>;
 }
 interface Road {
   readonly line: readonly Point[];
@@ -114,8 +116,9 @@ export function readCity(map: Street['map'], school: { lon: number; lat: number 
   const meter = 1 / (EARTH * Math.cos((school.lat * Math.PI) / 180));
   const away = ([x, y]: Point): number => Math.hypot(x - heart[0], y - heart[1]) / meter;
   const seen = new Set<string>();
-  const once = (points: readonly Point[]): boolean => {
-    const key = points.map(([x, y]) => `${x.toFixed(8)} ${y.toFixed(8)}`).join();
+  /** Tiles repeat what lies on their edges. A school's ground and its building may be one shape. */
+  const once = (layer: string, points: readonly Point[]): boolean => {
+    const key = layer + points.map(([x, y]) => `${x.toFixed(8)} ${y.toFixed(8)}`).join();
     if (points.length === 0 || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -123,7 +126,7 @@ export function readCity(map: Street['map'], school: { lon: number; lat: number 
   const areas = (layer: string): { rings: Ring[]; props: Record<string, unknown> }[] =>
     map.querySourceFeatures('openfreemap', { sourceLayer: layer }).flatMap((feature) =>
       outlines(feature.geometry as Shape)
-        .filter((rings) => once(rings[0] ?? []))
+        .filter((rings) => once(layer, rings[0] ?? []))
         .map((rings) => ({ rings, props: feature.properties })),
     );
   const grounds = areas('landuse')
@@ -175,7 +178,7 @@ export function readCity(map: Street['map'], school: { lon: number; lat: number 
             : [];
       return lines.flatMap((one): Road[] => {
         const line = one.map(([lon = 0, lat = 0]): Point => mercator({ lon, lat }));
-        if (line.length < 2 || !once(line)) return [];
+        if (line.length < 2 || !once('road', line)) return [];
         let far = 0;
         const along = line.map((at, i) => {
           const last = line[i - 1] ?? at;
@@ -208,13 +211,32 @@ export function readCity(map: Street['map'], school: { lon: number; lat: number 
       best = { axis: turn, hub: [u * c - v * n, u * n + v * c], half, deep: v1 - v0 };
     }
   }
+  // Half a meter to each side of a line: both in the school, and it is a cut of the map's.
+  const parts = houses.filter(({ school }) => school);
+  const within = (at: Point): boolean =>
+    parts.some(({ rings }) => rings.reduce((odd, ring) => odd !== inside(at, ring), false));
+  const whole = houses.map((house): House => {
+    if (!house.school || parts.length < 2) return house;
+    const seams = house.rings.flatMap((ring, r) =>
+      ring.flatMap(([ax, ay], k) => {
+        const [bx, by] = ring[(k + 1) % ring.length] ?? [ax, ay];
+        const long = Math.hypot(bx - ax, by - ay) || 1;
+        const [ox, oy] = [(((ay - by) / long) * meter) / 2, (((bx - ax) / long) * meter) / 2];
+        const [x, y] = [(ax + bx) / 2, (ay + by) / 2];
+        return within([x + ox, y + oy]) && within([x - ox, y - oy])
+          ? [`${String(r)} ${String(k)}`]
+          : [];
+      }),
+    );
+    return { ...house, seams: new Set(seams) };
+  });
   return {
     heart,
     meter,
     hub: best.hub,
     axis: best.axis,
     half: Math.max(25, best.half),
-    houses,
+    houses: whole,
     roads,
     grounds,
   };
@@ -460,7 +482,7 @@ export function drawCity(
     /** A color, as far into the night as the house is. */
     const tint = (red: number, green: number, blue: number, a = 1): string =>
       `rgb(${mix(5, red, clear).toFixed(0)} ${mix(6, green, clear).toFixed(0)} ${mix(8, blue, clear).toFixed(0)} / ${a.toFixed(3)})`;
-    for (const ring of rings) {
+    for (const [r0, ring] of rings.entries()) {
       const n = ring.length;
       let turned = 0;
       ring.forEach(([ax, ay], k) => {
@@ -486,8 +508,10 @@ export function drawCity(
           };
         })
         .filter(
-          ({ ax, ay, bx, by, long }) =>
-            long > 0.4 && way * ((by - ay) * (ex - ax) - (bx - ax) * (ey - ay)) > 0,
+          ({ ax, ay, bx, by, long, k }) =>
+            house.seams?.has(`${String(r0)} ${String(k)}`) !== true &&
+            long > 0.4 &&
+            way * ((by - ay) * (ex - ax) - (bx - ax) * (ey - ay)) > 0,
         )
         .sort((one, two) => one.ay + one.by - two.ay - two.by);
       for (const { a, b, k, ax, ay, bx, by, long } of walls) {
@@ -555,6 +579,24 @@ export function drawCity(
       ? tint(mix(23, 96, lit), mix(23, 66, lit), mix(27, 40, lit))
       : tint(23, 23, 27);
     g.fill('evenodd');
+    if (house.seams !== undefined) {
+      // Over the cuts its roof is one; the light runs along its real edges alone.
+      g.strokeStyle = g.fillStyle;
+      g.lineWidth = 2.5;
+      for (const cut of [true, false]) {
+        g.beginPath();
+        rings.forEach((ring, r) => {
+          ring.forEach((a, k) => {
+            if (house.seams?.has(`${String(r)} ${String(k)}`) !== cut) return;
+            const [ax, ay] = see(a, up);
+            const [bx, by] = see(ring[(k + 1) % ring.length] ?? a, up);
+            g.moveTo(ax, ay);
+            g.lineTo(bx, by);
+          });
+        });
+        if (cut) g.stroke();
+      }
+    }
     g.lineWidth = school ? 3 : Math.min(2.2, Math.max(0.8, 1.5 * near));
     g.strokeStyle = school ? tint(255, 224, 172, mix(0.3, 1, lit)) : tint(214, 200, 180, 0.42);
     g.stroke();

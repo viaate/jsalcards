@@ -251,10 +251,19 @@ export function drawScreen(
     from,
     seen,
     grain,
-  }: { readonly from: number; readonly seen: number; readonly grain: OffscreenCanvas },
+    top = 690,
+    foot = 1700,
+  }: {
+    readonly from: number;
+    readonly seen: number;
+    readonly grain: OffscreenCanvas;
+    /** Where its corners stand, in the picture's pixels. */
+    readonly top?: number;
+    readonly foot?: number;
+  },
 ): void {
   if (seen <= 0) return;
-  const [x0, y0, x1, y1] = [48, 690, 1032, 1700];
+  const [x0, y0, x1, y1] = [48, top, 1032, foot];
   g.save();
   // One line of light goes slowly down the screen.
   const roll = y0 + (((t - from) * 0.33) % 1) * (y1 - y0 + 240) - 120;
