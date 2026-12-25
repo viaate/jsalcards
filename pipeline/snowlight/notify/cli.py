@@ -123,10 +123,15 @@ def public_file(
     return response.content
 
 
+ANSWER_SECONDS: Final = 30.0
+"""The most one whole answer may take a sending pass (a push service, the database, one of our own
+files of under 5 MB): as long as a silent one was waited for already."""
+
+
 def make_client() -> httpx.Client:  # pragma: no cover - a real network client
     from snowlight.live.cli import make_client as live_client  # noqa: PLC0415
 
-    return live_client()
+    return live_client(ANSWER_SECONDS)
 
 
 def make_schools(config: "LiveConfig", env: Env) -> "DeployedSchools":  # pragma: no cover

@@ -10,11 +10,13 @@
   cache folder between runs).
 """
 
+import math
 import os
 import ssl
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Final
 from urllib.parse import urlencode
@@ -22,8 +24,14 @@ from urllib.parse import urlencode
 import httpx
 from pydantic import ValidationError
 
-from snowlight import __version__
-from snowlight.directory.deployed import DEPLOY_WAIT, DeployedEditionError, Reader
+from snowlight import __version__, bounded
+from snowlight.directory.deployed import (
+    DEPLOY_WAIT,
+    DIRECTORY_ARTIFACT,
+    PAGES_ARTIFACT,
+    DeployedEditionError,
+    Reader,
+)
 from snowlight.directory.points import PointsFormatError, decode
 from snowlight.predict.host_files import Refused
 from snowlight.predict.publish import Dark, DarkError
@@ -46,6 +54,38 @@ from snowlight.weights.archive import EventRow, read_rows, request_window
 USER_AGENT: Final = f"snowlight-predict/{__version__} (+https://snowlightmap.com)"
 """The NWS asks every client to name itself and a contact."""
 TIMEOUT: Final = httpx.Timeout(30.0, connect=15.0)
+"""One step's limits (a connect, one read of the socket): never the whole answer's."""
+ANSWER_SECONDS: Final = 60.0
+"""The most one whole answer may take a loop (:class:`snowlight.bounded.Client`): name, connect,
+headers, body and redirects. The largest they read or send in one request is the chances' commit
+(18 MB at its size budget, docs/predict.md): that needs 0.3 MB/s, and a runner gets over 10."""
+ALERTS_SECONDS: Final = 30.0
+"""The most the active alerts, or one page of the alert history, may take. On Dec 25, 2026 the
+active alerts came in 0.5 s (0.3 MB as sent) and a page of 500 in 2.1 s. As long as a silent host
+was waited for already."""
+HISTORY_SECONDS: Final = 120.0
+"""The most every page of one alert history read may take together: :data:`HISTORY_PAGES` pages at
+the 2.1 s one took are 84 s."""
+DIRECTORY_SECONDS: Final = 150.0
+"""The most the requests of one read of the deployed directory may take together, with their retries
+and the pauses between them (the waits for a deploy under way and for the CDN's next copy are apart,
+:data:`~snowlight.directory.deployed.DEPLOY_WAIT` and :data:`EDITION_WAIT`). A whole pass, this
+read in it, takes 16 to 42 s."""
+SITE_SECONDS: Final = 60.0
+"""What GitHub always leaves of :data:`DIRECTORY_SECONDS` to the site itself (its CDN), which has
+the directory too: so a slow GitHub download does not make a pass dark by itself. One read of the
+page, its scripts and its directory files was 87 requests in 8 s on Dec 25, 2026; the site is read
+so twice when no artifact is, and a silent answer (30 s) fits beside them."""
+WHOLE_SECONDS: Final = 30.0
+"""What the small directory artifact leaves to the whole one, before the site's own. At 10 MB/s
+the 140 MB need 14 s; when the small one failed at once, the whole one has its time as well."""
+MOST_ARTIFACT_BYTES: Final = 512 * 1024 * 1024
+"""The site's whole Pages artifact (140 MB on Dec 25, 2026) is read when the small directory one
+does not read; nothing else the loops read comes near this."""
+BOUNDARIES_SECONDS: Final = 120.0
+"""The most the start of a run may spend asking for the NWS boundaries (two pages, and two files of
+19 and 26 MB when a new release is out), retries too; past it the saved copy stands."""
+GITHUB_API: Final = "https://api.github.com"
 EDITION_WAIT: Final = timedelta(minutes=2)
 
 
@@ -55,14 +95,32 @@ def verify() -> ssl.SSLContext | bool:  # pragma: no cover - the machine's certi
     return ssl.create_default_context(cafile=bundle) if bundle else True
 
 
-def client(headers: Mapping[str, str] | None = None) -> httpx.Client:  # pragma: no cover
-    """An HTTP client that names the site."""
-    return httpx.Client(
+def client(
+    headers: Mapping[str, str] | None = None,
+    *,
+    seconds: float = ANSWER_SECONDS,
+    left: Callable[[], float] | None = None,
+    most: float = bounded.MOST_BYTES,
+    base_url: str = "",
+) -> bounded.Client:
+    """An HTTP client that names the site, for the loops: each whole answer is over in
+    ``seconds``, and within ``left`` (:class:`snowlight.bounded.Client`)."""
+    return bounded.Client(
+        seconds=seconds,
+        left=left,
+        most=most,
+        base_url=base_url,
         headers={"User-Agent": USER_AGENT, **(headers or {})},
         timeout=TIMEOUT,
         follow_redirects=True,
         verify=verify(),
     )
+
+
+def patient_client(headers: Mapping[str, str] | None = None) -> httpx.Client:  # pragma: no cover
+    """The same client with no limit on a whole answer, for the jobs a person or a schedule of
+    their own runs over years of archives (one file may take minutes). Never for a loop."""
+    return client(headers, seconds=math.inf, most=math.inf)
 
 
 def edition_dark(error: BaseException, prefix: str = "") -> DarkError:
@@ -133,15 +191,15 @@ def read_deployed_meta(
     api_headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
     if token:
         api_headers["Authorization"] = f"Bearer {token}"
+    limit = bounded.Limit(DIRECTORY_SECONDS)
+    limit.start()
+    for_site = partial(limit.left, SITE_SECONDS)
+    for_whole = partial(limit.left, SITE_SECONDS + WHOLE_SECONDS)
     with (
-        client() as cdn,
-        httpx.Client(
-            base_url="https://api.github.com",
-            headers={"User-Agent": USER_AGENT, **api_headers},
-            timeout=TIMEOUT,
-            follow_redirects=True,
-            verify=verify(),
-        ) as api,
+        client(left=limit.left) as cdn,
+        client(api_headers, left=for_site, base_url=GITHUB_API) as api,
+        client(api_headers, left=for_whole) as small,
+        client(api_headers, left=for_site, most=MOST_ARTIFACT_BYTES) as whole,
     ):
         # A deploy in progress (up to about 80 s of every 5 minutes since the site is deployed with
         # the live files, docs/school-pages.md) is waited for, not a dark pass.
@@ -152,6 +210,9 @@ def read_deployed_meta(
             cdn=cdn,
             max_wait=EDITION_WAIT,
             deploy_wait=DEPLOY_WAIT,
+            sleep=limit.sleep_apart,
+            downloads={DIRECTORY_ARTIFACT: small, PAGES_ARTIFACT: whole},
+            pause=bounded.pause,
         )
         try:
             found = reader.read()
@@ -256,6 +317,8 @@ class AlertsHistory:
     rebuild a lost alert memory."""
 
     http: httpx.Client
+    limit: bounded.Limit | None = None
+    """The time of one whole read, started as it starts (``http`` is held to it: its ``left``)."""
 
     def read(
         self,
@@ -285,6 +348,8 @@ class AlertsHistory:
             "event": ",".join(events),
             "limit": "500",
         }
+        if self.limit is not None:
+            self.limit.start()
         url = HISTORY_URL
         found: dict[str, NwsAlert] = {}
         followed: set[str] = set()
@@ -319,6 +384,19 @@ class AlertsHistory:
             f"alert history: more than {HISTORY_PAGES} pages ({len(found):,} products, back to "
             f"{oldest.astimezone(UTC):%Y-%m-%dT%H:%MZ})",
         )
+
+
+def alerts_reader() -> AlertsReader:
+    """The active alerts' reader on a client of its own (:data:`ALERTS_SECONDS`)."""
+    return AlertsReader(client({"Accept": ACCEPT}, seconds=ALERTS_SECONDS))
+
+
+def alerts_history() -> AlertsHistory:
+    """The alert history's reader on a client of its own: each page :data:`ALERTS_SECONDS`, all
+    of them :data:`HISTORY_SECONDS`."""
+    limit = bounded.Limit(HISTORY_SECONDS)
+    http = client({"Accept": ACCEPT}, seconds=ALERTS_SECONDS, left=limit.left)
+    return AlertsHistory(http, limit)
 
 
 # --- the heads-up history (S7-F F1, spec-f s. 2 and 11) ----------------------------------------

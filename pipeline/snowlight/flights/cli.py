@@ -26,8 +26,10 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Final
 
+import httpx
 import polars as pl
 
+from snowlight import bounded
 from snowlight.flights import airports as airports_module
 from snowlight.flights import artifact as artifact_module
 from snowlight.flights import fetch, inputs, live, nbs, obs, pull
@@ -224,7 +226,12 @@ PASS_SECONDS: Final = 360.0
 """A live pass stops asking for inputs after this long (the step's timeout is 8 minutes): what
 was read by then is written, the rest is published as not read."""
 SOURCE_SECONDS: Final = 20.0
-"""Each request waits this long at most."""
+"""Each step of a request (the connect, one read of the socket) waits this long at most."""
+GET_SECONDS: Final = 75.0
+"""One address, its tries and all of each answer, takes this long at most, so a slow host leaves
+the pass time for the others: the forecast's three days (225 s) and the served model still leave
+a minute. A whole live pass takes under 20 s, and the largest answer (the forecast bulletin, 30 MB)
+needs 0.4 MB/s."""
 
 
 class OutOfTimeError(fetch.FetchError):
@@ -246,6 +253,17 @@ def budgeted(
         return get(url, end)
 
     return bounded
+
+
+def source_reader(http: httpx.Client) -> Callable[[str, float], bytes | None]:
+    """The live pass's read of one address: two tries, over by the pass's end and never longer
+    than :data:`GET_SECONDS`."""
+
+    def get(url: str, end: float) -> bytes | None:
+        deadline = min(end, time.monotonic() + GET_SECONDS)
+        return fetch.get_bytes(http, url, tries=2, pause=3, deadline=deadline)
+
+    return get
 
 
 def live_pass(  # noqa: PLR0913, PLR0917 - the pass's reads, writes, model and clock
@@ -392,20 +410,25 @@ def run_live(args: argparse.Namespace) -> int:  # pragma: no cover - the network
 
         read_back = host.read
 
-    with fetch.client(timeout=SOURCE_SECONDS) as http:
-
-        def plain(url: str, end: float) -> bytes | None:
-            return fetch.get_bytes(http, url, tries=2, pause=3, deadline=end)
-
-        return live_pass(budgeted(plain), write, args.model, now, _say, read_back)
+    with fetch.client(timeout=SOURCE_SECONDS, most=bounded.MOST_BYTES) as http:
+        return live_pass(budgeted(source_reader(http)), write, args.model, now, _say, read_back)
 
 
 PAGES_LATEST: Final = "https://viaate.github.io/snowlight-live/v1/flights/latest.json"
 FRESH_READ_SECONDS: Final = 15.0
+"""The Pages copy of ``latest.json`` (100 bytes) is waited for this long at most, all of it: the
+loop itself reads it, with no child's time limit around it."""
 PASS_DROPS: Final = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GITHUB_TOKEN")
 """Secrets the pass child never sees (the trip alerts' own)."""
 ALERTS_DROPS: Final = ("LIVE_HOST_TOKEN",)
 """The secret the trip alerts' child never sees (the pass's own)."""
+
+
+def pages_copy(url: str) -> bytes | None:
+    """The body at ``url``, asked once, over in :data:`FRESH_READ_SECONDS`."""
+    with fetch.client(timeout=FRESH_READ_SECONDS, most=bounded.MOST_BYTES) as http:
+        deadline = time.monotonic() + FRESH_READ_SECONDS
+        return fetch.get_bytes(http, url, tries=1, deadline=deadline)
 
 
 def run_loop(args: argparse.Namespace) -> int:  # pragma: no cover - children, network, clock
@@ -436,9 +459,7 @@ def run_loop(args: argparse.Namespace) -> int:  # pragma: no cover - children, n
         if stamp is not None:
             return stamp
         try:
-            with fetch.client(timeout=FRESH_READ_SECONDS) as http:
-                url = f"{PAGES_LATEST}?t={int(time.time())}"
-                return loop.made_of(fetch.get_bytes(http, url, tries=1))
+            return loop.made_of(pages_copy(f"{PAGES_LATEST}?t={int(time.time())}"))
         except Exception as error:  # unreadable: a pass runs
             _say(f"flights loop: latest.json not read from Pages ({type(error).__name__})")
             return None

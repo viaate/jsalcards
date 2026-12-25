@@ -65,6 +65,7 @@ import httpx
 import yaml  # type: ignore[import-untyped, unused-ignore]
 from pydantic import ValidationError
 
+from snowlight import bounded
 from snowlight.directory.deployed import DeployedEditionError
 from snowlight.live.alerts import (
     ALERTS,
@@ -466,14 +467,19 @@ def _verify() -> ssl.SSLContext | bool:
     return ssl.create_default_context(cafile=bundle) if bundle else True
 
 
-def make_client() -> httpx.Client:  # pragma: no cover - a real network client
-    return beating(
-        httpx.Client(
-            headers={"User-Agent": USER_AGENT},
-            timeout=httpx.Timeout(30.0, connect=15.0),
-            verify=_verify(),
-        )
-    )
+def make_client(
+    seconds: float | None = None,
+) -> httpx.Client:  # pragma: no cover - a real network client
+    """The live passes' client; ``seconds``: the most one whole answer may take
+    (:class:`snowlight.bounded.Client`), as the chance and Flights loops ask."""
+    settings: dict[str, Any] = {
+        "headers": {"User-Agent": USER_AGENT},
+        "timeout": httpx.Timeout(30.0, connect=15.0),
+        "verify": _verify(),
+    }
+    if seconds is None:
+        return beating(httpx.Client(**settings))
+    return beating(bounded.Client(seconds=seconds, **settings))
 
 
 def make_deployed(config: LiveConfig, env: Env) -> DeployedSource:  # pragma: no cover

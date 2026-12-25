@@ -640,9 +640,10 @@ class Fetcher:
     :class:`~snowlight.predict.ndfd.NdfdError` to stop (the serving outlook's time limit).
     ``left``: the seconds left in that limit; with it, each answer is read as it arrives and
     stopped once they are up, so a host that drips the body's bytes (each gap under the read
-    timeout) holds a read no longer than the limit and one gap (S-R2-4). The headers and the
-    connecting end by it only with a client that does it (:func:`snowlight.predict.nbm.
-    bounded_client`). ``sleep``: the waits between tries (``time.sleep``)."""
+    timeout) holds a read no longer than the limit and one gap (S-R2-4). The headers, the
+    connecting and the gap end by it only with a client that does it
+    (:func:`snowlight.predict.nbm.bounded_client`: the passes' readers use it). ``sleep``: the
+    waits between tries (``time.sleep``)."""
 
     def __init__(  # noqa: PLR0913 - the client, its tries and its limits
         self,
@@ -1234,9 +1235,9 @@ def register(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> 
 
 
 def _client() -> httpx.Client:  # pragma: no cover - the network
-    from snowlight.predict.inputs import client  # noqa: PLC0415
+    from snowlight.predict.inputs import patient_client  # noqa: PLC0415
 
-    return client()
+    return patient_client()
 
 
 def run_prepare(args: argparse.Namespace) -> int:  # pragma: no cover - the network

@@ -49,6 +49,7 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
+from snowlight import bounded
 from snowlight.elevation.pins import DEFAULT_PINS_PATH, load_pins
 from snowlight.live.kept import (
     PredictKept,
@@ -171,7 +172,6 @@ from snowlight.predict.outlook import Outlook, OutlookMode
 from snowlight.predict.outlook_live import (
     ADJUST_SECONDS,
     READ_ATTEMPTS,
-    READ_TIMEOUT,
     Budget,
     ReadForecast,
     Taken,
@@ -579,7 +579,7 @@ def run_headsup(args: argparse.Namespace) -> int:  # pragma: no cover - IEM
 
     last = args.last if args.last is not None else season_of(date.today())
     seasons: list[inputs.HeadsUpSeason] = []
-    with HttpCache(inputs.client()) as http:
+    with HttpCache(inputs.patient_client()) as http:
         for year in range(args.first, last + 1):
             found = inputs.load_headsup(year, http, args.cache)
             seasons.append(found)
@@ -792,7 +792,7 @@ def labels_wind(  # noqa: PLR0913, PLR0917 - the weather history's inputs and wh
     from snowlight.sources.nws.http import HttpCache  # noqa: PLC0415
 
     started = time.monotonic()
-    with HttpCache(inputs.client()) as http:
+    with HttpCache(inputs.patient_client()) as http:
         files = [inputs.load_wind(season, http, cache) for season in seasons]
     fetched = time.monotonic() - started
     cache_before = _tree_bytes(paths.weights_cache)
@@ -870,7 +870,7 @@ def labels_wind_probe(
             config.weather.window_from, config.weather.window_until, config.weather.snapshot_hour
         )
         seasons = sorted({int(season) for season in found.labels["season"].unique().to_list()})
-        with HttpCache(inputs.client()) as http:
+        with HttpCache(inputs.patient_client()) as http:
             codes, _zones = load_county_codes(
                 seasons,
                 {fips for found_fips in fips_of.values() for fips in found_fips},
@@ -4296,8 +4296,9 @@ def make_pass(  # pragma: no cover
     run``): it is asked once all the same, so the long run never serves on a saved copy
     without having asked itself."""
     from snowlight.predict.inputs import (  # noqa: PLC0415
-        AlertsHistory,
-        AlertsReader,
+        BOUNDARIES_SECONDS,
+        alerts_history,
+        alerts_reader,
         client,
         read_deployed,
         read_local,
@@ -4333,10 +4334,12 @@ def make_pass(  # pragma: no cover
             write_report(anchor)
         except OSError as error:
             _warn(f"anchor: the private report: {type(error).__name__}")
-    alerts = AlertsReader(client({"Accept": "application/geo+json"}))
-    history = AlertsHistory(client({"Accept": "application/geo+json"}))
+    alerts = alerts_reader()
+    history = alerts_history()
+    asking = bounded.Limit(BOUNDARIES_SECONDS)
+    asking.start()
     catalog = BoundaryCatalog(
-        HttpCache(client(), attempts=2),
+        HttpCache(client(left=asking.left), attempts=2, sleep=asking.sleep),
         args.weather_cache,
         fallback=True,
         warn=_warn,
@@ -4498,15 +4501,18 @@ def _make_live_reads(
     (:meth:`~snowlight.predict.live_reads.LiveReads.close`). It never raises: any failure
     here is one warning and ``None`` (the passes run as before)."""
     try:
-        return _live_reads_of(args, env, run, committed, client or inputs.client)
+        make = functools.partial(inputs.client, seconds=LIVE_READS_SECONDS)
+        return _live_reads_of(args, env, run, committed, client or make)
     except Exception as error:  # the view never holds the passes back
         _warn(f"predict: live reads: no view ({type(error).__name__})")
         return None
 
 
-LIVE_READS_TIMEOUT: Final = httpx.Timeout(10.0, connect=5.0)
-"""Each Pages read of a context build (a day timeline): the build's 90 s bound is asked
-before each one, so a stalled read ends the build by 100 s at the latest."""
+LIVE_READS_SECONDS: Final = 10.0
+"""Each whole answer of the view (a day timeline from Pages, a morning table): the context
+build's 90 s bound is asked before each read, so a slow one ends the build by 100 s at the
+latest."""
+LIVE_READS_TIMEOUT: Final = httpx.Timeout(LIVE_READS_SECONDS, connect=5.0)
 
 
 def _live_reads_of(
@@ -4663,15 +4669,17 @@ def _live_forecast(
     config: PredictConfig,
 ) -> Callable[[ServeModel, tuple[date, ...], datetime], Forecasts]:  # pragma: no cover - AWS
     """Reads the NDFD runs from AWS for each pass, each run's values once (kept between
-    passes), with the history's reader (:mod:`snowlight.predict.forecast_live`)."""
+    passes), with the history's reader (:mod:`snowlight.predict.forecast_live`) inside the
+    pass's :data:`~snowlight.predict.outlook_live.ADJUST_SECONDS`."""
     from snowlight.predict import forecast_live  # noqa: PLC0415
 
-    http = forecast_history._client()
-    fetcher = forecast_history.Fetcher(http)
+    budget = Budget(seconds=ADJUST_SECONDS)
+    fetcher = _forecast_fetcher(budget)
     cache: dict[tuple[datetime, date], forecast_history.RunValues] = {}
     built: dict[object, tuple[forecast_history.Schools, dict[str, int]]] = {}
 
     def read(model: ServeModel, days: tuple[date, ...], now: datetime) -> Forecasts:
+        budget.start()
         stamp = model.directory.stamp
         if stamp not in built:
             built.clear()
@@ -4882,48 +4890,11 @@ def _outlook_learned(
     return found
 
 
-def _outlook_reader(config: PredictConfig, budget: Budget) -> ReadForecast:  # pragma: no cover
-    """Reads the NDFD runs from AWS for the outlook (:func:`~snowlight.predict.outlook_live.
-    forecast_reader`): short request limits, few tries, and every request inside ``budget``."""
-    http = forecast_history._client()
-    http.timeout = READ_TIMEOUT
-    fetcher = forecast_history.Fetcher(
-        http, attempts=READ_ATTEMPTS, before=budget.check, left=budget.remaining
-    )
-    return forecast_reader(fetcher, config.weather.covered_share)
-
-
-def _adjust_reader(
-    config: PredictConfig,
-) -> Callable[[ServeModel, tuple[date, ...], datetime], Forecasts]:  # pragma: no cover - AWS
-    """Reads the NDFD runs from AWS for the forecast adjustment (advisory-sane L5,
-    :func:`~snowlight.predict.outlook_live.settled_reader`): the outlook's short request limits
-    and few tries, every request inside the pass's :data:`~snowlight.predict.outlook_live.
-    ADJUST_SECONDS`, the day listings once a pass, and each school day of the pass: the newest
-    run before its class snapshot, the snapshot's from then on."""
-    http = forecast_history._client()
-    http.timeout = READ_TIMEOUT
-    budget = Budget(seconds=ADJUST_SECONDS)
-    fetcher = forecast_history.Fetcher(
-        http, attempts=READ_ATTEMPTS, before=budget.check, left=budget.remaining
-    )
-    return settled_reader(
-        forecast_reader(fetcher, config.weather.covered_share, prune_reads), budget
-    )
-
-
-def _high_reader(config: PredictConfig) -> ReadHighs | None:
-    """Reads the forecast highs of the days right after a winter closing from AWS
-    (:class:`~snowlight.predict.forecast_high.HighReader`), with the forecast adjustment's short
-    request limits and few tries, inside the pass's :data:`~snowlight.predict.forecast_high.
-    HIGH_SECONDS`: every lookup, connect, TLS handshake, socket read and wait ends by then
-    (:func:`snowlight.predict.nbm.bounded_client`), so a host that is silent, drips its answer or
-    never takes the connection holds a pass no longer. ``None`` where ``model.day_after_high`` is
-    off."""
-    by_high = config.model.day_after_high
-    if by_high is None or by_high.serve != "on":
-        return None
-    budget = Budget(seconds=HIGH_SECONDS)
+def _forecast_fetcher(budget: Budget) -> forecast_history.Fetcher:
+    """The NDFD's fetcher for the passes: short request limits, few tries, and everything it asks
+    AWS for inside ``budget``. Every lookup, connect, TLS handshake, socket read and wait ends by
+    then (:func:`snowlight.predict.nbm.bounded_client`), so a host that is silent, drips its
+    headers, its body or a redirect, or never takes the connection holds a pass no longer."""
     http = nbm.bounded_client(
         budget.remaining,
         headers={"User-Agent": inputs.USER_AGENT},
@@ -4939,20 +4910,61 @@ def _high_reader(config: PredictConfig) -> ReadHighs | None:
     def sleep(seconds: float) -> None:
         time.sleep(min(seconds, max(budget.remaining(), 0.0)))
 
-    fetcher = forecast_history.Fetcher(
+    return forecast_history.Fetcher(
         http, attempts=READ_ATTEMPTS, before=before, left=budget.remaining, sleep=sleep
     )
+
+
+def _outlook_reader(config: PredictConfig, budget: Budget) -> ReadForecast:
+    """Reads the NDFD runs from AWS for the outlook (:func:`~snowlight.predict.outlook_live.
+    forecast_reader`), all of it inside ``budget`` (:func:`_forecast_fetcher`)."""
+    return forecast_reader(_forecast_fetcher(budget), config.weather.covered_share)
+
+
+def _adjust_reader(
+    config: PredictConfig,
+) -> Callable[[ServeModel, tuple[date, ...], datetime], Forecasts]:
+    """Reads the NDFD runs from AWS for the forecast adjustment (advisory-sane L5,
+    :func:`~snowlight.predict.outlook_live.settled_reader`): the outlook's short request limits
+    and few tries, everything (:func:`_forecast_fetcher`) inside the pass's
+    :data:`~snowlight.predict.outlook_live.ADJUST_SECONDS`, the day listings once a pass, and
+    each school day of the pass: the newest run before its class snapshot, the snapshot's from
+    then on."""
+    budget = Budget(seconds=ADJUST_SECONDS)
+    fetcher = _forecast_fetcher(budget)
+    return settled_reader(
+        forecast_reader(fetcher, config.weather.covered_share, prune_reads), budget
+    )
+
+
+def _high_reader(config: PredictConfig) -> ReadHighs | None:
+    """Reads the forecast highs of the days right after a winter closing from AWS
+    (:class:`~snowlight.predict.forecast_high.HighReader`), with the forecast adjustment's short
+    request limits and few tries, all of it inside the pass's :data:`~snowlight.predict.
+    forecast_high.HIGH_SECONDS` (:func:`_forecast_fetcher`). ``None`` where
+    ``model.day_after_high`` is off."""
+    by_high = config.model.day_after_high
+    if by_high is None or by_high.serve != "on":
+        return None
+    budget = Budget(seconds=HIGH_SECONDS)
+    fetcher = _forecast_fetcher(budget)
     return HighReader(fetcher.get, fetcher.opener(), config.weather.covered_share, budget)
 
 
-def _outlook_newest() -> Callable[[datetime], datetime | None]:  # pragma: no cover - AWS
+NEWEST_SECONDS: Final = 15.0
+"""The most the question between passes (:func:`_outlook_newest`) may take: a few listing pages of
+about 130 KB, as long as the forecast highs' read, which lists too, is given."""
+
+
+def _outlook_newest() -> Callable[[datetime], datetime | None]:
     """The newest complete NDFD run that counts at a moment, from the AWS day listings (the
-    previous UTC day's too, for the first hours after 00Z); ``None`` when they do not list."""
-    http = forecast_history._client()
-    http.timeout = READ_TIMEOUT
-    fetcher = forecast_history.Fetcher(http, attempts=READ_ATTEMPTS)
+    previous UTC day's too, for the first hours after 00Z); ``None`` when they do not list, or
+    not in :data:`NEWEST_SECONDS`."""
+    budget = Budget(seconds=NEWEST_SECONDS)
+    fetcher = _forecast_fetcher(budget)
 
     def newest(now: datetime) -> datetime | None:
+        budget.start()
         around = forecast_history.Listings(fetcher.get).around(now.astimezone(UTC).date())
         if around.error is not None:
             return None
@@ -5137,8 +5149,9 @@ def safe_pass(run: Pass, *, grid: bool) -> int:
         return EXIT_DARK
 
 
-HEAD_TIMEOUT: Final = httpx.Timeout(10.0, connect=5.0)
+HEAD_SECONDS: Final = 10.0
 """The branch head question waits this long at most, once, and is never tried again."""
+HEAD_TIMEOUT: Final = httpx.Timeout(HEAD_SECONDS, connect=5.0)
 GITHUB_API: Final = "https://api.github.com"
 _COMMIT: Final = re.compile(r"[0-9a-f]{40}")
 _HEAD_SAID: Final[set[str]] = set()
@@ -5398,7 +5411,7 @@ def run_loop(args: argparse.Namespace) -> int:  # pragma: no cover - the real wo
     except (ConfigError, ValueError, OSError) as error:
         _err(f"predict run: error: {error}")
         return 1
-    http = inputs.client()
+    http = inputs.client(seconds=HEAD_SECONDS)
     try:
         head = head_reader(env, http)
         commit = env.get("GITHUB_SHA")
@@ -6361,7 +6374,7 @@ def run_evidence(args: argparse.Namespace) -> int:  # pragma: no cover - the rea
                 else read_deployed(args.site, args.repository, env.get("GITHUB_TOKEN"))
             )
             tables = {learn.content_key(directory): tuple(directory.district_ids)}
-        with make_client() as client:
+        with make_client(seconds=inputs.ANSWER_SECONDS) as client:
             store = evidence.make_store(env, client)
             store.seconds = EVIDENCE_SECONDS
             reads = read_offers(args.reads, live_read.OFFER_DAYS)  # before the clock starts

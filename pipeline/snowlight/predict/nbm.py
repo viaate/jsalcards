@@ -34,19 +34,17 @@ most ``max_age`` old (:func:`choose_cycle`), for every night of its file.
 
 import math
 import re
-import socket
-import threading
 import time
 import urllib.request
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
-import httpcore
 import httpx
 import numpy as np
 
+from snowlight import bounded
 from snowlight.predict import ndfd
 from snowlight.predict.ndfd import Cells, Floats, Ranged
 
@@ -159,124 +157,6 @@ class Budget:
         return httpx.Timeout(left, connect=min(left, _CONNECT_S))
 
 
-Lookup = Callable[[str, int], Iterable[str]]
-"""A DNS lookup: a host's addresses for a TCP port."""
-
-
-def _lookup(host: str, port: int) -> list[str]:
-    """The system resolver's addresses for ``host`` (TCP), in its order, each once."""
-    found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    return list(dict.fromkeys(str(item[4][0]) for item in found))
-
-
-class _DeadlineStream(httpcore.NetworkStream):
-    """A connection whose every read, write and TLS handshake ends by the deadline: each socket
-    call's timeout is cut to the time left when it starts, and none starts with none left."""
-
-    def __init__(self, stream: httpcore.NetworkStream, left: Callable[[], float]) -> None:
-        self._stream = stream
-        self._left = left
-
-    def _limit(self, timeout: float | None, error: type[Exception]) -> float:
-        left = self._left()
-        if left <= 0:
-            raise error("the time for these reads is up")
-        return left if timeout is None else min(timeout, left)
-
-    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
-        return self._stream.read(max_bytes, self._limit(timeout, httpcore.ReadTimeout))
-
-    def write(self, buffer: bytes, timeout: float | None = None) -> None:
-        self._stream.write(buffer, self._limit(timeout, httpcore.WriteTimeout))
-
-    def close(self) -> None:
-        self._stream.close()
-
-    def start_tls(
-        self,
-        ssl_context: Any,
-        server_hostname: str | None = None,
-        timeout: float | None = None,
-    ) -> httpcore.NetworkStream:
-        limit = self._limit(timeout, httpcore.ConnectTimeout)
-        return _DeadlineStream(
-            self._stream.start_tls(ssl_context, server_hostname, limit), self._left
-        )
-
-    def get_extra_info(self, info: str) -> Any:
-        return self._stream.get_extra_info(info)
-
-
-class _DeadlineBackend(httpcore.NetworkBackend):
-    """httpcore's sockets with the deadline: the DNS lookup runs on a helper thread the pass
-    stops waiting for at the deadline, each address's connect is cut to the time left, and the
-    connection is a :class:`_DeadlineStream`."""
-
-    def __init__(
-        self, inner: httpcore.NetworkBackend, left: Callable[[], float], lookup: Lookup
-    ) -> None:
-        self._inner = inner
-        self._left = left
-        self._lookup = lookup
-
-    def _limit(self, timeout: float | None) -> float:
-        left = self._left()
-        if left <= 0:
-            raise httpcore.ConnectTimeout("the time for these reads is up")
-        return left if timeout is None else min(timeout, left)
-
-    def _addresses(self, host: str, port: int, limit: float) -> list[str]:
-        found: list[str] = []
-        failed: list[OSError] = []
-
-        def look() -> None:
-            try:
-                found.extend(self._lookup(host, port))
-            except OSError as error:
-                failed.append(error)
-
-        thread = threading.Thread(target=look, name="nbm-lookup", daemon=True)
-        thread.start()
-        thread.join(None if math.isinf(limit) else limit)
-        if thread.is_alive():
-            raise httpcore.ConnectTimeout(f"{host}: no address in time")
-        if failed or not found:
-            raise httpcore.ConnectError(f"{host}: {failed[0] if failed else 'no address'}")
-        return found
-
-    def connect_tcp(
-        self,
-        host: str,
-        port: int,
-        timeout: float | None = None,
-        local_address: str | None = None,
-        socket_options: Iterable[Any] | None = None,
-    ) -> httpcore.NetworkStream:
-        error: Exception | None = None
-        for address in self._addresses(host, port, self._limit(timeout)):
-            try:
-                stream = self._inner.connect_tcp(
-                    address, port, self._limit(timeout), local_address, socket_options
-                )
-            except (httpcore.ConnectError, httpcore.ConnectTimeout) as failed:
-                error = failed
-                continue
-            return _DeadlineStream(stream, self._left)
-        raise error if error is not None else httpcore.ConnectError(f"{host}: no address")
-
-    def connect_unix_socket(
-        self,
-        path: str,
-        timeout: float | None = None,
-        socket_options: Iterable[Any] | None = None,
-    ) -> httpcore.NetworkStream:  # pragma: no cover - the blend is never on a unix socket
-        stream = self._inner.connect_unix_socket(path, self._limit(timeout), socket_options)
-        return _DeadlineStream(stream, self._left)
-
-    def sleep(self, seconds: float) -> None:  # pragma: no cover - httpcore's own retries are off
-        self._inner.sleep(min(seconds, max(self._left(), 0.0)))
-
-
 def env_proxy(url: str = BUCKET_ROOT) -> str | None:
     """The proxy the environment names for ``url`` (as httpx reads it), or None."""
     host = httpx.URL(url).host
@@ -292,24 +172,26 @@ def bounded_client(
     headers: Mapping[str, str] | None = None,
     verify: Any = True,
     proxy: str | None = None,
-    lookup: Lookup = _lookup,
+    lookup: bounded.Lookup | None = None,
 ) -> httpx.Client:
-    """The blend's client: every DNS lookup, connect, TLS handshake, socket read and write ends
-    at ``budget``'s deadline (a :class:`Budget`, or the seconds left of another one, asked at each
-    socket call: :class:`_DeadlineBackend`), so a host that trickles bytes and then
-    stalls, or never answers, holds a pass back by at most the budget, never one more read
-    timeout (chart-shadow critic B1). ``proxy`` is the one to use (:func:`env_proxy` for the
-    environment's); the client never reads proxies from the environment itself, so none
-    bypasses the deadline."""
-    left = budget.left if isinstance(budget, Budget) else budget
-    transport = httpx.HTTPTransport(verify=verify, proxy=proxy)
-    pool = transport._pool  # httpx has no hook for httpcore's network backend
-    pool._network_backend = _DeadlineBackend(pool._network_backend, left, lookup)
-    return httpx.Client(
+    """The blend's client, and the forecast readers': every DNS lookup, connect, TLS handshake,
+    socket read and write ends at ``budget``'s deadline (a :class:`Budget`, or the seconds left of
+    another one, asked at each socket call: :class:`~snowlight.bounded.DeadlineBackend`), so a host
+    that trickles bytes and then stalls, or never answers, holds a pass back by at most the budget,
+    never one more read timeout (chart-shadow critic B1). An answer over
+    :data:`~snowlight.bounded.MOST_BYTES` as sent is dropped as it comes in. ``proxy`` is the one to
+    use (:func:`env_proxy` for the environment's); the client never reads proxies from the
+    environment itself, so none bypasses the deadline."""
+    return bounded.Client(
+        seconds=math.inf,
+        left=budget.left if isinstance(budget, Budget) else budget,
+        most=bounded.MOST_BYTES,
+        lookup=lookup,
+        verify=verify,
+        proxy=proxy,
         headers=dict(headers or {}),
         timeout=READ_TIMEOUT,
         follow_redirects=True,
-        transport=transport,
         trust_env=False,
     )
 

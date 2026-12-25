@@ -76,7 +76,7 @@ import re
 import tarfile
 import time
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -243,6 +243,9 @@ class Reader:
     budget (the live ingest) can give a shorter one and fail sooner.
     ``deploy_wait`` bounds the wait for a deploy in progress to end; 0, the
     default, raises :class:`DeployInProgressError` at once.
+    ``downloads`` names the client that asks for an artifact, by the artifact's name (``api`` for
+    one it does not name), and ``pause`` is the wait on a client between two of its tries (``sleep``
+    when not given): a caller with a time for it all keeps some of it for the next source so.
     """
 
     site_url: str
@@ -254,6 +257,8 @@ class Reader:
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     sleep: Callable[[float], None] = time.sleep
     notes: list[str] = field(default_factory=list)
+    downloads: Mapping[str, httpx.Client] = field(default_factory=dict)
+    pause: Callable[[httpx.Client, float], None] | None = None
 
     def read(self) -> DeployedEdition:
         """Return the edition the site serves.
@@ -481,7 +486,8 @@ class Reader:
         )
 
     def _download(self, artifact: dict[str, Any]) -> bytes:
-        response = self._get(self.api, str(artifact["archive_download_url"]))
+        client = self.downloads.get(artifact["name"], self.api)
+        response = self._get(client, str(artifact["archive_download_url"]))
         if response.status_code != httpx.codes.OK:
             raise DeployedEditionError(f"artifact download: HTTP {response.status_code}")
         return response.content
@@ -646,7 +652,9 @@ class Reader:
         """GET ``url``, again after a transport error or an HTTP 5xx or 429."""
         problem = ""
         for attempt in range(TRIES):
-            if attempt:
+            if attempt and self.pause is not None:
+                self.pause(client, RETRY_PAUSE.total_seconds())
+            elif attempt:
                 self.sleep(RETRY_PAUSE.total_seconds())
             try:
                 response = client.get(url, params=params)

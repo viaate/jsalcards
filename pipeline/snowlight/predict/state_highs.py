@@ -459,7 +459,7 @@ def fetcher() -> history.Fetcher:
     """The archive's client: one request at a time, at most one a second."""
     from snowlight.predict import inputs  # noqa: PLC0415
 
-    http = inputs.client({"User-Agent": "snowlight-predict"})
+    http = inputs.patient_client({"User-Agent": "snowlight-predict"})
     http.timeout = TIMEOUT
     http.event_hooks["request"].append(Pace())
     return history.Fetcher(http, attempts=ATTEMPTS)

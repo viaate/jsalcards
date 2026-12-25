@@ -787,12 +787,10 @@ at the same snow is higher than these tables say.
 **The reader's limits** (B1). The adjustment reads through the outlook's bounded reader
 (`outlook_live.settled_reader` over `forecast_reader`): 10 s per request (5 s to connect), 2
 tries, the day listings once a pass (`Listings(again=False)`), and every request inside the
-pass's 60 s (`ADJUST_SECONDS`, a `Budget` started each pass), each answer read as it arrives
-and stopped once the 60 s are up, so a host that drips an answer's body holds a pass no longer
-than its 60 s and one 10 s gap (S-R2-4). **Known limit:** the time is checked between requests and
-as a body arrives, not while connecting or while the headers arrive. A host that drips its headers
-holds a pass without end, and one whose addresses never connect holds it 5 s an address on each try.
-The forecast high's read has no such gap ("The day after a winter closing, by the forecast high"). A day is read at each zone's fixed 9 PM snapshot, so a run's
+pass's 60 s (`ADJUST_SECONDS`, a `Budget` started each pass). Every lookup, connect, read, redirect
+and wait ends by then (`nbm.bounded_client`, since Dec 25, 2026), so whatever the host does it holds
+a pass 60 s at most: "A slow host never holds a pass", below, has the proof and the other readers.
+A day is read at each zone's fixed 9 PM snapshot, so a run's
 values are kept until the day they were read for has passed everywhere (`prune_days`), not
 4 hours as the outlook keeps them: round 2 dropped them after 4 hours and re-read every zone's
 run on every pass from about 1 to 4 AM local on, the passes that matter most (S-R2-2, on the
@@ -820,9 +818,8 @@ district code 13, no line), so on the real feed a 4 s budget swung all 18,227 ad
 district-days to their class level with "Down from N%" until the day was over. The outlook
 (S7-F) reads through the same function, so a partly read run is a skipped sample there, never
 one recorded as unknown. A host that takes requests and never answers costs a pass at most its 60 s
-and one request under way (a test with a stalled fake host: under 72 s simulated, then the
-class levels with no previous chance), never the 14 minutes the history's reader (30 s limits,
-6 tries, listings again on every read) would take, so the chances never fall behind the
+(then the class levels with no previous chance), never the 14 minutes the history's reader (30 s
+limits, 6 tries, listings again on every read) would take, so the chances never fall behind the
 alerts.
 
 **A failed read keeps the last lines** (PHYS-S7). A read that fails gives the last file's chance
@@ -4728,6 +4725,44 @@ closings reader's own reads.
 **The deployed site's files are read exactly, never tolerantly.** The directory handshake
 reads them "exactly or not at all" by design, and the site build and the closings reader
 share it.
+
+### A slow host never holds a pass
+
+A timeout of 30 s in an HTTP client is the wait for the next bytes, not for the whole answer. A host
+that sends one byte every few seconds never meets it. Until Dec 25, 2026 one such host could hold a
+pass for hours, and no chance was published while it did. This was tried with made-up hosts on one
+machine. When the headers or a redirect came one byte at a time, the live snow forecast's reader was
+still held after 45 s with its time cut to 8 s. The alerts' readers and every plain request were
+still held too, and by a body that came so as well. Now each ends in its time against those three,
+half a body and then nothing, and no answer at all.
+
+`snowlight/bounded.py` holds the rule: a request gets one time for its whole answer (the lookup, every
+connect, the headers, the body and every redirect), and a set of requests can share one. A read that
+runs out of time fails as one from a dead host does.
+
+| What a pass reads or sends | One answer | All of it, retries too | When it fails |
+|---|---|---|---|
+| Snow forecast (`cli._adjust_reader`) | 10 s a step | 60 s | the last file's lines stand, a warning, the pass publishes |
+| Forecast high of the day after | 10 s a step | 15 s | the last good high stands |
+| Night chart (the blend) | 10 s a step | 15 s | no chart that pass |
+| Outlook's forecast; the newest run between passes | 10 s a step | 90 s; 15 s | a skipped sample; no extra pass |
+| Active alerts | 30 s | one try | the pass is dark, the next check tries again in 5 minutes |
+| Alert history, up to 40 pages | 30 s a page | 120 s | as in item 8 above |
+| The deployed directory | 60 s | 150 s of asking, 60 s of it kept for the site itself; the waits for a deploy (4 minutes at most) and for a new copy on the site (2 minutes) apart | GitHub's small artifact, then its whole one, then the site's own files; dark when none reads |
+| Zone and county map, at a run's start | 60 s | 120 s | the saved copy |
+| The live host (reads, the upload) | 60 s | 3 tries at an upload | as before; the upload is tried at the next pass |
+| Notifications, the evidence, the heights | 30 s; 60 s; 60 s | as before | as before |
+
+The limits come from real sizes. The active alerts were 0.3 MB in 0.5 s and a page of 500 alerts 2.1 s
+on Dec 25, 2026; the chances' commit is 18 MB at its widest, which 60 s carry at 0.3 MB/s. A whole
+pass took 16 to 42 s that day, and 84 s at a run's start. No answer is kept past 64 MB as sent (512 MB for
+the site's whole artifact, 140 MB now, which is read only when the small one does not read).
+
+**What is left.** GitHub is asked several times a pass, and each of those may take its own 60 s: a
+slow GitHub can still make a pass minutes late, but never without end. Jobs that read years of archives
+(`forecast-history`, `state-highs`, the alert archives) have no limit on a whole answer
+(`inputs.patient_client`); no loop runs them. The tests are `tests/predict/test_bounded.py` and
+`tests/predict/test_slow_hosts.py`.
 
 ### Stated causes read as dark (ALL-CLOSINGS lane T)
 
