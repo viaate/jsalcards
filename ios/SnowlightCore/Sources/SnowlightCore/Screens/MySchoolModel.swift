@@ -117,6 +117,10 @@ public struct MySchoolModel: Equatable, Sendable {
     /// What the share button at the page's top hands over (lead R39); nil where the lead draws no header.
     /// It is drawn nowhere on the page, so its words are none of the page's (Words/ShareLines.swift).
     public internal(set) var share: SchoolShare? = nil
+    /// The live update a person can text of the school (Screens/LiveText.swift): the card of the day the page leads
+    /// with, or of the next school day where nothing is on file; nil where nothing is said of its day. It is
+    /// drawn nowhere on the page either.
+    public internal(set) var text: LiveText? = nil
     /// Which of the draft's rests the panel takes.
     public let rest: PanelRest
     /// Every site line, note part or name part the screen does not draw.
@@ -373,7 +377,7 @@ extension MySchoolModel {
 }
 
 /// The status of a row, as a view may know it.
-private func statusKey(_ status: ClosingStatus) -> StatusKey {
+func statusKey(_ status: ClosingStatus) -> StatusKey {
     switch status {
     case .closed:
         return StatusKey.closed
@@ -464,7 +468,7 @@ private func bareModel(_ tabs: [ShownText], _ lead: MySchoolModel.Lead) -> MySch
 /// UpdateTime sets its timers (ui/UpdateTime.svelte:62-77): twenty minutes after the file was
 /// made, or after the app took it, whichever comes first; nil where the line does not call it
 /// live.
-private func liveTurn(_ state: UpdateState?, generatedAt: Int64, heldMs: Int64, now: Int64) -> Int64? {
+func liveTurn(_ state: UpdateState?, generatedAt: Int64, heldMs: Int64, now: Int64) -> Int64? {
     guard let shown = state, shown.live else {
         return nil
     }
@@ -535,6 +539,8 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     // Whether the closings file can say the school's day: it is for the school's directory, the
     // school has a today, and the site's formatters refuse none of its lines.
     var saysTheDay = false
+    // The day a live update of the page is about.
+    var cardDay: String? = chance?.day
     if let closings = input.closings {
         let days = mySchoolDays(closings: closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
         lead = MySchoolModel.Lead.held(MySchoolModel.HeldLead.unsaid)
@@ -545,6 +551,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
            let line = element(lines, at), let posted = try? postedOf(line, day: statusDay) {
             // The status day's row: the big status.
             lead = MySchoolModel.Lead.posted(posted)
+            cardDay = statusDay
             others.remove(at: at)
         } else if chance != nil {
             // No row for the status day (PLAN section 4, second).
@@ -552,6 +559,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         } else if let at = lines.firstIndex(where: { $0.dated == false }), let line = element(lines, at),
                   let other = try? otherOf(line) {
             lead = MySchoolModel.Lead.other(other)
+            cardDay = line.day
             others.remove(at: at)
         } else if saysTheDay, let statusDay = days.statusDay, let day = try? AppFormat.dayLine(statusDay) {
             // The site's line for when the next chance shows, in the chance's place (schoolView's
@@ -563,6 +571,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
                 day: day,
                 wait: waits ? ChanceLines.waitLine(outlook, now: input.now) : nil
             ))
+            cardDay = nextCardDay(input)
         }
     } else if chance != nil {
         lead = MySchoolModel.Lead.chance
@@ -656,6 +665,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         posting: posting,
         update: update,
         share: ShareLines.share(input, lines: lines, chance: told),
+        text: cardDay.flatMap { liveText(input, day: $0) },
         rest: rest,
         held: held,
         // The line is shown again when it stops calling the file live, where it is handed.

@@ -27,7 +27,7 @@ free one you already have. Nothing to buy, nothing to sign up for.
    step 3 again: it only shows once the phone is paired.)
 5. **Tell the lead it is ready**, and leave the phone plugged in and unlocked. The lead runs
    the script on the Mac. The first time takes about ten minutes; later times a few. The first
-   run that tries the small test widget ("Good to know" below) can take about twenty.
+   run that tries the live card and the small test widget ("Good to know" below) can take about twenty.
 
 If something is missing, the script stops and says in one sentence what to tap or click.
 Do that, then tell the lead to run it again.
@@ -51,7 +51,7 @@ time itself: at the foot of its Settings, and at the top of My School in its las
 
 To renew it, plug the phone in, unlock it and ask the lead to run the script again, before that day
 or after it. Each time, Xcode makes a new profile, good for 7 more days, and the script says the new
-day. (To get one, it moves the old profiles of this app and its test widget, and of no other app, into a
+day. (To get one, it moves the old profiles of this app, its live card and its test widget, and of no other app, into a
 folder beside them on the Mac. It deletes nothing.) Your schools and the choices you made in the app stay.
 
 If the script ends with "Xcode got no new profile", the app is on the phone but the day has not
@@ -59,13 +59,17 @@ moved. The same line says why and what to do. Most often you sign in to Xcode ag
 
 ## Good to know
 
-- The script first tries the app with a small test: a Lock Screen widget that only says Snowlight.
-  If Apple does not sign it for a free account, the script puts the app on the phone without it.
-  Either way the app is the same, and the script says which of the two happened. If the app with the
-  test widget does not open even after you tapped Trust, tell the lead: a run without the widget puts
+- The script first tries the app with two extra parts: the live card for Messages ("Text a live update" on a
+  school's page) and a small test, a Lock Screen widget that only says Snowlight.
+  If Apple does not sign them for a free account, the script puts the app on the phone without them, and
+  then the button "Text a live update" is not there. The script says which of the two happened. If the app with
+  them does not open even after you tapped Trust, tell the lead: a run without them puts
   the app alone on the phone.
+- A live card moves by itself, while its chat is open, on phones that have Snowlight. If it says "Tap to see
+  this.", tap it once. Anyone else gets a picture of it with the time it was sent and snowlightmap.com
+  under it. That picture does not change.
 - Apple lets a free Apple Account keep at most three apps like this on one phone at a time,
-  and make at most 10 new app identifiers a week. Snowlight uses one, and the test widget one more,
+  and make at most 10 new app identifiers a week. Snowlight uses one, and the live card and the test widget one each,
   the same ones every time.
 - After you update the iPhone to a new iOS, it may need pairing again (step 3), and Xcode may
   need an update from the App Store.

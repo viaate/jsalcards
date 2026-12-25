@@ -118,3 +118,9 @@ approved	lead R36, through the drawing the owner approved (draft 3): the Why pag
 approved	lead R36, through the drawing the owner approved (draft 3): the Why page's title (why-chance-light.html:72)	?
 approved	lead R36, through the drawing the owner approved (draft 3): the Why page, Wednesday’s call (why-chance-light.html:84)	call
 approved	lead R36, through the drawing the owner approved (draft 3): the Why page (why-chance-light.html:84)	Not posted yet
+pending	the live text the owner asked for: the button on My School and on a school's page	Text a live update
+pending	the live text the owner asked for: the card, once its school day is over	That day is over.
+pending	the live text the owner asked for: the card, where it is newer than the app	Update Snowlight to see this.
+pending	the live text the owner asked for: the card, where iOS has not told the app which one it is	Tap to see this.
+pending	the live text the owner asked for: under the picture on a phone without the app	Latest at snowlightmap.com
+pending	the live text the owner asked for: in Messages' own list of apps	Open a school in Snowlight, then tap “Text a live update”.

@@ -1,12 +1,16 @@
-# The app with the proof of a widget in it (lead R39, V4 item 7): project.yml whole, and what the
-# proof needs on top of it, the extension (Widget/) and one app group for it and the app. XcodeGen
-# makes ios/SnowlightWithWidget.xcodeproj of it, beside project.yml's own ios/Snowlight.xcodeproj,
-# which it does not touch.
+# The app with its two parts for other places in it: the live card in Messages (Card/) and the proof of a widget
+# (Widget/, lead R39, V4 item 7). It is project.yml whole, and what the two need on top of it: two extensions, and one
+# app group for the widget's and the app. XcodeGen makes ios/SnowlightWithWidget.xcodeproj of it, beside project.yml's
+# own ios/Snowlight.xcodeproj, which it does not touch.
 #
-# project.yml never names this file, the extension or the group, so the app everyone builds is the
-# same with it and without it. tools/phone.sh tries this one first and puts the app on the phone
+# project.yml never names this file, the extensions or the group, so the app everyone builds is the
+# same with it and without it: it looks for the card inside itself, and without it shows no button that texts one
+# (SnowlightKit's Text/ThisApp.swift). tools/phone.sh tries this one first and puts the app on the phone
 # without it where Apple does not sign it; CI builds both, unsigned (tools/widget-check.sh), and
 # checks that nothing else of the app differs.
+#
+# The card compiles the kit's own files that read the live files and draw the card, each named below, and not the
+# kit, which would bring the map's engine into every bubble.
 include:
   - project.yml
 name: SnowlightWithWidget
@@ -14,6 +18,7 @@ targets:
   Snowlight:
     dependencies:
       - target: SnowlightWidget
+      - target: SnowlightCard
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements
@@ -34,4 +39,37 @@ targets:
         INFOPLIST_FILE: Widget/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Snowlight
         CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+  SnowlightCard:
+    type: app-extension.messages
+    platform: iOS
+    sources:
+      - path: Card
+        excludes:
+          - Info.plist
+      - path: SnowlightKit/Sources/SnowlightKit/Net/DeviceClock.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/KeptFiles.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/LiveFetcher.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/LiveSchool.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/PhoneOnline.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/SiteFetcher.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Text/LiveCardView.swift
+      - path: SnowlightKit/Sources/SnowlightKit/MySchool/StatusLook.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Shell/Names.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Shell/Shown.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Tokens/Colors.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Glyphs.xcassets
+    dependencies:
+      - package: SnowlightCore
+    configFiles:
+      Debug: App.xcconfig
+      Release: App.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SNOWLIGHT_APP_ID).card
+        PRODUCT_NAME: SnowlightCard
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: Card/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Snowlight
+        ASSETCATALOG_COMPILER_APPICON_NAME: iMessage App Icon
         TARGETED_DEVICE_FAMILY: "1"

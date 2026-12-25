@@ -84,8 +84,14 @@
 //       screen: project.yml's one orientation line, upright alone, and nowhere the key that asks
 //       for the full screen, with which the Duo draws the app scaled (duo.window);
 //   (i) the proof of a widget (lead R39): its extension shows the app's name and nothing else, and the
-//       project that builds it adds to the app's own target the extension and one app group alone, so
-//       the app is the same with it and without it (widget.proof).
+//       project that builds it adds to the app's own target the two extensions, this one and (j), and
+//       one app group alone, so the app is the same with them and without them (widget.proof);
+//   (j) the live card in Messages: the app's part there (ios/Card/) is held to every rule of a view, reads
+//       through the kit's own Net/ in one form, keeps what a card last said and nothing else, opens the
+//       one address a live update carries, never sends, inserts or asks who is in the chat, asks for no
+//       permission and no entitlement; the kit looks for it inside the app in one form (card.extension);
+//       and the address is the site's link to the school with one mark and one day after it, taken from
+//       a message only where it is that very text again (core.card).
 //
 // It reads code, not comments. It skips itself and ios/README.md: both must be able to
 // name what is banned. The one exception is the values of (a) above, which it reads
@@ -114,6 +120,8 @@ const SELF = 'ios/tools/check-ios.mjs';
 const README = 'ios/README.md';
 const KIT = 'ios/SnowlightKit/Sources/';
 const APP = 'ios/App/';
+/** The app's part in Messages (j): it draws and reads, so every rule of a view holds for it too. */
+const CARD = 'ios/Card/';
 const CORE = 'ios/SnowlightCore/Sources/';
 const CORE_WORDS = 'ios/SnowlightCore/Sources/SnowlightCore/Words/';
 const CORE_SCREENS = 'ios/SnowlightCore/Sources/SnowlightCore/Screens/';
@@ -971,12 +979,83 @@ const SITE_PAGES_SITE = 'web/src/app/legal.ts';
 const SITE_PAGES_LIST = /^const PAGES: readonly LegalPageName\[\] = \[([^\]\n]*)\];$/m;
 
 /**
+ * (j) The address of a live update (Files/CardLink.swift) and how it is made and read (rule core.card): the site's
+ * link to the school, one mark and one day, one URL made of them; and one read out of a message is a card's only
+ * where the address made again from what was read is that very text.
+ */
+const CARD_LINK = 'ios/SnowlightCore/Sources/SnowlightCore/Files/CardLink.swift';
+const CARD_MARK = '&card=1&day=';
+const CARD_LINK_LITERALS = [CARD_MARK, '='];
+const FORM_CARD_MARK = new RegExp(`private\\s+let\\s+cardMark\\s*=\\s*"${exactly(CARD_MARK)}"`);
+const FORM_CARD_MADE = /init\?\(school: HomeSchool, day: String\) \{\s*guard let link = SchoolLink\(school: school\.id\), \(try\? parseLocalDate\(day\)\) != nil, let address = URL\(string: link\.text \+ cardMark \+ day\) else \{\s*return nil\s*\}/;
+const FORM_CARD_READ = /init\?\(sent text: String\) \{\s*guard let mark = text\.range\(of: cardMark\)/;
+const FORM_CARD_SAME = /guard let link = CardLink\(school: HomeSchool\(id: id\), day: String\(text\[mark\.upperBound\.\.\.\]\)\), link\.address\.absoluteString == text else \{\s*return nil\s*\}\s*self = link\s*\}/;
+/** Its names, each in its forms and as often as it may be, and a change to the clean sample that breaks it. */
+const CARD_LINK_FORMS = [
+  {
+    name: /(?<![A-Za-z0-9_])(?:NS)?URL\s*(?:\.\s*init\s*)?\(/, read: 'code', forms: [FORM_CARD_MADE], count: [1, 1],
+    what: "one URL, the site's link to a school with the mark and a real day after it (URL(string: link.text + cardMark + day))",
+    breaks: [
+      ['link.text + cardMark + day)', 'cardMark + day)'],
+      ['(try? parseLocalDate(day)) != nil, ', ''],
+      ['link.text + cardMark + day)', 'link.text + cardMark + day + "&from=app")'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])cardMark(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_CARD_MARK, FORM_CARD_MADE, FORM_CARD_READ], count: [3, 3],
+    what: `the mark, written once (private let cardMark = "${CARD_MARK}"), put after the link once and looked for once`,
+    breaks: [[`"${CARD_MARK}"`, '"&card=1&who=me&day="']],
+  },
+  {
+    name: /self = link/, read: 'code', forms: [FORM_CARD_SAME], count: [1, 1],
+    what: "a message's address taken only where the card's own, made again, is that very text (link.address.absoluteString == text)",
+    breaks: [[', link.address.absoluteString == text', ''], ['link.address.absoluteString == text', '!text.isEmpty']],
+  },
+];
+
+/**
+ * (j) The app's part in Messages (rule card.extension): its files, the names a view may not use with the one form each
+ * file may use them in, and what no file of it, nor the two of the kit that start a live update, may do.
+ */
+const CARD_READS = `${CARD}CardReads.swift`;
+const CARD_STORE = `${CARD}CardStore.swift`;
+const CARD_CONTROLLER = `${CARD}CardViewController.swift`;
+const CARD_PICTURES = `${CARD}Pictures.swift`;
+const CARD_PLIST = `${CARD}Info.plist`;
+const CARD_FILES = new Set([CARD_READS, CARD_STORE, CARD_CONTROLLER, CARD_PICTURES, CARD_PLIST]);
+const CARD_ICONS = `${CARD}Icons.xcassets/`;
+const TEXT_DIR = 'ios/SnowlightKit/Sources/SnowlightKit/Text/';
+const THIS_APP = 'ios/SnowlightKit/Sources/SnowlightKit/Text/ThisApp.swift';
+const CARD_BUNDLE = 'SnowlightCard.appex';
+const FORM_HAS_CARD = new RegExp(`static let hasCard: Bool = \\{\\s*guard let parts = Bundle\\.main\\.builtInPlugInsURL else \\{\\s*return false\\s*\\}\\s*return \\(try\\? parts\\.appending\\(component: "${exactly(CARD_BUNDLE)}"\\)\\.checkResourceIsReachable\\(\\)\\) == true\\s*\\}\\(\\)`);
+/** The forms of each file, each there exactly once: [the file, the form, what it is, a change to the clean sample that breaks it]. */
+const CARD_FORMS = [
+  [CARD_READS, /private let live = LiveSchool\(site: SiteFetcher\(\)\)/, 'one reader for a school (private let live = LiveSchool(site: SiteFetcher()))', ['LiveSchool(site: SiteFetcher())', 'LiveSchool(site: SiteFetcher(), again: SiteFetcher())']],
+  [CARD_READS, /reads\.live\.front\(true\)\s*reads\.live\.show\(school\)/, "its start with the card's school (reads.live.front(true), reads.live.show(school))", ['reads.live.show(school)', 'reads.live.show(home)']],
+  [CARD_READS, /if reads\.hears\.isEmpty \{\s*reads\.live\.stepped = nil\s*reads\.live\.front\(false\)\s*reads\.live\.show\(nil\)/, 'its end once the last card of the school has left the screen (if reads.hears.isEmpty { ... front(false), show(nil) })', ['reads.live.front(false)\n', '']],
+  [CARD_STORE, /init\(address: URL\?\) \{\s*link = address\.flatMap \{ CardLink\(message: \$0\) \}/, "the message's address read by CardLink alone", ['CardLink(message: $0)', 'CardLink(any: $0)']],
+  [CARD_STORE, /memory = CardMemory\.kept\(of: link, in: UserDefaults\.standard\)/, 'what the card last said, read', ['CardMemory.kept(of: link, in: UserDefaults.standard)', 'Other.kept(UserDefaults.standard)']],
+  [CARD_STORE, /said\.keep\(of: link, in: UserDefaults\.standard\)/, 'and kept', ['said.keep(of: link, in: UserDefaults.standard)', 'UserDefaults.standard.set(link)']],
+  [CARD_CONTROLLER, /private var address: URL\?/, 'the address drawn', ['private var address: URL?', 'private var other: URL?']],
+  [CARD_CONTROLLER, /let message: URL\? = conversation\.selectedMessage\?\.url/, "the message's address", ['conversation.selectedMessage?.url', 'other']],
+  [CARD_CONTROLLER, /guard let address, CardLink\(message: address\) != nil else \{\s*return\s*\}\s*extensionContext\?\.open\(address\)/, "a tap opens the card's own address and no other (guard let address, CardLink(message: address) != nil)", [', CardLink(message: address) != nil', '']],
+  [CARD_PICTURES, /extension Bundle \{\s*static var module: Bundle \{\s*Bundle\.main\s*\}\s*\}/, "the drawings of this part's own bundle", ['Bundle.main', 'Bundle(for: Other.self)']],
+];
+const CARD_NEVER = [
+  [/\.\s*(?:insert|send|sendText|sendAttachment|insertText|insertAttachment)\s*\(/, 'a message put in the field or sent: iOS\'s own sheet does that, by the person\'s hand', 'conversation.send(message)'],
+  [/(?<![A-Za-z0-9_])(?:localParticipantIdentifier|remoteParticipantIdentifiers|senderParticipantIdentifier)(?![A-Za-z0-9_])/, 'who is in the chat', 'let who = conversation.remoteParticipantIdentifiers'],
+  [/(?<![A-Za-z0-9_])(?:recipients|didStartSending|didReceive|didCancelSending)(?![A-Za-z0-9_])/, 'who a message goes to, or that one was sent', 'sheet.recipients = names'],
+];
+/** Every key and value of its Info.plist, in order. */
+const CARD_PLIST_HOLDS = 'NSExtension NSExtensionPointIdentifier com.apple.message-payload-provider NSExtensionPrincipalClass CardViewController';
+
+/**
  * (i) The proof of a widget (rule widget.proof; lead R39, V4 item 7). Its folder holds three files
  * and no other. Its code imports SwiftUI and WidgetKit, holds two texts, the app's name and the
  * widget's own, one size, the Lock Screen's, and names nothing that reads or keeps anything. Its one
- * entitlement is an app group named after the app. project-widget.yml is project.yml whole, with the
- * extension, and to the app's own target it adds PROOF_APP_LINES and nothing else. project.yml, the
- * kit and the app name none of it.
+ * entitlement is an app group named after the app. project-widget.yml is project.yml whole, with this
+ * extension and the live card's (j), and to the app's own target it adds PROOF_APP_LINES and nothing else.
+ * project.yml names none of it, and the kit and the app nothing of the widget's.
  */
 const WIDGET_DIR = 'ios/Widget/';
 const WIDGET_SWIFT = `${WIDGET_DIR}SnowlightWidget.swift`;
@@ -988,14 +1067,15 @@ const WIDGET_IMPORTS = new Set(['SwiftUI', 'WidgetKit']);
 const WIDGET_FAMILIES = /\.supportedFamilies\(\[\.accessoryRectangular\]\)/;
 /** What the group's file holds between its tags, whole. */
 const WIDGET_GROUP_HOLDS = 'com.apple.security.application-groups group.$(SNOWLIGHT_APP_ID)';
-/** project-widget.yml up to the extension's own target, whole but for its comments. */
+/** project-widget.yml up to the widget's own target, whole but for its comments; the card's target is the one after it. */
 const PROOF_APP_LINES = [
   'include:', '  - project.yml', 'name: SnowlightWithWidget', 'targets:', '  Snowlight:', '    dependencies:', '      - target: SnowlightWidget',
-  '    settings:', '      base:', '        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements', '  SnowlightWidget:',
+  '      - target: SnowlightCard', '    settings:', '      base:', '        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements', '  SnowlightWidget:',
 ];
+const PROOF_CARD_LINE = '  SnowlightCard:';
 const WIDGET_NAMES = /(?<![A-Za-z0-9_])(?:Widget(?:Kit|Center|Bundle|Family)|TimelineProvider|forSecurityApplicationGroupIdentifier)(?![A-Za-z0-9_])/;
-/** What names the proof in a project file. */
-const WIDGET_IN_PROJECT = /widget|application-groups|CODE_SIGN_ENTITLEMENTS/i;
+/** What names either extension in a project file. */
+const WIDGET_IN_PROJECT = /widget|SnowlightCard|app-extension|application-groups|CODE_SIGN_ENTITLEMENTS/i;
 
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
 const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'SnowlightWithWidget.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
@@ -1017,7 +1097,7 @@ function isIosWorkflow(path) {
 }
 
 function isViewCode(path) {
-  return path.endsWith('.swift') && (path.startsWith(KIT) || path.startsWith(APP)) && !path.includes('/Tour/');
+  return path.endsWith('.swift') && (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD)) && !path.includes('/Tour/');
 }
 
 /** The debug tour: the one part of the kit and the app that the words rules leave alone. */
@@ -1656,6 +1736,7 @@ function checkTree(files, banned) {
         if (path === THIS_INSTALL && !literal.interpolated && THIS_INSTALL_WORDS.has(literal.value)) {
           continue;
         }
+        if (path === THIS_APP && !literal.interpolated && literal.value === CARD_BUNDLE) continue;
         // (c) The live fetcher: its headers alone, no address, nothing put in.
         if (path === LIVE_FETCHER) {
           if (literal.interpolated || !LIVE_FETCHER_WORDS.has(literal.value)) {
@@ -1738,6 +1819,9 @@ function checkTree(files, banned) {
       const deviceForms = path === DEVICE_CLOCK ? formSpans(swift.code, DEVICE_CLOCK_FORMS) : [];
       // (g) Shell/ThisInstall.swift names the bundle, the locale and .current inside its forms only.
       const installForms = path === THIS_INSTALL ? formSpans(swift.uncommented, THIS_INSTALL_DEVICE) : [];
+      // (j) The part in Messages, and the kit's look for it, name the bundle, an address and the store inside their forms only.
+      if (path === THIS_APP) installForms.push(...formSpans(swift.uncommented, [FORM_HAS_CARD]));
+      if (path.startsWith(CARD)) installForms.push(...formSpans(swift.uncommented, CARD_FORMS.filter(([file]) => file === path).map((one) => one[1])));
       for (const [pattern, what] of [...CLOCK_ZONE, ...VIEW_DEVICE]) {
         if (STORE_FILES.has(path) && what === SETTINGS_STORE) continue;
         if (path === THIS_PHONE && what === THIS_PHONE_READS) continue;
@@ -1794,7 +1878,7 @@ function checkTree(files, banned) {
       checkUnsafe(path, swift, hit);
     }
 
-    if (path.startsWith(KIT) || path.startsWith(APP)) {
+    if (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD)) {
       // (b) The kit and the app see SnowlightCore only through what it makes public.
       for (const found of matches(swift.code, PRIVATE_IMPORT)) {
         hit('view.import', path, found.line, `${found.text}: an attribute that sees past what SnowlightCore makes public`);
@@ -1841,11 +1925,12 @@ function checkTree(files, banned) {
         for (const found of matches(swift.code, pattern)) hit('core.device', path, found.line, `the machine: ${what}`);
       }
       checkMachinePaths(path, swift, 'core.device', hit);
-      // (c) Four files of SnowlightCore make addresses, each in its own forms.
+      // (c), (j) Five files of SnowlightCore make addresses, each in its own forms.
       if (path === SITE_FILES) checkSiteFiles(path, swift, hit);
       else if (path === LIVE_ADDRESS) checkLiveAddress(path, swift, hit);
       else if (path === SCHOOL_LINK) checkSchoolLink(path, swift, hit);
       else if (path === SITE_PAGES) checkSitePages(path, swift, files, hit);
+      else if (path === CARD_LINK) checkCardLink(path, swift, hit);
       else checkNetwork(path, swift, 'core.network', hit);
       checkUnsafe(path, swift, hit);
       for (const [pattern, what] of CORE_FORMATTER) {
@@ -1911,6 +1996,7 @@ function checkTree(files, banned) {
   checkIgnored(files, hit);
   checkDuoWindow(files, hit);
   checkWidget(files, hit);
+  checkCard(files, hit);
   checkLocationSentence(files, hit);
   checkAppWords(files, banned, hit);
   checkFamilies(files, hit);
@@ -2051,17 +2137,21 @@ function checkWidget(files, hit) {
   if (typeof project === 'string') {
     const lines = withoutComments(WIDGET_PROJECT, project).split('\n').map((line) => line.trimEnd()).filter((line) => line !== '');
     PROOF_APP_LINES.forEach((line, index) => {
-      if (lines[index] !== line) hit('widget.proof', WIDGET_PROJECT, 0, `line ${index + 1} without its comments is '${lines[index] ?? ''}', not '${line}': it adds to the app's own target the extension and its app group alone`);
+      if (lines[index] !== line) hit('widget.proof', WIDGET_PROJECT, 0, `line ${index + 1} without its comments is '${lines[index] ?? ''}', not '${line}': it adds to the app's own target the two extensions and the widget's app group alone`);
     });
-    // After them, the extension's own target to the end: nothing at the depth of a target or above it.
-    for (const line of lines.slice(PROOF_APP_LINES.length)) {
-      if (!line.startsWith('    ')) hit('widget.proof', WIDGET_PROJECT, 0, `'${line.trim()}': a second target, a scheme or a setting of the whole project after the extension's`);
-    }
+    // After them, the widget's own target, then the card's to the end: nothing else at the depth of a target or above it.
+    const rest = lines.slice(PROOF_APP_LINES.length);
+    const card = rest.indexOf(PROOF_CARD_LINE);
+    if (card === -1) hit('widget.proof', WIDGET_PROJECT, 0, "the live card's own target (SnowlightCard:) is not there");
+    rest.forEach((line, index) => {
+      if (!line.startsWith('    ') && index !== card) hit('widget.proof', WIDGET_PROJECT, 0, `'${line.trim()}': another target, a scheme or a setting of the whole project after the extensions'`);
+      if (card !== -1 && index > card && /ENTITLEMENTS|INFOPLIST_KEY_NS/.test(line)) hit('card.extension', WIDGET_PROJECT, 0, `'${line.trim()}': the live card asks for no entitlement and no permission`);
+    });
   }
   const plain = files.get('ios/project.yml');
   if (typeof plain === 'string') {
     withoutComments('ios/project.yml', plain).split('\n').forEach((line, index) => {
-      if (WIDGET_IN_PROJECT.test(line)) hit('widget.proof', 'ios/project.yml', index + 1, `'${line.trim()}': the app alone names nothing of the widget's proof`);
+      if (WIDGET_IN_PROJECT.test(line)) hit('widget.proof', 'ios/project.yml', index + 1, `'${line.trim()}': the app alone names nothing of the two extensions or the widget's group`);
     });
   }
 }
@@ -2165,6 +2255,45 @@ function checkSchoolLink(path, swift, hit) {
     }
   }
   checkForms(path, swift, SCHOOL_LINK_FORMS, [], 'core.link', hit);
+}
+
+/** (j) Files/CardLink.swift: every rule of the network but the one address it makes and reads (rule core.card). */
+function checkCardLink(path, swift, hit) {
+  for (const [pattern, what] of NETWORK) {
+    if (what === 'a URL made from text') continue;
+    for (const found of matches(swift.code, pattern)) hit('core.network', path, found.line, `the network: ${what}`);
+  }
+  for (const literal of swift.literals) {
+    if (literal.interpolated || !CARD_LINK_LITERALS.includes(literal.value)) hit('core.card', path, literal.line, `"${literal.value}" is neither the card's mark (${CARD_MARK}) nor the sign before the school's id`);
+  }
+  checkForms(path, swift, CARD_LINK_FORMS, [], 'core.card', hit);
+}
+
+/** (j) Rule card.extension. */
+function checkCard(files, hit) {
+  for (const [path, text] of files) {
+    const isCard = path.startsWith(CARD);
+    if (isCard && !CARD_FILES.has(path) && !path.startsWith(CARD_ICONS)) hit('card.extension', path, 0, `the live card's folder holds ${[...CARD_FILES].map((one) => one.slice(CARD.length)).join(', ')}, its icons and no other file`);
+    if (typeof text !== 'string' || !path.endsWith('.swift') || !(isCard || path.startsWith(TEXT_DIR))) continue;
+    for (const [pattern, what] of CARD_NEVER) {
+      for (const found of matches(readSwift(text).code, pattern)) hit('card.extension', path, found.line, `${found.text.trim()}: ${what}`);
+    }
+  }
+  for (const [path, form, what] of CARD_FORMS) {
+    const text = files.get(path);
+    if (typeof text !== 'string') continue;
+    const there = formSpans(readSwift(text).uncommented, [form]).length;
+    if (there !== 1) hit('card.extension', path, 0, `${there} times, not once: ${what}`);
+  }
+  const app = files.get(THIS_APP);
+  if (typeof app === 'string' && formSpans(readSwift(app).uncommented, [FORM_HAS_CARD]).length !== 1) {
+    hit('card.extension', THIS_APP, 0, `it looks for ${CARD_BUNDLE} inside the app in one form, and for nothing else`);
+  }
+  const plist = files.get(CARD_PLIST);
+  if (typeof plist === 'string') {
+    const holds = plist.replace(/<[^>]*>/g, ' ').trim().replace(/\s+/g, ' ');
+    if (holds !== CARD_PLIST_HOLDS) hit('card.extension', CARD_PLIST, 0, `it holds '${holds}', not '${CARD_PLIST_HOLDS}': it asks for no permission`);
+  }
 }
 
 /** (c) Whatever else would start a call, a message or a mail, and the share sheet (rules core.link, view.share). */
@@ -2311,6 +2440,13 @@ function checkCallers(path, swift, hit) {
   if (path === LIVE_SCHOOL) once(makes('LiveFetcher'), FORM_LIVE_MADE, 'the one live fetcher (private let live = LiveFetcher())');
   if (path === LIVE_SCHOOL) once(makes('KeptFiles'), FORM_KEPT_FILES_MADE, "the one keeper of the phone's copies (private let phone = KeptFiles())");
   if (path === LIVE_SCHOOL) return;
+  // (j) Its part in Messages reads through the same two, one reader for a school, each in its form (CARD_FORMS).
+  const cardSpans = path === CARD_READS ? CARD_FORMS.filter(([file]) => file === CARD_READS).flatMap(([, form]) => formSpans(code, [form])) : [];
+  const outsideCard = (pattern, what) => {
+    for (const found of matches(code, pattern)) {
+      if (!cardSpans.some(([from, to]) => found.match.index >= from && found.match.index < to)) hit('net.caller', path, found.line, `${found.text.trim()}: ${what}`);
+    }
+  };
   if (path === MAP_FEED) {
     once(RECORDS_NAME, FORM_RECORDS_MADE, 'the one reader of the other schools\' records (private let records = SchoolRecords())');
     once(/(?<![A-Za-z0-9_])records\s*\.\s*start\s*\(/, FORM_RECORDS_START, 'its one start, with the feed\'s own (records.start(site: site))');
@@ -2329,9 +2465,9 @@ function checkCallers(path, swift, hit) {
     once(/(?:let|var|func)\s+readsLive(?![A-Za-z0-9_])/, FORM_READS_LIVE, 'readsLive, false on a launch of the tour (#if DEBUG return TourPlan.ofThisLaunch == nil #else return true #endif)');
     return;
   }
-  never(makes('SiteFetcher'), 'a site fetcher made outside the root view');
-  never(makes('LiveSchool'), 'a live school made outside the root view');
-  never(/(?<![A-Za-z0-9_])live\s*\.\s*(?:show|front|country|seek)\s*\(/, 'the live school started outside the root view');
+  outsideCard(makes('SiteFetcher'), 'a site fetcher made outside the root view');
+  outsideCard(makes('LiveSchool'), 'a live school made outside the root view');
+  outsideCard(/(?<![A-Za-z0-9_])live\s*\.\s*(?:show|front|country|seek)\s*\(/, 'the live school started outside the root view');
 }
 
 /**
@@ -3488,9 +3624,49 @@ const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  C
 /** Shell/Shown.swift, with the one share sheet and the one notice's words. */
 const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\n';
 /** The clean files of the widget's proof. */
+/** (j) The live card's files: the least that holds each form once. */
+const CARD_LINK_CLEAN = [
+  'import Foundation',
+  `private let cardMark = "${CARD_MARK}"`,
+  'public struct CardLink: Equatable, Hashable, Sendable {',
+  '    public let school: HomeSchool',
+  '    let day: String',
+  '    public let address: URL',
+  '    init?(school: HomeSchool, day: String) {',
+  '        guard let link = SchoolLink(school: school.id), (try? parseLocalDate(day)) != nil, let address = URL(string: link.text + cardMark + day) else {',
+  '            return nil',
+  '        }',
+  '        self.school = school',
+  '        self.day = day',
+  '        self.address = address',
+  '    }',
+  '    public init?(message address: URL) {',
+  '        self.init(sent: address.absoluteString)',
+  '    }',
+  '    init?(sent text: String) {',
+  '        guard let mark = text.range(of: cardMark), let start = text[..<mark.lowerBound].lastIndex(of: "=") else {',
+  '            return nil',
+  '        }',
+  '        let id = String(text[text.index(after: start)..<mark.lowerBound])',
+  '        guard let link = CardLink(school: HomeSchool(id: id), day: String(text[mark.upperBound...])), link.address.absoluteString == text else {',
+  '            return nil',
+  '        }',
+  '        self = link',
+  '    }',
+  '}',
+  '',
+].join('\n');
+const CARD_CLEAN = new Map([
+  [CARD_READS, 'import SnowlightCore\n\n@MainActor\nfinal class CardReads {\n    private let live = LiveSchool(site: SiteFetcher())\n    static func start(_ school: HomeSchool, _ reads: CardReads) {\n        reads.live.front(true)\n        reads.live.show(school)\n    }\n    static func stop(_ reads: CardReads) {\n        if reads.hears.isEmpty {\n            reads.live.stepped = nil\n            reads.live.front(false)\n            reads.live.show(nil)\n        }\n    }\n}\n'],
+  [CARD_STORE, 'import SnowlightCore\n\n@MainActor\nfinal class CardStore {\n    init(address: URL?) {\n        link = address.flatMap { CardLink(message: $0) }\n        memory = CardMemory.kept(of: link, in: UserDefaults.standard)\n    }\n    private func look() {\n        said.keep(of: link, in: UserDefaults.standard)\n    }\n}\n'],
+  [CARD_CONTROLLER, 'import Messages\nimport SnowlightCore\n\nfinal class CardViewController: MSMessagesAppViewController {\n    private var address: URL?\n    private func draw(_ conversation: MSConversation) {\n        let message: URL? = conversation.selectedMessage?.url\n        address = message\n    }\n    private func open() {\n        guard let address, CardLink(message: address) != nil else {\n            return\n        }\n        extensionContext?.open(address)\n    }\n}\n'],
+  [CARD_PICTURES, 'import Foundation\n\nextension Bundle {\n    static var module: Bundle {\n        Bundle.main\n    }\n}\n'],
+]);
+const CARD_PLIST_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>NSExtension</key>\n\t<dict>\n\t\t<key>NSExtensionPointIdentifier</key>\n\t\t<string>com.apple.message-payload-provider</string>\n\t\t<key>NSExtensionPrincipalClass</key>\n\t\t<string>CardViewController</string>\n\t</dict>\n</dict>\n</plist>\n';
+const THIS_APP_CLEAN = `import Foundation\n\nenum ThisApp {\n    static let hasCard: Bool = {\n        guard let parts = Bundle.main.builtInPlugInsURL else {\n            return false\n        }\n        return (try? parts.appending(component: "${CARD_BUNDLE}").checkResourceIsReachable()) == true\n    }()\n}\n`;
 const WIDGET_SWIFT_CLEAN = 'import SwiftUI\nimport WidgetKit\n\n@main\nstruct SnowlightWidget: Widget {\n    var body: some WidgetConfiguration {\n        StaticConfiguration(kind: "snowlight.proof", provider: NameProvider()) { _ in\n            Text(verbatim: "Snowlight")\n        }\n        .supportedFamilies([.accessoryRectangular])\n    }\n}\nlet entry = NameEntry(date: Date.distantPast)\n';
 const WIDGET_GROUP_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>com.apple.security.application-groups</key>\n\t<array>\n\t\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n\t</array>\n</dict>\n</plist>\n';
-const WIDGET_PROJECT_CLEAN = `# the proof\n${PROOF_APP_LINES.join('\n')}\n    type: app-extension\n    settings:\n      base:\n        PRODUCT_NAME: SnowlightWidget\n`;
+const WIDGET_PROJECT_CLEAN = `# the proof\n${PROOF_APP_LINES.join('\n')}\n    type: app-extension\n    settings:\n      base:\n        PRODUCT_NAME: SnowlightWidget\n${PROOF_CARD_LINE}\n    type: app-extension.messages\n    settings:\n      base:\n        PRODUCT_NAME: SnowlightCard\n`;
 /** The clean Shell/ThisInstall.swift, each of whose forms a sample breaks. */
 const THIS_INSTALL_CLEAN = [
   'import Combine', 'import Foundation', 'import SnowlightCore', 'import UserNotifications', '@MainActor', 'final class ThisInstall: ObservableObject {',
@@ -3586,6 +3762,10 @@ const CLEAN = new Map([
   [PHONE_LOCATION, LOCATION_CLEAN],
   [PHONE_SETTINGS, SETTINGS_CLEAN],
   [THIS_INSTALL, THIS_INSTALL_CLEAN],
+  [CARD_LINK, CARD_LINK_CLEAN],
+  ...CARD_CLEAN,
+  [CARD_PLIST, CARD_PLIST_CLEAN],
+  [THIS_APP, THIS_APP_CLEAN],
   [WIDGET_SWIFT, WIDGET_SWIFT_CLEAN],
   [WIDGET_GROUP, WIDGET_GROUP_CLEAN],
   [WIDGET_PROJECT, WIDGET_PROJECT_CLEAN],
@@ -4351,6 +4531,34 @@ for (const entry of LIVE_ADDRESS_FORMS) {
   }
 }
 // (c) Each form of Files/SchoolLink.swift, broken in its clean sample, and what else calls or shares.
+// (j) The live card in Messages (rules core.card and card.extension).
+for (const entry of CARD_LINK_FORMS) {
+  for (const [old, made] of entry.breaks) {
+    SAMPLES.push({ name: `in Files/CardLink.swift, ${made === '' ? `no ${old.trim()}` : made.trim()}`, rules: ['core.card'], says: entry.what, files: [[CARD_LINK, altered(CARD_LINK_CLEAN, old, made)]] });
+  }
+}
+for (const [path, , what, [old, made]] of CARD_FORMS) {
+  SAMPLES.push({ name: `in ${path}, ${made === '' ? `no ${old.trim()}` : made}`, rules: ['card.extension'], says: what, files: [[path, altered(CARD_CLEAN.get(path), old, made)]] });
+}
+for (const [, what, example] of CARD_NEVER) {
+  SAMPLES.push({ name: `in the live card: ${what}`, rules: ['card.extension'], says: what, files: [[CARD_CONTROLLER, altered(CARD_CLEAN.get(CARD_CONTROLLER), '        address = message\n', `        address = message\n        ${example}\n`)]] });
+}
+SAMPLES.push(
+  { name: 'another site in Files/CardLink.swift', rules: ['core.card'], files: [[CARD_LINK, `${CARD_LINK_CLEAN}private let other = "https://example.com/?school="\n`]] },
+  { name: 'a session in Files/CardLink.swift', rules: ['core.network'], files: [[CARD_LINK, `${CARD_LINK_CLEAN}let session = URLSession.shared\n`]] },
+  { name: 'who a text goes to, named by the button that starts it', rules: ['card.extension'], files: [[`${TEXT_DIR}TextUpdate.swift`, view('sheet.recipients = names')]] },
+  { name: "another file in the live card's folder", rules: ['card.extension'], files: [[`${CARD}Other.swift`, 'import SwiftUI\n']] },
+  { name: 'a permission asked for by the live card', rules: ['card.extension'], files: [[CARD_PLIST, altered(CARD_PLIST_CLEAN, '<key>NSExtension</key>', '<key>NSContactsUsageDescription</key>\n\t<string>To pick a friend</string>\n\t<key>NSExtension</key>')]] },
+  { name: 'an entitlement of the live card', rules: ['card.extension'], files: [[WIDGET_PROJECT, altered(WIDGET_PROJECT_CLEAN, '        PRODUCT_NAME: SnowlightCard\n', '        PRODUCT_NAME: SnowlightCard\n        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements\n')]] },
+  { name: "the project without the live card's target", rules: ['widget.proof'], files: [[WIDGET_PROJECT, altered(WIDGET_PROJECT_CLEAN, `${PROOF_CARD_LINE}\n`, '')]] },
+  { name: 'the live card in the plain project', rules: ['widget.proof'], files: [['ios/project.yml', 'targets:\n  SnowlightCard:\n    type: app-extension.messages\n']] },
+  { name: 'another part of the app looked for', rules: ['card.extension', 'words.literal'], files: [[THIS_APP, altered(THIS_APP_CLEAN, CARD_BUNDLE, 'Other.appex')]] },
+  { name: "the app's bundle read once more in Text/ThisApp.swift", rules: ['view.device'], files: [[THIS_APP, `${THIS_APP_CLEAN}let name = Bundle.main.bundleIdentifier\n`]] },
+  { name: 'words written in the live card', rules: ['words.text', 'words.literal'], files: [[CARD_CONTROLLER, `${CARD_CLEAN.get(CARD_CONTROLLER)}let line = Text("Closed")\n`]] },
+  { name: 'the store read once more in the live card', rules: ['view.device'], files: [[CARD_STORE, `${CARD_CLEAN.get(CARD_STORE)}let all = UserDefaults.standard\n`]] },
+  { name: 'a second reader in the live card', rules: ['net.caller'], files: [[CARD_READS, `${CARD_CLEAN.get(CARD_READS)}let other = LiveSchool(site: site)\n`]] },
+  { name: 'the live card reading through another file', rules: ['net.caller'], files: [[CARD_STORE, `${CARD_CLEAN.get(CARD_STORE)}let other = SiteFetcher()\n`]] },
+);
 for (const entry of SCHOOL_LINK_FORMS) {
   for (const [old, made, said] of entry.breaks) {
     SAMPLES.push({ name: `in Files/SchoolLink.swift, ${said ?? (made === '' ? `no ${old.trim()}` : made.trim())}`, rules: ['core.link'], says: entry.what, files: [[SCHOOL_LINK, altered(SCHOOL_LINK_CLEAN, old, made)]] });
@@ -4410,13 +4618,13 @@ const RULES = [
   'view.device', 'view.layout', 'view.network', 'view.import', 'code.unsafe',
   'core.showntext', 'core.screenliteral', 'core.publicstring', 'language.file',
   'appwords.list', 'appwords.format', 'appwords.banned', 'appwords.style', 'appformat.literal',
-  'core.import', 'core.device', 'core.network', 'core.address', 'core.link', 'core.formatter', 'core.pattern', 'core.crash',
+  'core.import', 'core.device', 'core.network', 'core.address', 'core.link', 'core.card', 'core.formatter', 'core.pattern', 'core.crash',
   'tests.device', 'tests.network', 'tests.import', 'tests.skip', 'tests.count',
   'families.unnamed', 'families.missing',
   'tour.debug',
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
-  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'duo.window', 'widget.proof',
+  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'duo.window', 'widget.proof', 'card.extension',
   'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online', 'net.kept',
 ];
 

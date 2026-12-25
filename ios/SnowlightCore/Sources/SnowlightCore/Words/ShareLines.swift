@@ -105,6 +105,11 @@ enum ShareLines {
     /// reads otherwise; by the viewer's clock, always named, where the school's cannot be read
     /// (copy-share.ts `asOf`). It throws where neither clock is known here, and for a clock with no name.
     private static func asOf(_ at: Int64, school: String?, viewer: String?, now: Int64) throws -> String {
+        return "As of " + (try clockSaid(at, school: school, viewer: viewer, now: now))
+    }
+
+    /// The same without its first words, "6:55 AM": what a live update says after its number (Words/CardLines.swift).
+    static func clockSaid(_ at: Int64, school: String?, viewer: String?, now: Int64) throws -> String {
         let own = school.flatMap { isTimeZone($0) ? $0 : nil }
         guard let clock = own ?? viewer, let day = localDay(at, clock), let today = localDay(now, clock) else {
             throw SiteRefusal()
@@ -113,7 +118,7 @@ enum ShareLines {
         let stamp = day == today ? when : "\(try SiteFormat.day(day).drawnString), \(when)"
         // With no viewer beside it, a clock is always named.
         let zone = try ChanceWords.zoneAfter(at, ChanceZones(school: clock, viewer: own == nil ? nil : viewer))
-        return "As of \(stamp)\(zone)"
+        return stamp + zone
     }
 
     // Phone and address ------------------------------------------------------------------

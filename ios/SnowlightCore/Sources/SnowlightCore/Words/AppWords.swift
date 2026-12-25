@@ -267,4 +267,18 @@ enum AppWords {
     static let call = ShownText("call")
     /// Approved: lead R36, as drawn (WHY:84): no status is posted for the day the chance is for.
     static let notPostedYet = ShownText("Not posted yet")
+
+    // The live update a person texts (Screens/LiveCard.swift, Screens/LiveText.swift, ios/Card).
+    /// Pending: the button on My School and on a school's page.
+    static let textALiveUpdate = ShownText("Text a live update")
+    /// Pending: at the card's foot once its school day is over.
+    static let dayIsOver = ShownText("That day is over.")
+    /// Pending: a card of a newer form than this copy of the app can read.
+    static let updateToSee = ShownText("Update Snowlight to see this.")
+    /// Pending: a card in a bubble that iOS has not told which one it is.
+    static let tapToSee = ShownText("Tap to see this.")
+    /// Pending: under the picture, for a phone without the app, whose picture stays as it was sent.
+    static let latestAt = ShownText("Latest at snowlightmap.com")
+    /// Pending: the app's place in Messages' own list of apps, where no school is picked.
+    static let howToText = ShownText("Open a school in Snowlight, then tap “Text a live update”.")
 }

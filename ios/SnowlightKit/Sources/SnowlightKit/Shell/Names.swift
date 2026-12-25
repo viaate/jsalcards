@@ -64,6 +64,8 @@ struct SymbolName {
     // The school's page: the share button (Apple's own drawing for it, as the draft's is) and its facts.
     static let share = SymbolName(name: "square.and.arrow.up")
     static let phone = SymbolName(name: "phone.fill")
+    /// "Text a live update".
+    static let message = SymbolName(name: "message.fill")
     static let address = SymbolName(name: "mappin")
 }
 
