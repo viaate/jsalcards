@@ -18,6 +18,7 @@ export default defineConfig(
     'test-results/',
     'bench/out/',
     'perf/raw/',
+    'video/out/',
   ]),
   js.configs.recommended,
   ts.configs.strictTypeChecked,
@@ -26,7 +27,12 @@ export default defineConfig(
   {
     languageOptions: {
       parserOptions: {
-        project: ['./tsconfig.json', './tsconfig.node.json', './tsconfig.e2e.json'],
+        project: [
+          './tsconfig.json',
+          './tsconfig.node.json',
+          './tsconfig.e2e.json',
+          './video/tsconfig.json',
+        ],
         tsconfigRootDir: import.meta.dirname,
         extraFileExtensions: ['.svelte'],
       },
