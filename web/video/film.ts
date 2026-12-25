@@ -27,6 +27,7 @@ import { SCALE, SCREEN } from './camera.ts';
 import { ffmpeg } from './ffmpeg.ts';
 import { beside } from './look.ts';
 import { FPS } from './story.ts';
+import { giveTiles, tileKeeper } from './tiles.ts';
 import { layVoice } from './voice-mix.ts';
 import type { Cut } from './voice-times.ts';
 
@@ -114,6 +115,13 @@ export async function shoot<D>(film: Film<D>): Promise<number> {
     });
     server = await serve(root);
     const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/video/${film.page}`;
+    const tile = tileKeeper(join(here, 'out/cache/tiles'));
+    // A page that is gone answers nothing any more: without this the film would wait for it forever.
+    let stop: (error: Error) => void = () => undefined;
+    const crashed = new Promise<never>((_, reject) => {
+      stop = reject;
+    });
+    crashed.catch(() => undefined);
     const open = async (): Promise<{ page: Page; frames: number }> => {
       const context = await browser.newContext({
         viewport: SCREEN,
@@ -126,6 +134,10 @@ export async function shoot<D>(film: Film<D>): Promise<number> {
         (route) => route.abort(),
       );
       const page = await context.newPage();
+      page.on('crash', () => {
+        stop(new Error('a browser page crashed, most likely for lack of memory'));
+      });
+      await giveTiles(page, film.hosts, tile);
       page.on('pageerror', (error) => {
         say(`page: ${error.message}`);
       });
@@ -137,7 +149,7 @@ export async function shoot<D>(film: Film<D>): Promise<number> {
     const pictures = join(folder, 'pictures');
     mkdirSync(pictures);
     mkdirSync(dirname(out), { recursive: true });
-    const first = await open();
+    const first = await Promise.race([crashed, open()]);
     const todo = stills ?? Array.from({ length: first.frames }, (_, i) => i);
     say(film.told(todo.length));
     const drawn: D[] = [];
@@ -191,7 +203,7 @@ export async function shoot<D>(film: Film<D>): Promise<number> {
       { length: Math.min(film.browsers, Math.ceil(todo.length / 30)) - 1 },
       async () => work((await open()).page),
     );
-    await Promise.all([work(first.page), ...others]);
+    await Promise.race([crashed, Promise.all([work(first.page), ...others])]);
     if (stills === undefined) {
       const silent = join(folder, 'silent.mp4');
       ffmpeg([

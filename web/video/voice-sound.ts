@@ -53,11 +53,11 @@ export function heardIn(loud: readonly number[]): Heard {
 export const longIn = ({ silences }: Heard): Stretch[] =>
   silences.filter(({ from, to }) => to - from > LONG_GAP);
 
-/** The sound of `file`, one channel. */
-export function readSound(file: string): Float32Array {
+/** The sound of `file`, one channel, `rate` steps a second. */
+export function readSound(file: string, rate = RATE): Float32Array {
   const run = spawnSync(
     'ffmpeg',
-    ['-v', 'error', '-i', file, '-ac', '1', '-ar', String(RATE), '-f', 'f32le', '-'],
+    ['-v', 'error', '-i', file, '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-'],
     { maxBuffer: 1 << 28 },
   );
   if (run.error !== undefined) throw new Error('ffmpeg is not installed', { cause: run.error });

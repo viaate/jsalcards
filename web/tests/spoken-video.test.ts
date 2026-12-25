@@ -13,7 +13,7 @@ import { LONGEST, lineTimes, phrases, readScript } from '../video/phrases.ts';
 import { hoursText, inOrder, placeNames, readyPost, readyScript } from '../video/ready-words.ts';
 import type { Ready, ReadyArea } from '../video/ready-words.ts';
 import { rehearsal, wrongSize, wrongText } from '../video/spoken-voice.ts';
-import { isOf, longDate, readTales, talePost, wrongWith } from '../video/stories.ts';
+import { isOf, longDate, readTales, stateName, talePost, wrongWith } from '../video/stories.ts';
 import type { Tale } from '../video/stories.ts';
 
 const LINES = [
@@ -67,29 +67,57 @@ describe('a script', () => {
 
 describe('what may be said', () => {
   it.each([
-    ['The cow went home. See who is closed at snowlightmap.com.', 'advertises'],
-    ['The cow went home. Look it up on snow light map dot com.', 'advertises'],
-    ['The cow got a day off too. Got snow instead?', 'advertises'],
-    ['The cow walked right in. It stayed.', 'too short'],
-    ['The cow walked in and it stayed, too.', 'before the last word'],
-    ['The cow walked right in and stayed', 'full stop'],
-  ])('refuses "%s"', (text, why) => {
-    expect(wrongText(text).join()).toContain(why);
+    // The address, however it is written, and any call: the name beside them does not help.
+    ['The cow went home. Snowlight says at snowlightmap.com who closed today.', 'advertises'],
+    ['The cow went home. Snowlight is at snow light map dot com.', 'advertises'],
+    ['The cow went home. See who is closed on Snowlight.', 'advertises'],
+    ['The cow went home. Look it up on Snowlight.', 'advertises'],
+    ['The cow got a day off too. Snowlight asks: got snow instead?', 'advertises'],
+    // How she ends, so that she does not wait.
+    ['The cow walked right in. Snowlight stayed.', 'too short'],
+    ['The cow walked right in. Snowlight stayed home, too.', 'before the last word'],
+    ['The cow walked right in. Snowlight stayed home', 'full stop'],
+    // Snowlight by its name, in the last sentence and in no other.
+    ['The cow walked right in and stayed.', 'does not name Snowlight'],
+    ['The cow walked right in. The snow light stayed home.', 'does not name Snowlight'],
+    ['The cow walked into Snowlight. Snowlight stayed home.', 'before the end'],
+    ['Did Snowlight see it? The cow walked in. Snowlight stayed home.', 'before the end'],
+  ])('refuses "%s", and for that alone', (text, why) => {
+    expect(wrongText(text)).toEqual([expect.stringContaining(why)]);
+  });
+
+  it('refuses a name that comes early instead of last, for both', () => {
+    const wrong = wrongText('Snowlight saw a cow. It walked right in.');
+    expect(wrong.join()).toContain('does not name Snowlight');
+    expect(wrong.join()).toContain('before the end');
+  });
+
+  it('does not take the address for the name', () => {
+    const wrong = wrongText('The cow went home. You can read it all on the snowlightmap.com page.');
+    expect(wrong.join()).toContain('advertises');
+    expect(wrong.join()).toContain('does not name Snowlight');
   });
 
   it('takes a story with its numbers, whose marks are no pause', () => {
-    expect(wrongText('A cow walked in. It cost 3,600 students their math test.')).toEqual([]);
-    expect(wrongText('A cow walked in. That was in 2008.')).toEqual([]);
-    expect(wrongText("A cow walked in. That was on Presidents' Day.")).toEqual([]);
+    for (const last of [
+      "Snowlight can't count 3,600 cows.",
+      'Snowlight was not there in 2008.',
+      "Snowlight rests on Presidents' Day.",
+    ]) {
+      expect(wrongText(`A cow walked in. It cost 3,600 students their test. ${last}`)).toEqual([]);
+    }
   });
 
   it('knows a text too short or too long before a letter is paid for', () => {
-    const text = (letters: number): string => 'A cow walked in. '.repeat(letters / 17).trim();
-    expect(wrongSize(text(140))).toHaveLength(1);
-    expect(wrongSize(text(240))).toEqual([]);
-    expect(wrongSize(text(340))).toHaveLength(1);
+    // One time is 1.27 s of hers.
+    const text = (times: number): string => 'A cow walked in. '.repeat(times).trim();
+    expect(wrongSize(text(9)).join()).toContain('11.5 s is not 12 to 26');
+    expect(wrongSize(text(10))).toEqual([]);
+    expect(wrongSize(text(20))).toEqual([]);
+    expect(wrongSize(text(21)).join()).toContain('26.9 s is not 12 to 26');
     // "3,600" is a long word to say.
-    expect(wrongSize(`${text(280)} ${'3,600 '.repeat(5).trim()}.`)).toHaveLength(1);
+    expect(wrongSize(`${text(17)} ${'cows '.repeat(5).trim()}.`)).toEqual([]);
+    expect(wrongSize(`${text(17)} ${'3,600 '.repeat(5).trim()}.`)).toHaveLength(1);
   });
 });
 
@@ -109,7 +137,7 @@ describe('a rehearsal without her', () => {
   });
 
   it('says when it would be no video', () => {
-    expect(rehearsal('A cow walked in and stayed.').wrong.join()).toContain('not 12 to 22');
+    expect(rehearsal('A cow walked in and stayed.').wrong.join()).toContain('not 12 to 26');
   });
 });
 
@@ -150,6 +178,54 @@ const second = area({
   chance: 81,
 });
 
+/** What she says of an evening. */
+const told = (ready: Ready): string => readScript(readyScript(ready).lines).text;
+
+/** Her sentences; the full stops of "Washington, D.C." end none. */
+const sentences = (text: string): string[] => text.replaceAll('D.C.', 'DC').split(/(?<=[.!?])\s+/);
+
+/** Places with names as long as the longest real ones. */
+const LONG = [
+  { place: 'Sampletonville area, North Carolina', state: 'North Carolina' },
+  { place: 'Mocksborough area, South Carolina', state: 'South Carolina' },
+  { place: 'Testburg Springs area, Colorado', state: 'Colorado' },
+];
+
+/** Every kind of evening with one, two and three areas, each area with a long name. */
+function* everyEvening(): Generator<Ready> {
+  const comings = ['snow', 'ice', 'winter weather'] as const;
+  const alerts = [null, 'winter storm warning', 'ice storm warning', 'blizzard warning'];
+  const hours = [null, [2, 6], [22, 3], [10, 12]] as const;
+  for (const count of [1, 2, 3]) {
+    for (const first of comings) {
+      for (const others of count === 1 ? [first] : comings) {
+        for (const alert of alerts) {
+          for (const cold of [true, false]) {
+            for (const heavy of hours) {
+              const places = LONG.slice(0, count).map((where, i) => {
+                const coming = i === 1 ? others : first;
+                return area({
+                  ...where,
+                  slot: `m-${String(i)}`,
+                  chance: [87, 77, 76][i] ?? 0,
+                  low: 67,
+                  high: 87,
+                  coming,
+                  outcome: coming === 'snow' ? 'a snow day' : 'no school',
+                  alert,
+                  cold,
+                  heavy: coming === 'snow' ? heavy : null,
+                });
+              });
+              yield evening(...places);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 describe('the words of a "get ready" video', () => {
   it('names each area with its own chance, the highest first', () => {
     const ready = evening(area(), second);
@@ -158,12 +234,34 @@ describe('the words of a "get ready" video', () => {
       'Snow day tomorrow? / An 81% chance / around Sampleton, New York. / 73% / ' +
         'around Testville, Indiana. / Snow is in the forecast, / the heaviest from 2–6 AM. / ' +
         "There's a / winter storm warning out. / " +
-        'Each district decides, / so keep your fingers crossed.',
+        'Each district decides, / so keep your fingers crossed. / ' +
+        'Snowlight checks for closings / all night while you sleep.',
     );
     const { areaLines, weatherLine, endLine, lines } = readyScript(ready);
     expect(areaLines).toEqual([0, 1]);
     expect(lines[weatherLine]).toContain('forecast');
-    expect(lines[endLine]).toContain('fingers crossed');
+    expect(lines[endLine]).toContain('Snowlight checks');
+  });
+
+  it('ends on what Snowlight does that night, in fewer words the more there is to tell', () => {
+    const third = area({ slot: 'm-3', place: 'Mockville area, Michigan', state: 'Michigan' });
+    const long = 'Snowlight checks for closings all night while you sleep.';
+    expect(sentences(told(evening(area()))).at(-1)).toBe(long);
+    expect(sentences(told(evening(area(), second))).at(-1)).toBe(long);
+    const three = evening(area({ alert: null }), second, third);
+    expect(told(three)).toContain('For alerts, check the National Weather Service.');
+    expect(sentences(told(three)).at(-1)).toBe(
+      'Each district decides, and Snowlight checks for closings all night.',
+    );
+    // Three areas, and each says what its number is the chance of: no time for the rest.
+    const icy = { ...second, outcome: 'no school', coming: 'ice' } as const;
+    const full = evening(area({ alert: null }), icy, third);
+    expect(told(full)).not.toContain('For alerts');
+    expect(sentences(told(full)).at(-1)).toBe(
+      'Each district decides, and Snowlight checks all night.',
+    );
+    // A warning every area is under is told all the same.
+    expect(told(evening(area(), icy, third))).toContain("There's a winter storm warning out.");
   });
 
   it('says of the weather only what is true of every area told', () => {
@@ -209,17 +307,23 @@ describe('the words of a "get ready" video', () => {
     expect(hoursText([0, 12])).toBe('12 AM to 12 PM');
   });
 
-  it('is no longer than a video may be, however much there is to tell', () => {
-    const third = area({ slot: 'm-3', place: 'Mockville area, Michigan', state: 'Michigan' });
+  it('is as long as a video may be and names Snowlight last, however much there is to tell', () => {
     const evenings = [
-      evening(area(), second, third),
-      evening(area({ cold: true }), { ...second, cold: true }),
-      evening(area({ cold: true })),
-      evening(area({ cold: true, alert: null })),
+      ...everyEvening(),
+      evening(area({ kind: 's', place: 'Indiana', low: 73, high: 73, heavy: null })),
       evening(area({ kind: 'd', place: 'Test schools, Indiana', heavy: null, alert: null })),
+      evening(area({ place: 'Washington, D.C. area', state: 'the District of Columbia' })),
     ];
+    expect(evenings).toHaveLength(675);
     for (const one of evenings) {
-      expect(rehearsal(readScript(readyScript(one).lines).text).wrong).toEqual([]);
+      const text = told(one);
+      expect([text, ...rehearsal(text).wrong, ...wrongText(text)]).toEqual([text]);
+      const said = sentences(text);
+      expect(said.at(-1)).toMatch(/\bSnowlight checks\b.* all night\b/);
+      expect(said.slice(0, -1).join(' ')).not.toMatch(/snowlight/i);
+      const { lines, endLine } = readyScript(one);
+      expect(endLine).toBe(lines.length - 1);
+      expect(text).toContain('Each district decides');
     }
   });
 
@@ -272,9 +376,43 @@ describe('the stories (stories.json)', () => {
     expect(new Set(tales.map(({ key }) => key)).size).toBe(tales.length);
   });
 
+  it('brings each back to Snowlight in its last sentence, and names it nowhere else', () => {
+    for (const { key, lines } of tales) {
+      const said = sentences(readScript(lines).text);
+      expect([key, said.at(-1)]).toEqual([key, expect.stringMatching(/\bSnowlight\b/)]);
+      expect([key, said.slice(0, -1).join(' ')]).toEqual([
+        key,
+        expect.not.stringMatching(/snow ?light/i),
+      ]);
+      // The address stands on the picture: she never says it.
+      expect(said.join(' ')).not.toMatch(/\bdot\b|\.com|light ?map/i);
+    }
+  });
+
+  it('says where and in which year right after what happened, and never the name of the school', () => {
+    for (const tale of tales) {
+      const text = readScript(tale.lines).text;
+      const [, where = ''] = sentences(text);
+      expect([tale.key, where]).toEqual([
+        tale.key,
+        expect.stringMatching(new RegExp(`^[A-Z].*, ${tale.date.slice(0, 4)}\\.$`)),
+      ]);
+      expect([tale.town, stateName(tale.state)].some((name) => where.includes(name))).toBe(true);
+      // The camera jumps out to the country on the second line.
+      expect(readScript([tale.lines[1] ?? '']).text.startsWith(where)).toBe(true);
+      expect(text).not.toContain(tale.school);
+    }
+  });
+
+  it('is as long as a video may be, each', () => {
+    for (const { key, lines } of tales) {
+      expect([key, ...wrongSize(readScript(lines).text)]).toEqual([key]);
+    }
+  });
+
   it('holds nothing sad, frightening or unkind', () => {
     const words =
-      /\b(dea(d|th)|died|dies|kill|injur|hurt(?! it either)|sick|ill\b|illness|hospital|attack|shoot|shot|gun|bomb|threat|weapon|abuse|drug|lawsuit|sued|arrest|police|vomit|stupid|dumb|poor)/i;
+      /\b(dea(d|th)|died|dies|kill|injur|hurt|sick|ill\b|illness|hospital|attack|shoot|shot|gun|bomb|threat|weapon|abuse|drug|lawsuit|sued|arrest|police|vomit|stupid|dumb|poor)/i;
     for (const tale of tales) expect(tale.lines.join(' ')).not.toMatch(words);
   });
 
@@ -312,6 +450,10 @@ describe('the stories (stories.json)', () => {
     expect(wrong({ lines: good.lines.slice(0, 3) })).toContain('four lines');
     expect(wrong({ lines: [...good.lines, 'See more at snowlightmap.com.'] })).toContain(
       'advertises',
+    );
+    expect(wrong({ lines: good.lines.slice(0, -1) })).toContain('does not name Snowlight');
+    expect(wrong({ lines: ['It closed, says Snowlight.', ...good.lines] })).toContain(
+      'names Snowlight before the end',
     );
     expect(wrong({ state: 'ZZ' })).toContain('no such state');
   });

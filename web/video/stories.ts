@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { STATES } from '../src/search/states.ts';
 import { readScript } from './phrases.ts';
 import { wrongText } from './spoken-voice.ts';
+import type { Town } from './town-words.ts';
+import { wrongTown } from './town-words.ts';
 import { ADDRESS } from './words.ts';
 
 export interface Source {
@@ -46,6 +48,8 @@ export interface Tale {
   readonly sources: readonly Source[];
   /** Why a stranger would send it to a friend, 1 to 10. */
   readonly share: number;
+  /** The same story as an "In this town" video, for those that are one (town.ts). */
+  readonly inThisTown?: Town;
 }
 
 export const HOW = ['closed', 'sent students home early'] as const;
@@ -126,6 +130,7 @@ export function wrongWith(tale: Tale): string[] {
     bad((error as Error).message);
   }
   if (tale.lines.some((line) => /[!—"“”]/.test(line))) bad('a line holds a mark no caption has');
+  if (tale.inThisTown !== undefined) wrong.push(...wrongTown(tale, tale.inThisTown));
   return wrong;
 }
 

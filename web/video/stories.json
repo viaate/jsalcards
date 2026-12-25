@@ -90,10 +90,11 @@
       "schools": ["422109002489"],
       "lines": [
         "This school sent everyone home / because of a bobcat.",
-        "June 2021, West Scranton High, / Pennsylvania. / A camera saw it / in the cafeteria.",
-        "The principal wrote that / animal control said bobcat, / and so did the Game Commission.",
+        "Scranton, Pennsylvania, 2021. / A camera saw it / in the cafeteria.",
+        "The principal wrote that / animal control said bobcat.",
         "Then a shelter / found its microchip.",
-        "It was a pet house cat, / missing for months. / It went home too."
+        "It was a house cat. / It went home too.",
+        "Snowlight can't predict cats / of any size, only snow days."
       ],
       "facts": [
         {
@@ -224,10 +225,10 @@
       "schools": ["062022002423"],
       "lines": [
         "This school sent everyone home / because a mountain lion walked / into an English classroom.",
-        "June 2022, Pescadero High, / California. / It was the day before / the last day of school.",
-        "At first, the superintendent / honestly thought / it was a senior prank.",
-        "It was a cub, and it was calm, / under a teacher's desk.",
-        "They named it Sage. / It moved to a zoo."
+        "Pescadero, California, 2022. / At first, the superintendent / thought it was a senior prank.",
+        "But it was real, / under a teacher's desk.",
+        "They named it Sage.",
+        "Snowlight can't predict / who walks into class, / only snow days."
       ],
       "facts": [
         {
@@ -320,10 +321,10 @@
       "schools": ["300480000117", "300480000118", "300480000936"],
       "lines": [
         "This town's school closed / because of three bears.",
-        "May 2026, Bridger, Montana. / A mother bear and her two young / were up a tree at school.",
-        "First, school was only / going to start late. / Then the whole day was off.",
+        "Bridger, Montana, 2026. / A mother and her two young / were up a tree at school.",
         "Public radio / called it a bear day.",
-        "The bears left that night. / The school wrote that they / had decided to move on."
+        "The bears left that night. / The school wrote that they / had decided to move on.",
+        "Snowlight can't predict bear days, / only snow days."
       ],
       "facts": [
         {
@@ -390,10 +391,10 @@
       "schools": ["361650001460"],
       "lines": [
         "This school closed for five weeks / because of the Olympics.",
-        "1980, Lake Placid High, New York. / It became the press center / for the Winter Games.",
-        "The desks were trucked away. / Typewriters filled the gym / from hoop to hoop.",
+        "Lake Placid, New York, 1980. / It became the press center.",
         "About 500 students out. / Over 3,000 reporters in.",
-        "The kids paid for it, though. / At Christmas, / they got just two days off."
+        "The desks out, typewriters in, / from hoop to hoop.",
+        "Snowlight can't predict / reporters in your gym, / only snow days."
       ],
       "facts": [
         {
@@ -480,11 +481,10 @@
       "visit": "210115000220",
       "lines": [
         "These schools closed / because of an eclipse.",
-        "August 2017, / Hopkinsville, Kentucky. / A total eclipse of the sun / was coming right over town.",
-        "About 30,000 people lived there. / They expected 50,000 visitors.",
-        "The worry was the traffic.",
-        "The sun was fully covered / for about 2 minutes / and 40 seconds.",
-        "School was closed / for two days."
+        "Hopkinsville, Kentucky, 2017. / A town of about 30,000 / expected 50,000 visitors.",
+        "The worry was traffic.",
+        "The sun was fully covered / for under 3 minutes. / School was closed two days.",
+        "An eclipse is always on time. / Snowlight is for snow days, / and those are not."
       ],
       "facts": [
         {
@@ -595,10 +595,10 @@
       ],
       "lines": [
         "A sixth grader sent cookies / to whoever calls snow days.",
-        "March 2024, Duluth, Minnesota. / It was already a snow day.",
-        "The note said / only the superintendent knew: / a thank-you for today, / or a bribe for tomorrow?",
-        "The next day, / the schools were closed again.",
-        "The district said the cookies / in no way influenced this, / but did not hurt it either."
+        "Duluth, Minnesota, 2024. / The note said / only the superintendent knew: / a thank-you for today, / or a bribe for tomorrow?",
+        "Next day, / school was off again.",
+        "The district said the cookies / in no way influenced this.",
+        "Snowlight doesn't take cookies, / it only predicts snow days."
       ],
       "facts": [
         {
@@ -658,15 +658,19 @@
       "schools": ["290588000131", "290588001113"],
       "lines": [
         "This school sent students home / because its snake got out.",
-        "February 2018, / Brentwood, Missouri. / It was the school's own / boa constrictor, named Boe.",
-        "About 400 middle and / high school students left early. / Nobody could find Boe.",
+        "Brentwood, Missouri, 2018. / It was the school's own boa, / and nobody could find it.",
         "Animal control / had a heat camera. / Part of the floor was torn up.",
-        "And there was Boe, / under the floor, by a pipe."
+        "And there it was, by a pipe.",
+        "Snowlight can't find a lost snake, / only snow days."
       ],
       "facts": [
         {
           "fact": "On Friday, Feb. 2, 2018, students of Brentwood High School and Brentwood Middle School in Brentwood, Missouri, were sent home early because the school's boa constrictor had escaped from her enclosure.",
           "sources": [1, 2, 3]
+        },
+        {
+          "fact": "The escaped snake could not be found, so students were released early.",
+          "sources": [3]
         },
         {
           "fact": "About 400 students were sent home.",
@@ -745,10 +749,10 @@
       ],
       "lines": [
         "These schools were online, / and still got a snow day.",
-        "December 2020, / Jefferson County, West Virginia. / Classes were only online.",
-        "Then came the first snow day. / The schools' letter said: / closed for students,",
-        "closed for virtual, / closed for staff.",
-        "The serious business of growing up / could wait a day. / Go build a snowman, it said."
+        "Jefferson County, / West Virginia, 2020.",
+        "The letter said: / closed for students, / closed for virtual, / closed for staff.",
+        "Growing up could wait a day. / Go build a snowman, it said.",
+        "Snowlight can't build the snowman, / only predict the snow day."
       ],
       "facts": [
         {
@@ -801,10 +805,11 @@
       "schools": ["250489002775"],
       "lines": [
         "This school closed / because of a skunk.",
-        "September 2025, McKay Elementary, / Fitchburg, Massachusetts. / At night, the skunk came in / through an open door.",
-        "A camera saw it come in. / Then it sprayed a classroom.",
-        "The mayor wrote that / sometimes life skunks us.",
-        "The kids got a Friday off. / And one more school day in June."
+        "Fitchburg, Massachusetts, 2025. / It came in at night / through an open door.",
+        "It sprayed one room.",
+        "The kids got Friday off, / and an extra day in June.",
+        "The mayor wrote: / sometimes life skunks us.",
+        "Snowlight can't predict / when life skunks you, / only snow days."
       ],
       "facts": [
         {
@@ -881,11 +886,12 @@
         "290000401991"
       ],
       "lines": [
-        "These schools closed / for an earthquake / that never came.",
-        "December 1990, / New Madrid, Missouri. / A man had predicted / a 50 percent chance of a big one.",
-        "Many scientists / said it was nonsense. / The schools closed for two days.",
-        "The big one never came. / On Wednesday, the kids / went back to class.",
-        "People had even bought T-shirts. / One said: It's Our Fault."
+        "These schools closed for / an earthquake that never came.",
+        "New Madrid, Missouri, 1990. / A man gave it / a 50 percent chance.",
+        "Many scientists / called it nonsense.",
+        "Schools closed two days. / Nothing happened.",
+        "A T-shirt said: / It's Our Fault.",
+        "Snowlight can't predict / earthquakes, only snow days."
       ],
       "facts": [
         {
@@ -953,10 +959,11 @@
       "schools": ["130078000313"],
       "lines": [
         "This school closed / because of bats.",
-        "January 2026, / St. Marys Elementary, Georgia. / Over 200 were caught on day one.",
-        "Bats are protected there, / so they had to be moved gently.",
-        "The kids moved out too. / More than 600 of them / went to college.",
-        "Really: their classes / moved to a college campus. / Lunch and recess too."
+        "Georgia, 2026. / Over 200 were caught on day one.",
+        "Bats are protected there, / so they were moved gently.",
+        "Then over 600 kids / went to college.",
+        "Really: their classes / moved to a college campus.",
+        "Snowlight can't get you / into college, it only / predicts snow days."
       ],
       "facts": [
         {
@@ -1034,10 +1041,10 @@
       "schools": ["411224001195"],
       "lines": [
         "This school canceled class / because of a bear.",
-        "June 2011, Tualatin Elementary, / Oregon. / A 200-pound bear / was on the sports field.",
-        "Most kids were told to stay home. / Some were already inside.",
-        "So they got a new subject. / Officials called it / a bear curriculum.",
-        "The bear was let go the next day, / a little groggy, but fine."
+        "Tualatin, Oregon, 2011. / It weighed 200 pounds, / and it was on the sports field.",
+        "Some kids were already inside. / So they studied / a bear curriculum.",
+        "The bear was let go / the next day.",
+        "Snowlight can't predict / the bear curriculum, / only snow days."
       ],
       "facts": [
         {
@@ -1121,10 +1128,10 @@
       ],
       "lines": [
         "Every school in this district / closed because of one sink.",
-        "May 2025, Mukwonago, Wisconsin. / In a science lab, / a sink overflowed.",
-        "Nobody noticed / for almost an hour.",
-        "And right under that lab / was the server room.",
-        "Email, phones, even the heating / and cooling system went out. / The next day, no school."
+        "Mukwonago, Wisconsin, 2025. / A lab sink overflowed, / and nobody noticed / for almost an hour.",
+        "Right under that lab / was the server room.",
+        "Email, phones, heating, / all went out.",
+        "Snowlight can't turn off a sink, / it only predicts snow days."
       ],
       "facts": [
         {
@@ -1173,62 +1180,6 @@
       ]
     },
     {
-      "key": "burning-garbage-harrisville-ut-2019",
-      "share": 8,
-      "reason": "burning trash",
-      "school": "GreenWood Charter School",
-      "town": "Harrisville",
-      "state": "UT",
-      "date": "2019-08-15",
-      "how": "closed",
-      "schools": ["490017701468"],
-      "lines": [
-        "This school closed / because of burning trash.",
-        "August 2019, GreenWood Charter, / Harrisville, Utah. / A garbage truck's load / was on fire.",
-        "So the driver dumped it / in the school parking lot.",
-        "The school said its own / kitchen manager told the driver / that was okay.",
-        "The fire was put out. / But nobody could use the lot / during the cleanup. / So, no school."
-      ],
-      "facts": [
-        {
-          "fact": "GreenWood Charter School in Harrisville, Utah cancelled classes for the day on Thursday, August 15, 2019.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "A garbage truck driver dumped a burning load of garbage in the school's parking lot.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "Classes were cancelled because the parking lot could not be used while crews cleaned up the garbage.",
-          "sources": [2]
-        },
-        {
-          "fact": "The fire was put out and no injuries were reported.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "According to school officials, the school's kitchen manager told the driver he could dump the garbage in the parking lot.",
-          "sources": [2]
-        }
-      ],
-      "sources": [
-        {
-          "url": "https://www.fox13now.com/2019/08/15/charter-school-in-harrisville-cancels-classes-after-garbage-truck-driver-dumps-burning-load-in-parking-lot",
-          "publisher": "FOX 13 Salt Lake City",
-          "title": "Charter school in Harrisville cancels classes after garbage truck driver dumps burning load in parking lot",
-          "date": "2019-08-15",
-          "says": "Citing the fire marshal: the driver dumped a burning load in the school's lot; fire out, no injuries; classes cancelled for the day Thursday; activities should resume Friday."
-        },
-        {
-          "url": "https://www.ksl.com/article/46618306/garbage-truck-burns-on-highway-89",
-          "publisher": "KSL.com",
-          "title": "Garbage truck burns on Highway 89",
-          "date": "2019-08-15",
-          "says": "Citing dispatchers and school officials: classes cancelled Thursday because the lot was inaccessible during cleanup; the kitchen manager told the driver the garbage could be dumped there; no reported injuries."
-        }
-      ]
-    },
-    {
       "key": "urinal-flood-lake-worth-tx-2022",
       "share": 8,
       "reason": "a urinal",
@@ -1240,10 +1191,11 @@
       "schools": ["482649002978"],
       "lines": [
         "This school closed for a week / because of a urinal.",
-        "February 2022, / Lake Worth High, Texas. / A band director found the water.",
-        "It got into the front offices, / the main entrance / and classrooms.",
+        "Lake Worth, Texas, 2022. / A band director found the water.",
+        "It got into the offices, / the entrance and classrooms.",
         "The gym was fine.",
-        "Students got five days off. / Then they got / four make-up days."
+        "Students got five days off, / then four make-up days.",
+        "Snowlight can't predict urinals, / only snow days."
       ],
       "facts": [
         {
@@ -1307,10 +1259,10 @@
       "schools": ["272343001146"],
       "lines": [
         "This school closed / because of pigeons.",
-        "May 2017, New Prague High, / Minnesota. / A dozen or more / were let loose inside. / It was a prank.",
+        "New Prague, Minnesota, 2017. / A dozen or more / were let loose inside.",
         "They flew around the building / and gathered by the skylight.",
-        "It was supposed to be / the last normal class day / before finals.",
-        "Instead, it officially became / a digital learning day."
+        "It officially became / a digital learning day.",
+        "Snowlight can't predict / pigeons at a skylight, / only snow days."
       ],
       "facts": [
         {
@@ -1363,10 +1315,10 @@
       "schools": ["450111000547"],
       "lines": [
         "This school let out early / because of a squirrel.",
-        "November 2026, Beaufort Middle, / South Carolina. / The squirrel chewed / through a power line.",
-        "The regular school phones / went out too.",
-        "The power company said / the repairs would take hours.",
-        "So at 12:15, on a Friday, / the students went home."
+        "Beaufort, South Carolina, 2026. / It chewed through / a power line.",
+        "The school phones went out too.",
+        "The repairs would take hours. / So at 12:15, / the students went home.",
+        "Snowlight can't predict / what a squirrel will chew, / only snow days."
       ],
       "facts": [
         {
@@ -1427,11 +1379,11 @@
         "090462001469"
       ],
       "lines": [
-        "These schools closed / because the bus fuel / turned to gel.",
-        "February 2026, Trumbull, / Connecticut. / It was so cold / that buses quit on the road.",
-        "The email came at 7:35. / The first bell at the high school / had already rung.",
-        "Some students / were already there.",
-        "One freshman heard the news / over the speaker, / and everybody cheering."
+        "These schools closed because / the bus fuel turned to gel.",
+        "Trumbull, Connecticut, 2026. / Buses quit on the road.",
+        "The high school's first bell / had already rung / when the email came.",
+        "One student heard the news / over the speaker, / and everybody cheering.",
+        "Snowlight can't predict / gel in the fuel tank, / only snow days."
       ],
       "facts": [
         {
@@ -1487,11 +1439,11 @@
       "how": "closed",
       "schools": ["550522000561", "550522002245", "550522001456"],
       "lines": [
-        "This school closed / so everyone could go / to a basketball game.",
-        "March 2022, Gibraltar schools, / Fish Creek, Wisconsin. / The boys had made it to state / for the first time ever.",
-        "Tip-off was at 9:05 AM. / The fan buses were set / to leave at 4:30.",
-        "The school asked / for 1,000 tickets.",
-        "They lost, 61 to 28. / But more than 1,000 fans / were there to see it."
+        "This school closed / for a basketball game.",
+        "Fish Creek, Wisconsin, 2022. / The team had made it to state / for the first time.",
+        "The fan buses were set / to leave at 4:30 in the morning.",
+        "They lost, 61 to 28. / But over 1,000 fans were there.",
+        "Snowlight can't predict / who makes it to state, / only snow days."
       ],
       "facts": [
         {
@@ -1558,11 +1510,11 @@
       "how": "sent students home early",
       "schools": ["370231002633"],
       "lines": [
-        "This school sent everyone home / because of one skunk.",
-        "September 2021, Lake Norman High, / North Carolina. / The skunk snuck in / the back door.",
-        "It ran down the hallway. / It sprayed.",
-        "More than 1,800 people left / after about three hours of class.",
-        "The school's official statement / had this line in it. / There is a skunk in the building."
+        "This school sent everyone home / because of a skunk.",
+        "Mooresville, / North Carolina, 2021. / It snuck in the back door, / ran down the hall / and sprayed.",
+        "Over 1,800 people left.",
+        "The statement said: / There is a skunk in the building.",
+        "Snowlight can't predict / who comes in the back door, / only snow days."
       ],
       "facts": [
         {
@@ -1633,10 +1585,10 @@
       "schools": ["421410001776"],
       "lines": [
         "This school sent students home / because of flying ants.",
-        "May 2023, Lower Dauphin High, / Hummelstown, Pennsylvania. / The ants were in the cafeteria.",
+        "Hummelstown, Pennsylvania, 2023. / The ants were in the cafeteria.",
         "So the school / could not serve lunch.",
-        "No lunch, no school. / At 10:30 on a Friday morning, / the students were sent home.",
-        "All the other schools / were to stay open as normal. / No ant day for them."
+        "No lunch, no school. / At 10:30, students went home.",
+        "Snowlight can't predict ant days, / only snow days."
       ],
       "facts": [
         {
@@ -1685,10 +1637,10 @@
       "schools": ["061887002291"],
       "lines": [
         "This school closed / because its toilets backed up.",
-        "August 2016, Westlake Elementary, / Daly City, California. / It was every bathroom.",
-        "The superintendent blamed things / like too many paper towels / and flushable wipes.",
+        "Daly City, California, 2016. / It was every bathroom.",
+        "The superintendent blamed / things like paper towels / and flushable wipes.",
         "Which, the superintendent said, / we are learning / are not really flushable.",
-        "The kids got a Tuesday off."
+        "Snowlight can't unclog a toilet, / it only predicts snow days."
       ],
       "facts": [
         {
@@ -1748,10 +1700,10 @@
       "schools": ["090294000618"],
       "lines": [
         "This school closed because / its town ran out of salt.",
-        "February 2025, Norfolk, / Connecticut. / There was ice / on every road in town.",
-        "The town had ordered more salt. / It did not come in time.",
-        "So Botelle Elementary / closed for the day.",
-        "And the nickname of this town? / The Icebox of Connecticut."
+        "Norfolk, Connecticut, 2025. / There was ice / on every road in town.",
+        "More salt was ordered. / It did not come in time.",
+        "The nickname of this town? / The Icebox of Connecticut.",
+        "Snowlight can't bring the salt, / it only predicts snow days."
       ],
       "facts": [
         {
@@ -1820,10 +1772,10 @@
       ],
       "lines": [
         "These schools closed / for a country concert.",
-        "October 2018, / Edgefield County, South Carolina. / Luke Bryan was playing on a farm.",
+        "Edgefield County, / South Carolina, 2018. / Luke Bryan was playing on a farm.",
         "The roads to the show / were also the school bus roads.",
-        "So every school in the district / closed that Friday.",
-        "The kids paid in December. / A half day became a full day, / and a day off became a half day."
+        "The kids paid in December: / a day off became a half day.",
+        "Snowlight can't predict / country concerts, / only snow days."
       ],
       "facts": [
         {
@@ -2156,10 +2108,10 @@
       ],
       "lines": [
         "These schools closed / because the Astros won it all.",
-        "November 2017, Houston, Texas. / It was the team's first / World Series title ever.",
-        "The victory parade / was on a Friday. / Almost 1,000 school workers / asked for that afternoon off.",
+        "Houston, Texas, 2017. / It was their first / World Series title ever.",
+        "Almost 1,000 school workers / asked for one afternoon off.",
         "Over 200,000 students / got the whole day.",
-        "And they did not / have to make it up."
+        "Snowlight can't predict / the World Series, / only snow days."
       ],
       "facts": [
         {
@@ -2212,10 +2164,10 @@
       "schools": ["270046605297", "270046605301", "270046605302", "270046605507", "270046612936"],
       "lines": [
         "These schools closed for 3 days / because the local teams / were too good.",
-        "March 2024, Rock Ridge schools, / in Virginia, Minnesota.",
-        "Girls basketball made it to state. / So did two youth hockey teams. / Substitutes were hard to find.",
-        "The vote to close was unanimous. / People at the meeting cheered.",
-        "And one student on the board said: / Oh, thank goodness."
+        "Virginia, Minnesota, 2024. / Three teams made it to state.",
+        "The vote was unanimous. / People cheered.",
+        "One student on the board said: / Oh, thank goodness.",
+        "Snowlight can't predict / when teams get too good, / only snow days."
       ],
       "facts": [
         {
@@ -2279,11 +2231,12 @@
         "172448006900"
       ],
       "lines": [
-        "This school district closed / because of a basketball game.",
-        "March 2026, Kaneland schools, / Maple Park, Illinois. / The boys team was {35-0|35 and 0}.",
-        "Their state semifinal / was at 10 AM on a Friday.",
-        "The district expected / so many absences / that it called off school.",
-        "The team finished third in state. / And the day off / had to be made up in May."
+        "This district closed / because of a basketball game.",
+        "Maple Park, Illinois, 2026. / The team was {35-0|35 and 0}.",
+        "The state semifinal / was at 10 AM on a Friday.",
+        "The district expected / too many kids to be absent.",
+        "The day had to be made up in May.",
+        "Snowlight can't predict / basketball, only snow days."
       ],
       "facts": [
         {
@@ -2358,10 +2311,10 @@
       "schools": ["240048000843"],
       "lines": [
         "This school closed because / a hole opened out front.",
-        "March 2026, Germantown Elementary, / Maryland. / The sinkhole showed up / just after 6:30 AM.",
-        "A big sewer pipe / under it had collapsed. / It was 30 inches wide.",
+        "Germantown, Maryland, 2026. / A big sewer pipe / under it had collapsed.",
         "That was a Thursday. / And Friday was already / a day without classes.",
-        "One hole. / A four-day weekend."
+        "One hole. / A four-day weekend.",
+        "Snowlight can't predict / holes in the ground, / only snow days."
       ],
       "facts": [
         {
@@ -2410,133 +2363,6 @@
       ]
     },
     {
-      "key": "parking-lots-not-plowed-comstock-mi-2022",
-      "share": 7,
-      "reason": "its own parking lots",
-      "school": "Comstock Public Schools",
-      "town": "Comstock",
-      "state": "MI",
-      "date": "2022-02-04",
-      "how": "closed",
-      "schools": [
-        "261059000157",
-        "261059004525",
-        "261059004527",
-        "261059004531",
-        "261059008526",
-        "261059009080"
-      ],
-      "lines": [
-        "These schools closed / because of parking lots.",
-        "February 2022, Comstock, Michigan. / A company was hired to plow them. / They were not cleared in time.",
-        "The district found out / at about 6:15 AM.",
-        "When it told families, / school buses were already running.",
-        "Other schools were open again. / Comstock got its third / snow day in a row."
-      ],
-      "facts": [
-        {
-          "fact": "Comstock Public Schools canceled school on Friday, February 4, 2022.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "The reason was that the plow company hired by the district had not cleared the parking lots in time.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "The district had been assured the lots would be plowed, and found out at about 6:15 a.m. that they were not.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "The announcement went out on Facebook at 6:57 a.m., when school buses were already running.",
-          "sources": [2]
-        },
-        {
-          "fact": "It was the students' third snow day in a row, but for a different reason.",
-          "sources": [2]
-        },
-        {
-          "fact": "Schools across the region were back in session.",
-          "sources": [1]
-        }
-      ],
-      "sources": [
-        {
-          "url": "https://arcwestmichigan.com/news/local/comstock-public-schools-superintendent-calls-last-minute-snow-day",
-          "publisher": "WWMT News Channel 3 (on arcwestmichigan.com)",
-          "title": "Comstock Public Schools superintendent calls last minute snow day",
-          "date": "2022-02-04",
-          "says": "School in Comstock was canceled Friday morning with some people already on their way because the contracted plow company did not clear lots and driveways in time; quotes the superintendent's letter; schools across the region were back in session."
-        },
-        {
-          "url": "https://woodradio.iheart.com/content/2022-02-04-comstock-public-schools-blames-late-cancellation-on-plow-problems",
-          "publisher": "Newsradio WOOD 1300 (summary of WOOD TV report)",
-          "title": "Comstock Public Schools blames late cancellation on plow problems",
-          "date": "2022-02-05",
-          "says": "Third snow day in a row on Friday, for a different reason; plow company could not clear the lots; Facebook notice at 6:57 a.m. with buses already running."
-        }
-      ]
-    },
-    {
-      "key": "not-enough-bus-drivers-swanville-me-2019",
-      "share": 6,
-      "reason": "too few bus drivers",
-      "school": "Nickerson Elementary School",
-      "town": "Swanville",
-      "state": "ME",
-      "date": "2019-01-07",
-      "how": "closed",
-      "schools": ["231482223192"],
-      "lines": [
-        "This school closed because / too few bus drivers could work.",
-        "January 2019, / Nickerson Elementary, / in Swanville, Maine.",
-        "The weather was not the problem. / The morning was cold but clear.",
-        "Parents heard at about 6 AM. / 86 kids went to that school.",
-        "The superintendent said / it was very unlikely / to happen again."
-      ],
-      "facts": [
-        {
-          "fact": "Classes at Kermit S. Nickerson Elementary School in Swanville, Maine were canceled on Monday, January 7, 2019.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "Several bus drivers were unable to work that day and the district was short of substitute drivers.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "86 children attended the school.",
-          "sources": [1]
-        },
-        {
-          "fact": "The morning was cold but clear, with no bad weather in the forecast.",
-          "sources": [1]
-        },
-        {
-          "fact": "Parents learned about it at about 6 a.m.",
-          "sources": [1]
-        },
-        {
-          "fact": "The superintendent said it was very unlikely to happen again.",
-          "sources": [1]
-        }
-      ],
-      "sources": [
-        {
-          "url": "https://www.bangordailynews.com/2019/01/07/news/bus-driver-shortage-forces-maine-school-to-cancel-classes",
-          "publisher": "Bangor Daily News",
-          "title": "Bus driver shortage forces Maine school to cancel classes",
-          "date": "2019-01-07",
-          "says": "Own reporting with superintendent, board chair and parent: 86 children, clear weather, parents told about 6 a.m., several drivers unable to work and too few substitutes."
-        },
-        {
-          "url": "https://whdh.com/news/elementary-school-cancels-classes-over-bus-driver-shortage/",
-          "publisher": "Associated Press (via WHDH 7News)",
-          "title": "Elementary school cancels classes over bus driver shortage",
-          "date": "2019-01-08",
-          "says": "Officials canceled classes at Kermit Nickerson Elementary in Swanville on Monday after several bus drivers were unable to work; two other schools lacked buses but students could attend if dropped off."
-        }
-      ]
-    },
-    {
       "key": "fireside-snow-day-mendon-ma-2020",
       "share": 6,
       "reason": "snow, with a song",
@@ -2548,10 +2374,10 @@
       "schools": ["250768001200", "250768001202", "250768001277", "250768001279"],
       "lines": [
         "These schools closed for snow, / and the superintendent sang.",
-        "December 2020, Mendon, / Massachusetts. / He made a video / by a fireplace, with hot cocoa.",
-        "He said it was a real snow day. / None of this / remote learning stuff.",
-        "He said everyone needed / a bit of a break / from the screens.",
-        "And after a sip of cocoa, / he sang The Christmas Song."
+        "Mendon, Massachusetts, 2020. / He made a video / by a fireplace, with cocoa.",
+        "He said it was a real snow day, / none of this / remote learning stuff.",
+        "Then he sang / The Christmas Song.",
+        "Snowlight can't sing, / it only predicts snow days."
       ],
       "facts": [
         {
@@ -2628,10 +2454,10 @@
       ],
       "lines": [
         "These schools closed / because of football traffic.",
-        "August 2024, / Morgantown, West Virginia. / A big college game was coming.",
-        "The game was on Saturday. / The schools closed on Friday.",
+        "Morgantown, West Virginia, 2024. / The game was on Saturday. / The schools closed on Friday.",
         "The district did not want kids / on buses for hours.",
-        "With Labor Day, students got / a four-day weekend. / Staff still had to work Friday."
+        "Staff still had to work.",
+        "Snowlight can't predict / football traffic, / only snow days."
       ],
       "facts": [
         {
@@ -2717,10 +2543,10 @@
       "visit": "130543001776",
       "lines": [
         "These schools closed / because of one long bus trip.",
-        "November 2024, Waycross, Georgia. / The football team / had a playoff game / about five hours away.",
-        "The band and the cheerleaders / were going too. / The plan took 13 school buses.",
-        "There were not enough drivers / to do that and take kids home.",
-        "So all the schools closed. / The team lost, 35 to 6."
+        "Waycross, Georgia, 2024. / The football team had a game / about five hours away.",
+        "The plan took 13 school buses.",
+        "There were not enough drivers / to take kids home too.",
+        "Snowlight can't predict / a five-hour road trip, / only snow days."
       ],
       "facts": [
         {
@@ -2794,10 +2620,11 @@
       "schools": ["422601006360"],
       "lines": [
         "This school closed / because of bees.",
-        "September 2024, / Mifflinburg Elementary, / Pennsylvania.",
-        "Bees were in the building. / That week, a pest company tried / to fix it with the kids there.",
-        "It was not working. / So on Friday, about 450 kids / stayed home.",
-        "The date? / Friday the 13th."
+        "Mifflinburg, Pennsylvania, 2024. / Bees were in the building.",
+        "A pest company tried to help / with the kids there. / It was not working.",
+        "So about 450 kids stayed home.",
+        "The date? / Friday the 13th.",
+        "Snowlight can't predict / bees or bad luck, / only snow days."
       ],
       "facts": [
         {
@@ -2846,157 +2673,6 @@
       ]
     },
     {
-      "key": "pope-next-door-el-paso-tx-2016",
-      "share": 7,
-      "reason": "the Pope's visit next door",
-      "school": "El Paso Independent School District",
-      "town": "El Paso",
-      "state": "TX",
-      "date": "2016-02-17",
-      "how": "closed",
-      "schools": [
-        "481830001661",
-        "481830001662",
-        "481830001663",
-        "481830001666",
-        "481830001668",
-        "481830001669",
-        "481830001672",
-        "481830001674",
-        "481830001676",
-        "481830001677",
-        "481830001678",
-        "481830001679",
-        "481830001681",
-        "481830001683",
-        "481830001686",
-        "481830001687",
-        "481830001688",
-        "481830001691",
-        "481830001694",
-        "481830001695",
-        "481830001697",
-        "481830001700",
-        "481830001701",
-        "481830001703",
-        "481830001704",
-        "481830001705",
-        "481830001706",
-        "481830001707",
-        "481830001708",
-        "481830001709",
-        "481830001713",
-        "481830001715",
-        "481830001717",
-        "481830001720",
-        "481830001721",
-        "481830001722",
-        "481830002421",
-        "481830003786",
-        "481830003791",
-        "481830003812",
-        "481830003860",
-        "481830005464",
-        "481830005707",
-        "481830005741",
-        "481830005982",
-        "481830005984",
-        "481830005985",
-        "481830006251",
-        "481830006403",
-        "481830006945",
-        "481830007591",
-        "481830007882",
-        "481830008209",
-        "481830008545",
-        "481830008776",
-        "481830009230",
-        "481830010638",
-        "481830010639",
-        "481830010640",
-        "481830010641",
-        "481830010642",
-        "481830010643",
-        "481830010644",
-        "481830010645",
-        "481830010646",
-        "481830010647",
-        "481830010649",
-        "481830010650",
-        "481830012055",
-        "481830013596",
-        "481830013868",
-        "481830014056",
-        "481830014071",
-        "481830014232",
-        "481830021236",
-        "481830023178",
-        "481830023179"
-      ],
-      "lines": [
-        "These schools closed because / of a visit to another country.",
-        "February 2016, El Paso, Texas. / Pope Francis / was in Juarez, Mexico, / right across the border.",
-        "The school board voted / for the day off. / The vote was unanimous.",
-        "Every school in the district / was closed that Wednesday.",
-        "But students paid for it early. / They had class on Monday, / which was Presidents' Day."
-      ],
-      "facts": [
-        {
-          "fact": "All El Paso Independent School District schools and offices were closed on Wednesday, February 17, 2016, for one day.",
-          "sources": [1, 2, 3]
-        },
-        {
-          "fact": "The reason was Pope Francis's visit to Ciudad Juarez, Mexico, directly across the border.",
-          "sources": [2, 4]
-        },
-        {
-          "fact": "The school board voted unanimously for the day off, citing safety and logistics.",
-          "sources": [4]
-        },
-        {
-          "fact": "El Paso ISD held classes on Presidents' Day, February 15, 2016, to make up for it.",
-          "sources": [1, 2, 5]
-        }
-      ],
-      "sources": [
-        {
-          "url": "https://kvia.com/news/2016/01/26/10-episd-schools-will-let-out-early-day-before-popes-juarez-visit-start-late-day-after/",
-          "publisher": "KVIA ABC-7",
-          "title": "10 EPISD schools will let out early day before pope's Juarez visit, start late day after",
-          "date": "2016-01-26",
-          "says": "All EPISD schools and offices closed Wednesday, Feb. 17, made up with classes on Feb. 15, Presidents Day."
-        },
-        {
-          "url": "https://www.nbcdfw.com/news/local/el-paso-area-schools-to-close-for-popes-visit-to-juarez/164280/",
-          "publisher": "NBC 5 Dallas-Fort Worth (Associated Press)",
-          "title": "El Paso-Area Schools to Close for Pope's Visit to Juarez",
-          "date": "2016-01-20",
-          "says": "Ysleta, Socorro and El Paso districts cancel classes Feb. 17 for the papal visit to Juarez, directly across the border; El Paso holds classes on Presidents Day instead."
-        },
-        {
-          "url": "https://kisselpaso.com/el-paso-school-districts-cancel-classes-for-papal-visit/",
-          "publisher": "KISS FM El Paso",
-          "title": "El Paso, Ysleta, and Socorro ISD Cancel Classes for Papal Visit",
-          "date": "2016-01-20",
-          "says": "The three largest districts shut schools and offices on Wednesday, Feb. 17 because of the visit; Presidents Day is EPISD's makeup day."
-        },
-        {
-          "url": "https://kvia.com/news/2016/01/19/el-paso-isd-authorities-asked-district-to-close-schools-for-pope-visit/",
-          "publisher": "KVIA ABC-7",
-          "title": "El Paso ISD: Authorities asked district to close schools for Pope visit",
-          "date": "2016-01-19",
-          "says": "The board voted unanimously to give students the day off on Feb. 17 for the Pope's visit to Juarez, for safety and logistics; make-up day is Presidents Day."
-        },
-        {
-          "url": "https://kvia.com/news/2016/02/15/presidents-day-closures-3/",
-          "publisher": "KVIA ABC-7",
-          "title": "Presidents' Day Closures",
-          "date": "2016-02-15",
-          "says": "Lists EPISD among schools open on Presidents' Day because they switched the day off with the Pope's visit on Wednesday."
-        }
-      ]
-    },
-    {
       "key": "brewers-parade-wauwatosa-wi-2026",
       "share": 6,
       "reason": "the World Series",
@@ -3024,11 +2700,10 @@
         "551599002921"
       ],
       "lines": [
-        "These schools closed / because the Brewers / won the World Series.",
-        "October 2026, / Wauwatosa, Wisconsin, / right next to Milwaukee. / It was the Brewers' / first title ever.",
-        "The parade was on a Friday. / Families got an email / the afternoon before.",
-        "The district spent one of its / built-in calendar days / on baseball.",
-        "No classes. / But sports after school / were still on the schedule."
+        "These schools closed because / the Brewers won / the World Series.",
+        "Wauwatosa, Wisconsin, 2026. / It was their first title ever.",
+        "The parade was on a Friday. / The district spent one of its / built-in calendar days / on baseball.",
+        "Snowlight can't predict / a parade on a Friday, / only snow days."
       ],
       "facts": [
         {
@@ -3070,84 +2745,6 @@
           "title": "FULL LIST: School closures for Brewers 2026 World Series parade",
           "date": "2026-10-30",
           "says": "Wauwatosa School District closed Friday, Oct. 30, all classes cancelled, before- and after-school programs and athletics as scheduled; first World Series title in franchise history."
-        }
-      ]
-    },
-    {
-      "key": "too-many-teams-traveling-midlothian-tx-2021",
-      "share": 5,
-      "reason": "18 teams and clubs on the road",
-      "school": "Midlothian Independent School District",
-      "town": "Midlothian",
-      "state": "TX",
-      "date": "2021-11-19",
-      "how": "closed",
-      "schools": [
-        "483060003458",
-        "483060006303",
-        "483060006304",
-        "483060006586",
-        "483060007589",
-        "483060007590",
-        "483060010630",
-        "483060010631",
-        "483060011529",
-        "483060012896",
-        "483060013079",
-        "483060013755",
-        "483060014119"
-      ],
-      "lines": [
-        "This district closed because / too many people would be away.",
-        "November 2021, Midlothian, Texas. / 18 school programs / were traveling on the same day.",
-        "Football, basketball, swimming, / golf, wrestling and theater.",
-        "That left too few buses / and too few substitute teachers.",
-        "So school was off / for students and staff. / And students did not / have to make it up."
-      ],
-      "facts": [
-        {
-          "fact": "Midlothian ISD in Texas canceled school for students and staff on Friday, November 19, 2021.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "There were not enough substitute teachers to cover the classrooms, with many students traveling across the state for arts and athletics that day.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "The travel would also have left too few buses for normal routes.",
-          "sources": [1, 2]
-        },
-        {
-          "fact": "The district said it had 'an incredible 18 programs traveling', most leaving as early as noon.",
-          "sources": [1]
-        },
-        {
-          "fact": "Both high school football teams were in playoff (Area Championship) rounds, which involved bands, drill teams and cheerleaders.",
-          "sources": [1]
-        },
-        {
-          "fact": "Both high schools' theatre groups were going to the Texas Thespian Festival, and there were also basketball, swimming, golf and wrestling events.",
-          "sources": [1]
-        },
-        {
-          "fact": "Students did not have to make up the day.",
-          "sources": [1, 2]
-        }
-      ],
-      "sources": [
-        {
-          "url": "https://www.cbsnews.com/texas/news/midlothian-isd-closing-schools-friday-traveling-staff-substitutes/",
-          "publisher": "CBS Texas (CBSDFW)",
-          "title": "Midlothian ISD Closing Schools Friday Due To Traveling Staff, Not Enough Substitutes",
-          "date": "2021-11-16",
-          "says": "Prints the district's statement canceling school for students and staff on Friday, Nov. 19: 18 programs traveling, not enough substitutes, bus strain; lists events; no make-up day."
-        },
-        {
-          "url": "https://www.audacy.com/krld/news/local/midlothian-school-district-cancels-classes-friday",
-          "publisher": "NewsRadio 1080 KRLD",
-          "title": "Midlothian school district cancels classes Friday, not enough substitute teachers",
-          "date": "2021-11-16",
-          "says": "The district decided to cancel classes Friday: not enough substitutes, many students traveling across the state for art and athletics, not enough buses for regular routes, no make-up day."
         }
       ]
     }
