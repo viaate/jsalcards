@@ -434,6 +434,37 @@ describe('a slow log in or sign up, with another person signed in meanwhile', ()
       expect(localStorage.getItem(TOKEN_KEY)).toBe(NEW_TOKEN);
       expect(api.calls.at(-1)).toMatchObject({ path: '/v1/logout', token: TOKEN });
     });
+
+  it('gives the page to the person who pressed last, also when the earlier one is answered first', async () => {
+    const answers: (() => void)[] = [];
+    const api = fakeApi(
+      (c) =>
+        new Promise((resolve) => {
+          if (c.path !== '/v1/login') resolve({ ok: true });
+          else {
+            const mine = answers.length === 0 ? late : next;
+            answers.push(() => {
+              resolve(mine);
+            });
+          }
+        }),
+    );
+    const store = createAccountStore(api, opts());
+    const first = store.login('sam@example.com', 'snow day on tuesday');
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(1);
+    });
+    const second = store.login('alex@example.com', 'snow day on friday');
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    answers[0]?.();
+    await first;
+    answers[1]?.();
+    await second;
+    expect(store.state.user?.id).toBe('u2');
+    expect(localStorage.getItem(TOKEN_KEY)).toBe(NEW_TOKEN);
+  });
 });
 
 describe('notifications around the session (account/notify.ts)', () => {

@@ -193,6 +193,10 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
     for (const listener of [...listeners]) listener(state);
   };
 
+  /** The log ins and sign ups pressed so far, and the latest of them that opened a session. */
+  let turns = 0;
+  let lastIn = 0;
+
   const signIn = (next: { token: string; user: User }): void => {
     token = next.token;
     writeToken(token);
@@ -200,16 +204,19 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
   };
 
   /**
-   * Asks for a new session (`ask`), started while the page held `held`. An answer that comes once
-   * the page has another session is dropped, and its session ended: a slow log in never takes the
-   * page over from the next person.
+   * Asks for a new session (`ask`), pressed as the `turn`-th log in or sign up of the page. An
+   * answer that comes once a later press has signed the page in is dropped, and its session
+   * ended: a slow log in never takes the page over from the next person.
    */
   const opened = async <T extends { token: string }>(
-    held: string | null,
+    turn: number,
     ask: () => Promise<T>,
   ): Promise<T> => {
     const result = await ask();
-    if (token === held) return result;
+    if (turn > lastIn) {
+      lastIn = turn;
+      return result;
+    }
     void api.call('POST', '/v1/logout', undefined, result.token).catch(() => undefined);
     throw new ApiError('signed_out', 401);
   };
@@ -393,10 +400,10 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
       const problem = passwordProblem(password);
       if (problem !== null) throw new ApiError(problem, 400);
       if (!over13) throw new ApiError('over13_required', 400);
-      const held = token;
+      const turn = ++turns;
       const keys = await freshKeys(password, email);
       signIn(
-        await opened(held, () =>
+        await opened(turn, () =>
           api.call<{ token: string; user: User }>('POST', '/v1/signup', {
             name: name.trim(),
             email: normalizeLogin(email),
@@ -409,10 +416,10 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
     },
     async login(login, password) {
       if (password.length === 0 || characters(password) > 128) throw new ApiError('bad_login', 401);
-      const held = token;
+      const turn = ++turns;
       const salt = await saltFor(login);
       const key = await derive(salt, password);
-      const result = await opened(held, () =>
+      const result = await opened(turn, () =>
         api.call<{ token: string; user: User }>('POST', '/v1/login', {
           login: normalizeLogin(login),
           key,
