@@ -517,15 +517,20 @@ is a small one to start from; its words are the test's (`tests/fixtures/video/to
 things of a school to draw them with: lockers, a clock, a desk, a book, a pencil, a board, lamps, a tray.
 A pause in her words is filled with one small thing that happens: lockers slam, a pencil falls off the desk.
 
-Six stories have a play for every line. Each is 12 bars, and with the line all of them end on 34.53 s,
-1,036 frames. The cat's is `town-bobcat.ts`, the sunny day's `town-sunny.ts`; the other four:
+Ten stories have a play for every line. Six are 12 bars, and with the line all of them end on 34.53 s,
+1,036 frames; four are 10 bars, and 29.43 s, 883 frames with it. The cat's is `town-bobcat.ts`, the sunny
+day's `town-sunny.ts`, both of 12 bars; the other eight:
 
-| Story                                 | Its play          | What it draws with                                                             |
-| ------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |
-| `cookie-bribe-duluth-mn-2024`         | `town-cookies.ts` | `sweets.ts`, `parcel.ts`, `snowfall.ts`, `cookie-rooms.ts`, `cookie-things.ts` |
-| `mountain-lion-pescadero-ca-2022`     | `town-lion.ts`    | `cougar.ts`, `lion-class.ts`, `lion-tales.ts`                                  |
-| `sink-left-running-mukwonago-wi-2025` | `town-sink.ts`    | `basin.ts`, `goose.ts`, `sink-rooms.ts`                                        |
-| `bears-bridger-mt-2026`               | `town-bears.ts`   | `bear.ts`, `tree.ts`, `bear-things.ts`                                         |
+| Story                                      | Bars | Its play           | What it draws with                                                             |
+| ------------------------------------------ | ---- | ------------------ | ------------------------------------------------------------------------------ |
+| `cookie-bribe-duluth-mn-2024`              | 12   | `town-cookies.ts`  | `sweets.ts`, `parcel.ts`, `snowfall.ts`, `cookie-rooms.ts`, `cookie-things.ts` |
+| `mountain-lion-pescadero-ca-2022`          | 12   | `town-lion.ts`     | `cougar.ts`, `lion-class.ts`, `lion-tales.ts`                                  |
+| `sink-left-running-mukwonago-wi-2025`      | 12   | `town-sink.ts`     | `basin.ts`, `goose.ts`, `sink-rooms.ts`                                        |
+| `bears-bridger-mt-2026`                    | 12   | `town-bears.ts`    | `bear.ts`, `tree.ts`, `bear-things.ts`                                         |
+| `earthquake-prediction-new-madrid-mo-1990` | 10   | `town-quake.ts`    | `quake-things.ts`, `quake-recorder.ts`, `quake-river.ts`                       |
+| `olympics-lake-placid-ny-1980`             | 10   | `town-olympics.ts` | `olympic-things.ts`, `winter-games.ts`                                         |
+| `bus-fuel-turned-to-gel-trumbull-ct-2026`  | 10   | `town-jelly.ts`    | `jelly-bus.ts`, `jelly-engine.ts`, `jelly-rooms.ts`, `jelly-things.ts`         |
+| `build-a-snowman-jefferson-county-wv-2020` | 10   | `town-snowman.ts`  | `snowman.ts`, `snow-rooms.ts`, `jefferson.ts`                                  |
 
 ```sh
 npm run video -- --kind town --story bears-bridger-mt-2026 --silent # the whole video without her voice
