@@ -82,10 +82,14 @@ final class CardProof: XCTestCase {
     }
 
     private func openOurs() {
-        tap("plus", plus)
-        sleep(2)
         let ours = NSPredicate(format: "label BEGINSWITH 'Snowlight'")
-        if firstOf([messages.descendants(matching: .any).matching(ours).firstMatch], 3) == nil {
+        let list = [messages.descendants(matching: .any).matching(ours).firstMatch, messages.buttons["More"], messages.cells["More"], messages.staticTexts["More"]]
+        // A first tap on the plus can go nowhere too.
+        for _ in 1...4 {
+            tap("plus", plus)
+            if firstOf(list, 6) != nil { break }
+        }
+        if !list[0].exists {
             tap("more", [messages.buttons["More"], messages.cells["More"], messages.staticTexts["More"]])
             sleep(1)
             messages.swipeUp()
@@ -138,7 +142,7 @@ final class CardProof: XCTestCase {
     /// Taps the sent card, which opens it over the chat, photographs that, and closes it. From then on the bubble itself is
     /// live by the app's own doing; where it is not, the test tells it its message, and says so.
     private func tapAndClose(_ name: String, at spot: Double = 0.42) {
-        for _ in 1...2 where !says("is/sheet") {
+        for spot in isPad ? [0.25, 0.3, 0.2, 0.36] : [spot, spot] where !says("is/sheet") {
             tapTheCard(spot)
             sleep(6)
         }
@@ -158,7 +162,7 @@ final class CardProof: XCTestCase {
     /// Puts away the card that is over the chat.
     private func close() {
         for turn in 1...5 where says("is/sheet") {
-            let from = turn % 2 == 1 ? 0.0905 : 0.12
+            let from = isPad ? [0.09, 0.2, 0.26, 0.14, 0.32][turn - 1] : turn % 2 == 1 ? 0.0905 : 0.12
             messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(forDuration: 0.1, thenDragTo: messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
             sleep(3)
         }
@@ -176,9 +180,14 @@ final class CardProof: XCTestCase {
         }
     }
 
+    /// The list of chats stands beside the chat there, and the card at its right edge.
+    private var isPad: Bool {
+        messages.frame.width > 700
+    }
+
     /// The middle of the sent card.
     private func tapTheCard(_ height: Double = 0.42) {
-        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: height)).tap()
+        messages.coordinate(withNormalizedOffset: CGVector(dx: isPad ? 0.83 : 0.55, dy: height)).tap()
     }
 
     /// Words typed and sent by hand, over the card.
