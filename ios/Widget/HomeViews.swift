@@ -82,7 +82,7 @@ struct HomeFace: View {
 
 // The design's own numbers -----------------------------------------------------------------------
 
-/// The sizes of the words, and where each line's baseline stands from the widget's top.
+/// The sizes of the words, and where each line's baseline stands from the widget's top on an iPhone 17 Pro.
 private struct NightLook {
     let number: CGFloat
     let word: CGFloat
@@ -109,6 +109,11 @@ private struct NightLook {
     /// The widget's width on an iPhone 17 Pro.
     static func usual(_ size: NightSize) -> CGFloat {
         CGFloat(size.width) - (size == NightSize.small ? 5.67 : 14.33)
+    }
+
+    /// Its height there.
+    static func tall(_ size: NightSize) -> CGFloat {
+        CGFloat(size.height) - (size == NightSize.large ? 17 : 5.67)
     }
 
     /// The school's own mark: a touch smaller on the small one, larger on the large one; and the other schools' lights.
@@ -390,13 +395,15 @@ private struct NightWords: View {
         // Larger lines take their room from over them: the last one's baseline never moves.
         let firstAt: CGFloat = lines.second.isEmpty ? look.firstAt : look.secondAt - (look.secondAt - look.firstAt) * grown
         let wordAt: CGFloat = firstAt - (look.firstAt - look.wordAt) * grown
+        // They stand on the widget's foot, as far from it on an iPad, whose large one is no taller than wide.
+        let foot: CGFloat = room.height - NightLook.tall(size) * scale
         ZStack {
             big(look)
-                .hung(at: wordAt * scale)
+                .hung(at: foot + wordAt * scale)
             line(lines.first, look.first, Font.Weight.semibold, isOut ? 0.8 : 0.95)
-                .hung(at: firstAt * scale)
+                .hung(at: foot + firstAt * scale)
             line(lines.second, look.second, Font.Weight.medium, isOut ? 0.6 : 0.68)
-                .hung(at: look.secondAt * scale)
+                .hung(at: foot + look.secondAt * scale)
             if look.name > 0, let school = name {
                 named(school, look)
             }

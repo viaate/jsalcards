@@ -211,31 +211,36 @@ final class NightPictures {
         return bytes.filter { $0 > 14 }.count > side / 3
     }
 
-    /// The picture at its own size, dark where the words stand.
-    private static func darkened(_ map: UIImage, to size: CGSize, _ shades: [NightShade], scale: Int) -> Data {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = CGFloat(scale)
-        format.opaque = true
-        format.preferredRange = .standard
-        let steps = 16
-        return UIGraphicsImageRenderer(size: size, format: format).pngData { drawing in
-            let context: CGContext = drawing.cgContext
-            context.setFillColor(gray: 0, alpha: 1)
-            context.fill([CGRect(origin: .zero, size: size)])
-            context.interpolationQuality = .high
-            map.draw(in: CGRect(origin: .zero, size: size))
-            for shade in shades {
-                let places: [CGFloat] = (0 ... steps).map { CGFloat($0) / CGFloat(steps) }
-                let parts: [CGFloat] = places.flatMap { [0, CGFloat(shade.dark(at: Double($0)))] }
-                guard let fade = CGGradient(colorSpace: CGColorSpaceCreateDeviceGray(), colorComponents: parts, locations: places, count: places.count) else {
-                    continue
-                }
-                context.saveGState()
-                context.translateBy(x: shade.x, y: shade.y)
-                context.scaleBy(x: shade.across, y: shade.down)
-                context.drawRadialGradient(fade, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
-                context.restoreGState()
-            }
+    /// The picture at its own size, dark where the words stand. It is kept in grays, a quarter of the memory that colors take:
+    /// a widget has little of it.
+    private static func darkened(_ map: UIImage, to size: CGSize, _ shades: [NightShade], scale: Int) -> Data? {
+        let across = Int(size.width) * scale
+        let down = Int(size.height) * scale
+        guard let image = map.cgImage, let grays = CGColorSpace(name: CGColorSpace.genericGrayGamma2_2), let context = CGContext(
+            data: nil, width: across, height: down, bitsPerComponent: 8, bytesPerRow: across, space: grays, bitmapInfo: 0
+        ) else {
+            return nil
         }
+        context.setFillColor(gray: 0, alpha: 1)
+        context.fill([CGRect(x: 0, y: 0, width: across, height: down)])
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: across, height: down))
+        // The shades are measured in points from the top.
+        context.translateBy(x: 0, y: CGFloat(down))
+        context.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
+        let steps = 16
+        for shade in shades {
+            let places: [CGFloat] = (0 ... steps).map { CGFloat($0) / CGFloat(steps) }
+            let parts: [CGFloat] = places.flatMap { [0, CGFloat(shade.dark(at: Double($0)))] }
+            guard let fade = CGGradient(colorSpace: grays, colorComponents: parts, locations: places, count: places.count) else {
+                continue
+            }
+            context.saveGState()
+            context.translateBy(x: shade.x, y: shade.y)
+            context.scaleBy(x: shade.across, y: shade.down)
+            context.drawRadialGradient(fade, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
+            context.restoreGState()
+        }
+        return context.makeImage().flatMap { UIImage(cgImage: $0).pngData() }
     }
 }

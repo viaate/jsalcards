@@ -232,7 +232,11 @@ final class HomeProof: XCTestCase {
             return
         }
         edit.tap()
-        sleep(4)
+        // A busy Mac takes a while to fill it.
+        for _ in 0 ..< 8 {
+            sleep(4)
+            if place("Home school") != nil { break }
+        }
         shot("editor")
         tree("editor")
         guard let row = place("Home school") ?? place("School", whole: true) else {
