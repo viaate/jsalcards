@@ -17,10 +17,10 @@
 //
 // The points, by the screen a picture shows (its name is <look>-<screen>[-more]):
 //   - every picture but the probe and the map pictures: 50%, 60% is the page color of the
-//     look the screen is in (the light or dark `page` token); 50%, 75% on the three tabs with no school
-//     picked (<look>-myschool, -map, -callit), whose glyph, words and button stand in the middle: there also
+//     look the screen is in (the light or dark `page` token); 50%, 75% on the two tabs with no school
+//     picked (<look>-myschool, -callit), whose glyph, words and button stand in the middle: there also
 //     something drawn of each of the three (noSchoolPoints);
-//   - the four tab screens (myschool, map, callit, settings): on the tab bar, at 94% from
+//   - the tab screens but the map (myschool, callit, settings): on the tab bar, at 94% from
 //     the top, a point inside each tab's capsule and clear of its symbol and its name
 //     (x 10%, 28%, 45%, 61%). The chosen tab's point is the system's capsule, at least 12
 //     away from the page color in some channel; the other three are the bar's glass, within
@@ -34,8 +34,7 @@
 //     (<look>-search-saved) that point is at 97%, right of the rows, and searchSavedPoints below has the
 //     rest; the same page in the open Duo's panel is light-search-open-saved (searchOpenPoints);
 //   - the probe: 10%, 25% is the teal the Metal view is cleared to.
-//   - a map picture (M3, from step 1b), named <look>-map-<more> (three or more parts to its
-//     name; M0a's light-map and dark-map have two and keep the tab screens' points above):
+//   - a map picture (M3, from step 1b), named <look>-map or <look>-map-<more>:
 //     no page point, since the map is not the page; the four tab bar points printed only
 //     (over the map, the bar's glass shows the map, not the page; which tab is shown is the
 //     facts' "tab shown" line, M3 2.4 item 1); then the picture's own lines (M3 2.5), each
@@ -1047,7 +1046,7 @@ func pageShade(for picture: String) -> (shade: Shade, name: String)? {
 /// with the four tabs in a platter at x 394 to 442, y 392 to 654, and nothing along the
 /// bottom. So, in percent of the picture:
 ///   - 40%, 60% is the page color, in the content left of that column (judged);
-///   - on the four tab screens, 25%, 94% is the page color too: no tab bar runs along the
+///   - on the tab screens but the map, 25%, 94% is the page color too: no tab bar runs along the
 ///     bottom, as it does on an iPhone (judged; printed on search, which iOS lays out
 ///     differently);
 ///   - 90%, 66% is in the side platter, between two of its tabs: its glass, printed and
@@ -1237,7 +1236,7 @@ func duoPickPoints(first: Bool) -> [NamedPoint] {
     let sheet = Wanted.sheetLight
     let fill = Wanted.fillLight
     var points = [
-        NamedPoint(x: 75, y: 35, expect: .near(sheet, 8), what: "the sheet right of its title, sheet " + sheet.hex, judged: true),
+        NamedPoint(x: 80, y: 35, expect: .near(sheet, 8), what: "the sheet right of its title and of Not now, sheet " + sheet.hex, judged: true),
         first
             ? NamedPoint(x: 2, y: 70, expect: .near(sheet, 8), what: "no row picked: the sheet " + sheet.hex, judged: true)
             : NamedPoint(x: 2, y: 70, expect: .near(fill, 8), what: "the picked row's ground, fill " + fill.hex, judged: true),
@@ -1385,6 +1384,16 @@ func duoPoints(for rest: String) -> [NamedPoint] {
     if screen == "map" && variant == "saved" {
         return drawn + duoSavedPoints()
     }
+    if screen == "map" && variant.isEmpty {
+        // The whole country, with no school picked: the map's ground, not the page's.
+        let isDark = page.shade.hex == Wanted.pageDark.hex
+        let ground = isDark ? Wanted.mapGroundDark : Wanted.mapBgLight
+        return [
+            NamedPoint(x: 90, y: 58, expect: .awayFrom(ground, 60), what: "the system's side controls drawn over the map: something somewhere down to 96%", judged: true,
+                       runTo: 96, run: .someAwayFrom(ground, 60)),
+            NamedPoint(x: 90, y: 40, expect: .near(ground, 16), what: "the map's ground under the side column " + ground.hex, judged: false),
+        ]
+    }
     if screen == "settings" && variant == "page" {
         return duoPagePoints()
     }
@@ -1395,8 +1404,8 @@ func duoPoints(for rest: String) -> [NamedPoint] {
         let points = duoMySchoolPoints(look: page.shade.hex == Wanted.pageDark.hex, variant: variant, page: page.shade)
         return points.isEmpty ? [] : drawn + points
     }
-    // The map and Call it are pictured there with no school picked: Shell/NoSchoolTab.swift, in the middle.
-    let noSchool = (screen == "map" || screen == "callit") && variant.isEmpty
+    // Call it is pictured there with no school picked: Shell/NoSchoolTab.swift, in the middle.
+    let noSchool = screen == "callit" && variant.isEmpty
     if noSchool {
         drawn += duoNoSchoolPoints(page.shade)
     } else if screen != "search" {
@@ -1433,7 +1442,7 @@ func duoPoints(for rest: String) -> [NamedPoint] {
     return drawn + points
 }
 
-/// The points of a map picture, <look>-map-<more> (M3, from step 1b): see the list at the top.
+/// The points of a map picture, <look>-map or <look>-map-<more> (M3, from step 1b): see the list at the top.
 func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
     var points: [NamedPoint] = []
     for tab in tabs {
@@ -1456,6 +1465,14 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
         // (46%, 48%) = 184.9, 419.5 pt: inside Kansas at lon -98.168, lat 38.778, 11 pt from
         // the nearest drawn line: the land, which is the background (us-land hidden), #000000.
         points.append(NamedPoint(x: 46, y: 48, expect: .near(ground, 0), what: "the map's ground, inside Kansas: the dark style's land, its background " + ground.hex + " exact", judged: placesMeasuredHere))
+    }
+    let says = picture.split(separator: "-").dropFirst(2).first.map { String($0) } ?? ""
+    if ["", "offline", "updated", "unreached"].contains(says) {
+        // The map with no school picked, and with nothing on it: the Atlantic of the points above, the map's
+        // ground in either look, where the page would be.
+        let isDark = page.hex == Wanted.pageDark.hex
+        let ground = isDark ? Wanted.mapGroundDark : Wanted.mapBgLight
+        points.append(NamedPoint(x: 91, y: 52, expect: .near(ground, 8), what: "the map's ground, the Atlantic " + ground.hex, judged: placesMeasuredHere))
     }
     if picture == "light-map-lights" || picture == "dark-map-lights" {
         // The live map (R36; Tour/TourMap.swift): the chosen school of the fixture
@@ -1959,10 +1976,14 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     if picture == "light-map-saved-open" {
         return savedOpenPoints()
     }
+    if picture == "light-map-open" || picture == "dark-map-unreached-open" {
+        // The open Duo's room drawn small on this iPhone: judged by eye and by its facts.
+        return [NamedPoint(x: 50, y: 48, expect: .awayFrom(page.shade, 3), what: "the map in the open room, not the page", judged: false)]
+    }
     if screen == "map" && parts.count > 2 && parts[2] == "saved" {
         return savedPoints(look: page.shade.hex == Wanted.pageDark.hex)
     }
-    if screen == "map" && parts.count > 2 {
+    if screen == "map" {
         return mapPoints(for: picture, page: page.shade)
     }
     if picture == "light-search-open-saved" {
@@ -1984,7 +2005,7 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     if screen == "callit" && parts.count > 2 {
         return callItPoints(look: page.shade.hex == Wanted.pageDark.hex, variant: parts[2...].joined(separator: "-"))
     }
-    let noSchool = parts.count == 2 && ["myschool", "map", "callit"].contains(screen)
+    let noSchool = parts.count == 2 && ["myschool", "callit"].contains(screen)
     var points = [NamedPoint(x: 50, y: noSchool ? 75 : 60, expect: .near(page.shade, 8), what: page.name, judged: true)]
     if noSchool {
         points += noSchoolPoints(page.shade)

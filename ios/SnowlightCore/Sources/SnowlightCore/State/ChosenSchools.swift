@@ -19,6 +19,9 @@ import Foundation
 // the first stays home, so that it is still looked for, and Pick is back (`allLost`). A directory
 // that was not read says nothing, and changes nothing here.
 //
+// "Not now" on Pick is kept beside them (lead, Dec 25, 2026): with no school to show, the app then opens on its
+// map and not on Pick (`isLater`), until there is one, picked or back in the directory.
+//
 // Five can be saved. A sixth is made the home school all the same (`choose`): one that is no longer
 // listed makes room for it, or else the last one, and never in silence: a line names it (lead ruling R38).
 //
@@ -50,6 +53,8 @@ public struct ChosenSchools: Equatable, Sendable {
     private var said: [String: Said]
     /// Where each saved school stands, by its id.
     private var spots: [String: MapPlace]
+    /// Whether "Not now" was tapped since there was last a school to show.
+    private var later = false
 
     /// A school's name and place, as the search showed them.
     struct Said: Equatable, Sendable {
@@ -65,6 +70,8 @@ public struct ChosenSchools: Equatable, Sendable {
     static let spotKey = "schools.spot"
     /// The key the ids of the schools no longer in the directory are kept under.
     static let goneKey = "schools.gone"
+    /// The key it is kept under that Pick was put off.
+    static let laterKey = "schools.later"
     /// The longest name or place kept, in UTF-16 units: longer than any school's.
     private static let longest = 200
 
@@ -91,6 +98,7 @@ public struct ChosenSchools: Equatable, Sendable {
                 schools.put(id, at: MapPlace(lat: pair[0], lon: pair[1]))
             }
         }
+        schools.later = store.bool(forKey: ChosenSchools.laterKey) && schools.hasNone
         return schools
     }
 
@@ -100,6 +108,7 @@ public struct ChosenSchools: Equatable, Sendable {
         store.set(saved.ids.filter { gone.contains($0) }, forKey: ChosenSchools.goneKey)
         store.set(said.mapValues { [$0.name, $0.place] }, forKey: ChosenSchools.saidKey)
         store.set(spots.mapValues { [$0.lat, $0.lon] }, forKey: ChosenSchools.spotKey)
+        store.set(isLater, forKey: ChosenSchools.laterKey)
     }
 
     /// The school My School shows, or nil with none picked: the first the directory has, as far as is
@@ -111,6 +120,21 @@ public struct ChosenSchools: Equatable, Sendable {
     /// Whether there are saved schools and the directory has none of them.
     public var allLost: Bool {
         return !saved.ids.isEmpty && saved.ids.allSatisfy { gone.contains($0) }
+    }
+
+    /// Whether there is no school to show: none is saved, or the directory has none of them.
+    public var hasNone: Bool {
+        return saved.ids.isEmpty || allLost
+    }
+
+    /// Whether there is none, and Pick was put off: the app opens on its map.
+    public var isLater: Bool {
+        return later && hasNone
+    }
+
+    /// Pick is put off, until there is a school to show.
+    public mutating func notNow() {
+        later = hasNone
     }
 
     /// The saved schools the directory no longer has, in the list's order.
@@ -143,6 +167,7 @@ public struct ChosenSchools: Equatable, Sendable {
         for school in word.found {
             gone.remove(school.id)
         }
+        later = isLater
     }
 
     /// Every saved school, in the person's own order.
@@ -181,6 +206,9 @@ public struct ChosenSchools: Equatable, Sendable {
     /// saved or a full list.
     @discardableResult
     public mutating func add(_ school: HomeSchool) -> Bool {
+        defer {
+            later = isLater
+        }
         return saved.add(school.id)
     }
 
@@ -197,6 +225,7 @@ public struct ChosenSchools: Equatable, Sendable {
     public mutating func makeHome(_ school: HomeSchool) {
         saved.makeHome(school.id)
         gone.remove(school.id)
+        later = isLater
     }
 
     /// Moves the saved schools at `places` (positions in `all`) before the one at `target`, as

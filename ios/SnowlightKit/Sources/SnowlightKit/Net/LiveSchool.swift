@@ -14,8 +14,9 @@
 //
 // This is the one caller of the live fetcher (tools/check-ios.mjs, rule net.caller), and the
 // root view makes the one LiveSchool: with no school chosen, and on every launch of the picture
-// tour or a UI test, it is shown none and makes no request (LR-17); but behind Pick on the open
-// iPhone Duo, whose map of the country has its lights before a school is picked (`country`, R36f).
+// tour or a UI test, it is shown none and makes no request (LR-17); but for the map of the country, which
+// has its lights before a school is picked, behind Pick on the open iPhone Duo and once Pick was put off
+// (`country`, R36f).
 
 import Combine
 import Foundation
@@ -52,6 +53,9 @@ final class LiveSchool: ObservableObject {
     /// Whether the chances of `predictions` are over, by the run's own count.
     @Published private(set) var chanceIsOver: Bool = false
 
+    /// Whether what the map lights by could not be read when it was last asked for, for the map's own line.
+    @Published private(set) var isCut: Bool = false
+
     /// Whether the phone is online, for the map's own update line.
     @Published private(set) var online: Bool = true
 
@@ -70,8 +74,8 @@ final class LiveSchool: ObservableObject {
     private var onWay: [Int: Task<Void, Never>] = [:]
     /// The sleep until the next step.
     private var sleeping: Task<Void, Never>?
-    /// The copies the phone keeps: read for a school chosen, and written of what the reads bring, the two files of
-    /// the country's map with no school chosen too, and the other saved schools' records.
+    /// The copies the phone keeps: read for a school chosen or the country's map with none, and written of what the
+    /// reads bring, and the other saved schools' records.
     private let phone = KeptFiles()
     /// The school last shown, and whether the live files kept have been read from the phone, once a run.
     private var shown: HomeSchool?
@@ -92,8 +96,8 @@ final class LiveSchool: ObservableObject {
                 if let record = had?(next) {
                     run.handed(record)
                 }
-                open([KeptItem.record(next)] + (hasOpened ? [] : KeptItem.files))
-                hasOpened = true
+                open([KeptItem.record(next)])
+                openFiles()
             }
         }
         shown = school
@@ -146,6 +150,14 @@ final class LiveSchool: ObservableObject {
         return true
     }
 
+    /// Reads the live files the phone kept, once a run.
+    private func openFiles() {
+        if !hasOpened {
+            hasOpened = true
+            open(KeptItem.files)
+        }
+    }
+
     /// Reads copies the phone kept; what each brings is a step of its own.
     private func open(_ items: [KeptItem]) {
         run.opens(items, at: LiveSchool.moment())
@@ -172,12 +184,14 @@ final class LiveSchool: ObservableObject {
         run.look(for: lost)
     }
 
-    /// Whether the map of the whole country is seen with no school picked, behind Pick on the open
-    /// iPhone Duo: the two live files it draws are then read, and nothing of a school.
-    func country(_ seen: Bool) {
-        run.country(seen)
+    /// Whether the map of the whole country is seen with no school to show, behind Pick on the open
+    /// iPhone Duo or once Pick was put off: the two live files it draws are then read, and nothing of a school;
+    /// with a school's page open over it (`page`), the season file too.
+    func country(_ seen: Bool, page: Bool) {
+        run.country(seen, page: page)
         if seen {
             watchNetwork()
+            openFiles()
         }
         look()
     }
@@ -251,6 +265,9 @@ final class LiveSchool: ObservableObject {
         }
         if chanceIsOver != run.chanceIsOver {
             chanceIsOver = run.chanceIsOver
+        }
+        if isCut != run.isCut {
+            isCut = run.isCut
         }
         if keptPages != run.keptPages {
             keptPages = run.keptPages

@@ -63,8 +63,8 @@
 #      button at the sheet's foot; and the same screen as a new user meets it, with nothing typed
 #      and that button waiting (-tour.pick first: duo-closed-light-myschool-pick-first), light;
 #   4d. then what version 4 added (lead R39), light only, Beside the map: the saved schools' days in
-#      the Map tab's sheet over the made-up storm (-tour.schools storm: duo-closed-light-map-saved), the
-#      first picture of the map engine on this simulator, whose facts are printed and not judged; and
+#      the Map tab's sheet over the made-up storm (-tour.schools storm: duo-closed-light-map-saved),
+#      whose facts are printed and not judged; and
 #      any school's page in the system's sheet over Settings (-tour.page: duo-closed-light-settings-page);
 #   5. then the Outside screen setting, light and dark: Settings with Under the controls
 #      (B) chosen (duo-closed-<look>-settings-under), My School with details known in A
@@ -91,7 +91,7 @@
 # pictures taken one after another (a system drawing that came and went: the dark ones of
 # the same launches 4 seconds later had none). If one is there, the picture is kept aside
 # (ios/out/duo/<name>-island.png, printed as a grid too) and taken again, up to twice, 4
-# seconds apart. Not on My School's dark pictures: there the map's own ground lies under
+# seconds apart. Not on My School's dark pictures, nor the dark map: there the map's own ground lies under
 # the time (the map runs under the column, M1 2.5 D2, and the panel's top is lower, at 114
 # to 140), and it is black in the dark look (mapBg #000000, d3t/app.css:102), so the count
 # could not tell a disc from it (run 43683309760 counted all 25,650 pixels black there).
@@ -426,6 +426,10 @@ closed() {
     chose-under) set -- -tour.outsideThen under ;;
     kept) set -- -tour.outside kept ;;
   esac
+  # With no school picked the map is the whole country's.
+  if [ "$screen" = map ] && [ -z "$variant" ]; then
+    set -- -tour.outside beside -tour.camera national -tour.lights country
+  fi
   if [ $TAKEN -eq 0 ]; then need=150; fi
   room $need "'$name'" || return 1
   launch "$mode" "$name" "$screen" "$@" || started=$?
@@ -450,8 +454,8 @@ closed() {
   fi
   MISSES=0
   # Something black where the Dynamic Island is: kept aside, and the picture taken again.
-  # Not where the map's black ground lies under the time (dark My School).
-  if [ "$mode" = dark ] && [ "$screen" = myschool ]; then
+  # Not where the map's black ground lies under the time (dark My School and the dark map).
+  if [ "$mode" = dark ] && { [ "$screen" = myschool ] || [ "$screen" = map ]; }; then
     say "$name: no Dynamic Island count: the map's ground under the time is black in the dark look (mapBg #000000)"
   elif ! grid_built; then
     say "$name: the grid tool is still being built; no Dynamic Island count for this picture"
@@ -496,7 +500,7 @@ closed() {
     bar_gone "$name"
     return 0
   fi
-  if [ "$variant" = saved ]; then
+  if [ "$screen" = map ]; then
     say "$name: $(grep -h -o -E "tour: the map's sheet .*" "$LOGS/$name.err" 2>/dev/null | tail -1)"
     grep -E '^(map: |map views made|network requests|window: )' "$DATA/Documents/tour/$name.facts.txt" 2>/dev/null | sed "s/^/$name: /" || true
   fi

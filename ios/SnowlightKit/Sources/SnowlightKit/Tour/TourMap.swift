@@ -36,11 +36,25 @@ extension Tour {
         if Tour.showsTown {
             return Tour.townLights
         }
-        guard name == "storm", let input = Tour.stormInput else {
-            Tour.note("there is no tour map lights named " + name + ", or its fixture does not read")
+        guard let input = Tour.stormInput else {
+            Tour.note("the fixture of the tour's map lights does not read")
             return nil
         }
-        return mapLive(input)
+        switch name {
+        case "storm":
+            return mapLive(input)
+        case "country":
+            return mapLive(input.ofTheCountry)
+        case "offline":
+            return mapLive(input.unread(online: false))
+        case "updated":
+            return mapLive(input.unread(online: false, kept: true))
+        case "unreached":
+            return mapLive(input.unread(online: true))
+        default:
+            Tour.note("there is no tour map lights named " + name)
+            return nil
+        }
     }()
 
     /// The lights of the made-up town around the school of a My School fixture, on a launch that names one:

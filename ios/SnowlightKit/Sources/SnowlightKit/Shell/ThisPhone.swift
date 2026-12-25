@@ -1,4 +1,4 @@
-// The one place the app knows which phone it runs on: whether it has an outside screen.
+// The one place the app knows which phone it runs on: whether it has an outside screen, and whether it is an iPad.
 //
 // The Outside screen row of Settings exists only on an iPhone Duo (the owner's ruling of
 // Nov 11, 2026). The iOS 27.1 SDK has no documented call that says whether a phone has an
@@ -13,7 +13,10 @@
 // iPhone19,4, comes from the simulator's device profile only: it is not yet confirmed on a
 // real iPhone Duo, and if the real one differs the row would not show there.
 
-// It hands out one Bool and nothing else: no name read here reaches a view, and the name
+// On an iPad the app runs as an iPhone's, and the system says there that the device is a phone; its model name
+// starts with "iPad" all the same, and Settings says "iPad" by it.
+//
+// It hands out two Bools and nothing else: no name read here reaches a view, and the name
 // is never turned into words. tools/check-ios.mjs lets this file, and no other view file,
 // hold the two names below and read ProcessInfo (rule this.phone).
 
@@ -23,6 +26,9 @@ import SnowlightCore
 enum ThisPhone {
     /// True on an iPhone Duo. Read once: a phone does not change while the app runs.
     static let hasOuterScreen: Bool = PhoneModel.hasOuterScreen(machine: ThisPhone.modelBytes())
+
+    /// True on an iPad.
+    static let isPad: Bool = PhoneModel.isPad(machine: ThisPhone.modelBytes())
 
     /// The phone's model name as bytes, or none when it cannot be read.
     private static func modelBytes() -> [UInt8] {

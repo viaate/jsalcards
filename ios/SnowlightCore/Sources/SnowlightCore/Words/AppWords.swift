@@ -33,6 +33,8 @@ enum AppWords {
     static let dark = ShownText("Dark")
     /// PENDING OWNER: from the unfinished light and dark pictures, not yet approved.
     static let followsYourPhone = ShownText("Follows your iPhone")
+    /// Approved: the lead, Dec 25, 2026: the same on an iPad.
+    static let followsYourIPad = ShownText("Follows your iPad")
 
     // The Outside screen setting, shown only on an iPhone Duo.
 
@@ -229,6 +231,10 @@ enum AppWords {
     static let triesByItself = ShownText("It tries again by itself.")
     /// PENDING OWNER: in its place where iOS says that the phone is on no network.
     static let phoneOffline = ShownText("You’re offline. This page comes back by itself.")
+    /// PENDING OWNER: what VoiceOver says of the map's arrow with no school picked, when it goes back to the whole country.
+    static let wholeCountry = ShownText("Show the whole country")
+    /// PENDING OWNER: its first words alone, on the map, in the day's place, where nothing was ever read.
+    static let youreOffline = ShownText("You’re offline")
     /// PENDING OWNER: the button under them, which reads at once; the site's own words on a button that does the same
     /// (web/src/copy-trips.ts `retry`).
     static let tryAgain = ShownText("Try again")
@@ -246,9 +252,11 @@ enum AppWords {
 
     /// Approved: the drawing (onboarding-pick-light.html), its title.
     static let pickYourSchool = ShownText("Pick your school")
+    /// Approved: the lead, Dec 25, 2026: the quiet button at its top right, which goes on to the map with no school.
+    static let notNow = ShownText("Not now")
     /// PENDING OWNER: under the tab's name while no school is picked: what My School shows.
     static let mySchoolShows = ShownText("See if your school is closed, and the chance of no school.")
-    /// PENDING OWNER: the same on the Map tab.
+    /// PENDING OWNER: the same on the Map tab, which only a debug launch that makes no map shows.
     static let mapShows = ShownText("See schools closing across the country, live.")
     /// PENDING OWNER: the same on Call it.
     static let callItShows = ShownText("Guess if your school will close, and see if you’re right.")

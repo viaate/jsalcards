@@ -82,4 +82,15 @@ final class OutsideScreenTests: XCTestCase {
         XCTAssertFalse(PhoneModel.hasOuterScreen(machine: [0]))
         XCTAssertFalse(PhoneModel.hasOuterScreen(machine: [0] + Array("iPhone19,4".utf8)))
     }
+
+    func testWhatIsAnIPad() {
+        for name in ["iPad16,3", "iPad7,11", "iPad20,1"] {
+            XCTAssertTrue(PhoneModel.isPad(machine: Array(name.utf8)), name)
+            XCTAssertTrue(PhoneModel.isPad(machine: Array(name.utf8) + [0]), name)
+        }
+        for name in ["", "iPhone18,1", "iPhone19,4", "ipad16,3", " iPad16,3", "arm64", "iPa"] {
+            XCTAssertFalse(PhoneModel.isPad(machine: Array(name.utf8)), name)
+        }
+        XCTAssertFalse(PhoneModel.isPad(machine: [0]))
+    }
 }

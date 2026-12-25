@@ -219,13 +219,14 @@ struct LiveSchedule: Equatable {
     /// read on coming back passes the panel's five-minute gate and the reader's own
     /// (app/school.ts:1380-1404, data/live.ts:715-719), which coming back opens neither of. The
     /// season file keeps its own too: the site reads it only as a panel opens. A run of "too
-    /// many" is kept: a 429 again stretches the closings file's period further.
+    /// many" is kept: a 429 again stretches the closings file's period further. That is the site's rule: the app
+    /// asks for the other two then as well (`LiveRun.online`, by `owe`).
     mutating func online() {
         owe(.closings)
     }
 
-    /// A file is owed a read at once, whatever is left of its period (State/LiveRun.swift: a
-    /// file never had, when the app comes back to the front or the phone back online).
+    /// A file is owed a read at once, whatever is left of its period (State/LiveRun.swift:
+    /// when the app comes back to the front, the phone back online, or a person asks for it).
     mutating func owe(_ file: LiveFile) {
         began[file] = nil
     }

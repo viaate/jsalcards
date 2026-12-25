@@ -56,11 +56,16 @@ actor SchoolList {
         wasOpened = true
     }
 
-    /// It closed: the last one lets the engine go.
-    func closed() {
+    /// It closed: the last one lets the engine go; and `givingUp`, it also ends a read on its way, which is of no
+    /// use to a person who goes on without a school, and would hold up what the map reads on a slow phone.
+    func closed(givingUp: Bool = false) {
         open = max(0, open - 1)
         if open == 0 {
             finder = nil
+            if givingUp {
+                reading?.cancel()
+                reading = nil
+            }
         }
     }
 
@@ -77,6 +82,10 @@ actor SchoolList {
         }
         reading = task
         let done = await task.value
+        if task.isCancelled {
+            // Given up: no try that failed, and another may be on its way.
+            return false
+        }
         reading = nil
         isAnother = !done
         return done

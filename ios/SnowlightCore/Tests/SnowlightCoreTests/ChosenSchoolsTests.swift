@@ -338,4 +338,58 @@ final class ChosenSchoolsTests: XCTestCase {
         XCTAssertEqual(schools.lost, [0, 1, 2, 3].map { school($0) })
         XCTAssertEqual(schools.noLongerListed, [], "nothing stands before the one picked")
     }
+
+    // "Not now" on Pick ------------------------------------------------------------------------------
+
+    /// Pick put off is remembered over a start, until a school is picked, however it is; and with the last school taken
+    /// off again, Pick is back.
+    func testPickPutOffIsRememberedUntilASchoolIsPicked() throws {
+        let ways: [(String, (inout ChosenSchools) -> Void)] = [
+            ("choose", { $0.choose(self.school(1)) }),
+            ("add", { $0.add(self.school(1)) }),
+        ]
+        for (way, pick) in ways {
+            let store = try store("later " + way)
+            XCTAssertTrue(ChosenSchools.kept(in: store).hasNone)
+            XCTAssertFalse(ChosenSchools.kept(in: store).isLater, "a first start opens on Pick")
+            var schools = ChosenSchools.kept(in: store)
+            schools.notNow()
+            XCTAssertTrue(schools.isLater)
+            schools.keep(in: store)
+            schools = ChosenSchools.kept(in: store)
+            XCTAssertTrue(schools.isLater, "the next start does not")
+            pick(&schools)
+            XCTAssertFalse(schools.hasNone, way)
+            XCTAssertFalse(schools.isLater, way)
+            schools.keep(in: store)
+            XCTAssertFalse(ChosenSchools.kept(in: store).isLater, way)
+            schools.remove(school(1))
+            XCTAssertTrue(schools.hasNone, way)
+            XCTAssertFalse(schools.isLater, "with none again it is asked anew, " + way)
+            store.removePersistentDomain(forName: "snowlight.tests.later " + way)
+        }
+    }
+
+    /// With every saved school gone from the directory it is the same: put off, until the directory has one again.
+    func testPickPutOffWithEverySchoolLost() throws {
+        let store = try store()
+        var schools = ChosenSchools()
+        schools.add(school(1))
+        schools.add(school(2))
+        schools.notNow()
+        XCTAssertFalse(schools.isLater, "there is a school to show")
+        schools.hear(DirectoryWord(lost: school(1)))
+        XCTAssertFalse(schools.hasNone)
+        schools.hear(DirectoryWord(lost: school(2)))
+        XCTAssertTrue(schools.hasNone)
+        XCTAssertFalse(schools.isLater, "what was tapped before says nothing of this")
+        schools.notNow()
+        schools.keep(in: store)
+        schools = ChosenSchools.kept(in: store)
+        XCTAssertTrue(schools.isLater)
+        XCTAssertEqual(schools.home, school(1), "it is still looked for")
+        schools.hear(DirectoryWord(found: [school(2)]))
+        XCTAssertEqual(schools.home, school(2))
+        XCTAssertFalse(schools.isLater)
+    }
 }

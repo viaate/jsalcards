@@ -17,6 +17,7 @@ final class LiveRunTests: XCTestCase {
     static let start: Int64 = parseInstant("2027-01-12T11:55:00Z") ?? 0
 
     private let files = RunFiles()
+    private var isOnline = true
 
     private func tour(_ name: String, _ part: String) throws -> Object {
         return try files.tour(name, part)
@@ -132,6 +133,7 @@ final class LiveRunTests: XCTestCase {
         var phone: Phone?
         private var opening: [(at: Int64, item: KeptItem)] = []
         private var shown: HomeSchool?
+        private var hasSeen = false
         /// The zone the phone is set to.
         var zone = LiveRunTests.newYork
         /// The tag each file's host gives it, by the file's name.
@@ -224,6 +226,16 @@ final class LiveRunTests: XCTestCase {
                 opening += items.map { (now + phone.opens, $0) }
             }
             shown = school
+        }
+
+        /// Shows the country's map with no school, as the kit does: the phone's copies of the live files are read first.
+        func country(_ seen: Bool, page: Bool = false) {
+            run.country(seen, page: page)
+            if seen, !hasSeen, shown == nil, phone != nil {
+                run.opens(KeptItem.files, at: moment)
+                opening += KeptItem.files.map { (now + (phone?.opens ?? 0), $0) }
+            }
+            hasSeen = hasSeen || seen
         }
 
         func look() {
@@ -756,8 +768,8 @@ final class LiveRunTests: XCTestCase {
         }
     }
 
-    /// Offline with a file held: it stays, the update line says so, and coming back online reads
-    /// the closings file at once.
+    /// Offline with files held: they stay, the update line says so, and coming back online reads every one of them
+    /// at once (lead, Dec 25, 2026).
     func testOfflineKeepsWhatWasRead() throws {
         let world = try closedWorld()
         world.run.show(try school("000000000002"))
@@ -775,7 +787,293 @@ final class LiveRunTests: XCTestCase {
         world.run.online(true)
         world.look()
         XCTAssertEqual(world.times("closings").last, 130_000)
-        XCTAssertEqual(world.times("predictions"), [0], "the predictions file keeps its pace")
+        XCTAssertEqual(world.times("predictions"), [0, 130_000], "the chance comes back with the closings")
+        XCTAssertEqual(world.times("season"), [0, 130_000])
+    }
+
+    // The chance comes back with the closings (lead, Dec 25, 2026) ---------------------------------
+
+    /// A phone that has read everything: Synthetic Middle School B, with no other request on its way.
+    private func readWorld() throws -> World {
+        let world = try closedWorld()
+        world.run.show(try school("000000000002"))
+        world.run.front(true)
+        return world
+    }
+
+    private func breaks(_ world: World) {
+        for name in ["closings", "predictions", "season"] {
+            world.replies[name] = Reply(says: .nothing)
+        }
+    }
+
+    /// Every read of a file ends before the next of it begins, and what is asked for at one moment is asked for once.
+    private func isOneAtATime(_ world: World, takes: Int64, _ message: String) {
+        for name in ["closings", "predictions", "season"] {
+            let times = world.times(name)
+            for (one, next) in zip(times, times.dropFirst()) {
+                let wasStopped: Bool = world.stopped.contains { $0.name == name && $0.at > one && $0.at <= next }
+                XCTAssertTrue(next - one >= takes || wasStopped, "\(message): \(name) at \(one) and \(next)")
+            }
+        }
+    }
+
+    /// The connection lost for longer than the chance's own five minutes: its read in between has failed, and the next
+    /// would come up to five minutes after the phone is back. It comes with the closings.
+    func testBackOnlineEveryLiveFileIsAskedForAtOnce() throws {
+        for away: Int64 in [70_000, 310_000, 3_000_000] {
+            let world = try readWorld()
+            world.run(until: 10_000)
+            let whole = try closedWorld().replies
+            breaks(world)
+            world.run.online(false)
+            world.run(until: 10_000 + away)
+            world.replies.merge(whole) { $1 }
+            let back = world.now
+            world.run.online(true)
+            world.look()
+            for name in ["closings", "predictions", "season"] {
+                XCTAssertEqual(world.times(name).last, back, "\(name), \(away)")
+                XCTAssertEqual(world.times(name).filter { $0 == back }.count, 1, "\(name), \(away)")
+            }
+            let count = world.asked.count
+            world.run(until: back + 59_000)
+            XCTAssertEqual(world.asked.count, count, "each once, and then at its own pace")
+            world.run(until: back + 301_000)
+            XCTAssertEqual(world.times("predictions").last, back + 300_000)
+            isOneAtATime(world, takes: 100, "\(away)")
+        }
+    }
+
+    /// A line that comes and goes on a train: a read on its way as it goes is given up, and there are never two of one
+    /// file; when it stays, all is there.
+    func testAFlappingConnection() throws {
+        let world = try readWorld()
+        for name in world.replies.keys {
+            world.replies[name]?.after = 2_000
+        }
+        world.run(until: 20_000)
+        for turn in 0..<12 {
+            world.run.online(false)
+            world.run(until: world.now + 700)
+            world.run.online(true)
+            world.run(until: world.now + 700 + Int64(turn) * 300)
+        }
+        world.run(until: world.now + 2_100)
+        isOneAtATime(world, takes: 2_000, "flapping")
+        XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        XCTAssertEqual(world.step.model?.update?.drawnString.hasPrefix("Offline"), false)
+        let back = world.now
+        XCTAssertGreaterThan(try XCTUnwrap(world.times("predictions").last), back - 9_000)
+    }
+
+    /// To the front again: a file whose last answer is older than its usual wait is asked for at once, however lately a
+    /// read of it failed; one that is not, is not.
+    func testToTheFrontWithOldFiles() throws {
+        let world = try readWorld()
+        world.run(until: 10_000)
+        let whole = try closedWorld().replies
+        breaks(world)
+        // The chance's own read at 300 s fails, and its next would be at 600 s.
+        world.run(until: 310_000)
+        XCTAssertEqual(world.times("predictions"), [0, 300_000])
+        world.replies.merge(whole) { $1 }
+        world.run.front(false)
+        world.run(until: 312_000)
+        world.run.front(true)
+        world.look()
+        XCTAssertEqual(world.times("predictions"), [0, 300_000, 312_000])
+        XCTAssertEqual(world.times("closings").last, 312_000)
+        XCTAssertEqual(world.times("season"), [0], "read ten minutes ago at most: not old")
+        // Away for a moment with all of them new: nothing is asked for.
+        world.run(until: 320_000)
+        let count = world.asked.count
+        world.run.front(false)
+        world.run(until: 322_000)
+        world.run.front(true)
+        world.look()
+        XCTAssertEqual(world.asked.count, count)
+    }
+
+    /// A read of an old file still on its way as the app comes back, cut off by the system meanwhile, is made again at once,
+    /// and not at the file's next turn.
+    func testAReadCutOffWhileAwayIsMadeAgain() throws {
+        let world = try readWorld()
+        world.run(until: 10_000)
+        let whole = try closedWorld().replies
+        world.replies["predictions"] = Reply(after: 31_000, says: .nothing)
+        world.run(until: 305_000)
+        XCTAssertEqual(world.times("predictions"), [0, 300_000])
+        world.replies.merge(whole) { $1 }
+        world.run.front(false)
+        world.run(until: 330_000)
+        world.run.front(true)
+        world.look()
+        XCTAssertEqual(world.times("predictions"), [0, 300_000], "it is on its way")
+        world.run(until: 332_000)
+        XCTAssertEqual(world.times("predictions"), [0, 300_000, 331_000])
+    }
+
+    /// Back online, a host that says "too many" for the files held is given its time: no quick tries follow.
+    func testAHostThatIsBusyAsTheNetworkReturnsIsGivenItsTime() throws {
+        let world = try readWorld()
+        world.run(until: 40_000)
+        world.run.online(false)
+        world.run(until: 41_000)
+        for file in ["closings", "predictions", "season"] {
+            world.replies[file] = Reply(says: .tooMany)
+        }
+        world.run.online(true)
+        world.run(until: 90_000)
+        for file in ["closings", "predictions", "season"] {
+            XCTAssertEqual(world.times(file).filter { $0 >= 41_000 }, [41_000], file)
+        }
+    }
+
+    /// "Try again" asks for the files held too, each once, and none that is on its way.
+    func testTryAgainAsksForTheFilesHeld() throws {
+        let world = try readWorld()
+        world.run(until: 10_000)
+        breaks(world)
+        world.run(until: 310_000)
+        world.replies["closings"] = Reply(after: 30_000, says: .nothing)
+        world.run(until: 361_000)
+        XCTAssertEqual(world.times("closings").last, 360_000)
+        XCTAssertTrue(world.run.again(at: world.moment))
+        world.look()
+        XCTAssertEqual(world.times("closings").last, 360_000, "it is on its way")
+        XCTAssertEqual(world.times("predictions").last, 361_000)
+        XCTAssertEqual(world.times("season").last, 361_000)
+        XCTAssertFalse(world.run.again(at: world.moment))
+        isOneAtATime(world, takes: 100, "again")
+    }
+
+    /// The server down for a while with the phone online: once a read of the closings brings something again, the chance
+    /// whose read had failed is asked for with it, and not up to five minutes later.
+    func testTheChanceComesBackWithTheClosings() throws {
+        let world = try readWorld()
+        world.run(until: 10_000)
+        let whole = try closedWorld().replies
+        breaks(world)
+        world.run(until: 330_000)
+        XCTAssertEqual(world.times("predictions"), [0, 300_000])
+        world.replies.merge(whole) { $1 }
+        world.run(until: 361_000)
+        XCTAssertEqual(world.times("closings").last, 360_000)
+        XCTAssertEqual(world.times("predictions"), [0, 300_000, 360_100])
+        isOneAtATime(world, takes: 100, "server")
+        world.run(until: 660_200)
+        XCTAssertEqual(world.times("predictions").last, 660_100)
+    }
+
+    /// What is asked for on coming back and fails is tried again after waits that grow as ever, and a host that said "too
+    /// many" is given its time.
+    func testTheWaitsAfterAFailureAreTheUsualOnes() throws {
+        let world = try readWorld()
+        world.replies["predictions"] = Reply(says: .nothing)
+        world.replies["season"] = Reply(says: .tooMany)
+        world.run(until: 40_000)
+        world.run.online(false)
+        world.run(until: 41_000)
+        let season = world.times("season").count
+        world.run.online(true)
+        world.run(until: 100_000)
+        XCTAssertEqual(world.times("season").count, season, "it is given its time")
+        let after = world.times("predictions").filter { $0 >= 41_000 }
+        XCTAssertEqual(after.first, 41_000)
+        var waits: [Int64] = []
+        for (one, next) in zip(after, after.dropFirst()) {
+            waits.append(next - one)
+        }
+        XCTAssertGreaterThan(waits.count, 2)
+        XCTAssertEqual(waits, waits.sorted(), "each wait at least the last")
+    }
+
+    // The country with no school ---------------------------------------------------------------------
+
+    /// After "Not now": whether the first reads have ended is known with no school, and whether the closings could be
+    /// read; the season file is read while a school's page is open over the map, and at no other time.
+    func testTheCountrysMapKnowsWhatItHasRead() throws {
+        let world = try closedWorld()
+        let whole = world.replies
+        breaks(world)
+        world.run.country(true)
+        world.run.front(true)
+        XCTAssertFalse(world.run.filesSettled)
+        world.run(until: 200)
+        XCTAssertTrue(world.run.filesSettled)
+        XCTAssertFalse(world.run.isCut, "lost at once with the phone online: the read a second later is waited for")
+        world.run(until: 1_500)
+        XCTAssertTrue(world.run.isCut)
+        // The network goes and comes back: until a read since has failed too, nothing says that the data is out of reach.
+        world.run.online(false)
+        world.look()
+        world.run.online(true)
+        world.look()
+        XCTAssertFalse(world.run.isCut)
+        world.run(until: 3_000)
+        XCTAssertTrue(world.run.isCut)
+        // The closings alone come: with no predictions ever had, a light may still be missing.
+        world.replies["closings"] = whole["closings"]
+        world.run(until: 20_000)
+        XCTAssertNotNil(world.run.closings)
+        XCTAssertTrue(world.run.isCut)
+        world.replies.merge(whole) { $1 }
+        world.run(until: 60_000)
+        XCTAssertFalse(world.run.isCut)
+        XCTAssertNotNil(world.run.closings)
+        XCTAssertEqual(world.times("season"), [])
+        world.run.country(true, page: true)
+        world.look()
+        XCTAssertEqual(world.times("season"), [60_000])
+        world.run.country(true)
+        world.run(until: 3_600_000)
+        XCTAssertEqual(world.times("season"), [60_000])
+        XCTAssertTrue(world.run.again(at: world.moment))
+        XCTAssertEqual(Set(world.asked.map { $0.name }), ["closings", "predictions", "season"])
+    }
+
+    /// The map as the kit makes it of a run, with every school's place had.
+    private func map(_ world: World) -> MapLive {
+        return mapLive(MapLiveInput(closings: world.run.closings, predictions: world.run.predictions, points: nil, record: nil, zone: LiveRunTests.newYork,
+                                    now: world.moment.wall, online: isOnline, heldMs: 0, settled: world.run.filesSettled, isCut: world.run.isCut,
+                                    kept: world.run.keptPages, forward: world.moment.monotonic))
+    }
+
+    /// A start after "Not now" with no connection: the line says so and when the app last got through, from the phone's own
+    /// copy; and it goes by itself, with the files.
+    func testAStartOfflineAfterNotNow() throws {
+        let phone = Phone()
+        let first = try closedWorld()
+        first.phone = phone
+        first.tags = ["closings": Data("\"one\"".utf8)]
+        first.country(true)
+        first.run.front(true)
+        first.run(until: 1_000)
+        XCTAssertNotNil(phone.files[.live(.closings)], "kept with no school too")
+
+        let world = try closedWorld()
+        let whole = world.replies
+        world.phone = phone
+        world.wallFrom += 60_000
+        world.replies = [:]
+        world.country(true)
+        world.run.front(true)
+        world.run.online(false)
+        isOnline = false
+        world.look()
+        XCTAssertEqual(map(world).pill?.day?.drawnString, "You’re offline", "in the first moment")
+        world.run(until: 1_000)
+        XCTAssertEqual(map(world).pill?.day?.drawnString, "Offline \u{00B7} Updated 6:50\u{00A0}AM")
+        XCTAssertEqual(map(world).lights, [])
+        world.replies = whole
+        world.run.online(true)
+        isOnline = true
+        world.run(until: 1_200)
+        XCTAssertNotNil(world.run.closings)
+        XCTAssertNotEqual(map(world).pill?.day?.drawnString, "Offline \u{00B7} Updated 6:50\u{00A0}AM")
+        XCTAssertFalse(world.run.isCut)
+        XCTAssertEqual(world.tagged.map { $0.name }.contains("closings"), true, "what the phone has is not sent again whole")
     }
 
     /// The closings file with no row for the day it is asked about: nothing is on file for it.

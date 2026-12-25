@@ -67,8 +67,13 @@ import SnowlightCore
         }
     }
 
+    /// The screen is left for the map with no school picked: as closed, and a list still on its way is read no further.
+    func leave() {
+        close(givingUp: true)
+    }
+
     /// The screen closed: what it asked is given up, and the list may be let go.
-    func close() {
+    func close(givingUp: Bool = false) {
         guard let list = self.list, loading != nil else {
             return
         }
@@ -81,7 +86,7 @@ import SnowlightCore
         here = nil
         state.withdraw()
         Task {
-            await list.closed()
+            await list.closed(givingUp: givingUp)
         }
     }
 

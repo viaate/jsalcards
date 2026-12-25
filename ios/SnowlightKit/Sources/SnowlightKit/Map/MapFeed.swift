@@ -7,7 +7,7 @@
 // reads itself is the site's: its list of files, and from it the schools' places (points.bin,
 // 13 bytes a school), once a run and again when the live files come of another edition of the
 // directory; the school archive the map engine reads by that list's name. Neither is asked for
-// before a school is shown, and a read that fails is tried again while the app is in front,
+// before a school is shown or the country's map is, and a read that fails is tried again while the app is in front,
 // each wait twice the last, from 5 seconds to 4 minutes.
 //
 // Beside the maps it serves what else is told of a school that is not the home school, since it holds the
@@ -30,10 +30,11 @@
 // (`expect`). Its lights come when the files have. Only on the open iPhone Duo, where the map is most of
 // what is seen and a dot on it can be tapped, does it read the archive too, once the list says where that
 // is (`opened`); the bundled outline of the country is what the app opens on there, whatever the network
-// does, and the feed starts with no school, behind Pick your school (Pick/CountryMap.swift).
+// does, and the feed starts with no school, behind Pick your school (Pick/CountryMap.swift). On every phone it
+// does so too once Pick was put off: the Map tab's map is then the whole country's.
 //
 // The Map tab's is the whole map. It is made once the list says where the archive is, so that it loads its
-// style once; after two seconds without it, and on the open Duo at once, it is made with no school dots,
+// style once; after two seconds without it, and at once on the open Duo or with no school picked, it is made with no school dots,
 // and the style is loaded again when the archive's address comes. Its view is made when that tab is
 // opened, and never for My School.
 //
@@ -90,6 +91,10 @@ final class MapFeed: ObservableObject {
     private var record: SchoolRecord?
     private var online = true
     private var inFront = false
+    /// Whether what the lights go by could not be read when it was last asked for, and whether the last try for the
+    /// schools' places brought none: the map's own line says so where nothing is lit.
+    private var isCut = false
+    private var lacksPlaces = false
     /// What the phone's copies may say of a school, until this launch's reads have answered for them.
     private var kept: KeptPages?
     /// Whether the chances of the predictions file are over.
@@ -106,7 +111,7 @@ final class MapFeed: ObservableObject {
         let nothing: Bool
     }
 
-    /// The app has a school to show, or on the open iPhone Duo the country behind Pick: from here
+    /// The app has a school to show, or the country with none picked: from here
     /// on the maps are kept. The root view calls it on every launch but the picture tour's, and only
     /// then is anything read (rule map.host). `atOnce` makes the Map tab's map before the site's list is
     /// had, as the one behind the panels always is.
@@ -233,13 +238,22 @@ final class MapFeed: ObservableObject {
             changed = true
             if online {
                 records.online()
+                lacksPlaces = false
                 // Back online: what was not had is read now, not at the next try.
                 reading?.cancel()
                 reading = nil
                 read()
             }
         }
+        if isCut != school.isCut {
+            isCut = school.isCut
+            changed = true
+        }
         let said = self.toSay()
+        if said.settled != self.said.settled || kept != school.keptPages {
+            // The line over a map with nothing on it goes by them.
+            changed = true
+        }
         let isNew: Bool = changed || said != self.said || season != school.season || kept != school.keptPages || chanceIsOver != school.chanceIsOver
         if isNew {
             self.said = said
@@ -315,6 +329,10 @@ final class MapFeed: ObservableObject {
             if await readOnce(again: again) || Task.isCancelled {
                 return
             }
+            if wantsPlaces && !lacksPlaces {
+                lacksPlaces = true
+                make()
+            }
             again = true
             isResting = true
             try? await Task.sleep(for: .seconds(wait))
@@ -346,6 +364,7 @@ final class MapFeed: ObservableObject {
             return false
         }
         points = read
+        lacksPlaces = false
         make()
         return !wantsPlaces
     }
@@ -451,12 +470,12 @@ final class MapFeed: ObservableObject {
     }
 
     /// Whether the first reads have ended is the live school's own word, since My School may be told from the
-    /// phone's copies before they have; with no school picked, they have once there is a closings file.
+    /// phone's copies before they have. With no school picked, none says that nothing is on file.
     private func toSay() -> Said {
-        guard let reads = school, let shown = reads.model else {
-            return Said(settled: closings != nil, nothing: false)
+        guard let reads = school else {
+            return Said(settled: false, nothing: false)
         }
-        guard case .nothing = shown.lead else {
+        guard case .nothing? = reads.model?.lead else {
             return Said(settled: reads.filesSettled, nothing: false)
         }
         return Said(settled: reads.filesSettled, nothing: true)
@@ -522,7 +541,11 @@ final class MapFeed: ObservableObject {
             zone: DeviceClock.zone(),
             now: DeviceClock.wall(),
             online: online,
-            heldMs: school?.closingsHeldMs ?? 0
+            heldMs: school?.closingsHeldMs ?? 0,
+            settled: toSay().settled,
+            isCut: isCut || lacksPlaces,
+            kept: kept,
+            forward: DeviceClock.forward()
         )
         making?.cancel()
         making = Task { [weak self] in

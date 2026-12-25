@@ -236,12 +236,12 @@ final class PickModelTests: XCTestCase {
 
     func testTheScreensWords() throws {
         XCTAssertEqual(shownTexts(in: PickModel(PickState())).map { $0.drawnString }, [
-            "Snowlight", "Pick your school", "Snowlight opens to it every time.", "Search a school, city, or ZIP",
+            "Snowlight", "Pick your school", "Not now", "Snowlight opens to it every time.", "Search a school, city, or ZIP",
             "Use my location", "Never sent to us", "Continue",
         ])
         // Back because the picked school left the directory: the line under the title says so.
         XCTAssertEqual(shownTexts(in: PickModel(PickState(), gone: true)).map { $0.drawnString }, [
-            "Snowlight", "Pick your school", "Your school isn’t in the list any more. Pick it again.", "Search a school, city, or ZIP",
+            "Snowlight", "Pick your school", "Not now", "Your school isn’t in the list any more. Pick it again.", "Search a school, city, or ZIP",
             "Use my location", "Never sent to us", "Continue",
         ])
         XCTAssertEqual(PickModel.clear.drawnString, "Clear search")
@@ -264,7 +264,7 @@ final class PickModelTests: XCTestCase {
         var state = PickState()
         state.answer(try XCTUnwrap(SchoolFinder(index: bytes)).schools(for: query("brackenfell")), to: state.ask())
         XCTAssertEqual(shownTexts(in: PickModel(state)).map { $0.drawnString }, [
-            "Snowlight", "Pick your school", "Snowlight opens to it every time.", "Search a school, city, or ZIP",
+            "Snowlight", "Pick your school", "Not now", "Snowlight opens to it every time.", "Search a school, city, or ZIP",
             "Use my location", "Never sent to us", "Results", "4 schools",
             "Brackenfell", " Middle", "Tarnby, MO",
             "Brackenfell", " Elementary", "Tarnby, MO",

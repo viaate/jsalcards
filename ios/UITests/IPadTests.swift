@@ -2,8 +2,8 @@
 // it: iPadOS runs it in a window of a phone's size. The picture tour has every screen there with the iPad
 // upright (tools/tour.sh, TOUR_SET=ipad), but no script can turn a simulator; a UI test can.
 //
-// Each test holds the iPad one way and starts five screens from made-up data, each with the launch arguments
-// of its iPhone picture: Pick your school, My School, the map, Call it and Settings. On each it waits for
+// Each test holds the iPad one way and starts seven screens from made-up data, each with the launch arguments
+// of its iPhone picture: Pick your school, My School, the map with a school, with none and with no data, Call it and Settings. On each it waits for
 // the screen's title, and holds the title and the tab bar's buttons to the window: all of each inside it,
 // and each button to be tapped. The second test then turns the iPad back with the app open. The frames are
 // the app's own, in its window, whatever size the iPad draws it at. What it finds is printed, starting
@@ -26,11 +26,19 @@ final class IPadTests: XCTestCase {
     private static let patience: TimeInterval = 20
     private static let tabs: [String] = ["My School", "Map", "Call it", "Settings", "Search"]
     private static let screens: [TourScreen] = [
-        TourScreen(name: "pick-first", arguments: ["-tour.screen", "myschool", "-tour.pick", "first"], title: "Pick your school", buttons: ["Use my location"]),
+        TourScreen(name: "pick-first", arguments: ["-tour.screen", "myschool", "-tour.pick", "first"], title: "Pick your school", buttons: ["Not now", "Use my location"]),
         TourScreen(name: "my-school", arguments: ["-tour.screen", "myschool", "-tour.fixture", "tour-closed-next"], title: "Closed today", buttons: tabs),
         TourScreen(
             name: "map", arguments: ["-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "storm"],
             title: "Tuesday, January 12", buttons: tabs + ["Show my area"]
+        ),
+        TourScreen(
+            name: "country", arguments: ["-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "country"],
+            title: "Tuesday, January 12", buttons: tabs + ["Show the whole country"]
+        ),
+        TourScreen(
+            name: "map-unreached", arguments: ["-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "unreached"],
+            title: "Snowlight can\u{2019}t reach its data right now.", buttons: tabs + ["Show the whole country"]
         ),
         TourScreen(name: "settings", arguments: ["-tour.screen", "settings"], title: "Settings", buttons: tabs),
         TourScreen(name: "call-it", arguments: ["-tour.screen", "callit", "-tour.callit", "picked"], title: "Closed or open Tuesday?", buttons: tabs),

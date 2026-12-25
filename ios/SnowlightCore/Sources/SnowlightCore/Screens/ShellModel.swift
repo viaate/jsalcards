@@ -186,8 +186,9 @@ public struct ShellModel: Equatable, Sendable {
 
     /// `outsideScreen` is the kept Outside screen choice on a phone with an outside screen
     /// (the iPhone Duo), and nil on any other phone, whose Settings has no such row. `schools`
-    /// are the schools picked on the phone, nil or empty before the first is picked.
-    public init(appearance: AppearanceChoice, outsideScreen: OutsideScreenChoice? = nil, schools: ChosenSchools? = nil) {
+    /// are the schools picked on the phone, nil or empty before the first is picked; `onPad` on an iPad, which Settings
+    /// then names in the iPhone's place.
+    public init(appearance: AppearanceChoice, outsideScreen: OutsideScreenChoice? = nil, schools: ChosenSchools? = nil, onPad: Bool = false) {
         tabs = TabsModel(
             mySchool: TabModel(id: .mySchool, title: AppWords.mySchool),
             map: TabModel(id: .map, title: AppWords.map),
@@ -211,7 +212,7 @@ public struct ShellModel: Equatable, Sendable {
             title: AppWords.settings,
             savedSchools: schools.flatMap { SavedSchoolsSection($0) },
             heading: AppWords.appearance,
-            followsPhone: appearance == .system ? AppWords.followsYourPhone : nil,
+            followsPhone: appearance == .system ? (onPad ? AppWords.followsYourIPad : AppWords.followsYourPhone) : nil,
             options: options,
             chosen: appearance,
             outsideScreen: ShellModel.outsideScreenSection(outsideScreen)

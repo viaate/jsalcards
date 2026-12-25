@@ -108,7 +108,7 @@ final class MapLiveTests: XCTestCase {
     private let morning: Int64 = 1_799_755_200_000 + 3_600_000 // 2027-01-12, 8 AM in New York
 
     private func model(_ file: String, zones: String = "all", now: Int64, record: SchoolRecord? = nil, online: Bool = true,
-                       heldMs: Int64 = 0, points held: Bool = true, zone: String = "America/New_York") throws -> MapLive {
+                       heldMs: Int64 = 0, points held: Bool = true, zone: String = "America/New_York", settled: Bool = false, isCut: Bool = false) throws -> MapLive {
         let family = try MapLightsFamily.read()
         return mapLive(MapLiveInput(
             closings: parseClosings(family.files[file]),
@@ -118,7 +118,9 @@ final class MapLiveTests: XCTestCase {
             zone: Data(zone.utf8),
             now: now,
             online: online,
-            heldMs: heldMs
+            heldMs: heldMs,
+            settled: settled,
+            isCut: isCut
         ))
     }
 
@@ -200,6 +202,60 @@ final class MapLiveTests: XCTestCase {
         XCTAssertNotNil(blind.nextChange, "it is told again once they agree")
     }
 
+    // The line where there is no data (lead, Dec 25, 2026) --------------------------------------------
+
+    private func line(_ shown: MapLive) -> String? {
+        XCTAssertNil(shown.pill?.update)
+        XCTAssertNil(shown.pill?.updateAfterDay)
+        XCTAssertNotEqual(shown.pill?.live, true)
+        return shown.pill?.day?.drawnString
+    }
+
+    /// With nothing read: nothing while the reads go on, then that the data cannot be reached; offline, at once that.
+    func testTheLineWithNothingRead() throws {
+        func none(online: Bool, settled: Bool, isCut: Bool = false) -> MapLive {
+            return mapLive(MapLiveInput(closings: nil, predictions: nil, points: nil, record: nil, zone: Data("America/New_York".utf8), now: morning,
+                                        online: online, heldMs: 0, settled: settled, isCut: isCut))
+        }
+        XCTAssertNil(none(online: true, settled: false).pill, "the reads go on: nothing is known yet")
+        XCTAssertNil(none(online: true, settled: true).pill, "the network is back, and they are asked for again")
+        XCTAssertEqual(line(none(online: true, settled: true, isCut: true)), "Snowlight can’t reach its data right now.")
+        XCTAssertEqual(line(none(online: false, settled: false)), "You’re offline")
+        XCTAssertEqual(line(none(online: false, settled: true)), "You’re offline")
+    }
+
+    /// With files held: a map with lights keeps its day and its time; one with none says in one line why it has none,
+    /// and never a day alone, or with an old time, as if that day had no closings.
+    func testTheLineOverAMapWithNoLight() throws {
+        let generated = try XCTUnwrap(parseInstant("2027-01-12T11:55:00Z"))
+        for cut in [false, true] {
+            // Lights: the pill as ever.
+            XCTAssertEqual(try model("storm", now: morning, settled: true, isCut: cut).pill, try model("storm", now: morning).pill)
+            XCTAssertEqual(try model("storm", now: morning, online: false, settled: true, isCut: cut).pill, try model("storm", now: morning, online: false).pill)
+            // A quiet file that is live: the day, with nothing on it, and that is true.
+            XCTAssertEqual(try model("quiet", now: generated + 60_000, settled: true, isCut: cut).pill?.day?.drawnString, "Tuesday, January 12")
+            XCTAssertEqual(try model("quiet", now: generated + 60_000, settled: true, isCut: cut).pill?.live, true)
+        }
+        // A quiet file no longer live, with the phone offline: its time in the day's place.
+        XCTAssertEqual(line(try model("quiet", now: morning, online: false)), "Offline \u{00B7} Updated 6:55\u{00A0}AM")
+        XCTAssertEqual(line(try model("quiet", now: generated + 60_000, online: false)), "Offline \u{00B7} Updated 6:55\u{00A0}AM")
+        // Online, and newer ones do not come.
+        XCTAssertEqual(line(try model("quiet", now: morning, settled: true, isCut: true)), "Snowlight can’t reach its data right now.")
+        XCTAssertEqual(try model("quiet", now: morning, settled: true).pill?.day?.drawnString, "Tuesday, January 12", "they come, and say the same")
+        // Rows to light and no places for them.
+        XCTAssertNil(try model("storm", now: morning, points: false, settled: true).pill, "they are on their way")
+        XCTAssertEqual(line(try model("storm", now: morning, points: false, settled: true, isCut: true)), "Snowlight can’t reach its data right now.")
+        XCTAssertEqual(line(try model("storm", now: morning, online: false, points: false)), "Offline \u{00B7} Updated 6:55\u{00A0}AM")
+        // A phone whose zone the app does not know tells no time.
+        XCTAssertEqual(line(try model("storm", now: morning, online: false, points: false, zone: "Mars/Olympus")), "You’re offline")
+    }
+
+    func testTheArrowWithNoSchoolSaysWhereItGoes() {
+        XCTAssertEqual(MapControls.standard.locate.drawnString, "Show my area")
+        XCTAssertEqual(MapControls.country.locate.drawnString, "Show the whole country")
+        XCTAssertEqual(MapControls.country.credit, MapControls.standard.credit)
+    }
+
     func testTheChosenSchool() throws {
         let family = try MapLightsFamily.read()
         let row: JSONValue = .array([.string("999999000001"), .string("Synthetic School 2"), .number(0), .number(0), .string("9999900"), .string("Synthetic District 1"),
@@ -225,6 +281,19 @@ final class MapLiveTests: XCTestCase {
         XCTAssertEqual(shown.school?.place.lon ?? 0, -84.3076, accuracy: 1e-9)
         XCTAssertEqual(shown.school?.place.lat ?? 0, 41.654144, accuracy: 1e-9)
         XCTAssertNil(MapLiveInput.decode(Data("{}".utf8)))
+
+        // The same with no home school, and the three lines of a map with nothing on it.
+        let input = try XCTUnwrap(MapLiveInput.decode(bytes))
+        let country = mapLive(input.ofTheCountry)
+        XCTAssertNil(country.school)
+        XCTAssertEqual(country.lights, shown.lights)
+        XCTAssertEqual(shownTexts(in: country), shownTexts(in: shown))
+        for (map, says) in [(input.unread(online: false), "You’re offline"), (input.unread(online: false, kept: true), "Offline \u{00B7} Updated 6:55\u{00A0}AM"),
+                            (input.unread(online: true), "Snowlight can’t reach its data right now.")] {
+            let empty = mapLive(map)
+            XCTAssertEqual(empty.lights, [])
+            XCTAssertEqual(shownTexts(in: empty).map { $0.drawnString }, [says, "Legend", "Closed", "Delayed", "Remote", "Early"])
+        }
     }
 
     func testTheCreditIsTheSites() throws {

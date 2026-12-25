@@ -21,6 +21,7 @@ approved	owner request, Nov 10 2026: follow the phone by default	System
 approved	owner request, Nov 10 2026: Settings offers System, Light and Dark	Light
 approved	owner request, Nov 10 2026: Settings offers System, Light and Dark	Dark
 pending	PENDING OWNER: from the unfinished light and dark pictures	Follows your iPhone
+approved	the lead, Dec 25, 2026: the same line on an iPad	Follows your iPad
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	Outside screen
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	When your iPhone is closed
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	Beside the map
@@ -99,6 +100,8 @@ approved	LR-10 (route-to-phone, accepted in R26), through the drawing the owner 
 approved	owner, R28 (all yes): owner question 14, the line when the app cannot reach its data and has nothing yet (sheet D, D5)	Snowlight can’t reach its data right now.
 pending	PENDING OWNER: under that line on My School, a school's page and Call it: what happens next with no tap	It tries again by itself.
 pending	PENDING OWNER: in its place on the two pages, where iOS says that the phone is on no network	You’re offline. This page comes back by itself.
+pending	PENDING OWNER: VoiceOver, the map's arrow with no school picked, which goes back to the whole country	Show the whole country
+pending	PENDING OWNER: the first words of the line above alone, on the map in the day's place, with nothing ever read	You’re offline
 pending	PENDING OWNER: the button under them, which reads at once (the site has these words on such a button)	Try again
 pending	PENDING OWNER: under the grey shapes of a page, once they have stood for 8 seconds	Still loading. This is taking longer than usual.
 approved	owner, R28 (all yes): owner question 2c, the line when nothing is posted and there is no chance (sheet D, D3)	No closing or delay on file
@@ -109,6 +112,7 @@ approved	the owner's own render of the closed screen: the reason in the next sch
 pending	PENDING OWNER: the key of the card that counts the schools around	Nearby
 pending	PENDING OWNER: after those counts	within 10 miles
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Pick your school
+approved	the lead, Dec 25, 2026: the quiet button at the top right of Pick, which goes on to the map	Not now
 pending	PENDING OWNER: under the tab's name while no school is picked: My School	See if your school is closed, and the chance of no school.
 pending	PENDING OWNER: under the tab's name while no school is picked: the Map tab	See schools closing across the country, live.
 pending	PENDING OWNER: under the tab's name while no school is picked: Call it	Guess if your school will close, and see if you’re right.

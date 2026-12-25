@@ -437,6 +437,25 @@ if [ "$TOUR_SET" = map ]; then
   check_facts light-map-lights
   shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm
   check_facts dark-map-lights
+  # The map with nothing on it, and the one line that says why (lead, Dec 25, 2026): no network and nothing ever
+  # read, no network with a file from before, and the data out of reach. In both looks, and two in the open
+  # Duo's room, where the map with no school picked is too.
+  for mode in light dark; do
+    for why in offline updated unreached; do
+      shoot "$mode" "$mode-map-$why" map diff -tour.camera national -tour.lights "$why"
+      check_facts "$mode-map-$why"
+    done
+  done
+  shoot light light-map-open map diff -tour.camera national -tour.lights country -tour.room open
+  shoot dark dark-map-unreached-open map diff -tour.camera national -tour.lights unreached -tour.room open
+  for name in light-map-open dark-map-unreached-open; do
+    for want in "map views made: 1" "network requests: 0" "map: idle"; do
+      if ! grep -qxF "$want" "$OUT/words/$name.facts.txt" 2>/dev/null; then
+        echo "::error::'$name': the facts do not say '$want'."
+        FAILED=1
+      fi
+    done
+  done
   # A tapped school's card (lead R37), over the same map: the storm's fiftieth school, delayed, with a
   # ring round its light, and the two things the card offers, with two made-up schools saved.
   shoot light light-map-card map diff -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
@@ -560,20 +579,25 @@ if [ "$TOUR_SET" = map ]; then
   large light-myschool-why myschool -tour.fixture tour-night -tour.read live -tour.why open
   status_bar_at "6:55"
   large light-map-lights map -tour.camera national -tour.lights storm
+  large light-map map -tour.camera national -tour.lights country
+  large light-map-unreached map -tour.camera national -tour.lights unreached
   large light-map-card map -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
   large light-map-saved map -tour.camera national -tour.lights storm -tour.schools storm
   large light-school-page settings -tour.page tour-details
   exit $FAILED
 fi
 
-# The iPad list (TOUR_SET=ipad, the map job): every screen once, light, and four of them dark, each with the
-# launch arguments and the words file of its iPhone picture. The app's own line says the window it was given
+# The iPad list (TOUR_SET=ipad, the map job): every screen once, light, and six of them dark, each with the
+# launch arguments and the words file of its iPhone picture, or its own where the page says "iPad". The
+# app's own line says the window it was given
 # and its insets, printed for each and judged nowhere: no drawing says them.
 if [ "$TOUR_SET" = ipad ]; then
   # on_ipad <light|dark> <the iPhone picture's name after its look> <screen> [more launch arguments]
   on_ipad() {
     local mode=$1 of=$2 screen=$3 name="ipad-$1-$2"; shift 3
     WORDS_OF=$mode-$of
+    # A page that says "iPad" there has words of its own.
+    if [ -f "ios/tools/tour-words/$name.txt" ]; then WORDS_OF=$name; fi
     shoot "$mode" "$name" "$screen" diff ${1+"$@"}
     if [ "$screen" = map ]; then check_facts "$name"; fi
     WORDS_OF=""
@@ -597,6 +621,8 @@ if [ "$TOUR_SET" = ipad ]; then
   on_ipad light myschool-loading myschool -tour.fixture tour-closed -tour.read loading
   for mode in light dark; do
     on_ipad "$mode" map-lights map -tour.camera national -tour.lights storm
+    on_ipad "$mode" map map -tour.camera national -tour.lights country
+    on_ipad "$mode" map-unreached map -tour.camera national -tour.lights unreached
   done
   on_ipad light map-card map -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
   on_ipad light search search
@@ -612,7 +638,14 @@ fi
 # dark look, and the app on System.
 for mode in light dark; do
   for screen in myschool map callit settings search; do
-    shoot "$mode" "$mode-$screen" "$screen" diff
+    if [ "$screen" = map ]; then
+      # With no school picked the map is the whole country's, with its lights (Tour/TourMap.swift).
+      shoot "$mode" "$mode-map" map diff -tour.camera national -tour.lights country
+      # Not where there was no time for the picture.
+      if [ -f "$OUT/words/$mode-map.txt" ]; then check_facts "$mode-map"; fi
+    else
+      shoot "$mode" "$mode-$screen" "$screen" diff
+    fi
   done
 done
 # My School drawn from the tour's fixtures (M1 5.4), light and dark, each at the fixture's

@@ -69,7 +69,7 @@ actor SiteFetcher {
     /// they hold is SnowlightCore's to read and check.
     func read(_ file: SiteFileName, within seconds: Double = 60) async -> Data? {
         let data = await fetched(file, within: seconds)
-        if data == nil {
+        if data == nil && !Task.isCancelled {
             kept = nil
         }
         return data

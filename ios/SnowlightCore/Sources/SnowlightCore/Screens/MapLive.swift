@@ -15,6 +15,9 @@ import Foundation
 // Closings posted for a day after the one shown are quiet rings on the site
 // (map/later-rings.ts). The drawing has none, so they are not drawn here.
 //
+// Where nothing was read, or nothing new can be, one line in the day's place says so (`linePill`; lead, Dec 25,
+// 2026): a map with no light must never be taken for a day on which no school is closed.
+//
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
 /// What the map's live model is made from.
@@ -30,10 +33,18 @@ public struct MapLiveInput: Sendable {
     let online: Bool
     /// How long the app has held the closings file, in milliseconds.
     let heldMs: Int64
+    /// Whether this launch's first reads of the live files have ended.
+    let settled: Bool
+    /// Whether what the lights are made from could not be read: the schools' places, or the live files the last
+    /// time they were asked for (`LiveRun.isCut`).
+    let isCut: Bool
+    /// When Snowlight last got through, as the phone's copy of the closings file says (`KeptPages.lastTime`).
+    let last: ShownText?
 
     /// `zone` is the phone's zone as the bytes of its name (the kit's DeviceClock).
     public init(closings: ClosingsFile?, predictions: PredictionsFile?, points: SchoolPoints?, record: SchoolRecord?,
-                zone: Data, now: Int64, online: Bool, heldMs: Int64) {
+                zone: Data, now: Int64, online: Bool, heldMs: Int64, settled: Bool = false, isCut: Bool = false,
+                kept: KeptPages? = nil, forward: Int64 = 0) {
         self.closings = closings
         self.predictions = predictions
         self.points = points
@@ -42,6 +53,9 @@ public struct MapLiveInput: Sendable {
         self.now = now
         self.online = online
         self.heldMs = heldMs
+        self.settled = settled
+        self.isCut = isCut
+        last = kept?.lastTime(viewerZone: viewerZone, at: LiveMoment(wall: now, monotonic: forward))
     }
 }
 
@@ -117,7 +131,8 @@ public struct MapLive: Equatable, Sendable {
 /// The words of the two buttons over the map, and the credit the second one opens. They are the
 /// same whatever the live files say.
 public struct MapControls: Equatable, Sendable {
-    /// The locate button's VoiceOver label: the site's `copy.map.locate`.
+    /// The locate button's VoiceOver label: the site's `copy.map.locate`, or with no school on the map, when the
+    /// button goes back to the whole country, that.
     public let locate: ShownText
     /// The credit button's VoiceOver label: the site's `copy.map.attribution`.
     public let creditButton: ShownText
@@ -125,6 +140,8 @@ public struct MapControls: Equatable, Sendable {
     public let credit: MapCredit
 
     public static let standard: MapControls = MapControls(locate: SiteWords.mapLocate, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
+    /// The same with no school on the map.
+    public static let country: MapControls = MapControls(locate: AppWords.wholeCountry, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
 }
 
 /// The schools the map lights now (closings.ts `Lit`), and whether each lit or listed school
@@ -286,6 +303,35 @@ private func mapPill(_ closings: ClosingsFile, days: [ShownDay], input: MapLiveI
     return MapLive.Pill(live: live, day: day, update: update, updateAfterDay: day == nil ? nil : update.map { AppFormat.afterDot($0) })
 }
 
+/// The pill as it is shown: the day's, or where that would leave a map with no light unexplained, one line in its
+/// place. While the first reads are on their way, nothing: that is no answer yet.
+private func linePill(_ pill: MapLive.Pill?, isDark: Bool, input: MapLiveInput) -> MapLive.Pill? {
+    func line(_ words: ShownText) -> MapLive.Pill {
+        return MapLive.Pill(live: false, day: words, update: nil, updateAfterDay: nil)
+    }
+    if let pill = pill {
+        guard isDark, !pill.live else {
+            return pill
+        }
+        if !input.online {
+            return pill.update.map(line) ?? pill
+        }
+        return input.isCut ? line(AppWords.cantReach) : pill
+    }
+    if !input.online {
+        return line(offlineTime(input) ?? input.last ?? AppWords.youreOffline)
+    }
+    return input.settled && input.isCut ? line(AppWords.cantReach) : nil
+}
+
+/// "Offline · Updated 6:50 AM" of the closings file held; nil where there is none, or no time can be told.
+private func offlineTime(_ input: MapLiveInput) -> ShownText? {
+    guard let closings = input.closings, let zone = input.viewerZone else {
+        return nil
+    }
+    return (try? updateState(generatedAt: closings.generatedAt, online: false, zone: zone, now: input.now, heldMs: input.heldMs))?.text
+}
+
 /// The map's live model for an input.
 public func mapLive(_ input: MapLiveInput) -> MapLive {
     let now = input.now
@@ -311,7 +357,9 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     }
 
     guard let closings = input.closings else {
-        return MapLive(lights: [], pill: nil, key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: nil)
+        // The line may tell a time, which is another day's from the phone's own midnight on.
+        let next = input.last == nil ? nil : input.viewerZone.flatMap { nextTurnOf(now, [$0]) }
+        return MapLive(lights: [], pill: linePill(nil, isDark: true, input: input), key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: next)
     }
 
     // The days the map shows, and whether the file is shown over them.
@@ -346,7 +394,7 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if let pill = pill, pill.live {
         next = earlier(next, liveEnds(generatedAt: closings.generatedAtMs, heldMs: input.heldMs, now: now))
     }
-    return MapLive(lights: groups, pill: pill, key: mapKey(lit.counts), school: school, directory: input.points?.directory, nextChange: next)
+    return MapLive(lights: groups, pill: linePill(pill, isDark: groups.isEmpty, input: input), key: mapKey(lit.counts), school: school, directory: input.points?.directory, nextChange: next)
 }
 
 /// The moment a file called live stops being called so, one millisecond on, as the site's

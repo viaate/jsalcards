@@ -15,9 +15,9 @@
 // What a copy holds is a public file's own bytes, as they came and passed SnowlightCore's check, with
 // their tag, their root and the moment they were first had: no list of schools, no place and nothing a
 // person did (tools/check-ios.mjs, rule net.kept). Net/LiveSchool.swift alone makes one, and has it keep the
-// other saved schools' records too, which Net/SchoolRecords.swift reads. It reads copies only
-// for a school chosen, and writes what its reads bring: with no school chosen, the closings and predictions
-// files of the country's map behind Pick on the open iPhone Duo. A launch of the picture tour or a UI test
+// other saved schools' records too, which Net/SchoolRecords.swift reads. It reads copies
+// for a school chosen, and the live files' for the country's map with none (behind Pick on the open iPhone Duo, and
+// once Pick was put off), and writes what its reads bring. A launch of the picture tour or a UI test
 // makes no read and has no school of its own here, so it reads and writes nothing.
 
 import Foundation

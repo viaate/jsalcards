@@ -37,6 +37,18 @@ final class ShellModelTests: XCTestCase {
         XCTAssertNil(ShellModel(appearance: .dark).settings.followsPhone)
     }
 
+    /// On an iPad the line names it, and nothing else of the app changes.
+    func testFollowsYourIPad() {
+        let pad = ShellModel(appearance: .system, onPad: true)
+        XCTAssertEqual(shownTexts(in: pad.screen(.settings)).map { $0.drawnString }, bar + ["Settings", "Appearance", "Follows your iPad", "System", "Light", "Dark"])
+        for appearance in [AppearanceChoice.light, .dark] {
+            XCTAssertEqual(ShellModel(appearance: appearance, onPad: true), ShellModel(appearance: appearance))
+        }
+        for screen in [ScreenID.mySchool, .map, .callIt, .search] {
+            XCTAssertEqual(pad.screen(screen), ShellModel(appearance: .system).screen(screen))
+        }
+    }
+
     func testTheThreeOptionsAndTheChosenOne() {
         for appearance in AppearanceChoice.allCases {
             let settings = ShellModel(appearance: appearance).settings

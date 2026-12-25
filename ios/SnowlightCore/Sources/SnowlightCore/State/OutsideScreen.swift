@@ -100,7 +100,7 @@ public func sideControls(outsideScreen: OutsideScreenChoice?, widthClass: WidthC
     }
 }
 
-/// Which phones have an outside screen, by the phone's model name.
+/// Which phones have an outside screen, and what is an iPad, by the model name.
 ///
 /// No documented call of the iOS 27.1 SDK says whether a phone has an outside screen (its
 /// hinge interaction says whether a phone has a hinge, and is the lead's to rule on), so
@@ -125,5 +125,11 @@ public enum PhoneModel {
             return true
         }
         return false
+    }
+
+    /// True when the model name, as bytes, is an iPad's, which runs the iPhone app as an iPhone would: the system's
+    /// own word there is that it is a phone, so the name is what says it.
+    public static func isPad(machine: [UInt8]) -> Bool {
+        return machine.starts(with: Array("iPad".utf8))
     }
 }

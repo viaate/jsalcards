@@ -146,6 +146,11 @@ public struct RootedRun {
         return run.settled
     }
 
+    /// Whether the closings file could not be read when it was last asked for (`LiveRun.isCut`).
+    public var isCut: Bool {
+        return run.isCut
+    }
+
     /// What the phone's copies may say of any school (`LiveRun.keptPages`).
     public var keptPages: KeptPages? {
         return run.keptPages
@@ -215,9 +220,10 @@ public struct RootedRun {
         run.look(for: lost)
     }
 
-    /// Whether a map of the whole country is seen, which has its lights with no school picked.
-    public mutating func country(_ now: Bool) {
-        run.country(now)
+    /// Whether a map of the whole country is seen, which has its lights with no school picked; `page` while a
+    /// school's page is open over it.
+    public mutating func country(_ now: Bool, page: Bool = false) {
+        run.country(now, page: page)
         seesCountry = now
     }
 
@@ -415,6 +421,8 @@ public struct RootedRun {
         requests += asked(at: now) + plain
         let stopped = stops
         stops = []
+        // One stopped before it was ever made is not made.
+        requests.removeAll { request in stopped.contains(request.id) }
         return RootedStep(requests: requests, stops: stopped, model: step.model, wake: wake(step.wake, at: now))
     }
 
@@ -423,6 +431,7 @@ public struct RootedRun {
         for (id, read) in reads {
             let past = max(now.monotonic - read.began.monotonic, now.wall - read.began.wall)
             if past >= Int64(read.ask.seconds * 1000) {
+                stops += read.requests.values.sorted()
                 drop(id, isWhole: false)
             }
         }
@@ -450,8 +459,9 @@ public struct RootedRun {
                 others.append(plain(ask, .site(name)))
                 continue
             }
-            // The run gave up the read of this file it had on its way.
+            // The run gave up the read of this file it had on its way: there are never two of one file.
             for (id, read) in reads where read.file == file {
+                stops += read.requests.values.sorted()
                 drop(id, isWhole: false)
             }
             if let said = roots.begin(ask.ticket, file, isQuick: ask.isQuick, at: now) {

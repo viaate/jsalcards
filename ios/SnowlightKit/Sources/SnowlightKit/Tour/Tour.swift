@@ -72,6 +72,9 @@
 //                                 the key, the pill and the buttons (Tour/TourMap.swift); with
 //                                 -tour.room open and no camera: make the map behind Pick or
 //                                 Search instead, the whole country with the same lights
+//     -tour.lights country        with -tour.camera: the same storm with no home school, as after "Not now"
+//     -tour.lights offline        with -tour.camera: no light, and the line that says why; offline with
+//                                 nothing ever read, updated with a file from before, unreached online
 //     -tour.lights town           with -tour.fixture and no camera: make the map behind My School's
 //                                 panel, a made-up town round the fixture's school (Tour/TourMap.swift)
 //     -tour.camera state          the same, then set by the tour to zoom 6 with Kansas's
@@ -314,8 +317,9 @@ struct TourPlan: Sendable {
         }
         var camera: TourCamera?
         if let cameraName = defaults.string(forKey: "tour.camera") {
-            guard screenName == "map" else {
-                Tour.note("tour.camera is read only with the screen map, not " + screenName)
+            // With the schools of a UI test the app may start on another screen, and go to the map from there.
+            guard screenName == "map" || (screenName == "myschool" && defaults.string(forKey: "tour.schools") != nil && fixture == nil) else {
+                Tour.note("tour.camera is read only with the screen map, or myschool with tour.schools and no fixture, not " + screenName)
                 return nil
             }
             switch cameraName {
@@ -836,7 +840,7 @@ enum Tour {
         // The same model the root view draws: with the Outside screen row only on a phone
         // that has an outside screen.
         let outsideScreen: OutsideScreenChoice? = Tour.showsOutsideScreenRow ? layout.choice : nil
-        let model = ShellModel(appearance: store.choice, outsideScreen: outsideScreen, schools: TourSchools.kept).screen(screen)
+        let model = ShellModel(appearance: store.choice, outsideScreen: outsideScreen, schools: TourSchools.kept, onPad: ThisPhone.isPad).screen(screen)
         var texts = shownTexts(in: model)
         if screen == ScreenID.settings {
             // Read on the main thread, where every words file is written.

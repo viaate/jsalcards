@@ -116,8 +116,8 @@ Each rule is held by a script, a test or the compiler, named beside it.
    hands it none on a launch of the picture tour or a UI test; the debug tour names none of
    them (`net.caller`). So the app makes a request for My School only with a school chosen and
    while it is in front, and reads the list of schools only while Pick or Search is open; the one
-   thing it reads with no school is what the map behind Pick draws, on the open iPhone Duo alone
-   ("The country behind Pick and Search" below), and of a school besides the home school (one tapped on
+   thing it reads with no school is what the map of the whole country draws, behind Pick on the open iPhone Duo
+   ("The country behind Pick and Search" below) and on every phone once "Not now" was tapped there, and of a school besides the home school (one tapped on
    a map, one whose page is open, and the other saved ones while their days are listed) the details'
    index and the one shard of 256 schools it is in, the files My School's own record is read from ("A
    tap on a school" and "Every saved school's day" below; `Net/SchoolRecords.swift`, which the map feed
@@ -210,18 +210,18 @@ Each rule is held by a script, a test or the compiler, named beside it.
    nothing kept, no cookie, no credential, and the same two headers in place of the system's
    (`map.engine` holds the file line by line). The engine keeps the tiles it read in its own store
    on the phone, as a browser does. What a tile's address says is which part of the country is
-   looked at. The maps are made and the engine started only with a school chosen, or behind Pick on
-   the open iPhone Duo, and never on a launch of the picture tour, whose own maps read files of the
+   looked at. The maps are made and the engine started only with a school chosen, behind Pick on
+   the open iPhone Duo, or after its "Not now", and never on a launch of the picture tour, whose own maps read files of the
    app alone (`map.host`).
 6. **Every Swift test runs in CI under a zone that is not UTC**, the same tests on every
    machine, none skipped. Both hosted machines' own zone is UTC, where code that leans on
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 779 today: 778 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 796 today: 795 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 42 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 44 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -265,7 +265,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    only, debug code outside this rule: `TourGeometry` reads and logs the window's
    orientation and the bars' places so the pictures can be judged, and nothing it reads
    reaches a layout.
-11. **One file knows the phone, and only whether it has an outside screen.** The Outside
+11. **One file knows the phone: whether it has an outside screen, and whether it is an iPad.** The Outside
    screen row of Settings exists only on an iPhone Duo, and no documented call of the iOS
    27.1 SDK says whether a phone has an outside screen (UIKit's hinge interaction, iOS 27.1,
    says whether a phone has a hinge and reports Closed on the closed Duo simulator; whether
@@ -273,8 +273,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    phone's model name (on the simulator, the simulated phone's, which the simulator hands
    the app as `SIMULATOR_MODEL_IDENTIFIER`; on a phone, the system's `hw.machine`) as bytes,
    and SnowlightCore's `PhoneModel` says whether it is a Duo (`iPhone19,4`, tested; the name
-   is the simulator's device profile's, not yet confirmed on a real iPhone Duo). The file
-   hands out one Bool. It alone may hold those two names and read `ProcessInfo`; every
+   is the simulator's device profile's, not yet confirmed on a real iPhone Duo) and whether it is an iPad (the name starts with
+   "iPad"), on which Settings says "Follows your iPad": the app runs there as an iPhone's, so the system's own word
+   for the kind of device would say a phone. The file hands out the two Bools. It alone may hold those two names and read `ProcessInfo`; every
    other rule holds in it (`words.literal`, `view.device`, with samples).
 12. **One file reads the signing profile inside the app and makes a notice, and there is one
    notice** (lead R39). `Shell/ThisInstall.swift` hands the profile's bytes to SnowlightCore's
@@ -397,7 +398,7 @@ can't reach (`duo-closed-light-myschool-loading`, `-cant-reach`), and after them
 with a school picked, light only (`duo-closed-light-myschool-pick`), for Continue among the side
 controls (no tab bar may stand there), and the same screen as a new user meets it, with nothing typed and
 Continue waiting (`duo-closed-light-myschool-pick-first`); and what version 4 added, light only: the saved schools' sheet on the
-Map tab, the first picture of the map engine on this simulator (`duo-closed-light-map-saved`), and any school's
+Map tab, over the map's own engine (`duo-closed-light-map-saved`), and any school's
 page over Settings (`duo-closed-light-settings-page`); then, light only, Call it with the game, Beside the
 map (`duo-closed-light-callit-picked`); and last, light only, a closed day with all its cards, Beside the map
 (`duo-closed-light-myschool-closed-next`, "Under a closed day: the weather, the night, the year and the schools
@@ -452,10 +453,12 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 145 pictures equal
-`tools/tour-words/`, 81 on the app jobs (82 pictures with the probe, whose file is printed only) and 64
-on the `map` job: every picture that came with version 4, the two of a town typed, 13 at the largest text
-size, and 17 on an iPad, these last two kinds held to the words file of the same screen's ordinary picture; the pixel
+it is ready; the words of 159 pictures equal
+`tools/tour-words/`, 81 on the app jobs (82 pictures with the probe, whose file is printed only) and 78
+on the `map` job: every picture that came with version 4, the two of a town typed, the eight of
+the map with nothing on it or in the open Duo's room with no school, 15 at the largest text
+size, and 21 on an iPad, these last two kinds held to the words file of the same screen's ordinary picture, but for
+the two of Settings that say "iPad"; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
@@ -470,9 +473,10 @@ left and the top:
 
 | Pictures | Point | Must be |
 |---|---|---|
-| all but the probe and My School drawn from a fixture | 50%, 60% (50%, 75% on `<look>-myschool`, `-map` and `-callit`) | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
-| the four tab screens | 94% from the top, at x 10%, 28%, 45%, 61% (My School, Map, Call it, Settings), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other three within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225) |
-| `<look>-myschool`, `-map`, `-callit` (no school picked) | the boxes from 42% to 58% across: 39% to 43%, 46% to 51%, 56% to 59% | at least 40, 60 and 60 from the `page` color: the tab's glyph, its words, the button that opens Pick |
+| all but the probe, the map and My School drawn from a fixture | 50%, 60% (50%, 75% on `<look>-myschool` and `-callit`); not on the map | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
+| the tab screens but the map, whose four are printed only | 94% from the top, at x 10%, 28%, 45%, 61% (My School, Map, Call it, Settings), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other three within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225) |
+| `<look>-map` (no school picked), `<look>-map-offline`, `-updated`, `-unreached` (nothing on the map, and why) | 91%, 52% | the map's ground within 8, at the Atlantic: `mapBg` light, `#000000` dark. That it is the map of the whole country its facts say |
+| `<look>-myschool`, `-callit` (no school picked) | the boxes from 42% to 58% across: 39% to 43%, 46% to 51%, 56% to 59% | at least 40, 60 and 60 from the `page` color: the tab's glyph, its words, the button that opens Pick |
 | settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
 | settings but `-saved` and `-install` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
@@ -481,7 +485,7 @@ left and the top:
 | `light-settings-install` | the boxes from 20 and 43 to 42 and 53 across, 664 to 688 pt; from 120, 636 to 180, 646 pt | the bell before the button's words, and the page between them; the end of the line over it, whose second line has the date with the time |
 | `light-settings-forced-row` | the same run as on the plain ones | must FAIL: the tour shows the row on this iPhone for this one picture (`-tour.row shown`), the negative sample that shows the run can find a row |
 | `dark-probe` | 10%, 25% | `#12a594`, printed yes or no and never a failure |
-| `duo-closed-*` (the Duo, closed; My School drawn from a fixture below) | 40%, 60% (75% on the map and Call it, which have no school there); on the four tab screens also 25%, 94% | the `page` color: the content left of the system's side controls, and no tab bar along the bottom; 90%, 66% (the side tab platter's glass) printed yes or no |
+| `duo-closed-*` (the Duo, closed; My School drawn from a fixture below) | 40%, 60% (75% on Call it, which has no school there), but not on the map; on the other tab screens also 25%, 94% | the `page` color: the content left of the system's side controls, and no tab bar along the bottom; 90%, 66% (the side tab platter's glass) printed yes or no |
 | `duo-closed-*-settings*` | x 10%, some point from 31% to 50% | at least 60 from the `page` color: the Outside screen row (its heading and its first tile's bold bar) under Appearance |
 | `<look>-myschool-{closed,details,tomorrow}` (M1) | 50%, 75%; the four tab points at 94% | `sheet` (`#ffffff` / `#1b1c21`) within 8, the panel's ground below the season card; the tab points as above, held to `sheet` (the bar floats over the panel) |
 | the same | 5%, 23%; 43%, 17% (43%, 16% on `-details`); 8%, 56%; 50%, 31% (not on `-details`) | the map's ground `mapBg` (`#e6ebf2` / `#000000`) within 8; the closed marker's core (`#1d9be6` / `#7fd4ff`) within 12; the season card `fill` (`#f2f3f5` / `#2a2b31`) within 8; the grabber `grab` (`#d4d5da` / `#55575f`) within 16 |
@@ -494,8 +498,8 @@ left and the top:
 | `ipad-<look>-*` (the `map` job, on an iPad) | 50%, 60%; 3%, 50% | nothing: printed only, since iPadOS says where the phone's window stands |
 | `duo-closed-light-myschool-closed-next` (a closed day with all its cards, Beside the map) | the points of `duo-closed-light-myschool-closed`, the ground at 2% across; the boxes x 55% to 77%, y 38% to 40% and x 8% to 70%, y 69% to 70% | as there; some point at least 60 from `sheet`: the day's forecast beside the big word; at least 60 from `fill`: the bars of the night |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
-| `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
-| `duo-closed-light-myschool-pick-first` (the same, nothing typed) | 75%, 35%; 2%, 70%; 60%, 93%; down x 90% from y 58% to 96% | `sheet` within 8 at all three: no row is picked; some point at least 40 from the page: Continue's chevron, paler while it waits (`#a2a7ad`, 93 away, in run 51689163344) |
+| `duo-closed-light-myschool-pick` (Pick your school) | 80%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
+| `duo-closed-light-myschool-pick-first` (the same, nothing typed) | 80%, 35%; 2%, 70%; 60%, 93%; down x 90% from y 58% to 96% | `sheet` within 8 at all three: no row is picked; some point at least 40 from the page: Continue's chevron, paler while it waits (`#a2a7ad`, 93 away, in run 51689163344) |
 | `duo-closed-light-myschool-why` (the Why page, Beside the map) | 0%, 75% and 0%, 97%; the box from 4%, 40% to 40%, 60%; 90%, 40% | `sheet` within 8, the panel's ground to the window's foot; some point at least 60 from it: the page's words; the map's ground within 16, so the panel stops at the side controls; the alert's card at 75%, 17% and the run down x 90% printed (run 51689163344: the card is there, and the run is empty, since iOS stands the button to go back under its clock, at y 29%) |
 | `<look>-pick` (Pick your school on the iPhone) | 90%, 23%; 97%, 40%; 3%, 66%; 15%, 92% | `mapBg`; `sheet`; the picked row's `fill`; Continue's `solid`: each within 8 |
 | `light-pick-town` (the `map` job: a town typed; the school picked has a name of two lines) | `<look>-pick`'s points; the box from 70%, 60% to 95%, 61%; 4%, 69%; the box from 5%, 69% to 25%, 70% | as on `-pick`; `sheet` within 8 all over: no count beside "Results"; the picked row's `fill` within 8, a line lower than a row of one line goes; the town under the second line, at least 60 from `sheet` |
@@ -541,7 +545,8 @@ left and the top:
 | every `duo-closed-*` but `-myschool-pick-first` and `-myschool-why` (their own rows) | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
 | `duo-closed-light-callit-picked` (R36) | 2%, 75%; 90%, 40%; 38%, 13%; 41%, 22%; 5%, 53%; 77%, 53% | as on `duo-closed-light-myschool-chance`: `sheet`, `mapBg` under the side column, the chance marker's dot and the grabber; the picked tile's `solid` and the other's `fill`, each within 8 |
 | every `duo-closed-*` but search, My School, the map and Call it | across y 4%, some point from x 4% to 40% | at least 60 from the ground: the page title drawn |
-| `duo-closed-*-map`, `duo-closed-*-callit` (no school picked) | from x 30% to 52%: y 36% to 40%, 45% to 49%, 57% to 60% | at least 40 from the ground (the glyph), then 60 (the words, the button) |
+| `duo-closed-*-map` (no school picked) | down x 90% from y 58% to 96%; 90%, 40% | something of the side controls at least 60 from the map's ground; that ground, printed only |
+| `duo-closed-*-callit` (no school picked) | from x 30% to 52%: y 36% to 40%, 45% to 49%, 57% to 60% | at least 40 from the ground (the glyph), then 60 (the words, the button) |
 | `duo-closed-*-settings*` | across y 42%: x 2% to 4%, and x 41% to 42% | the chosen tile's ring (at least 60 from the page) at the first place with Beside the map, at the second with Under the controls (`-under`, `-chose-under`, `-kept`); the other place the page (within 12) |
 
 The tab and tile places were measured on the small iPhone 17 Pro pictures of iOS app run
@@ -875,11 +880,12 @@ written as a difference the lead ruled. The screen is handed its model by the li
 School, live" below), or by the debug tour, whose fixtures the pictures here are made of
 (`Shell/RootView.swift`); a tour launch with no fixture shows the tab with no school picked.
 
-**With no school picked** My School, Map and Call it each say what they will show, with their own glyph and one
+**With no school picked** My School and Call it each say what they will show, with their own glyph and one
 button that opens Pick (`Shell/NoSchoolTab.swift`, the words in `ShellModel`), centred in the free room as
-Apple's ContentUnavailableView is. A person does not meet these pages: Pick covers the window from the first launch
-until a school is taken, and again once the last one is removed in Settings or none of them is in the site's directory
-(`RootView.showsPick`). They lie under it on an iPhone, and a debug launch with no school shows them. With a
+Apple's ContentUnavailableView is. A person meets them after "Not now" on Pick, which
+else covers the window from the first launch until a school is taken, and again once the last one is removed in
+Settings or none of them is in the site's directory (`RootView.showsPick`). The Map tab has its map then too, of the
+whole country ("The live map" below); only a debug launch that makes no map shows such a page there. With a
 school picked, a window with no room for the panel shows the tab's name alone (`Shell/EmptyTab.swift`), and the
 Map tab its plain ground until its map is made.
 
@@ -1156,9 +1162,9 @@ the callout (the name, then what its chip means, "62% chance of no school Tuesda
 one element: "62% chance of no school Tuesday" for the number, its sign and the line under them, and, under
 D1b, the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. What is drawn
 short is read whole, "6 to 9 inches" for "6 to 9 in" and "4 hours 46 minutes" for "4h 46m"
-(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (42: the six of S1
+(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (44: the six of S1
 to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's three, the eleven on Pick,
-Search, the saved schools and the next day's Why, the five on the map, the four that drag the panels and the two on an iPad). Under
+Search, the saved schools and the next day's Why, the seven on the map, the four that drag the panels and the two on an iPad). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line, what happens next, the button "Try again" and the grabber; under the update line, the closed screen's elements and the
 line as one more.
@@ -1411,8 +1417,8 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
 - **No school, no read** (LR-17): the school is picked in the app and kept on the phone
   (lead ruling R36, which dropped the school built into the app; "Pick your school, Search and
   the saved schools" below), its id one the site's own check takes (`parseSchoolId`,
-  `HomeSchool`); with none picked no live file is read, but for the map behind Pick on the open
-  iPhone Duo ("The country behind Pick and Search" above). No file of the kit or the app but
+  `HomeSchool`); with none picked no live file is read, but for the map of the whole country,
+  behind Pick on the open iPhone Duo ("The country behind Pick and Search" above) or after its "Not now". No file of the kit or the app but
   `Net/LiveFetcher.swift` and its one caller names the live fetcher, the debug tour's files included
   (`net.caller`), and that file makes none (`net.fetch`). With no school and no such map the
   run of the reads asks for nothing (`LiveRunTests`), and a launch of the picture tour or a UI test shows it none.
@@ -1649,9 +1655,9 @@ an estimate where not, until those pictures fit them; no ink line judges them.
 
 The app is an iPhone app and stands upright alone (`project.yml`), and an iPad can install it: iPadOS runs it
 in a window of a phone's size. The `map` job's second list (`TOUR_SET=ipad`, `tools/tour.sh`) takes every
-screen once on an iPad held upright, `ipad-light-<screen>`, and four of them dark, and prints the window and
-the insets the app was given. `UITests/IPadTests.swift`, the `ui` job's last group, starts five screens with
-the iPad upright and five with it on its side, then turns it back with the app open: on each the title and the
+screen once on an iPad held upright, `ipad-light-<screen>`, and six of them dark, and prints the window and
+the insets the app was given. `UITests/IPadTests.swift`, the `ui` job's last group, starts seven screens with
+the iPad upright and seven with it on its side, then turns it back with the app open: on each the title and the
 tab bar must be inside the window, and each of the bar's buttons must take a tap. `tools/ipad.sh` says which iPad.
 
 ## Pick your school, Search and the saved schools (lane PICK, R36)
@@ -1660,7 +1666,12 @@ Until a school is picked, and again where the site's directory no longer has any
 app opens to "Pick your school", drawn from approved draft 3
 (`onboarding-pick-light.html`; the dark look by the tokens): a sheet over the map's plain ground
 with the search field, "Use my location", the schools found and Continue. Continue makes the
-picked school the home school. The Search tab shows the same rows under its own field, and with nothing typed
+picked school the home school. "Not now", plain grey words at the right of the title with 44 points to touch
+(lead, Dec 25, 2026), closes Pick with none and opens the Map tab: the map of the whole country, with everything
+it has with a home school but what is that school's own. A tapped school's card offers it as the home school there. The app keeps
+"Not now" (`ChosenSchools.isLater`, the key `schools.later`) and opens on the Map tab from then on, with no Pick,
+until a school is picked; the button on My School and Call it opens Pick again. A list of schools still on its way is
+given up as Pick is left, so a slow phone reads the map's files and not 2.5 MB it has no use for. The Search tab shows the same rows under its own field, and with nothing typed
 a page of its own ("Search with nothing typed" below);
 Settings lists the saved schools (`settings-light.html`).
 
@@ -2564,7 +2575,8 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 
 **The rules** (each in `LiveRunTests`, on a fake clock and a fake network):
 
-- With no school, nothing is read, but the two files of the map behind Pick on the open Duo. With
+- With no school, nothing is read, but the two files of the map of the whole country where it is seen: behind Pick
+  on the open Duo, and after "Not now". With a school's page open over that map, the season file too. With
   one, files are read only while the app is in front, at the site's pace: the closings file each minute, the predictions file each five, the season
   file each ten. The screen shows itself again at each answer and at each turn of the day (7:30
   AM, 3:30 PM, midnight) by the clock alone.
@@ -2573,17 +2585,20 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
   most 30 s, as the site's own tries do. So while the site has no `files.json`, the screen says
   it cannot reach its data and shows the day within half a minute of the file's coming.
 - A live file that has never come is read again 1, 2, 4, 8 and 16 s after a failure, and from the
-  start when the app comes back to the front or the phone back online. A file held stays through
+  start when the app comes back to the front or the phone back online.
+- With the phone back online every live file is asked for at once, held or not, each by one read and no two of one
+  file at a time; and so is each older than its pace when the app comes to the front. So the chance comes back with
+  the closings. After a failure the waits are the usual ones. A file held stays through
   any failure, half file or older copy, and its update line says how old it is.
-- "Try again" (`LiveRun.again`) reads at once whatever is not had: the live files, the record, and with them the
+- "Try again" (`LiveRun.again`) reads at once the live files, those held too, a record that is not had, and with them the
   records of the other schools and the map's own list (`MapFeed.again`). A read on its way is that read and gets no
   second one; a host that said "too many" is still given its time; and the tries the run makes by itself stay as they
   are. The button waits until the closings file and the record have been answered for (each read has 20 s), and for
   2 s at the least, so however often it is tapped there is one try every two seconds at the most. The line stands
   meanwhile (`TryAgainTests`).
 - With no tap a server that was down is found again within a minute, and a phone back online reads at once. After an
-  outage longer than the quick tries (about half a minute) the chance may come up to five minutes after the closings:
-  the predictions file then keeps its own pace.
+  outage of the server alone, what failed with the closings file is asked for as soon as that file is had again, so the
+  chance comes back with it.
 - A status posted for the school's day is on the screen as soon as the closings file and the record
   are had. It does not wait for the predictions file, by far the larger (718 KB as sent on Dec 22,
   2026), which on a slow network can take its whole minute. Every other page waits for both,
@@ -2673,8 +2688,9 @@ network, something at all. LR-7 ("memory only") held until version 4.
 What is on the disk is what the hosts publish for everyone. A record is kept as the whole shard it came
 in, 256 schools, under the id of the school it is for, which the phone's list of saved schools holds too.
 No list, no place, no time but the moment a file was first had. Nothing of it is sent anywhere. Copies are read
-only for a school chosen. With none, the country's map behind Pick on the open iPhone Duo keeps the two files it
-reads, closings and predictions, too. A launch
+for a school chosen, and with none for the country's map, which keeps the two files it reads, closings and
+predictions, too: so a start with no network after "Not now" can say when Snowlight last got through. The places are not kept, so
+no light stands on that map until the network is back. A launch
 of the picture tour or a UI test, which has no school of its own, reads and writes none.
 
 **The records of the saved schools.** The records of all of them are kept (lead ruling R40): the home school's as My School
@@ -2840,7 +2856,7 @@ then once in ten minutes.
 Where a network blocks the site itself: the Pick screen and Search say "Couldn't load schools.
 Trying again." and try on, so no school can be picked there; with a school kept, its record cannot
 be read either, so My School shows "Snowlight can’t reach its data right now." whatever the live
-files say, and the map has no lights, no pill and no school dots. Each comes back by itself on a
+files say, and the map has no lights and no school dots, and says that line in the pill's place. Each comes back by itself on a
 network that lets the site through. What was read before stays while the app runs. Where only the
 tiles are blocked, everything else works: the map of the whole country is as it was, as the app
 carries it, and closer than zoom 7.5 it is plain ground inside the country's border, with the lights,
@@ -2888,6 +2904,13 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 - The pill names the day the map shows and when the closings file was made. Where the map shows two
   days (after 3:30 PM in the East), it says the site's line ("Wednesday in ET · Tuesday in CT, MT
   and PT"). "Live" ends twenty minutes after the file, by itself.
+- **A map with nothing on it says why** (lead, Dec 25, 2026), in one line in the pill's place, so it never looks
+  as if no school were closed: with no network "Offline · Updated 6:50 AM", of the closings file held or of the
+  phone's copy, or "You’re offline" where nothing was ever read; online, once the first reads have ended and
+  the live files or the places could not be read, "Snowlight can’t reach its data right now.". While the first
+  reads are on their way it says nothing, and with a light on the map the pill is as ever. It goes by itself.
+- **With no school picked** the map opens on the whole country, the first round button goes back there and says so
+  to VoiceOver ("Show the whole country"), and there is no marker. The phone's place is not asked for.
 - The map opens around the chosen school as the site opens around a visitor who gave their place
   (`viewLimits`' `near`), and the first round button goes back there. The app asks for no
   location for it. A place found later moves the map unless a person has moved it by then, and
@@ -2932,7 +2955,7 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 
 **What it needs from the site.** The places and the school archive have the names `data/files.json`
 gives them (S1). Until the site serves that file the map draws the country, the streets, the towns
-and the key, with no light, no pill and no school dot, and asks again after 5 seconds, then twice as
+and the key, with no light and no school dot, says that it can't reach its data, and asks again after 5 seconds, then twice as
 long each time, at most every four minutes, while the app is in front.
 
 **How it differs from the drawing.** The layers button is left out, since the menu it opens is not
@@ -2946,8 +2969,8 @@ closings, the states' names and the schools' names are not drawn. On the Map tab
 map's foot: its name, its town and its district, its status for the day the map shows or its chance,
 that day, and what can be done with it: "Make this my home school", which goes on to
 My School, or "Save this school", the card's own word (lead ruling R38), while it is not saved and
-there is room; for the home school itself, "My School". Over Pick, with no school picked or every saved one no longer
-listed, it offers the home school alone: a school saved there would be the home school. A tap on the
+there is room; for the home school itself, "My School". With no school picked or every saved one no longer
+listed, over Pick or on the Map tab, it offers the home school alone: a school saved there would be the home school. A tap on the
 card's words, but over Pick, opens the school's whole page ("Every saved school's day" next). The rules:
 
 - *Which school*, as the site finds it (`web/src/map/school-taps.ts`): a mark is in reach within 16
@@ -3007,9 +3030,12 @@ and the marker, from the fixture `tour-map-lights`, with no request (`-tour.ligh
 words are held to `tools/tour-words/` and whose marker is held to the closed color where the home
 view puts it. A third, `light-map-card`, has the card of one of the storm's schools open
 (`-tour.card <latitude>,<longitude>`; its record is the fixture `tour-map-shard`'s), and
-`UITests/MapTapTests.swift`, three of its five tests on the `ui` job, taps that light by hand, saves the school,
+`UITests/MapTapTests.swift`, three of its seven tests on the `ui` job, taps that light by hand, saves the school,
 makes it home, taps between several lights and then the one school the map has come closer to, closes
-the card both ways and drags the map. The map behind My School has two pictures, `<look>-myschool-map`: the
+the card both ways and drags the map. Two more tap "Not now" on Pick: the country is there with no home school, a tapped
+school becomes it, and a second start opens to it; and a start with no network after "Not now" opens on the Map tab and
+says so. The map with no school picked is `<look>-map` on every job (`-tour.lights country`), the three lines of a map
+with nothing on it `<look>-map-offline`, `-updated` and `-unreached` on the `map` job. The map behind My School has two pictures, `<look>-myschool-map`: the
 closed day of `tour-closed-next` over a made-up town (`-tour.lights town` with that fixture), whose streets,
 lake and names are four small tiles that `tools/make-tour-town.mjs` draws and whose schools are the fixture
 `tour-map-town`'s, lit. Each must make one map view, no request, find the map idle and stand at zoom 11; and a
@@ -3257,7 +3283,7 @@ no clock, a day not said.
 The files the closings, predictions and season cases read are copies of the pipeline's
 synthetic test files, in `SnowlightCore/Tests/SnowlightCoreTests/Fixtures/site/` under their
 names in `pipeline/tests/` (`tools/sync-fixtures.mjs`, byte for byte; `--check` fails on any
-difference). The same tool copies the words files of ten tour pictures (`TOUR_WORDS`) from
+difference). The same tool copies the words files of sixteen tour pictures (`TOUR_WORDS`) from
 `tools/tour-words/` into `Fixtures/tour-words/`, where `TourWordsTests` holds each whole file to the
 model's own words, so a wrong one fails here and not on the Mac: a core test reads nothing but its
 own bundle. Change the file in `tools/tour-words/`, then copy. Make the copies first, then the golden files.

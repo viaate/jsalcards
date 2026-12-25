@@ -4,7 +4,8 @@
 // file holds the settings store and hands it over, as Shell/WindowStyle.swift does for the look. The schools
 // last opened from Search are kept the same way beside them (RecentSchools).
 //
-// With no school picked, the app opens to the Pick screen (Shell/RootView.swift). A saved school
+// With no school picked, the app opens to the Pick screen (Shell/RootView.swift), or once that was put off, to its
+// map (`notNow`). A saved school
 // that leaves the site's directory is kept, with a mark, and the next one is shown (`hear`).
 //
 // Where five are saved and a sixth is made the home school, one makes room for it, and the line that
@@ -100,6 +101,13 @@ import SnowlightCore
     func remove(_ school: HomeSchool) {
         change { schools in
             schools.remove(school)
+        }
+    }
+
+    /// Pick is put off: kept, so that the next start opens on the map.
+    func notNow() {
+        change { schools in
+            schools.notNow()
         }
     }
 

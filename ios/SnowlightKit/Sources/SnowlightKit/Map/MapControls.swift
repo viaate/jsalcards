@@ -251,7 +251,7 @@ struct StatusMark: View {
     }
 }
 
-/// The two round buttons: back to the school's own area, and whose map data is drawn.
+/// The two round buttons: back to the school's own area, or to the whole country with none, and whose map data is drawn.
 struct MapButtons: View {
     let words: MapControls
     let goHome: () -> Void

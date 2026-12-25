@@ -258,7 +258,7 @@ struct MapScreen: View {
                 .padding(.horizontal, edge)
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    MapButtons(words: MapControls.standard) {
+                    MapButtons(words: live.school == nil ? MapControls.country : MapControls.standard) {
                         host.goHome(animated: !reduceMotion)
                     }
                     .onGeometryChange(for: CGFloat.self) { buttons in
