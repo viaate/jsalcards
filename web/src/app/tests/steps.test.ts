@@ -2439,6 +2439,9 @@ describe('the headline agrees with the moved line right above it', () => {
   const late = { alertOut: true, alertFrom: { alert: 'winter_storm_warning', at: TEN } };
   const CALM = 'No winter warning or advisory is out.';
   const AFTER = 'School was off the day before.';
+  const WATCH =
+    'A winter storm watch is out for Thursday. The National Weather Service is watching for a big storm.';
+  const TURNS = 'If the watch turns into a warning, it can go up more.';
   const MORE = 'Districts in this part of the country close more on winter advisory days.';
   const LESS = 'Districts in this part of the country close less on winter advisory days.';
 
@@ -2586,6 +2589,18 @@ describe('the headline agrees with the moved line right above it', () => {
       `${AFTER} The forecast has snow or ice. That keeps the chance up.`,
     ],
     [
+      'no alert and a watch, and snow or ice',
+      plainDay(similar, [lineOf(6)], { watch: { alert: 'winter_storm_watch', at: TEN } }),
+      `${WATCH} The forecast has snow or ice, so the chance goes up. ${TURNS}`,
+      `${WATCH} The forecast has snow or ice. That keeps the chance up. ${TURNS}`,
+    ],
+    [
+      'the day after a closing by its forecast high, and snow or ice',
+      plainDay({ kind: 'after_high', points: 24, high: 38, lower: false }, [lineOf(6)]),
+      `${AFTER} The forecast high is 38 degrees. The forecast has snow or ice, so the chance goes up.`,
+      `${AFTER} The forecast high is 38 degrees. The forecast has snow or ice. That keeps the chance up.`,
+    ],
+    [
       'no alert',
       plainDay(similar),
       `${CALM.slice(0, -1)}, so the chance is low. Floods, thunderstorms, wind and fog do not change it.`,
@@ -2609,7 +2624,7 @@ describe('the headline agrees with the moved line right above it', () => {
   it.each(KINDS)('says it of %s', (_, day, plainly, keeps) => {
     // With no line known, and with none shown, as today.
     expect(seen(day, undefined).headline).toBe(plainly);
-    const up = plainly?.endsWith('goes up.') === true;
+    const up = plainly?.includes('chance goes up.') === true;
     for (const moved of MOVES) {
       const view = seen(day, moved);
       const opposite = keeps !== null && moved === (up ? 'down' : 'up');

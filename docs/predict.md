@@ -5585,7 +5585,8 @@ a day before the test's first one, and no closing of theirs was read for it.
 
 ### How cold it feels at 7 AM (`feels_7am`, Dec 25, 2026)
 
-**What it is.** The app's page of a closed school says the weather of its day. Snow and ice it reads
+**What it is.** It is for the iPhone app, whose own part comes with the app (`ios/` has none of it yet).
+The app's page of a closed school says the weather of its day. Snow and ice it reads
 from the chance's own lines. How cold it is stood nowhere it could read, unless the cold itself had
 moved the chance: a day of extreme cold takes no forecast term, so a school closed for the cold
 showed no temperature at all. A day in the file may now say `feels_7am`: how cold the weather
@@ -7472,8 +7473,10 @@ switch is off, and it serves no first day back from a break.
 
 **What a push does.** It starts the site's deploy (`preview.yml`; a push of docs alone does not). It does
 not touch the predict run under way, which keeps its code and its `predict.yaml` for up to 320 minutes.
-The run after it takes the new ones. To have them sooner, cancel the run: a new one starts within
-minutes ("To stop the chances").
+The run after it takes the new ones. To have them sooner, first start a new predict run by hand: it
+takes the place of any run that waits. Then cancel the one under way. A run that waits keeps the commit
+of the minute it was made, so a cancel alone can start the older code for another 320 minutes. The new
+run's log must say `the branch head`.
 
 **If it lands later than Jan 3:**
 
@@ -7492,12 +7495,14 @@ near the top of this page and the tests that hold a setting have to say the new 
 | Kentucky's level alone | `full: [mo]`, and take the two sentences on Kentucky out of `nextDayCopy.by_high` (`web/src/copy-how.ts`) | Kentucky: 1% to 14% |
 | A storm over the days off, once it is on | `days_off.mo.serve: "off"` | as today |
 | The trial | `serve: off` in `config/trial.yaml`, read at the branch head on each pass | the chance without it, from the next pass |
-| The code | First the lines of the first row. Wait until a file with no `after_high` is up. Then the older code | as the first row |
+| The code | First the lines of the first row, and `feels_7am: false`. Wait until a file with no `after_high` and no `feels_7am` is up. Then the older code | as the first row |
 | All chances | "To stop the chances" | none |
 
 The numbers are a day's with no alert, before the forecast's snow. The code goes last because the older code
-refuses a file with `after_high` in it. If one is still up, its first pass has no last file to compare with
-and shows no "Up from" line.
+refuses a file with `after_high`, `feels_7am` or `why.watch` in it. If one is still up, its first pass has
+no last file to compare with and shows no "Up from" line; the next pass does. A watch has no switch, so do
+not wait for it to go. A `git revert` keeps "[skip ci]" from the old commit's subject, and then no check
+and no deploy of the push's own starts: take it out of the last commit's message before the push.
 
 ### The day after a winter closing in Missouri (Dec 14, 2026: the lead's ruling; since Dec 25 the high decides)
 

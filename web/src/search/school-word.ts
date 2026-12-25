@@ -86,11 +86,14 @@ export function searchSchools(
   const most = Math.max(...inName.values());
   const last = [...inName.values()].at(-1) ?? 0;
   const named = first.schools.some(isWhole);
+  // "Schools" in a name is no worse a match for "school": a hit counts as well as without the word.
+  const matched = new Map(plain.map((hit) => [hit.id, Tier[hit.match]]));
   /** Less is better. */
   const place = (hit: SearchHit, isNearby: boolean, added: boolean): number => {
     if (isNearby) return 0;
     if (added && !named && isWhole(hit)) return 1;
-    return 2 + 2 * Tier[hit.match] + ((inName.get(hit.id) ?? last) < most ? 1 : 0);
+    const tier = Math.min(Tier[hit.match], matched.get(hit.id) ?? Tier.fuzzy);
+    return 2 + 2 * tier + ((inName.get(hit.id) ?? last) < most ? 1 : 0);
   };
   const firstNear = nearRun(first.schools, near);
   const plainNear = nearRun(plain, near);
