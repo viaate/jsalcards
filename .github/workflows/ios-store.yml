@@ -2,8 +2,8 @@ name: iOS store
 
 # The iPhone app, signed and sent to Apple for TestFlight and the App Store. It runs on one thing alone:
 # a push to the branch release/ios of this repository. A copy of the repository, a pull request and every
-# other branch never start it, and it has no button. ios/README.md, "To the App Store", says what the
-# owner does first and how a build is sent.
+# other branch never start it, and it has no button. ios/README.md, "To the App Store", says who
+# does what first and how a build is sent.
 #
 # It needs four secrets of this repository: APP_STORE_KEY_ID, APP_STORE_ISSUER_ID, APP_STORE_KEY_P8 and
 # APPLE_TEAM_ID. While one is missing it says so in one line and ends green, and no Mac starts. One step

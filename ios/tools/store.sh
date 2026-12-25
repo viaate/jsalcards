@@ -1,6 +1,6 @@
 #!/bin/bash
-# The app for the App Store and TestFlight, built and sent on a Mac GitHub runs (.github/workflows/ios-store.yml; what the
-# owner does first is in ios/README.md, "To the App Store").
+# The app for the App Store and TestFlight, built and sent on a Mac GitHub runs (.github/workflows/ios-store.yml; who does
+# what first is in ios/README.md, "To the App Store").
 #
 #   store.sh archive   builds the app for iPhones, unsigned, and looks at what came out. It needs no
 #                      account and no secret, so tools/build.sh runs it on every push too.
