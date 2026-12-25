@@ -346,6 +346,13 @@ describe('the next visit, already logged in', () => {
       expect(localStorage.getItem('snowlight:pin-synced')).toBe('someone-else ');
     });
 
+    it('keeps what another person settled when this one’s saved schools change', async () => {
+      const { account } = await visit([pine, oak], pine.id);
+      says(`someone-else ${pine.id}`);
+      account.list([pine]);
+      expect(localStorage.getItem('snowlight:pin-synced')).toBe(`someone-else ${pine.id}`);
+    });
+
     it('reads the list again once another tab of this account has saved its pin', async () => {
       const { account, stop } = await visit([oak], null);
       says(`someone-else ${pine.id}`);

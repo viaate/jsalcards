@@ -28,6 +28,16 @@ function settledPin(userId: string): string | null {
   }
 }
 
+/** Whether what is settled is another account's, signed in in another tab. */
+function settledElsewhere(userId: string): boolean {
+  try {
+    const kept = localStorage.getItem(SYNCED_KEY);
+    return kept !== null && !kept.startsWith(`${userId} `);
+  } catch {
+    return false;
+  }
+}
+
 function settlePin(userId: string, pin: SchoolId | null): void {
   try {
     localStorage.setItem(SYNCED_KEY, `${userId} ${pin ?? ''}`);
@@ -113,8 +123,9 @@ export function syncPins({ account, pins, nameOf }: PinSyncOptions): () => void 
   const stopAccount = account.subscribe((state) => {
     const id = state.user?.id ?? null;
     if (id === userId) {
-      // A change to the saved schools can bring a pin whose own save never heard its answer.
-      if (pins.school !== null) settled(pins.school);
+      // A change to the saved schools can bring a pin whose own save never heard its answer. Not
+      // over what another person settled in their own tab: a school they remove stays removed.
+      if (id !== null && pins.school !== null && !settledElsewhere(id)) settled(pins.school);
       return;
     }
     userId = id;
