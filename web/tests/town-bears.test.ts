@@ -13,9 +13,9 @@ import type { TownPlay, TownSet, TownShot } from '../video/looks/town-play.ts';
 import { phrases } from '../video/phrases.ts';
 import { rehearsal } from '../video/spoken-voice.ts';
 import { readTales } from '../video/stories.ts';
-import { clockOf, lengthOf, shotsOf } from '../video/town-time.ts';
+import { clockOf, lengthOf } from '../video/town-time.ts';
 import { paced } from '../video/town-voice.ts';
-import { captionsOf, readTown } from '../video/town-words.ts';
+import { readTown } from '../video/town-words.ts';
 
 const tale = readTales().find(({ key }) => key === 'bears-bridger-mt-2026');
 if (tale?.inThisTown === undefined) throw new Error('the story is gone');
@@ -26,13 +26,8 @@ const told = readTown(block);
 const seconds = lengthOf(block.bars);
 const { words, cut } = rehearsal(told.script.text);
 const laid = paced(words, { from: 0, to: cut.over, silences: [] }, told.ends, told.lines, seconds);
-const captions = captionsOf(
-  phrases(told.script, laid.words),
-  told.hot,
-  shotsOf(told.lines, seconds).map(({ from }) => from),
-  seconds,
-);
-const clock = clockOf(told.lines, block.bars, captions);
+const heard = phrases(told.script, laid.words);
+const clock = clockOf(told.lines, block.bars, heard);
 
 /** What a drawing wrote and which colors it took. */
 interface Log {
