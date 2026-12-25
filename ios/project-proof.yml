@@ -9,6 +9,7 @@ targets:
   SnowlightCard:
     sources:
       - path: ../proof/SendFromChat.swift
+      - path: ../proof/Watch.swift
       - path: SnowlightKit/Sources/SnowlightKit/Text/CardMessage.swift
   CardProof:
     type: bundle.ui-testing

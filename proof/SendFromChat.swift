@@ -23,6 +23,16 @@ struct HowToText: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("insert-live")
                 Button {
+                    let plain = cardMessage(text)
+                    let message = MSMessage(session: MSSession())
+                    message.url = plain.url
+                    message.layout = plain.layout
+                    insert(message)
+                } label: {
+                    Text(verbatim: "with a session")
+                }
+                .accessibilityIdentifier("insert-session")
+                Button {
                     let message = cardMessage(text)
                     if let layout = message.layout as? MSMessageLiveLayout {
                         message.layout = layout.alternateLayout

@@ -24,29 +24,46 @@ if [ "${KEEP_CLOCK:-}" = "" ]; then sudo date 0111170127.00; SECONDS=0; fi
 date
 python3 proof/server.py out/shots 2> out/server.log &
 SERVER=$!
+APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app"
+CARD="$APP/PlugIns/SnowlightCard.appex"
+xcrun simctl list runtimes | tee out/runtimes.txt
+look() { # <phone> <name>
+  echo "[$SECONDS s] $2"
+  xcrun simctl boot "$1" 2>/dev/null; xcrun simctl bootstatus "$1" -b > /dev/null
+  xcrun simctl uninstall "$1" "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" 2>/dev/null
+  xcrun simctl install "$1" "$APP" || echo "not installed"
+  for TRY in 1 2 3; do timeout 60 xcrun simctl launch "$1" com.apple.MobileSMS && break; sleep 8; done
+  sleep 15
+  timeout 330 xcodebuild test-without-building -project ios/SnowlightProof.xcodeproj -scheme Proof -destination "id=$1" \
+    -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:CardProof/CardProof/testWhy > "out/test-$2.log" 2>&1
+  grep -E "PROOF (not|tapped|ask)|error:|Test Case" "out/test-$2.log" | cut -c1-200 | head -30
+  mkdir -p "out/$2"; mv out/shots/*.png "out/$2/" 2>/dev/null
+  xcrun simctl spawn "$1" log show --last 6m --info --debug --style compact --predicate 'eventMessage CONTAINS "PROOFTRACE"' > "out/$2/trace.log" 2>/dev/null
+  xcrun simctl spawn "$1" log show --last 6m --info --debug --style compact --predicate '(process == "MobileSMS" OR process == "SnowlightCard") AND (subsystem CONTAINS[c] "essages" OR subsystem CONTAINS[c] "balloon" OR subsystem CONTAINS[c] "chatkit" OR subsystem CONTAINS[c] "IMShared" OR sender CONTAINS[c] "Balloon" OR sender CONTAINS[c] "Messages" OR sender CONTAINS[c] "ChatKit" OR subsystem CONTAINS "extensionkit") AND NOT eventMessage CONTAINS "PROOFTRACE"' 2>/dev/null | cut -c1-700 | head -9000 > "out/$2/messages.log"
+}
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
-xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
-xcrun simctl io "$UDID" recordVideo --codec h264 --force out/film.mov > /dev/null 2>&1 &
-FILM=$!
-xcrun simctl install "$UDID" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app"
-# A fresh simulator is slow at first: its Messages is opened once before the test.
-for TRY in 1 2 3 4; do timeout 60 xcrun simctl launch "$UDID" com.apple.MobileSMS && break; sleep 10; done
-sleep 30
-: > out/test.log
-for TRY in 1 2; do
-  echo "[$SECONDS s] the test"
-  xcodebuild test-without-building -project ios/SnowlightProof.xcodeproj -scheme Proof -destination "id=$UDID" \
-    -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:${ONLY:-CardProof/CardProof/testTheSameBubbleChanges} >> out/test.log 2>&1
-  CODE=$?
-  if [ -f out/shots/text-1-sent-41.png ] || [ "$SECONDS" -gt 420 ]; then break; fi
-done
-kill -INT $FILM; sleep 6
-grep -E "PROOF (not|tapped|ask)|error:|Test Case|\*\* TEST" out/test.log | cut -c1-300 | head -80
-xcrun simctl spawn "$UDID" log show --last 20m --predicate 'process == "SnowlightCard" OR eventMessage CONTAINS "SnowlightCard"' --style compact 2>/dev/null | tail -400 > out/card.log
-xcrun simctl spawn "$UDID" log show --last 25m --predicate 'eventMessage CONTAINS "PROOFTRACE"' --style compact 2>/dev/null > out/trace.log
-ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head; cp ~/Library/Logs/DiagnosticReports/*Snowlight* out/ 2>/dev/null
+look "$UDID" plain
+# What the framework and Messages have between them, by name, and the code of the call that hands over the chat.
+xcrun --sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=26.0 -framework Foundation -o "$RUNNER_TEMP/classes" proof/classes.m && codesign -s - "$RUNNER_TEMP/classes"
+ROOT=$(xcrun simctl getenv "$UDID" SIMULATOR_ROOT)
+ls "$ROOT/System/Library/Messages/iMessageBalloons" > out/balloons.txt 2>&1
+timeout 60 xcrun simctl spawn "$UDID" "$RUNNER_TEMP/classes" /System/Library/PrivateFrameworks/ChatKit.framework/ChatKit /System/Library/Frameworks/Messages.framework/Messages $(cd "$ROOT" && ls -d System/Library/Messages/iMessageBalloons/*.bundle | sed 's|^|/|; s|$|&|' | while read -r B; do N=$(basename "$B" .bundle); echo "$B/$N"; done) > out/classes.txt 2>&1
+CHAT=$(pgrep -x MobileSMS | head -1)
+timeout 150 sudo lldb --batch -p "$CHAT" -o "image lookup -rn becomeActiveWithConversation" -o "image lookup -rn BecomeReadyForDisplay" -o "image lookup -rn conversationStateForMessage" \
+  -o "disassemble -r -n _becomeActiveWithConversationState:presentationState:" > out/lldb.txt 2>&1
+# The same app with a storyboard for its way in, as Apple's own template has it.
+xcrun ibtool --compile "$CARD/Main.storyboardc" proof/Main.storyboard --target-device iphone --minimum-deployment-target 26.0 --module SnowlightCard || echo "no storyboard"
+plutil -remove NSExtension.NSExtensionPrincipalClass "$CARD/Info.plist"
+plutil -insert NSExtension.NSExtensionMainStoryboard -string Main "$CARD/Info.plist"
+plutil -p "$CARD/Info.plist" | grep -A5 NSExtension
+codesign -f -s - --preserve-metadata=entitlements,identifier "$CARD" && codesign -f -s - --preserve-metadata=entitlements,identifier "$APP"
+look "$UDID" storyboard
+xcrun simctl shutdown "$UDID"
+OTHER=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
+d=json.load(sys.stdin)["devices"]
+last=[k for k in sorted(d) if any(x["name"]=="iPhone 17 Pro" for x in d[k])]
+print(([x["udid"] for x in d[last[0]] if x["name"]=="iPhone 17 Pro"] if len(last)>1 else [""])[0])')
+if [ "$OTHER" != "" ] && [ "$SECONDS" -lt 780 ]; then look "$OTHER" older; fi
 kill $SERVER
 sudo sntp -sS time.apple.com > /dev/null 2>&1; date
-echo "[$SECONDS s] the picture part is done"
 echo "[$SECONDS s] done"
-exit $CODE

@@ -77,6 +77,34 @@ final class CardProof: XCTestCase {
         sleep(3)
     }
 
+    /// Why a bubble stays empty: one message sent plainly, one with a session, both sides looked at.
+    func testWhy() throws {
+        ask("stage/41")
+        messages.activate()
+        if !messages.wait(for: .runningForeground, timeout: 60) { messages.activate() }
+        sleep(4)
+        for label in ["Continue", "OK", "Not Now", "Allow", "Get Started", "Done"] {
+            if messages.buttons[label].exists { tap(label, [messages.buttons[label]], 1); sleep(1) }
+        }
+        openChat("564-8583")
+        openOurs()
+        tap("insert", [messages.buttons["insert-live"]], 25)
+        sleep(6)
+        send()
+        sleep(12)
+        ask("shot/why-1-sent")
+        tap("insert with a session", [messages.buttons["insert-session"]], 10)
+        sleep(4)
+        send()
+        sleep(12)
+        ask("shot/why-2-session")
+        back()
+        openChat("555-1212")
+        sleep(12)
+        ask("shot/why-3-received")
+        dump("why-4-end")
+    }
+
     func testTheSameBubbleChanges() throws {
         ask("stage/41")
         messages.activate()

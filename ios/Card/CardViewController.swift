@@ -30,6 +30,7 @@ final class CardViewController: MSMessagesAppViewController {
     }
 
     override func viewDidLoad() {
+        Watch.start(self)
         defer { again() }
         super.viewDidLoad()
         trace("viewDidLoad")
