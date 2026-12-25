@@ -939,6 +939,7 @@
       ],
       "inThisTown": {
         "bars": 12,
+        "pace": 0.975,
         "lines": [
           {
             "bar": 0,
@@ -947,63 +948,72 @@
             "fact": "deadpan, no claim"
           },
           {
-            "bar": 1,
+            "bar": 1.25,
+            "after": 0.4,
             "say": "You see, a late start is *two cookies*.",
             "shot": "A shop counter of light. A block kid puts down one cookie, waits, puts down a second. A wall clock behind jumps two hours on.",
             "fact": "deadpan, no claim"
           },
           {
-            "bar": 2,
+            "bar": 2.5,
+            "after": 0.43,
             "say": "Summer break is a *wedding cake*.",
             "shot": "The same counter: three block kids push in a wedding cake taller than the door. Tier after tier comes up into the picture, a small sun on the top instead of the couple.",
             "fact": "deadpan, no claim"
           },
           {
-            "bar": 3,
-            "after": 0.26,
+            "bar": 3.5,
+            "after": 0.59,
             "say": "This one is *real*.",
             "shot": "Hard cut to the dark country, one warm light at the tip of the big lake. The drop begins.",
             "fact": "A sixth-grader sent the superintendent cookies and a note thanking him for that day's snow day."
           },
           {
-            "bar": 3.5,
+            "bar": 4,
+            "after": 0.4,
             "say": "Duluth, Minnesota, 2024.",
             "shot": "The drop lands on real Duluth in heavy snow. The city's schools are already blue, small type: Mon, Mar 25, 2024, snow day. This must be read: it is why the next day is 'again'. The one camera flight ends here.",
             "fact": "There was no school in Duluth, Minnesota on Tuesday, March 26, 2024, after a spring snowstorm.",
             "stay": true
           },
           {
-            "bar": 4.5,
+            "bar": 5,
+            "after": 0.58,
             "say": "A sixth grader sent the superintendent *cookies*.",
             "shot": "A small block figure ties a bow on a box, the box slides along a snowy street to the one office window with a lamp on. In the pause the door under the lamp opens a crack and the box goes in.",
             "fact": "A sixth-grader sent the superintendent cookies and a note thanking him for that day's snow day."
           },
           {
-            "bar": 6,
+            "bar": 6.25,
+            "after": 0.6,
             "say": "The note said they could be a *bribe*.",
             "shot": "The box opens under the lamp, the note unfolds. Handwriting, the real words: a thank-you for today / or a bribe for tomorrow. One cookie rolls over to the second half by itself.",
             "fact": "are a thank-you for today or a bribe for tomorrow"
           },
           {
-            "bar": 7,
+            "bar": 7.25,
+            "after": 0.56,
             "say": "The next day, *no school* again.",
             "shot": "Night to morning over the snowy roofs, still snowing hard. The schools light up blue again, one after another. Small type: Tue, Mar 26, 2024.",
             "fact": "There was no school in Duluth, Minnesota on Tuesday, March 26, 2024, after a spring snowstorm."
           },
           {
-            "bar": 8,
+            "bar": 8.25,
+            "after": 0.55,
             "say": "The district said it wasn't the *cookies*.",
             "shot": "An old balance scale: a mountain of snow on the left, down to the floor. On the right the cookies, high in the air, hopping. Nothing moves.",
             "fact": "The cookies in no way influenced this decision but also did not hurt it either."
           },
           {
             "bar": 9.25,
+            "after": 0.55,
             "say": "But they / did not hurt / either.",
             "shot": "The box again, close: there are fewer cookies than before. One has a bite out of it. Crumbs. No person is seen eating.",
             "fact": "The cookies in no way influenced this decision but also did not hurt it either."
           },
           {
             "bar": 10.25,
+            "after": 0.61,
             "say": "Snowlight doesn't take cookies, it only predicts *snow days*.",
             "shot": "The country at night. The plate slides toward the name Snowlight, the name slides it back. Then the wedding cake tries, and is slid back too. The closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one. The plate slides out to the north, where the first picture has it.",
             "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"

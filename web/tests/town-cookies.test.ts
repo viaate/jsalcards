@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { mercator } from '../video/camera.ts';
 import { LETS_GO, shoved, speedOf } from '../video/looks/cookie-things.ts';
 import { NOTE } from '../video/looks/parcel.ts';
+import { besides } from '../video/looks/snowfall.ts';
 import { TIERS, edgeOf } from '../video/looks/sweets.ts';
 import {
   DAYS,
@@ -230,6 +231,26 @@ describe('what happens in them', () => {
 });
 
 describe('what stands in the picture to be read', () => {
+  it('has no flake on it: the snow falls behind the signs', () => {
+    const sign = [300, 400, 700, 600] as const;
+    for (const [x, y] of [
+      [300, 400],
+      [500, 500],
+      [700, 600],
+    ] as const) {
+      expect(besides(x, y, [sign])).toBe(0);
+    }
+    for (const [x, y] of [
+      [280, 500],
+      [500, 620],
+      [900, 100],
+    ] as const) {
+      expect(besides(x, y, [sign])).toBe(1);
+    }
+    expect(besides(293, 500, [sign])).toBeCloseTo(0.5, 9);
+    expect(besides(500, 500, [])).toBe(1);
+  });
+
   it('is the two days of the facts, with their weekdays', () => {
     const day = (text: string): { week: string; month: string } => {
       const date = new Date(`${text.slice(5)} 12:00 UTC`);

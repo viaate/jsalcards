@@ -16,11 +16,35 @@ import type { RGB } from './stand.ts';
 const [W, H] = [1080, 1920];
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** Flakes over the whole picture, near ones large, soft and fast: the same second, the same flakes. */
+/** A part of the picture with words on it: its left, top, right and lower edge. */
+export type Board = readonly [number, number, number, number];
+/** How much of a flake at `x`, `y` is seen beside `boards`: it goes behind them, softly at the edge. */
+export const besides = (x: number, y: number, boards: readonly Board[]): number =>
+  boards.reduce((seen, [left, top, right, low]) => {
+    const inside = Math.min(x - left, right - x, y - top, low - y);
+    return Math.min(seen, 1 - clamp(inside / 14 + 1));
+  }, 1);
+
+/**
+ * Flakes over the whole picture, near ones large, soft and fast: the same second, the same flakes.
+ * They fall behind `boards`, where a white speck would lie on a letter.
+ */
 export function drawSnowfall(
   g: CanvasRenderingContext2D,
   t: number,
-  { count = 150, much = 1, seed = 0, wind = 30 } = {},
+  {
+    count = 150,
+    much = 1,
+    seed = 0,
+    wind = 30,
+    boards = [],
+  }: {
+    count?: number;
+    much?: number;
+    seed?: number;
+    wind?: number;
+    boards?: readonly Board[];
+  } = {},
 ): void {
   if (much <= 0) return;
   g.save();
@@ -33,7 +57,9 @@ export function drawSnowfall(
     const y = ((chance(i, seed + 1) * high + t * speed) % high) - 60;
     const drift = wind * mix(0.5, 1.5, near) * t + 34 * Math.sin(t * (0.8 + near) + i * 1.7);
     const x = ((((chance(i, seed + 2) * wide + drift) % wide) + wide) % wide) - 80;
-    g.globalAlpha = much * mix(0.9, 0.72, near);
+    const seen = besides(x, y, boards);
+    if (seen <= 0) continue;
+    g.globalAlpha = much * mix(0.9, 0.72, near) * seen;
     if (r < 5) {
       g.fillStyle = 'rgb(250 246 238)';
       g.beginPath();
