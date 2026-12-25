@@ -1,8 +1,9 @@
 #!/bin/bash
 # The real widgets on a simulator's own Home Screen (proof/README.md). The pictures and what was measured are in out/.
 set -uo pipefail
-PHONE="iPhone 17 Pro"; TEST=testTheHomeScreen
-[ "${1:-}" = ipad ] && { PHONE="iPad Pro 11-inch"; TEST=testTheIPad; }
+PHONE="iPhone 17 Pro"; TEST=testTheHomeScreen; ROUNDS=36
+[ "${1:-}" = looks ] && TEST=testTheLooks
+[ "${1:-}" = ipad ] && { PHONE="iPad mini"; TEST=testTheIPad; ROUNDS=60; }
 mkdir -p out
 OUT="$PWD/out"
 timeout() { perl -e 'alarm shift; exec @ARGV or die "no such command: $ARGV[0]\n"' "$@"; }
@@ -10,7 +11,7 @@ timeout() { perl -e 'alarm shift; exec @ARGV or die "no such command: $ARGV[0]\n
 # answer in time. So the test begins once the Mac has been calm twice in a row, after six minutes at the latest.
 calm() {
   local at now quiet=0
-  for at in $(seq 1 36); do
+  for at in $(seq 1 "$ROUNDS"); do
     now=$(sysctl -n vm.loadavg | awk '{print int($2)}')
     if [ "$now" -lt 6 ]; then quiet=$((quiet + 1)); else quiet=0; fi
     [ "$quiet" -ge 2 ] && break
@@ -32,7 +33,7 @@ cp proof/home/project-home.yml ios/
 cd ios && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project-home.yml && cd .. || exit 1
 UDID=$(xcrun simctl list devices available -j | PHONE="$PHONE" python3 -c 'import json,os,sys
 d=json.load(sys.stdin)["devices"]
-print([x["udid"] for k in sorted(d) for x in d[k] if x["name"].startswith(os.environ["PHONE"])][-1])')
+print([x["udid"] for k in sorted(d) for x in d[k] if x["name"].startswith(os.environ["PHONE"]) and "Max" not in x["name"]][-1])')
 echo "phone $UDID"
 # Signed by nobody ("-"), so the app and the widgets have the app group on the simulator.
 if ! xcodebuild build-for-testing -project ios/SnowlightHome.xcodeproj -scheme HomeProof -destination "id=$UDID" -configuration Release \
