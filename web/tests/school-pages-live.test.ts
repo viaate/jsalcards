@@ -156,7 +156,7 @@ describe('the refresh (src/pages/live.ts)', () => {
   it('keeps the sentence under the chance, and leaves out a reason the newer file may not give', () => {
     const doc = withReason();
     const sentence = doc.querySelector('section p.for')?.textContent ?? '';
-    expect(sentence).toMatch(/^This is for Shawnee Mission East High, grades 9–12, at /u);
+    expect(sentence).toMatch(/^This chance is for Shawnee Mission East High, grades 9–12, at /u);
     expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
     expect(doc.querySelector('section p.for')?.textContent).toBe(sentence);
     expect(doc.querySelectorAll('p.for')).toHaveLength(1);

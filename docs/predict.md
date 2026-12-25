@@ -2930,9 +2930,10 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   the days first: "Past closing lists show 5 of these days. {district} closed on 3 of them. Those
   lists show mostly days off." (one day: "closed that day" or "did not close that day"; else
   "closed on none of them", "closed on both of them" of two, "closed on all 5"). The last
-  sentence is why the count looks high; the box never says that days are missing or too few. A
-  district with a **complete record** (the standing file's `record_full`, from a state's calendar
-  file: Missouri, below) shows it in place of the lists: its days as marks with their key
+  sentence is why the count looks high, so it is left out where the district closed on none of
+  them; the box never says that days are missing or too few. A district with a **complete
+  record** (the standing file's `record_full`, from a state's calendar file: Missouri, below)
+  shows it in place of the lists: its days as marks with their key
   ("Closed 5", "Remote 2", "School 6"), then "No school on 7 of 13." (no school is closed or at
   home; a short day counts as school), and from 5 days on the verdict, "It tends to close
   easily." or "It tends to hold out.", with "Districts near it had no school on about 5 of those
@@ -4951,12 +4952,13 @@ by the golden family `chance-details`): "A winter storm warning was out for Tues
 now, but it still sets this chance.", or "... It is over now. The parts below add up to this
 chance."; on a day counted from a record, "A winter advisory was out for Tuesday. It is over
 now. In Missouri, ...". Where the page's headline names another part, its start row says "This
-alert is over now." first. In the app the alert's row says "Over" where it said "Active", the
-words under "Why" say it on every such day, and the Why page has no card of the alert, which says
-that one is out. The outlook's own line (off, "The night-before outlook") says what is out from
-the product log, which holds a called-off alert as the memory does: it reads the same feed, and
-drops the alert only when the product history is read again. Before the outlook is turned on, its
-words must be read again for an alert that ran out and for one that was called off.
+alert is over now, but the chance still starts at 57%." In the app the alert's row says "Over"
+where it said "Active", the words under "Why" say it on every such day, and the Why page has no
+card of the alert, which says that one is out. The outlook's own line (off, "The night-before
+outlook") says what is out from the product log, which holds a called-off alert as the memory
+does: it reads the same feed, and drops the alert only when the product history is read again.
+Before the outlook is turned on, its words must be read again for an alert that ran out and for
+one that was called off.
 
 **The size.** The flag is 18 bytes a day (`"alert_over":true,`), which the least worst case has no
 room for on every district-day ("Size", 16,326,296 bytes against 16,500,000). So it never costs
@@ -5009,8 +5011,8 @@ and the page says it.
   alerts were of the second kind.
 - **The start row** under "Why 1%" is titled "No winter alert before school" in place of "No winter
   alert for this day"; its text and every number are as they were. The day after a day off keeps
-  "Right after a day with no school", and on a Missouri day after a winter closing the row says that
-  the list's days "had no winter alert before school", never that they had none.
+  "Right after a day with no school", and on a Missouri day after a winter closing the row says of
+  the list's days "No winter alert was out before school on those days.", never that they had none.
 - **Where it is said**: the panels of a school, a private school and a district, and the reason on
   a school page, and the iPhone app's Why page (`ios/README.md`, "The chance's details and the Why
   page"). The share card, the area panel and the posts do not repeat the headline. The How

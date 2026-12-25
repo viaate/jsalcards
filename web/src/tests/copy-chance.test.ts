@@ -902,9 +902,11 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
     expect(headline.region('advisory', true)).toBe(
       'Districts in this part of the country close more on winter advisory days. So the chance goes up.',
     );
-    expect(row.placeRegion(true, null)).toBe(
-      'Districts in this part of the US close less those days.',
+    expect(row.placeRegion(true, null)).toBe('Districts here close less on days like this.');
+    expect(row.placeRegion(false, 'also')).toBe(
+      'Districts here also close more on days like this.',
     );
+    expect(row.placeRegion(true, 'but')).toBe('But districts here close less on days like this.');
     expect([build.regionTitle, plain.part.region]).toEqual([
       'This part of the country',
       'This part of the country',
@@ -944,7 +946,7 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
       'The National Weather Service forecast’s snow does not change the chance.',
     );
     expect(build.still('advisory', false, 'usual')).toBe(
-      'The National Weather Service forecast has about the usual snow for here. So it does not change the chance.',
+      'The National Weather Service forecast’s snow does not change the chance. The snow is about usual here.',
     );
     expect(build.still('warning', false, null)).toBeNull();
   });
@@ -967,7 +969,8 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
   });
 
   it('says what the past closing lists show: how many of the days, then on how many it closed', () => {
-    const last = 'Those lists show mostly days off.';
+    // Why the number of days off looks high, so nothing where it is none.
+    const last = ' Those lists show mostly days off.';
     // A name that ends in s, as any other: no word of the sentence depends on it.
     for (const d of ['Danbury', 'Lantern Hills']) {
       const said = (
@@ -983,7 +986,7 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
         ] as const
       ).map(([k, n, own]) => [
         build.recordLists(d, k, n),
-        `Past closing lists show ${String(n)} of these days. ${d} ${own}. ${last}`,
+        `Past closing lists show ${String(n)} of these days. ${d} ${own}.${k === 0 ? '' : last}`,
       ]);
       for (const [text, words] of said) expect(text).toBe(words);
     }
@@ -1005,7 +1008,7 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
       for (let k = 0; k <= n; k += 1) {
         const text = build.recordLists(name, k, n);
         const each = [text, ...(text.match(/[^.]+\./gu) ?? []).map((one) => one.trim())];
-        expect([text, each.length]).toEqual([text, 4]);
+        expect([text, each.length]).toEqual([text, k === 0 ? 3 : 4]);
         for (const one of each) {
           const { grade, longest } = measure(one, [name]);
           expect([one, grade === null || grade <= 6, longest <= 15]).toEqual([one, true, true]);
@@ -1127,8 +1130,8 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
       'Chances this high all winter would mean too many days off. So we lower this one.';
     expect([headline.held(false), build.heldLine(false)]).toEqual([LOWERED, LOWERED]);
     expect([build.heldTitle(false), plain.part.held]).toEqual([
-      'Not too many days off in a winter',
-      'Not too many days off in a winter',
+      'A limit on days off',
+      'A limit on days off',
     ]);
     expect(row.limit).toBe(
       'The National Weather Service forecast is left out of this chance. With it, a winter would have too many days off.',
@@ -1404,7 +1407,11 @@ describe('the plain why reads at grade 6', () => {
     );
     // An ice storm or blizzard warning day: the number is of winter advisory days.
     expect(headline.floorRecord('MO', 'ice_storm_warning', false, 39)).toBe(
-      'An ice storm warning is out. We look at winter advisory days like this. In Missouri, more than 1 in 3 districts have no school on them. The chance starts at least that high.',
+      'An ice storm warning is out. We look at winter advisory days. In Missouri, more than 1 in 3 districts have no school on them. The chance starts at least that high.',
+    );
+    // This day's alert is another, so those days are never "like this".
+    expect(headline.floorRecord('MO', 'ice_storm_warning', true, 66)).toBe(
+      'School was off the day before. An ice storm warning is out. We look at winter advisory days right after a day off. In Missouri, more than 3 in 5 districts have no school on them. The chance starts at least that high.',
     );
     expect(row.ordFloor('blizzard_warning')).toBe(
       'With a blizzard warning, the chance starts at least that high.',
@@ -1580,7 +1587,7 @@ describe('the copy guard of the test step (P-B4, DECISIONS2 S4)', () => {
       'No change from the snow, which is about usual.',
       // Today's quiet line with no forecast named.
       'How often storm warnings come here does not change the chance. The snow does not change it.',
-      'The forecast has about the usual snow for here. So it does not change the chance.',
+      'The forecast’s snow does not change the chance. The snow is about usual here.',
       'The forecast is not in this chance yet. We add it at 9 PM Thursday.',
     ]) {
       expect([old, unnamedDenials(old).length > 0]).toEqual([old, true]);

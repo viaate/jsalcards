@@ -192,10 +192,10 @@ describe('the FAA under the answer', () => {
     expect(rows(faaFacts(read, held, null, CHI, at))).toEqual([
       'FAA now | Ground delay, about 75 min',
     ]);
-    expect(flightsCopy.faa.notCounted).toBe('This chance does not count FAA delays.');
+    expect(flightsCopy.faa.notCounted).toBe('This chance does not count what the FAA says.');
     // With a delay row too, two chances show: the note says both.
-    expect(faaNotCounted(false)).toBe('This chance does not count FAA delays.');
-    expect(faaNotCounted(true)).toBe('These chances do not count FAA delays.');
+    expect(faaNotCounted(false)).toBe('This chance does not count what the FAA says.');
+    expect(faaNotCounted(true)).toBe('These chances do not count what the FAA says.');
     // The card's cause where its program is a row already: never a line with no subject.
     expect(programBecause('Ground delay', flightsCopy.faa.why.weather)).toBe(
       'Ground delay because of weather.',

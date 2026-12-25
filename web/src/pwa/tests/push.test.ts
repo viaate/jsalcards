@@ -172,7 +172,7 @@ describe('the notification', () => {
       'Tomorrow (Tue, Jan 12): 62% chance of no school',
     );
     expect(show({ kind: 'chance', percent: 82, rise: true }, evening).options.body).toBe(
-      'Tomorrow (Tue, Jan 12): the chance of no school went up to 82%',
+      'Tomorrow (Tue, Jan 12): 82% chance of no school. It went up.',
     );
     const night = show({ kind: 'night', percent: 35 }, evening);
     expect(night.options.body).toBe('Tomorrow (Tue, Jan 12): 35% chance of no school');

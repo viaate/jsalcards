@@ -38,8 +38,9 @@ export const notifyCopy = /* @__PURE__ */ deepFreeze({
     night: 'Evening check',
     nightTime: 'Send at',
     quiet: 'Quiet hours',
-    /** Beside the quiet hours: only chance alerts wait, closings still come through. */
-    quietHolds: 'No chance alerts',
+    /** Beside the quiet hours: only chance alerts wait, closings still come through. On a narrow
+     * phone it breaks after "No": a line that reads "No chance" says something else. */
+    quietHolds: 'No chance\u00a0alerts',
     quietFrom: 'Quiet hours start',
     quietTo: 'Quiet hours end',
     turnOffAll: 'Turn off everywhere',
@@ -151,8 +152,9 @@ function openBody(localDate: string, timeZone: string, now: Date): string {
 
 /**
  * A chance notification: "Tomorrow (Wed, Jan 13): 62% chance of no school"; after a rise of
- * 20 points or more, "Tomorrow (Wed, Jan 13): the chance of no school went up to 82%" ("up to
- * 82% chance" reads as 82% at most).
+ * 20 points or more, "Tomorrow (Wed, Jan 13): 82% chance of no school. It went up." The number
+ * comes first, as a closed notification can cut its line short, and never after "up to", which
+ * reads as 82% at most.
  */
 function chanceBody(
   percent: number,
@@ -161,11 +163,8 @@ function chanceBody(
   timeZone: string,
   now: Date,
 ): string {
-  const chance = format.chance(percent / 100);
-  const said = rise
-    ? `the chance of no school went up to ${chance}`
-    : `${chance} chance of no school`;
-  return `${heading(localDate, now, timeZone)}: ${said}`;
+  const said = `${heading(localDate, now, timeZone)}: ${format.chance(percent / 100)} chance of no school`;
+  return rise ? `${said}. It went up.` : said;
 }
 
 /** The evening check: "Tomorrow (Wed, Jan 13): 35% chance of no school". */

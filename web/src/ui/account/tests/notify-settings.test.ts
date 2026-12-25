@@ -199,7 +199,7 @@ describe('Settings > Notifications', () => {
     const quiet = [...target.querySelectorAll<HTMLSelectElement>('select')];
     expect(quiet.map((s) => s.value)).toEqual(['22:00', '05:00']);
     const quietRow = at(quiet, 0).closest('.row');
-    expect(quietRow?.querySelector('.label')?.textContent).toBe('No chance alerts');
+    expect(quietRow?.querySelector('.label')?.textContent).toBe('No chance\u00a0alerts');
     expect(quietRow?.lastElementChild?.contains(at(quiet, 1))).toBe(true);
     at(segments, 2).click();
     await settle();
@@ -229,7 +229,7 @@ describe('Settings > Notifications', () => {
       { night_time: '19:30' },
       { quiet_from: '00:00', quiet_to: '00:00' },
     ]);
-    expect(target.textContent).not.toContain('No chance alerts');
+    expect(target.textContent).not.toContain('No chance\u00a0alerts');
     expect(target.querySelector('[role="status"]')?.textContent.trim()).toBe('Saved');
   });
 

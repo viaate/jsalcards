@@ -91,7 +91,7 @@ function moment(instant: Date, timeZone: string): string {
  * tool asks for a new copy is in /llms.txt (pages/site-files.ts LLMS_FRESH).
  */
 function builtNote(): string {
-  return 'The live map always has the newest.';
+  return 'The live map may be newer than this page.';
 }
 
 /** The words before a school page's build time: "Page built Mon, Nov 30, 11:55 AM CST". */
@@ -131,14 +131,14 @@ function chanceLine(day: string, noSchool: number, delay: number): string {
 
 /**
  * Which school a chance is for, so nobody takes it for another of the same name, in the facts the
- * page shows: "This is for Hollywood Senior High, grades 9–12, at 1521 N Highland Ave, Los
+ * page shows: "This chance is for Hollywood Senior High, grades 9–12, at 1521 N Highland Ave, Los
  * Angeles, CA 90028." Each part only where the directory gives it.
  */
 function forecastFor(name: string, grades: string | null, address: string | null): string {
   const parts = [name];
   if (grades !== null) parts.push(`${grades.includes('–') ? 'grades' : 'grade'} ${grades}`);
   if (address !== null) parts.push(`at ${address}`);
-  return `This is for ${parts.join(', ')}.`;
+  return `This chance is for ${parts.join(', ')}.`;
 }
 
 /** A name list's first line: "Schools in California whose names start with HO. Each line: ...". */

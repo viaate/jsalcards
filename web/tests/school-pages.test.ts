@@ -569,12 +569,12 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
   it('says under a chance which school it is for, by the facts the page shows, and nothing where there is no chance', () => {
     const files = build();
     expect(visible(schoolOf(files, SHAWNEE_MISSION_EAST))).toContain(
-      'Updated Tue, Dec 1, 5:30 AM CST This is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
+      'Updated Tue, Dec 1, 5:30 AM CST This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
     );
     // With no chance to show, "this" would be nothing: the words to the live map end the section.
     const star = schoolOf(files, BORDER_STAR);
     expect(star).toContain(`<p>${pagesCopy.chanceMissing}</p></section>`);
-    expect(visible(star)).not.toContain('This is for');
+    expect(visible(star)).not.toContain('This chance is for');
     for (const [file, html] of HTML(build({ predictions: null }))) {
       expect(html, file).not.toContain('class="for"');
     }
@@ -595,18 +595,18 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
       const where = says(pagesCopy.address).replace('<br>', ', ');
       expect(where, name).not.toBe('');
       expect(found, name).toBe(
-        `This is for ${name}, grades ${says(pagesCopy.grades)}, at ${where}.`,
+        `This chance is for ${name}, grades ${says(pagesCopy.grades)}, at ${where}.`,
       );
     }
     expect(said).toBeGreaterThan(1);
     expect(pagesFormat.forecastFor('Lincoln Elementary', null, null)).toBe(
-      'This is for Lincoln Elementary.',
+      'This chance is for Lincoln Elementary.',
     );
     expect(pagesFormat.forecastFor('Lincoln Elementary', 'K', 'Springfield, IL')).toBe(
-      'This is for Lincoln Elementary, grade K, at Springfield, IL.',
+      'This chance is for Lincoln Elementary, grade K, at Springfield, IL.',
     );
     expect(pagesFormat.forecastFor('Lincoln Elementary', null, 'Springfield, IL')).toBe(
-      'This is for Lincoln Elementary, at Springfield, IL.',
+      'This chance is for Lincoln Elementary, at Springfield, IL.',
     );
   });
 
@@ -1202,7 +1202,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     expect(page).toMatch(
       /<p class="built">Page built <time datetime="[^"]+Z">[^<]+ [A-Z]{2,5}<\/time><\/p>/u,
     );
-    expect(page).toContain('<p class="built-note">The live map always has the newest.</p>');
+    expect(page).toContain('<p class="built-note">The live map may be newer than this page.</p>');
     // The rule that keeps an AI tool off an old copy of the page: its own file still says it.
     expect(files.get('llms.txt') ?? '').toContain(`${LLMS_NO_GUESS}\n${LLMS_FRESH}\n`);
     expect(LLMS_FRESH).toContain(

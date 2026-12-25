@@ -1907,8 +1907,9 @@ const headline = {
   ) =>
     `School was closed or remote for winter weather the day before. ${alertSaid(named, null, was)} In ${recordName(state)}, ${levelShare(p)} districts have no school the next day too. The chance starts at least that high.${borrowed ? ` We use ${recordName(state)}’s number here.` : ''}`,
   /** An ice storm or blizzard warning day at a state record's advisory days' share (its
-   * ``floor``): the alert, how often that state's districts have no school on advisory days like
-   * it, and then that the chance starts at that number or higher. */
+   * ``floor``): the alert, which days we look at (row.ordRecordAlert's own, never "like this": this
+   * day's alert is another), how often that state's districts have no school on them, and then that
+   * the chance starts at that number or higher. */
   floorRecord: (
     state: RecordState,
     alert: FloorAlert,
@@ -1916,7 +1917,7 @@ const headline = {
     p: number,
     was: string | null = null,
   ) =>
-    `${after ? 'School was off the day before. ' : ''}${alertSaid(alert, null, was)} We look at winter advisory days like this. In ${recordName(state)}, ${levelShare(p)} districts have no school on them. The chance starts at least that high.`,
+    `${after ? 'School was off the day before. ' : ''}${alertSaid(alert, null, was)} We look at winter advisory days${after ? ' right after a day off' : ''}. In ${recordName(state)}, ${levelShare(p)} districts have no school on them. The chance starts at least that high.`,
 };
 
 /** That an alert's day starts at the share just said or higher. */
@@ -1958,10 +1959,10 @@ const row = {
   placeMore: 'Districts that get more of these alerts close less often when one comes.',
   placeFewer: 'Districts that get fewer of these alerts close more often when one comes.',
   placeSame: 'That is about the same as a typical district.',
-  /** Under a title that says "This part of the country": one line on a phone, where "the country"
-   * and "on these days" take two and the card runs over its 1,250 px (e2e/app.spec.ts). */
+  /** Under a title that says "This part of the country", which is where "here" is: one line on a
+   * phone, where two would run the card over its 1,250 px (e2e/app.spec.ts). */
   placeRegion: (less: boolean, join: 'also' | 'but' | null) =>
-    `${join === 'also' ? 'Districts in this part of the US also' : join === 'but' ? 'But districts in this part of the US' : 'Districts in this part of the US'} close ${less ? 'less' : 'more'} those days.`,
+    `${join === 'but' ? 'But districts' : 'Districts'} here ${join === 'also' ? 'also ' : ''}close ${less ? 'less' : 'more'} on days like this.`,
   down: 'So the chance goes down.',
   up: 'So the chance goes up.',
   notHabit: (d: string, k: StepClass) =>
@@ -2513,7 +2514,7 @@ function lineSaid(input: ReasonInput, district: string, now: Date, zones: Zones)
 const partWords = {
   standing: 'How often these alerts come here',
   region: 'This part of the country',
-  held: 'Not too many days off in a winter',
+  held: 'A limit on days off',
   snow: 'Snow',
   ice: 'Ice',
   cold: 'Cold at 7 AM',
@@ -2623,8 +2624,7 @@ const build = {
     return than(side, other === null || other === 0 ? '' : `the ${String(other)} `);
   },
   regionTitle: 'This part of the country',
-  heldTitle: (up: boolean) =>
-    up ? 'Nearer to a typical district' : 'Not too many days off in a winter',
+  heldTitle: (up: boolean) => (up ? 'Nearer to a typical district' : 'A limit on days off'),
   heldLine: heldSaid,
   /** The snow by the window's end, floored to tenths over its schools, hence "About". */
   snowTitle: (s: number, end: string) =>
@@ -2678,11 +2678,10 @@ const build = {
   ): string | null => {
     const often = `How often ${words(k).plural} come here does not change the chance.`;
     // The National Weather Service forecast's snow (S4): the test step reads another forecast,
-    // so "the snow does not change the chance" alone would be false beside its row.
+    // so "the snow does not change the chance" alone would be false beside its row. Always its
+    // snow, never the whole forecast: its cold or ice can have a row of its own above.
     const nws = 'The National Weather Service forecast';
     if (snow === null) return place ? often : null;
-    if (snow === 'usual' && joined === null && !place)
-      return `${nws} has about the usual snow for here. So it does not change the chance.`;
     const what =
       joined === 'both' ? 'snow, ice or cold' : joined === null ? 'snow' : `snow or ${joined}`;
     const usual = snow === 'usual' ? ' The snow is about usual here.' : '';
@@ -2741,8 +2740,8 @@ const build = {
   },
   /**
    * A closings-only record: how many days of the title's kind the lists show, then on how many of
-   * them `d` closed. The last sentence is why that number looks high. Never that days are missing
-   * or too few (the owner, Nov 30).
+   * them `d` closed. The last sentence is why that number looks high, so none where it closed on
+   * none. Never that days are missing or too few (the owner, Nov 30).
    */
   recordLists: (d: string, closed: number, of: number) => {
     if (!Number.isInteger(closed) || !Number.isInteger(of) || of < 1 || closed < 0 || closed > of)
@@ -2759,7 +2758,8 @@ const build = {
             : of === 2
               ? 'closed on both of them'
               : `closed on all ${String(of)}`;
-    return `Past closing lists show ${String(of)} of these days. ${d} ${own}. Those lists show mostly days off.`;
+    const said = `Past closing lists show ${String(of)} of these days. ${d} ${own}.`;
+    return closed === 0 ? said : `${said} Those lists show mostly days off.`;
   },
   /**
    * The endings, on the day the chance is for (WHY-V2 V3): null `day` is today. The days shown are

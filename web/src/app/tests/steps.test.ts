@@ -767,8 +767,8 @@ describe('the why in plain words', () => {
       ],
       [
         record({ alert: 'blizzard_warning', floor: 'advisory' }),
-        'A blizzard warning is out. We look at winter advisory days like this. In Missouri, more than 1 in 3 districts have no school on them. The chance starts at least that high.',
-        'A blizzard warning was out for Thursday. It is over now. We look at winter advisory days like this. In Missouri, more than 1 in 3 districts have no school on them. The chance starts at least that high.',
+        'A blizzard warning is out. We look at winter advisory days. In Missouri, more than 1 in 3 districts have no school on them. The chance starts at least that high.',
+        'A blizzard warning was out for Thursday. It is over now. We look at winter advisory days. In Missouri, more than 1 in 3 districts have no school on them. The chance starts at least that high.',
       ],
       [
         record({ weather: 'advisory', floor: 'day_after', borrowed: true }),
@@ -1012,7 +1012,7 @@ describe('the why in plain words', () => {
       ),
     );
     expect(ice?.headline).toBe(
-      'School was off the day before. An ice storm warning is out. We look at winter advisory days like this. In Missouri, more than 3 in 5 districts have no school on them. The chance starts at least that high.',
+      'School was off the day before. An ice storm warning is out. We look at winter advisory days right after a day off. In Missouri, more than 3 in 5 districts have no school on them. The chance starts at least that high.',
     );
     expect(ice?.rows[0]?.title).toBe('Ice storm warning');
     expect(ice?.rows[0]?.text).toBe(
@@ -1432,7 +1432,7 @@ describe('the truth of every row', () => {
       expect(region.number).toBe(chanceFormat.points(parts.region));
       expect(region.title).toBe(chanceFormat.plain.build.regionTitle);
       expect(region.text).toBe(
-        `Districts in this part of the US close ${parts.region < 0 ? 'less' : 'more'} those days.`,
+        `Districts here close ${parts.region < 0 ? 'less' : 'more'} on days like this.`,
       );
     }
     if (held !== undefined) {
@@ -1635,6 +1635,32 @@ describe('the hero and the rows say what moved the chance (WHY-V2 r3, LR-V2 and 
       /The National Weather Service forecast’s snow or ice does not change it\./u,
     );
     expect(view?.rows.map((one) => one.text).join(' ')).not.toContain(row.iceSmall);
+  });
+
+  it('says it is the forecast’s snow that does not change the chance beside its cold or ice row, never the forecast', () => {
+    // Advisories come more often here and that moved the chance, so the quiet line is the snow's
+    // alone: about the usual snow, under a row the same forecast's cold or ice moved.
+    const read = { fc: null, snow: 1, feels: 5, ice: null, held: null } as const;
+    const some = {
+      ...file,
+      winter: [
+        [5.7, 1.4, 0.3],
+        [0, 0, 0],
+      ],
+    } as unknown as StandingFile;
+    for (const [part, given, key] of [
+      [cold(6, 5), read, 'cold'],
+      [ice(6), { ...read, feels: null, ice: 0.1 }, 'ice'],
+    ] as const) {
+      const why = classDay(7, [part], given, advisory);
+      const view = stepsView(input(why, 0.13, { file: some }));
+      expect(view?.rows.map((one) => one.key)).toEqual(['start', 'place', key]);
+      expect(view?.rows.at(-1)?.number).toBe('+6');
+      expect(view?.still).toBe(
+        'The National Weather Service forecast’s snow does not change the chance. The snow is about usual here.',
+      );
+      if (view !== null) readsPlain(view);
+    }
   });
 });
 
@@ -2244,7 +2270,8 @@ describe('a complete record (records-mo, WHY-V2 3)', () => {
 
   it('says none, one and all of the days in the lists, each sentence at grade 6 alone', () => {
     const name = 'Lantern Hills';
-    const last = 'Those lists show mostly days off. These past days do not change Thursday’s 10%.';
+    const last = 'Those lists show mostly days off.';
+    const end = 'These past days do not change Thursday’s 10%.';
     for (const [closed, of, own] of [
       [0, 1, 'did not close that day'],
       [1, 1, 'closed that day'],
@@ -2259,8 +2286,9 @@ describe('a complete record (records-mo, WHY-V2 3)', () => {
       } as unknown as StandingFile;
       const habit = stepsView({ ...input(advisoryDay, 0.1, { file }), district: name })?.habit;
       expect(habit?.title).toBe('Lantern Hills’s past winter advisory days');
+      // Closed on none of them: the number looks high to nobody, so nothing says why it does.
       expect(words(habit)).toBe(
-        `Past closing lists show ${String(of)} of these days. ${name} ${own}. ${last}`,
+        `Past closing lists show ${String(of)} of these days. ${name} ${own}. ${closed === 0 ? '' : `${last} `}${end}`,
       );
       sentencesRead(words(habit), [name]);
     }

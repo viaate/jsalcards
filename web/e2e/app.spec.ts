@@ -6031,7 +6031,7 @@ test.describe('with data staged', () => {
         );
         await expect(rows.nth(2).locator('.name')).toHaveText('This part of the country');
         await expect(rows.nth(2).locator('.says')).toHaveText(
-          'Districts in this part of the US close more those days.',
+          'Districts here close more on days like this.',
         );
         await expect(section).not.toContainText('But districts');
         // Read at 7:29 AM the day before: today's noon comes first, so the title names the day, and

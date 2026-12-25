@@ -503,7 +503,7 @@ test('opens an airport from a link: the answer first, the day by block, the FAA 
     .toEqual(['Why | Snow in the forecast', 'FAA now | Ground stop', '45+ min late | 6%']);
   // The chances never count the FAA, and the note under the rows says so of both shown.
   await expect(answer.getByTestId('flights-faa-note')).toHaveText(
-    'These chances do not count FAA delays.',
+    'These chances do not count what the FAA says.',
   );
   // No callout, no level sentence, no "up to", no code the title shows already.
   await expect(answer).not.toContainText(/risk|up to|MCI/);
@@ -3400,7 +3400,7 @@ for (const width of [360, 390]) {
     expect(await rowLines(answer)).toEqual([]);
     // Two chances in the rows (the cancel and the 45+ min late): the note says both.
     await expect(answer.getByTestId('flights-faa-note')).toHaveText(
-      'These chances do not count FAA delays.',
+      'These chances do not count what the FAA says.',
     );
     await expect(answer.getByTestId('flights-usual')).toHaveCount(0);
     // The FAA card keeps its title, its cause and its age, and does not say the program's length

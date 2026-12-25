@@ -1045,7 +1045,7 @@ test.describe('accounts', () => {
     test.skip(test.info().project.name !== 'phone', 'a phone’s width');
     for (const [width, lines] of [
       [375, 1],
-      [320, 3],
+      [320, 2],
     ] as const) {
       const api = new StubApi();
       const jo = await stubUser({
@@ -1072,11 +1072,17 @@ test.describe('accounts', () => {
         if (label === null || range === null) throw new Error('no label or times');
         const text = document.createRange();
         text.selectNodeContents(label);
+        const said = label.firstChild;
+        if (said === null) throw new Error('no words');
+        const last = document.createRange();
+        last.setStart(said, (said.textContent ?? '').indexOf('chance'));
+        last.setEnd(said, (said.textContent ?? '').length);
         const box = node.getBoundingClientRect();
         const words = text.getBoundingClientRect();
         const times = range.getBoundingClientRect();
         return {
           lines: text.getClientRects().length,
+          together: last.getClientRects().length,
           gap: times.left - words.right,
           room: Math.min(
             words.left - box.left,
@@ -1089,6 +1095,8 @@ test.describe('accounts', () => {
       });
       // At most: a font a little narrower may need fewer.
       expect(read.lines, `${String(width)} px`).toBeLessThanOrEqual(lines);
+      // Never a line that reads "No chance": the last two words stay on one.
+      expect(read.together, `${String(width)} px: "chance alerts"`).toBe(1);
       expect(read.gap, `${String(width)} px: words to times`).toBeGreaterThanOrEqual(4);
       expect(read.room, `${String(width)} px: inside the row`).toBeGreaterThanOrEqual(0);
       expect(read.wide).toBeLessThanOrEqual(width);

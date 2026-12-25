@@ -28,12 +28,12 @@ or the chance is on the live map instead. Under the chance is the one plain reas
 panel shows for it (`chanceView`'s why headline, from the same predictions file and the standing
 file it names, which `fetch-live.mjs` fetches too), and none where the panel shows none or its
 reason points at the panel's rows; then, only where there is a chance, one sentence on which
-school it is for, so nobody takes it for another of the same name: "This is for Shawnee Mission
-East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208." (each part where the
-directory gives it). Under the page's build time a person reads "The live map always has the
-newest."; how an AI tool asks for a new copy (`?t=`) is in `/llms.txt` alone (`LLMS_FRESH`). No
-page carries a credit, source or license line: the credit request is in `/llms.txt` alone (the
-owner's ruling of Nov 30).
+school it is for, so nobody takes it for another of the same name: "This chance is for Shawnee
+Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208." (each part where
+the directory gives it). Under the page's build time a person reads "The live map may be newer
+than this page."; how an AI tool asks for a new copy (`?t=`) is in `/llms.txt` alone
+(`LLMS_FRESH`). No page carries a credit, source or license line: the credit request is in
+`/llms.txt` alone (the owner's ruling of Nov 30).
 
 Under the map link, a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the

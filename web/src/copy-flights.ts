@@ -176,10 +176,11 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
     /** On an airport's own panel for a day after today, the same way. */
     notThisDay: 'The FAA only says what is going on right now.',
     notThisDayOld: 'This is the FAA status from our last read. It is not about this day.',
-    /** Under a chance with an FAA row and no usual note, which says so already (LR-F4). */
-    notCounted: 'This chance does not count FAA delays.',
+    /** Under a chance with an FAA row and no usual note, which says so already (LR-F4). The row
+     * can be a ground stop or a closed airport too, so it is never "delays" alone. */
+    notCounted: 'This chance does not count what the FAA says.',
     /** The same where a delay row shows a second chance. */
-    notCountedMany: 'These chances do not count FAA delays.',
+    notCountedMany: 'These chances do not count what the FAA says.',
     /** A file the last pass made could not read the FAA in; an old file's, faaNotRead. */
     notRead: 'We could not read the FAA status just now.',
     /** The FAA's kind of reason, on a line of its own; none for its "other". */

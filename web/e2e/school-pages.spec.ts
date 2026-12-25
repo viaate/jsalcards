@@ -189,7 +189,7 @@ test.describe('the open site', () => {
       // The one plain reason the panel shows under the chance (its Wednesday's: Tuesday is closed).
       `<p class="reason">${chanceFormat.plain.headline.calm(30)}</p>`,
       // Which school the chance is for: its name, grades and address.
-      '<p class="for">This is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.</p>',
+      '<p class="for">This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.</p>',
       'href="/?school=201164001574"',
     ]) {
       expect(html).toContain(text);

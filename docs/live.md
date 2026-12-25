@@ -493,8 +493,8 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   (docs/predict.md, "Stated causes read as dark"). Nothing writes a code above 7 yet.
 - **Plain details** (`snowlight/live/details.py`, Nov 9, 2026). Beside a lit status the panel
   and status notifications say a closed set of details in the site's own words
-  (`web/src/copy-details.ts`), never a list's: who (students and staff; staff report, students
-  stay home; staff report late), buses (snow routes, emergency routes, paved roads only,
+  (`web/src/copy-details.ts`), never a list's: who (students and staff; staff go in, students
+  stay home; staff start late too), buses (snow routes, emergency routes, paved roads only,
   limited routes, no buses), meals (no breakfast, no lunch, no hot lunch, grab-and-go meals),
   pre-K (no morning, no afternoon, no pre-K), after school (activities, after-school
   activities or evening activities cancelled; childcare closed or open) and offices (closed,
