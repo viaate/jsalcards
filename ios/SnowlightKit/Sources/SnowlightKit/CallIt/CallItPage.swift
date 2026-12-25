@@ -4,7 +4,9 @@
 // and the school's last picks where the draft has Friends. The other players on the map and
 // the crest are left out. Ours are the card under the title that says how the last pick went, while it
 // is news, the record, one or two grey lines between the list's title and its rows, and How it works, four
-// lines in the list's place until a person's first pick has settled; without them the page is as drawn.
+// lines in the list's place until a person's first pick has settled; without them the page is as drawn. A
+// tap on a tile leaves that card where it is until the tab is left (`CallItStore.open`), so the tiles stay
+// under the finger.
 //
 // The panel, the map's window and the school's marker and callout are My School's own
 // (Panel/PanelStage.swift, MySchool/MapWindow.swift), placed as under the chance (PanelPlace; the
@@ -34,7 +36,7 @@ struct CallItPage: View {
             // Looked at again each time the tab is shown: the wait below runs only while it is,
             // so 9 PM may have struck since the game was last told anything.
             .onAppear {
-                game.look()
+                game.open()
             }
             // Shown again when the clock alone may change it: picks open at 3:30 PM and close at 9 PM.
             .task(id: model.nextLook) {

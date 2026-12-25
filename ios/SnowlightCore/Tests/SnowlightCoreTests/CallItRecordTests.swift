@@ -114,9 +114,13 @@ final class CallItRecordTests: XCTestCase {
         return shownTexts(in: callItModel(book, input)).map { $0.drawnString }
     }
 
-    /// The lines of the record on a screen.
-    private func record(_ book: CallItBook, _ input: MySchoolInput) -> [String] {
-        return words(book, input).filter { $0.hasPrefix("This school year: ") || $0.hasPrefix("Best streak ") }
+    /// The lines of the record: the school year's as a screen has it, and the best streak kept. The screen has that
+    /// one where it is longer than the streak there is, which the flame says.
+    private func record(_ book: CallItBook, _ input: MySchoolInput, line: UInt = #line) -> [String] {
+        let shown = words(book, input)
+        let best = "Best streak \(book.best)"
+        XCTAssertEqual(shown.filter { $0.hasPrefix("Best streak ") }, book.best > book.streak ? [best] : [], "over a streak of \(book.streak)", line: line)
+        return shown.filter { $0.hasPrefix("Right this year: ") } + (book.best > 0 ? [best] : [])
     }
 
     private func book(_ text: String, line: UInt = #line) throws -> CallItBook {
@@ -152,13 +156,13 @@ final class CallItRecordTests: XCTestCase {
         let eve = try evening(before: "2027-01-04", 0.01)
         XCTAssertEqual(record(CallItBook().picking(.open, in: eve), eve), [], "the first pick waits")
         let one = try play([("2027-01-04", 0.01, .open, .open)])
-        XCTAssertEqual(record(one, first), ["This school year: you 1 of 1, the forecast 1 of 1.", "Best streak 1"])
+        XCTAssertEqual(record(one, first), ["Right this year: you 1 of 1, the forecast 1 of 1.", "Best streak 1"])
         let book = try play(month.map { ($0, 0.01, .open, .open) })
         let shown = try afternoon("2027-01-29")
         let all = words(book, shown)
         let title = try XCTUnwrap(all.firstIndex(of: "Your picks"))
         XCTAssertEqual(Array(all[title...].prefix(4)), [
-            "Your picks", "This school year: you 19 of 19, the forecast 19 of 19.", "Best streak 19", "Fri, Jan 29",
+            "Your picks", "Right this year: you 19 of 19, the forecast 19 of 19.", "Fri, Jan 29", "Picked ",
         ])
         XCTAssertEqual(record(try readBack(book), shown), record(book, shown))
     }
@@ -169,12 +173,12 @@ final class CallItRecordTests: XCTestCase {
             ("2027-02-01", 0.4, .closed, .closed), ("2027-02-02", 0.45, .closed, .closed), ("2027-02-03", 0.3, .open, .open),
             ("2027-02-04", 0.62, .closed, .closed), ("2027-02-05", 0.1, .open, .open),
         ])
-        XCTAssertEqual(record(better, try afternoon("2027-02-05")), ["This school year: you 5 of 5, the forecast 3 of 5.", "Best streak 5"])
+        XCTAssertEqual(record(better, try afternoon("2027-02-05")), ["Right this year: you 5 of 5, the forecast 3 of 5.", "Best streak 5"])
         let worse = try play([
             ("2027-02-08", 0.55, .open, .closed), ("2027-02-09", 0.71, .closed, .closed), ("2027-02-10", 0.4, .closed, .open),
             ("2027-02-11", 0.35, .closed, .open), ("2027-02-12", 0.2, .closed, .open),
         ], from: better)
-        XCTAssertEqual(record(worse, try afternoon("2027-02-12")), ["This school year: you 6 of 10, the forecast 8 of 10.", "Best streak 5"])
+        XCTAssertEqual(record(worse, try afternoon("2027-02-12")), ["Right this year: you 6 of 10, the forecast 8 of 10.", "Best streak 5"])
         XCTAssertTrue(words(worse, try afternoon("2027-02-12")).contains("Streak 0"), "one storm ends the streak, not the best one")
     }
 
@@ -189,7 +193,7 @@ final class CallItRecordTests: XCTestCase {
                 let yours = (side == .closed) == (was == .closed) ? 1 : 0
                 XCTAssertEqual(
                     record(book, try afternoon("2027-01-12", closed: was == .closed)).first,
-                    "This school year: you \(yours) of 1, the forecast \(right) of 1.", "\(chance), \(side) picked, the day \(was)"
+                    "Right this year: you \(yours) of 1, the forecast \(right) of 1.", "\(chance), \(side) picked, the day \(was)"
                 )
             }
         }
@@ -202,29 +206,69 @@ final class CallItRecordTests: XCTestCase {
         XCTAssertTrue(words(back, monday).contains("100 back"))
         XCTAssertEqual(record(back, monday), [])
         let more = try play([("2027-01-12", 0.6, .closed, .closed), ("2027-01-13", 0.6, .open, .gone), ("2027-01-14", 0.2, .open, .open)], from: back)
-        XCTAssertEqual(record(more, try afternoon("2027-01-14")), ["This school year: you 2 of 2, the forecast 2 of 2.", "Best streak 2"])
+        XCTAssertEqual(record(more, try afternoon("2027-01-14")), ["Right this year: you 2 of 2, the forecast 2 of 2.", "Best streak 2"])
     }
 
     /// "My school was closed" takes its day out of both counts, whether the forecast had it right or not; tapped again
-    /// it takes nothing more.
+    /// it takes nothing more. How many there were is kept beside them.
     func testSayingClosedTakesItsDayOut() throws {
         let two: [Pick] = [("2027-01-11", 0.01, .open, .open), ("2027-01-12", 0.7, .open, .open)]
         let day = try afternoon("2027-01-13")
         for (chance, forecast) in [(0.3, "2 of 3"), (0.7, "1 of 3")] {
             let lost = try play(two + [("2027-01-13", chance, .closed, .open)])
-            XCTAssertEqual(record(lost, day), ["This school year: you 2 of 3, the forecast \(forecast).", "Best streak 2"])
+            XCTAssertEqual(record(lost, day), ["Right this year: you 2 of 3, the forecast \(forecast).", "Best streak 2"])
             let back = lost.sayingClosed(in: day)
-            XCTAssertEqual(record(back, day), ["This school year: you 2 of 2, the forecast 1 of 2.", "Best streak 2"])
+            XCTAssertEqual(record(back, day), ["Right this year: you 2 of 2, the forecast 1 of 2.", "Best streak 2"])
             XCTAssertEqual(back.sayingClosed(in: day), back)
+            XCTAssertEqual([lost.year?.aside, back.year?.aside, try readBack(back).year?.aside], [0, 1, 1])
             XCTAssertEqual(record(try readBack(lost).sayingClosed(in: day), day), record(back, day))
             let next = try play([("2027-01-14", 0.01, .open, .open)], from: back)
-            XCTAssertEqual(record(next, try afternoon("2027-01-14")), ["This school year: you 3 of 3, the forecast 2 of 3.", "Best streak 3"])
+            XCTAssertEqual(record(next, try afternoon("2027-01-14")), ["Right this year: you 3 of 3, the forecast 2 of 3.", "Best streak 3"])
         }
         // The one pick told: with its day out there is nothing to tell, and none comes back from the rows.
         let only = try play([("2027-01-13", 0.3, .closed, .open)])
-        XCTAssertEqual(record(only, day), ["This school year: you 0 of 1, the forecast 1 of 1."], "with no pick right there is no best streak")
+        XCTAssertEqual(record(only, day), ["Right this year: you 0 of 1, the forecast 1 of 1."], "with no pick right there is no best streak")
         XCTAssertEqual(record(only.sayingClosed(in: day), day), [])
         XCTAssertEqual(record(try readBack(only.sayingClosed(in: day)), day), [])
+        XCTAssertEqual(try readBack(only.sayingClosed(in: day)).year?.aside, 1)
+    }
+
+    /// Three picks a school year can be set aside, at any school: without an end to it every Closed would cost nothing.
+    /// The number is kept with the year's counts, and the next school year starts it again.
+    func testThreePicksASchoolYearCanBeSetAside() throws {
+        func button(_ book: CallItBook, _ input: MySchoolInput) -> String? {
+            return callItModel(book, input).result?.saysClosed?.drawnString
+        }
+        var played = try play([("2027-01-04", 0.01, .open, .open)])
+        let flakes = played.flakes
+        for (day, school) in [("2027-01-05", 1), ("2027-01-06", 3), ("2027-01-07", 1)] {
+            let after = try afternoon(day, school: school)
+            let lost = try play([(day, 0.3, .closed, .open)], from: played, school: school)
+            XCTAssertEqual(button(lost, after), "My school was closed", day)
+            played = try readBack(lost.sayingClosed(in: after))
+            XCTAssertEqual(played.flakes, flakes, day)
+            XCTAssertEqual(played.streak, 1, day)
+        }
+        let after = try afternoon("2027-01-08")
+        let fourth = try play([("2027-01-08", 0.3, .closed, .open)], from: played)
+        XCTAssertNil(button(fourth, after))
+        XCTAssertEqual(fourth.sayingClosed(in: after), fourth)
+        XCTAssertEqual(fourth.flakes, flakes - CallIt.stake)
+        XCTAssertEqual(record(fourth, after), ["Right this year: you 1 of 2, the forecast 2 of 2.", "Best streak 1"])
+        // The next school year's first.
+        let autumn = try play([("2027-09-08", 0.3, .closed, .open)], from: fourth)
+        let day = try afternoon("2027-09-08")
+        XCTAssertEqual(button(autumn, day), "My school was closed")
+        XCTAssertEqual(autumn.sayingClosed(in: day).flakes, autumn.flakes + CallIt.stake)
+        XCTAssertEqual(autumn.sayingClosed(in: day).year?.aside, 1)
+        // More than three, or fewer than none, is no number of ours: the year's counts are made from the rows then.
+        let text = String(decoding: try XCTUnwrap(fourth.stored()), as: UTF8.self)
+        XCTAssertTrue(text.contains(#""aside":3"#))
+        for wrong in [4, -1] {
+            let read = try book(text.replacingOccurrences(of: #""aside":3"#, with: #""aside":\#(wrong)"#))
+            XCTAssertEqual(record(read, after), record(fourth, after))
+            XCTAssertEqual(read.past, fourth.past)
+        }
     }
 
     /// The streak that comes back counts for the best one. A pick of another school, told after the wrong one, was
@@ -238,8 +282,8 @@ final class CallItRecordTests: XCTestCase {
         let now = try wall("2027-01-13", 6)
         let morning = try input(closings(now), nil, season("2027-01-11", closed: 3, school: 3), now: now)
         let told = late.seen(morning)
-        XCTAssertEqual(record(told, morning), ["This school year: you 1 of 2, the forecast 1 of 2.", "Best streak 2"])
-        XCTAssertEqual(record(told.sayingClosed(in: morning), morning), ["This school year: you 1 of 1, the forecast 1 of 1.", "Best streak 3"])
+        XCTAssertEqual(record(told, morning), ["Right this year: you 1 of 2, the forecast 1 of 2.", "Best streak 2"])
+        XCTAssertEqual(record(told.sayingClosed(in: morning), morning), ["Right this year: you 1 of 1, the forecast 1 of 1.", "Best streak 3"])
     }
 
     /// The record is the person's, over all their schools: the same whichever is shown, and there at a school they have
@@ -247,11 +291,11 @@ final class CallItRecordTests: XCTestCase {
     func testTwoSchools() throws {
         let one = try play([("2027-01-11", 0.6, .closed, .closed)])
         let other = try afternoon("2027-01-11", school: 3)
-        XCTAssertEqual(words(one, other).suffix(3), ["Your picks", "This school year: you 1 of 1, the forecast 1 of 1.", "Best streak 1"])
+        XCTAssertEqual(words(one, other).suffix(2), ["Your picks", "Right this year: you 1 of 1, the forecast 1 of 1."])
         let both = try play([("2027-01-12", 0.6, .open, .closed), ("2027-01-13", 0.2, .open, .open)], from: one, school: 3)
         for school in [1, 3] {
             let shown = try afternoon("2027-01-13", school: school)
-            XCTAssertEqual(record(both, shown), ["This school year: you 2 of 3, the forecast 3 of 3.", "Best streak 1"], "school \(school)")
+            XCTAssertEqual(record(both, shown), ["Right this year: you 2 of 3, the forecast 3 of 3.", "Best streak 1"], "school \(school)")
         }
         // Before a school's own record is read there is no list, so no record of the picks either.
         let reads = CallItReads(closings: nil, predictions: nil, season: nil, record: nil, settled: false, chanceIsOver: false)
@@ -272,9 +316,9 @@ final class CallItRecordTests: XCTestCase {
             return try input(closings(wall(day, hour)), nil, nil, reader: reader, now: wall(day, hour))
         }
         let made = try book(start + rows.joined(separator: ",") + "]}")
-        XCTAssertEqual(record(made, try at("2026-07-02", 16)), ["This school year: you 1 of 2, the forecast 1 of 2.", "Best streak 3"])
+        XCTAssertEqual(record(made, try at("2026-07-02", 16)), ["Right this year: you 1 of 2, the forecast 1 of 2.", "Best streak 3"])
         let old = try book(start + rows.suffix(2).joined(separator: ",") + "]}")
-        XCTAssertEqual(record(old, try at("2026-06-30", 16)), ["This school year: you 2 of 2, the forecast 2 of 2.", "Best streak 2"])
+        XCTAssertEqual(record(old, try at("2026-06-30", 16)), ["Right this year: you 2 of 2, the forecast 2 of 2.", "Best streak 2"])
 
         // The old year's counts go with it, on the reader's July 1, and the screen is looked at again then.
         let last = try at("2026-06-30", 22)
@@ -293,20 +337,20 @@ final class CallItRecordTests: XCTestCase {
         let morning = try input(closings(now), nil, season("2026-06-30", closed: 3, school: 3), now: now)
         let told = try book(waits).seen(morning)
         XCTAssertEqual(told.past.count, 2)
-        XCTAssertEqual(record(told, morning), ["This school year: you 1 of 1, the forecast 1 of 1.", "Best streak 2"])
+        XCTAssertEqual(record(told, morning), ["Right this year: you 1 of 1, the forecast 1 of 1.", "Best streak 2"])
     }
 
     /// A game played into the next school year: nothing is said of a year with no pick told, and the first one told in
     /// August starts it.
     func testTheNextSchoolYear() throws {
         let spring = try play(try days(from: "2027-06-07", 5).map { ($0, 0.01, .open, .open) })
-        XCTAssertEqual(record(spring, try afternoon("2027-06-11")), ["This school year: you 5 of 5, the forecast 5 of 5.", "Best streak 5"])
+        XCTAssertEqual(record(spring, try afternoon("2027-06-11")), ["Right this year: you 5 of 5, the forecast 5 of 5.", "Best streak 5"])
         let eve = try evening(before: "2027-08-17", 0.01)
         XCTAssertEqual(record(spring, eve), ["Best streak 5"])
         let back = try play([("2027-08-17", 0.01, .closed, .gone)], from: spring)
         XCTAssertEqual(record(back, try afternoon("2027-08-17")), ["Best streak 5"], "a day given back starts no year")
         let next = try play([("2027-08-18", 0.01, .closed, .open)], from: back)
-        XCTAssertEqual(record(next, try afternoon("2027-08-18")), ["This school year: you 0 of 1, the forecast 1 of 1.", "Best streak 5"])
+        XCTAssertEqual(record(next, try afternoon("2027-08-18")), ["Right this year: you 0 of 1, the forecast 1 of 1.", "Best streak 5"])
     }
 
     // What is kept -----------------------------------------------------------------------------
@@ -325,7 +369,7 @@ final class CallItRecordTests: XCTestCase {
         }
         XCTAssertEqual(kept.past.count, 40)
         XCTAssertEqual(kept.past.last?.day, played[15].day)
-        XCTAssertEqual(record(kept, try afternoon("2027-03-23")), ["This school year: you 46 of 55, the forecast 55 of 55.", "Best streak 12"])
+        XCTAssertEqual(record(kept, try afternoon("2027-03-23")), ["Right this year: you 46 of 55, the forecast 55 of 55.", "Best streak 12"])
     }
 
     /// The very text the app wrote before there was a record: it reads whole, and its record is made from its rows, once.
@@ -343,7 +387,7 @@ final class CallItRecordTests: XCTestCase {
         let day = try afternoon("2027-01-12")
         // The streak the wrong pick ended was longer than any run of the rows. The forecast called Closed at 50% and 58%,
         // and both days had school.
-        let lines = ["This school year: you 3 of 4, the forecast 2 of 4.", "Best streak 4"]
+        let lines = ["Right this year: you 3 of 4, the forecast 2 of 4.", "Best streak 4"]
         XCTAssertEqual(record(before, day), lines)
         let stored = String(decoding: try XCTUnwrap(before.stored()), as: UTF8.self)
         for part in [#""version":1"#, #""best":4"#, #""year":{"#, #""from":2026"#, #""told":4"#, #""yours":3"#, #""forecasts":2"#] {
@@ -352,13 +396,13 @@ final class CallItRecordTests: XCTestCase {
         XCTAssertEqual(try readBack(before), before)
         // The streak now can be longer than the rows tell too.
         let long = try book(#"{"version":1,"flakes":1000,"streak":47,"open":[],"past":[{"school":"000000000002","day":"2027-01-12","closed":false,"percent":1,"right":true}]}"#)
-        XCTAssertEqual(record(long, day), ["This school year: you 1 of 1, the forecast 1 of 1.", "Best streak 47"])
+        XCTAssertEqual(record(long, day), ["Right this year: you 1 of 1, the forecast 1 of 1.", "Best streak 47"])
         // A person who has not played has none.
         XCTAssertEqual(try book(#"{"version":1,"flakes":1000,"streak":0,"open":[],"past":[]}"#), CallItBook())
         // Each pick after it counts once.
         let next = try play([("2027-01-13", 0.2, .open, .open)], from: before)
         XCTAssertEqual(record(next, try afternoon("2027-01-13")).last, "Best streak 4")
-        XCTAssertEqual(record(next, try afternoon("2027-01-13")).first, "This school year: you 4 of 5, the forecast 3 of 5.")
+        XCTAssertEqual(record(next, try afternoon("2027-01-13")).first, "Right this year: you 4 of 5, the forecast 3 of 5.")
     }
 
     /// A part of the record that is not one of ours is left out alone, and made from the rows: the flakes, the streak,
@@ -373,8 +417,8 @@ final class CallItRecordTests: XCTestCase {
             """#)
         }
         let day = try afternoon("2027-01-12")
-        let year = "This school year: you 12 of 15, the forecast 13 of 15."
-        let own = "This school year: you 1 of 2, the forecast 2 of 2."
+        let year = "Right this year: you 12 of 15, the forecast 13 of 15."
+        let own = "Right this year: you 1 of 2, the forecast 2 of 2."
         let whole = try kept(best: good.best, year: good.year)
         XCTAssertEqual(record(whole, day), [year, "Best streak 6"])
         func rest(_ book: CallItBook) -> [String] {

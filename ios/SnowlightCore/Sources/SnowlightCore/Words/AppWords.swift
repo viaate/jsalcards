@@ -93,8 +93,9 @@ enum AppWords {
     static let callItPickedAt = ShownText("You picked at")
     /// Pending: lane callit2, once picks for a day have closed, before that day.
     static let callItPicksFor = ShownText("Picks for")
-    /// Pending: lane callit2, after it ("Picks for Tuesday are closed.").
-    static let callItAreClosed = ShownText("are closed.")
+    /// Pending: lane callit2, after it ("Picks for Tuesday are locked."). Not "closed", which on this page is a
+    /// side: it would read as news of the school.
+    static let callItAreLocked = ShownText("are locked.")
     /// Pending: lane callit2, for a pick still untold at 3:30 PM of its day, before that day.
     static let callItStillWaiting = ShownText("Still waiting for")
     /// Pending: lane callit2, right after it ("Still waiting for Tuesday’s closings.").
@@ -110,12 +111,13 @@ enum AppWords {
     static let callItBeforeSchool = ShownText("the day before school")
     /// Approved: lead R36, over the last picks, where the drawing has "Friends".
     static let callItList = ShownText("Your picks")
-    /// Pending: lane callit2, under it, before how many the person had right ("This school year: you 12 of 15,
-    /// the forecast 13 of 15.").
-    static let callItYear = ShownText("This school year: you")
+    /// Pending: lane callit2, under it, before how many the person had right this school year ("Right this year:
+    /// you 12 of 15, the forecast 13 of 15.").
+    static let callItYear = ShownText("Right this year: you")
     /// Pending: lane callit2, right after those, before how many the forecast had right.
     static let callItForecasts = ShownText(", the forecast")
-    /// Pending: lane callit2, under that line, before the most right picks in a row there have been.
+    /// Pending: lane callit2, under that line, before the most right picks in a row there have been, where that
+    /// is more than the flame says.
     static let callItBest = ShownText("Best streak")
     /// Approved: lead R36, before the flakes a right pick brought.
     static let callItWon = ShownText("Won")
@@ -125,16 +127,22 @@ enum AppWords {
     static let callItBack = ShownText("back")
     /// Pending: lane callit2, in the same place on the row of a pick that waits.
     static let callItWaiting = ShownText("Waiting")
-    /// Pending: lane callit2, the result of a right pick, before its day ("You got Tuesday right. Won 156 flakes.").
+    /// Pending: lane callit2, the result of a right Closed, before its day ("You got Tuesday right. Won 156 flakes.").
     static let callItYouGot = ShownText("You got")
     /// Pending: lane callit2, after that day.
     static let callItRight = ShownText("right.")
+    /// Pending: lane callit2, the result of a right Open, before its day ("Your pick for Tuesday won 278 flakes."):
+    /// no closing was found, which does not tell that the school was open.
+    static let callItYourPick = ShownText("Your pick for")
+    /// Pending: lane callit2, after that day, before what it won.
+    static let callItPickWon = ShownText("won")
     /// Pending: lane callit2, the result of a wrong Open, after its day.
     static let callItClosedWins = ShownText("was posted closed or remote, so Closed wins.")
-    /// Pending: lane callit2, the result of a wrong Closed, before its day.
-    static let callItNoClosing = ShownText("We found no closing for")
+    /// Pending: lane callit2, the result of a wrong Closed, before its day ("No closing was up for Tuesday when we
+    /// checked, so Open wins."): one can have been up and gone.
+    static let callItNoClosing = ShownText("No closing was up for")
     /// Pending: lane callit2, after that day.
-    static let callItOpenWins = ShownText(", so Open wins.")
+    static let callItOpenWins = ShownText("when we checked, so Open wins.")
     /// Pending: lane callit2, the result of a day that could not be told, after it.
     static let callItNoCount = ShownText("doesn’t count. Your 100 flakes are back.")
     /// Pending: lane callit2, the button under a wrong Closed: the last word on their own school is the person's.
@@ -146,8 +154,8 @@ enum AppWords {
     static let callItWorksPick = ShownText("The evening before a school day, call Closed or Open.")
     /// Pending: lane callit2, the second: what a pick costs and brings (`CallIt.stake`, `CallIt.paysMost`).
     static let callItWorksFlakes = ShownText("A pick costs 100 flakes. A right one wins them back and more, up to 1,000.")
-    /// Pending: lane callit2, the third: which side a posting on the map is.
-    static let callItWorksSides = ShownText("Closed or remote on the map means Closed wins. A late start or an early dismissal means Open wins.")
+    /// Pending: lane callit2, the third: which side a posting is, and that it has to be found.
+    static let callItWorksSides = ShownText("Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal.")
     /// Pending: lane callit2, the fourth: the flame's number, "Streak 4" to VoiceOver.
     static let callItWorksStreak = ShownText("The flame is your streak of right picks in a row. Skip a day and it stays.")
 

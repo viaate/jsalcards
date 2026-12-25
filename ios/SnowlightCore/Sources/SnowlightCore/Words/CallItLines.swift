@@ -72,7 +72,7 @@ enum CallItLines {
         return spaced(sentences)
     }
 
-    /// The fine print under the tiles of a waiting pick, which can't be tapped: "Picks for Tuesday are closed.
+    /// The fine print under the tiles of a waiting pick, which can't be tapped: "Picks for Tuesday are locked.
     /// You’ll know by Tuesday afternoon. Flakes have no cash value."; from 3:30 PM on that day, "… Still waiting
     /// for Tuesday’s closings. …" Where the picks are open and the phone can't ask, it says neither that they
     /// have closed nor by what chance they pay; `shown` is the chance over its tiles, where there is one.
@@ -81,7 +81,7 @@ enum CallItLines {
             ? joined([AppWords.callItStillWaiting, AppWords.space, try SiteFormat.weekday(pick.day), AppWords.callItClosings])
             : try know(pick, zone: zone)
         if wait.isClosed {
-            return spaced([try closed(pick.day), answer, AppWords.callItNoCash])
+            return spaced([try locked(pick.day), answer, AppWords.callItNoCash])
         }
         let own = shown.map { $0 != pick.percent } ?? false ? [try pickedAt(pick)] : []
         return spaced([AppWords.callItEach] + own + [AppWords.callItNoCash, AppWords.callItSettles, answer])
@@ -100,19 +100,19 @@ enum CallItLines {
         return joined([AppWords.callItPickedAt, AppWords.space, try whole(pick.percent), AppWords.callItStop])
     }
 
-    /// "Picks for Tuesday are closed."
-    private static func closed(_ day: String) throws -> ShownText {
-        return joined([AppWords.callItPicksFor, AppWords.space, try SiteFormat.weekday(day), AppWords.space, AppWords.callItAreClosed])
+    /// "Picks for Tuesday are locked."
+    private static func locked(_ day: String) throws -> ShownText {
+        return joined([AppWords.callItPicksFor, AppWords.space, try SiteFormat.weekday(day), AppWords.space, AppWords.callItAreLocked])
     }
 
     /// In the question's place, when the next pick shows: "Your next pick shows up here on
     /// Sunday.", "… later today." or, with a long break before it or a week or more ahead, "… Sunday,
     /// Jan 3."; where no day can be named, "… the day before school." On an evening whose picks 9 PM has
-    /// closed, "Picks for Tuesday are closed." before it, until the school's midnight.
+    /// closed, "Picks for Tuesday are locked." before it, until the school's midnight.
     static func waits(_ next: CallItNext?) -> ShownText {
         let when = next.flatMap { try? day($0) } ?? AppWords.callItBeforeSchool
         let shows = joined([AppWords.callItNext, AppWords.space, when, AppWords.callItStop])
-        let over = next?.closed.flatMap { try? closed($0) }
+        let over = next?.closed.flatMap { try? locked($0) }
         return spaced([over, shows].compactMap { $0 })
     }
 
@@ -126,31 +126,35 @@ enum CallItLines {
         return joined([AppWords.callItOn, AppWords.space, try SiteFormat.weekday(next.shows)])
     }
 
-    /// How the school's last pick went: "You got Tuesday right. Won 156 flakes."; for a wrong Open,
-    /// "Tuesday was posted closed or remote, so Closed wins."; for a wrong Closed, "We found no closing for
-    /// Tuesday, so Open wins."; for one given back, "Tuesday doesn’t count. Your 100 flakes are back." A day
-    /// further off than its weekday tells is "Tue, Jan 12".
+    /// How the school's last pick went. Closed, right: "You got Tuesday right. Won 156 flakes."; Open, right: "Your
+    /// pick for Tuesday won 278 flakes."; Open, wrong: "Tuesday was posted closed or remote, so Closed wins.";
+    /// Closed, wrong: "No closing was up for Tuesday when we checked, so Open wins."; given back: "Tuesday doesn’t
+    /// count. Your 100 flakes are back." A day further off than its weekday tells is "Tue, Jan 12".
+    ///
+    /// Where Open wins it says what was found, not what the school did: a closing can have been up and gone.
     static func result(_ told: CallItTold) throws -> ShownText {
         let pick = told.pick
         let day = told.isNear ? try SiteFormat.weekday(pick.day) : try SiteFormat.day(pick.day)
         switch pick.end {
         case .won:
-            let won = [AppWords.callItWon, AppWords.space, try flakes(pick.pays), AppWords.callItStop]
-            return joined([AppWords.callItYouGot, AppWords.space, day, AppWords.space, AppWords.callItRight, AppWords.space] + won)
+            let won = [AppWords.space, try flakes(pick.pays), AppWords.callItStop]
+            return pick.side == CallSide.open
+                ? joined([AppWords.callItYourPick, AppWords.space, day, AppWords.space, AppWords.callItPickWon] + won)
+                : joined([AppWords.callItYouGot, AppWords.space, day, AppWords.space, AppWords.callItRight, AppWords.space, AppWords.callItWon] + won)
         case .lost:
             return pick.side == CallSide.open
                 ? joined([day, AppWords.space, AppWords.callItClosedWins])
-                : joined([AppWords.callItNoClosing, AppWords.space, day, AppWords.callItOpenWins])
+                : joined([AppWords.callItNoClosing, AppWords.space, day, AppWords.space, AppWords.callItOpenWins])
         case .returned:
             return joined([day, AppWords.space, AppWords.callItNoCount])
         }
     }
 
     /// The four lines under "How it works": when a pick is made, what it costs and brings, which side a
-    /// posting on the map is, and what the flame counts. CallItTests holds each to the game.
+    /// posting is, and what the flame counts. CallItTests holds each to the game.
     static let works = [AppWords.callItWorksPick, AppWords.callItWorksFlakes, AppWords.callItWorksSides, AppWords.callItWorksStreak]
 
-    /// The record under "Your picks": "This school year: you 12 of 15, the forecast 13 of 15." and "Best streak
+    /// The record under "Your picks": "Right this year: you 12 of 15, the forecast 13 of 15." and "Best streak
     /// 6", each where there is one.
     static func record(_ record: CallItRecord) -> [ShownText] {
         let year = record.year.flatMap { counts in try? thisYear(counts) }

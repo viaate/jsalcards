@@ -47,7 +47,7 @@ pending	lane callit2, Dec 24 2026, waits for the lead	afternoon
 pending	lane callit2, Dec 24 2026, waits for the lead	at the school
 pending	lane callit2, Dec 24 2026, waits for the lead	You picked at
 pending	lane callit2, Dec 24 2026, waits for the lead	Picks for
-pending	lane callit2, Dec 24 2026, waits for the lead	are closed.
+pending	lane callit2, Dec 25 2026, waits for the lead	are locked.
 pending	lane callit2, Dec 24 2026, waits for the lead	Still waiting for
 pending	lane callit2, Dec 24 2026, waits for the lead	’s closings.
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	Your next pick shows up here
@@ -55,7 +55,7 @@ approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALL
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	later today
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	the day before school
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Your picks
-pending	lane callit2, Dec 24 2026, waits for the lead	This school year: you
+pending	lane callit2, Dec 25 2026, waits for the lead	Right this year: you
 pending	lane callit2, Dec 24 2026, waits for the lead	, the forecast
 pending	lane callit2, Dec 24 2026, waits for the lead	Best streak
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Won
@@ -64,15 +64,17 @@ approved	lead R36, no drawing has these words (R36 lane CALLIT)	back
 pending	lane callit2, Dec 24 2026, waits for the lead	Waiting
 pending	lane callit2, Dec 24 2026, waits for the lead	You got
 pending	lane callit2, Dec 24 2026, waits for the lead	right.
+pending	lane callit2, Dec 25 2026, waits for the lead	Your pick for
+pending	lane callit2, Dec 25 2026, waits for the lead	won
 pending	lane callit2, Dec 24 2026, waits for the lead	was posted closed or remote, so Closed wins.
-pending	lane callit2, Dec 24 2026, waits for the lead	We found no closing for
-pending	lane callit2, Dec 24 2026, waits for the lead	, so Open wins.
+pending	lane callit2, Dec 25 2026, waits for the lead	No closing was up for
+pending	lane callit2, Dec 25 2026, waits for the lead	when we checked, so Open wins.
 pending	lane callit2, Dec 24 2026, waits for the lead	doesn’t count. Your 100 flakes are back.
 pending	lane callit2, Dec 24 2026, waits for the lead	My school was closed
 pending	lane callit2, Dec 24 2026, waits for the lead	How it works
 pending	lane callit2, Dec 24 2026, waits for the lead	The evening before a school day, call Closed or Open.
 pending	lane callit2, Dec 24 2026, waits for the lead	A pick costs 100 flakes. A right one wins them back and more, up to 1,000.
-pending	lane callit2, Dec 24 2026, waits for the lead	Closed or remote on the map means Closed wins. A late start or an early dismissal means Open wins.
+pending	lane callit2, Dec 25 2026, waits for the lead	Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal.
 pending	lane callit2, Dec 24 2026, waits for the lead	The flame is your streak of right picks in a row. Skip a day and it stays.
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[0]	January
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[1]	February

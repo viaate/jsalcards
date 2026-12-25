@@ -691,9 +691,9 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
 ///   - on -first-ax5, the largest text size, the map's ground and the dot alone, as on
 ///     light-myschool-closed-ax5: they stand where they do at the standard size, and the grown text leaves
 ///     no place for the others. The grabber and the tab bar are printed only;
-///   - on -waits, whose rows end above the bar (some 18 pt, by the lengths, since the record's two lines
-///     stand over them), the panel's ground at 50%, 86% (201, 751.6 pt: the last row's own ground, between
-///     its words and what the pick brought) and the tab bar's points, held to `sheet`.
+///   - on -waits, whose rows end above the bar (some 46 pt, by the lengths, with the record's one line over
+///     them), the panel's ground at 50%, 86% (201, 751.6 pt: under the last row) and the tab bar's points,
+///     held to `sheet`.
 func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     guard ["picked", "closed", "waits", "told", "first", "first-ax5"].contains(variant) else {
         return []

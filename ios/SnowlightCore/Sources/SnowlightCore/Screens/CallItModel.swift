@@ -7,7 +7,9 @@
 //
 // The result is ours, the drawing has none: a pick settles while nobody looks, so the first thing
 // said is how it went, until the next pick is made and for a week at most (`CallItBook.told`). It
-// needs no mark of having been seen.
+// needs no mark of having been seen. While the tab stays on the screen that pick does not take it away
+// (`keepsResult`), so the tiles do not move under the finger; nor does it one with the button, until
+// picks have closed.
 //
 // The question is for the day a pick can be made for (`callItOffer`, from 3:30 PM the day before);
 // else for the school's waiting pick until its day is over, its tiles closed; else there is none,
@@ -20,9 +22,9 @@
 //
 // The rows are this school's picks alone: a pick belongs to the school it was made for. The
 // flakes and the streak are the person's, whatever the school, and so is the record over the rows
-// (ours, the drawing has none): this school year's picks right, the person's and the forecast's, and the
-// best streak, which one storm does not set back to nothing. It stands under the list's title at a school
-// with no pick yet too.
+// (ours, the drawing has none): this school year's picks right, the person's and the forecast's, and, where
+// it is longer than the streak the flame says, the best one, which no storm sets back to nothing. It stands
+// under the list's title at a school with no pick yet too.
 //
 // How it works is ours too: a title and four lines for a person who has never played, who may meet
 // the tab in a break, weeks before a pick can be made. It stands in the empty list's place, under
@@ -53,7 +55,7 @@ public struct CallItModel: Equatable, Sendable {
     public let line: ShownText?
     /// Over the record and the rows; nil with neither.
     public let listTitle: ShownText?
-    /// "This school year: you 12 of 15, the forecast 13 of 15." and "Best streak 6", each where there is one.
+    /// "Right this year: you 12 of 15, the forecast 13 of 15." and "Best streak 6", each where there is one.
     public let record: [ShownText]
     public let rows: [Row]
     /// Under them; nil once a pick of the person's has settled.
@@ -76,7 +78,7 @@ public struct CallItModel: Equatable, Sendable {
         public let side: CallSide
         /// "You got Tuesday right. Won 156 flakes."
         public let words: ShownText
-        /// The button "My school was closed", under a wrong Closed alone; nil for none.
+        /// The button "My school was closed", under a wrong Closed the person can set aside; nil for none.
         public let saysClosed: ShownText?
     }
 
@@ -253,13 +255,14 @@ public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel
     )
 }
 
-/// The Call it model for the game kept and a screen's input, at its moment.
-public func callItModel(_ book: CallItBook, _ input: MySchoolInput) -> CallItModel {
+/// The Call it model for the game kept and a screen's input, at its moment. `keepsResult` is whether the
+/// result on the screen stays there though the next pick has been made since (`CallItBook.told`).
+public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult: Bool = false) -> CallItModel {
     let mySchool = mySchoolModel(input)
     let id = input.record.id
     let name = SchoolLines.schoolName(input.record)?.name
     let offer = callItOffer(input)
-    let told = book.told(input)
+    let told = book.told(input, keeps: keepsResult)
 
     var question: CallItModel.Question?
     var asked: String?

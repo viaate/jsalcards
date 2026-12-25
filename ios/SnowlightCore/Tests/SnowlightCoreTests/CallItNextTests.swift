@@ -106,14 +106,14 @@ final class CallItNextTests: XCTestCase {
     }
 
     /// What stands in the tab's one place: the question's words, or the line without the part that
-    /// never changes: "on Monday.", and with "Picks for Monday are closed." before it "[Monday closed] on Monday."
+    /// never changes: "on Monday.", and with "Picks for Monday are locked." before it "[Monday closed] on Monday."
     private func said(_ model: CallItModel) -> String {
         if let question = model.question {
             return question.canPick ? question.asks.drawnString : "a question that cannot be answered"
         }
         let line = (model.line?.drawnString ?? "nothing").replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ")
         let short = line.replacingOccurrences(of: "Your next pick shows up here ", with: "")
-        return short.hasPrefix("Picks for ") ? "[" + short.dropFirst(10).replacingOccurrences(of: " are closed.", with: " closed]") : short
+        return short.hasPrefix("Picks for ") ? "[" + short.dropFirst(10).replacingOccurrences(of: " are locked.", with: " closed]") : short
     }
 
     /// The day alone that the line names, whatever has closed.
@@ -529,7 +529,7 @@ final class CallItNextTests: XCTestCase {
         let rows = try closings(now, [])
         let chances = try predictions(now, zone: place.zone)
         let unsure = "Your next pick shows up here the day before school."
-        let sure = "Picks for Tuesday are closed. Your next pick shows up here on Tuesday."
+        let sure = "Picks for Tuesday are locked. Your next pick shows up here on Tuesday."
         XCTAssertEqual(try line(rows, chances), sure)
         XCTAssertEqual(try line(rows, nil), unsure, "no chance file")
         XCTAssertEqual(try line(rows, predictions(now - 90 * minute, zone: place.zone)), sure)
@@ -621,14 +621,40 @@ final class CallItNextTests: XCTestCase {
         }
     }
 
-    /// And at 3:30 PM on the school's clock: tomorrow's question takes the place of the line, and of the
-    /// question of a pick that waits for today, whatever the reader's clock.
-    func testTheQuestionTurnsAtHalfPastThreeWithTheTabLeftOpen() throws {
+    /// Tomorrow's question takes the place of the line, and of the question of a pick that waits for today, with the
+    /// first closings file made from 3:30 PM on, on the school's clock and whatever the reader's: with the tab left
+    /// open on the file of 3:29 nothing turns at 3:30.
+    func testTheQuestionComesWithTheFirstFileFromHalfPastThree() throws {
         for viewer in ["America/New_York", "Pacific/Honolulu", "Asia/Tokyo"] {
             let place = Place(viewer: viewer)
             let eve = try newest(place, now: moment("2027-01-10", 19))
             let opens = try moment("2027-01-11", 15, 30)
-            let input = try newest(place, now: opens - 20 * minute)
+            func files(_ made: Int64) throws -> MySchoolInput {
+                return try input(place, closings(made, []), predictions(opens - 5 * minute, zone: place.zone), now: opens)
+            }
+            for (book, before) in [(CallItBook(), "later today."), (CallItBook().picking(.open, in: eve), "a question that cannot be answered")] {
+                let old = try files(opens - minute)
+                for late in [-minute, 0, 1, 4 * minute] {
+                    XCTAssertEqual(said(model(old, at: opens + late, book)), before, viewer)
+                    XCTAssertNil(callItOffer(MySchoolInput(
+                        closings: old.closings, predictions: old.predictions, season: nil, school: 1, record: old.record, schoolZone: old.schoolZone,
+                        viewerZone: old.viewerZone, now: opens + late
+                    )))
+                }
+                for made in [opens, opens + 4 * minute] {
+                    XCTAssertEqual(said(model(try files(made), at: opens + 5 * minute, book)), "Closed or open Tuesday?", viewer)
+                }
+            }
+        }
+    }
+
+    /// A phone whose clock is slow has that file before its own 3:30 PM: the question comes then, by the clock alone.
+    func testTheQuestionTurnsAtHalfPastThreeOnASlowPhone() throws {
+        for viewer in ["America/New_York", "Pacific/Honolulu", "Asia/Tokyo"] {
+            let place = Place(viewer: viewer)
+            let eve = try newest(place, now: moment("2027-01-10", 19))
+            let opens = try moment("2027-01-11", 15, 30)
+            let input = try input(place, closings(opens, []), predictions(opens - halfHour, zone: place.zone), now: opens - 20 * minute)
             for (book, before) in [(CallItBook(), "later today."), (CallItBook().picking(.open, in: eve), "a question that cannot be answered")] {
                 var now = input.now
                 var told: [String] = []

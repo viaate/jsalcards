@@ -21,5 +21,5 @@ Each pick is 100 flakes. Payouts follow the 64% forecast. Flakes have no cash va
 How it works
 The evening before a school day, call Closed or Open.
 A pick costs 100 flakes. A right one wins them back and more, up to 1,000.
-Closed or remote on the map means Closed wins. A late start or an early dismissal means Open wins.
+Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal.
 The flame is your streak of right picks in a row. Skip a day and it stays.

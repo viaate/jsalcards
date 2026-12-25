@@ -7,7 +7,8 @@ import Foundation
 //   - the best streak there has been;
 //   - for one school year, July 1 to June 30 by the pick's day, how many picks were told, how many of them the
 //     person got right, and how many the forecast would have. The app knows the chance each pick was made at, so
-//     it knows what the forecast called: Closed from 50% up, Open below.
+//     it knows what the forecast called: Closed from 50% up, Open below. Beside them, not shown, how many picks
+//     the person set aside in it ("My school was closed"), which has an end (`CallIt.asideMost`).
 //
 // A day given back counts for neither side. The first pick told of a new school year starts the counts again;
 // the best streak stays. They are counted as picks settle, not from the rows kept, which are the last 40: only
@@ -50,6 +51,8 @@ struct CallItYear: Equatable {
     /// Those the person had right, and those the forecast had.
     var yours: Int
     var forecasts: Int
+    /// The picks the person set aside.
+    var aside: Int
 
     /// The counts with one more settled pick. A pick of a later school year starts them again; one of an earlier
     /// year, told late, and one given back change nothing.
@@ -57,7 +60,7 @@ struct CallItYear: Equatable {
         guard let forecast = pick.isForecastRight, let from = schoolYear(of: pick.day), from >= held?.from ?? from else {
             return held
         }
-        var year = CallItYear(from: from, told: 0, yours: 0, forecasts: 0)
+        var year = CallItYear(from: from, told: 0, yours: 0, forecasts: 0, aside: 0)
         if let same = held, same.from == from {
             year = same
         }
@@ -67,12 +70,17 @@ struct CallItYear: Equatable {
         return year
     }
 
-    /// The counts without a wrong pick that was in them, once the person has set its day aside.
-    func without(_ pick: CallItPast) -> CallItYear {
+    /// The counts without a wrong pick that was in them, once the person has set its day aside, and that one more
+    /// was.
+    func settingAside(_ pick: CallItPast) -> CallItYear {
         guard schoolYear(of: pick.day) == from, let forecast = pick.isForecastRight, told > yours else {
             return self
         }
-        return CallItYear(from: from, told: told - 1, yours: yours, forecasts: min(forecasts - (forecast ? 1 : 0), told - 1))
+        var year = self
+        year.told -= 1
+        year.forecasts = min(max(0, forecasts - (forecast ? 1 : 0)), year.told)
+        year.aside += 1
+        return year
     }
 }
 
@@ -80,7 +88,7 @@ struct CallItYear: Equatable {
 struct CallItRecord: Equatable {
     /// This school year's counts; nil with no pick told in it.
     let year: CallItYear?
-    /// The best streak; nil with none.
+    /// The best streak; nil where it is the one there is, or none.
     let best: Int?
     /// When this may read another way by the clock alone: the reader's July 1.
     let turnsAt: Int64?

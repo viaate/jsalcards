@@ -47,6 +47,8 @@ enum TourCallIt {
         game.see(fixture: input)
         if state == "picked" || state == "closed" {
             game.pick(CallSide.closed)
+            // As the tab opened again since: Friday's result went with the pick.
+            game.open()
         }
         if state == "closed" {
             guard let later = TourFixtures.bytes(named: "tour-callit-night"), let night = MySchoolInput.decode(later, viewerZone: nil) else {
