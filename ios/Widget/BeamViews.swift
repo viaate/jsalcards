@@ -256,6 +256,12 @@ private struct BeamWords: View {
         if let second {
             all.append(place(second.words, second.size, UIFont.Weight.medium, secondAt * scale))
         }
+        if look.name > 0, let school = name {
+            let set = rows(of: school)
+            for row in set.rows.indices {
+                all.append(place(set.rows[row], set.size, UIFont.Weight.semibold, rowAt(row, of: set.rows.count, set.size)))
+            }
+        }
         return all
     }
 
@@ -377,7 +383,9 @@ private struct BeamWords: View {
             if size >= usual {
                 return (words: words, size: size)
             }
-            last = (words: words, size: size)
+            // Small letters stand a little wider apart than large ones: measured again as it will be.
+            let then: CGFloat = words.width(in: UIFont.systemFont(ofSize: size, weight: weight), tracking: 0)
+            last = (words: words, size: size * min(1, wide / max(then, 1)))
         }
         return last
     }
@@ -385,7 +393,7 @@ private struct BeamWords: View {
     // The name --------------------------------------------------------------------------------
 
     /// In one line where that ends before the light; else in two rows about as long as each other.
-    private func named(_ name: ShownText) -> some View {
+    private func rows(of name: ShownText) -> (rows: [ShownText], size: CGFloat) {
         let usual: CGFloat = look.name * scale
         let font = UIFont.systemFont(ofSize: usual, weight: UIFont.Weight.semibold)
         let all: [(rows: [ShownText], needs: CGFloat)] = Night.names(name).map { rows in
@@ -396,15 +404,26 @@ private struct BeamWords: View {
         let best = one ?? all.dropFirst().min { $0.needs < $1.needs } ?? all[0]
         // Two rows grow less: the lines stand right over them.
         let growth: CGFloat = best.rows.count == 1 || size == NightSize.large ? grown : min(grown, 1.08)
-        let sized: CGFloat = min(usual * growth, usual * max(most, min(wide, 230 * scale)) / max(best.needs, 1))
+        return (rows: best.rows, size: min(usual * growth, usual * max(most, min(wide, 230 * scale)) / max(best.needs, 1)))
+    }
+
+    /// The last row stands at the widget's foot.
+    private func rowAt(_ row: Int, of count: Int, _ size: CGFloat) -> CGFloat {
+        look.nameAt * scale - CGFloat(count - 1 - row) * size * 1.28
+    }
+
+    private func named(_ name: ShownText) -> some View {
+        let set = rows(of: name)
         return ZStack {
-            ForEach(best.rows.indices, id: \.self) { row in
-                ShownLabel(best.rows[row])
-                    .font(Font.system(size: sized, weight: Font.Weight.semibold))
+            ForEach(set.rows.indices, id: \.self) { row in
+                ShownLabel(set.rows[row])
+                    .font(Font.system(size: set.size, weight: Font.Weight.semibold))
                     .foregroundStyle(Color.white.opacity(isOut ? 0.6 : 0.74))
                     .lineLimit(1)
                     .fixedSize()
-                    .hung(at: look.nameAt * scale - CGFloat(best.rows.count - 1 - row) * sized * 1.28)
+                    // A road under a long name is dimmed round its letters.
+                    .shadow(color: Color.black.opacity(isPlain ? 0 : 0.9), radius: 3)
+                    .hung(at: rowAt(row, of: set.rows.count, set.size))
             }
         }
     }
