@@ -151,11 +151,12 @@ final class CardProof: XCTestCase {
     }
 
     /// Whether a tap brought the app to the front.
-    private func opened(_ what: String, _ picture: String) {
+    private func opened(_ what: String, _ picture: String, after seconds: UInt32 = 0) {
         let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         if board.buttons["Open"].waitForExistence(timeout: 3) { board.buttons["Open"].tap() }
         let app = XCUIApplication()
         print("PROOF tap on \(what): the app is in front: \(app.wait(for: .runningForeground, timeout: 12))")
+        sleep(seconds)
         ask("shot/\(picture)")
     }
 
@@ -254,6 +255,24 @@ final class CardProof: XCTestCase {
         ask("shot/text-08-closed-dark")
         turn("41", "text-09-taken-back-dark")
         ask("ui/appearance/light")
+        ask("untell/now")
+        // The side that got it.
+        back()
+        openChat("555-1212")
+        ask("shot/text-23-received-at-once")
+        sleep(8)
+        ask("shot/text-24-received")
+        tapAndClose("text-25-received-opened", at: 0.42)
+        tellIfNeeded("received")
+        ask("shot/text-26-received-live")
+        turn("closed", "text-27-received-closed")
+        ask("ui/appearance/dark")
+        turn("41", "text-28-received-dark")
+        ask("ui/appearance/light")
+        // And back to the side that sent it. The clock only goes forward from here: a card keeps the newer of two files.
+        again("564-8583")
+        ask("tell/now")
+        sleep(12)
         // No network, and then the clock goes past what the card may still say as new.
         ask("down")
         sleep(30)
@@ -277,34 +296,18 @@ final class CardProof: XCTestCase {
         sleep(3)
         ask("shot/text-18-early-dark")
         ask("ui/appearance/light")
-        ask("clock/01111720")
-        turn("41", "text-19-41-again", wait: 40)
         // The tap on the live card opens the school in the app.
         tapTheCard()
         opened("the live card in the chat", "text-20-tapped")
         if says("is/sheet") {
             // iOS left that tap without an answer: the card is over the chat now, and is tapped there.
             tapTheCard()
-            opened("the card over the chat", "text-21-tapped-over-the-chat")
+            opened("the card over the chat", "text-21-tapped-over-the-chat", after: 6)
         }
         messages.activate()
         sleep(5)
         ask("shot/text-22-back-in-the-chat")
         close()
-        ask("untell/now")
-        // The side that got it.
-        back()
-        openChat("555-1212")
-        ask("shot/text-23-received-at-once")
-        sleep(8)
-        ask("shot/text-24-received")
-        tapAndClose("text-25-received-opened", at: 0.42)
-        tellIfNeeded("received")
-        ask("shot/text-26-received-live")
-        turn("closed", "text-27-received-closed")
-        ask("ui/appearance/dark")
-        turn("41", "text-28-received-dark")
-        ask("ui/appearance/light")
         // The largest type, in a chat opened with it.
         ask("ui/content_size/accessibility-extra-extra-extra-large")
         sleep(4)

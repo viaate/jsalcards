@@ -12,7 +12,7 @@
 // stands is SnowlightCore's to say (State/CardPlan.swift); how broad a word is, is asked of the font here.
 //
 // How the light moves is SnowlightCore's too (State/CardLight.swift): one move with its length, and what is drawn at each
-// moment of it. With Reduce Motion there is none. The figures of a number turn into the next one's, and no number
+// moment of it. With Reduce Motion there is none. The figures of a number give way to the next one's, and no number
 // between the two is ever drawn. A move that has begun ends before the next begins.
 //
 // It looks the same in a light and in a dark chat: the sky says what is so. VoiceOver reads the card as one element, in one line of
@@ -176,7 +176,8 @@ private struct MovingHill: View, Animatable {
             .font(Font.system(size: CGFloat(plan.nameSize), weight: Font.Weight.medium))
             .foregroundStyle(Color.fixed(own.turned(to: CardPlan.name(CardPlan.closing), frame.closing)))
             .lineLimit(2)
-            .minimumScaleFactor(0.8)
+            // Larger text gives way before a long name loses its end.
+            .minimumScaleFactor(min(1, 9.8 / CGFloat(plan.nameSize)))
             .multilineTextAlignment(.leading)
             .padding(.vertical, 3)
             .frame(width: CGFloat(plan.nameTo - plan.nameFrom), alignment: .leading)
@@ -248,8 +249,8 @@ private struct CardWords: View {
     }
 }
 
-/// A number on its way to another. Each figure that differs rolls out over the other's place as the light climbs, and in under it
-/// comes the new one; as it sinks, the other way about. The sign goes along.
+/// A number on its way to another. As the light climbs, each figure that differs rises a little and is gone, and then the new one
+/// comes from under its place; as it sinks, the other way about. No figure is ever cut, and no two are read at once.
 private struct TurningNumber: View {
     let last: CardText
     let next: CardText
@@ -263,25 +264,9 @@ private struct TurningNumber: View {
     }
 
     var body: some View {
-        let size: CGFloat = between(last.big.first?.size ?? 0, next.big.first?.size ?? 0)
-        let baseline: CGFloat = CGFloat(next.plan.bigAt)
         ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                ForEach(places) { place in
-                    figure(place, by: size * 0.95)
-                }
-            }
-            // The figures come and go at the height of the number itself.
-            .mask(alignment: .topLeading) {
-                LinearGradient(
-                    stops: [
-                        Gradient.Stop(color: Color.clear, location: 0), Gradient.Stop(color: Color.black, location: 0.09),
-                        Gradient.Stop(color: Color.black, location: 0.91), Gradient.Stop(color: Color.clear, location: 1),
-                    ],
-                    startPoint: UnitPoint.top, endPoint: UnitPoint.bottom
-                )
-                .frame(height: size * 0.94)
-                .padding(.top, baseline - size * 0.825)
+            ForEach(places) { place in
+                figure(place)
             }
             if let one = last.big.last, let two = next.big.last {
                 HillWords(line: mixed(one, two))
@@ -297,31 +282,34 @@ private struct TurningNumber: View {
         }
     }
 
-    @ViewBuilder private func figure(_ place: Place, by step: CGFloat) -> some View {
+    @ViewBuilder private func figure(_ place: Place) -> some View {
         let up: CGFloat = next.hill.level >= last.hill.level ? 1 : -1
         if let one = place.old, let two = place.new, one.words == two.words {
             HillWords(line: mixed(one, two))
         } else {
-            if let one = place.old {
-                HillWords(line: mixed(one, place.new ?? one, words: one.words))
-                    .offset(y: -up * step * part)
+            if let one = place.old, part < 0.5 {
+                HillWords(line: one)
+                    .offset(y: -up * one.size * 0.24 * part / 0.5)
+                    .opacity(1 - Double(part / 0.5))
             }
-            if let two = place.new {
-                HillWords(line: mixed(place.old ?? two, two, words: two.words))
-                    .offset(y: up * step * (1 - part))
+            if let two = place.new, part > 0.5 {
+                HillWords(line: two)
+                    .offset(y: up * two.size * 0.24 * (1 - part) / 0.5)
+                    .opacity(Double((part - 0.5) / 0.5))
             }
         }
     }
 
-    private func mixed(_ one: HillLine, _ two: HillLine, words: ShownText? = nil) -> HillLine {
+    /// What stays goes to its new place while the figures beside it are faint.
+    private func mixed(_ one: HillLine, _ two: HillLine) -> HillLine {
         HillLine(
-            words: words ?? two.words, size: between(one.size, two.size), isBold: two.isBold, tracking: between(one.tracking, two.tracking),
+            words: two.words, size: between(one.size, two.size), isBold: two.isBold, tracking: between(one.tracking, two.tracking),
             at: CGPoint(x: between(one.at.x, two.at.x), y: between(one.at.y, two.at.y)), color: two.color, isInSnow: true
         )
     }
 
     private func between(_ one: CGFloat, _ two: CGFloat) -> CGFloat {
-        one + (two - one) * part
+        one + (two - one) * min(1, max(0, (part - 0.3) / 0.4))
     }
 }
 
@@ -355,10 +343,14 @@ private struct CardText {
             let beside: ShownText? = plan.hasRows ? nil : hill.day
             var size: CGFloat = min(usual, (edge - side) / whole)
             if let day = beside {
-                let needs: CGFloat = CardText.width(day, CGFloat(plan.daySize), isBold: false)
-                size = min(size, max(usual * 0.6, (edge - side - needs - 0.4 * CGFloat(plan.daySize)) / digits))
-                let room: CGFloat = edge - side - digits * size - 0.4 * CGFloat(plan.daySize)
-                let own: CGFloat = min(CGFloat(plan.daySize), CGFloat(plan.daySize) * room / needs)
+                let full: CGFloat = CGFloat(plan.daySize)
+                // Beside a number that has to be smaller for it, the day is smaller too: it stays clear of the sign over it.
+                let fits: Bool = digits * size + 0.4 * full + CardText.width(day, full, isBold: false) <= edge - side
+                let most: CGFloat = fits ? full : 0.86 * full
+                let needs: CGFloat = CardText.width(day, most, isBold: false)
+                size = min(size, max(usual * 0.6, (edge - side - needs - 0.4 * most) / digits))
+                let room: CGFloat = edge - side - digits * size - 0.4 * most
+                let own: CGFloat = min(most, most * room / needs)
                 lines.append(CardText.line(day, own, x: edge - CardText.width(day, own, isBold: false), at: baseline, ink.small))
             }
             let small: CGFloat = size * 0.46

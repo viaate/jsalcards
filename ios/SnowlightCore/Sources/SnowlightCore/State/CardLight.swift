@@ -113,9 +113,10 @@ public struct CardMove: Equatable, Sendable {
             )
         case .turn:
             let there = eased(at)
+            // The old words are gone before the new ones come, so no two lie over each other.
             return CardFrame(
                 under: before.light == next.light && before.level == next.level ? nil : before.light, shown: before.light == next.light && before.level == next.level ? 1 : there,
-                light: next.light, level: next.level, closing: 0, last: 1 - there, next: there, turned: nil
+                light: next.light, level: next.level, closing: 0, last: 1 - part(there, from: 0, to: 0.5), next: part(there, from: 0.5, to: 1), turned: nil
             )
         }
     }
