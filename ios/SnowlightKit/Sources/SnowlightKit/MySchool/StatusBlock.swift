@@ -134,10 +134,10 @@ struct StatusBlock: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(words.indices, id: \.self) { index in
                         if index == 0 {
-                            StatusBlock.whole(words[index])
+                            whole(words[index])
                                 .accessibilityLabel(posted.spoken.text)
                         } else {
-                            StatusBlock.whole(words[index])
+                            whole(words[index])
                                 .accessibilityHidden(true)
                         }
                     }
@@ -145,15 +145,17 @@ struct StatusBlock: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
         } else {
-            StatusBlock.whole(posted.word)
+            whole(posted.word)
                 .accessibilityLabel(posted.spoken.text)
         }
     }
 
     /// One word in the big word's type, on one line and never broken inside itself (R24): where
     /// the reader's text size makes it wider than the column, it is drawn as wide as the column.
-    private static func whole(_ word: ShownText) -> some View {
-        ShownLabel(word)
+    /// Its last letter is kept from the cut its close letters would give it; "Closed" ends in a straight one,
+    /// which loses nothing, and stays as it was approved.
+    private func whole(_ word: ShownText) -> some View {
+        ShownLabel(posted.status == .closed ? word : word.whole)
             .typeStyle(.statusWord)
             .lineLimit(1)
             .minimumScaleFactor(0.5)

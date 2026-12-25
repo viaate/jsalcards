@@ -29,6 +29,12 @@ public struct ShownText: Equatable, Hashable, Sendable {
         return drawnString.split(separator: " ").map { ShownText(String($0)) }
     }
 
+    /// The same text with a no-break space at its end, which nobody sees: for a word drawn big with its letters
+    /// set close, whose last letter iOS would else cut at the right by as much as they are ("Remote").
+    public var whole: ShownText {
+        return ShownText(drawnString + SiteFormat.noBreakSpace)
+    }
+
     /// The same text with every space one that a line may break at: for the text sizes at which what no-break
     /// spaces hold together is wider than its room, where iOS would break inside a word.
     public var loose: ShownText {

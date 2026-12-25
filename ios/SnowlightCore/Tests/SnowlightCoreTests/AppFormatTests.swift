@@ -168,5 +168,6 @@ final class AppFormatTests: XCTestCase {
         XCTAssertEqual(ShownText("since Oct 27").tight.drawnString, "since\u{00A0}Oct\u{00A0}27")
         XCTAssertEqual(ShownText("2 closed").tight.loose, ShownText("2 closed"))
         XCTAssertEqual(ShownText("").tight, ShownText(""))
+        XCTAssertEqual(ShownText("Remote").whole.drawnString, "Remote\u{00A0}")
     }
 }
