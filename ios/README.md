@@ -2093,11 +2093,18 @@ way; to full, and only then the word Closed; back when the chance falls; not at 
 
 **On a phone without the app** (`Text/CardMessage.swift`) the message is a picture of the card as it was sent, its
 line with the time ("41% at 5:02 PM") and "Latest at snowlightmap.com". The picture stays as it is. By Apple's
-account of a live layout, an iPhone without the app shows that and a way to get the app.
+account, an iPhone without the app shows that and offers the app at a tap, and a Mac opens the message's address, which
+is the site's page of the school.
 
 **Where the button is.** Only in the form with the extension in it, on a phone that can send messages, for a school whose
 day is told (`Text/ThisApp.swift` looks for `SnowlightCard.appex` inside the app). In the form without it there is no
 button and the page is as it was.
+
+**A bubble iOS says nothing about.** iOS is to hand a bubble's part the message it stands for. Where it has shown the
+bubble and not done so after three seconds, the card says "Tap to see this." instead of standing empty. The tap asks iOS
+for the card over the chat (`requestPresentationStyle`), where it does name the message, and the card tells the tapped
+bubble, which is live from then on until the chat is left. Messages lays the app's icon and name on the bubble itself,
+so the card leaves them out there and draws them only over the chat and in the still picture.
 
 **What it does not do** (`card.extension`): it never sends, puts nothing in the field, does not ask who is in the chat,
 has no entitlement and asks for no permission. A tap opens the address it carries, and no other.
@@ -2109,7 +2116,15 @@ has no entitlement and asks for no permission. A tap opens the address it carrie
 | `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
 | `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads of a school, the drawings |
 
-PROOFPARAGRAPH
+**What the simulator showed, and what it cannot.** On a Mac at GitHub (iOS 26.5, one made-up school, files served there)
+Messages took the card, sent it, and drew the live view in the bubble on both sides of a chat. It never told
+a bubble which message it stood for, on iOS 26.2 no more than on 26.5, so there the card says "Tap to see this.". With that one step
+made by the test, the card in the message field went from 53% to 64% by itself, nothing sent again, light and
+dark. The tap that asks for the card over the chat was tried on a card not yet sent, and nothing opened. Not seen yet
+in Messages: that tap on a sent card, the ring filling to Closed, and a closing taken back (what the card says for the last two
+is held by `LiveCardTests`). The simulator cannot send a message from an app, so the button's own sheet is not
+seen either. Only two iPhones can show whether iOS hands the message over there: developers have written to Apple
+that live layouts stay empty on real iPhones since iOS 17.
 
 ## My School, live (route steps 7 and 11)
 

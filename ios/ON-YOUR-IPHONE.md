@@ -65,8 +65,9 @@ moved. The same line says why and what to do. Most often you sign in to Xcode ag
   then the button "Text a live update" is not there. The script says which of the two happened. If the app with
   them does not open even after you tapped Trust, tell the lead: a run without them puts
   the app alone on the phone.
-- A live card moves by itself on phones that have Snowlight. Anyone else gets a picture of it with the
-  time it was sent, and a tap leads to your school on snowlightmap.com.
+- A live card moves by itself, while its chat is open, on phones that have Snowlight. If it says "Tap to see
+  this.", tap it once. Anyone else gets a picture of it with the time it was sent and snowlightmap.com
+  under it. That picture does not change.
 - Apple lets a free Apple Account keep at most three apps like this on one phone at a time,
   and make at most 10 new app identifiers a week. Snowlight uses one, and the live card and the test widget one each,
   the same ones every time.

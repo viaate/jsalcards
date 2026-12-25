@@ -84,13 +84,11 @@ final class CardProof: XCTestCase {
     }
 
     private func send() {
-        sleep(2)
-        tap("send", [messages.buttons["sendButton"], messages.buttons["Send"], messages.buttons["send"]])
-        sleep(3)
-    }
-
-    private var isOpen: Bool {
-        messages.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Maple Street'")).firstMatch.exists
+        for _ in 1...3 {
+            tap("send", [messages.buttons["sendButton"]], 45)
+            sleep(4)
+            if !messages.buttons["sendButton"].exists { return }
+        }
     }
 
     /// One message, sent once. First what Messages does by itself: the bubble says to tap it, and the tap opens the card
@@ -114,7 +112,6 @@ final class CardProof: XCTestCase {
         messages.coordinate(withNormalizedOffset: CGVector(dx: 0.66, dy: 0.32)).tap()
         sleep(9)
         dump("text-1-opened-41")
-        print("PROOF open after the tap: \(isOpen)")
         ask("stage/53")
         sleep(68)
         ask("shot/text-2-opened-53")
@@ -140,7 +137,7 @@ final class CardProof: XCTestCase {
         sleep(66)
         ask("shot/text-6-sent-64")
         ask("stage/closed")
-        sleep(68)
+        sleep(72)
         ask("shot/text-7-sent-closed")
         ask("ui/appearance/dark")
         sleep(3)
