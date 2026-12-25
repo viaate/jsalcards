@@ -317,6 +317,24 @@ final class SchoolsTapTests: XCTestCase {
         app.terminate()
     }
 
+    /// The next day's Why, from its card under a closed day: the card is one element, and the link is over it.
+    @MainActor
+    func testTheWhyInTheNextDaysCard() throws {
+        let app = start("ui-why-in-card", screen: "myschool", schools: "two", more: ["-tour.fixture", "tour-closed-next"])
+        let why = button("Why 41%", in: app)
+        let sentence = saying(containing: "School was off the day before", in: app)
+        let back = button("Back", in: app)
+        expect(saying(startingWith: "Closed today", in: app), State.there, "a closed day leads")
+        expect(why, State.tappable, "and the next day's card has its Why")
+        why.tap()
+        expect(sentence, State.there, "a tap opens it")
+        expect(back, State.tappable, "with the way back")
+        back.tap()
+        expect(sentence, State.gone, "which closes it")
+        expect(why, State.tappable, "and the card is there again")
+        app.terminate()
+    }
+
     /// Search open while an iPhone Duo is folded, and opened again: one search field at every
     /// moment, with what was typed still in it, and the schools found under it. The Duo is this
     /// phone given its two rooms by turns (Tour/TourOpen.swift): no simulator can be folded by a

@@ -489,6 +489,10 @@ struct StatePicture {
     /// Where the page has the line that says how new its files are under the chance: a height, in percent, that
     /// only then has the line after it, what the chance was last night.
     var after: Int? = nil
+    /// False where a card lies behind the tab bar's glass: its points are printed only.
+    var bar: Bool = true
+    /// Where the forecast stands under the day: its amount's height, in percent from the top.
+    var under: (y: Int, to: Int)? = nil
     /// A point inside the first letter's stem of the big word or the line in its place: its
     /// percent from the top at 6% across (24.1 pt), its color by day and at night, and what it is.
     let word: (y: Int, light: Shade, dark: Shade, what: String)
@@ -501,6 +505,10 @@ struct StatePicture {
         // 643 under "Early dismissal" on two lines; the word in its status's ink (CSS:36-40, :90-94);
         // the marker in its color (CSS:35, :37, :39, :89, :91, :93), where the closed one stands.
         "delayed": StatePicture(marker: .status(light: Shade(red: 0xf0, green: 0xa0, blue: 0x20), dark: Shade(red: 0xf6, green: 0xb8, blue: 0x4a)), cards: [61], word: (45, Shade(red: 0x9a, green: 0x62, blue: 0x00), Shade(red: 0xf6, green: 0xb8, blue: 0x4a), "Delayed in delayedInk")),
+        // The same delay on a day with a forecast (tour-delayed-next), which has no room beside this word: it goes
+        // under the day, 493 to 529, its sign from 20 to 49 across; the next day's card at 546 to 706, the season
+        // card from 716 on, under the tab bar. Worked out from the lengths.
+        "delayed-next": StatePicture(marker: .status(light: Shade(red: 0xf0, green: 0xa0, blue: 0x20), dark: Shade(red: 0xf6, green: 0xb8, blue: 0x4a)), ground: 3, cards: [64, 70, 84], bar: false, under: (57, 60), word: (45, Shade(red: 0x9a, green: 0x62, blue: 0x00), Shade(red: 0xf6, green: 0xb8, blue: 0x4a), "Delayed in delayedInk")),
         "remote": StatePicture(marker: .status(light: Shade(red: 0x8f, green: 0x72, blue: 0xf7), dark: Shade(red: 0xb7, green: 0x9c, blue: 0xff)), cards: [56], word: (45, Shade(red: 0x6a, green: 0x4a, blue: 0xd8), Shade(red: 0xb7, green: 0x9c, blue: 0xff), "Remote in remoteInk")),
         "early": StatePicture(marker: .status(light: Shade(red: 0x22, green: 0xb4, blue: 0x6d), dark: Shade(red: 0x45, green: 0xc9, blue: 0x87)), cards: [69], word: (45, Shade(red: 0x0f, green: 0x7a, blue: 0x49), Shade(red: 0x5a, green: 0xd4, blue: 0x97), "Early in earlyInk")),
         // D3: the line on two lines from 362, the season card at 532 to 604 under the grey line.
@@ -545,10 +553,10 @@ func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
     for tab in tabs {
         if tab.screen == "myschool" {
             let what = "the chosen tab's capsule (" + tab.screen + "), at least 12 from the panel's sheet"
-            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(sheet, 12), what: what, judged: placesMeasuredHere))
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(sheet, 12), what: what, judged: placesMeasuredHere && state.bar))
         } else {
             let what = "the bar's glass over " + tab.screen + ", within 10 of the panel's sheet"
-            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: placesMeasuredHere))
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: placesMeasuredHere && state.bar))
         }
     }
     switch state.marker {
@@ -576,6 +584,10 @@ func mySchoolStatePoints(look dark: Bool, state: StatePicture) -> [NamedPoint] {
     if let down = state.after {
         points.append(NamedPoint(x: 5, y: down, expect: .awayFrom(sheet, 60), what: "the line under the chance and one more after it: ink somewhere across to x 45%", judged: placesMeasuredHere,
                                  runTo: down, run: .someAwayFrom(sheet, 60), runAcrossTo: 45))
+    }
+    if let under = state.under {
+        points.append(NamedPoint(x: 5, y: under.y, expect: .awayFrom(sheet, 60), what: "the day's forecast under the day: ink somewhere in the box to 35%, " + String(under.to) + "%", judged: placesMeasuredHere,
+                                 runTo: under.to, run: .someAwayFrom(sheet, 60), runAcrossTo: 35))
     }
     let word = pick(state.word.light, state.word.dark)
     points.append(NamedPoint(x: 6, y: state.word.y, expect: .near(word, 12), what: state.word.what + " " + word.hex, judged: placesMeasuredHere))

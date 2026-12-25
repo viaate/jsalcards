@@ -189,7 +189,6 @@ struct ChanceBlock: View {
         return details.moved?.text
     }
 
-
     // The rows -------------------------------------------------------------------------------
 
     private func rows(_ rows: [ChanceDetails.Row]) -> some View {

@@ -439,8 +439,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 108 iPhone pictures equal
-`tools/tour-words/`, 79 on the app jobs (80 pictures with the probe, whose file is printed only) and 29
+it is ready; the words of 109 iPhone pictures equal
+`tools/tour-words/`, 80 on the app jobs (81 pictures with the probe, whose file is printed only) and 29
 on the `map` job, which takes every picture that came with version 4, and the two of a town typed; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
@@ -513,7 +513,7 @@ left and the top:
 | `<look>-myschool-live` (route step 8, D6) | `-closed`'s points and four ink lines; across y 65%, x 38% to 62% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn; its ink against the draft's own, printed until the new style is fitted |
 | `light-myschool-named` (the `map` job, lead ruling R39: the name over the first reads' shapes) | the points of `-loading` but its bones; 37%, 43% and 15%, 47%; 85%, 43% and 40%, 47%; the district line | the two shapes under the name, `fill` within 8, and right of each `sheet`; the line's ink as on `-closed` |
 | `light-myschool-kept` (the `map` job, R39: no network, the page told from the phone's copies) | `-live`'s points and `-closed`'s four ink lines | as on `-live`: its line reads "Offline · Updated 6:50 AM" |
-| `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
+| `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7), and `light-myschool-delayed-next` (a delay with a forecast and all the cards; its tab points printed only) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed-next` the box x 5% to 35%, y 57% to 60%, some point at least 60 from `sheet`: the forecast under the day; on `-delayed`, `-delayed-next`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` but `-myschool-pick-first` and `-myschool-why` (their own rows) | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
@@ -1121,9 +1121,9 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (37: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's two, the nine on Pick,
-Search and the saved schools, the five on the map and the four that drag the panels). Under
+the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (38: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's two, the ten on Pick,
+Search, the saved schools and the next day's Why, the five on the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
 line as one more.
@@ -1529,7 +1529,7 @@ where the file has none, the part is not there.
 | The next day's card: its reason, "Why 41%" and the night | `ChanceCard.reason`, `ChanceCard.night`; the link and its page are the chance's own `details`; `MySchool/DayCards.swift`, `MySchool/CardNightChart.swift` | The same details a leading chance has. The reason is "Snow forecast overnight" while the night shows, else the first of the details' rows that gives one ("Snow 2 to 4 in", "Winter advisory", "No winter alert"). The bars are the hours of the site's night chart, from two hours before the snow, or from now; the site opens that chart 24 hours before 7 AM |
 | When the next chance shows, where the next day is no school day | `waitCard`; `MySchool/DayCards.swift` | The site's own line ("Monday’s chance of no school shows up here on Sunday."), under a status posted for today. The site says it only on a page with nothing posted (`waitsBeside`, `Days/ChanceDay.swift`, is the app's own rule) |
 | The strip of days in the season card | `strip` (`Screens/SeasonStrip.swift`); `MySchool/SeasonStripView.swift` | The days behind the counts, `marks` in `live/season.json`. **The live file does not have them yet**, and then there is no strip. A pin is a day counted and nothing else, so the pins are always as many as the words say; today is a mark of its own |
-| The schools around: "11 closed · 3 delayed within 10 miles" | `nearby(_:under:)` (`Screens/Nearby.swift`), beside the model; `MySchool/NearbyCard.swift` | The map's own lights within 10 miles, the school itself left out. How many schools there are in all is not said, since one with nothing posted is not known to be open. A tap on the card opens the Map tab |
+| The schools around: "11 closed · 3 delayed within 10 miles" | `nearby(_:under:)` (`Screens/Nearby.swift`), beside the model; `MySchool/NearbyCard.swift` | The map's own lights within 10 miles, the school itself left out. How many schools there are in all is not said, since one with nothing posted is not known to be open. Not there under a status posted for another day than the map's, whose lights are the day's own. A tap on the card opens the Map tab |
 
 **The order of the cards** is one on every page: the other posted days, the next day's chance or when it shows,
 this school year, the schools around, then the phone and the address (`MySchool/SchoolDay.swift`). The schools
@@ -1552,12 +1552,13 @@ counted, rising, the days since `since` times four plus the status (0 closed, 1 
 3 early dismissal). It is read only where every school's days are the ones its four counts count; if
 not, there is no strip and the counts stand as they are. A reader that does not know the key passes it by.
 
-The lengths are in `State/ClosedBands.swift`. Four made-up fixtures show it: `tour-closed-next` (a
+The lengths are in `State/ClosedBands.swift`. Five made-up fixtures show it: `tour-closed-next` (a
 closed Tuesday at 8:14 AM, with 41% for Wednesday and a snowy night), `tour-closed-friday` (closed
 for ice, with no school day ahead), `tour-closed-first` (the first closing on file, which has no
-season card) and `tour-map-town`, the places of their 20 schools (`MapLiveInput.around`). The app jobs
-picture the first three (`<look>-myschool-closed-next`, `<look>-myschool-closed-friday`,
-`light-myschool-closed-first`, and the first at the largest text, `light-myschool-closed-next-ax5`), the Duo's
+season card), `tour-delayed-next` (the first with a late start in the closing's place, whose forecast goes
+under the day, and an advisory for Wednesday) and `tour-map-town`, the places of their 20 schools (`MapLiveInput.around`). The app jobs
+picture the first four (`<look>-myschool-closed-next`, `<look>-myschool-closed-friday`,
+`light-myschool-closed-first`, `light-myschool-delayed-next`, and the first at the largest text, `light-myschool-closed-next-ax5`), the Duo's
 tour the first, and the `map` job the same day over its town, light and dark (`<look>-myschool-map`), and in
 the open Duo's room (`light-myschool-open-closed-next`). `DayWeatherTests`, `SeasonStripTests` and
 `NearbyTests` hold the parts, with `ChanceDetailsTests` and `NextChanceTests` for the two cards.

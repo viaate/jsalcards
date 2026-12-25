@@ -537,13 +537,16 @@ done
 # night and its Why, the school year's strip and the schools around (tour-closed-next, at 8:14); a Friday,
 # whose next chance is not out yet and whose forecast was of ice (tour-closed-friday); a closing the first
 # of the year, so no strip, and a chance of 1% with no alert (tour-closed-first), light. Then the first
-# at the largest text size, light: judged by eye for nothing cut and nothing overlapping.
+# at the largest text size, light: judged by eye for nothing cut and nothing overlapping. And the first with
+# a delay in the closing's place (tour-delayed-next), light: a word with no room beside it for the forecast,
+# which goes under the day.
 status_bar_at "8:14"
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-closed-next" myschool diff -tour.fixture tour-closed-next
 done
 shoot light light-myschool-closed-next-ax5 myschool diff -tour.fixture tour-closed-next \
   -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+shoot light light-myschool-delayed-next myschool diff -tour.fixture tour-delayed-next
 status_bar_at "6:55"
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-closed-friday" myschool diff -tour.fixture tour-closed-friday

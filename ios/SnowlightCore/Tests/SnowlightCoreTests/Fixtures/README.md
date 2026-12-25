@@ -20,7 +20,8 @@ Beside them:
   day, with the two days of the pipeline's late-alert file, an advisory from 10 AM) and the source from then on; the school-view, school-chance and
   school-states families read them. `tour-closed-next.json`, `tour-closed-friday.json` and
   `tour-closed-first.json` are the closed page as the renders have it, over a made-up directory of 20
-  schools whose places are `tour-map-town.json`; no family reads them. Not edited by hand.
+  schools whose places are `tour-map-town.json`, and `tour-delayed-next.json` is the first of them with a
+  late start in the closing's place; no family reads them. Not edited by hand.
 - `rules-version.json`: the app's rules version and the sha256 over every family's cases,
   written by `ios/tools/gen-golden.mjs` beside `golden/`, never in it (RulesVersionTests).
 
