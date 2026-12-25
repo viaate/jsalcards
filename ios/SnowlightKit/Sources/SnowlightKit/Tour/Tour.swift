@@ -37,7 +37,10 @@
 //                                 closings file just taken (D6, its update line); or what the
 //                                 phone keeps (lead ruling R39): named, the first reads on
 //                                 their way with the school's record had, or kept, no network
-//                                 and the page told from the phone's copies. Without it
+//                                 and the page told from the phone's copies; or slow, the first
+//                                 reads on their way for longer than 8 seconds; or cut, no
+//                                 network and copies that say nothing of the day: the name, D5's
+//                                 line and when Snowlight last got through. Without it
 //                                 the fixture is handed as it is: settled, no update line
 //     -tour.pick <state>          the Pick screen over the tabs: found, a name typed and the
 //                                 first school found picked, over the made-up list of schools;
@@ -289,6 +292,10 @@ struct TourPlan: Sendable {
                     read = TourRead.named
                 case "kept":
                     read = TourRead.kept
+                case "slow":
+                    read = TourRead.slow
+                case "cut":
+                    read = TourRead.cut
                 default:
                     Tour.note("there is no tour read named " + readName)
                     return nil
@@ -484,6 +491,10 @@ enum TourRead: Sendable {
     case named
     /// No network, the page told from the phone's copies (R39).
     case kept
+    /// The first reads on their way for longer than 8 seconds.
+    case slow
+    /// No network, and the phone's copies say nothing of the school's day.
+    case cut
 }
 
 /// A My School fixture a launch names, the viewer's zone the launch gives for it, and where
@@ -514,9 +525,9 @@ struct TourFixture: Sendable {
             return decoded.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
         case .some(.live):
             return decoded.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
-        case .some(.named):
+        case .some(.named), .some(.slow):
             return decoded.reading(LiveReads(settled: false, online: true, closingsHeldMs: 0))
-        case .some(.kept):
+        case .some(.kept), .some(.cut):
             return decoded.reading(LiveReads(settled: true, online: false, closingsHeldMs: 0))
         }
     }
@@ -526,10 +537,18 @@ struct TourFixture: Sendable {
         guard let input = self.input else {
             return nil
         }
-        if case .some(.named) = read {
+        switch read {
+        case .some(.named):
             return waitingModel(input, settled: false)
+        case .some(.unreached):
+            return waitingModel(input, named: false, settled: true)
+        case .some(.slow):
+            return waitingModel(input, named: false, settled: false, isSlow: true)
+        case .some(.cut):
+            return waitingModel(input, settled: true)
+        case .none, .some(.loading), .some(.live), .some(.kept):
+            return mySchoolModel(input)
         }
-        return mySchoolModel(input)
     }
 
     /// The words of a note that name the viewer's zone the launch gave, or none, and where
@@ -552,6 +571,10 @@ struct TourFixture: Sendable {
             note += ", its first reads on their way and its record kept"
         case .some(.kept):
             note += ", its files kept and no network"
+        case .some(.slow):
+            note += ", its first reads on their way for long"
+        case .some(.cut):
+            note += ", its files kept with nothing of the day to say, and no network"
         }
         return note
     }

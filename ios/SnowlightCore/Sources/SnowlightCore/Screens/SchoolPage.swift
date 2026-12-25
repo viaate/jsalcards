@@ -14,13 +14,16 @@ public struct SchoolPageInput: Sendable {
     let season: SeasonFile?
     let online: Bool
     let heldMs: Int64
+    let isTrying: Bool
 
-    /// `heldMs` is how long the app has held the closings file, in milliseconds.
-    public init(files: MapCardInput, season: SeasonFile?, online: Bool, heldMs: Int64) {
+    /// `heldMs` is how long the app has held the closings file, in milliseconds; `isTrying` whether a try a person
+    /// asked for is on its way, of those files or of a school's record.
+    public init(files: MapCardInput, season: SeasonFile?, online: Bool, heldMs: Int64, isTrying: Bool = false) {
         self.files = files
         self.season = season
         self.online = online
         self.heldMs = heldMs
+        self.isTrying = isTrying
     }
 
     /// My School's model of a school, as the live run makes the home school's (LiveHold.input, LiveRun).
@@ -93,14 +96,18 @@ public struct SchoolPage: Equatable, Sendable {
 
 /// The page of a school. `row` is the one it was opened by, `record` its record once it is had,
 /// `isMissing` whether the directory was read and does not have it, and `isOut` whether it could not be
-/// read.
+/// read. `shapesFor` is how long the page has been only shapes, in milliseconds: after `LiveRun.slowAfter` it says
+/// that it is still loading.
 public func schoolPage(_ school: HomeSchool, row: PickRow?, record: SchoolRecord?, isMissing: Bool, isOut: Bool, in schools: ChosenSchools,
-                       _ input: SchoolPageInput) -> SchoolPage {
+                       shapesFor: Int64 = 0, _ input: SchoolPageInput) -> SchoolPage {
     if isMissing {
         let name = row?.whole ?? schools.said(of: school).flatMap { PickLines.kept($0.name) }
         return SchoolPage(school: school, model: nil, lost: [PickLines.noLongerListed(name)], row: nil, offers: MapCardOffers(nil, in: schools), nextChange: nil)
     }
-    let model = record.map { input.model(of: $0, isOut: isOut) } ?? waitingModel(nil, settled: isOut)
+    let slowIn = max(0, LiveRun.slowAfter - shapesFor)
+    let page = record.map { input.model(of: $0, isOut: isOut) } ?? waitingModel(nil, settled: isOut)
+    let model = page.waiting(Waiting(online: input.online, isTrying: input.isTrying, isSlow: slowIn == 0, last: input.files.lastTime))
+    let slowAt = model.lead == MySchoolModel.Lead.loading && slowIn > 0 ? input.files.now + slowIn : nil
     let known = record.flatMap { PickLines.row($0, at: row?.spot) } ?? row ?? schools.row(of: school)
     return SchoolPage(
         school: school,
@@ -108,7 +115,7 @@ public func schoolPage(_ school: HomeSchool, row: PickRow?, record: SchoolRecord
         lost: [],
         row: known,
         offers: MapCardOffers(known?.school, in: schools),
-        nextChange: earlier(model.nextChange, record.flatMap { input.files.copy(of: $0).turn })
+        nextChange: earlier(earlier(model.nextChange, slowAt), record.flatMap { input.files.copy(of: $0).turn })
     )
 }
 

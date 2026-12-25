@@ -603,6 +603,13 @@ public struct RootView: View {
         }
     }
 
+    /// A person asks for what is not had: the live files and the records, all in one try.
+    private func tryAgain() {
+        if live.again() {
+            maps.again()
+        }
+    }
+
     /// What opens a school's page, and what the page asks for.
     private var pagesOfSchools: SchoolPages {
         SchoolPages(
@@ -681,6 +688,8 @@ public struct RootView: View {
         tabs
         .modifier(SchoolPageCover(days: days, pages: pagesOfSchools))
         .environment(\.schoolPages, pagesOfSchools)
+        // The button of a page whose data cannot be reached, on My School and on any school's page.
+        .environment(\.tryAgain, { tryAgain() })
         .tint(Color.token(.ink))
         // Every screen reads the Outside screen layout from here (Layout/SideControls.swift).
         .environment(\.outsideScreen, outsideScreen)

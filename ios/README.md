@@ -218,7 +218,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 755 today: 754 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 765 today: 764 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 40 today, since they run on the `ui` job only). A test asks
@@ -526,9 +526,11 @@ left and the top:
 | `duo-closed-<look>-myschool-chance{,-under,-delay}` (route step 6) | M1's Duo My School points but the season card's, the panel's ground at 2%, 75%; 38%, 13%; 39%, 15% (A) or 40%, 14% (B) | as on `-closed` and `-closed-under`; the chance marker's dot within 12; its ring's arc printed |
 | `<look>-myschool-{loading,cant-reach}` (route step 8, D5) | 50%, 75%; the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 11%; 50%, 31% | `sheet`, the tab points held to `sheet`, `mapBg` within 8, and `mapBg` within 8 where the marker and the callout would be (none is drawn), the grabber `grab` within 16 (the panel at 260) |
 | `<look>-myschool-loading` | 15%, 34% and 37%, 39%; 40%, 34% and 85%, 39% | the bones' `fill` within 8; right of each, `sheet` within 8: the bones are 30% and 80% of the column |
-| `<look>-myschool-cant-reach` | the line's two lines | each line's ink against the draft's own, printed until the new style is fitted |
+| `<look>-myschool-cant-reach` | the line's two lines; 7%, 49% | each line's ink against the draft's own, printed until the new style is fitted; the button "Try again" in `fill` within 8, worked out from the lengths |
 | `<look>-myschool-live` (route step 8, D6) | `-closed`'s points and four ink lines; across y 65%, x 38% to 62% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn; its ink against the draft's own, printed until the new style is fitted |
 | `light-myschool-named` (the `map` job, lead ruling R39: the name over the first reads' shapes) | the points of `-loading` but its bones; 37%, 43% and 15%, 47%; 85%, 43% and 40%, 47%; the district line | the two shapes under the name, `fill` within 8, and right of each `sheet`; the line's ink as on `-closed` |
+| `light-myschool-slow` (the `map` job: the first reads on their way for longer than 8 s) | the points of `-loading`; across y 43%, x 5% to 60% | as there; some point at least 60 from `sheet`: the line under the shapes, worked out from the lengths |
+| `light-myschool-cant-reach-named` (the `map` job: no network, and copies that say nothing of the day) | the points of `-cant-reach` but its button; 7%, 61%; the district line | as there; the button in `fill` within 8, worked out from the lengths; the line's ink as on `-closed` |
 | `light-myschool-kept` (the `map` job, R39: no network, the page told from the phone's copies) | `-live`'s points and `-closed`'s four ink lines | as on `-live`: its line reads "Offline · Updated 6:50 AM" |
 | `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7), and `light-myschool-delayed-next` (a delay with a forecast and all the cards; its tab points printed only) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed-next` the box x 5% to 35%, y 57% to 60%, some point at least 60 from `sheet`: the forecast under the day; on `-delayed`, `-delayed-next`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
@@ -998,7 +1000,7 @@ and an advisory from 10 AM; its sentence is one the `late-alert` golden family h
 on any difference; `tools/build.sh` fails when the Release app holds any fixture's whole
 base64 text or its name. `-tour.fixture <name>` (and `-tour.zone <IANA name>`, the viewer's
 zone) read one through `MySchoolInput.decode(_:viewerZone:)`, as the app will read its input;
-from route step 8, `-tour.read loading|unreached|live` hands it at a point of its reads
+from route step 8, `-tour.read loading|unreached|live|slow|cut` hands it at a point of its reads
 (`MySchoolInput.reading`, `withNoLiveFile`; "The first read, can't reach and the update line").
 
 ### What is held
@@ -1154,7 +1156,7 @@ short is read whole, "6 to 9 inches" for "6 to 9 in" and "4 hours 46 minutes" fo
 to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's three, the ten on Pick,
 Search, the saved schools and the next day's Why, the five on the map, the four that drag the panels and the two on an iPad). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
-lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
+lead ruling R36d); under can't reach, the owner's line, what happens next, the button "Try again" and the grabber; under the update line, the closed screen's elements and the
 line as one more.
 
 ### The chance (route step 6)
@@ -1361,7 +1363,9 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   pace of step 1c), on either of the phone's two clocks. Until then the model leads with
   `Lead.loading` and hands the tabs alone (`header` is nil): the shape of what is coming,
   without words, as the site's skeleton is (`ui/DetailPanel.svelte:259-264`, `aria-hidden`);
-  VoiceOver, which would find an empty page, says "Loading" (`MySchoolModel.loading`, R36d). Live,
+  VoiceOver, which would find an empty page, says "Loading" (`MySchoolModel.loading`, R36d). Shapes that
+  have stood for 8 s get one line under them, "Still loading. This is taking longer than usual."
+  (`MySchoolModel.slow`, `LiveRun.slowAfter`): both live roots have had their 4 s by then. Live,
   one page does not wait: a status posted for the day ("My School, live" below).
   `LiveHold` keeps the files the reads brought (only a newer closings or predictions file,
   `newerClosings`, `newerPredictions`), when the closings file shown was first taken on both
@@ -1372,7 +1376,11 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
   lead, the model leads with `Lead.cantReach` (the owner's line, `AppWords.cantReach`, R28) and
   hands nothing else: no marker, no callout, no card, as D5 draws it. Where the school's record is
   had, on the phone or read, its name stands over the line, and over the shapes of the first reads
-  (lead ruling R39; `waitingModel`). While no
+  (lead ruling R39; `waitingModel`). Under the line stand what happens next, "It tries again by itself.", or where
+  iOS says that the phone is on no network "Your iPhone is offline. This page comes back by itself.", and the
+  button "Try again" (`MySchoolModel.retry`; "My School, live" below); at the foot, where the phone keeps a closings
+  file, when Snowlight last got through ("What the phone keeps" below). Any other school's page has all of this
+  too; Call it has the line and "It tries again by itself."; a row and a card the line alone. While no
   closings file has come, no page, row or card gives a chance (`LiveHold.input`, `MapCardInput.chances`): the
   day may well be called off, as the site's panels hold it (`unheard`, `app/school.ts`). The site gives
   one where its server answers that there is no such file; the app does not. A closings file the site
@@ -1412,6 +1420,8 @@ debug tour hands the screen a fixture at a point of its reads (`-tour.read`).
 | The panel's rest | 260 on the iPhone (D5:14, the status page's), 140 Beside the map on the closed Duo | `PanelRest.statusOnly`, M1's `PanelPlace` |
 | Loading (D5) | the district line's bone, 30% of the column and 18 high, centred in the 36 pt top row; 9 below the row the name's, 80% and 26 high; rounded 6, `fill`; no words (D5:71-73, :85-86), and "Loading" for VoiceOver | `LoadingBones` (`MySchool/FirstRead.swift`), `boneRadius`, `boneShortHeight`, `boneNameHeight`, `BandShare` |
 | Can't reach (D5) | the owner's line, the panel's first, in draft 3's page title type, 700 34/40, `ink` (CSS:272, D5R:80) | `CantReachLine`, type style `cantReach`, `cantReachLine` |
+| Under it (no drawing has it) | 8 under the line, what happens next in `text`, `ink2`; 12 under that the button, a capsule 44 high in `fill`, its word in `subStrong`; while it tries, the system's spinner in the word's place. As where Pick is refused the phone's place | `TryAgainBlock` (`MySchool/FirstRead.swift`) |
+| Slow (no drawing has it) | 14 under the shapes, one line in `text`, `ink2` | `QuietLine` there |
 | The map | its ground and fade alone: no marker, no callout (nothing is known) | `MapWindow` with no marker |
 | The update line (D6) | centred at the foot of the panel's content, 17 under the season card, draft 3's tick type, 500 12/15, `ink3` (D6:74, :96) | `UpdateLine`, type style `updateLine`, `updateGap`, `updateLine` |
 
@@ -1421,7 +1431,8 @@ with the site's apostrophe as `web/src/copy-account.ts:118` types "can’t"; `to
 `copy.ts:248`, the site's dot and `time`; through `updateState`, `state/freshness.ts:84`), and
 its other forms "Updated 6:50 AM" (`format.updatedAt`, `copy-format.ts:213-215`,
 `copy.live.updated`, `copy.ts:231`) and "Offline · Updated 6:50 AM" (`format.offline`,
-`copy-format.ts:218-220`, `copy.live.offline`, `copy.ts:232`). Loading draws no words. The rest
+`copy-format.ts:218-220`, `copy.live.offline`, `copy.ts:232`). "Try again" is the site's word on such a button
+(`copy-trips.ts` `retry`). Loading draws no words for its first 8 s. The rest
 are M1's.
 
 The pictures: `<look>-myschool-loading`, `-cant-reach` and `-live` on the iPhone 17 Pro, light
@@ -1920,7 +1931,7 @@ From 9 PM to the school's midnight, on an evening a pick could be made, the line
 page that is a side, and it would read as news of the school.) Before a day the game does not ask about (a Saturday, a
 day many schools take off, one posted) it does not.
 
-With no closings file at all the line says that the data cannot be reached, and until the first reads
+With no closings file at all the line says that the data cannot be reached, with "It tries again by itself." under it, and until the first reads
 end there is none. The day is found on the school's clock, as picks are, but "today" is the
 reader's: one west of the school who is still on the day before reads the weekday until their own
 midnight, and one ahead of it reads "later today" from theirs, while it is still the evening before at
@@ -2507,6 +2518,15 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 - A live file that has never come is read again 1, 2, 4, 8 and 16 s after a failure, and from the
   start when the app comes back to the front or the phone back online. A file held stays through
   any failure, half file or older copy, and its update line says how old it is.
+- "Try again" (`LiveRun.again`) reads at once whatever is not had: the live files, the record, and with them the
+  records of the other schools and the map's own list (`MapFeed.again`). A read on its way is that read and gets no
+  second one; a host that said "too many" is still given its time; and the tries the run makes by itself stay as they
+  are. The button waits until the closings file and the record have been answered for (each read has 20 s), and for
+  2 s at the least, so however often it is tapped there is one try every two seconds at the most. The line stands
+  meanwhile (`TryAgainTests`).
+- With no tap a server that was down is found again within a minute, and a phone back online reads at once. After an
+  outage longer than the quick tries (about half a minute) the chance may come up to five minutes after the closings:
+  the predictions file then keeps its own pace.
 - A status posted for the school's day is on the screen as soon as the closings file and the record
   are had. It does not wait for the predictions file, by far the larger (718 KB as sent on Dec 22,
   2026), which on a slow network can take its whole minute. Every other page waits for both,
@@ -2549,7 +2569,7 @@ keeps the school; the shapes of what is coming, then its real day, word for word
 on the screen within its minute; the app closed and opened with no network, then back; an
 afternoon, night and morning with the app open; and another school chosen in Settings. At every
 second of the first minute and every minute after, the screen is the shapes of what is coming,
-the can't-reach line, or the school's page by its name with its update line.
+the can't-reach line with what stands under it, or the school's page by its name with its update line.
 
 **Against the site's own code** (Dec 22, 2026, 03:36Z's live files and the site's real directory,
 outside CI): 200 schools picked at random and the 103 the closings file then had, at 26 moments
@@ -2590,7 +2610,7 @@ network, something at all. LR-7 ("memory only") held until version 4.
 | `State/KeptPages.swift` | what the copies may say of a school at a moment, My School's and every other's by the one function (`KeptPagesTests`) |
 | `State/LiveRun.swift` | what a copy changes in the run of the reads (`opens`, `opened`, `keptPages`, `copy(of:)`), on the same fake clocks (`KeptRunTests`, several runs of the app one after another) |
 | `State/RecordRun.swift` | the same for the other saved schools' records (`opens`, `opened`, `copies(of:)`; `RecordRunTests`) |
-| `Screens/WaitingModel.swift`, `MySchool/FirstRead.swift` | the page while it waits, under the school's name |
+| `Screens/WaitingModel.swift`, `MySchool/FirstRead.swift` | the page while it waits, under the school's name, and what stands under its line and its shapes |
 | `Net/KeptFiles.swift` | the one file that touches the disk: one folder below Application Support, left out of the phone's backup; a copy written whole or not at all, one thing after another in the order asked for; and what is no copy deleted from the folder as it is listed, since an app ended as it writes may leave a part of one |
 
 What is on the disk is what the hosts publish for everyone. A record is kept as the whole shard it came
@@ -2616,6 +2636,12 @@ listed", and the record of a school the directory is found not to have is delete
 school is taken off the list. A saved school marked "No longer listed" is looked for at each launch all the same: where the record
 shown is a copy, the list read once a launch then leads on to the index, 7 KB that nobody without such a school reads. Where the record is had and the data cannot be reached, the line that says
 so stands under the school's name.
+
+**When Snowlight last got through.** A copy that may not answer the page (it has nothing for the school's day, and that is
+never said) still says one honest thing: under the line that the data cannot be reached, on My School and on any
+school's page, "Updated 6:50 AM" or "Offline · Updated 6:50 AM" of it (`KeptPages.lastTime`), from when it may speak and
+only while this launch's reads have brought no closings file. It says nothing of the school, and nothing else of the
+copy is there: the year's card or a closing of another day would be as good as word that nothing is posted.
 
 **The closings and season files.** With no network the last closings file still says what was posted, with its age: "Offline ·
 Updated 6:50 AM". A status told from a copy that is wrong on a school morning is the worst this app
@@ -2744,7 +2770,7 @@ puts it under the run of the reads, which still sees one read, however many requ
 **The app's own rules**, for a phone: a change of its network (each word of the system's monitor)
 forgets both memories, so a phone that leaves the school's Wi-Fi reads the live host again with
 its next read; coming back to the app forgets that the second root failed, since the person may
-have signed in to the network; a read the app was put away during says nothing of either
+have signed in to the network, and so does "Try again"; a read the app was put away during says nothing of either
 root, as the system may have cut it off: when it fails no second root is asked, and a file the app
 has not got is asked for anew at once; and the quick tries of such a file (1, 2, 4, 8 and 16 s after
 a read that brought nothing) ask the second root though it failed a moment ago. The site's page has
@@ -2756,7 +2782,7 @@ then once in ten minutes.
 **What has no backup.** `snowlightmap.com` and `tiles.openfreemap.org` have one address each.
 Where a network blocks the site itself: the Pick screen and Search say "Couldn't load schools.
 Trying again." and try on, so no school can be picked there; with a school kept, its record cannot
-be read either, so My School shows "Snowlight can't reach its data right now." whatever the live
+be read either, so My School shows "Snowlight can’t reach its data right now." whatever the live
 files say, and the map has no lights, no pill and no school dots. Each comes back by itself on a
 network that lets the site through. What was read before stays while the app runs. Where only the
 tiles are blocked, everything else works: the map of the whole country is as it was, as the app
@@ -3000,7 +3026,8 @@ beside the panel would be read as the other school's, and a fold can cover the s
 - *With no network, or a slow one*, a row, a card and a page say what the phone's copies of the live files do, by
   My School's own rules for them and by the same code (`State/KeptPages.swift`): not before this launch's first
   read of the closings file has ended, failed or gone on for 4 s, a chance no longer than 90 minutes, and
-  never that nothing is posted. A row and a card have no update line, so the copy's age stands in their own words:
+  never that nothing is posted. The page waits, says that it cannot reach its data and has its button as My School does.
+  A row and a card have no update line, so the copy's age stands in their own words:
   "Closed today · Posted 5:42 AM · Offline · Updated 6:50 AM".
 - *Between two editions of the directory* a page does as My School does: a day the file before had posted stays, with its
   age, and a chance stays while its file is of the record's own edition. With neither there are shapes until the first

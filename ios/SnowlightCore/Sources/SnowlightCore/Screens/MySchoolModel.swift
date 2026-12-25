@@ -96,6 +96,12 @@ public struct MySchoolModel: Equatable, Sendable {
     public let bands: [DayBand]
     /// The big status, or why it is not drawn.
     public let lead: Lead
+    /// What stands under the line that the data cannot be reached (Screens/WaitingModel.swift); nil under every other
+    /// lead.
+    public internal(set) var retry: Retry? = nil
+    /// "Still loading. This is taking longer than usual.": under the shapes of `Lead.loading` once they have stood for a
+    /// while; nil before then and under every other lead.
+    public internal(set) var slow: ShownText? = nil
     /// The site's chance of no school, for its day; nil exactly where the site's panel gives
     /// no chance section. Drawn where it leads (`Lead.chance`), and in a card beside a status
     /// (`chanceCard`), where it is another day's (a chance never stands beside a status posted
@@ -125,8 +131,9 @@ public struct MySchoolModel: Equatable, Sendable {
     /// freshness.ts:70-86: "Live · 6:55 AM", "Updated 6:42 AM", "Offline · Updated 6:42 AM"),
     /// drawn at the foot of the panel, where sheet D's D6 draws it, on every page that draws the
     /// school, but under the chance where that leads (`freshness`). Nil with no reads (a fixture as
-    /// it is), no closings file, no viewer's clock or a stamp the site's line refuses.
-    public let update: ShownText?
+    /// it is), no closings file, no viewer's clock or a stamp the site's line refuses. Where the data cannot be
+    /// reached it is of the closings file the phone keeps, if any: when Snowlight last got through.
+    public internal(set) var update: ShownText?
     /// What the share button at the page's top hands over (lead R39); nil where the lead draws no header.
     /// It is drawn nowhere on the page, so its words are none of the page's (Words/ShareLines.swift).
     public internal(set) var share: SchoolShare? = nil
@@ -143,6 +150,16 @@ public struct MySchoolModel: Equatable, Sendable {
     /// site's UpdateTime: twenty minutes after the file was made, or after the app took it,
     /// whichever is first, and one millisecond on). Wired to a clock in M5.
     let nextChange: Int64?
+
+    /// What a page whose data cannot be reached says next, and its button.
+    public struct Retry: Equatable, Sendable {
+        /// "It tries again by itself.", or that the phone is offline.
+        public let next: ShownText
+        /// "Try again"
+        public let again: ShownText
+        /// Whether the try the button asked for is on its way: the button then waits.
+        public let isTrying: Bool
+    }
 
     /// The site's chance of no school (app/chance.ts `chanceView`'s headline), in the order
     /// sheet D's D1 and D1b draw it.

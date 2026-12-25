@@ -1291,7 +1291,7 @@ final class CallItTests: XCTestCase {
         XCTAssertNil(reads(nil).input(phoneZone: newYork, now: evening.now))
         let own = ["My School", "Map", "Call it", "Settings", "Call it", "900", "900 flakes", "0", "Streak 0"]
         XCTAssertEqual(words(callItModel(book, reads(nil, settled: false))), own + CallItTests.howItWorks)
-        XCTAssertEqual(words(callItModel(book, reads(nil))), own + ["Snowlight can’t reach its data right now."] + CallItTests.howItWorks)
+        XCTAssertEqual(words(callItModel(book, reads(nil))), own + ["Snowlight can’t reach its data right now.", "It tries again by itself."] + CallItTests.howItWorks)
         let input = try XCTUnwrap(reads(evening.record).input(phoneZone: newYork, now: evening.now))
         XCTAssertEqual(callItModel(book, input), callItModel(book, evening.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))))
         XCTAssertNil(callItOffer(try XCTUnwrap(reads(evening.record, settled: false).input(phoneZone: newYork, now: evening.now))))
@@ -1329,7 +1329,7 @@ final class CallItTests: XCTestCase {
     }
 
     /// Before the first reads end the game shows its own part alone, how it works with it for a new player; with no
-    /// file, the owner's line over that.
+    /// file, the owner's line over that, and that it tries again by itself.
     func testLoadingAndCantReach() throws {
         let evening = try monday()
         let loading = callItModel(CallItBook(), evening.withNoLiveFile().reading(LiveReads(settled: false, online: true, closingsHeldMs: 0)))
@@ -1338,7 +1338,7 @@ final class CallItTests: XCTestCase {
         let own = ["My School", "Map", "Call it", "Settings", "Call it", "1,000", "1,000 flakes", "0", "Streak 0", "Synthetic Middle School B"]
         XCTAssertEqual(words(loading), own + CallItTests.howItWorks)
         let gone = callItModel(CallItBook(), evening.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
-        XCTAssertEqual(words(gone), own + ["Snowlight can’t reach its data right now."] + CallItTests.howItWorks)
+        XCTAssertEqual(words(gone), own + ["Snowlight can’t reach its data right now.", "It tries again by itself."] + CallItTests.howItWorks)
         // A pick waiting is the phone's own: it shows whatever the reads bring.
         let picked = CallItBook().picking(.closed, in: evening)
         XCTAssertNotNil(callItModel(picked, evening.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))).question)

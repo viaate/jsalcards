@@ -511,6 +511,11 @@ if [ "$TOUR_SET" = map ]; then
   # phone's copies, by its age (-tour.read kept).
   shoot light light-myschool-named myschool diff -tour.fixture tour-closed -tour.read named
   shoot light light-myschool-kept myschool diff -tour.fixture tour-closed -tour.read kept
+  # A slow network, and none: the first reads on their way for longer than 8 seconds (-tour.read slow), and no
+  # network with copies that say nothing of the day (-tour.read cut), the name over the line, and at the foot when
+  # Snowlight last got through.
+  shoot light light-myschool-slow myschool diff -tour.fixture tour-closed -tour.read slow
+  shoot light light-myschool-cant-reach-named myschool diff -tour.fixture tour-closed -tour.read cut
   # -tour.row shown: the app then takes this iPhone for a phone with an outside screen, whose Pick has
   # Continue in the system's own bar, as the Duo's.
   shoot light light-myschool-open-first myschool diff -tour.pick first -tour.room open -tour.row shown -tour.lights storm
@@ -676,7 +681,7 @@ status_bar_at "6:55"
 # The first read and the update line (route step 8, sheet D's D5 and D6), light and dark, at
 # the drafts' 6:55, each tour-closed at a point of its reads (-tour.read): the first reads on
 # their way (D5 loading: the bones, no words); ended with no file (D5 can't reach: the
-# owner's line alone); and the files just read (D6: the closed page and the update line of
+# owner's line, what happens next and the button Try again); and the files just read (D6: the closed page and the update line of
 # its closings file at the panel's foot).
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-loading" myschool diff -tour.fixture tour-closed -tour.read loading

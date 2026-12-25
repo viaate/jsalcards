@@ -55,6 +55,8 @@ final class SchoolDays: ObservableObject {
     private var opened: HomeSchool?
     private var row: PickRow?
     private var waking: Task<Void, Never>?
+    /// Since when the open page has been only shapes, on the clock that only moves forward.
+    private var shapesSince: Int64?
 
     // What the app tells it ---------------------------------------------------------------------
 
@@ -88,6 +90,7 @@ final class SchoolDays: ObservableObject {
             lookAgain?(school)
         }
         page = nil
+        shapesSince = nil
         renew()
         isOpen = true
     }
@@ -155,6 +158,8 @@ final class SchoolDays: ObservableObject {
             self.days = days
         }
         if let school = opened {
+            let forward: Int64 = DeviceClock.forward()
+            let since: Int64 = shapesSince ?? forward
             let next = schoolPage(
                 school,
                 row: row,
@@ -162,8 +167,10 @@ final class SchoolDays: ObservableObject {
                 isMissing: known.isMissing(school),
                 isOut: known.isOut(school),
                 in: schools,
+                shapesFor: forward - since,
                 files
             )
+            shapesSince = next.model?.lead == MySchoolModel.Lead.loading ? since : nil
             if next != page {
                 page = next
             }
@@ -191,6 +198,7 @@ final class SchoolDays: ObservableObject {
     func rest() {
         waking?.cancel()
         waking = nil
+        shapesSince = nil
     }
 
     private func earliest(_ one: Int64?, _ other: Int64?) -> Int64? {

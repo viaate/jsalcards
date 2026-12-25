@@ -2,7 +2,7 @@ import XCTest
 @testable import SnowlightCore
 
 /// The word files of the tour's pictures of the first screen, of a town typed there, of a day with a late
-/// winter alert, of the Why page on the closed Duo and of a closed day that is only cold. On the Mac
+/// winter alert, of a slow network and of none, of the Why page on the closed Duo and of a closed day that is only cold. On the Mac
 /// the tour holds what the app wrote to these files, letter for letter; here each is held to the same model on the same fixture, so that a wrong file fails
 /// before a Mac runs. What is read is Fixtures/tour-words/, the copies ios/tools/sync-fixtures.mjs makes
 /// of ios/tools/tour-words/ and its `--check` holds to them.
@@ -13,6 +13,9 @@ final class TourWordsTests: XCTestCase {
     private static let late = ["light-myschool-late.txt", "dark-myschool-late.txt", "light-myschool-why-late.txt"]
     private static let why = ["duo/light-myschool-why.txt"]
     private static let cold = ["light-myschool-closed-cold.txt"]
+    private static let slow = ["light-myschool-slow.txt"]
+    private static let cantReach = ["light-myschool-cant-reach.txt", "dark-myschool-cant-reach.txt"]
+    private static let cut = ["light-myschool-cant-reach-named.txt"]
 
     /// Each file is the models' words, one to a line, and nothing else.
     private func hold(_ files: [String], to models: Any..., line: UInt = #line) throws {
@@ -94,10 +97,21 @@ final class TourWordsTests: XCTestCase {
         try hold(Self.cold, to: model, try XCTUnwrap(nearby(mapLive(live), under: model)))
     }
 
+    /// `-tour.read` slow, unreached and cut, by the models Tour/Tour.swift makes of them.
+    func testTheSlowNetworkAndNone() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-closed.json"), viewerZone: nil))
+        func reads(settled: Bool, online: Bool) -> MySchoolInput {
+            return input.reading(LiveReads(settled: settled, online: online, closingsHeldMs: 0))
+        }
+        try hold(Self.slow, to: waitingModel(reads(settled: false, online: true), named: false, settled: false, isSlow: true))
+        try hold(Self.cantReach, to: waitingModel(input.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)), named: false, settled: true))
+        try hold(Self.cut, to: waitingModel(reads(settled: true, online: false), settled: true))
+    }
+
     /// Every copy is held by a test above, so a file added to the copies needs one too.
     func testEveryCopyIsHeld() throws {
         let folder = try XCTUnwrap(GoldenFile.folder()).deletingLastPathComponent().appendingPathComponent("tour-words", isDirectory: true)
         let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
-        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), (Self.first + Self.town + Self.openTown + Self.late + Self.why + Self.cold).sorted())
+        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), (Self.first + Self.town + Self.openTown + Self.late + Self.why + Self.cold + Self.slow + Self.cantReach + Self.cut).sorted())
     }
 }

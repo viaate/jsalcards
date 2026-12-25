@@ -225,6 +225,15 @@ enum AppWords {
     /// says when it cannot reach the live files and has nothing yet, with the site's apostrophe
     /// (U+2019, as web/src/copy-account.ts:118 types "can’t").
     static let cantReach = ShownText("Snowlight can’t reach its data right now.")
+    /// PENDING OWNER: under that line, what happens next with no tap: the reads go on by themselves.
+    static let triesByItself = ShownText("It tries again by itself.")
+    /// PENDING OWNER: in its place where iOS says that the phone is on no network.
+    static let phoneOffline = ShownText("Your iPhone is offline. This page comes back by itself.")
+    /// PENDING OWNER: the button under them, which reads at once; the site's own words on a button that does the same
+    /// (web/src/copy-trips.ts `retry`).
+    static let tryAgain = ShownText("Try again")
+    /// PENDING OWNER: under the shapes of what is coming, once they have stood for 8 s.
+    static let stillLoading = ShownText("Still loading. This is taking longer than usual.")
     // My School with nothing posted (route step 9, sheet D's D3).
     /// Approved: the owner, R28 ("all yes"), owner question 2c's recommended line: what the app
     /// says where the closings file has no row for the school's day and no chance leads. Never
