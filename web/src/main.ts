@@ -31,7 +31,11 @@ function start(root: HTMLElement): void {
   staticShell?.retire(root);
 }
 setTimeout(() => {
-  start(target);
+  // A link to one school or district asks for its own files first (tools/opener.ts): they are on
+  // their way by the time the app looks (App.svelte). Any other visit has nothing to wait for.
+  void Promise.resolve(window.snowlightOpener).then(() => {
+    start(target);
+  });
 }, 0);
 
 /*

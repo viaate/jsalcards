@@ -1,6 +1,6 @@
 {"family": "search", "min_cases": 250, "made_from": [
 {"path": "web/src/app/search.ts", "sha256": "80dad26de2ba04ad07dd808404bc657a7e3575735de9c7503897b3be90f63e01"},
-{"path": "web/src/data/files.ts", "sha256": "a526cb192baacb1491c8a2c6dd1410e0f445e2e6d9ccc1106247f2baf23d7b68"},
+{"path": "web/src/data/files.ts", "sha256": "b6d639032ecb4d35acd4e64ab4255726feaba216031b7709993684487a8b691e"},
 {"path": "web/src/data/paths.ts", "sha256": "8dc84209b7c9ee1c8a9125650f10681b313919b044c92803d2d77a7426e99d55"},
 {"path": "web/src/pwa/config.ts", "sha256": "ac7bf1b60783416476eb03032b53635e96462121084aef8f88f5f94abf46c520"},
 {"path": "web/src/search/decode.ts", "sha256": "62c329107f3fca88ad39b745ebddf33ea30216bd413926dd2b58bca343385725"},

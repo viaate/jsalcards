@@ -31,6 +31,8 @@ import type { PreviewServer } from 'vite';
 
 import { format } from '../src/copy-format';
 import { seasonFormat } from '../src/copy-season';
+import { partOf, partPath } from '../src/data/open-address';
+import { partFrom } from './predictions-part';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';
@@ -201,12 +203,15 @@ function detailsShard(): string {
   return JSON.stringify({ schema_version: 1, directory: STAMP, first: 0, rows });
 }
 
-/** The live files by their path under a root. */
-const LIVE_FILES = (closingsFile: string): Record<string, string> => ({
-  'live/closings.json': closingsFile,
-  'predictions/latest.json': PREDICTIONS,
-  'live/season.json': SEASON,
-});
+/** The live file at `path` under a root, or undefined for none. */
+const liveFile = (closingsFile: string, path: string): string | undefined => {
+  const files: Record<string, string> = {
+    'live/closings.json': closingsFile,
+    'predictions/latest.json': PREDICTIONS,
+    'live/season.json': SEASON,
+  };
+  return files[path] ?? partFrom(PREDICTIONS, path) ?? undefined;
+};
 
 /** The second root: the same files as the live host, on a server of this machine. */
 interface SecondRoot {
@@ -251,7 +256,7 @@ async function secondRoot(port: number, siteOrigin: string): Promise<SecondRoot>
     }
     const prefix = new URL(second.root).pathname;
     const body = url.pathname.startsWith(prefix)
-      ? LIVE_FILES(second.closings)[url.pathname.slice(prefix.length)]
+      ? liveFile(second.closings, url.pathname.slice(prefix.length))
       : undefined;
     if (body === undefined) {
       response.writeHead(404, { ...headers, 'Cache-Control': 'no-store' }).end();
@@ -423,7 +428,7 @@ async function interceptLiveHost(context: BrowserContext, mode: Host): Promise<L
       await route.fulfill({ status: now.status, headers, body: '' });
       return;
     }
-    const file = LIVE_FILES(now.closings)[route.request().url().slice(LIVE_HOST.length)];
+    const file = liveFile(now.closings, route.request().url().slice(LIVE_HOST.length));
     if (file === undefined) {
       await route.fulfill({ status: 404, headers, body: '' });
       return;
@@ -911,7 +916,9 @@ test('an open school panel on the blocking network reads the chances and the sea
   await expect(panel).toContainText(SCHOOLS[0].name, SETTLE);
   await expect(panel.locator('.season')).toHaveText(SEASON_LINE, SETTLE);
   const prefix = new URL(second.root).pathname;
-  expect(second.asked).toContain(`${prefix}predictions/latest.json`);
+  // Its own part of the chances first, and the whole file in its turn.
+  expect(second.asked).toContain(`${prefix}${partPath(partOf(SCHOOLS[0].id))}`);
+  await expect.poll(() => second.asked, SETTLE).toContain(`${prefix}predictions/latest.json`);
   expect(second.asked).toContain(`${prefix}live/season.json`);
   expect(blocked.problems.filter((line) => !blockedRead(line))).toEqual([]);
   await blocked.context.close();
@@ -921,7 +928,7 @@ test('an open school panel on the blocking network reads the chances and the sea
   const openPanel = open.page.locator('aside.detail');
   await expect(openPanel).toContainText(SCHOOLS[0].name, SETTLE);
   await expect(openPanel.locator('.season')).toHaveText(SEASON_LINE, SETTLE);
-  expect(open.host.asked).toContain(`${LIVE_HOST}predictions/latest.json`);
+  await expect.poll(() => open.host.asked, SETTLE).toContain(`${LIVE_HOST}predictions/latest.json`);
   expect(open.host.asked).toContain(`${LIVE_HOST}live/season.json`);
   expect(second.asked).toEqual([]);
   expect(open.problems).toEqual([]);

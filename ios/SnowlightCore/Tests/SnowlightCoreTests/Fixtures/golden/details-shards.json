@@ -1,7 +1,7 @@
 {"family": "details-shards", "min_cases": 110, "made_from": [
 {"path": "web/src/data/details-format.ts", "sha256": "c562b773bf7881b64c820b85a707ec9ef99dfc89434edb960621bf73030449cc"},
 {"path": "web/src/data/details.ts", "sha256": "f602cb2a4087c29b48b4a0b2e6982e5c7688d870691b46378a76d0a688a1eac4"},
-{"path": "web/src/data/files.ts", "sha256": "a526cb192baacb1491c8a2c6dd1410e0f445e2e6d9ccc1106247f2baf23d7b68"},
+{"path": "web/src/data/files.ts", "sha256": "b6d639032ecb4d35acd4e64ab4255726feaba216031b7709993684487a8b691e"},
 {"path": "web/src/data/paths.ts", "sha256": "8dc84209b7c9ee1c8a9125650f10681b313919b044c92803d2d77a7426e99d55"},
 {"path": "web/src/pwa/config.ts", "sha256": "ac7bf1b60783416476eb03032b53635e96462121084aef8f88f5f94abf46c520"},
 {"path": "web/src/types/generated/index.ts", "sha256": "45724437184be0de5dfd0067946592db84052f3538588d6fd1183e2fecc7309f"}
