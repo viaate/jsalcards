@@ -1081,8 +1081,8 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (35: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's tap, the nine on Pick,
+the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (36: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's two, the nine on Pick,
 Search and the saved schools, the four on the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
@@ -1875,9 +1875,10 @@ Duo's tour takes the first one too (`duo-closed-light-callit-picked`).
 their points, the rest by eye (nothing cut, nothing overlapping, the page scrolls). Without the key the tab of a
 tour launch is the plain one, as it is with no school chosen. The root view tells the game what
 the live school's reads bring (`CallItReads`), whichever tab is shown, and the tab looks at the
-clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open. One UI
-test (`UITests/CallItTapTests.swift`) starts the first picture and taps the other tile: the pick
-moves there and the flakes stay.
+clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open. Two UI
+tests (`UITests/CallItTapTests.swift`): one starts the first picture and taps the other tile, and the pick
+moves there and the flakes stay; one starts `-told`, picks for Tuesday, which leaves Monday's card and the tiles where
+they are, and taps "My school was closed", which gives the 100 back.
 
 ## On your iPhone (M6)
 
