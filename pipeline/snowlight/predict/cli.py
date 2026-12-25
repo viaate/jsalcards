@@ -4842,10 +4842,15 @@ def _high_reader(config: PredictConfig) -> ReadHighs | None:
     if by_high is None or by_high.serve != "on":
         return None
     http = forecast_history._client()
-    http.timeout = READ_TIMEOUT
     budget = Budget(seconds=HIGH_SECONDS)
+
+    def before() -> None:
+        """No request starts past the time, and a silent host gets only what is left of it."""
+        budget.check()
+        http.timeout = budget.timeout()
+
     fetcher = forecast_history.Fetcher(
-        http, attempts=READ_ATTEMPTS, before=budget.check, left=budget.remaining
+        http, attempts=READ_ATTEMPTS, before=before, left=budget.remaining
     )
     return HighReader(fetcher.get, fetcher.opener(), config.weather.covered_share, budget)
 

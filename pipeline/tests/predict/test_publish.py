@@ -8,11 +8,12 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from predict import world
 from snowlight.live.publishers import PublishError, blob_etag
-from snowlight.predict import cli, frozen, learn
+from snowlight.predict import cli, forecast_history, frozen, learn, ndfd
 from snowlight.predict.alerts_live import UgcIndex
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.forecast_high import HighReader, ReadHighs
@@ -595,6 +596,33 @@ def test_the_frozen_record_keeps_the_high_and_the_rule_s_unrounded_chance(tmp_pa
 def test_the_reader_of_the_highs_is_made_only_while_its_switch_is_on() -> None:
     assert cli._high_reader(world.day_after_lent(world.CONFIG, "alert_days")) is None
     assert isinstance(cli._high_reader(world.day_after_high(world.CONFIG)), HighReader)
+
+
+def test_a_silent_host_holds_the_read_of_the_highs_no_longer_than_its_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every try waits at most the seconds left when it starts: 10 of 15 the first time, then 5."""
+    clock, waits = [0.0], list[float]()
+
+    def silent(request: httpx.Request) -> httpx.Response:
+        limits = request.extensions["timeout"]
+        assert limits["connect"] <= 5.0
+        waits.append(limits["read"])
+        clock[0] += limits["read"]
+        raise httpx.ReadTimeout("silent", request=request)
+
+    client = httpx.Client(transport=httpx.MockTransport(silent))
+    monkeypatch.setattr(forecast_history, "_client", lambda: client)
+    monkeypatch.setattr("snowlight.predict.forecast_history.clock.sleep", lambda _: None)
+    read = cli._high_reader(world.day_after_high(world.CONFIG))
+    assert isinstance(read, HighReader)
+    read.budget.clock = lambda: clock[0]
+    read.budget.start()
+    with pytest.raises(ndfd.NdfdError, match="silent"):
+        read.get("https://example.com/")
+    with pytest.raises(ndfd.NdfdError, match="15 s of forecast reads are up"):
+        read.get("https://example.com/")
+    assert waits == [10.0, 5.0]
 
 
 def test_a_pass_counts_a_closing_the_morning_saw_though_its_line_went_dark(

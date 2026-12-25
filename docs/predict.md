@@ -5218,7 +5218,7 @@ and the page says it.
 | It starts at 4 PM or later | A winter advisory starts at 9 PM on Tuesday. Most schools are out by then, so it does not raise this chance. |
 | The forecast's snow or ice raised the day | The same, then: The snow or ice in the forecast does raise it. |
 | The day after a day off | School was off the day before. Then the same. |
-| A Missouri day after a winter closing (and another state's, while Missouri's number is lent) | What happened and how often, as before, then the same. |
+| The day after a winter closing, by its forecast high | How warm it gets and what that does, as on such a day with no alert out, then the same. |
 
 - **The day and the hour are the school's.** The weekday goes at the school's midnight and
   "starts" turns to "started" at the alert's own minute, with no new file. A reader whose clock
@@ -5231,8 +5231,9 @@ and the page says it.
   alerts were of the second kind.
 - **The start row** under "Why 1%" is titled "No winter alert before school" in place of "No winter
   alert for this day"; its text and every number are as they were. The day after a day off keeps
-  "Right after a day with no school", and on a Missouri day after a winter closing the row says that
-  the list's days "had no winter alert before school", never that they had none.
+  "Right after a day with no school". On a day after a winter closing the row says nothing of alerts
+  once the high is read. Where it is not read and the day says Missouri's 32%, the row says that the
+  list's days "had no winter alert before school", never that they had none.
 - **Where it is said**: the panels of a school, a private school and a district, and the reason on
   a school page, and the iPhone app's Why page (`ios/README.md`, "The chance's details and the Why
   page"). The share card, the area panel and the posts do not repeat the headline. The How
@@ -7121,12 +7122,15 @@ settings). Neither turn makes an "Up from" line: a new rule is not a change in t
 - *Which one.* The snow forecast's own rule: the newest file until 9 PM the evening before on the
   district's clock, and from then on the one that was newest at 9 PM. A file counts 10 minutes after its
   stamp, once it is written, for 3 hours. The older file is tried where the newest does not read.
+  A day's high is read from about 7 PM Eastern two evenings before it. So after a Friday closing, Monday
+  says the number of a high not read until Saturday evening.
 - *A district's high* is the one half its deciding schools reach or are colder than, as its feels-like
   is.
 - *What it costs.* A pass asks only for the days and districts right after a winter closing, so on most
-  passes nothing. A first read took 1.0 to 1.9 s and 14 requests, about 4 MB, for every district in the
+  passes nothing. A first read took 1.0 to 2.5 s and 14 requests, about 4 MB, for every district in the
   country, and the next pass 0.1 s and 2 requests (six days between Nov 3, 2025 and Dec 25, 2026). It has
-  15 seconds a pass at most, and any failure is a warning in the log.
+  15 seconds a pass (a host that never answered held it 15.3 s, and one that dripped bytes 16.2 s), and
+  any failure is a warning in the log.
 - *A high that is not read* is never taken as warm or cold. The day keeps the last good read of that same
   day's high, from this job's memory or the last published file. With none it says 32% at Missouri's
   level and 8% elsewhere, and its base has no `high`. A first high after that makes no "Up from" line.
@@ -7150,11 +7154,13 @@ Against the best flat number that is 0.048 better (90% range by storm 0.035 to 0
 **Two levels, and what the lower one is.** The shape is one everywhere; only the level differs. In other
 states it is **a judgement, not a finding**. `L` was set at 1.75 from two things outside this winter's
 days: the model's own advisory day after a closing is about 25% there against Missouri's 66%, and the
-advisory days of the four other states' records in these docs close 1.5 to 1.7 less, on the same scale.
-On this winter's 262 days outside Missouri whose outcome may be read it scores 0.023 by pairs and 0.034
-by dates, where 32% scores 0.107 and 0.114 and a flat 1% scores 0.011 and 0.031. So it is far better than
-what was served and not better than 1%. It still said too much: about 30 closings, where 3 happened. A
-flat 1% would say the same of a freeze and a thaw, and those 262 are 7 dates, most of them one storm.
+advisory days of the four other states' records in these docs close 1.5 less on average, on the same
+scale (Ohio's 0.2, Illinois's 1.6, Rhode Island's 1.7, North Dakota's 2.5).
+On this winter's 262 days outside Missouri whose outcome may be read it scores 0.022 by pairs and 0.032
+by dates, where 32% scores 0.107 and 0.114 and a flat 1% scores 0.011 and 0.030. So it is far better than
+what was served and not better than 1%. It still said too much: about 26 closings, where 3 happened, 2 of
+them in Kentucky. A flat 1% would say the same of a freeze and a thaw, and those 262 are 7 dates, most of
+them one storm.
 
 **Kentucky takes the other states' level, and its own files say that is too low.** On 490 days of 24
 dates, never in the fit, Missouri's level said 49% and 48% closed at 32 F or less, and 34% and 36% at 33 to
@@ -7176,8 +7182,10 @@ with a rule tried earlier).
 
 **Limits.**
 
-- The fit took the high at each district's middle point; a pass takes its deciding schools'. On the two
-  dates compared the two were the same in all 566 Missouri districts.
+- The fit took the high at each district's middle point; a pass takes its deciding schools'. On the 17
+  dates since January 2025, read again as a pass reads them, 98% of Missouri's districts had the same whole
+  degree. The rest were up to 4 degrees apart and their chance up to 13 points, and the two scored alike
+  (0.1973 and 0.1971 by dates).
 - Only the 9 PM read was tested. A day read earlier says the newest forecast's number.
 - The grid covers the 48 joined states and DC. Alaska, Hawaii and the territories have no high in it, so such a
   day says 8% there, always. The words say only that the chance starts at a set number until there is a
