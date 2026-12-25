@@ -2797,8 +2797,9 @@ another is chosen; its map and what was last read of it stay for a week after a 
 
 **Picking a look.** Each look is a widget of its own in the gallery: the night map first, by the name in iOS it always had (`snowlight.home`), then
 `snowlight.hill` and `snowlight.beams`. The widget's editor has "Look" under "School", with the three names, so any of them can be changed where it is
-and keeps its school. Each of the three has an editor of its own in the code, since iOS takes the value a question begins with from the source: with one for all
-three, a new snow hill would open its editor with no look, or with the wrong one. A widget from before there were looks has none kept with it and stays the night map.
+and keeps its school. Each of the three has an editor of its own in the code, since iOS asks for the value a question begins with without saying which of them it is for: with one for all
+three, a new snow hill would begin as the night map. Both answers are kept as plain words (`DynamicOptionsProvider` over text). With a school as an `AppEntity` and the look as
+an `AppEnum`, the editor on the simulator kept what was chosen and the widget was still given the value it began with. A widget from before there were looks has none kept with it and stays the night map.
 
 **The map of the light beams** is drawn only where that look is in use. Only a widget can read what its owner chose, so each time iOS asks one for its
 faces it leaves the sizes of the light beams on this phone in the shared folder (`SharedLooks`). The app draws those sizes the next time it is in front, and throws

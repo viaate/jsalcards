@@ -1,3 +1,5 @@
+import Foundation
+
 // The three looks of the Home Screen's widget. Each says the very same of a school, by the same face (Screens/Night.swift):
 //
 //   - the night map, `Night` as it is;
@@ -16,6 +18,11 @@ public enum HomeLook: CaseIterable, Sendable {
 
     public var name: ShownText {
         return LookLines.name(self)
+    }
+
+    /// The look a line of the widget's editor means, which is its name; nil for any other words.
+    public static func chosen(_ line: Data) -> HomeLook? {
+        return allCases.first { $0.name.drawnString == String(decoding: line, as: UTF8.self) }
     }
 
     /// What the gallery says of it.

@@ -43,13 +43,13 @@ struct SchoolLines: DynamicOptionsProvider {
 /// The night map's own. A widget from before there were other looks has no look kept with it, and stays the night map.
 struct NightChoice: WidgetConfigurationIntent, LookChoice {
     static let title: LocalizedStringResource = "School"
-    static let first = ChosenLook.night
+    static let first = HomeLook.night
 
     @Parameter(title: "School", optionsProvider: SchoolLines())
     var school: String?
 
-    @Parameter(title: "Look", default: ChosenLook.night)
-    var look: ChosenLook
+    @Parameter(title: "Look", optionsProvider: NightMapFirst())
+    var look: String?
 }
 
 // The faces --------------------------------------------------------------------------------------
@@ -94,21 +94,21 @@ struct HomeProvider<Choice: WidgetConfigurationIntent & LookChoice>: AppIntentTi
 
     func snapshot(for choice: Choice, in context: Context) async -> HomeEntry {
         guard !context.isPreview else {
-            return HomeEntry(date: homeMoment(DeviceClock.wall()), glance: Glance.example, scene: LookScene(example: choice.look, size(context), hasSchools: true))
+            return HomeEntry(date: homeMoment(DeviceClock.wall()), glance: Glance.example, scene: LookScene(example: choice.chosen, size(context), hasSchools: true))
         }
         let read: WidgetReads.Reading = await WidgetReads.plan(of: SharedPlace.school(choice.school), within: Duration.seconds(4))
-        return entries(read, choice.look, context).first ?? placeholder(in: context)
+        return entries(read, choice.chosen, context).first ?? placeholder(in: context)
     }
 
     func timeline(for choice: Choice, in context: Context) async -> Timeline<HomeEntry> {
-        await LooksInUse.tell(choice.look, size(context))
+        await LooksInUse.tell(choice.chosen, size(context))
         let read: WidgetReads.Reading = await WidgetReads.plan(of: SharedPlace.school(choice.school), within: Duration.seconds(14))
         let again: Date? = read.plan.askAgain.map { homeMoment($0) }
-        return Timeline(entries: entries(read, choice.look, context), policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never)
+        return Timeline(entries: entries(read, choice.chosen, context), policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never)
     }
 
     /// Every face SnowlightCore made, all over the one scene.
-    private func entries(_ read: WidgetReads.Reading, _ look: ChosenLook, _ context: Context) -> [HomeEntry] {
+    private func entries(_ read: WidgetReads.Reading, _ look: HomeLook, _ context: Context) -> [HomeEntry] {
         let own = LookScene(look, size(context), on: read.ground)
         let none = LookScene(example: look, size(context), hasSchools: false)
         return read.plan.entries.map { entry in
