@@ -168,7 +168,7 @@ enum ChanceWords {
         return said == "1" ? "1 inch" : "\(said) inches"
     }
 
-    private static func inchWord(_ said: String) -> String {
+    static func inchWord(_ said: String) -> String {
         return said == "1" ? "inch" : "inches"
     }
 

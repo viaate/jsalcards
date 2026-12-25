@@ -168,6 +168,12 @@ public struct MySchoolModel: Equatable, Sendable {
         /// chance's own page where it leads; beside a status its card draws the link to the Why page
         /// alone (`why.link`), and what `ChanceCard` says of the rest.
         public internal(set) var details: ChanceDetails? = nil
+
+        /// "62% chance of no school Tuesday": read by VoiceOver for the big number, whose line is then
+        /// not read again. It is no field of the model: nothing draws it.
+        public var said: ShownText {
+            return SpokenWords.chance(spoken, day: day)
+        }
     }
 
     /// A fact of the school under its day, as the site has it under its panel.
@@ -194,6 +200,34 @@ public struct MySchoolModel: Equatable, Sendable {
         public let chip: ShownText?
         /// How the chip and the marker under it are drawn.
         public let form: CalloutForm
+        /// The day the chip is of; nil with no chip.
+        var day: CalloutDay? = nil
+
+        /// What VoiceOver reads for the chip: "Closed today", or "62% chance of no school Tuesday"; nil
+        /// with no chip. It is no field of the model: nothing draws it.
+        public var said: ShownText? {
+            guard let word = chip, let named = day else {
+                return chip
+            }
+            switch (form, named) {
+            case (.status(let status), .today):
+                return SpokenWords.status(status, isTomorrow: false)
+            case (.status(let status), .tomorrow):
+                return SpokenWords.status(status, isTomorrow: true)
+            case (.chance, .dated(let date)):
+                return SpokenWords.chance(word, day: date)
+            case (.status, .dated), (.chance, .today), (.chance, .tomorrow), (.unlit, _):
+                return word
+            }
+        }
+    }
+
+    /// The day of the callout's chip, as VoiceOver names it.
+    enum CalloutDay: Equatable, Sendable {
+        case today
+        case tomorrow
+        /// YYYY-MM-DD on the school's clock: named by its weekday, as the chance's line names it.
+        case dated(String)
     }
 
     /// The form of the callout's chip and of the school's marker.
@@ -552,6 +586,12 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     let lit = litStatus(input.closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
     if let name = named?.name, let light = lit {
         callout = MySchoolModel.Callout(name: name, chip: SiteWords.status(light), form: MySchoolModel.CalloutForm.status(statusKey(light)))
+        // The light is of the map's day, tomorrow from 3:30 PM.
+        var isTomorrow = false
+        if let shown = mapDay(input.now, zone), let today = schoolToday(input.now, zone) {
+            isTomorrow = shown > today
+        }
+        callout?.day = isTomorrow ? MySchoolModel.CalloutDay.tomorrow : MySchoolModel.CalloutDay.today
     }
 
     // The site's status rows and lines; with no closings file, none.
@@ -705,6 +745,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             callout = nil
             if let name = named?.name, lit == nil {
                 callout = MySchoolModel.Callout(name: name, chip: shown.spoken, form: MySchoolModel.CalloutForm.chance(shown.fraction))
+                callout?.day = MySchoolModel.CalloutDay.dated(shown.day)
             }
             if season != nil {
                 held.append(MySchoolModel.HeldPart.season)

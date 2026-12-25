@@ -1,5 +1,5 @@
 #!/bin/bash
-# The on-screen words, read by UI tests (M1 6.3; M3 6.2): the ui job's three steps
+# The on-screen words, read by UI tests (M1 6.3; M3 6.2): the ui job's four steps
 # (ios-app.yml), one group each, after the job has resolved the packages into
 # $RUNNER_TEMP/spm. ios/UITests/MySchoolTextTests.swift starts the app once for each of My
 # School's ten iPhone pictures and reads the label and value of every element on the
@@ -9,7 +9,8 @@
 # Search and Settings, says that the location is refused, and folds the phone with Search open and with a
 # school's page open, one of them over the home school's Why;
 # ios/UITests/MapTapTests.swift (lead R37 to R39) taps lights on the map and the saved schools over it, and
-# ios/UITests/PanelDragTests.swift (R37) drags the panels, and folds the phone under a finger.
+# ios/UITests/PanelDragTests.swift (R37) drags the panels, and folds the phone under a finger; and
+# ios/UITests/IPadTests.swift starts five screens on an iPad held each way.
 # This script makes a simulator for a group (the last one goes on with the map's), builds the tests
 # (the first group only), runs the group's tests and checks how many ran.
 #
@@ -25,11 +26,16 @@
 #   ui-test.sh taps        on the map group's simulator, or one of its own when that
 #                          group failed (it runs then too, so that one run of the job
 #                          tells of every fault); runs MapTapTests and
-#                          PanelDragTests and adds their number: the sum must equal
-#                          ui-test-count.txt. A group of its own since run 51193723981,
+#                          PanelDragTests and adds their number.
+#                          A group of its own since run 51193723981,
 #                          where the map group with these seven more was stopped at its 15
 #                          minutes; on the same simulator, because a new one takes 2
 #                          minutes to boot and up to 5 more to start its first test.
+#   ui-test.sh ipad        on an iPad of its own (tools/ipad.sh says which), without
+#                          building; runs IPadTests, takes the pictures those tests keep out
+#                          of the result bundle into ios/out/ui/ipad, and adds their number:
+#                          the sum of all four groups must equal ui-test-count.txt. Last, and
+#                          after a group that failed too.
 #
 # What each took of its 15 minutes in run 51215714686: my-school 11:23 (6 of them the simulator's
 # boot and the build), map 7:31, taps 4:10; in run 51257986225, on a slower machine, my-school 13:17, whose
@@ -61,7 +67,8 @@ case "$GROUP" in
   my-school) CLASSES="MySchoolTextTests CallItTapTests" ;;
   map) CLASSES="MapTextTests SchoolsTapTests" ;;
   taps) CLASSES="MapTapTests PanelDragTests" ;;
-  *) echo "::error::ui-test.sh takes one group, my-school, map or taps, not '$GROUP'."; exit 1 ;;
+  ipad) CLASSES="IPadTests" ;;
+  *) echo "::error::ui-test.sh takes one group, my-school, map, taps or ipad, not '$GROUP'."; exit 1 ;;
 esac
 OUT=ios/out/ui
 mkdir -p "$OUT"
@@ -88,7 +95,7 @@ case "$WANTED" in
   ''|*[!0-9]*) echo "::error::ios/tools/ui-test-count.txt must hold one whole number."; exit 1 ;;
 esac
 
-# The map and taps groups run what the my-school group counted and built.
+# The groups after it run what the my-school group counted and built.
 BEFORE=0
 if [ "$GROUP" != my-school ]; then
   if [ ! -f "$RAN_FILE" ]; then
@@ -156,6 +163,14 @@ if [ "$GROUP" = taps ] && [ -s "$UDID_FILE" ]; then
   trap clean_up EXIT
   echo "device: $UDID, the map group's"
 else
+  if [ "$GROUP" = ipad ]; then
+    # shellcheck source-path=SCRIPTDIR source=ipad.sh
+    . "$(dirname "$0")/ipad.sh"
+    if ! SIM_DEVICE=$(ipad_name); then
+      echo "::error::None of the iPads of ios/tools/ipad.sh is on this image."
+      xcrun simctl list devicetypes; exit 1
+    fi
+  fi
   # Our own device, from what this image has, addressed by id (as tools/tour.sh does).
   DEVTYPE=$(xcrun simctl list devicetypes -j | jq -r --arg d "$SIM_DEVICE" \
     '[.devicetypes[] | select(.name == $d) | .identifier] | first // empty')
@@ -243,6 +258,32 @@ if [ "$FAILED" -ne 0 ]; then
   fi
 fi
 
+# take_pictures: the pictures the iPad's tests kept, out of the result bundle, each under the name its test
+# gave it (the bundle's list, manifest.json, has both that name and the file's own). They are for a person's
+# eyes: where they cannot be taken out that is said, and what the tests found stands.
+take_pictures() {
+  local to="$LOGS/ipad" file name
+  rm -rf "$to"
+  # A second try with the folder made first, should this xcresulttool want it there.
+  if ! xcrun xcresulttool export attachments --path "$RESULT" --output-path "$to" \
+    && ! { mkdir -p "$to" && xcrun xcresulttool export attachments --path "$RESULT" --output-path "$to"; }; then
+    echo "::warning::The iPad's pictures could not be taken out of the result bundle."
+    return 0
+  fi
+  while IFS="$(printf '\t')" read -r file name; do
+    # "ipad-upright-map_0_<id>.png": the name, a number and an id.
+    name=${name%%_*}
+    if [ -f "$to/$file" ] && [ -n "$name" ] && [ ! -e "$to/$name.png" ]; then
+      mv "$to/$file" "$to/$name.png"
+    fi
+  done < <(jq -r '.[].attachments[]? | select((.suggestedHumanReadableName // "") | startswith("ipad-"))
+    | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$to/manifest.json" || true)
+  ls -l "$to"
+}
+if [ "$GROUP" = ipad ] && [ -d "$RESULT" ]; then
+  take_pictures
+fi
+
 # How many tests ran, from the result bundle. Its field names are printed with it.
 if [ ! -d "$RESULT" ]; then
   echo "::error::The UI test left no result bundle at $RESULT."
@@ -264,7 +305,7 @@ esac
 TOTAL=$((BEFORE + RAN))
 echo "$TOTAL" > "$RAN_FILE"
 echo "UI tests run by $CLASSES: $RAN; $TOTAL in all so far"
-if [ "$GROUP" = taps ]; then
+if [ "$GROUP" = ipad ]; then
   echo "UI tests run: $TOTAL in all; ios/tools/ui-test-count.txt: $WANTED"
   if [ "$TOTAL" -ne "$WANTED" ]; then
     echo "::error::$TOTAL UI tests ran and ios/tools/ui-test-count.txt says $WANTED."

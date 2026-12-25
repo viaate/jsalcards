@@ -113,6 +113,8 @@
 //   - Call it with the game (<look>-callit-picked, light-callit-closed, -waits, -told, -first and
 //     -first-ax5, R36): the map's ground, the school's dot, the grabber, and the two tiles, the result's card or the
 //     panel's ground and the tab bar (callItPoints below).
+//   - every other picture at the largest text size (<picture>-ax5): its ground alone (largestPoints below);
+//   - the iPad's pictures (ipad-<look>-<screen>): two points, printed only (ipadPoints below);
 //   - the iPhone Duo's closed pictures (duo-closed-<look>-<screen>[-<variant>]): their own
 //     points, measured on the Duo, with the Outside screen row and the two layouts, My
 //     School drawn from a tour fixture in both layouts, and Call it with the game (see duoPoints below).
@@ -1584,7 +1586,7 @@ func settingsFootBoxes(for picture: String) -> [ShadeBox] {
 /// Settings, and two of Pick's panel in the open Duo's room (`openPoints` says how the room is drawn).
 func shadeBoxes(for picture: String) -> [ShadeBox] {
     let parts = picture.split(separator: "-").map { String($0) }
-    if parts.count > 1 && parts[1] == "settings" {
+    if parts.count > 1 && parts[1] == "settings" && !isLargest(picture) {
         return settingsFootBoxes(for: picture)
     }
     if picture == "light-myschool-open-first" || picture == "light-myschool-open-pick" {
@@ -1799,6 +1801,43 @@ func noSchoolPoints(_ page: Shade) -> [NamedPoint] {
     }
 }
 
+/// The pictures of the largest text size that have points of their own, from before the rest had one.
+let largestWithPoints = ["light-myschool-closed-ax5", "light-myschool-closed-next-ax5", "light-callit-first-ax5"]
+
+/// Whether a picture is one of the others at the largest text size (tools/tour.sh, the map list).
+func isLargest(_ picture: String) -> Bool {
+    picture.hasSuffix("-ax5") && !largestWithPoints.contains(picture)
+}
+
+/// The points of a picture at the largest text size, light, judged by eye but for its ground, where no text
+/// can stand at any size: the map's over the panel, which rests where it does at every size (Pick, and My
+/// School but its Why, whose page is all sheet), and else the 8 pt at the left edge, clear of every margin,
+/// `page` on Search and Settings and `sheet`, of the same white, on the pages. The map has a point that is printed only.
+func largestPoints(for picture: String) -> [NamedPoint] {
+    let mapBg = Wanted.mapBgLight
+    let page = Wanted.pageLight
+    if picture.hasPrefix("light-map-") {
+        return [NamedPoint(x: 3, y: 60, expect: .awayFrom(page, 3), what: "the map at the left edge, not the page", judged: false)]
+    }
+    if picture.hasPrefix("light-pick") {
+        return [NamedPoint(x: 90, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere)]
+    }
+    if picture.hasPrefix("light-myschool-") && !picture.hasPrefix("light-myschool-why") {
+        return [NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere)]
+    }
+    return [NamedPoint(x: 2, y: 60, expect: .near(page, 8), what: "the page's ground at its left edge " + page.hex, judged: placesMeasuredHere)]
+}
+
+/// The points of an iPad picture (ipad-<look>-<screen>), printed and never judged: iPadOS says how large the
+/// phone's window is and where it stands. The window's middle, and what the iPad has beside it.
+func ipadPoints() -> [NamedPoint] {
+    let black = Shade(red: 0, green: 0, blue: 0)
+    return [
+        NamedPoint(x: 50, y: 60, expect: .awayFrom(black, 0), what: "the middle of the iPad's screen", judged: false),
+        NamedPoint(x: 3, y: 50, expect: .awayFrom(black, 0), what: "the iPad's left edge, beside the window", judged: false),
+    ]
+}
+
 /// The points to read in a picture, by the picture's name.
 func namedPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix(duoClosed) {
@@ -1806,6 +1845,12 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     }
     if picture == "dark-probe" {
         return [NamedPoint(x: 10, y: 25, expect: .near(Wanted.probeTeal, 8), what: "the Metal view's teal " + Wanted.probeTeal.hex, judged: false)]
+    }
+    if picture.hasPrefix("ipad-") {
+        return ipadPoints()
+    }
+    if isLargest(picture) {
+        return largestPoints(for: picture)
     }
     guard let page = pageShade(for: picture) else {
         return []

@@ -380,13 +380,14 @@ private struct WhyMoment: View {
 
     var body: some View {
         WordsAndValue(alignment: VerticalAlignment.center) {
-            WhyWords(title: moment.title, line: moment.line, quiet: moment.kind == ChanceDetails.MomentKind.present)
+            WhyWords(title: moment.title, line: moment.line, quiet: moment.kind == ChanceDetails.MomentKind.present, amounts: moment.kind == ChanceDetails.MomentKind.ahead)
         } value: {
             if let value = moment.value {
                 value.text
                     .fontWeight(moment.kind == ChanceDetails.MomentKind.call ? Font.Weight.medium : Font.Weight.bold)
                     .typeStyle(.panelLine)
                     .foregroundStyle(moment.kind == ChanceDetails.MomentKind.call ? Color.token(.ink2) : Color.token(.chanceInk))
+                    .accessibilityLabel(moment.kind == ChanceDetails.MomentKind.ahead ? value.aloud.text : value.text)
             }
         }
         .padding(.leading, CGFloat(ChanceBands.momentStart))
@@ -450,6 +451,8 @@ private struct WhyWords: View {
     let line: ShownText?
     /// The row of now: grey and smaller (WHY:62).
     var quiet: Bool = false
+    /// The line is an amount or a time to come, whose units VoiceOver reads whole.
+    var amounts: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -470,6 +473,7 @@ private struct WhyWords: View {
                     .typeStyle(.sub)
                     .foregroundStyle(Color.token(.ink2))
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(amounts ? said.aloud.text : said.text)
             }
         }
     }
@@ -509,9 +513,9 @@ private struct WhyPart: View {
             VStack(alignment: .leading, spacing: CGFloat(ChanceBands.pieceGap)) {
                 WhyWords(title: part.title, line: part.line)
                 ForEach(part.pieces.indices, id: \.self) { index in
-                    HStack(alignment: .firstTextBaseline, spacing: CGFloat(ChanceBands.rowRoom)) {
+                    WordsAndValue(alignment: VerticalAlignment.firstTextBaseline) {
                         ShownLabel(part.pieces[index].title)
-                        Spacer(minLength: 0)
+                    } value: {
                         ShownLabel(part.pieces[index].value)
                     }
                     .typeStyle(.sub)

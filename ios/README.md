@@ -218,10 +218,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 752 today: 751 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 755 today: 754 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 39 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 40 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -339,8 +339,9 @@ change rarely.
   script's dry run and proves the path of its settings file, unsigned (M6). The map job, last, builds
   the app's other form, with the widget's proof in it, unsigned (`tools/widget-check.sh`). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
-  086baf3 (`tools/ui-test.sh`, three groups, My School's, the map's, and the taps and drags, which go on with
-  the map's simulator, at most 15 minutes each and the first, which builds them, 18). On a simulator just made the app
+  086baf3 (`tools/ui-test.sh`, four groups, My School's, the map's, the taps and drags, which go on with
+  the map's simulator, at most 15 minutes each and the first, which builds them, 18, and last the iPad's, at
+  most 8, whose pictures are the artifact `ios-shots-ipad`; "On an iPad" below). On a simulator just made the app
   is started once before the tests, since XCTest gives a start 60 seconds and its very first there can take longer
   (run 51257986225).
 - **`ios-store.yml`, iOS store** (macOS). On a push to the branch `release/ios` of this repository and on
@@ -451,9 +452,10 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 110 iPhone pictures equal
-`tools/tour-words/`, 81 on the app jobs (82 pictures with the probe, whose file is printed only) and 29
-on the `map` job, which takes every picture that came with version 4, and the two of a town typed; the pixel
+it is ready; the words of 140 pictures equal
+`tools/tour-words/`, 81 on the app jobs (82 pictures with the probe, whose file is printed only) and 59
+on the `map` job: every picture that came with version 4, the two of a town typed, 13 at the largest text
+size, and 17 on an iPad, these last two kinds held to the words file of the same screen's ordinary picture; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
 screen model offers the view**, read off the model in the app; it is not a reading of the
@@ -488,6 +490,8 @@ left and the top:
 | the same | the boxes x 65% to 94%, y 43% to 45% and x 72% to 94%, y 47% to 48%; on `-next` x 10% to 90%, y 66% to 68% and y 83% to 85%; on `-friday` x 10% to 90%, y 75% to 77%; on `-first` and `-cold` x 9% to 50%, y 74% to 75%; on `-cold` x 85% to 94%, y 43% to 45% | some point of each at least 60 from the ground it lies on, `sheet` for the first two and `fill` for the rest: the day's forecast beside the big word, and its title; the bars of the night and the marks of the school year's strip; those marks; a dot for each school around; how cold it feels, right of its sign. Worked out from the lengths, and so drawn in run 51722281669, and `-cold` in run 51740269524 |
 | `<look>-myschool-map` (the `map` job: the same day over a made-up town) | `-closed-next`'s points but 5%, 23%; 82%, 9% and 59%, 20%; the boxes x 22% to 50%, y 22% to 25% and x 70% to 95%, y 27% to 28% | as there; two schools of the town, lit, at least 60 from `mapBg`; its streets, some point at least 24 from it; whose map it is, some point at least 120 from it |
 | `light-myschool-closed-ax5`, `light-myschool-closed-next-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
+| `light-*-ax5` of the `map` job (the largest text size, "At the largest text sizes" below) | 90%, 23% on Pick; 5%, 23% on My School; 2%, 60% on its Why page, Search, Settings and a school's page; 3%, 60% on the map | `mapBg` on the first two and white on the third, each within 8: the ground, where no text stands at any size; on the map printed only. The rest is judged by eye |
+| `ipad-<look>-*` (the `map` job, on an iPad) | 50%, 60%; 3%, 50% | nothing: printed only, since iPadOS says where the phone's window stands |
 | `duo-closed-light-myschool-closed-next` (a closed day with all its cards, Beside the map) | the points of `duo-closed-light-myschool-closed`, the ground at 2% across; the boxes x 55% to 77%, y 38% to 40% and x 8% to 70%, y 69% to 70% | as there; some point at least 60 from `sheet`: the day's forecast beside the big word; at least 60 from `fill`: the bars of the night |
 | `duo-closed-<look>-myschool-{closed,details,closed-under}` (M1) | 40%, 75% and 25%, 94%; 90%, 40% | `sheet` within 8: the panel's ground, and no tab bar along the bottom; in the side column, the map's ground within 16 Beside the map (A), `sheet` within 16 Under the controls (B) |
 | `duo-closed-light-myschool-pick` (Pick your school) | 75%, 35%; 2%, 70%; 60%, 93%; and every Duo picture's run down x 90% | `sheet` within 8; the picked row's `fill` within 8; `sheet` within 8 where the wide Continue was; ink in the side column, where on this screen only Continue's chevron can be |
@@ -1137,16 +1141,18 @@ element's label and value, as VoiceOver groups them. Every grouping line of
 `tools/tour-words/ui/<picture>.txt` (one element per line, its model words separated by a tab,
 joined by the system's joiner) must be read once, and nothing else may be read but the words of
 `tools/tour-words/system/myschool.txt`; an asset name never. VoiceOver reads the callout as one
-element (the name, then the chip), the district line, the school's name as a heading, the status
+element (the name, then what the chip says), the district line, the school's name as a heading, the status
 block as one element (the site's "Closed today" in place of the word, then the day, Posted and the
 details) and the season card as one, and the panel's grabber as a button by what it does; the map's
 ground, the marker, the stem and the clock are decoration. Under the chance (route step 6) it reads
-the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
-name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
-`ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (39: the six of S1
+the callout (the name, then what its chip means, "62% chance of no school Tuesday", as over a closed day
+"Closed today" or "Closed tomorrow"; the pie is decoration), the district line, the name, and the chance as
+one element: "62% chance of no school Tuesday" for the number, its sign and the line under them, and, under
+D1b, the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. What is drawn
+short is read whole, "6 to 9 inches" for "6 to 9 in" and "4 hours 46 minutes" for "4h 46m"
+(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (40: the six of S1
 to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's three, the ten on Pick,
-Search, the saved schools and the next day's Why, the five on the map and the four that drag the panels). Under
+Search, the saved schools and the next day's Why, the five on the map, the four that drag the panels and the two on an iPad). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
 line as one more.
@@ -1601,7 +1607,14 @@ is drawn as wide as the column (`MySchool/StatusBlock.swift`), the two words of 
 one size; and the words beside the chance's number in its card go under it, with "Why 41%" under them
 (`MySchool/DayCards.swift`). The weather goes under the day, its amount over its title where the two do not fit
 on one line. One picture takes a closed day with its cards at the largest size
-(`light-myschool-closed-next-ax5`), and shows what stands above the page's fold; none takes the other states there yet.
+(`light-myschool-closed-next-ax5`), and shows what stands above the page's fold. The `map` job takes the other
+screens there, light: `light-pick-first-ax5`, `-pick-`, `-search-`, `-settings-saved-`, `-myschool-chance-`,
+`-myschool-cant-reach-`, `-myschool-delayed-`, `-myschool-nothing-`, `-myschool-why-`, `-map-lights-`,
+`-map-card-`, `-map-saved-` and `-school-page-ax5`. On those: a row of a list is as high as its words are,
+none of which is cut (`Settings/SavedSchools.swift`, `Schools/SavedDaysList.swift`); what stands beside a
+number goes under it (`Map/MapCardView.swift`, `MySchool/WhyPage.swift`); the room under Pick's list is as
+high as Continue is (`Pick/PickScreen.swift`); and the words of the map's attribution, in a popover that does
+not scroll, stop growing at the first accessibility size, as Settings' tiles do.
 
 Made-up fixtures draw them (`Fixtures/tour/tour-delayed.json`, `tour-remote`, `tour-early`,
 `tour-nothing`, from step 12 `tour-beside`, `tour-days`, `tour-evening` and
@@ -1616,6 +1629,15 @@ the status bar at the drafts' times. No Duo picture takes them, since that job h
 (R35), and no UI test reads them yet. The five new type styles (`dayBand`, `cardLine`, `cardNote`,
 `cardNumber`, `cardPercent`) take a measured style's tracking where size, weight and CSS agree and
 an estimate where not, until those pictures fit them; no ink line judges them.
+
+### On an iPad
+
+The app is an iPhone app and stands upright alone (`project.yml`), and an iPad can install it: iPadOS runs it
+in a window of a phone's size. The `map` job's second list (`TOUR_SET=ipad`, `tools/tour.sh`) takes every
+screen once on an iPad held upright, `ipad-light-<screen>`, and four of them dark, and prints the window and
+the insets the app was given. `UITests/IPadTests.swift`, the `ui` job's last group, starts five screens with
+the iPad upright and five with it on its side, then turns it back with the app open: on each the title and the
+tab bar must be inside the window, and each of the bar's buttons must take a tap. `tools/ipad.sh` says which iPad.
 
 ## Pick your school, Search and the saved schools (lane PICK, R36)
 

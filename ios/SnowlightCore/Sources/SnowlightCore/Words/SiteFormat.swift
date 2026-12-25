@@ -314,7 +314,7 @@ enum SiteFormat {
     }
 
     /// A shift as a noun: "1 hour", "90 minutes", "2½ hours" (`durationNoun`).
-    private static func durationNoun(_ minutes: Int) throws -> String {
+    static func durationNoun(_ minutes: Int) throws -> String {
         let hours = minutes / 60
         if minutes < 60 {
             return try plural(minutes, "minute", "minutes")
