@@ -6,6 +6,10 @@ import Foundation
 // saved schools at once and with no connection; they are shown there, and in the line that says a
 // school is no longer listed, and nowhere else. No status, chance or time of a school is ever kept.
 //
+// Beside them is where each school stands, from the row it was picked by or from the map once that has
+// found it (`spot`): the site tells it in one file of all its schools, which no launch should wait for
+// before the map behind My School is seen.
+//
 // A saved school that leaves the site's directory (it closed, or its id changed) is not forgotten:
 // it keeps its place in the list with a mark, and is passed over. The home school is the first that
 // has none, so the next one is shown at once, with a line that names the one passed over
@@ -44,6 +48,8 @@ public struct ChosenSchools: Equatable, Sendable {
     private var gone: Set<String>
     /// Each saved school's name and place as the search showed them, by its id.
     private var said: [String: Said]
+    /// Where each saved school stands, by its id.
+    private var spots: [String: MapPlace]
 
     /// A school's name and place, as the search showed them.
     struct Said: Equatable, Sendable {
@@ -55,6 +61,8 @@ public struct ChosenSchools: Equatable, Sendable {
     static let storeKey = "schools"
     /// The key each school's name and place are kept under, by its id.
     static let saidKey = "schools.said"
+    /// The key each school's latitude and longitude are kept under, by its id.
+    static let spotKey = "schools.spot"
     /// The key the ids of the schools no longer in the directory are kept under.
     static let goneKey = "schools.gone"
     /// The longest name or place kept, in UTF-16 units: longer than any school's.
@@ -65,6 +73,7 @@ public struct ChosenSchools: Equatable, Sendable {
         saved = SavedSchools()
         gone = []
         said = [:]
+        spots = [:]
     }
 
     /// The schools kept in a settings store; none where nothing is kept.
@@ -77,6 +86,11 @@ public struct ChosenSchools: Equatable, Sendable {
                 schools.said[id] = Said(name: pair[0], place: pair[1])
             }
         }
+        for (id, value) in store.dictionary(forKey: ChosenSchools.spotKey) ?? [:] {
+            if let pair = value as? [Double], pair.count == 2 {
+                schools.put(id, at: MapPlace(lat: pair[0], lon: pair[1]))
+            }
+        }
         return schools
     }
 
@@ -85,6 +99,7 @@ public struct ChosenSchools: Equatable, Sendable {
         store.set(saved.ids, forKey: ChosenSchools.storeKey)
         store.set(saved.ids.filter { gone.contains($0) }, forKey: ChosenSchools.goneKey)
         store.set(said.mapValues { [$0.name, $0.place] }, forKey: ChosenSchools.saidKey)
+        store.set(spots.mapValues { [$0.lat, $0.lon] }, forKey: ChosenSchools.spotKey)
     }
 
     /// The school My School shows, or nil with none picked: the first the directory has, as far as is
@@ -174,6 +189,7 @@ public struct ChosenSchools: Equatable, Sendable {
         saved.remove(school.id)
         gone.remove(school.id)
         said[school.id] = nil
+        spots[school.id] = nil
     }
 
     /// Makes a saved school the home school, first in the list; nothing for one not saved. One that was
@@ -196,10 +212,13 @@ public struct ChosenSchools: Equatable, Sendable {
         saved = SavedSchools(kept: before + moved + after)
     }
 
-    /// Takes a saved school's name and place from the row it was picked by.
+    /// Takes a saved school's name and place, and where it stands, from the row it was picked by.
     public mutating func learn(_ row: PickRow) {
         guard saved.holds(row.school.id) else {
             return
+        }
+        if let spot = row.spot {
+            put(row.school.id, at: spot)
         }
         let name = PickLines.whole(row.name).drawnString
         let place = row.place?.drawnString ?? String()
@@ -207,6 +226,24 @@ public struct ChosenSchools: Equatable, Sendable {
             return
         }
         said[row.school.id] = Said(name: name, place: place)
+    }
+
+    /// Takes where a saved school stands from the map that has found it: for one picked before that was
+    /// kept, and for one that has moved.
+    public mutating func learn(_ found: MapLive.School) {
+        put(found.id, at: found.place)
+    }
+
+    /// Where a saved school stands, as last known; nil where it is not.
+    public func spot(of school: HomeSchool) -> MapPlace? {
+        return spots[school.id]
+    }
+
+    /// Keeps where a saved school stands; nothing for one not saved, or a place that is none.
+    private mutating func put(_ id: String, at spot: MapPlace) {
+        if saved.holds(id), abs(spot.lat) <= 90, abs(spot.lon) <= 180 {
+            spots[id] = spot
+        }
     }
 
     /// A saved school as the row it was picked by, without its place on the map; nil where nothing was kept.

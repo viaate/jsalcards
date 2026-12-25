@@ -211,7 +211,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 711 today: 710 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 740 today: 739 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 36 today, since they run on the `ui` job only). A test asks
@@ -722,8 +722,9 @@ no bar stands there, and nothing moved. The app's line tells the two places apar
 any other fails it. What only an open Duo shows: the system's side controls and time
 there, the glass over the town's live map, a real fold, and the step from Pick to My School.
 
-**How it differs from the drawings.** The weather, the crests and the snowfall are not in the
-app yet on any phone, nor the layers button; the map's two round buttons stand on the map beside the
+**How it differs from the drawings.** The crests and the snowfall are not in the app yet on any phone, nor the
+layers button; the weather is the day's forecast, never a temperature ("What the renders add to a status's
+page" below); the map's two round buttons stand on the map beside the
 side controls, as on the closed Duo, not among them; the drawing's Continue stands 24 pt from the
 display's foot, and the app's where the system puts it.
 
@@ -767,11 +768,12 @@ map view, the one that later stands behind My School, over the whole display. Se
   did. The two forms are held by `net.caller` and `map.host`; and that the map coming or going never
   shows the live school its school again, which where Pick is back for a school the directory has lost
   would take Pick away and bring it back for ever (`net.caller`, `LiveRunTests`).
-- **The outline first.** The two map views are made at once there, with no school archive, so the
+- **The outline first.** Both maps are made at once there, with no school archive, so the
   country's bundled outline is on the screen before anything is read, and with no network at all. So
   it is behind My School, Call it and Settings on the open Duo until the school's place is known:
   the country beside the panel with no marker on it, then the school's town (`mapKnowsSchool`). On
-  every other phone those pages keep the plain ground until then.
+  every other phone those pages keep the plain ground until then. The phone keeps that place with the school
+  ("The map behind My School" below), so it is a matter of the first launch at most.
 - **Continue is one step.** The page changes over the map with no fade; My School takes the same map
   view, which flies to the school's place as the row has it, before the school's record is read
   (`MapFeed.expect`), or goes there at once for a person who asked for less motion. No third map
@@ -843,9 +845,10 @@ Back to front, as the draft stacks it: the map's window (the map's plain ground,
 fade, the school's marker and stem, and over the marker the callout, in the system's glass,
 with the school's name and its status chip); the panel's ground; and the system's own scroll
 view holding the panel (top corners 38, its grabber, "Panels that move" above), whose content is the
-district line in a row of 36 pt, the school's name, the status word, the day row (the day,
-the draft's clock glyph and Posted), the details line when the school posted any, and the
-season card. Three states are built, on the iPhone and on the closed Duo:
+district line in a row of 36 pt, the school's name, the status word with the day's forecast at its right,
+the day row (the day, the draft's clock glyph and Posted), the details line when the school posted any, and
+the cards: the other posted days, the next day's chance, the season, and the schools around ("What the
+renders add to a status's page" below). Three states are built, on the iPhone and on the closed Duo:
 
 | State | Approved picture | Shapes | Tour fixture |
 |---|---|---|---|
@@ -1009,13 +1012,11 @@ spec's section 3; LEAD-RULINGS R17 to R23), and nothing else:
 
 - **Data the app does not have:** no map picture in M1 (a plain map-coloured ground with
   the marker and the callout; the live map stands there since R36, but not in the tour's
-  pictures, which make no request); no snowfall; the weather, the reason and the night in the next
-  day's card, the strip of school days and the schools around made by the model and not drawn yet
-  ("What the renders add to a status's page" below); no crests (the callout's own
+  pictures, which make no request); no snowfall; no temperature, in whose place the word has the day's
+  forecast beside it; no strip of school days until the season file has the days, the card being 54 pt
+  shorter without it (both in "What the renders add to a status's page" below); no crests (the callout's own
   no-crest form, and the header's tile left out, so the district line starts at the content
-  edge); no chance card until route step 12 draws D1c's (the season card
-  moves up as the draft's CSS places a first card, and is 54 pt shorter without its strip); made-up names, the callout
-  showing the same whole name as the header.
+  edge); made-up names, the callout showing the same whole name as the header.
 - **Words that are the site's:** the details line is the site's sentence ("No buses.
   After-school activities cancelled."); the district line is "<district> · Grades <grades>"
   when the school has a district and grades (with a no-break space between "Grades" and them, so
@@ -1197,7 +1198,8 @@ district line and the late start's line, in styles already fitted, are judged.
 
 Under the chance the page now shows what approved draft 3 draws there
 (`premium/d3t/myschool-chance-light.html`), and "Why 64%" opens the draft's Why page
-(`why-chance-light.html`) over the whole screen. Its bar is the system's own navigation bar (R15),
+(`why-chance-light.html`) over the whole screen. The card of a next day's chance under a status has the same
+link, and it opens the same page. Its bar is the system's own navigation bar (R15),
 so its back button is the system's glass circle at the top left on an iPhone, and on the closed Duo
 it goes where the system puts its side controls, as the approved Duo page
 (`duo/html/closed-why-light.html`) draws it. The page's panel meets those controls as My School's
@@ -1490,10 +1492,10 @@ the name, the season card, the update line) is that page's.
   word's place (`d4d`; `Lead.other`): "Closed tomorrow", posted before 3:30 PM (question 2d), and
   the same block says "Closed today" on an evening with no chance to lead. Over the map it has the
   plain marker, as D4d draws it.
-- **D1c, tomorrow's chance under today's status** (step 12): a card of its own before the others
-  (`MySchoolModel.ChanceCard`): the chance's pie (the callout's, `ChancePie`) and the weekday, the
-  number, "Chance of no school", and, where the site gives one, the late start in the grey line the
-  approved card keeps for its reason.
+- **D1c, tomorrow's chance under today's status** (step 12): a card of its own after the other posted days'
+  (`MySchoolModel.ChanceCard`): the chance's pie (the callout's, `ChancePie`) and the weekday, "Why 41%" at
+  the end of that row, the number, "Chance of no school", and in grey the approved card's reason and, where
+  the site gives one, the late start; and under them the night, while the site shows it (next section).
 - **D8, the whole note, and the campus** (step 13). Sheet D draws the note in two forms (Q15); the
   app takes the details form (`d8b`, `d8d`), the approved details page's own: Posted stays beside
   the day with its clock, as draft 3 draws it, and the rest of the site's note, "Confirmed by our
@@ -1509,21 +1511,33 @@ the name, the season card, the update line) is that page's.
 
 ### What the renders add to a status's page
 
-The renders of the closed page show more than the first drawings did. `SnowlightCore` makes all of
-it, and the views draw none of it yet. Nothing here is a guess: each part is a value one of the
-app's files already has, and where the file has none, the part is not there.
+The renders of the closed page show more than the first drawings did. `SnowlightCore` makes all of it, and
+the views draw it. Nothing here is a guess: each part is a value one of the app's files already has, and
+where the file has none, the part is not there.
 
-| Part | Where the model has it | Where it comes from, and when it is not there |
+| Part | Where the model has it, and what draws it | Where it comes from, and when it is not there |
 |---|---|---|
-| The weather at the right of the big word: "5 to 8 in", "Snow forecast" | `Posted.weather` (`Words/DayWeatherLines.swift`) | The forecast the predictions file has for the status's own day: the snow, its low end rounded down and its high end up, from 1 inch; else the ice; else how cold it feels at the bus stop. No file has a temperature, so none is said. Not there when the file has no forecast of that day, is old, or is of another edition of the directory |
-| The next day's card: its reason, "Why 41%" and the night | `ChanceCard.reason`, `ChanceCard.night`; the link and its page are the chance's own `details` | The same details a leading chance has. The reason is "Snow forecast overnight" while the night shows, else the first of the details' rows that gives one ("Snow 2 to 4 in", "Winter advisory", "No winter alert"). The bars are the hours of the site's night chart, from two hours before the snow, or from now; the site opens that chart 24 hours before 7 AM |
-| When the next chance shows, where the next day is no school day | `waitCard` | The site's own line ("Monday’s chance of no school shows up here on Sunday."), under a status posted for today. The site says it only on a page with nothing posted (`waitsBeside`, `Days/ChanceDay.swift`, is the app's own rule) |
-| The strip of days in the season card | `strip` (`Screens/SeasonStrip.swift`) | The days behind the counts, `marks` in `live/season.json`. **The live file does not have them yet**, and then there is no strip. A pin is a day counted and nothing else, so the pins are always as many as the words say; today is a mark of its own |
-| The schools around: "11 closed · 3 delayed within 10 miles" | `nearby(_:under:)` (`Screens/Nearby.swift`), beside the model | The map's own lights within 10 miles, the school itself left out. How many schools there are in all is not said, since one with nothing posted is not known to be open |
+| The weather at the right of the big word: "5 to 8 in", "Snow forecast" | `Posted.weather` (`Words/DayWeatherLines.swift`); `MySchool/WeatherBlock.swift` | The forecast the predictions file has for the status's own day: the snow, its low end rounded down and its high end up, from 1 inch; else the ice; else how cold it feels at the bus stop. No file has a temperature, so none is said. Not there when the file has no forecast of that day, is old, or is of another edition of the directory |
+| The next day's card: its reason, "Why 41%" and the night | `ChanceCard.reason`, `ChanceCard.night`; the link and its page are the chance's own `details`; `MySchool/DayCards.swift`, `MySchool/CardNightChart.swift` | The same details a leading chance has. The reason is "Snow forecast overnight" while the night shows, else the first of the details' rows that gives one ("Snow 2 to 4 in", "Winter advisory", "No winter alert"). The bars are the hours of the site's night chart, from two hours before the snow, or from now; the site opens that chart 24 hours before 7 AM |
+| When the next chance shows, where the next day is no school day | `waitCard`; `MySchool/DayCards.swift` | The site's own line ("Monday’s chance of no school shows up here on Sunday."), under a status posted for today. The site says it only on a page with nothing posted (`waitsBeside`, `Days/ChanceDay.swift`, is the app's own rule) |
+| The strip of days in the season card | `strip` (`Screens/SeasonStrip.swift`); `MySchool/SeasonStripView.swift` | The days behind the counts, `marks` in `live/season.json`. **The live file does not have them yet**, and then there is no strip. A pin is a day counted and nothing else, so the pins are always as many as the words say; today is a mark of its own |
+| The schools around: "11 closed · 3 delayed within 10 miles" | `nearby(_:under:)` (`Screens/Nearby.swift`), beside the model; `MySchool/NearbyCard.swift` | The map's own lights within 10 miles, the school itself left out. How many schools there are in all is not said, since one with nothing posted is not known to be open. A tap on the card opens the Map tab |
 
-For the map behind the page, `MapModel.placing` can stand a zoom and a half further out on one
-column (zoom 11, 7 to 8 miles from side to side) than beside a floating panel (12.5), so that the
-towns around and their lights are in it. The views do not ask for it yet: every map stands at 12.5.
+**The order of the cards** is one on every page: the other posted days, the next day's chance or when it shows,
+this school year, the schools around, then the phone and the address (`MySchool/SchoolDay.swift`). The schools
+around are My School's alone: the card opens the Map tab, which stands at the home school, so the page of
+another school has none.
+
+**The sizes.** The weather stands beside the big word where 12 points are left between them, and under the day
+where they are not ("Delayed" with a long forecast, any word at the largest text). Up to 26 schools around are a
+dot each, on one line; more are one bar, split as the counts are. A month's name is drawn where it touches no
+other and not "Today", and an hour under the night where it touches no other. The two new type styles,
+`weatherValue` and `markName`, are not fitted; their tracking is an estimate.
+
+**VoiceOver** reads each card as one element, in its words: the night is the site's own sentence, and the strip
+and the dots, which only draw the line above them, are not read. "Why 41%" is a button after its card, and
+the card of the schools around is one button, whose hint is "Map". Nothing here moves, so there is nothing for
+Reduce Motion to still.
 
 `marks` is one flat list of whole numbers: for each school in the file's order, one for each day
 counted, rising, the days since `since` times four plus the status (0 closed, 1 delayed, 2 remote,
@@ -1543,7 +1557,9 @@ At the accessibility text sizes, which no sheet draws, the other states follow L
 screen does: no word is broken inside itself and nothing is cut. "Delayed", "Remote" and "dismissal"
 are wider than "Closed", and at the largest sizes wider than an iPhone's column, so such a big word
 is drawn as wide as the column (`MySchool/StatusBlock.swift`), the two words of "Early dismissal" at
-one size; and the words beside the chance's number in its card go under it (`MySchool/DayCards.swift`).
+one size; and the words beside the chance's number in its card go under it, with "Why 41%" under them
+(`MySchool/DayCards.swift`). The weather goes under the day, its amount over its title where the two do not fit
+on one line.
 No picture takes them at those sizes yet.
 
 Made-up fixtures draw them (`Fixtures/tour/tour-delayed.json`, `tour-remote`, `tour-early`,
@@ -1680,9 +1696,12 @@ file out of form is refused whole and asked for again.
   the phone now lets it have the place; nothing is read until the next tap. Where the phone is
   allowed but cannot say where it is, the search field takes the keyboard, the other way to find a
   school.
-- What is kept on the phone is the schools' ids, home first, five at most, and each one's name and
-  place as the search showed them when it was picked, so that Settings lists them at once and with
-  no connection (`State/ChosenSchools.swift`). No status or chance is ever kept.
+- What is kept on the phone is the schools' ids, home first, five at most, each one's name and
+  town as the search showed them when it was picked, so that Settings lists them at once and with
+  no connection, and where each stands on the map, from the same row, or from the site's file of the schools'
+  places the first time the map has it, so that the map behind My School need not wait for that file
+  (`State/ChosenSchools.swift`). It is the school's place, never the phone's. No status or chance is ever
+  kept there.
 
 **How it differs from the drawings**: no map picture and no pins behind the sheet but on the open Duo,
 where the map is the whole country ("The country behind Pick and Search" above), no school logos, no
@@ -2600,14 +2619,14 @@ iPhone takes to report a blocked connection, and a real school's filter, only a 
 ## The live map (R36)
 
 The Map tab shows the site's own map with a light at every school that is closed, delayed, remote
-or leaves early today, in both looks, and the same map stands behind My School's panel and Call
-it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
+or leaves early today, in both looks, and the school's own part of it stands behind My School's panel and
+Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 
 | File | What it does |
 |---|---|
 | `Files/SchoolPoints.swift` | the site's `points.bin`, 13 bytes a school, read as the site reads it (`parsePoints`): each school's place and district. It is refused whole when its length or its header is wrong |
 | `Screens/MapLive.swift`, `Words/MapWords.swift`, `State/MapBands.swift` | what the live files put on the map (`mapLive(_:)`): the lit schools status by status, the key's counts, the pill's words, the chosen school's place and light, and the next instant any of it changes; the map's words; every length |
-| `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, and makes the two map views |
+| `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, makes the two maps, and counts the schools around the home school |
 | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
 | `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
 | `Screens/MapZoomed.swift` | where a page's marker and pins stand over the map behind its panel once a tap has zoomed that map in |
@@ -2634,6 +2653,16 @@ it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 - Places and closings of two editions of the directory are never put together: no light is drawn
   until both are of one. Until then the site's list is asked for again, and the places only when it
   names others than those held.
+- **The map behind My School** is not the whole map. It is the strip of it around one school, about 7
+  miles across (zoom 11, `MapModel.placing`; beside a floating panel 12.5), so it loads little: the four or so
+  street tiles that strip touches, and on no phone but the open Duo the archive that holds the dots of all the
+  country's schools (`MapFeed.opened`). It waits for nothing the site has to say: it is made as the app starts
+  and stands at the school from the first page on, by the place the phone keeps with the school
+  (`ChosenSchools.spot`); a school saved before the app kept places waits once more for the file of places,
+  and its place is kept then. The lights come when that file and the closings have. The whole map is the Map tab's own view, which is made when that
+  tab is opened and not before.
+- *A tap on the map behind My School* opens the Map tab, as the card of the schools around does (not on the
+  open Duo, where a tap there is a tap on a school). A drag is still the page's.
 - My School and Call it, and on the open Duo Settings, Pick and Search, draw over the same one map
   view. The page shown last holds it, and only the page that holds it says its look and where it stands (`MapSlotView`): opening one takes the
   map from the other only while it is shown, and news for a page behind the tabs changes nothing on
@@ -2716,8 +2745,8 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
   the keyboard, another school, another answer). A status that comes meanwhile leaves it be. The home
   school opens no card where the map stands at it, whose page then lies beside it: a tap that means it
   opens nothing, and a neighbor on the same campus opens only by its own mark. On the whole
-  country behind Search the home school opens its card, with "My School". On every other phone the map
-  behind My School is a picture.
+  country behind Search the home school opens its card, with "My School". On every other phone a tap on
+  the map behind My School opens the Map tab, and behind Call it nothing.
 
 **What proves it.** The core tests and golden files on every machine; the two styles, which
 `export-style.mjs --check` holds to the site's; and two pictures of the `map` job,
@@ -2815,7 +2844,7 @@ beside the panel would be read as the other school's, and a fold can cover the s
 - One page at a time. Leaving the tab closes it; so does making its school the home school, which opens My
   School.
 
-**How it differs from the drawing.** No crests and no weather, as everywhere in the app; the home school
+**How it differs from the drawing.** No crests, as everywhere in the app; the home school
 has the glyph Settings marks it with; a chance has its pie in the shape's place; "Add a school", which the drawing has
 under the tab bar, stands over it, since iOS's bar is glass and showed the row's words garbled. A line too long for its
 room goes on under itself, never cut.
@@ -3244,7 +3273,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Words/MapWords.swift` (R36) | `mapDays` and its clocks' words (`copy-format.ts`), the credit (`basemap/openfreemap.ts`, `basemap/attribution.ts`) | `MapLiveTests` |
 | `State/SchoolID.swift` | `isSchoolId`, `parseSchoolId` (`state/ids.ts`), JavaScript's `trim()` by hand | `SchoolIDTests` |
 | `State/SavedSchools.swift` | the app's own: the ids, at most five, each once, the first home | `SavedSchoolsTests` |
-| `State/ChosenSchools.swift` (R36) | the app's own: that list as the phone keeps it, with each school's name and place as the search showed them | `ChosenSchoolsTests` |
+| `State/ChosenSchools.swift` (R36) | the app's own: that list as the phone keeps it, with each school's name and town as the search showed them, and where it stands on the map | `ChosenSchoolsTests` |
 | `Search/SearchText.swift`, `SearchStates.swift` (R36) | the search's words and abbreviations (`search/normalize.ts`), the states (`search/states.ts`) | `SearchTests` |
 | `Search/SearchFile.swift`, `SearchTrie.swift` (R36) | the index file and the lists built from it (`search/format.ts`, `decode.ts`), the dictionary and the typo distances (`search/trie.ts`) | `SearchTests` |
 | `Search/SearchReading.swift`, `SearchPhrase.swift`, `SearchEngine.swift` (R36) | what was typed (`search/query.ts`), the order of its words (`search/phrase.ts`), the ranking and where a name matched (`search/engine.ts`) | `SearchTests` |

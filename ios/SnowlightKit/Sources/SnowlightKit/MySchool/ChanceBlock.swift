@@ -157,7 +157,7 @@ struct ChanceBlock: View {
                         Spacer(minLength: CGFloat(ChanceBands.coldRoom))
                     }
                     if let why = details.why {
-                        whyLink(why)
+                        WhyLink(why: why, open: openWhy)
                     }
                 }
                 VStack(alignment: .leading, spacing: CGFloat(ChanceBands.statusGap)) {
@@ -165,7 +165,7 @@ struct ChanceBlock: View {
                         quiet(said)
                     }
                     if let why = details.why {
-                        whyLink(why)
+                        WhyLink(why: why, open: openWhy)
                     }
                 }
             }
@@ -189,27 +189,6 @@ struct ChanceBlock: View {
         return details.moved?.text
     }
 
-    private func whyLink(_ why: ChanceDetails.Why) -> some View {
-        Button {
-            openWhy()
-        } label: {
-            HStack(alignment: .center, spacing: CGFloat(ChanceBands.whyGap)) {
-                why.link.text
-                    .fontWeight(.semibold)
-                    .typeStyle(.panelLine)
-                SymbolName.onward.image
-                    .font(.system(size: 12, weight: .bold))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(Color.token(.chanceInk))
-            .padding(.vertical, CGFloat(ChanceBands.whyReach))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // The tap reaches past the line's own height; the line keeps its place.
-        .padding(.vertical, -CGFloat(ChanceBands.whyReach))
-        .fixedSize()
-    }
 
     // The rows -------------------------------------------------------------------------------
 
@@ -225,6 +204,44 @@ struct ChanceBlock: View {
             }
         }
         .padding(.top, CGFloat(ChanceBands.rowsGap))
+    }
+}
+
+/// "Why 64%", which opens the Why page: at the end of the line under a chance that leads, and of the key of
+/// one in a card (MySchool/DayCards.swift).
+struct WhyLink: View {
+    let why: ChanceDetails.Why
+    let open: () -> Void
+
+    var body: some View {
+        Button {
+            open()
+        } label: {
+            Onward(words: why.link)
+                .padding(.vertical, CGFloat(ChanceBands.whyReach))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The tap reaches past the line's own height; the line keeps its place.
+        .padding(.vertical, -CGFloat(ChanceBands.whyReach))
+        .fixedSize()
+    }
+}
+
+/// The words of a way onward and its arrow, in the chance's ink, as the renders draw each.
+struct Onward: View {
+    let words: ShownText
+
+    var body: some View {
+        HStack(alignment: .center, spacing: CGFloat(ChanceBands.whyGap)) {
+            words.text
+                .fontWeight(.semibold)
+                .typeStyle(.panelLine)
+            SymbolName.onward.image
+                .font(.system(size: 12, weight: .bold))
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(Color.token(.chanceInk))
     }
 }
 

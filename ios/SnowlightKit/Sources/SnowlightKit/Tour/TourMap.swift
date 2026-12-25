@@ -35,6 +35,26 @@ extension Tour {
         return mapLive(input)
     }()
 
+    /// The lights of the made-up town around the school of a My School fixture, on a launch that names one:
+    /// the fixture's own closings at the places of tour-map-town, read as the app makes its lights. Nil on
+    /// every other launch, and for a fixture of another directory than the town's.
+    static let townLights: MapLive? = {
+        guard let input = TourPlan.ofThisLaunch?.fixture?.input,
+              let town = TourFixtures.bytes(named: "tour-map-town"),
+              let files = MapLiveInput.around(input, town: town) else {
+            return nil
+        }
+        return mapLive(files)
+    }()
+
+    /// The schools around, for My School's card of them, counted from those lights as the app counts them.
+    static let around: Nearby? = {
+        guard let lights = Tour.townLights, let model = Tour.school else {
+            return nil
+        }
+        return nearby(lights, under: model)
+    }()
+
     /// The storm's files, for the page of a school (TourDays.swift).
     static var stormFiles: SchoolPageInput? {
         Tour.stormInput?.forPage

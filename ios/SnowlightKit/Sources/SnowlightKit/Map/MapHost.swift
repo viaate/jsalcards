@@ -241,9 +241,10 @@ final class MapHost {
     /// stands at, from the window's top leading corner (MySchool/MapWindow.swift); nil for the
     /// whole country, in the room the window's insets leave (Pick/CountryMap.swift).
     @MainActor
-    func measured(_ layout: MapLayout, marker: CGPoint?) {
-        watch.marker = marker
-        watch.wanted = layout
+    func measured(_ stand: MapStand) {
+        watch.marker = stand.marker
+        watch.columns = stand.columns
+        watch.wanted = stand.layout
         watch.apply()
     }
 
@@ -259,10 +260,10 @@ final class MapHost {
         watch.isStill = still
     }
 
-    /// Where the school just picked is, until its record says so (MapFeed.expect).
+    /// Where the school chosen is, until its record says so (MapFeed.expect).
     @MainActor
     func expect(_ place: MapPlace) {
-        watch.schoolAt = place
+        watch.expect(place)
     }
 
     /// What the live files put on the map.
@@ -315,6 +316,9 @@ final class MapHost {
 struct MapStand: Equatable {
     let layout: MapLayout
     let marker: CGPoint?
+    /// One for the strip over a panel, where the map shows the towns around the school; two for the
+    /// open iPhone Duo's whole window.
+    var columns: Columns = Columns.two
 }
 
 /// A place the one map view is shown: it adds the host's view as its subview, filling it.
@@ -415,7 +419,7 @@ final class MapSlotView: UIView {
         }
         host.look(look)
         if let stand = stand {
-            host.measured(stand.layout, marker: stand.marker)
+            host.measured(stand)
         }
     }
 
@@ -448,9 +452,11 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     var wanted: MapLayout?
     /// Behind a panel, the point the school's marker stands at; nil for the whole country.
     var marker: CGPoint?
+    /// Behind a panel, whether the map is the strip over it or fills the window.
+    var columns = Columns.two
     /// Behind a panel, where the school shown is, as last heard: its record's place, or the place
-    /// of the row it was just picked on.
-    var schoolAt: MapPlace?
+    /// kept with it since it was picked.
+    private var schoolAt: MapPlace?
     /// Whether the person asked for less motion.
     var isStill = false
     /// When the camera last moved, by a hand, a glide after one or the app, on the clock that only
@@ -467,6 +473,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// the model made for them.
     private var applied: MapLayout?
     private var appliedMarker: CGPoint?
+    private var appliedColumns = Columns.two
     private var appliedSize = CGSize.zero
     private(set) var model: MapModel?
     /// Whether a person has moved the map since it last stood at its home view.
@@ -493,13 +500,14 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             return
         }
         let size: CGSize = map.bounds.size
-        if layout == applied && marker == appliedMarker && size == appliedSize {
+        if layout == applied && marker == appliedMarker && columns == appliedColumns && size == appliedSize {
             return
         }
         let made = mapModel(MapInput(appearance: appearance, pairing: Pairing.standard, layout: layout))
         let sameSize: Bool = size == appliedSize
         applied = layout
         appliedMarker = marker
+        appliedColumns = columns
         appliedSize = size
         model = made
         guard place == MapHost.Place.tab else {
@@ -563,7 +571,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         let camera: MapView
         if let point = marker, let school = schoolAt {
             atCountry = false
-            camera = model.placing(school, x: Double(point.x), y: Double(point.y))
+            camera = model.placing(school, x: Double(point.x), y: Double(point.y), columns: columns)
         } else {
             atCountry = true
             camera = model.home
@@ -654,6 +662,14 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         // A glide still running ends within this call, and is no move away from there.
         hand.goesHome {
             move(map, to: home(of: model), animated: animated)
+        }
+    }
+
+    /// Behind a panel, where the school chosen is: a page that shows its marker has the map there at once.
+    func expect(_ place: MapPlace) {
+        schoolAt = place
+        if marker != nil {
+            stand(sameSize: true)
         }
     }
 

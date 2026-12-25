@@ -53,7 +53,12 @@
 // The five styles of the other days' cards and lines (route step 12, sheet D's D1c and D4) take
 // a measured style's value where size, weight and CSS agree, and else its move, until a macos-26
 // run's pictures fit them.
+//
+// The two of the Closed screen's renders (the drawing made for the app's own panel on Dec 25, 2026) are
+// not fitted either: the forecast beside the big word, 27 points bold, CSS -0.6, has what the system adds of
+// its own at 27 (+0.29) taken off; the names under a card's drawing have the chart's times' value.
 
+import SnowlightCore
 import SwiftUI
 import UIKit
 
@@ -151,6 +156,13 @@ enum TypeStyle {
     /// The alert's title in its card: 18 points, bold, CSS tracking -0.4, line box 23 (WHY:37).
     case alertTitle
 
+    // What the Closed screen's renders add (SnowlightCore's State/ClosedBands.swift).
+
+    /// The forecast beside the big word, "5 to 8 in": 27 points, bold, CSS tracking -0.6, line box 36.
+    case weatherValue
+    /// The hours and the months under a card's drawing: 13 points, medium, line box 16.
+    case markName
+
     var size: CGFloat {
         switch self {
         case .titlePage:
@@ -209,6 +221,10 @@ enum TypeStyle {
             return 13 // HC:29 font: 500 13px/18px
         case .alertTitle:
             return 18 // WHY:37 font: 700 18px/23px
+        case .weatherValue:
+            return 27
+        case .markName:
+            return 13
         }
     }
 
@@ -220,7 +236,8 @@ enum TypeStyle {
             return .regular
         case .subStrong:
             return .semibold
-        case .statusWord, .schoolName, .chip, .chancePercent, .cantReach, .badge, .coldValue, .alertTitle:
+        case .statusWord, .schoolName, .chip, .chancePercent, .cantReach, .badge, .coldValue, .alertTitle,
+             .weatherValue:
             return .bold
         case .day, .cardKey, .counts, .calloutName, .chanceLine:
             return .semibold
@@ -228,7 +245,7 @@ enum TypeStyle {
             return .regular
         case .chanceNumber:
             return .heavy // HC:16 font-weight 800
-        case .updateLine, .tick:
+        case .updateLine, .tick, .markName:
             return .medium // D6:74, HC:29 font-weight 500
         case .dayBand:
             return .semibold // D4C:53 font: 600 14px/18px
@@ -309,6 +326,10 @@ enum TypeStyle {
             return 0 // estimated, not fitted (the update line's move, +0.01); CSS -0.05 (HC:29)
         case .alertTitle:
             return 0 // estimated, not fitted (the counts' move, +0.45, one point under it); CSS -0.4 (WHY:37)
+        case .weatherValue:
+            return -0.89 // estimated, not fitted (the system's own +0.29 at 27 taken off); CSS -0.6
+        case .markName:
+            return 0 // the chart's times' value, the same size and weight
         }
     }
 
@@ -323,7 +344,7 @@ enum TypeStyle {
             return .subheadline
         case .sub, .subStrong:
             return .footnote
-        case .statusWord, .chanceNumber, .chancePercent, .cantReach, .coldValue:
+        case .statusWord, .chanceNumber, .chancePercent, .cantReach, .coldValue, .weatherValue:
             return .largeTitle
         case .schoolName:
             return .title2
@@ -333,7 +354,7 @@ enum TypeStyle {
             return .subheadline
         case .cardKey, .updateLine:
             return .caption
-        case .badge, .tick:
+        case .badge, .tick, .markName:
             return .footnote
         case .counts, .alertTitle:
             return .headline
@@ -400,6 +421,10 @@ enum TypeStyle {
             return 18 // HC:29
         case .alertTitle:
             return 23 // WHY:37
+        case .weatherValue:
+            return CGFloat(ClosedBands.weatherLine)
+        case .markName:
+            return CGFloat(ClosedBands.nightHoursLine)
         }
     }
 

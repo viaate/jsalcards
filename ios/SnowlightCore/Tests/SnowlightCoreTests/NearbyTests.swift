@@ -22,7 +22,7 @@ final class NearbyTests: XCTestCase {
             lights: lights.map { MapLive.Lights(status: $0.0, places: $0.1.map { $0.0 }, schools: $0.1.map { $0.1 }) },
             pill: nil,
             key: MapLive.empty.key,
-            school: MapLive.School(index: school, place: here, status: .closed),
+            school: MapLive.School(id: "999999000001", index: school, place: here, status: .closed),
             directory: directory ?? stamp,
             nextChange: nil
         )

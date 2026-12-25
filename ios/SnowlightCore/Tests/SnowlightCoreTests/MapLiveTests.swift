@@ -206,9 +206,9 @@ final class MapLiveTests: XCTestCase {
                                      .null, .null, .string("NY"), .null, .null, .null, .null, .null, .null, .array([])])
         let record = try XCTUnwrap(recordOf(row, index: 1, directory: family.stamp, shown: nil, districtShown: nil))
         let lit = try model("storm", now: morning, record: record)
-        XCTAssertEqual(lit.school, MapLive.School(index: 1, place: MapPlace(lat: 42.5, lon: -84.25), status: .delayed))
+        XCTAssertEqual(lit.school, MapLive.School(id: "999999000001", index: 1, place: MapPlace(lat: 42.5, lon: -84.25), status: .delayed))
         let unlit = try model("one", now: morning, record: record)
-        XCTAssertEqual(unlit.school, MapLive.School(index: 1, place: MapPlace(lat: 42.5, lon: -84.25), status: nil))
+        XCTAssertEqual(unlit.school, MapLive.School(id: "999999000001", index: 1, place: MapPlace(lat: 42.5, lon: -84.25), status: nil))
         XCTAssertNil(try model("one", now: morning, record: record, points: false).school)
     }
 

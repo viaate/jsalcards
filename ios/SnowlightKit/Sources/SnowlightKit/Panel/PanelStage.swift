@@ -9,7 +9,9 @@
 // only its first rows stand over the tab bar, and the map is free (Panel/PanelDrag.swift). On a
 // wide window, the open iPhone Duo on its side, it floats at the left (Panel/GlassPanel.swift). The
 // map's window is one view in both, so a fold never takes the one map from it, and the page's
-// scroll is kept over it.
+// scroll is kept over it. Over the panel at the window's foot lies the empty top of that scroll view, which
+// takes the touches there: a drag is the panel's or the scroll's, and a tap is the page's to use, as My School
+// does to open the Map tab.
 //
 // Between the map and the scroll view lies the panel's ground once more, `sheet` in the
 // panel's own outline from its top edge to the window's bottom edge (lead ruling R21, B2):
@@ -33,6 +35,8 @@ struct PanelStage<Content: View>: View {
     let kept: KeptScroll
     /// The room under the content where the panel rests at the window's foot, above the tab bar.
     let foot: CGFloat
+    /// Called at a tap on the map over the panel at the window's foot; nil where one does nothing.
+    let tapped: (() -> Void)?
     let content: Content
 
     /// Whether the panel at the window's foot has been taken off its rest: the map then reaches the
@@ -48,6 +52,7 @@ struct PanelStage<Content: View>: View {
         marker: MySchoolModel.CalloutForm?,
         kept: KeptScroll,
         foot: CGFloat = 0,
+        tapped: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.place = place
@@ -58,6 +63,7 @@ struct PanelStage<Content: View>: View {
         self.marker = marker
         self.kept = kept
         self.foot = foot
+        self.tapped = tapped
         self.content = content()
     }
 
@@ -80,6 +86,7 @@ struct PanelStage<Content: View>: View {
                     insets: insets,
                     kept: kept,
                     foot: foot,
+                    tapped: tapped,
                     leaves: showAll,
                     content: content
                 )
@@ -106,6 +113,7 @@ private struct RestingPanel<Content: View>: View {
     let insets: EdgeInsets
     let kept: KeptScroll
     let foot: CGFloat
+    let tapped: (() -> Void)?
     /// Called as the panel is taken down from its rest.
     let leaves: () -> Void
     let content: Content
@@ -169,8 +177,18 @@ private struct RestingPanel<Content: View>: View {
             // Leading: the panel starts at the window's leading edge on every shape. Beside
             // the map it is narrower than the window and would sit centred otherwise.
             VStack(alignment: .leading, spacing: 0) {
+                // The map shows through here. What a tap on it opens has its own tab, so VoiceOver passes
+                // over this one.
                 Color.clear
                     .frame(height: top)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        // The end of a drag that began on the map is no tap on it.
+                        if !kept.isHeld {
+                            tapped?()
+                        }
+                    }
+                    .allowsHitTesting(tapped != nil)
                     .accessibilityHidden(true)
                 Panel(width: width, minHeight: size.height - top, grip: grip(heights)) {
                     content

@@ -1,6 +1,6 @@
 // The schools picked on this phone, as the app holds them while it runs: the home school, which
 // My School shows and the live reads follow, and the other saved ones. SnowlightCore keeps them
-// (ChosenSchools: the ids, and each school's name and place as the search showed them); this
+// (ChosenSchools: the ids, each school's name and place as the search showed them, and where it stands); this
 // file holds the settings store and hands it over, as Shell/WindowStyle.swift does for the look.
 //
 // With no school picked, the app opens to the Pick screen (Shell/RootView.swift). A saved school
@@ -37,7 +37,8 @@ import SnowlightCore
         takenOff = line
     }
 
-    /// The same, for a school the search found: its name and place are kept for Settings' list.
+    /// The same, for a school the search found: its name and place are kept for Settings' list, and where
+    /// it stands for the map behind My School.
     func choose(_ row: PickRow) {
         var line: ShownText?
         change { schools in
@@ -83,6 +84,15 @@ import SnowlightCore
         next.hear(word)
         if next != chosen {
             // No change of the person's own: a line just said stays.
+            put(next)
+        }
+    }
+
+    /// Where the map has found the school shown: kept, so that the next launch has the map there at once.
+    func learn(_ found: MapLive.School) {
+        var next = chosen
+        next.learn(found)
+        if next != chosen {
             put(next)
         }
     }

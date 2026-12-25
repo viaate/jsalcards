@@ -60,23 +60,18 @@ struct ChanceChart: View {
         }
     }
 
-    /// One hour's bar: the ramp's lowest color, and over it the chance's as strongly as the hour
-    /// is heavy (JS:257, a mix by height).
+    /// One hour's bar, in the middle of its hour.
     private func bar(_ bar: ChanceDetails.Bar, start: CGFloat, length: CGFloat, height: CGFloat) -> some View {
         let from = start + CGFloat(bar.from) * length
         let to = start + CGFloat(bar.to) * length
         let wide = max(CGFloat(ChanceBands.barRadius), min(CGFloat(ChanceBands.barMost), to - from - CGFloat(ChanceBands.barGap)))
         let tall = max(CGFloat(ChanceBands.barLeast), CGFloat(bar.height) * height)
-        let shape = RoundedRectangle(cornerRadius: CGFloat(ChanceBands.barRadius), style: RoundedCornerStyle.circular)
-        return ZStack {
-            shape.fill(Color.token(.chanceLo))
-            shape.fill(Color.token(.chance).opacity(bar.height))
-        }
-        .frame(width: wide, height: tall)
-        .position(x: (from + to) / 2, y: height - tall / 2)
+        return NightBar(height: bar.height, radius: CGFloat(ChanceBands.barRadius))
+            .frame(width: wide, height: tall)
+            .position(x: (from + to) / 2, y: height - tall / 2)
     }
 
-    private static func dashed(_ dash: [Double]) -> StrokeStyle {
+    static func dashed(_ dash: [Double]) -> StrokeStyle {
         StrokeStyle(lineWidth: CGFloat(ChanceBands.lineWidth), dash: dash.map { part in CGFloat(part) })
     }
 
@@ -106,6 +101,22 @@ struct ChanceChart: View {
         ShownLabel(said)
             .typeStyle(.tick)
             .foregroundStyle(color)
+    }
+}
+
+/// An hour of new snow: the ramp's lowest color, and over it the chance's as strongly as the hour is
+/// heavy (JS:257, a mix by height). It fills the room it is given.
+struct NightBar: View {
+    /// How heavy, over 0 to 1.
+    let height: Double
+    let radius: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: RoundedCornerStyle.circular)
+        ZStack {
+            shape.fill(Color.token(.chanceLo))
+            shape.fill(Color.token(.chance).opacity(height))
+        }
     }
 }
 
