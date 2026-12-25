@@ -6,14 +6,16 @@ import { DATA_FILES } from 'virtual:snowlight/data-files';
 
 import { readLiveFiles } from '../app/school';
 import type { LiveFiles } from '../app/school';
-import { createSearchController, searchOptions } from '../app/search';
+import { createSearchController } from '../app/search';
 import type { SearchOption } from '../app/search';
 import { pictureWords, townName } from '../copy-post';
 import type { PostStory } from '../copy-post';
+import { createDetailsSource } from '../data/details';
 import { loadDirectory } from '../data/directory';
 import type { Directory } from '../data/directory';
 import { DATA_PATHS, createDataFiles, dataRootFor, withLiveRoot } from '../data/files';
 import { bestKnown, foundFor } from './find';
+import { rowsFor } from './meant';
 import { drawPicture, framing, mapPicture } from './picture';
 import { storiesFor } from './story';
 import type { Place, Stories, Told } from './story';
@@ -35,6 +37,7 @@ export interface Reading {
 }
 
 export interface PostServices {
+  /** Finds the places a text means: `onOptions` gets them, or null where there is no search. */
   search(text: string): void;
   /** The place a result names, read now; 'stale' or 'no-schools' where there is nothing to tell. */
   read(option: SearchOption): Promise<Reading | 'stale' | 'no-schools'>;
@@ -59,30 +62,28 @@ export function openServices(
     return loading;
   };
   void directoryOnce();
+  const details = createDetailsSource(files);
   const search = createSearchController({
     indexUrl: files.url(DATA_PATHS.searchIndex),
-    onResults: (results) => {
-      onOptions(
-        results === null
-          ? null
-          : searchOptions(results, 'place')
-              .filter(({ hit }) => hit.kind !== 'zip')
-              // A town by the name in use, as the words have it; the map's own list keeps the index's.
-              .map((option) =>
-                option.hit.kind === 'city'
-                  ? { ...option, name: townName(option.name, option.hit.state) }
-                  : option,
-              ),
-      );
-    },
+    onResults: () => undefined,
   });
   search.warm();
+  /** Each text's turn: a newer one, or a pick, ends the lookups of the one before. */
+  let turn = 0;
   return {
     search(text) {
-      search.query(text);
+      const mine = ++turn;
+      void rowsFor(text, {
+        lookup: (each) => (mine === turn ? search.lookup(each) : Promise.resolve(null)),
+        directory: directoryOnce,
+        school: (id) => details.get(id),
+      }).then((rows) => {
+        if (mine === turn) onOptions(rows);
+      });
     },
     async read(option) {
       const { hit } = option;
+      turn += 1;
       const [directory, live, same] = await Promise.all([
         directoryOnce(),
         readLiveFiles(files, undefined, {
@@ -97,7 +98,9 @@ export function openServices(
       const found = foundFor(directory, hit, option, known);
       if (found === null) return 'no-schools';
       const now = new Date();
-      const stories = storiesFor({ directory, live, ...found, now });
+      const at = hit.kind === 'school' ? directory.schoolIndex(hit.id) : -1;
+      const school = at < 0 ? null : { at, name: option.name };
+      const stories = storiesFor({ directory, live, ...found, now, school });
       return stories.stale ? 'stale' : { stories, directory, live, now, town: found.place };
     },
     async picture({ directory, live, now, town }, { story, marks }) {

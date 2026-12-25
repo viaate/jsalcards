@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import type { SearchOption } from '../app/search';
-  import { postCopy, postCount, wordsOf, xLength } from '../copy-post';
+  import { hereText, postCopy, postCount, wordsOf, xLength } from '../copy-post';
   import type { Reading } from './services';
 
   let text = $state('');
@@ -25,15 +25,30 @@
   /** How many of the story's districts the words name. */
   let named = $state(0);
   let picked = false;
+  /** Whether `options` are for the text as it stands, and whether Enter was pressed before they were. */
+  let settled = false;
+  let entered = false;
+  /**
+   * What the sender made of each text the page wrote, by that text. Each choice keeps its own as
+   * long as the page would write the same there, until another place is picked.
+   */
+  let edits: Readonly<Record<string, string>> = {};
+  let written = '';
+  let place = '';
   /** Each pick's turn: what lands after a newer one is dropped. */
   let turn = 0;
 
   const services = import('./services').then(({ openServices }) =>
     openServices((found) => {
-      options = picked ? null : found;
+      if (picked) return;
+      options = found;
+      settled = true;
+      const first = found?.[0];
+      if (entered && first !== undefined) void pick(first);
     }),
   );
 
+  const line = $derived(reading === null ? '' : hereText(reading.stories.here));
   const told = $derived(reading?.stories[telling] ?? null);
   const accounts = $derived([
     ...new Set((told?.accounts ?? []).slice(0, named).filter((account) => account !== null)),
@@ -53,7 +68,7 @@
 
   function typed(): void {
     clear();
-    picked = false;
+    picked = settled = entered = false;
     message = '';
     void services.then((app) => {
       app.search(text);
@@ -67,14 +82,29 @@
 
   function writeWords(): void {
     if (told === null) return;
-    ({ text: words, named } = wordsOf(kind, told.story));
+    ({ text: written, named } = wordsOf(kind, told.story));
+    words = edits[written] ?? written;
     copied = null;
+  }
+
+  /** An emptied box is no edit: the page's words come back to it. */
+  function edited(now: string): void {
+    edits = { ...edits, [written]: now.trim() === '' ? written : now };
+  }
+
+  function enter(): void {
+    const first = options?.[0];
+    if (!settled) entered = true;
+    else if (first !== undefined) void pick(first);
   }
 
   async function pick(option: SearchOption): Promise<void> {
     const mine = clear();
     picked = true;
     options = null;
+    const at = `${option.name}, ${option.sub}`;
+    if (at !== place) edits = {};
+    place = at;
     message = postCopy.reading;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     try {
@@ -83,7 +113,10 @@
       if (read === 'stale') message = postCopy.stale;
       else if (read === 'no-schools') message = postCopy.noSchools;
       else if (read.stories.closings === null && read.stories.chance === null) {
-        message = [postCopy.noChance, read.stories.wait ?? ''].join(' ').trim();
+        const here = hereText(read.stories.here);
+        const both =
+          here === postCopy.noClosings ? postCopy.nothing : `${here} ${postCopy.noChance}`;
+        message = `${both} ${read.stories.wait ?? ''}`.trim();
       } else {
         reading = read;
         show(read.stories.closings === null ? 'chance' : 'closings');
@@ -154,8 +187,7 @@
   <form
     onsubmit={(event) => {
       event.preventDefault();
-      const first = options?.[0];
-      if (first !== undefined) void pick(first);
+      enter();
     }}
   >
     <input
@@ -194,6 +226,7 @@
   <p class="quiet" role="status">{message}</p>
 
   {#if told !== null}
+    {#if line !== ''}<p class="quiet">{line}</p>{/if}
     {#if reading?.stories.closings && reading.stories.chance}
       <div class="switch" role="group" aria-label={postCopy.stories}>
         <button
@@ -234,8 +267,13 @@
         }}>{postCopy.post}</button
       >
     </div>
-    <textarea aria-label={postCopy.words} rows={kind === 'reply' ? 4 : 9} bind:value={words}
-    ></textarea>
+    <textarea
+      aria-label={postCopy.words}
+      rows={kind === 'reply' ? 4 : 9}
+      bind:value={words}
+      oninput={(event) => {
+        edited(event.currentTarget.value);
+      }}></textarea>
     <p class="quiet count" class:over={xLength(words) > 280}>{postCount(words)}</p>
     {#if accounts.length > 0}
       <ul class="accounts" aria-label={postCopy.accounts}>

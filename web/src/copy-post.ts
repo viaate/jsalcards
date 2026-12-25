@@ -45,6 +45,9 @@ export const postCopy = Object.freeze({
   stale: 'The live files are missing or old, so there is no post. Try again in a few minutes.',
   /** The site's own line about the next chance follows it, where the panel gives one. */
   noChance: 'The map shows no chance here now.',
+  noClosings: 'The map shows no closings here now.',
+  /** Both of them; the site's own line about the next chance follows it too. */
+  nothing: 'The map shows no closings and no chance here now.',
   noSchools: 'No schools near here.',
   noPicture: 'The picture was not made. Pick the place again.',
   noMap: 'The map did not draw, so the picture has the words alone.',
@@ -94,6 +97,26 @@ export interface ClosingsStory extends StoryBase {
 
 export type PostStory = ChanceStory | ClosingsStory;
 
+/** What the map shows here, for the page's own line about it; the words never have it. */
+export interface HereNow {
+  /** The school picked, where it shows a status of its own: its place in Counts. */
+  readonly school: {
+    readonly name: string;
+    readonly status: 0 | 1 | 2 | 3;
+    readonly day: LocalDate;
+    readonly when: 'today' | 'tomorrow';
+  } | null;
+  /** The schools that show one, where they are too few for a closings post; null where one is made. */
+  readonly few:
+    | {
+        readonly counts: Counts;
+        readonly day: LocalDate;
+        readonly when: 'today' | 'tomorrow';
+      }
+    | 'none'
+    | null;
+}
+
 const numberFormat = new Intl.NumberFormat('en-US');
 
 /** "Thu, Jan 7". */
@@ -104,6 +127,27 @@ function dayText(day: LocalDate): string {
     day: 'numeric',
     timeZone: 'UTC',
   }).format(new Date(`${day}T12:00:00Z`));
+}
+
+/**
+ * Why a place has no closings post, and what the map shows for the school picked: "2 schools here
+ * are closed or delayed today (Thu, Jan 7). That is too few for a closings post." Empty where
+ * there is a post and nothing more to say.
+ */
+export function hereText({ school, few }: HereNow): string {
+  const on = ({ when, day }: { readonly when: string; readonly day: LocalDate }): string =>
+    `${when} (${dayText(day)})`;
+  const own =
+    school === null ? '' : `${school.name} is ${STATUS_WORDS[school.status]} ${on(school)}.`;
+  if (few === null) return own;
+  if (few === 'none') return own === '' ? postCopy.noClosings : own;
+  const said = STATUS_WORDS.filter((_, status) => (few.counts[status] ?? 0) > 0);
+  const last = said.pop() ?? '';
+  const words = said.length === 0 ? last : `${said.join(', ')} or ${last}`;
+  if (own !== '') return `${own} Too few schools here are ${words} for a closings post.`;
+  const total = few.counts.reduce((sum, count) => sum + count, 0);
+  const schools = total === 1 ? '1 school here is' : `${String(total)} schools here are`;
+  return `${schools} ${words} ${on(few)}. That is too few for a closings post.`;
 }
 
 /** "5:10 PM ET". */

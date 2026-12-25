@@ -104,7 +104,13 @@ describe('the page', () => {
         },
         read: () =>
           Promise.resolve({
-            stories: { stale: false, closings, chance: null, wait: null },
+            stories: {
+              stale: false,
+              closings,
+              chance: null,
+              here: { school: null, few: null },
+              wait: null,
+            },
           } as unknown as Awaited<ReturnType<PostServices['read']>>),
         picture: () => Promise.resolve({ file: new File([], 'a.png'), alt: '', map: true }),
       }),

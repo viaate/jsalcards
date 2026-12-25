@@ -117,6 +117,7 @@ function toldOf(
   districts: readonly Made[],
   now = MORNING,
   town: { readonly name: string; readonly state: string } = { name: 'Elmford', state: 'IN' },
+  school: Parameters<typeof storiesFor>[0]['school'] = null,
 ): Stories {
   const directory = directoryOf(districts);
   const stamp: DirectoryStamp = {
@@ -185,7 +186,8 @@ function toldOf(
   const hit = { kind: 'city', id: '1', state: town.state, ...SPOT } as const;
   const found = foundFor(directory, hit, { name: town.name, sub: '' }, true);
   if (found === null) throw new Error('no schools');
-  return storiesFor({ directory, live: { closings, covered: null, predictions }, now, ...found });
+  const live = { closings, covered: null, predictions };
+  return storiesFor({ directory, live, now, school, ...found });
 }
 const closingsOf = (...args: Parameters<typeof toldOf>): ClosingsStory => {
   const story = toldOf(...args).closings?.story;
@@ -288,6 +290,54 @@ describe('the districts a closings post names', () => {
     expect(postText(two)).toContain('• Birch: both schools closed\n');
     const three = closingsOf([{ ...closed, schools: times(3, CLOSED) }]);
     expect(postText(three)).toContain('• Birch: all 3 schools closed\n');
+  });
+});
+
+describe('the schools here with no closings post', () => {
+  const on = { day: DAY, when: 'today' } as const;
+  const birch = (...lit: number[]): Made => ({
+    name: 'Birch Community Schools',
+    schools: [...lit, ...times(20 - lit.length)],
+  });
+  const oak: Made = { name: 'Oak Community Schools', schools: times(20), chance: 0.6 };
+
+  it('are counted where one or two of them show a status', () => {
+    const one = toldOf([birch(CLOSED), oak]);
+    expect(one.closings).toBeNull();
+    expect(one.here).toEqual({ school: null, few: { counts: [1, 0, 0, 0], ...on } });
+    // It is the page's to say: the words of the chance have none of it.
+    expect(story(one.chance)).not.toHaveProperty('few');
+    const two = toldOf([birch(CLOSED, DELAYED), oak]).here;
+    expect(two.few).toEqual({ counts: [1, 1, 0, 0], ...on });
+    expect(toldOf([birch(CLOSED), oak], EVENING).here.few).toEqual({
+      counts: [1, 0, 0, 0],
+      day: DAY,
+      when: 'tomorrow',
+    });
+  });
+
+  it('are none where none of them does, and not told where there is a post', () => {
+    expect(toldOf([birch(), oak]).here.few).toBe('none');
+    const three = toldOf([birch(CLOSED, CLOSED, CLOSED), oak]);
+    expect(three.closings).not.toBeNull();
+    expect(three.here.few).toBeNull();
+    // One of a small place's is enough for a post.
+    expect(toldOf([birch(CLOSED)]).here.few).toBeNull();
+  });
+
+  it('have the picked one’s own status beside them, where it shows one', () => {
+    const named = { name: 'Elmford Day School' };
+    const here = (at: number, ...lit: number[]) =>
+      toldOf([birch(...lit), oak], MORNING, undefined, { at, ...named }).here;
+    expect(here(1, CLOSED, REMOTE)).toEqual({
+      school: { ...named, status: REMOTE, ...on },
+      few: { counts: [1, 0, 1, 0], ...on },
+    });
+    expect(here(2, CLOSED, REMOTE).school).toBeNull();
+    expect(here(0, CLOSED, CLOSED, CLOSED)).toEqual({
+      school: { ...named, status: CLOSED, ...on },
+      few: null,
+    });
   });
 });
 

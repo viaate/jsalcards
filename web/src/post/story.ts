@@ -7,7 +7,7 @@ import type { ChanceView } from '../app/chance';
 import { districtView } from '../app/district';
 import type { LiveFiles } from '../app/school';
 import { NEW_YORK_CITY, clearDistrict, inState, leadOf } from '../copy-post';
-import type { ChanceStory, ClosingsStory } from '../copy-post';
+import type { ChanceStory, ClosingsStory, HereNow } from '../copy-post';
 import { litStatus } from '../data/closings';
 import { KIND_FLAGS } from '../data/details-format';
 import type { Directory } from '../data/directory';
@@ -57,6 +57,8 @@ export interface Stories {
   readonly stale: boolean;
   readonly closings: Told<ClosingsStory> | null;
   readonly chance: Told<ChanceStory> | null;
+  /** Why no closings post is made here, and the status of the school picked (hereText). */
+  readonly here: HereNow;
   /** Where the map waits for the next school day: when the next chance shows, as its panel says. */
   readonly wait: string | null;
 }
@@ -115,9 +117,17 @@ export function storiesFor(input: {
   readonly place: Place;
   readonly area: Area;
   readonly now: Date;
+  /** The school picked, by its position in the directory, and its name as shown. */
+  readonly school?: { readonly at: number; readonly name: string } | null;
 }): Stories {
-  const { directory, live, place, area, now } = input;
-  const none: Stories = { stale: true, closings: null, chance: null, wait: null };
+  const { directory, live, place, area, now, school: picked = null } = input;
+  const none: Stories = {
+    stale: true,
+    closings: null,
+    chance: null,
+    here: { school: null, few: null },
+    wait: null,
+  };
   const { closings, predictions } = live;
   const read = parseInstant(closings?.generated_at);
   const made = parseInstant(predictions?.generated_at);
@@ -213,20 +223,32 @@ export function storiesFor(input: {
     const around = litOf(area.wider);
     if (around.length >= AREA_LEAST) [counted, lit] = [area.wider, around];
   }
+  /** A school's map day, and how its own clock calls it. */
+  const dayOf = (school: number): { day: LocalDate; when: 'today' | 'tomorrow' } | null => {
+    const zone = zoneAt(school);
+    const day = mapDay(now, zone);
+    const today = clockToday(now, zone);
+    return day === null || today === null
+      ? null
+      : { day, when: day === today ? 'today' : 'tomorrow' };
+  };
+  const countsOf = (each: readonly Mark[]): [number, number, number, number] => {
+    const counts: [number, number, number, number] = [0, 0, 0, 0];
+    for (const { status } of each) counts[status ?? 0] += 1;
+    return counts;
+  };
   let told: Told<ClosingsStory> | null = null;
   const first = lit[0];
   const least = area.area ? Math.min(AREA_LEAST, AREA_SHARE * counted.length) : 1;
   if (first !== undefined && lit.length >= least) {
     const zone = zoneAt(first.school);
-    const day = mapDay(now, zone);
-    const today = clockToday(now, zone);
-    if (day !== null && today !== null && zone !== null) {
-      const counts: [number, number, number, number] = [0, 0, 0, 0];
+    const on = dayOf(first.school);
+    if (on !== null && zone !== null) {
+      const counts = countsOf(lit);
       let named = 0;
       let snow = 0;
-      for (const { status, school } of lit) {
-        counts[status ?? 0] += 1;
-        const reason = rowOn(closings, day, school)?.reason ?? null;
+      for (const { school } of lit) {
+        const reason = rowOn(closings, on.day, school)?.reason ?? null;
         if (reason !== null) named += 1;
         if (reason === Reason.winter_storm || reason === Reason.ice) snow += 1;
       }
@@ -241,8 +263,7 @@ export function storiesFor(input: {
           ...base,
           ...(soleId === undefined ? {} : { link: districtLink(soleId) }),
           kind: 'closings',
-          day,
-          when: day === today ? 'today' : 'tomorrow',
+          ...on,
           updated: read,
           timeZone: zone,
           snow: named > 0 && snow * 2 > named,
@@ -255,6 +276,20 @@ export function storiesFor(input: {
       };
     }
   }
+
+  // The page's own line: why the schools here make no closings post, and the picked one's status.
+  const few = told === null && first !== undefined && lit.length < least;
+  const fewOn = few ? dayOf(first.school) : null;
+  const status =
+    picked === null ? null : litStatus(closings, stamp, picked.at, zoneAt(picked.at), now);
+  const pickedOn = picked === null || status === null ? null : dayOf(picked.at);
+  const here: HereNow = {
+    school:
+      picked === null || status === null || pickedOn === null
+        ? null
+        : { name: picked.name, status, ...pickedOn },
+    few: first === undefined ? 'none' : fewOn && { counts: countsOf(lit), ...fewOn },
+  };
 
   // The chance: each district's, as its panel shows it.
   let chance: Told<ChanceStory> | null = null;
@@ -312,5 +347,5 @@ export function storiesFor(input: {
       accounts: accountsOf(same.map((each) => each.district)),
     };
   }
-  return { stale: false, closings: told, chance, wait };
+  return { stale: false, closings: told, chance, here, wait };
 }
