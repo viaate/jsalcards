@@ -13,7 +13,7 @@ import type { WhyView } from '../src/app/chance';
 import { ownSchool } from '../src/app/school';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
-import { lookupFormat, pagesFormat } from '../src/copy-pages';
+import { lookupFormat, pagesCopy, pagesFormat } from '../src/copy-pages';
 import { schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
@@ -25,6 +25,7 @@ import { tieBreaks } from '../src/pages/render';
 import {
   AI_CRAWLERS,
   LLMS_CREDIT,
+  LLMS_FRESH,
   LLMS_NO_GUESS,
   LLMS_TELL,
   LOCKED_ROBOTS,
@@ -565,34 +566,47 @@ describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spe
 });
 
 describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)', () => {
-  it('says what every school’s forecast is for, from the directory facts the page shows', () => {
+  it('says under a chance which school it is for, by the facts the page shows, and nothing where there is no chance', () => {
     const files = build();
     expect(visible(schoolOf(files, SHAWNEE_MISSION_EAST))).toContain(
-      'This forecast is for Shawnee Mission East High as the federal school directory lists it: one entry, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
+      'Updated Tue, Dec 1, 5:30 AM CST This is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
     );
-    // With no chance to show, it still says what the forecast is for.
-    expect(visible(schoolOf(files, BORDER_STAR))).toContain(
-      'The chance of a snow day is on the live map. This forecast is for Border Star Montessori as the federal school directory lists it: one entry, grades PK–6, at 6321 Wornall Rd, Kansas City, MO 64113.',
-    );
+    // With no chance to show, "this" would be nothing: the words to the live map end the section.
+    const star = schoolOf(files, BORDER_STAR);
+    expect(star).toContain(`<p>${pagesCopy.chanceMissing}</p></section>`);
+    expect(visible(star)).not.toContain('This is for');
+    for (const [file, html] of HTML(build({ predictions: null }))) {
+      expect(html, file).not.toContain('class="for"');
+    }
     // One rule for every school: its own name, grades and address, never anything else.
+    let said = 0;
     for (const row of ROWS.keys()) {
       const html = schoolOf(files, row);
       const name = /<h1>([^<]+)<\/h1>/u.exec(html)?.[1] ?? '';
-      const found =
-        /<p class="for">This forecast is for (.+?) as the federal school directory lists it: one entry(?:, grades? ([^,]+))?(?:, at (.+))?\.<\/p>/u.exec(
-          html,
-        );
-      expect(found?.[1], name).toBe(name);
-      expect(visible(html)).toContain(`Grades ${found?.[2] ?? ''}`);
+      const found = /<p class="for">(.+?)<\/p>/u.exec(html)?.[1];
+      if (html.includes(`<p>${pagesCopy.chanceMissing}</p>`)) {
+        expect(found, name).toBeUndefined();
+        continue;
+      }
+      said += 1;
+      const says = (label: string): string =>
+        new RegExp(`<dt>${label}</dt><dd>(.*?)</dd>`, 'u').exec(html)?.[1] ?? '';
       // The address as About the school shows it: the street, then the town on its own line.
-      expect(found?.[3], name).toBeDefined();
-      expect(visible(html)).toContain(`Address ${(found?.[3] ?? '').replace(', ', ' ')}`);
+      const where = says(pagesCopy.address).replace('<br>', ', ');
+      expect(where, name).not.toBe('');
+      expect(found, name).toBe(
+        `This is for ${name}, grades ${says(pagesCopy.grades)}, at ${where}.`,
+      );
     }
+    expect(said).toBeGreaterThan(1);
     expect(pagesFormat.forecastFor('Lincoln Elementary', null, null)).toBe(
-      'This forecast is for Lincoln Elementary as the federal school directory lists it: one entry.',
+      'This is for Lincoln Elementary.',
     );
     expect(pagesFormat.forecastFor('Lincoln Elementary', 'K', 'Springfield, IL')).toBe(
-      'This forecast is for Lincoln Elementary as the federal school directory lists it: one entry, grade K, at Springfield, IL.',
+      'This is for Lincoln Elementary, grade K, at Springfield, IL.',
+    );
+    expect(pagesFormat.forecastFor('Lincoln Elementary', null, 'Springfield, IL')).toBe(
+      'This is for Lincoln Elementary, at Springfield, IL.',
     );
   });
 
@@ -1179,7 +1193,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     );
   });
 
-  it('opens each school page with its build time, and tells AI tools to check it', () => {
+  it('opens each school page with its build time and points a person to the live map; the ?t= rule for AI tools is in llms.txt alone', () => {
     const files = build();
     const page =
       [...files.entries()].find(([file]) =>
@@ -1188,10 +1202,18 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     expect(page).toMatch(
       /<p class="built">Page built <time datetime="[^"]+Z">[^<]+ [A-Z]{2,5}<\/time><\/p>/u,
     );
-    expect(files.get('llms.txt') ?? '').toContain('Each school page starts with "Page built"');
-    expect(page).toContain(
-      '<p class="built-note">If this is more than 15 minutes old, load the page again with ?t= and the current time added to its address.</p>',
+    expect(page).toContain('<p class="built-note">The live map always has the newest.</p>');
+    // The rule that keeps an AI tool off an old copy of the page: its own file still says it.
+    expect(files.get('llms.txt') ?? '').toContain(`${LLMS_NO_GUESS}\n${LLMS_FRESH}\n`);
+    expect(LLMS_FRESH).toContain(
+      'Add a unique query string to each address you fetch, such as ?t=<the current Unix time>.',
     );
+    expect(LLMS_FRESH).toContain(
+      'Each school page starts with "Page built" and a time. If that is more than 15 minutes before the current time, fetch the page again with a new ?t= value before you answer.',
+    );
+    for (const [file, html] of [...HTML(files), [NOT_FOUND, files.get(NOT_FOUND) ?? ''] as const]) {
+      expect(visible(html), file).not.toContain('?t=');
+    }
   });
 
   it('is linked from llms.txt, with the rule never to guess a page’s address', () => {
@@ -1209,7 +1231,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
 });
 
 describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
-  it('says how to find a school in its markup, for a reader that runs no script', () => {
+  it('says how to find a school in its markup: a person the live map first, then the states; tools the two address patterns under that', () => {
     const html = build().get(NOT_FOUND) ?? '';
     const text = visible(html);
     expect(html).toContain('<title>Page not found | Snowlight</title>');
@@ -1219,7 +1241,11 @@ describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
       `By name: ${SITE}/schools/<state>/names/<first two letters of the name>.txt`,
     );
     expect(text).toContain(`By NCES id: ${SITE}/schools/ids/<first 7 digits of the id>.txt`);
-    expect(html).toContain(`<a href="/schools/">${SITE}/schools/</a>`);
+    // What a person reads first, from the heading on: the map, then the list of states.
+    const main = /<main>(.*?)<\/main>/u.exec(html)?.[1] ?? '';
+    expect(main).toMatch(
+      /^<h1>Page not found<\/h1><p>There is no page at this address\. You can find your school on the live map, or by its state\.<\/p><p class="map"><a href="\/">Live map<\/a><\/p><p class="map"><a href="\/schools\/">Schools by state<\/a><\/p><p>For apps and other tools:<\/p><ul><li>By name: [^<]+<\/li><li>By NCES id: [^<]+<\/li><\/ul>$/u,
+    );
     expect(text).not.toMatch(
       /source:|\bcit(?:e|ation)|credit|attribution|licen[cs]e|courtesy of|\b(?:today|tomorrow)\b/iu,
     );

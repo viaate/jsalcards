@@ -721,7 +721,7 @@
     color: var(--text-3);
   }
 
-  /* A 375-wide phone keeps "Chance alerts only" and both times on one line. */
+  /* A 320-wide phone keeps "No chance alerts" and both times on one line. */
   @media (max-width: 389px) {
     .pick {
       padding: 0 6px;

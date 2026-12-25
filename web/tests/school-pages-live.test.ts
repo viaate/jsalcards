@@ -156,7 +156,7 @@ describe('the refresh (src/pages/live.ts)', () => {
   it('keeps the sentence under the chance, and leaves out a reason the newer file may not give', () => {
     const doc = withReason();
     const sentence = doc.querySelector('section p.for')?.textContent ?? '';
-    expect(sentence).toMatch(/^This forecast is for Shawnee Mission East High /u);
+    expect(sentence).toMatch(/^This is for Shawnee Mission East High, grades 9–12, at /u);
     expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
     expect(doc.querySelector('section p.for')?.textContent).toBe(sentence);
     expect(doc.querySelectorAll('p.for')).toHaveLength(1);
@@ -183,6 +183,39 @@ describe('the refresh (src/pages/live.ts)', () => {
     expect(sections(stale)).toEqual(
       sections(new DOMParser().parseFromString(old ?? '', 'text/html')),
     );
+  });
+
+  it('says which school a chance is for as soon as there is one, on every page, and no more once there is none', () => {
+    const at = { builtAt: AT, live: SCRIPT };
+    const without = [...pages({ closings: null, predictions: null, ...at }).values()];
+    const built = [...pages({ ...NEWER, ...at }).values()];
+    const mains = (texts: string[]): Document[] =>
+      texts
+        .filter((text) => text.includes('data-school="'))
+        .map((text) => new DOMParser().parseFromString(text, 'text/html'));
+    const chanceOf = (doc: Document): string | undefined =>
+      [...doc.querySelectorAll('section')].find(
+        (element) => element.querySelector('h2')?.textContent === 'Snow day chance',
+      )?.outerHTML;
+    const blank = mains(without);
+    const whole = mains(built);
+    expect(blank.length).toBe(5);
+    let said = 0;
+    for (const [n, doc] of blank.entries()) {
+      expect(doc.querySelector('p.for')).toBeNull();
+      const bare = chanceOf(doc);
+      expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
+      // The very section the build writes from the same files, its name, grades and address too.
+      const same = whole[n];
+      if (same === undefined) throw new Error('a page only one build has');
+      expect(doc.querySelector('h1')?.textContent).toBe(same.querySelector('h1')?.textContent);
+      expect(chanceOf(doc)).toBe(chanceOf(same));
+      said += doc.querySelectorAll('p.for').length;
+      expect(refresh(doc, NEWER, new Date('2026-12-01T14:10:00Z'), STAMP)).toBe(true);
+      expect(doc.querySelector('p.for')).toBeNull();
+      expect(chanceOf(doc)).toBe(bare);
+    }
+    expect(said).toBeGreaterThan(1);
   });
 
   it('gives way to the live map when the files are more than 90 minutes old', () => {

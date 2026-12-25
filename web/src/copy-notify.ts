@@ -30,7 +30,7 @@ export const notifyCopy = /* @__PURE__ */ deepFreeze({
     blocked: 'Blocked in site settings',
     unsupported: 'Not in this browser',
     failed: 'Try again',
-    noSchools: 'Save a school first',
+    noSchools: 'Pin a school first',
     status: 'Closings and delays',
     chance: 'Chance alerts',
     /** The 30%, 50% and 70% choice under chance alerts, as a screen reader names it. */
@@ -39,7 +39,7 @@ export const notifyCopy = /* @__PURE__ */ deepFreeze({
     nightTime: 'Send at',
     quiet: 'Quiet hours',
     /** Beside the quiet hours: only chance alerts wait, closings still come through. */
-    quietHolds: 'Chance alerts only',
+    quietHolds: 'No chance alerts',
     quietFrom: 'Quiet hours start',
     quietTo: 'Quiet hours end',
     turnOffAll: 'Turn off everywhere',
@@ -151,7 +151,8 @@ function openBody(localDate: string, timeZone: string, now: Date): string {
 
 /**
  * A chance notification: "Tomorrow (Wed, Jan 13): 62% chance of no school"; after a rise of
- * 20 points or more, "Tomorrow (Wed, Jan 13): up to 82% chance of no school".
+ * 20 points or more, "Tomorrow (Wed, Jan 13): the chance of no school went up to 82%" ("up to
+ * 82% chance" reads as 82% at most).
  */
 function chanceBody(
   percent: number,
@@ -160,8 +161,11 @@ function chanceBody(
   timeZone: string,
   now: Date,
 ): string {
-  const chance = `${format.chance(percent / 100)} chance of no school`;
-  return `${heading(localDate, now, timeZone)}: ${rise ? 'up to ' : ''}${chance}`;
+  const chance = format.chance(percent / 100);
+  const said = rise
+    ? `the chance of no school went up to ${chance}`
+    : `${chance} chance of no school`;
+  return `${heading(localDate, now, timeZone)}: ${said}`;
 }
 
 /** The evening check: "Tomorrow (Wed, Jan 13): 35% chance of no school". */

@@ -35,7 +35,7 @@ export const accountCopy = /* @__PURE__ */ deepFreeze({
     /** Log in takes a username, an email, or the admin’s name. */
     loginField: 'Username or email',
     username: 'Username',
-    usernameHint: '3 to 20 letters, numbers or underscores. Others see it next to your number.',
+    usernameHint: '3 to 20 letters, numbers or underscores. Other people can see it.',
     usernameFree: 'That username is free.',
     checking: 'Checking…',
     password: 'Password',
@@ -53,7 +53,7 @@ export const accountCopy = /* @__PURE__ */ deepFreeze({
   username: {
     title: 'Pick a username',
     renamedTitle: 'Pick a new username',
-    intro: 'Your account needs a username. Others see it next to your number.',
+    intro: 'Your account needs a username. Other people can see it.',
     renamed: 'Your username was changed. Pick a new one.',
     passwordNote: 'Enter your password once to finish setting up your account.',
     save: 'Save username',
@@ -67,7 +67,7 @@ export const accountCopy = /* @__PURE__ */ deepFreeze({
   },
   schools: {
     title: 'My schools',
-    empty: 'Pin a school from its panel and it shows here, on every device you log in on.',
+    empty: 'Open a school on the map and pin it. It shows here, on every device you log in on.',
     remove: 'Remove',
     pinned: 'Pinned',
     full: 'You can keep up to 5 schools. Remove one to add another.',
@@ -88,7 +88,7 @@ export const accountCopy = /* @__PURE__ */ deepFreeze({
     privacyTitle: 'Privacy',
     back: 'Back to settings',
     privacy:
-      'Your account keeps your name, your email, your username and number, your saved schools, and when you signed up and last logged in. Your password never leaves this device: Snowlight keeps only scrambled keys made from it. You can delete your account at any time here, and its name and email go with it.',
+      'Your account keeps your name, your email, your username and join number, your saved schools, and when you signed up and last logged in. Your password never leaves this device: Snowlight keeps only scrambled keys made from it. You can delete your account at any time here, and its name and email go with it.',
     adminNote: 'The admin’s password is set in the repository’s secrets.',
   },
   errors: {

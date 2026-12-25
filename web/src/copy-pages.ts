@@ -61,8 +61,10 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   },
   /** The site's page for an address it has no page at (404.html). */
   notFound: 'Page not found',
-  notFoundIntro: 'There is no page at this address. To find a school’s page:',
-  notFoundAll: 'Every state, district and school:',
+  notFoundIntro:
+    'There is no page at this address. You can find your school on the live map, or by its state.',
+  /** Above the two address patterns (lookupFormat.notFoundByName and notFoundById). */
+  notFoundTools: 'For apps and other tools:',
 });
 
 export type PagesCopy = typeof pagesCopy;
@@ -84,9 +86,12 @@ function moment(instant: Date, timeZone: string): string {
   return `${format.day(format.localDay(instant, timeZone))}, ${format.time(instant, timeZone)} ${zone}`;
 }
 
-/** Under a school page's build time, for a reader that may hold an old copy of the page. */
+/**
+ * Under a school page's build time, for a person who may hold an old copy of the page. How an AI
+ * tool asks for a new copy is in /llms.txt (pages/site-files.ts LLMS_FRESH).
+ */
 function builtNote(): string {
-  return 'If this is more than 15 minutes old, load the page again with ?t= and the current time added to its address.';
+  return 'The live map always has the newest.';
 }
 
 /** The words before a school page's build time: "Page built Mon, Nov 30, 11:55 AM CST". */
@@ -125,16 +130,15 @@ function chanceLine(day: string, noSchool: number, delay: number): string {
 }
 
 /**
- * What a school's forecast is for, by the one directory entry the page is for, in the facts the
- * page shows: "This forecast is for Hollywood Senior High as the federal school directory lists
- * it: one entry, grades 9–12, at 1521 N Highland Ave, Los Angeles, CA 90028." Each part only where
- * the directory gives it.
+ * Which school a chance is for, so nobody takes it for another of the same name, in the facts the
+ * page shows: "This is for Hollywood Senior High, grades 9–12, at 1521 N Highland Ave, Los
+ * Angeles, CA 90028." Each part only where the directory gives it.
  */
 function forecastFor(name: string, grades: string | null, address: string | null): string {
-  const parts = ['one entry'];
+  const parts = [name];
   if (grades !== null) parts.push(`${grades.includes('–') ? 'grades' : 'grade'} ${grades}`);
   if (address !== null) parts.push(`at ${address}`);
-  return `This forecast is for ${name} as the federal school directory lists it: ${parts.join(', ')}.`;
+  return `This is for ${parts.join(', ')}.`;
 }
 
 /** A name list's first line: "Schools in California whose names start with HO. Each line: ...". */

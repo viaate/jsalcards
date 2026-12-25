@@ -6,6 +6,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { notifyCopy } from '../src/copy-notify';
 import { connectedAs, tripsCopy } from '../src/copy-trips';
 import { ACCOUNTS_URL } from './accounts-server';
 import { TRIPS_NOW, TripsApi, serveTripFlights, type StubTrip } from './trips-stub';
@@ -421,7 +422,7 @@ test('Settings for a Flights-only account says whether trip alerts reach this de
   await expect(group).toBeVisible();
   // No saved school: the note is about school alerts only, never a condition for trip alerts.
   await expect(sheet).toContainText(tripsCopy.notify.noSchools);
-  await expect(sheet).not.toContainText('Save a school first');
+  await expect(sheet).not.toContainText(notifyCopy.settings.noSchools);
   // The browser blocks notifications (headless Chromium's default): said, with no button.
   await expect(group.getByTestId('flights-device')).toContainText(tripsCopy.notify.deviceBlocked);
   await expect(group).toContainText(tripsCopy.notify.blockedHint);

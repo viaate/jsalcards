@@ -181,7 +181,7 @@ export const tripsCopy = /* @__PURE__ */ deepFreeze({
       'Trip alerts will not come to this device. Allow notifications for this site in your browser settings.',
     cannotHint: 'Trip alerts will not come to this device.',
     turnOn: 'Turn on notifications',
-    noSchools: 'School alerts start when you save a school.',
+    noSchools: 'School alerts start when you pin a school.',
     thresholdHint:
       'We alert you when the chance of a cancel or a 45+ minute delay reaches this. The evening check tells you either way.',
     nightTime: 'Time, at the airport you leave from',
