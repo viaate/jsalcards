@@ -1335,6 +1335,7 @@
         "290000401492",
         "290000401991"
       ],
+      "visit": "290000401484",
       "lines": [
         "These schools closed for / an earthquake that never came.",
         "New Madrid, Missouri, 1990. / A man gave it / a 50 percent chance.",
@@ -1371,6 +1372,14 @@
         {
           "fact": "People bought T-shirts saying 'It's Our Fault' and 'The Biggest Earthquake That Never Happened'.",
           "sources": [3]
+        },
+        {
+          "fact": "A restaurant in New Madrid sold 'quakeburgers' that day.",
+          "sources": [1, 2]
+        },
+        {
+          "fact": "Many scientists said that no one can predict earthquakes accurately.",
+          "sources": [2, 3]
         }
       ],
       "sources": [
@@ -1379,23 +1388,109 @@
           "publisher": "BuzzFeed News",
           "title": "25 Years After The Great Missouri Earthquake That Never Happened",
           "date": "2015-12-05",
-          "says": "Schools in New Madrid were closed on Monday, December 3, 1990 because of Browning's prediction; news crews filled the town; nothing happened."
+          "says": "Schools in New Madrid were closed on Monday, December 3, 1990 because of Browning's prediction; news crews filled the town; one restaurant served 'quakeburgers', their top bun and patty jaggedly torn; the town's name is said MAD-rid; nothing happened."
         },
         {
           "url": "https://pubs.usgs.gov/circ/1993/1083/report.pdf",
           "publisher": "St. Louis Post-Dispatch (5 Dec 1990) and USA Today (29 Nov 1990), reprinted in U.S. Geological Survey Circular 1083",
           "title": "Responses to Iben Browning's Prediction of a 1990 New Madrid, Missouri, Earthquake",
           "date": "1993",
-          "says": "Post-Dispatch: the forecast cost New Madrid County pupils two days of school; the district's business manager discusses the decision to close the county's schools Monday and Tuesday; children return Wednesday. USA Today: the superintendent says school is cancelled Monday and Tuesday in reaction to the community's wishes."
+          "says": "Post-Dispatch: the forecast cost New Madrid County pupils two days of school; the district's business manager discusses the decision to close the county's schools Monday and Tuesday; children return Wednesday. USA Today: the superintendent says school is cancelled Monday and Tuesday in reaction to the community's wishes. The report itself: a local restaurant featured 'quakeburgers', and no one can predict when an earthquake will strike."
         },
         {
           "url": "https://www.deseret.com/1990/12/3/18894314/quake-forecast-closes-schools-br/",
           "publisher": "Deseret News",
           "title": "Quake Forecast Closes Schools",
           "date": "1990-12-03",
-          "says": "Same-day report: more than a dozen districts in Arkansas and Missouri closed Monday and Tuesday; describes New Madrid's media crowds and T-shirts; many scientists called the theory nonsense. It does not name New Madrid's schools."
+          "says": "Same-day report: a forecast of a 50-50 chance for a major earthquake that week; more than a dozen districts in Arkansas and Missouri closed Monday and Tuesday; describes New Madrid's media crowds and T-shirts; many scientists called the theory nonsense and said that no one can predict earthquakes accurately. It does not name New Madrid's schools."
         }
-      ]
+      ],
+      "inThisTown": {
+        "bars": 10,
+        "pace": 0.97,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, school has an *earthquake* on Monday.",
+            "shot": "New Madrid from above at night, the town sign. Before the school a letter board, whole in the first frame: MONDAY: EARTHQUAKE. On every beat the school alone gives one soft hop, like a washing machine, its flag and a ball on the lawn with it. The houses next door stand perfectly still.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1.25,
+            "after": 0.4,
+            "say": "And *Tuesday*.",
+            "shot": "A block kid at the front door with a backpack puts on a hard hat in the pause. A second hard hat drops on top of the first. The kid looks at us.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1.75,
+            "say": "Wednesday is *pizza*.",
+            "shot": "The same kid at a table takes both hats off at once and lays them down. A slice slides in from the right, its cheese still stretching back out of the picture.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.5,
+            "after": 0.45,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light on the Mississippi. The drop begins.",
+            "fact": "closed its schools on Monday and Tuesday, December 3 and 4, 1990, because of the prediction"
+          },
+          {
+            "bar": 3,
+            "say": "New {Madrid|Maddrid}, Missouri, 1990.",
+            "shot": "The drop lands on the real streets at the river's bend. A small plate under the sign reads Mon, Dec 3, 1990. The one camera flight ends here.",
+            "fact": "closed its schools on Monday and Tuesday, December 3 and 4, 1990, because of the prediction",
+            "stay": true
+          },
+          {
+            "bar": 4,
+            "say": "A man said a big quake was {*50-50*|fifty-fifty}.",
+            "shot": "A big coin of light spins over the roofs: one face a house, the other the same house with one crack. It lands on its edge and stays there, and 50-50 lights up on the rim. The man is not shown.",
+            "fact": "predicted a 50 percent chance of a major earthquake around December 3, 1990"
+          },
+          {
+            "bar": 5.25,
+            "after": 0.4,
+            "say": "So school closed *both days*.",
+            "shot": "From above, the county's six schools turn blue one by one at their real places. Two small plates, Mon and Tue, click on. A last block kid skips off the lawn.",
+            "fact": "closed its schools on Monday and Tuesday, December 3 and 4, 1990, because of the prediction"
+          },
+          {
+            "bar": 6,
+            "say": "The quake was *absent*.",
+            "shot": "Close on an earthquake recorder. The paper rolls, the needle draws a perfectly straight line. The needle itself writes the word absent in neat handwriting and goes on straight.",
+            "fact": "The predicted earthquake never came."
+          },
+          {
+            "bar": 6.75,
+            "say": "One place sold *quakeburgers*.",
+            "shot": "A burger of light as wide as the street drops onto a plate. Its top bun and patty are torn in a jagged zigzag, as the real one was. The sesame seeds hop once and settle. No restaurant's name.",
+            "fact": "A restaurant in New Madrid sold 'quakeburgers' that day."
+          },
+          {
+            "bar": 7.5,
+            "after": 0.25,
+            "say": "Close enough to *pizza*.",
+            "shot": "The kid from the pizza shot, both hats on again, pulls a wedge out of the burger as if it were a slice, cheese stretching. Looks at it, shrugs, bites.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 8.25,
+            "after": 0.4,
+            "say": "Nobody can predict quakes. Snowlight sticks to *snow days*.",
+            "shot": "The country at night. The letter board stands by the name Snowlight. EARTHQUAKE drops off letter by letter, SNOW DAY clicks in, in blue. The real closings of Tue, Dec 15 light one by one, light snow falls. In the last half second the first board is back, which leads to the first frame.",
+            "fact": [
+              "no one can predict earthquakes accurately",
+              "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+            ]
+          }
+        ],
+        "caption": "In this town, school has an earthquake on Monday.\nWednesday is pizza. What should Thursday be?\n#newmadrid #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "*EARTHQUAKE* / ON MONDAY",
+          "at": 1.0
+        }
+      }
     },
     {
       "key": "bats-st-marys-ga-2026",
