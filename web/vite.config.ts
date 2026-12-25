@@ -81,7 +81,7 @@ export default defineConfig(({ mode }) => {
           // Whether the forecast uses a storm over the days off, for the page How Snowlight guesses
           // (tools/days-off-switch.ts; src/copy-how.ts).
           __DAYS_OFF__: JSON.stringify(daysOffServed()),
-          // Whether it lends Missouri's number for the day after a closing to every state, for the
+          // What it lends of Missouri's number for the day after a closing to every state, for the
           // same page (tools/day-after-switch.ts; src/copy-how.ts).
           __DAY_AFTER_LENT__: JSON.stringify(dayAfterLent()),
         },

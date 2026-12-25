@@ -529,7 +529,8 @@ class PooledBase(CompactModel):
 type RecordState = Literal["MO"]
 """A state whose own school records count the day after a winter closing (its open days
 too): Missouri's (``config/predict.yaml`` ``model.day_after``). Another state's district takes
-Missouri's record of the day after only while ``model.day_after_lent`` is on (``borrowed``)."""
+Missouri's record of the day after only as far as ``model.day_after_lent`` lends it
+(``borrowed``)."""
 
 
 type RecordWeather = Literal["advisory", "cold"]

@@ -12,7 +12,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Literal, cast
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -777,50 +777,64 @@ def test_the_how_page_says_the_starts_the_config_holds() -> None:
     assert (START_FROM_LISTS in words) is (round(target["cold"], 6) == 10.0)
 
 
-NEXT_DAY = {
-    "on": "We use that number in every state.",
-    "off": "We use that number only in Missouri.",
+NEXT_DAY: dict[world.Lent, tuple[str, ...]] = {
+    "on": (
+        "We use that number in every state.",
+        "We use it when school was off under a winter alert.",
+        "If the next day has no alert, it starts at that number. If it has an alert, it starts no"
+        " lower.",
+    ),
+    "alert_days": (
+        "We use that number when school was off under a winter alert.",
+        "If the next day has an alert, it starts no lower than that number, in every state.",
+        "If it has no alert, it starts at that number only in Missouri.",
+    ),
+    "off": (
+        "We use that number only in Missouri.",
+        "We use it when school was off under a winter alert.",
+        "If the next day has no alert, it starts at that number. If it has an alert, it starts no"
+        " lower.",
+    ),
 }
 """The How page's words on where Missouri's number for the day after a winter closing is used, by
 ``model.day_after_lent``."""
 NEXT_DAY_ELSEWHERE = (
     "In other states, the next day with no alert starts low, like other days with no alert."
 )
-"""... and, where it is not lent, on every other state's."""
+"""... and, where a day with no alert does not take it, on every other state's."""
 
 
 def test_the_how_page_says_where_missouri_s_next_day_number_is_used() -> None:
-    """The page holds the words of both settings and shows the one the config says: a build of the
+    """The page holds the words of each setting and shows the one the config says: a build of the
     site reads the same line (web/tools/day-after-switch.ts, held by web/tests), so turning the
-    line on or off leaves neither the page nor the chances behind. Each setting's words are what
-    the model does with it: every district takes the number or only Missouri's, and with it not
-    lent another state's next day starts where its other days with no alert do."""
+    line leaves neither the page nor the chances behind. Each setting's words are what the model
+    does with it: every district takes the number, or only Missouri's, on the next day with no
+    alert, as the floor under one with an alert, or on both; and where the first does not take it,
+    another state's next day starts where its other days with no alert do."""
     words = (WEB / "copy-how.ts").read_text()
-    assert all(words.count(said) == 1 for said in NEXT_DAY.values())
-    assert "${DAY_AFTER_LENT ? nextDayCopy.lent : nextDayCopy.own}" in words
-    lent, own = (
-        re.search(rf"^  {name}: '(.*)',$", words, re.MULTILINE) for name in ("lent", "own")
+    assert "${NEXT_DAY}" in words
+    assert "nextDayCopy[typeof __DAY_AFTER_LENT__ === 'string' ? __DAY_AFTER_LENT__ : 'off']" in (
+        words
     )
-    assert lent is not None
-    assert own is not None
-    assert lent[1].startswith(NEXT_DAY["on"])
-    assert own[1].startswith(NEXT_DAY["off"])
-    assert own[1].endswith(NEXT_DAY_ELSEWHERE)
-    assert NEXT_DAY_ELSEWHERE not in lent[1]
+    for to, parts in NEXT_DAY.items():
+        said = re.search(rf"^  {to}:\s+'(.*)',$", words, re.MULTILINE)
+        assert said is not None, to
+        elsewhere = () if to == "on" else (NEXT_DAY_ELSEWHERE,)
+        assert said[1] == " ".join((*parts, *elsewhere)), to
     built = (WEB.parent / "vite.config.ts").read_text()
     assert "__DAY_AFTER_LENT__: JSON.stringify(dayAfterLent())" in built
-    rule = "We use it when school was off under a winter alert."
-    assert rule in lent[1]
-    assert rule in own[1]
-    missouri = [i for i, leaid in enumerate(world.DISTRICTS) if leaid.startswith("29")]
-    takers: dict[Literal["off", "on"], list[int]] = {
-        "on": list(range(len(world.DISTRICTS))),
-        "off": missouri,
+    every = list(range(len(world.DISTRICTS)))
+    missouri = [i for i in every if world.DISTRICTS[i].startswith("29")]
+    takers: dict[world.Lent, tuple[list[int], list[int]]] = {
+        "on": (every, every),
+        "alert_days": (missouri, every),
+        "off": (missouri, missouri),
     }
-    for to, taking in takers.items():
+    for to, (calm_days, alert_days) in takers.items():
         config = world.day_after_lent(CONFIG, to)
         found = build_model(world.directory(), world.model(), config, lambda _x, _y: None)
-        assert sorted(found.after_record) == taking
+        assert sorted(found.after_record) == alert_days
+        assert [i for i, r in sorted(found.after_record.items()) if not r.floor_only] == calm_days
         calm, after = (SITUATION_POSITION[key] for key in ("none", "none_after"))
         assert np.array_equal(found.p[:, after], found.p[:, calm])
         assert float(found.p[:, after].max()) <= 0.05  # "low" on the panel too (LOW_POINTS)

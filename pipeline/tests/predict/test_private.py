@@ -283,7 +283,7 @@ def test_the_day_after_a_private_school_closed() -> None:
     assert getattr(after.why.base, "borrowed", True)
     # No state's record serves a private school: with every district closed under an alert too, the
     # same day and every other private school's, whether Missouri's is lent to other states or not.
-    for to in ("off", "on"):
+    for to in ("off", "alert_days", "on"):
         config = world.day_after_lent(world.CONFIG, to)
         same = forecast_file(
             build_model(world.directory(), world.model(), config, chicago),

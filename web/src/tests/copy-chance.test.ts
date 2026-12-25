@@ -1293,32 +1293,47 @@ describe('the page How Snowlight guesses', () => {
     // The tests read the page with the number used in Missouri only; a build says where the switch is.
     const page = paragraphs.join(' ');
     expect(page).toContain(
-      `It starts lower than a day with a winter advisory there. ${nextDayCopy.own}`,
+      `It starts lower than a day with a winter advisory there. ${nextDayCopy.off}`,
     );
-    expect(nextDayCopy.own).toContain('We use that number only in Missouri.');
-    expect(nextDayCopy.own).toContain(
-      'In other states, the next day with no alert starts low, like other days with no alert.',
-    );
+    expect(nextDayCopy.off).toContain('We use that number only in Missouri.');
+    for (const elsewhere of [nextDayCopy.off, nextDayCopy.alert_days]) {
+      expect(elsewhere).toContain(
+        'In other states, the next day with no alert starts low, like other days with no alert.',
+      );
+    }
     expect(page).not.toContain('in every state');
-    vi.stubGlobal('__DAY_AFTER_LENT__', true);
-    vi.resetModules();
-    const { howCopy: told } = await import('../copy-how');
-    vi.unstubAllGlobals();
-    // Lent, one paragraph differs, and it is the page as it was before the switch.
-    expect(JSON.stringify(told)).toBe(
-      JSON.stringify(howCopy).replace(nextDayCopy.own, nextDayCopy.lent),
-    );
-    const lent = told.sections
-      .flatMap((section) => section.blocks)
-      .flatMap((block) => ('p' in block ? [block.p] : []))
-      .filter((text) => text.includes(nextDayCopy.lent));
-    expect(lent).toEqual([
-      'The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. It starts lower than a day with a winter advisory there. We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
-    ]);
-    for (const text of lent) {
-      const { grade, longest } = measure(text, []);
-      expect([grade === null || grade <= 8.5, longest <= 20]).toEqual([true, true]);
-      expect(problems(text, 'src/copy-how.ts')).toEqual([]);
+    const start =
+      'The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. It starts lower than a day with a winter advisory there. ';
+    for (const [to, said] of [
+      // The page as it was before the switch.
+      [
+        'on',
+        'We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
+      ],
+      // Other states take it only on a day with an alert.
+      [
+        'alert_days',
+        'We use that number when school was off under a winter alert. If the next day has an alert, it starts no lower than that number, in every state. If it has no alert, it starts at that number only in Missouri. In other states, the next day with no alert starts low, like other days with no alert.',
+      ],
+    ] as const) {
+      vi.stubGlobal('__DAY_AFTER_LENT__', to);
+      vi.resetModules();
+      const { howCopy: told } = await import('../copy-how');
+      vi.unstubAllGlobals();
+      // One paragraph differs.
+      expect(JSON.stringify(told)).toBe(
+        JSON.stringify(howCopy).replace(nextDayCopy.off, nextDayCopy[to]),
+      );
+      const found = told.sections
+        .flatMap((section) => section.blocks)
+        .flatMap((block) => ('p' in block ? [block.p] : []))
+        .filter((text) => text.includes(nextDayCopy[to]));
+      expect(found).toEqual([`${start}${said}`]);
+      for (const text of found) {
+        const { grade, longest } = measure(text, []);
+        expect([grade === null || grade <= 8.5, longest <= 20]).toEqual([true, true]);
+        expect(problems(text, 'src/copy-how.ts')).toEqual([]);
+      }
     }
   });
 });

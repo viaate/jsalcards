@@ -45,18 +45,22 @@ export const daysOffCopy = /* @__PURE__ */ deepFreeze({
 });
 
 /**
- * Whether Missouri's number for the next day after a closing is used in every state, from the
+ * What other states take of Missouri's number for the next day after a closing, in the words of the
  * forecast's own settings (a build says it as __DAY_AFTER_LENT__, tools/day-after-switch.ts). A
  * test, which has no build, reads the page with it used in Missouri only.
  */
-declare const __DAY_AFTER_LENT__: boolean | undefined;
-const DAY_AFTER_LENT: boolean = typeof __DAY_AFTER_LENT__ === 'boolean' && __DAY_AFTER_LENT__;
+declare const __DAY_AFTER_LENT__: keyof typeof nextDayCopy | undefined;
 
-/** Where the page says that number is used: in every state (`lent`) or in Missouri only (`own`). */
+/** Where the page says that number is used: in every state (`on`), in other states only when the
+ * next day has an alert (`alert_days`), or in Missouri only (`off`). */
 export const nextDayCopy = /* @__PURE__ */ deepFreeze({
-  lent: 'We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
-  own: 'We use that number only in Missouri. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower. In other states, the next day with no alert starts low, like other days with no alert.',
+  on: 'We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
+  alert_days:
+    'We use that number when school was off under a winter alert. If the next day has an alert, it starts no lower than that number, in every state. If it has no alert, it starts at that number only in Missouri. In other states, the next day with no alert starts low, like other days with no alert.',
+  off: 'We use that number only in Missouri. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower. In other states, the next day with no alert starts low, like other days with no alert.',
 });
+const NEXT_DAY: string =
+  nextDayCopy[typeof __DAY_AFTER_LENT__ === 'string' ? __DAY_AFTER_LENT__ : 'off'];
 
 export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
   title: 'How Snowlight guesses',
@@ -133,7 +137,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'On days with no winter warning or advisory, the chance comes from past days like this.',
       'The National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. That chance is as it would be without a state’s own list. It also uses the starts from before we raised them this winter.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
-      `The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. It starts lower than a day with a winter advisory there. ${DAY_AFTER_LENT ? nextDayCopy.lent : nextDayCopy.own}`,
+      `The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. It starts lower than a day with a winter advisory there. ${NEXT_DAY}`,
       ...(DAYS_OFF_ON ? [daysOffCopy.line] : []),
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),

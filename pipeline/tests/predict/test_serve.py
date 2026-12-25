@@ -55,6 +55,8 @@ SHARE = 0.5
 
 LENT = world.day_after_lent(world.CONFIG, "on")
 """The world's config with Missouri's record of the day after lent to every other state."""
+FLOOR = world.day_after_lent(world.CONFIG, "alert_days")
+"""... lent as the floor under their alert days alone."""
 UNLENT = world.day_after_lent(world.CONFIG, "off")
 """... and lent to none."""
 
@@ -381,8 +383,9 @@ def test_every_state_s_day_after_a_winter_closing_takes_missouri_s_record() -> N
 def test_every_district_takes_a_record_of_the_day_after_by_its_state() -> None:
     """SYNTHETIC LEAIDs: a Missouri district takes Missouri's own record. While it is lent, a
     Kansas, an Ohio and a Bureau of Indian Education district (59..., no state of its own) take
-    Missouri's, borrowed, the same counts; each with its own late-start rate. Not lent, those three
-    have none, and Missouri's is the same. With no record configured, none, lent or not."""
+    Missouri's, borrowed, the same counts; each with its own late-start rate. Lent to the alert days
+    alone, those three hold the same one marked as a floor only. Not lent, those three have none,
+    and Missouri's is the same. With no record configured, none, lent or not."""
     settings = world.model().settings
     record = LENT.model.day_after["mo"]
     deployed = ("2900001", "2000004", "3900007", "5900008")
@@ -395,8 +398,12 @@ def test_every_district_takes_a_record_of_the_day_after_by_its_state() -> None:
         assert (found[i].closed, found[i].days) == (record.closed, record.days)
         assert found[i].p == 0.32
         assert found[i].q_rate == q_rate[i]
+    assert not any(found[i].floor_only for i in range(4))
     assert serve_module.after_records(deployed, q_rate, UNLENT, settings) == {0: found[0]}
-    for config in (LENT, UNLENT):
+    assert serve_module.after_records(deployed, q_rate, FLOOR, settings) == {
+        i: replace(found[i], floor_only=i > 0) for i in range(4)
+    }
+    for config in (LENT, FLOOR, UNLENT):
         bare = config.model_copy(
             update={"model": config.model.model_copy(update={"day_after": {}})}
         )
@@ -444,13 +451,14 @@ def test_another_state_s_borrowed_record_is_served_by_missouri_s_calendar() -> N
     assert next_monday.why.base == StateRecordBase(
         kind="state_record", points=32, state="MO", borrowed=True
     )
-    for days, when in ((holiday, at), (weekend, world.utc("2027-01-24T02:00:00"))):
-        alone, calmly = (
-            forecast_file(model(UNLENT), calm, days, when, closed_on=closed, last=None,
-                          closed_alerted=known)
-            for known in (alerted, None)
-        )  # fmt: skip
-        assert alone == calmly
+    for config in (FLOOR, UNLENT):
+        for days, when in ((holiday, at), (weekend, world.utc("2027-01-24T02:00:00"))):
+            alone, calmly = (
+                forecast_file(model(config), calm, days, when, closed_on=closed, last=None,
+                              closed_alerted=known)
+                for known in (alerted, None)
+            )  # fmt: skip
+            assert alone == calmly
 
 
 def test_not_lent_no_other_state_s_day_takes_missouri_s_record() -> None:
@@ -502,11 +510,12 @@ def test_not_lent_no_other_state_s_day_takes_missouri_s_record() -> None:
 
 
 def test_the_config_says_whether_missouri_s_record_is_lent(tmp_path: Path) -> None:
-    """One line of config/predict.yaml, "off" or "on" in its quotes: a file without it, with a bare
-    word (YAML's false or true) or with another word is refused, never read as either."""
+    """One line of config/predict.yaml, "off", "alert_days" or "on" in its quotes: a file without
+    it, with a bare off or on (YAML's false or true) or with another word is refused, never read as
+    one of them."""
     shipped = Path(__file__).parents[2] / "config" / "predict.yaml"
     text = shipped.read_text()
-    line = re.compile(r'^  day_after_lent: "(off|on)" .*\n', re.MULTILINE)
+    line = re.compile(r'^  day_after_lent: "(off|alert_days|on)" .*\n', re.MULTILINE)
     assert len(line.findall(text)) == 1
     path = tmp_path / "predict.yaml"
 
@@ -514,7 +523,7 @@ def test_the_config_says_whether_missouri_s_record_is_lent(tmp_path: Path) -> No
         path.write_text(line.sub(put, text))
         return path
 
-    for to in ("off", "on"):
+    for to in ("off", "alert_days", "on"):
         found = PredictConfig.load(with_line(f'  day_after_lent: "{to}"\n'))
         assert found.model.day_after_lent == to
         assert found.model.day_after == PredictConfig.load().model.day_after
