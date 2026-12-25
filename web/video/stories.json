@@ -1924,6 +1924,100 @@
         "One student heard the news / over the speaker, / and everybody cheering.",
         "Snowlight can't predict / gel in the fuel tank, / only snow days."
       ],
+      "inThisTown": {
+        "bars": 10,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, the school bus / runs on *jelly*.",
+            "shot": "Trumbull on a winter night from above, the town sign. A yellow school bus as long as the block stands before the school. A huge tipped jar pours purple jelly slowly into its tank, already in the first picture, and the whole bus wobbles like pudding, the kids in its windows half a beat later.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1,
+            "say": "Big buses / take *grape*.",
+            "after": 0.28,
+            "shot": "A filling station of light, the pump says GRAPE. Its hose bulges, a long bus swells purple from its tail to its nose, and hiccups one bubble.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1.75,
+            "say": "Small buses / take *cherry*.",
+            "after": 0.3,
+            "shot": "The next pump says CHERRY. A very short bus fills red in one gulp and bounces off the ground once.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.5,
+            "say": "The driver / has the *toast*.",
+            "after": 0.34,
+            "shot": "The door of the parked bus folds open. The driver, in a cap, sits at the wheel with a toaster on the lap. On 'toast' two slices pop up, are caught, and the driver waits.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3.25,
+            "say": "This one is *real*.",
+            "after": 0.42,
+            "shot": "Hard cut to the dark country, one warm light in Connecticut. The drop begins.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3.75,
+            "say": "Trumbull, Connecticut, 2026.",
+            "after": 0.26,
+            "shot": "The drop lands on the real streets. Frost grows in from the edges of the picture, a small plate under the sign has the day: Mon, Feb 9, 2026. The one camera flight ends here.",
+            "fact": "Trumbull Public Schools in Trumbull, Connecticut closed on Monday, February 9, 2026.",
+            "stay": true
+          },
+          {
+            "bar": 4.75,
+            "say": "The cold / turned the fuel / to *gel*.",
+            "after": 0.34,
+            "shot": "The side of a bus is open like a drawing in a book. Fuel, amber, runs along the pipe in quick drops, then slower, then as one thick blob that stops just before the engine and wobbles on 'gel'. The thermometer beside it sinks.",
+            "fact": "The cold made the school buses' diesel fuel gel."
+          },
+          {
+            "bar": 5.75,
+            "say": "Buses / got *stuck*.",
+            "after": 0.32,
+            "shot": "The real roads from above. Small yellow buses with their lights on stop one after another, the last gives one puff. Another bus pulls up beside the first and the kids step across.",
+            "fact": "Many buses started normally and then had fuel trouble out on the road."
+          },
+          {
+            "bar": 6.25,
+            "say": "So school / *closed*.",
+            "after": 0.3,
+            "shot": "All nine public schools of the town, at their real places, turn blue one by one.",
+            "fact": "All public schools in the town closed."
+          },
+          {
+            "bar": 7,
+            "say": "One kid said / everybody / *cheered*.",
+            "after": 0.36,
+            "shot": "The school with its roof off, a speaker on the wall sends out rings. Backpacks fly up out of room after room like popcorn. One kid in the hall, just in, coat and boots still on, looks at us.",
+            "fact": "A high school freshman said it was announced over the PA system and that everybody could be heard cheering."
+          },
+          {
+            "bar": 8,
+            "say": "The *toast* / did not.",
+            "after": 0.4,
+            "shot": "A hard cut to stillness: the toaster on the step of the parked bus in the snow, frost on its two slices. One last backpack flies by behind. On 'did not' one slice sinks back into the toaster.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 8.75,
+            "say": "Snowlight can't / predict jelly, only *snow days*.",
+            "after": 0.44,
+            "shot": "The country at night. A blob of grape jelly slides down the last letter of the name and wobbles at its foot. The real closings of Tue, Dec 15 light one by one, light snow falls. In the last half second the jar tips again, as in the first picture.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, the school bus runs on jelly.\nIs your bus grape or cherry?\n#trumbull #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "SCHOOL BUS / *RUNS ON JELLY*",
+          "at": 1.6
+        }
+      },
       "facts": [
         {
           "fact": "Trumbull Public Schools in Trumbull, Connecticut closed on Monday, February 9, 2026.",
@@ -1946,7 +2040,7 @@
           "sources": [2]
         },
         {
-          "fact": "A high school freshman said it was announced over the PA system and he heard everybody cheering.",
+          "fact": "A high school freshman said it was announced over the PA system and that everybody could be heard cheering.",
           "sources": [2]
         }
       ],
