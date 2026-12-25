@@ -253,8 +253,9 @@ struct SearchTab: View {
         NavigationStack {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
+                    // The system's own margin, 16 or 20 by the phone's width: its title stands on it.
                     results
-                        .padding(.horizontal, 20)
+                        .scenePadding(.horizontal)
                         .padding(.bottom, 20)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
