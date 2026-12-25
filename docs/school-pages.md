@@ -195,6 +195,10 @@ so a page never reads another directory's. On Dec 24 they were 5,114 files and 2
 seconds of the build: the site is then about 819 MB, under Pages' 1 GB.
 
 `npm run perf:open` in `web/` times it, and `web/e2e/open-first.spec.ts` fails if the order is lost.
+On Dec 25, on a slow phone (its line 1.6 Mbit/s, its processor held to a quarter), a school's answer
+came after 1.9 seconds (11.1 before), its map after 7.8 (24.5) and the country's counts after 21.7
+(18.3). Where the live host has no small chance files, the answer comes after 7.9 seconds. The map
+opened without a link took what it took before: 4.4 seconds, and 20.2 to its counts.
 
 ## The lock
 
