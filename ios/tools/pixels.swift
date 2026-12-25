@@ -310,7 +310,7 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         return mySchoolFirstReadPoints(look: dark, loading: true) + mySchoolSlowPoints(look: dark)
     }
     if variant == "cant-reach-named" {
-        return mySchoolFirstReadPoints(look: dark, loading: false) + mySchoolTryAgainPoints(look: dark, y: 61)
+        return mySchoolFirstReadPoints(look: dark, loading: false) + mySchoolTryAgainPoints(look: dark, y: 58)
     }
     if variant == "named" {
         return mySchoolFirstReadPoints(look: dark, loading: false) + mySchoolNamedPoints(look: dark)
@@ -671,7 +671,7 @@ func mySchoolFirstReadPoints(look dark: Bool, loading: Bool) -> [NamedPoint] {
 /// The button under the line that the data cannot be reached (MySchool/FirstRead.swift `TryAgainBlock`), a capsule
 /// from 20 across in `fill`, read in its first 16, before its word. Worked out from the lengths: under the
 /// line's two lines (282 to 362), 8, a grey line of 22 and 12 more it is 404 to 448 down; under a name the line
-/// starts at 366 and, with no network, has two grey lines under it, so it is 510 to 554.
+/// starts at 366, so it is 488 to 532.
 func mySchoolTryAgainPoints(look dark: Bool, y: Int) -> [NamedPoint] {
     let fill = dark ? Wanted.fillDark : Wanted.fillLight
     return [
@@ -1891,7 +1891,7 @@ func isLargest(_ picture: String) -> Bool {
 
 /// The points of a picture at the largest text size, light, judged by eye but for its ground, where no text
 /// can stand at any size: the map's over the panel, which rests where it does at every size (Pick, and My
-/// School but its Why, whose page is all sheet), and else the 8 pt at the left edge, clear of every margin,
+/// School but its Why, whose words lie on a sheet from 81% down), and else the 8 pt at the left edge, clear of every margin,
 /// `page` on Search and Settings and `sheet`, of the same white, on the pages. The map has a point that is printed only.
 func largestPoints(for picture: String) -> [NamedPoint] {
     let mapBg = Wanted.mapBgLight
@@ -1905,7 +1905,8 @@ func largestPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix("light-myschool-") && !picture.hasPrefix("light-myschool-why") {
         return [NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere)]
     }
-    return [NamedPoint(x: 2, y: 60, expect: .near(page, 8), what: "the page's ground at its left edge " + page.hex, judged: placesMeasuredHere)]
+    let isWhy = picture.hasPrefix("light-myschool-why")
+    return [NamedPoint(x: 2, y: isWhy ? 90 : 60, expect: .near(page, 8), what: "the page's ground at its left edge " + page.hex, judged: placesMeasuredHere)]
 }
 
 /// The points of an iPad picture (ipad-<look>-<screen>), printed and never judged: iPadOS says how large the
