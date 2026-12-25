@@ -6,7 +6,7 @@ import Foundation
 // gave it and the root that host is. Nothing of the person: no list of schools, no place, and no time
 // but the one above.
 //
-//   - A copy is one of the three live files, or the details shard a saved school's record is in, kept
+//   - A copy is one of the three live files read for every school, or the details shard a saved school's record is in, kept
 //     by that school's id: the shard's bytes as they came, 256 schools, read again by the one reader
 //     of shards (Files/DetailsFiles.swift), so a kept record is checked as a read one is.
 //   - The copy ends with nothing of its own and begins with a few short lines. The second of them is a
