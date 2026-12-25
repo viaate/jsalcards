@@ -381,6 +381,9 @@ Portland's counties only, so few of Bangor's names on it matched. The widened en
 and none came to match another school or two at once. Of the 308 names of the 6 counties' districts and schools (NCES
 2024-25), written as NCES writes them, 302 find their own school now, against 6 before; the other 6 are names that more
 than one school has, and match none. Every name of Portland's counties finds what it found before.
+One name to watch: "Madison" alone finds the district of Madison, New Hampshire, as it did before the page counted for
+Bangor, though Maine's Madison (RSU 59 in NCES, found as "RSU 59" and "MSAD 59") is covered too now. No row that says
+only "Madison" has been seen on this page. When one is, it is looked up and pinned in `config/aliases.yaml`.
 
 **Salisbury.** Coast TV's was the only list for Somerset, Wicomico and Worcester. WBOC's page is of the same make and
 owner: empty at 13:25 UTC, it held one closing at 21:12, a church's, in the form of Coast TV's cards. Its site's Local
