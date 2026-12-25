@@ -1,3 +1,5 @@
+import Foundation
+
 // The measures of the look "Snow hill" (ios/Widget/HillViews.swift), in points of an iPhone 17 Pro: where the snowflake
 // stands on the hill, how far up it is lit, and where each line of words stands. Another phone's are larger or smaller together.
 //
@@ -9,6 +11,12 @@ public struct HillPlan: Sendable {
         public let size: Double
         public let at: Double
         public let room: Double
+
+        public init(size: Double, at: Double, room: Double) {
+            self.size = size
+            self.at = at
+            self.room = room
+        }
     }
 
     public let height: Double
@@ -43,12 +51,12 @@ public struct HillPlan: Sendable {
 
     /// The snowflake from its foot to its top, in points of the icon, and from its middle to its foot.
     static let tall: Double = 518
-    public static let below: Double = 62
+    static let below: Double = 62
     /// One long arm and one short one, from the snowflake's middle up, across and up by turns; the short ones point down.
-    public static let long: [Double] = [
+    static let long: [Double] = [
         -40, 0, -40, -262, -134, -316.3, -134, -396.3, -40, -342, -40, -432.9, 0, -456, 40, -432.9, 40, -342, 134, -396.3, 134, -316.3, 40, -262, 40, 0,
     ]
-    public static let short: [Double] = [-40, 0, -40, -146.9, 0, -170, 40, -146.9, 40, 0]
+    static let short: [Double] = [-40, 0, -40, -146.9, 0, -170, 40, -146.9, 40, 0]
 
     /// `width` is the widget's, in the plan's points, and `side` the margin at its left and right.
     public init(_ size: NightSize, width: Double, side: Double) {
@@ -119,6 +127,51 @@ public struct HillPlan: Sendable {
     public func hill(at x: Double) -> Double {
         let way = (x - middle) / (x < middle ? left : right)
         return crest + drop * way * way
+    }
+
+    /// The snowflake's one outline, clockwise: three long arms up and three short ones under them, whose foot is cut along the hill with
+    /// the icon's own gap.
+    public var flake: [NightSpot] {
+        // Two neighbors' edges meet where both are half an arm's width from their middles.
+        let meet = HillPlan.long[0] / tan(Double.pi / 6)
+        var whole: [NightSpot] = []
+        for turn in stride(from: 0.0, to: 360, by: 60) {
+            let arm = turn > 90 && turn < 270 ? HillPlan.short : HillPlan.long
+            let angle = turn * Double.pi / 180
+            let points = [HillPlan.long[0], meet] + arm[2 ..< arm.count - 2]
+            for at in stride(from: 0, to: points.count, by: 2) {
+                let (x, y) = (points[at] * scale, points[at + 1] * scale)
+                whole.append(NightSpot(x: middle + x * cos(angle) - y * sin(angle), y: foot - HillPlan.below * scale + x * sin(angle) + y * cos(angle)))
+            }
+        }
+        func over(_ spot: NightSpot) -> Double {
+            return hill(at: spot.x) - (crest - foot) - spot.y
+        }
+        var cut: [NightSpot] = []
+        var left: NightSpot?
+        for (at, spot) in whole.enumerated() {
+            let next = whole[(at + 1) % whole.count]
+            if over(spot) >= 0 {
+                cut.append(spot)
+            }
+            guard (over(spot) >= 0) != (over(next) >= 0) else {
+                continue
+            }
+            // Where this edge meets the hill's line.
+            let part = over(spot) / (over(spot) - over(next))
+            let edge = NightSpot(x: spot.x + (next.x - spot.x) * part, y: spot.y + (next.y - spot.y) * part)
+            if let from = left {
+                for step in 1 ..< 12 {
+                    let x = from.x + (edge.x - from.x) * Double(step) / 12
+                    cut.append(NightSpot(x: x, y: hill(at: x) - (crest - foot)))
+                }
+                left = nil
+            } else {
+                left = edge
+            }
+            cut.append(edge)
+        }
+        return cut
     }
 
     /// The snowflake's top, and how high up it is lit: past its top for a whole one, at its foot for none.

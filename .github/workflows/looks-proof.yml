@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [iphone, ipad]
+        what: [iphone, picking, ipad]
     name: ${{ matrix.what }}
     runs-on: macos-26
     timeout-minutes: 75
@@ -29,6 +29,29 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.what == 'iphone' && 'looks-screen' || 'looks-screen-ipad' }}
+          name: looks-${{ matrix.what }}
           path: out
+          retention-days: 7
+  # Every state on one sheet, and the one picture of all three looks and the editor.
+  sheet:
+    needs: proof
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: looks-{iphone,picking}
+          path: out
+          merge-multiple: true
+      - run: sudo apt-get install -y -q fonts-inter && pip install -q pillow && python3 proof/looks/sheet.py out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: looks-screen
+          path: |
+            out/looks-states.png
+            out/looks-screen-sheet.png
           retention-days: 7

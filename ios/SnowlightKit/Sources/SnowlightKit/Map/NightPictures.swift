@@ -310,14 +310,15 @@ final class NightPictures {
         return bytes.filter { $0 > 14 }.count > side / 3
     }
 
-    /// The picture at its own size, dark where the words stand.
-    private static func darkened(_ map: UIImage, to size: CGSize, _ shot: Shot, scale: Int) -> Data {
+    /// The picture at its own size, dark where the words stand. It is kept in gray, as the night's roads are: a widget has little memory, and so
+    /// it takes a quarter of it.
+    private static func darkened(_ map: UIImage, to size: CGSize, _ shot: Shot, scale: Int) -> Data? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = CGFloat(scale)
         format.opaque = true
         format.preferredRange = .standard
         let steps = 16
-        return UIGraphicsImageRenderer(size: size, format: format).pngData { drawing in
+        let colored: UIImage = UIGraphicsImageRenderer(size: size, format: format).image { drawing in
             let context: CGContext = drawing.cgContext
             context.setFillColor(gray: 0, alpha: 1)
             context.fill([CGRect(origin: .zero, size: size)])
@@ -339,5 +340,12 @@ final class NightPictures {
                 context.restoreGState()
             }
         }
+        guard let image = colored.cgImage, let gray = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0
+        ) else {
+            return nil
+        }
+        gray.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return gray.makeImage().flatMap { UIImage(cgImage: $0).pngData() }
     }
 }

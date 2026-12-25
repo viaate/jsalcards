@@ -3,6 +3,7 @@
 set -uo pipefail
 PHONE="iPhone 17 Pro"; TEST=testTheLooks
 [ "${1:-}" = ipad ] && { PHONE="iPad Pro 11-inch"; TEST=testTheIPad; }
+[ "${1:-}" = picking ] && TEST=testThePicking
 mkdir -p out
 OUT="$PWD/out"
 timeout() { perl -e 'alarm shift; exec @ARGV or die "no such command: $ARGV[0]\n"' "$@"; }
@@ -28,7 +29,7 @@ if [ "${1:-}" = ipad ]; then
 fi
 UDID=$(xcrun simctl list devices available -j | PHONE="$PHONE" python3 -c 'import json,os,sys
 d=json.load(sys.stdin)["devices"]
-print([x["udid"] for k in sorted(d) for x in d[k] if x["name"].startswith(os.environ["PHONE"])][-1])')
+print([x["udid"] for k in sorted(d) for x in d[k] if x["name"] == os.environ["PHONE"] or "iPad" in x["name"] and x["name"].startswith(os.environ["PHONE"])][-1])')
 echo "phone $UDID"
 # build <the tree> <where to>: the app with its widgets, reading from this Mac, and signed by nobody ("-"), so that both have the
 # app group on the simulator. Each look has a mark the test finds it by.
@@ -60,7 +61,7 @@ build() {
 }
 # prove <where the build is> <its tree> <the test> <seconds>
 prove() {
-  TEST_RUNNER_OUT="$OUT" timeout "$4" xcodebuild test-without-building -project "$2/ios/SnowlightLooks.xcodeproj" -scheme LooksProof -destination "id=$UDID" -configuration Release \
+  TEST_RUNNER_OUT="$OUT" TEST_RUNNER_PART="${TEST}" timeout "$4" xcodebuild test-without-building -project "$2/ios/SnowlightLooks.xcodeproj" -scheme LooksProof -destination "id=$UDID" -configuration Release \
     -derivedDataPath "$1" "-only-testing:LooksProof/LooksProof/$3" > "$OUT/$3.log" 2>&1
   local ended=$?
   grep -E "PROOF|error:|Test Case" "$OUT/$3.log" | cut -c1-900
@@ -77,12 +78,13 @@ xcrun simctl ui "$UDID" appearance light
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 calm
 if [ "${1:-}" = ipad ]; then prove "$RUNNER_TEMP/old" "$RUNNER_TEMP/before" testBefore 500; fi
-prove "$RUNNER_TEMP/new" "$PWD" "$TEST" 2300
+prove "$RUNNER_TEMP/new" "$PWD" "$TEST" 2900
 ENDED=$?
 timeout 60 xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "SnowlightWidget" AND (messageType == error OR messageType == fault)' 2>/dev/null | head -200 > out/widget-errors.txt
 find "$HOME/Library/Logs/DiagnosticReports" -name "Snowlight*" -print -exec cp {} out/ \;
 kill $SERVER
-python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install pillow && "$RUNNER_TEMP/py/bin/python" proof/looks/sheet.py out
+# What the app and its widgets keep in their shared folder: the pictures, how large each is, and which look is in use.
+for at in $(xcrun simctl get_app_container "$UDID" com.snowlightmap.app groups | awk '{print $2}'); do (cd "$at" && find . -type f -not -path "./Library/*" -exec ls -l {} + | awk '{print $5, $9}'; cat *ooks* 2> /dev/null; echo); done > out/shared-folder.txt 2>&1
 sort -t';' -k1 out/memory.txt | tail -3; echo "most: $(grep -oE 'resident [0-9]+' out/memory.txt | sort -k2 -n | tail -1)"
 ls -la out | head -60
 sudo sntp -sS time.apple.com > /dev/null 2>&1; date

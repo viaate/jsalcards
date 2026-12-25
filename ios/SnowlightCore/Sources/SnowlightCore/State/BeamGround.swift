@@ -34,6 +34,8 @@ public struct BeamView: Sendable {
     /// No other light goes over this height left of this line, where the words stand.
     let words: Double
     let wordsEnd: Double
+    /// No other school stands under this height left of this line, where the school's name is; none on the small one.
+    let name: NightSpot?
 }
 
 extension NightSize {
@@ -42,17 +44,17 @@ extension NightSize {
         case .small:
             return BeamView(
                 width: width, height: height, home: NightSpot(x: 149, y: 141), tall: 112, far: 88, clear: 108, shades: [], mark: 1,
-                farthest: 7.9, beam: 40, most: 40, words: 104, wordsEnd: 132
+                farthest: 7.9, beam: 40, most: 40, words: 104, wordsEnd: 132, name: nil
             )
         case .medium:
             return BeamView(
                 width: width, height: height, home: NightSpot(x: 262, y: 138), tall: 114, far: 58, clear: 84,
-                shades: [NightShade(x: 40, y: 92, across: 168, down: 140, strength: 1)], mark: 1, farthest: 8.35, beam: 50, most: 90, words: 116, wordsEnd: 205
+                shades: [NightShade(x: 40, y: 92, across: 168, down: 140, strength: 1)], mark: 1, farthest: 8.35, beam: 50, most: 90, words: 116, wordsEnd: 205, name: NightSpot(x: 205, y: 134)
             )
         case .large:
             return BeamView(
                 width: width, height: height, home: NightSpot(x: 290, y: 318), tall: 280, far: 172, clear: 226,
-                shades: [NightShade(x: 30, y: 366, across: 190, down: 60, strength: 0.9)], mark: 1.15, farthest: 8.45, beam: 48, most: 110, words: 180, wordsEnd: 250
+                shades: [NightShade(x: 30, y: 366, across: 190, down: 60, strength: 0.9)], mark: 1.15, farthest: 8.45, beam: 48, most: 110, words: 180, wordsEnd: 250, name: NightSpot(x: 205, y: 336)
             )
         }
     }
@@ -132,6 +134,9 @@ extension BeamView {
                 let way = BeamView.turned(step.right * world, step.down * world, by: -turn)
                 guard let spot = spot(right: way.right, down: way.down), (-6 ... width + 6).contains(spot.x), (far ... height + 12).contains(spot.y),
                       seen(spot.x, spot.y) > 0.1, shades.allSatisfy({ $0.dark(over: spot) <= 0.55 }) else {
+                    return nil
+                }
+                if let name = name, spot.x < name.x, spot.y > name.y {
                     return nil
                 }
                 let right = spot.x - home.x
