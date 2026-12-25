@@ -5,7 +5,8 @@
 // (SnowlightCore's CountryPlace and PickMap). On Pick the wordmark stands over the pill.
 //
 // While nothing is found the panel is short, and the country takes the width of the display under
-// it; as the schools found make the panel longer, it moves beside it. While a name is typed it
+// it; as the schools found, or in Search with nothing typed the saved ones, make the panel longer, it
+// moves beside it. While a name is typed it
 // stands above the keyboard, so the pins of what is found are seen as they come. It flies from the
 // one place to the other.
 //

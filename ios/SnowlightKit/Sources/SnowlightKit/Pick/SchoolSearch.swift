@@ -10,10 +10,9 @@
 // waits for that one, so typing with no connection never asks for the list more often.
 //
 // A name typed finds the schools around a place first: where the phone is, once "Use my location", or
-// Search's "Schools near you", was
-// answered and for as long as the screen is open, or around the home school (`home`). The phone's
-// place is held here in memory, handed to the search on the phone and to nothing else, and gone when
-// the screen closes.
+// Search's "Schools near you", was answered and for as long as the screen is open, or around the home
+// school (`home`). The phone's place is held here in memory, handed to the search on the phone and to
+// nothing else, and gone when the screen closes.
 
 import Combine
 import Foundation

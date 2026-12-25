@@ -766,8 +766,8 @@ map view, the one that later stands behind My School, over the whole display. Se
 - **In free room, never under anything, and in the larger of two.** While nothing is found the panel
   is short, and the country takes the width of the display under it (x 24 to 851 of the 951): half as
   wide again as it would be beside the panel on Pick, and near twice on Search, so no part of the
-  display is left empty. As the schools found, or in Search the saved ones, make the panel longer the country moves beside it, as
-  wide as the room between the panel and the side controls (x 424 to 851). It keeps 16 pt clear of the
+  display is left empty. As the schools found, or in Search with nothing typed the saved ones, make the
+  panel longer the country moves beside it, as wide as the room between the panel and the side controls (x 424 to 851). It keeps 16 pt clear of the
   panel, the side controls, the lines at the top and the key at its foot; so does the Map tab's country of its own
   panel and the side controls (`mapTabLayout`). The wordmark and the pill
   always stand beside the panel, on the middle of the room there, and the key on the middle of the
@@ -1136,7 +1136,7 @@ the callout (the name, then the chance's chip, "62%"; the pie is decoration), th
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
 the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (39: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's two, the ten on Pick,
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's two, the eleven on Pick,
 Search, the saved schools and the next day's Why, the five on the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
@@ -1611,8 +1611,8 @@ Until a school is picked, and again where the site's directory no longer has any
 app opens to "Pick your school", drawn from approved draft 3
 (`onboarding-pick-light.html`; the dark look by the tokens): a sheet over the map's plain ground
 with the search field, "Use my location", the schools found and Continue. Continue makes the
-picked school the home school. The Search tab shows the same rows under its own field, with nothing typed
-a page of its own ("Search with nothing typed" below), and
+picked school the home school. The Search tab shows the same rows under its own field, and with nothing typed
+a page of its own ("Search with nothing typed" below);
 Settings lists the saved schools (`settings-light.html`).
 
 **The search is the site's.** The site's own index (`search-index.bin`, about 2.5 MB, named by
@@ -1808,7 +1808,7 @@ page, and on the `map` job `light-search-saved`, `dark-search-saved` and, in the
 `light-search-open-saved` (`-tour.schools storm -tour.recent shown`: three schools saved, with their days, and three
 opened before); no tour launch reads the site's list.
 
-**The UI tests** (`UITests/SchoolsTapTests.swift`, ten, on the `ui` job, in the map's group, which
+**The UI tests** (`UITests/SchoolsTapTests.swift`, eleven, on the `ui` job, in the map's group, which
 has the time for them) do it by hand: Pick opens, a made-up name is typed, its school tapped,
 Continue lands on My School and Settings lists it as home; in Search a tap opens a school's page, which
 offers it as home or saved, then, saved, as home only, and changes nothing when it is closed; with the field emptied again the school opened
