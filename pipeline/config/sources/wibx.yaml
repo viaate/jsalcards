@@ -56,8 +56,9 @@ platform:
     its day (that of 2026-12-21 stood unchanged on 2026-12-24 and 25), so each row lights the day at the
     top alone (snowlight.live.provenance.BOARD_ROW_DATES), and a sheet whose day is over counts as empty.
     Its silence says nothing of a district (snowlight.predict.labels.SILENT_LISTS): between storms it
-    holds an old day, and only one filled sheet has been read. Not known: whether a new day is ever typed
-    above the old rows before they are cleared; those would light the new day until the next read.'
+    holds an old day, and only one filled sheet has been read. IT LIGHTS NOTHING YET (snowlight.live.provenance.NOT_YET_LIT):
+    a new day typed above the old rows, before they are taken away, would show the old districts closed
+    on the new day, and how the station goes from one day to the next has not been seen.'
   shared_paths: []
 stations:
 - id: wibx-utica

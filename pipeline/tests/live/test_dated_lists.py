@@ -27,10 +27,16 @@ from live.lists import (
     Where,
     both,
 )
+from snowlight.live import resolve
 from snowlight.live.guards import Withheld
 from snowlight.live.ledger import Outcome
 from snowlight.live.morning import named_of
-from snowlight.live.provenance import BOARD_ROW_DATES, PLATFORM_TYPES, SourceType
+from snowlight.live.provenance import (
+    BOARD_ROW_DATES,
+    NOT_YET_LIT,
+    PLATFORM_TYPES,
+    SourceType,
+)
 from snowlight.predict.labels import SILENT_LISTS, audiences
 from snowlight.sources.stations import alsde, gohsep
 from snowlight.sources.stations.registry import load_registry
@@ -382,6 +388,8 @@ def _made_up_districts(monkeypatch: pytest.MonkeyPatch) -> None:
     }
     monkeypatch.setattr(alsde, "SYSTEMS", systems)
     monkeypatch.setattr(gohsep, "PARISHES", parishes)
+    # WIBX's sheet lights nothing yet: what its rows would light is held here for when it may.
+    monkeypatch.setattr(resolve, "NOT_YET_LIT", frozenset())
 
 
 every_list = pytest.mark.parametrize("shape", SHAPES, ids=lambda shape: shape.source)
@@ -1000,6 +1008,31 @@ def test_uticas_sheet_whose_day_changes_while_its_rows_stay_lights_the_new_day_a
         lists.read(SHEET.source, when, sheet("1/13/27", *rows))
         assert lists.lit(when) == wednesday
         assert lists.shows(when).opens == ()
+
+
+def test_uticas_sheet_lights_nothing_and_takes_nothing_away_until_it_may(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The day is typed anew above the last storm's rows, which are typed over one by one: no
+    old row may show its district closed on the new day."""
+    monkeypatch.setattr(resolve, "NOT_YET_LIT", NOT_YET_LIT)
+    lists = utica(tmp_path)
+    old = [typed(Said(status="DELAYED")), typed(Said(district="Birch"))]
+    evening = {
+        "2027-01-11 18:10": sheet("1/12/27", *old),
+        "2027-01-11 18:20": sheet("1/12/27", typed(Said()), old[1]),
+        "2027-01-11 18:30": sheet("1/12/27", typed(Said())),
+        "2027-01-11 18:40": sheet("1/12/27", typed(Said())),
+    }
+    for when, body in evening.items():
+        lists.read(SHEET.source, when, body)
+        assert lists.lit(when) == {}
+        assert lists.shows(when).opens == ()
+        assert set(lists.held_back(SHEET.source)) == {Withheld.EXCLUDED_PLATFORM.value}
+    # Another list's delay stands beside the sheet's "Closed" for the same district and day.
+    lists.tv("2027-01-11 18:50", alder="2 Hour Delay Tuesday")
+    lists.read(SHEET.source, "2027-01-11 18:50", evening["2027-01-11 18:40"])
+    assert lists.lit("2027-01-11 18:50") == both(ALDER, TUESDAY, "DELAYED")
 
 
 def test_uticas_sheet_moved_on_that_evening_keeps_the_day_that_was_closed(tmp_path: Path) -> None:

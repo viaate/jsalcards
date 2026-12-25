@@ -454,6 +454,10 @@ has an entry (`wibx-utica`) and an adapter (`wibx`).
   - The private morning record can settle it: `snowlight live evidence pull --kind morning --since 2026-12-21`.
 - The day at the top is the only one its rows light; it stood unchanged for days after ([docs/live.md](../../live.md),
   "Lists whose rows say their day"). It has not been read on its own day yet, nor with anything under Notes.
+- **It is read and lights nothing yet** (`NOT_YET_LIT`). A new day typed above the old rows would show the old
+  districts closed on the new day, for as long as the station takes to type them over; tried with made-up rows, that is
+  what happened. To settle it: watch the sheet from one storm to the next, and see whether the rows go before the day
+  changes. Then it may light.
 - Counties: the market's three, as the other two lists have them (Herkimer, Oneida, Otsego). Nothing seen asks for more.
 - Terms: Townsquare's, as for `townsquare-wkxw` ("Any automated use of the system, such as using scripts, is
   prohibited"), read by the owner's decision of 2026-09-25. Only the sheet is polled. docs.google.com's robots.txt

@@ -666,6 +666,14 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     and no other. A sheet whose day is over is empty, judged from old rows. One with no
     day at its top, two, or one that is no date, with another header, or with a second day
     further down is an error, and lights nothing.
+    - **It lights nothing yet** (`NOT_YET_LIT` in `snowlight/live/provenance.py`): its rows are read
+      and withheld (`excluded_platform`), and stand against no other list's word. A new day typed
+      above the old rows, before they are taken away, would show the old districts closed on the
+      new day, and a sheet typed over row by row keeps them up for as long as that takes. Nothing on
+      the sheet tells such a moment from a finished one, and no one has seen how the station goes
+      from one day to the next. The market's schools rest on `allen-wktv` and `nexstar-wutr` until a
+      person has seen a day's change from start to end and the reader waits it out. What follows is
+      how its rows are read, and what they light from then on.
     - It holds one day at a time (`DAY_LISTS`): a district taken off while others stay goes dark.
     - "No AM BOCES" beside a delay is taken out of what the status reader gets
       (`snowlight/sources/stations/wibx.py`): BOCES is a vocational center several districts
@@ -673,9 +681,6 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
       list those words still hold the whole row back** (`partial_program`): "2 Hour Delay, No AM
       BOCES" lights nothing there, and stands against another list's delay for the district.
     - Its silence is no word that a school is open (`SILENT_LISTS`).
-    - Known gap: a new day typed above the old rows, before they are cleared, lights the old
-      districts on the new day until the next read finds them gone. Nothing on the sheet tells
-      such a moment from a finished one.
 - **A list only ever seen empty.** KVRR's (`kvrr-fargo`, Fargo and Grand Forks, since Dec 24,
   2026) is a Google document that the station's program writes again through the day. No document
   with a closing in it has been seen, and how one writes a school is not guessed:
@@ -695,8 +700,8 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   date, by a row stamp of the last 18 hours. District ids of its own (`leaids`) say which
   districts a state's board is counted for in the coverage, and do not hold it back. They hold
   back every other source that has them, a county office's list (Santa Cruz's) and each district's
-  own page: those rows are read and withheld (`excluded_platform`). South Carolina's
-  (`scdoe-statewide`, since Dec 23, 2026) lights:
+  own page: those rows are read and withheld (`excluded_platform`, as WIBX's sheet is). South
+  Carolina's (`scdoe-statewide`, since Dec 23, 2026) lights:
   - It is asked for today and tomorrow, all the map shows, with one request a pass on the same
     cadence as every list (every 5 minutes in the windows and under an alert, else every 30),
     never closer than robots.txt's `Crawl-delay` of 5 s. An answer that is an error, a page, one

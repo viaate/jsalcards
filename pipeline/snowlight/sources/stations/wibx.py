@@ -40,7 +40,8 @@ the sheet's words:
 * a line further down that is a day or a header again: which rows are whose is then not said.
 
 The day and the header with no district under them are the empty state. A sheet in the middle of
-being typed may hold a new day above the old rows; nothing on it says so.
+being typed may hold a new day above the old rows; nothing on it says so, and for that its rows
+light nothing yet (:data:`snowlight.live.provenance.NOT_YET_LIT`).
 """
 
 import re

@@ -146,6 +146,17 @@ their own day at 8:56 AM (Feb 23, 2026) and 12:45 PM (Jan 29, 2026), and the ear
 seen for a next day is of 11:08 AM; WDEL's widget held its own at 12:46 PM (Jan 8, 2025), and
 WIBX's sheet still held that of Dec 21, 2026 on Dec 24."""
 
+NOT_YET_LIT: Final = frozenset({"wibx"})
+"""Platforms that are read as any list while their rows light nothing and stand against nothing
+(``excluded_platform``, :mod:`snowlight.live.resolve`), because how the list goes from one storm
+to the next has not been seen and could show open schools as closed.
+
+WIBX's sheet has its day in one cell, typed by hand. When the station types the new day before
+it takes the last storm's rows away, every old row reads as one for the new day, and nothing on
+the sheet tells that moment from a finished one. The sheet held rows of Dec 21, 2026 over the
+winter break, and none has been read on its own day. Take it out of here once a day's change has
+been seen from start to end and the reader waits out such a moment."""
+
 MORNING_KEPT: Final = time(9)
 """The local time of its own day from which a row of :data:`MORNING_LISTS` is kept once seen."""
 
