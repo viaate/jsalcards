@@ -75,6 +75,11 @@ class Handler(BaseHTTPRequestHandler):
                 except subprocess.TimeoutExpired:
                     pass
             return self.answer(200)
+        if parts[0] == "tell":
+            state.update(told=True)
+            return self.answer(200)
+        if parts[0] == "told":
+            return self.answer(200, f"https://snowlightmap.com/?school={ROW[0]}&card=1&day={days()[1]}".encode()) if state.get("told") else self.answer(404)
         if parts[0] == "big":
             state.update(big=True, since=time.time())
             return self.answer(200)

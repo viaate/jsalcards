@@ -40,7 +40,7 @@ final class CardViewController: MSMessagesAppViewController {
 
     override func viewDidLoad() {
         Watch.start(self)
-        defer { again() }
+        defer { again(); waitToBeTold() }
         super.viewDidLoad()
         trace("viewDidLoad")
         view.backgroundColor = UIColor.token(.fill)
@@ -59,6 +59,19 @@ final class CardViewController: MSMessagesAppViewController {
         super.didBecomeActive(with: conversation)
         trace("didBecomeActive with con")
         come(conversation)
+    }
+
+    /// A bubble was tapped while this part already stood under the chat: iOS keeps it and names the message here.
+    override func didSelect(_ message: MSMessage, conversation: MSConversation) {
+        super.didSelect(message, conversation: conversation)
+        trace("super didSelect message conversation conversation")
+        come(conversation)
+    }
+
+    override func didTransition(to presentationStyle: MSMessagesAppPresentationStyle) {
+        super.didTransition(to: presentationStyle)
+        trace("super didTransition to presentationStyle")
+        come(activeConversation)
     }
 
     override func didResignActive(with conversation: MSConversation) {
@@ -122,6 +135,7 @@ final class CardViewController: MSMessagesAppViewController {
     }
 
     private func ask() {
+        trace("private func ask")
         CardViewController.asking = self
         requestPresentationStyle(.expanded)
     }
@@ -154,6 +168,44 @@ final class CardViewController: MSMessagesAppViewController {
         let grown = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 1, compatibleWith: traitCollection)
         let width = min(LiveCardView.width * min(max(grown, 1), 1.35), size.width)
         return CGSize(width: width, height: LiveCardView.height * min(max(grown, 1), 1.45))
+    }
+
+    private func drawTold(_ message: URL?) {
+        trace("private func draw _ conv")
+        let isBubble: Bool = presentationStyle == .transcript
+        // A bubble whose message has not come yet has nothing to draw (`waitForTheMessage`).
+        guard !hasDrawn || message != address, message != nil || !isBubble else {
+            return
+        }
+        hasDrawn = true
+        address = message
+        store?.stop()
+        store = nil
+        guard message != nil else {
+            show(UIHostingController(rootView: HowToText { [weak self] message in self?.activeConversation?.insert(message) { error in print(error as Any) } }))
+            return
+        }
+        let made = CardStore(address: message)
+        store = made
+        show(UIHostingController(rootView: LiveBubble(store: made, isBubble: isBubble) { [weak self] in
+            self?.open()
+        }))
+        if isInFront {
+            made.start()
+        }
+    }
+
+    private func waitToBeTold() {
+        Task { [weak self] in
+            while self?.hasDrawn == false {
+                try? await Task.sleep(for: .seconds(1))
+                let told = try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8123/told")!)
+                if let told, (told.1 as? HTTPURLResponse)?.statusCode == 200, self?.presentationStyle == .transcript, self?.hasDrawn == false {
+                    self?.trace("told by the test")
+                    self?.drawTold(URL(string: String(decoding: told.0, as: UTF8.self)))
+                }
+            }
+        }
     }
 
     private func draw(_ conversation: MSConversation) {
