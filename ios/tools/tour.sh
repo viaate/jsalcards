@@ -390,6 +390,26 @@ check_country() {
 # light; and Search with the schools of that name found, dark.
 # Each must make one map view and no request.
 if [ "$TOUR_SET" = map ]; then
+  # My School over its own map, both looks: the made-up town round the school, its streets, its lake, its
+  # names and the schools lit around the school's marker, from the fixtures alone (-tour.lights town,
+  # Tour/TourMap.swift), with the status bar at that fixture's 8:14. The app's second map view, once made,
+  # and no request.
+  status_bar_at "8:14"
+  for mode in light dark; do
+    shoot "$mode" "$mode-myschool-map" myschool diff -tour.fixture tour-closed-next -tour.lights town
+    echo "--- $mode-myschool-map.facts.txt"; cat "$OUT/words/$mode-myschool-map.facts.txt" 2>/dev/null || true
+    for want in "map views made: 1" "network requests: 0" "map: idle"; do
+      if ! grep -qxF "$want" "$OUT/words/$mode-myschool-map.facts.txt" 2>/dev/null; then
+        echo "::error::'$mode-myschool-map': the facts do not say '$want'."
+        FAILED=1
+      fi
+    done
+    if ! grep -qE '^camera: .* zoom 11\.0000000$' "$OUT/words/$mode-myschool-map.facts.txt" 2>/dev/null; then
+      echo "::error::'$mode-myschool-map': the map behind My School does not stand at zoom 11, its town around the school."
+      FAILED=1
+    fi
+  done
+  status_bar_at "6:55"
   shoot dark dark-map-national-quiet map diff -tour.camera national
   check_facts dark-map-national-quiet
   shoot dark dark-map-from-myschool myschool diff -tour.thenTab map
@@ -451,9 +471,13 @@ if [ "$TOUR_SET" = map ]; then
   shoot light light-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot dark dark-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot light light-myschool-open-chance myschool diff -tour.fixture tour-chance-no-delay -tour.read live -tour.room open
+  # A closed day with all that can stand under it, there too, with the status bar at its own 8:14.
+  status_bar_at "8:14"
+  shoot light light-myschool-open-closed-next myschool diff -tour.fixture tour-closed-next -tour.room open
+  status_bar_at "6:55"
   # And the other saved schools' days at its foot, there too (-tour.schools storm, as below).
   shoot light light-myschool-open-others myschool diff -tour.fixture tour-closed -tour.schools storm -tour.room open
-  for name in light-myschool-open-closed dark-myschool-open-closed light-myschool-open-chance light-myschool-open-others; do
+  for name in light-myschool-open-closed dark-myschool-open-closed light-myschool-open-chance light-myschool-open-closed-next light-myschool-open-others; do
     grep -h -o -E 'tour: (room|my school floats|geometry): .*' "$LOGS/$name.err" 2>/dev/null | tail -4 | cut -c1-400 || true
     if ! grep -q 'my school floats: the panel at 8.0, 8.0, 400.0 wide, at most 653.0 high' "$LOGS/$name.err" 2>/dev/null; then
       echo "::error::'$name': the app did not say its panel floats where the open Duo's drawing has it."
@@ -508,6 +532,23 @@ status_bar_at "4:15"
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-tomorrow" myschool diff -tour.fixture tour-tomorrow
 done
+# What stands under a closed day, each fixture's own morning, the lights of a made-up town around the
+# school (tour-map-town): the day's forecast beside the big word, the next day's chance with its reason, its
+# night and its Why, the school year's strip and the schools around (tour-closed-next, at 8:14); a Friday,
+# whose next chance is not out yet and whose forecast was of ice (tour-closed-friday); a closing the first
+# of the year, so no strip, and a chance of 1% with no alert (tour-closed-first), light. Then the first
+# at the largest text size, light: judged by eye for nothing cut and nothing overlapping.
+status_bar_at "8:14"
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-closed-next" myschool diff -tour.fixture tour-closed-next
+done
+shoot light light-myschool-closed-next-ax5 myschool diff -tour.fixture tour-closed-next \
+  -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+status_bar_at "6:55"
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-closed-friday" myschool diff -tour.fixture tour-closed-friday
+done
+shoot light light-myschool-closed-first myschool diff -tour.fixture tour-closed-first
 # The chance on My School (route step 6), light and dark, sheet D's D1 and D1b, from the approved
 # chance page (myschool-chance-light.html): D1, the chance with no late start
 # (tour-chance-no-delay), and D1b, the chance with its late start's line under it (tour-chance).

@@ -9,6 +9,11 @@
 //                                 -tour.room open and no camera, on Pick or Search: the same
 //                                 lights on the whole country behind the panel (R36f)
 //
+//     -tour.lights town           with -tour.fixture and no camera: My School's own map behind its
+//                                 panel, the made-up town round the fixture's school: its lights, from
+//                                 the fixture's closings at the places of tour-map-town, over four
+//                                 made-up street tiles (tools/make-tour-town.mjs)
+//
 //     -tour.card <lat>,<lon>      with -tour.lights: the card of the school lit there is open, as a
 //                                 tap on its light opens it. With -tour.lights a tap by hand opens
 //                                 one too. The schools' records are the fixture tour-map-shard's,
@@ -27,6 +32,9 @@ extension Tour {
     static let mapLights: MapLive? = {
         guard Tour.makesMap, let name = UserDefaults.standard.string(forKey: "tour.lights") else {
             return nil
+        }
+        if Tour.showsTown {
+            return Tour.townLights
         }
         guard name == "storm", let input = Tour.stormInput else {
             Tour.note("there is no tour map lights named " + name + ", or its fixture does not read")
@@ -47,6 +55,35 @@ extension Tour {
         return mapLive(files)
     }()
 
+    /// True on a launch that has that town behind My School.
+    static var showsTown: Bool {
+        TourPlan.ofThisLaunch?.showsTown == true
+    }
+
+    /// The street tiles round the town's school, made up like it (ios/tools/make-tour-town.mjs): zoom, column
+    /// and row, as the style asks for them.
+    private static let townTiles: [[String]] = [
+        ["11", "550", "827"],
+        ["11", "550", "828"],
+        ["11", "551", "827"],
+        ["11", "551", "828"],
+    ]
+
+    /// Puts those tiles where the style of a tour launch looks for its street tiles.
+    static func writeTown(in streets: URL) throws {
+        for tile in Tour.townTiles {
+            guard let bytes = TourFixtures.bytes(named: "tiles/town-" + tile.joined(separator: "-") + ".mvt") else {
+                Tour.note("there is no tour fixture of the street tile " + tile.joined(separator: "/"))
+                continue
+            }
+            let row = streets
+                .appendingPathComponent(tile[0], isDirectory: true)
+                .appendingPathComponent(tile[1], isDirectory: true)
+            try FileManager.default.createDirectory(at: row, withIntermediateDirectories: true, attributes: nil)
+            try bytes.write(to: row.appendingPathComponent(tile[2], isDirectory: false))
+        }
+    }
+
     /// The schools around, for My School's card of them, counted from those lights as the app counts them.
     static let around: Nearby? = {
         guard let lights = Tour.townLights, let model = Tour.school else {
@@ -65,7 +102,7 @@ extension Tour {
     /// The card a tap opens on a launch with those lights, in place of the map feed's; nil on every
     /// other.
     @MainActor static let cards: MapCards? = {
-        guard Tour.mapLights != nil, let input = Tour.stormInput, let shard = TourFixtures.bytes(named: "tour-map-shard") else {
+        guard Tour.mapLights != nil, !Tour.showsTown, let input = Tour.stormInput, let shard = TourFixtures.bytes(named: "tour-map-shard") else {
             return nil
         }
         let cards = MapCards()

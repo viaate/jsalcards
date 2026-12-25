@@ -68,6 +68,8 @@
 //                                 the key, the pill and the buttons (Tour/TourMap.swift); with
 //                                 -tour.room open and no camera: make the map behind Pick or
 //                                 Search instead, the whole country with the same lights
+//     -tour.lights town           with -tour.fixture and no camera: make the map behind My School's
+//                                 panel, a made-up town round the fixture's school (Tour/TourMap.swift)
 //     -tour.camera state          the same, then set by the tour to zoom 6 with Kansas's
 //                                 own state-name point at the middle of the area between
 //                                 the Map tab's insets (M3 2.3: the picture that proves the
@@ -88,7 +90,7 @@
 //                                 words (route step 3, LR-3; TourMeasure.swift)
 //
 // Only a launch with -tour.camera or -tour.thenTab map makes the Map tab's map view, and only one
-// with -tour.lights in the open Duo's room the one behind the panels (M3 MC-B15): every other
+// with -tour.lights and no camera the one behind the panels (M3 MC-B15): every other
 // launch shows the Map tab as M0a's plain tab, with no map in it, and the panels over plain ground.
 //
 // On such a launch the app:
@@ -201,17 +203,23 @@ struct TourPlan: Sendable {
     let camera: TourCamera?
     /// The tab to select in code after the first frame, or nil (-tour.thenTab).
     let thenTab: ScreenID?
-    /// True when the launch makes the map behind Pick or Search, the whole country with the
-    /// tour's lights, in the open Duo's room (-tour.lights with -tour.room open).
+    /// True when the launch makes the map behind the panels: behind Pick or Search, the whole country
+    /// with the tour's lights, in the open Duo's room (-tour.lights with -tour.room open), or behind My
+    /// School drawn from a fixture, the made-up town round the school (-tour.lights town).
     let behindPanel: Bool
     /// True when the launch measures the read of a predictions file of today's size in
     /// place of writing the screen's words (-tour.measure parse).
     let measures: Bool
 
     /// True when the launch makes a map view (M3 MC-B15): it names a camera, asks to switch to
-    /// the Map tab, or asks for the country behind a panel.
+    /// the Map tab, or asks for the map behind a panel.
     var makesMap: Bool {
         camera != nil || thenTab == ScreenID.map || behindPanel
+    }
+
+    /// True when that map is the made-up town behind My School.
+    var showsTown: Bool {
+        behindPanel && fixture != nil
     }
 
     /// The screen of the shell to open on, or nil when the launch shows the probe.
@@ -327,8 +335,10 @@ struct TourPlan: Sendable {
         var behindPanel = false
         if defaults.string(forKey: "tour.lights") != nil && camera == nil {
             let isPick = defaults.string(forKey: "tour.pick") != nil
-            guard defaults.string(forKey: "tour.room") == "open", thenTab == nil, screenName == "search" || isPick else {
-                Tour.note("tour.lights is read only with tour.camera, or in the open Duo's room on Pick or Search")
+            let isCountry = defaults.string(forKey: "tour.room") == "open" && (screenName == "search" || isPick)
+            let isTown = defaults.string(forKey: "tour.lights") == "town" && fixture != nil
+            guard thenTab == nil, isCountry || isTown else {
+                Tour.note("tour.lights is read only with tour.camera, in the open Duo's room on Pick or Search, or as town with a fixture")
                 return nil
             }
             behindPanel = true
@@ -790,8 +800,8 @@ enum Tour {
             return
         }
         // The My School screen drawn from a fixture: the model the root view draws.
-        if screen == ScreenID.mySchool, let school = Tour.school {
-            Tour.write(shownTexts(in: school).map { $0.drawnString } + MainActor.assumeIsolated { Tour.otherDayLines }, for: plan)
+        if screen == ScreenID.mySchool, let lines = Tour.schoolLines {
+            Tour.write(lines, for: plan)
             return
         }
         // The Call it screen on a launch that asks for the game.
@@ -810,6 +820,19 @@ enum Tour {
             texts += shownTexts(in: foot)
         }
         Tour.write(texts.map { $0.drawnString }, for: plan)
+    }
+
+    /// The words of My School drawn from a fixture, on the main thread: the page's, those of its card of
+    /// the schools around, and the other saved schools' days; nil on a launch that names no fixture.
+    private static var schoolLines: [String]? {
+        guard let school = Tour.school else {
+            return nil
+        }
+        var shown: [ShownText] = shownTexts(in: school)
+        if let around = Tour.around {
+            shown += shownTexts(in: around)
+        }
+        return shown.map { $0.drawnString } + MainActor.assumeIsolated { Tour.otherDayLines }
     }
 
     /// Writes the words file of a picture, Documents/tour/<picture>.txt.
@@ -878,8 +901,9 @@ enum Tour {
 
     /// The addresses the style's placeholders are replaced with on a tour launch (M3 2.2 rows
     /// 3 and 5, 5.1): the tour's school archive, written once from TourFixtures.swift into the
-    /// app's temporary folder, and its street-tile folder there (empty in M3 part 1, whose
-    /// cameras are all below the street tiles' zoom 7), both as file:// URLs.
+    /// app's temporary folder, and its street-tile folder there, which holds the made-up town's four
+    /// tiles (TourMap.swift) and no other: every other camera is below the street tiles' zoom 7 or far
+    /// from there. Both as file:// URLs.
     static let mapSources: MapSources = {
         let files = FileManager.default
         let tiles = files.temporaryDirectory
@@ -895,6 +919,7 @@ enum Tour {
             } else {
                 Tour.note("there is no tour fixture tiles/tour-map-schools.pmtiles")
             }
+            try Tour.writeTown(in: streets)
         } catch {
             Tour.note("the tour's map files could not be written: " + String(describing: error))
         }
@@ -1112,6 +1137,11 @@ enum Tour {
             seconds = at - mapMadeAt
         }
         writeMapFacts(mapFactLines(idle: idle, seconds: seconds), for: plan)
+        // The words over the made-up town are My School's own.
+        if plan.showsTown, let lines = Tour.schoolLines {
+            write(lines, for: plan)
+            return
+        }
         // The words behind a panel: the page's own model, what is found in it, and the live map's.
         if plan.behindPanel {
             write(countryLines(for: plan), for: plan)

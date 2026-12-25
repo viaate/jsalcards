@@ -11,8 +11,8 @@
 // (MapSlotView); on the open iPhone Duo, Settings has a third slot for that same view, and Pick your
 // school and Search each one, where it shows the whole country (Pick/CountryMap.swift). The debug
 // tour makes one of the two, and only on a launch that asks for a map (-tour.camera, -tour.thenTab
-// map, or -tour.lights in the open Duo's room). A tour launch that asks for none, and every launch
-// with no school chosen but on the open Duo, makes no map view.
+// map, or -tour.lights). A tour launch that asks for none, and every launch with no school chosen but
+// on the open Duo, makes no map view.
 //
 // What the host sets on the view, before the view's first layout:
 //

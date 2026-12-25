@@ -289,12 +289,23 @@ public struct RootView: View {
     /// The map behind the panels of My School, Call it and Settings: once the school's place on it is
     /// known, and on the open iPhone Duo from the start, over the country until then.
     private var schoolMap: MapHost? {
-        knowsPlace || isOpen ? maps.panel : nil
+        #if DEBUG
+        // The picture of My School over the tour's made-up town.
+        if Tour.showsTown {
+            return panelHost
+        }
+        #endif
+        return knowsPlace || isOpen ? maps.panel : nil
     }
 
     /// Whether the home school's place on the map is known: from its record, or as the phone keeps it
     /// since the school was picked.
     private var knowsPlace: Bool {
+        #if DEBUG
+        if Tour.showsTown {
+            return true
+        }
+        #endif
         let isExpected: Bool = maps.expected != nil && maps.expected == schools.chosen.home
         return maps.live.school != nil || isExpected
     }

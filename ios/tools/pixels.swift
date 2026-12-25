@@ -308,14 +308,17 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     }
     // The update line's picture (route step 8, D6) is the closed screen with one more line at
     // the panel's foot: the closed screen's points, and a run across that line.
-    guard ["closed", "details", "tomorrow", "closed-ax5", "live", "kept", "facts", "others"].contains(variant) else {
+    // A closed day with more under it (tour-closed-next, -friday, -first) is that screen with cards down to
+    // the bar and, at the word's right, its forecast (closedDayPoints); -map is the first over a drawn town.
+    let whole = ["closed-next", "closed-friday", "closed-first", "map"].contains(variant)
+    guard whole || ["closed", "details", "tomorrow", "closed-ax5", "closed-next-ax5", "live", "kept", "facts", "others"].contains(variant) else {
         return []
     }
     // At the largest text size (closed-ax5, M1 6.4) the panel rests and the marker sits where
     // they do at the standard size (PanelPlace reads no text size), so the map's ground and
     // the marker are judged; the panel's ground and the tab bar are printed only, and the
     // grown text leaves no place for the season card's or the grabber's point.
-    let largest = variant == "closed-ax5"
+    let largest = variant == "closed-ax5" || variant == "closed-next-ax5"
     let judgedHere = placesMeasuredHere && !largest
     // With details known the panel rests at 240 and the dot sits at 140, not 260 and 151
     // (myschool-closed-details-light.html:15, :108): the marker's point moves to 43%, 16%
@@ -330,21 +333,25 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     let grab = pick(Wanted.grabLight, Wanted.grabDark)
     var points = [
         // In the panel's margin where rows run under the card.
-        NamedPoint(x: variant == "others" ? 3 : 50, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: judgedHere),
+        NamedPoint(x: variant == "others" || whole ? 3 : 50, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: judgedHere),
     ]
+    // Under a closed day whole, a card may lie behind the tab bar's glass: its points are printed only.
+    let barJudged = judgedHere && !whole
     for tab in tabs {
         if tab.screen == "myschool" {
             let what = "the chosen tab's capsule (" + tab.screen + "), at least 12 from the panel's sheet"
-            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(sheet, 12), what: what, judged: judgedHere))
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(sheet, 12), what: what, judged: barJudged))
         } else {
             let what = "the bar's glass over " + tab.screen + ", within 10 of the panel's sheet"
-            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: judgedHere))
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: barJudged))
         }
     }
-    points += [
-        NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
-        NamedPoint(x: 43, y: details ? 16 : 17, expect: .near(marker, 12), what: "the closed marker's core " + marker.hex, judged: placesMeasuredHere),
-    ]
+    if variant == "map" {
+        points += townPoints(look: dark)
+    } else {
+        points.append(NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere))
+    }
+    points.append(NamedPoint(x: 43, y: details ? 16 : 17, expect: .near(marker, 12), what: "the closed marker's core " + marker.hex, judged: placesMeasuredHere))
     if largest {
         // Lead ruling R24 X2: the chip whole and on screen, in its trailing padding (the
         // chip 275.7 to 355.3 pt at this size, its word ending at 343.7).
@@ -355,7 +362,10 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
                                  runTo: 87, run: .allNear(sheet, 8), runAcrossTo: 95))
         return points
     }
-    points.append(NamedPoint(x: 8, y: 56, expect: .near(fill, 8), what: "the season card, fill " + fill.hex, judged: placesMeasuredHere))
+    points.append(NamedPoint(x: 8, y: 56, expect: .near(fill, 8), what: (whole ? "the first card under the day, fill " : "the season card, fill ") + fill.hex, judged: placesMeasuredHere))
+    if whole {
+        points += closedDayPoints(look: dark, variant: variant)
+    }
     if !details {
         points.append(NamedPoint(x: 50, y: 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere))
     }
@@ -392,6 +402,50 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         ))
     }
     return points
+}
+
+/// The points of what stands under a closed day (MySchool/WeatherBlock.swift, DayCards.swift, CardNightChart.swift,
+/// SeasonStripView.swift, NearbyCard.swift), worked out from the lengths (ClosedBands) and not yet drawn: each
+/// a box with some point in it at least 60 from the ground it lies on. On every one the forecast at the big
+/// word's right: its amount at 365 to 401, over its title at 403 to 423, both ending at 382 across. Then
+///   - tour-closed-next (and the same over a drawn town): the next day's card from 475 to 635, its bars standing on
+///     602; the season card to 777, the strip's marks standing on 744;
+///   - tour-closed-friday: the wait's card and its line of two rows to 566, the strip's marks on 675;
+///   - tour-closed-first: the chance's card with no night to 565, then the schools around, a dot each, at 644 to 656.
+func closedDayPoints(look dark: Bool, variant: String) -> [NamedPoint] {
+    let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
+    let fill = dark ? Wanted.fillDark : Wanted.fillLight
+    var boxes: [(x: Int, y: Int, toX: Int, toY: Int, ground: Shade, what: String)] = [
+        (65, 43, 94, 45, sheet, "the day's forecast beside the big word"),
+        (72, 47, 94, 48, sheet, "the forecast's title under it"),
+    ]
+    switch variant {
+    case "closed-friday":
+        boxes.append((10, 75, 90, 77, fill, "the marks of the school year's strip"))
+    case "closed-first":
+        boxes.append((9, 74, 50, 75, fill, "a dot for each school around"))
+    default:
+        boxes.append((10, 66, 90, 68, fill, "the bars of the night in the next day's card"))
+        boxes.append((10, 83, 90, 85, fill, "the marks of the school year's strip"))
+    }
+    return boxes.map { box in
+        NamedPoint(x: box.x, y: box.y, expect: .awayFrom(box.ground, 60),
+                   what: box.what + " drawn: ink somewhere in the box to " + String(box.toX) + "%, " + String(box.toY) + "%", judged: placesMeasuredHere,
+                   runTo: box.toY, run: .someAwayFrom(box.ground, 60), runAcrossTo: box.toX)
+    }
+}
+
+/// The points of the made-up town behind My School (<look>-myschool-map; Tour/TourMap.swift), whose school stands at
+/// the marker's 175, 151 at zoom 11: two of the schools around it, lit, at 329.1, 79.2 and 236.1, 173.2 pt, and
+/// its freeway, which runs from 88, 244 to 221, 157, in the box between.
+func townPoints(look dark: Bool) -> [NamedPoint] {
+    let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
+    return [
+        NamedPoint(x: 82, y: 9, expect: .awayFrom(ground, 60), what: "a school of the town, lit, right of the callout", judged: placesMeasuredHere),
+        NamedPoint(x: 59, y: 20, expect: .awayFrom(ground, 60), what: "a school of the town, lit, under the callout", judged: placesMeasuredHere),
+        NamedPoint(x: 22, y: 22, expect: .awayFrom(ground, 24), what: "the town's streets drawn: some line in the box to x 50%, 25%", judged: placesMeasuredHere,
+                   runTo: 25, run: .someAwayFrom(ground, 24), runAcrossTo: 50),
+    ]
 }
 
 /// The round share button at the end of the top row (lead R39; CSS:292, 36 round, `fill`), its middle at
@@ -789,6 +843,9 @@ let windowPointsAcross = 402.0
 /// with the fixture's words, at 3x, in either look (the same to 0.01 pt).
 func mySchoolInkLines(variant: String) -> [InkLine] {
     switch variant {
+    case "closed-next", "closed-first", "map":
+        // The closed screen's own three lines over the cards.
+        return Array(mySchoolInkLines(variant: "closed").prefix(3))
     case "closed":
         return [
             // "Synthetic District One · Grades 6–8", 242.53 wide: left aligned.
@@ -1003,11 +1060,13 @@ func duoMySchoolPoints(look dark: Bool, variant: String, page: Shade) -> [NamedP
     if variant == "loading" || variant == "cant-reach" {
         return duoFirstReadPoints(look: dark, loading: variant == "loading", page: page)
     }
-    guard ["closed", "details", "closed-under", "live"].contains(variant) else {
+    guard ["closed", "closed-next", "details", "closed-under", "live"].contains(variant) else {
         return []
     }
     let details = variant == "details"
     let under = variant == "closed-under"
+    // A closed day with cards down to the window's foot: the sheet is read in the panel's margin.
+    let whole = variant == "closed-next"
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
     let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
     let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
@@ -1017,18 +1076,26 @@ func duoMySchoolPoints(look dark: Bool, variant: String, page: Shade) -> [NamedP
     let fill = pick(Wanted.fillLight, Wanted.fillDark)
     let grab = pick(Wanted.grabLight, Wanted.grabDark)
     var points = [
-        NamedPoint(x: 40, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex + ", left of the side controls", judged: true),
-        NamedPoint(x: 25, y: 94, expect: .near(sheet, 8), what: "no tab bar along the bottom: the panel's sheet " + sheet.hex, judged: true),
+        NamedPoint(x: whole ? 2 : 40, y: 75, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex + ", left of the side controls", judged: true),
+        NamedPoint(x: whole ? 2 : 25, y: 94, expect: .near(sheet, 8), what: "no tab bar along the bottom: the panel's sheet " + sheet.hex, judged: true),
         NamedPoint(x: 90, y: 66, expect: .awayFrom(page, 3), what: "the side tab platter's glass, at least 3 from the page", judged: false),
         under
             ? NamedPoint(x: 90, y: 40, expect: .near(sheet, 16), what: "Under the controls: the panel's sheet " + sheet.hex + " runs on under the side column", judged: true)
             : NamedPoint(x: 90, y: 40, expect: .near(mapBg, 16), what: "Beside the map: the map's ground, mapBg " + mapBg.hex + ", runs on under the side column", judged: true),
         NamedPoint(x: 38, y: details ? 12 : 13, expect: .near(marker, 12), what: "the closed marker's core " + marker.hex, judged: true),
-        NamedPoint(x: 6, y: 54, expect: .near(fill, 8), what: "the season card, fill " + fill.hex, judged: true),
+        NamedPoint(x: 6, y: 54, expect: .near(fill, 8), what: (whole ? "the next day's card, fill " : "the season card, fill ") + fill.hex, judged: true),
         NamedPoint(x: 41, y: details ? 18 : (under ? 21 : 22), expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: true),
     ]
     if under {
         points.append(NamedPoint(x: 50, y: 21, expect: .near(sheet, 8), what: "no grabber centred on the whole panel: the sheet " + sheet.hex, judged: true))
+    }
+    if whole {
+        // Worked out from the lengths (ClosedBands), the panel 120 higher than the iPhone's: the forecast's amount
+        // at 245 to 281, ending at 366 across, and the bars of the night standing on 482.
+        points.append(NamedPoint(x: 55, y: 38, expect: .awayFrom(sheet, 60), what: "the day's forecast beside the big word: ink somewhere in the box to 77%, 40%", judged: true,
+                                 runTo: 40, run: .someAwayFrom(sheet, 60), runAcrossTo: 77))
+        points.append(NamedPoint(x: 8, y: 69, expect: .awayFrom(fill, 60), what: "the bars of the night in the next day's card: ink somewhere in the box to 70%, 70%", judged: true,
+                                 runTo: 70, run: .someAwayFrom(fill, 60), runAcrossTo: 70))
     }
     if variant == "live" {
         // The update line (route step 8, D6 in A; the Duo's tour takes no -live picture until
@@ -1598,18 +1665,24 @@ func pickPoints(look dark: Bool, first: Bool, town: Bool) -> [NamedPoint] {
 ///     from x 2% to 25% at least 60 from the ground;
 ///   - on -open-others, the other saved schools under the day (lead R39): their heading in the box from x 3% to
 ///     25%, y 49% to 50% (314 to 334 of the room), and the two names, 51% to 52% (355 to 376) and 54% to
-///     55% (417 to 438), each as far under the panel's top as on the iPhone's page.
-func openPoints(look dark: Bool, chance: Bool, others: Bool) -> [NamedPoint] {
+///     55% (417 to 438), each as far under the panel's top as on the iPhone's page;
+///   - on -open-closed-next, whose panel is as high as the room lets it be, so that no map is under its foot:
+///     the strip's marks (467 to 492 of the room), in the box from x 3% to 25% at y 57%.
+func openPoints(look dark: Bool, chance: Bool, others: Bool, whole: Bool) -> [NamedPoint] {
     let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
     let closed = dark ? Wanted.markerDark : Wanted.markerLight
     let core = chance ? (dark ? Wanted.chanceCoreDark : Wanted.chanceCoreLight) : closed
     var points = [
         NamedPoint(x: 71, y: 50, expect: .near(core, 12), what: "the school's marker in the middle of the free map, " + core.hex, judged: placesMeasuredHere),
         NamedPoint(x: 60, y: 45, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere),
-        NamedPoint(x: 21, y: 65, expect: .near(ground, 8), what: "the map under the panel's foot, mapBg " + ground.hex, judged: placesMeasuredHere),
+        NamedPoint(x: 21, y: 65, expect: .near(ground, 8), what: "the map under the panel's foot, mapBg " + ground.hex, judged: placesMeasuredHere && !whole),
         NamedPoint(x: 2, y: 38, expect: .awayFrom(ground, 60), what: "the panel's words: ink somewhere across to x 25%", judged: placesMeasuredHere,
                    runTo: 38, run: .someAwayFrom(ground, 60), runAcrossTo: 25),
     ]
+    if whole {
+        points.append(NamedPoint(x: 3, y: 57, expect: .awayFrom(ground, 60), what: "the marks of the school year's strip in the panel: ink somewhere across to x 25%", judged: placesMeasuredHere,
+                                 runTo: 57, run: .someAwayFrom(ground, 60), runAcrossTo: 25))
+    }
     if others {
         for (y, name) in [(49, "heading of the other saved schools"), (51, "first of them"), (54, "second of them")] {
             points.append(NamedPoint(x: 3, y: y, expect: .awayFrom(ground, 60), what: "the " + name + " in the panel: ink somewhere in the box to 25%, " + String(y + 1) + "%", judged: placesMeasuredHere,
@@ -1716,7 +1789,7 @@ func namedPoints(for picture: String) -> [NamedPoint] {
         return countryPoints(look: page.shade.hex == Wanted.pageDark.hex, pick: parts[3] == "pick" || isTown, first: parts[3] == "first", town: isTown)
     }
     if screen == "myschool" && parts.count > 3 && parts[2] == "open" {
-        return openPoints(look: page.shade.hex == Wanted.pageDark.hex, chance: parts[3] == "chance", others: parts[3] == "others")
+        return openPoints(look: page.shade.hex == Wanted.pageDark.hex, chance: parts[3] == "chance", others: parts[3] == "others", whole: parts.count > 4)
     }
     if screen == "myschool" && parts.count > 2 {
         return mySchoolPoints(look: page.shade.hex == Wanted.pageDark.hex, variant: parts[2...].joined(separator: "-"))
