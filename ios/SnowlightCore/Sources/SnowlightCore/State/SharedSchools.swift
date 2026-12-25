@@ -75,9 +75,9 @@ public enum SharedAsked {
     }
 }
 
-/// The line of the widget's editor its owner chose, and the school it means. iOS keeps the line itself with the widget, since it does not
-/// give a widget back a choice that is anything but plain words. So the school each chosen line meant is kept beside it: a widget
-/// keeps its school after the person takes that out of the app's list.
+/// The line of the widget's editor its owner chose, and the school it means. iOS keeps the line itself with the widget, as
+/// plain words (ios/Widget/HomeWidget.swift says why). So the school each chosen line meant is kept beside it: a widget keeps its
+/// school after the person takes that out of the app's list.
 public enum SharedPicked {
     public static func file(in shared: URL) -> URL {
         return shared.appendingPathComponent("picked")

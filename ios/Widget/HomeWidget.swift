@@ -28,8 +28,8 @@ struct HomeWidget: Widget {
 
 // The school it is of ----------------------------------------------------------------------------
 
-/// The lines of the editor's list. iOS keeps the one chosen with the widget: plain words, for it lists what is anything more and then
-/// gives the widget none of its owner's choices back.
+/// The lines of the editor's list. iOS keeps the one chosen with the widget, as plain words: a choice of a kind of the app's own it has to
+/// look up each time, and where it does not find that kind the widget is given none of its owner's choices, its look neither.
 struct SchoolLines: DynamicOptionsProvider {
     func results() async throws -> [String] {
         SharedPlace.lines().map { $0.choice }
