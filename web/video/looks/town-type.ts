@@ -16,13 +16,13 @@ const YELLOW = '#ffd34d';
 const CREAM = '#ffe9c8';
 
 /** Sets the type for what follows. `spacing` is in shares of the size. */
-function type(g: G, size: number, weight = 800, spacing = -0.03): void {
+export function type(g: G, size: number, weight = 800, spacing = -0.03): void {
   g.font = `${String(weight)} ${size.toFixed(2)}px ${TYPE}`;
   g.letterSpacing = `${(size * spacing).toFixed(2)}px`;
 }
 
 /** Words with a dark edge and a soft shadow, their left end at `x`, on the line `y`. */
-function edged(g: G, text: string, x: number, y: number, size: number, color: string): void {
+export function edged(g: G, text: string, x: number, y: number, size: number, color: string): void {
   g.save();
   g.lineJoin = 'round';
   g.lineWidth = size * 0.17;
@@ -76,12 +76,13 @@ export function drawCaption(g: G, captions: readonly Caption[], t: number, middl
   g.restore();
 }
 
-/** Where to find it: small, in the one place it always has. */
-export function drawAddress(g: G): void {
+/** Where to find it: small, in the one place it always has. At the very end it is larger (`grown`, 0 to 1). */
+export function drawAddress(g: G, grown = 0): void {
+  const size = 44 + 16 * grown;
   g.save();
   g.textAlign = 'center';
-  type(g, 44, 700, -0.01);
-  edged(g, ADDRESS, W / 2, 312, 44, '#fff');
+  type(g, size, 700, -0.01);
+  edged(g, ADDRESS, W / 2, 312, size, '#fff');
   g.restore();
 }
 
@@ -214,8 +215,11 @@ export function nameBox(g: G): Name {
   };
 }
 
-/** Our name, what it is, and what the blue lights are: `t` seconds after the ending's cut. */
-export function drawName(g: G, t: number, closed: string): void {
+/**
+ * Our name, what it is, and what the blue lights are: `t` seconds after the ending's cut. `small` is
+ * how much of the two lines under the name stands.
+ */
+export function drawName(g: G, t: number, closed: string, small = 1): void {
   g.save();
   g.textAlign = 'center';
   type(g, NAME.size, 800, NAME.spacing);
@@ -225,6 +229,7 @@ export function drawName(g: G, t: number, closed: string): void {
   g.scale(grown, grown);
   edged(g, NAME.text, 0, 0, NAME.size, BLUE);
   g.restore();
+  g.globalAlpha = clamp(small);
   type(g, 45, 700, -0.015);
   edged(g, 'The chance of a snow day at your school', W / 2, 652, 45, '#fff');
   type(g, 38, 600, 0);
