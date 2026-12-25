@@ -2181,8 +2181,9 @@ the app group would be missing without a word. So once the archive has been look
 it a signature of nobody (`codesign --sign -`), which needs no account: the app and the widgets with the app group from
 `Widget/AppGroup.entitlements`, the card with nothing. It reads the group back from both and stops where it is not
 there. The upload puts the real signature in its place. That Apple takes the result is **not proven** until the first
-real upload: one public report of an archive signed by nobody (a Mac app's export, with the team named in the export's
-options) says Xcode refused it with "No Team Found in Archive". The version, the build number and the lowest iOS must be the app's in each part, and each has its own
+real upload. On a Mac at GitHub, Xcode 26.6 was asked to export this archive with a made-up team and no account: it asked for
+that team's certificate and for a profile for each of the three identifiers, and did not say "No Team Found in Archive", as
+one public report of a Mac app's archive signed by nobody has it. The version, the build number and the lowest iOS must be the app's in each part, and each has its own
 `PrivacyInfo.xcprivacy`. What the app and the widgets share is files, not settings, so Apple's reason `1C8F.1` is not
 needed.
 
@@ -2453,6 +2454,9 @@ school's own part of the chances (`predictions/parts/<number>.json`, one of 127,
 where it has no record of the school, the site's list, its index and one shard. It asks both roots, as the app does.
 A part says which it is: another one, or the whole file, is refused. What it read is kept in the shared folder, with
 its true time, for the next time, and a file that has not changed is not sent again.
+
+**What they took.** On a simulator at GitHub (iOS 26.5) the widgets' process held 12 to 20 MB and never more than 21
+(`footprint`'s own count), the same with 6,000 rows in the closings file. A real phone was not measured.
 
 **When they read.** iOS gives a widget some 40 to 70 readings a day and promises none. It is asked for one every 20
 minutes from 5 to 11 PM before a school day and every 15 from 4:30 to 8 AM on one, on the school's clock, once an hour

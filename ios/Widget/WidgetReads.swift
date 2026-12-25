@@ -6,8 +6,9 @@
 // Each reading begins with the copies the last one kept, and ends as soon as each file has answered or failed, or
 // when its time is up; what is had by then is shown, with its own times. The two sizes ask at the same moment, so
 // both wait for the one reading that is under way; and iOS asks a dozen times within three seconds as a phone is
-// locked, for which one that has just ended will do, if it had something to say (`GlancePlan.answers`). No older one is ever handed on: iOS can
-// keep this process asleep for an hour and then ask again, so its age is by the wall clock, which goes on in a sleep.
+// locked, for which one that has just ended will do, if it had something to say (`GlancePlan.answers`). No older one is
+// ever handed on: iOS can keep this process asleep for an hour and then ask again, so its age is by the wall clock,
+// which goes on in a sleep.
 
 import Foundation
 import SnowlightCore
