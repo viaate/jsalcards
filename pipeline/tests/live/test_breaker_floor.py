@@ -70,6 +70,11 @@ def test_build_parts_tells_the_ingest_which_schools_are_under_an_alert() -> None
     assert [ast.unparse(value) for value in given] == ["schools_alerted(directory, reads.cadence)"]
 
 
+def test_build_parts_counts_connecticuts_alerts_by_planning_region() -> None:
+    (watch,) = _calls("RegionWatch")
+    assert ast.unparse(watch) == "RegionWatch(alerts_reader(reads.pool))"
+
+
 def test_build_parts_keeps_the_admins_last_answer_in_the_state() -> None:
     """The run after an outage began has it only when it goes into the state folder."""
     (overrides,) = _calls("reader_overrides")

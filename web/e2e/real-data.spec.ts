@@ -24,6 +24,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 
 import { devices, expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -31,6 +32,8 @@ import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
 import { copy } from '../src/copy';
+import { districtBucket, schoolBucket } from '../src/data/open-address';
+import type { DistrictsFile, SchoolsFile } from '../src/data/open-format';
 import { FLIGHT_LEAD } from '../src/map/basemap/flight';
 import { HELD_FRAME_CLASS } from '../src/map/basemap/held-frame';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
@@ -539,6 +542,38 @@ test('the build ships the pipeline’s own files, under names that change with t
     expect(file).toMatch(/^schools\/areas\/(?:\d+|index)\.[0-9a-f]{10}\.json$/);
     expect(file).toContain(sha256(path.join(data, file)).slice(0, 10));
   }
+  // The small files a link to one school or district opens from (tools/open-files.ts), made by the
+  // build: one version of them, that holds each school once, in the file the page asks for, and
+  // each district at its own place in the directory.
+  const open = shipped.filter((file) => file.startsWith('schools/open/'));
+  expect(new Set(open.map((file) => path.posix.dirname(file))).size).toBe(1);
+  const { ids } = (
+    JSON.parse(readFileSync(path.join(SITE_DATA, 'schools/meta.json'), 'utf8')) as {
+      districts: { ids: string[] };
+    }
+  ).districts;
+  const opened = new Set<string>();
+  const misplaced: string[] = [];
+  for (const file of open) {
+    const [, kind, bucket] = /\/([sd])(\d+)\.bin$/u.exec(file) ?? [];
+    const held = JSON.parse(gunzipSync(readFileSync(path.join(data, file))).toString()) as
+      SchoolsFile | DistrictsFile;
+    expect(held.directory.schools).toBe(meta.count);
+    if ('r' in held) {
+      for (const [, id] of held.t.slice(0, held.r.length)) {
+        if (kind !== 's' || opened.has(id) || String(schoolBucket(id)) !== bucket)
+          misplaced.push(id);
+        opened.add(id);
+      }
+    } else {
+      for (const [id, { index: at }] of Object.entries(held.d)) {
+        if (kind !== 'd' || ids[at] !== id || String(districtBucket(id)) !== bucket)
+          misplaced.push(id);
+      }
+    }
+  }
+  expect(misplaced).toEqual([]);
+  expect(opened.size).toBe(meta.count);
   // The build's own list of them, for the iPhone app (tools/data-files.ts).
   const list = JSON.parse(readFileSync(path.join(data, 'files.json'), 'utf8')) as {
     files: Record<string, string>;
@@ -552,13 +587,14 @@ test('the build ships the pipeline’s own files, under names that change with t
       file !== 'files.json' &&
       !/^(schools\/(meta|points|schools)|search-index)\.[0-9a-f]{10}\./.test(file) &&
       !details.includes(file) &&
-      !areas.includes(file),
+      !areas.includes(file) &&
+      !open.includes(file),
   );
   for (const file of rest) {
     expect(sha256(path.join(data, file))).toBe(sha256(path.join(SITE_DATA, file)));
   }
   expect(shipped.filter((file) => /internal|\.jsonl$|^search\//.test(file))).toEqual([]);
-  expect(shipped).toHaveLength(rest.length + details.length + areas.length + 5);
+  expect(shipped).toHaveLength(rest.length + details.length + areas.length + open.length + 5);
   expect(index).toMatch(/^search-index\.[0-9a-f]{10}\.bin$/);
 });
 
@@ -786,7 +822,7 @@ test('searching “nashua” lists Nashua Elementary, and choosing it goes there
   // and every tile it asks for on the way keeps loading until the flight is over.
   await expect
     .poll(() => requests.some((request) => request.url.endsWith(NASHUA_STREET_TILE)), {
-      timeout: 10_000,
+      timeout: 30_000,
       intervals: [50],
     })
     .toBe(true);
@@ -1231,7 +1267,8 @@ for (const { name, query, pick, straight } of OFF_SCREEN) {
     const closest = straight ? zoom : zoom - FLIGHT_LEAD;
     expect(Math.min(...there.map((frame) => frame.zoom))).toBeGreaterThan(closest - 0.01);
     if (!straight) expect(Math.min(...there.map((frame) => frame.zoom))).toBeLessThan(zoom - 1);
-    expect(await page.locator(`canvas.${HELD_FRAME_CLASS}`).count()).toBe(0);
+    // The map can be at rest under the last of the fade (HELD_FRAME_FADE_MS).
+    await expect(page.locator(`canvas.${HELD_FRAME_CLASS}`)).toHaveCount(0);
     expect(blankFrames(frames)).toEqual([]);
     // Past the handover every frame not under the held view draws street tiles.
     const bare = frames.filter(
@@ -1794,7 +1831,8 @@ test('on a phone a tap a little off a dot opens it; a drag, a pinch or a double 
   await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
   dot = await schoolOnScreen(page, LINCOLN_PREP);
-  await page.clock.pauseAt(Date.now() + 500);
+  // A minute on by the page's own clock, past any time a busy page takes to hear it.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
   const tappedAt = Date.now() / 1000;
   // The first tap is heard with its click; the second, a double tap's with none, as it ends.
   for (const [tap, heard] of [

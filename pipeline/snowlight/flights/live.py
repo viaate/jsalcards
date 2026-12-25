@@ -360,7 +360,7 @@ class Pass:
         """The airport days of :attr:`earlier` whose chances still stand in a pass that could
         not read the observed reports: found by their own date, never by their place in the
         file, and only where the file is of this model, its reports were read, and the day's
-        run is the one this pass takes (``day_run``)."""
+        run is the one this pass takes (``day_run``). None when none of them has a forecast."""
         old = self.earlier
         if old is None or self.read.observed is not None or old.observed_at is None:
             return {}
@@ -372,7 +372,9 @@ class Pass:
                 key = (entry.code, entry.today + timedelta(days=place))
                 if run is not None and day_run.get(key) == run:
                     kept[key] = (entry, place)
-        return kept
+        # With no forecast left among them the reports' time goes too: ``observed_at`` says
+        # that some chance is made with them.
+        return kept if any(_has_forecast(*day) for day in kept.values()) else {}
 
     def _not_after(self, moment: datetime) -> datetime:
         """A source's time as published: never after the pass (a source clock a few minutes
@@ -654,6 +656,18 @@ def _kept_block(
     rows = (entry.dep_canc, entry.dep_late, entry.arr_canc, entry.arr_late)[which]
     value = rows[day][int(block)]
     return None if value is None else (value, bool(entry.usual[which][day] >> int(block) & 1))
+
+
+def _has_forecast(entry: FlightsAirportLive, day: int) -> bool:
+    """Whether any of a day's values is a forecast, not the usual rate."""
+    tables = (entry.dep_canc, entry.dep_late, entry.arr_canc, entry.arr_late)
+    if any(
+        value is not None and not masks[day] >> block & 1
+        for rows, masks in zip(tables, entry.usual, strict=True)
+        for block, value in enumerate(rows[day])
+    ):
+        return True
+    return entry.rough[day] is not None and not entry.rough_usual >> day & 1
 
 
 def _kept_rough(old: tuple[FlightsAirportLive, int] | None) -> tuple[int, bool] | None:

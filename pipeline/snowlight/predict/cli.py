@@ -187,6 +187,7 @@ from snowlight.predict.outlook_serve import (
     outlook_chances,
 )
 from snowlight.predict.outlook_states import slot_at
+from snowlight.predict.parts import GONE, NAMES, cut
 from snowlight.predict.publish import (
     STAMP_NAME,
     Dark,
@@ -2344,7 +2345,9 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
             **standing,
             **_trial_extra(run, built, key),
         }
-        upload(run.host, key, data, extra=extra)
+        parts = _parts(key, data, directory.district_ids, directory.school_ids)
+        if not upload(run.host, key, data, extra=extra, parts=parts):
+            _warn("predict: the host did not take the parts: this file went up without them")
     except (DarkError, PublishError) as error:
         _err(f"predict: dark ({error})")
         return EXIT_DARK
@@ -2482,6 +2485,23 @@ def _stamp(key: str, data: bytes) -> dict[str, bytes]:
     except Exception as error:  # the stamp only: never the pass
         _warn(f"predict: no stamp this pass ({type(error).__name__})")
         return {}
+
+
+def _parts(
+    key: str, data: bytes, district_ids: Sequence[str], school_ids: Sequence[str] | None
+) -> dict[str, bytes]:
+    """The file's parts to go up in the same commit (``predictions/parts/<k>.json``, which a page
+    that opens one school reads in place of the whole file: :mod:`snowlight.predict.parts`), for
+    the folder the site reads only. On any failure here one warning and every part gone, so no
+    part of an older file stays beside this one; it never touches the pass or its file."""
+    if key != Mode.ON.key:
+        return {}
+    try:
+        found = cut(data, district_ids, school_ids)
+    except Exception as error:  # the parts only: never the pass
+        _warn(f"predict: no parts this pass ({type(error).__name__})")
+        found = dict.fromkeys(NAMES, GONE)
+    return {beside(key, name): body for name, body in found.items()}
 
 
 def _shadow_summary(run: Pass, key: str, now: datetime) -> dict[str, bytes] | None:
@@ -5176,6 +5196,7 @@ def blank(host: Host, stamp: Any, config: PredictConfig, now: datetime) -> int:
     files = dict.fromkeys(keys, data)
     for key in keys:
         files.update(_stamp(key, data))
+        files.update(_parts(key, data, (), ()))
     host.write(files)
     for key in keys:
         if host.read(key) != data:

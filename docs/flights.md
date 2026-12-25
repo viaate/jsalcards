@@ -424,7 +424,8 @@ not be read. An airport whose own observed reports end more than 3 hours before 
 shows the usual rate. The hours a run needs were over when it was issued, so when the observed
 reports cannot be read the pass reads back the file `latest.json` names and keeps its values,
 usual marks and reasons (`live.Pass.earlier`) for each airport day with the same date, the same
-run and the same model file (`fit`); `observed_at` is then that file's. A day of a newer run, or
+run and the same model file (`fit`); `observed_at` is then that file's, while a forecast is left
+among them; once every value is the usual rate nothing is kept, reasons included, and it is `None`. A day of a newer run, or
 any day after a refit, shows the usual rate until the reports can be read again, and the pass
 log counts the days kept. A value outside the file's range (a visibility over 100 miles, a gust over
 200 knots, a delay over a day, `nan` or `inf`) is read as no value. Every source time is read
@@ -505,8 +506,7 @@ taxiway's name, "ON RWY09", "ON TWY B12"; a fire index of B or more, "ARFF INDEX
 passenger seats from 31 or fewer up, "WITH MORE THAN 30 PSGR SEATS", are nearly every airline flight
 and count, while a larger count, "TO SKED ACR WITH MORE THAN 50 PSGR SEATS", is a size: regional
 airline flights still fly). An exception for airline flights ("EXC SKED", "EXC SKED ACR AND MIL",
-"EXC SKED NON SKED AND MIL ACFT"), whatever it says of diverted flights beside them ("EXC SKED ACR NO
-DIV"), for a whole they belong to and nothing more ("EXC CIV ACFT", "EXC
+"EXC SKED NON SKED AND MIL ACFT"), for a whole they belong to and nothing more ("EXC CIV ACFT", "EXC
 NON MIL ACFT", "EXC IFR OPS"; never "EXC CIV MEDEVAC", "EXC CIVIL AIR PATROL" or "EXC CIV ACFT WITH
 PPR"), for both ways of such a whole ("EXC IFR ARR AND DEP", "EXC LDG AND TKOF", on a runway too,
 "EXC LDG AND TKOF ON RWY 09/27"; "EXC IFR ARR" alone leaves departures closed, as "TO DEP" is) or

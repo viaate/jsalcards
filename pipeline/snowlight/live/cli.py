@@ -77,7 +77,7 @@ from snowlight.live.alerts import (
     load_book,
     timer_late,
 )
-from snowlight.live.cadence import Cadence, active_holds, merge_holds
+from snowlight.live.cadence import AlertWatch, Cadence, active_holds, merge_holds
 from snowlight.live.d1 import (
     D1StateStore,
     LostStateError,
@@ -555,7 +555,7 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
     from snowlight.live.carry import CARRY  # noqa: PLC0415
     from snowlight.live.edition import check_zones  # noqa: PLC0415
     from snowlight.live.ledger import Ledger  # noqa: PLC0415
-    from snowlight.live.reads import due_sources, live_reads  # noqa: PLC0415
+    from snowlight.live.reads import alerts_reader, due_sources, live_reads  # noqa: PLC0415
     from snowlight.live.resolve import (  # noqa: PLC0415
         Resolver,
         f5_reader,
@@ -595,6 +595,7 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
     )
     stations = dict(registry.stations)
     reads = live_reads(registry, directory, args.cache_dir, args.state)
+    reads.cadence.alerts = RegionWatch(alerts_reader(reads.pool))
     ingest = Ingest(
         ledger=ledger,
         resolver=resolver,
@@ -618,6 +619,31 @@ def build_parts(  # pragma: no cover - loads the directory, the matcher and the 
     ingest.start_carry(args.state / CARRY, datetime.now(UTC))
     reads.ingest = ingest
     return Parts(ingest, reads)
+
+
+CONNECTICUT: Final[Mapping[str, frozenset[str]]] = {
+    "09001": frozenset({"09120", "09140", "09190"}),
+    "09003": frozenset({"09110", "09140", "09160"}),
+    "09005": frozenset({"09140", "09160", "09190"}),
+    "09007": frozenset({"09130"}),
+    "09009": frozenset({"09140", "09170"}),
+    "09011": frozenset({"09130", "09150", "09180"}),
+    "09013": frozenset({"09110", "09150"}),
+    "09015": frozenset({"09150", "09180"}),
+}
+"""The planning regions with a town in each old Connecticut county (the Census Bureau's county to
+town crosswalk, ``weights.markets.CT_CROSSWALK_URL``). The alerts name the old counties; the
+directory's schools and the registry's lists are in the regions that took their place in 2022."""
+
+
+class RegionWatch(AlertWatch):
+    """The counties under an alert, an old Connecticut county with its planning regions
+    (:data:`CONNECTICUT`). Here and not in the cadence, whose file is part of ``live_version``
+    (:mod:`snowlight.live.versions`): a change there drops every carried list once."""
+
+    def counties(self, now: datetime) -> frozenset[str]:
+        found = super().counties(now)
+        return found.union(*(CONNECTICUT.get(fips, frozenset()) for fips in found))
 
 
 def schools_alerted(directory: LiveDirectory, cadence: Cadence) -> Callable[[int], bool]:
@@ -670,17 +696,10 @@ class LastAnswer:
     """The last pass that knew no newer answer: it read this one, or could not read the API."""
     failing: bool
     """Whether that pass published with it because the API could not be read."""
-    published: datetime | None
-    """The last publish that pass knew of, before its own."""
 
     def to_json(self) -> dict[str, JSONValue]:
         answer = OverridesResponse(overrides=self.overrides).model_dump(mode="json")
-        return {
-            "known_at": self.known_at.isoformat(),
-            "failing": self.failing,
-            "published": None if self.published is None else self.published.isoformat(),
-            "answer": answer,
-        }
+        return {"known_at": self.known_at.isoformat(), "failing": self.failing, "answer": answer}
 
     @classmethod
     def load(cls, path: Path) -> "LastAnswer | None":
@@ -691,9 +710,7 @@ class LastAnswer:
             if known_at.tzinfo is None:
                 return None
             overrides = parse_overrides(json.dumps(data["answer"]).encode())
-            before = data["published"]
-            published = None if before is None else datetime.fromisoformat(before)
-            return cls(overrides, known_at, data["failing"] is True, published)
+            return cls(overrides, known_at, data["failing"] is True)
         except (OSError, ValueError, KeyError, TypeError, OverridesError):
             return None
 
@@ -711,10 +728,10 @@ class ReaderOverrides:
 
     **A status the admin deleted never comes back.** Every good answer replaces the last one, so
     this process only ever goes back to the newest it read. The run after it takes over the one
-    in the state (:data:`OVERRIDES_KEPT`) only while the live host's closings file is the one of
-    the last pass that knew no newer answer, or the one before it (:meth:`taken_over`): a state
-    that missed a push, behind a pass that showed a newer answer, gives none. The file's age
-    alone does not tell: a publish of the admin's statuses alone keeps the lists' age."""
+    in the state (:data:`OVERRIDES_KEPT`) only while the live host's closings file is no later
+    than the last pass that knew no newer answer and than the last file that same state knows
+    of (:meth:`taken_over`): a state that missed a push, behind a pass that showed a newer
+    answer, gives none."""
 
     finder: ApiRoot
     client: httpx.Client
@@ -727,6 +744,11 @@ class ReaderOverrides:
     """Passes in a row that could not read the API."""
     reused: bool = False
     """Whether the last pass took the last answer for an API that could not be read."""
+    published: datetime | None = field(default=None, init=False)
+    """The last file the run before published, as the state this run started on has it."""
+
+    def __post_init__(self) -> None:
+        self.published = self.publisher.memory.last_published
 
     def __call__(self, now: datetime) -> Sequence[AdminStatus]:
         self.reused = False
@@ -741,7 +763,7 @@ class ReaderOverrides:
                 raise
             LOG.warning("overrides: %s; going on with the last answer", error)
             found, self.reused = last.overrides, True
-        self.keep(LastAnswer(found, now, self.reused, self.publisher.memory.last_published))
+        self.keep(LastAnswer(found, now, self.reused))
         if not found:
             return ()
         if self.schools is None:
@@ -761,6 +783,10 @@ class ReaderOverrides:
     def taken_over(self, now: datetime) -> LastAnswer | None:
         """The answer the run before kept, when it is still the newest any reader published.
 
+        The file's own time is held against the kept answer's and the state's last file: the
+        admin's statuses published alone, while the lists are refused, are dated a second after
+        the file before them, so often before the passes refused since.
+
         Raises:
             PublishError: the live host could not be read (nothing is taken on a guess).
         """
@@ -768,10 +794,9 @@ class ReaderOverrides:
         if last is None or not -CLOCK_SLACK <= now - last.known_at <= OVERRIDES_KEPT_FOR:
             return None
         shown = self.publisher.read_back()
-        if shown is None:
+        if shown is None or self.published is None:
             return None
-        own = last.known_at.replace(microsecond=0)
-        return last if shown.generated_at in (own, last.published) else None
+        return last if shown.generated_at <= min(last.known_at, self.published) else None
 
 
 def reader_overrides(

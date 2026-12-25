@@ -332,7 +332,8 @@ class ChanceNotifier:
         report: Report = deliver(
             ready.db, pushes, ready.accounts, ready.sender, now, self.deadline()
         )
-        return f"notify chance: {report.line()}{unread}"
+        warning = "::warning::" if report.errors else ""
+        return f"{warning}notify chance: {report.line()}{unread}"
 
 
 def chance_notifier(

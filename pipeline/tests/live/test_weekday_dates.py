@@ -2281,12 +2281,12 @@ def test_a_long_row_is_read_in_time_linear_in_its_length_speed(text: str) -> Non
         for _ in range(3):
             for cached in _CACHED:
                 cached.cache_clear()
-            began = time.perf_counter()
+            began = time.thread_time()  # this thread's own work: a busy machine adds none
             named_weekdays(words, "", NOV5)
             names_date(words, NOV5)
             post_ages(words)
             stamp_dates(words, NOV5, THU_0600)
-            best = min(best, time.perf_counter() - began)
+            best = min(best, time.thread_time() - began)
         return best
 
     # four times as long (the archive's longest row is 2000 characters) takes about four

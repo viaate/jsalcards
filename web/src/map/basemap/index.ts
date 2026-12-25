@@ -31,6 +31,7 @@ import {
 } from './openfreemap';
 import { CENTER_BOUNDS, MAX_ZOOM, wrapLongitude } from './bounds';
 import type { MapView } from './bounds';
+import { askAgain } from './ask-again';
 import { constrainView, viewLimits, wayAllowed } from './limits';
 import type { Insets, MapReach, Place, Size, ViewLimits } from './limits';
 import {
@@ -54,7 +55,9 @@ import {
   streetTileZoom,
 } from './flight';
 import type { HoldVerdict, LoadedTile } from './flight';
+import type { Opening } from '../../app/opening';
 import { failedTiles, healTiles, styleOf } from './heal';
+import { backoffDelay, sleep } from './retry';
 import { heldFrame } from './held-frame';
 import { maskFeed as createMaskFeed } from './mask/feed';
 import { firstPlace, flightTileLimit, flightTiles, slowLink, stopTiles } from './prefetch';
@@ -140,6 +143,16 @@ export interface BasemapOptions {
    */
   view?: MapView | null;
   /**
+   * A place the page opens on by itself, a link's school or district: the map is made there, and
+   * settles in as openAt does, with no view of the country before it. In place of `view`.
+   */
+  open?: MapView | null;
+  /**
+   * What waits for the map around that place (app/opening.ts): told once it is drawn and at rest,
+   * or someone has moved the map. Given for a link whose place was not known in time too.
+   */
+  opening?: Pick<Opening, 'arrive' | 'near'> | undefined;
+  /**
    * The page's controls over the map (the search field, the legend and the
    * like): the map's labels keep clear of them (clearance.ts), as of its
    * own attribution button.
@@ -165,6 +178,11 @@ export interface BasemapResources {
   usNames: UsLinesData;
   /** Where the map's GeoJSON sources read the lines and the names from (style.ts). */
   usLinesUrls: { readonly lines: string; readonly names: string };
+  /**
+   * Downloads the lines ahead of the map's sources (load.ts fetchUsLines), for a map made at a
+   * link's place, whose lines are left for later; fails where they did not come.
+   */
+  fetchLines?: () => Promise<void>;
   /** The school tiles' archive this build ships, as an absolute URL, or null. */
   schools: string | null;
   /** The states' shapes a phone names the states in view by (state-areas.ts), fetched when first needed. */
@@ -355,6 +373,16 @@ const NOT_CHECKED = { validate: false } as const;
  * slow tile never keeps the whole country standing in for a street for long.
  */
 export const LINK_REVEAL_MS = 4000;
+/**
+ * How long after a link's map shows what waits for it (app/opening.ts near) still waits for the
+ * last of its street tiles, in milliseconds: about what they take on a slow phone. Tiles that are
+ * slower, or never come, hold back no school's light.
+ */
+const NEAR_TILES_MS = 3000;
+/** Waits between the tries for the bundled lines a link's map left for later, in milliseconds. */
+const LINES_BACKOFF = [1000, 2000, 4000, 8000, 15_000] as const;
+/** How long one of those tries may take. */
+const LINES_WAIT_MS = 20_000;
 
 /**
  * How far a state's name as measured here may run past the box MapLibre
@@ -541,6 +569,8 @@ export async function createBasemap({
   container,
   frame,
   view = null,
+  open = null,
+  opening,
   near: nearAtStart = null,
   controls,
   onReveal,
@@ -548,6 +578,7 @@ export async function createBasemap({
   workerUrl,
   usNames,
   usLinesUrls,
+  fetchLines,
   schools,
   stateAreas: stateAreasUrl,
   mask = pageMask(),
@@ -592,7 +623,22 @@ export async function createBasemap({
         zoom: allowed.zoom,
       };
     };
-  const start = view === null ? null : constrainView(limits, view);
+  /** Whether MapLibre jumps instead of flying: the viewer prefers reduced motion. */
+  const reducedMotion = (): boolean =>
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start =
+    open !== null
+      ? constrainView(limits, openFrom(constrainView(limits, open), reducedMotion()))
+      : view === null
+        ? null
+        : constrainView(limits, view);
+  // A link's lines were left for later (load.ts), and the map opens where they are drawn, or may
+  // be, after all: they come first, as on any other visit.
+  if (opening !== undefined && open === null && fetchLines !== undefined) {
+    await askAgain(fetchLines).catch(() => undefined);
+  }
+  /** The bundled lines, drawn only further out than the map opens at, come after the near map. */
+  let linesLater = open !== null && start !== null && start.zoom >= BUNDLED_LINES_UNTIL;
 
   // At the home view, the names the screen's edges would cut are left out (home-names.ts).
   const cities = cityNamesOf(usNames);
@@ -646,6 +692,7 @@ export async function createBasemap({
   const style = buildBasemapStyle({
     usLines: usNames,
     usLinesUrls,
+    linesLater,
     schools,
     hiddenCityNames: hiddenNames.cities,
     stateNames: drawnStates,
@@ -948,6 +995,8 @@ export async function createBasemap({
   const ready = new Promise<void>((resolve) => {
     markReady = resolve;
   });
+  /** What waits for the map around a link's place waits no longer than this for its tiles. */
+  let nearTimer: number | undefined;
   const goLive = (): void => {
     if (live) return;
     live = true;
@@ -955,6 +1004,13 @@ export async function createBasemap({
     onReveal?.({ national: national && homeIsNational() && !map.isMoving() });
     container.classList.add(LIVE_CLASS);
     markStep('map-live');
+    // On screen, someone may zoom out: the lines drawn there are on their way from now.
+    if (linesLater) void readLines();
+    // At rest already, the map says so again (whenNear): it draws no more by itself.
+    if (opening !== undefined) {
+      map.triggerRepaint();
+      nearTimer = window.setTimeout(arrive, NEAR_TILES_MS);
+    }
     void afterNextFrame().then(markReady);
   };
   /** Shows the canvas once the GPU has drawn what it was given, so no half-drawn frame shows. */
@@ -1266,7 +1322,44 @@ export async function createBasemap({
     });
   }
 
+  /** The download of the bundled lines left for later, tried until it comes. */
+  let linesIn: Promise<void> | null = null;
+  let gone = false;
+  const readLines = (): Promise<void> =>
+    (linesIn ??= (async () => {
+      for (let retry = 0; fetchLines !== undefined && !gone; retry++) {
+        try {
+          // One that never answers is asked for again, as one that fails.
+          const stalled = sleep(LINES_WAIT_MS).then(() => Promise.reject(new Error('stalled')));
+          await Promise.race([fetchLines(), stalled]);
+          return;
+        } catch {
+          await sleep(backoffDelay(LINES_BACKOFF, retry));
+        }
+      }
+    })());
+  /** Draws the bundled lines, if they were left for later, once they have come. */
+  const bringLines = (): void => {
+    if (!linesLater) return;
+    linesLater = false;
+    void readLines().then(() => {
+      if (gone) return;
+      whenStyled(() => {
+        const lines = map.getSource<GeoJSONSource>(BASEMAP_IDS.usSource);
+        const names = map.getSource<GeoJSONSource>(BASEMAP_IDS.usCitySource);
+        if (lines === undefined || names === undefined) throw new Error('the style is not in yet');
+        void lines.setData(usLinesUrls.lines);
+        void names.setData(usLinesUrls.names);
+      });
+    });
+  };
+  /** The map around the place it opened on is drawn, or need not be waited for: the rest may come. */
+  const arrive = (): void => {
+    bringLines();
+    opening?.arrive();
+  };
   const onUserMove = (): void => {
+    arrive();
     // Someone is moving the map before it has every layer: it takes them all on now.
     needAllLayers();
     held.release(false);
@@ -1286,6 +1379,7 @@ export async function createBasemap({
   function showHome(options: { animate?: boolean } = {}): void {
     // Where the map goes now says where they are going, not what their search shows first.
     firstShown.cancel();
+    bringLines();
     cancelFlight();
     national = true;
     hideNames(cutAtHome());
@@ -1353,6 +1447,7 @@ export async function createBasemap({
       showHome();
       return;
     }
+    bringLines();
     cancelFlight();
     national = false;
     hideNames(NONE_HIDDEN);
@@ -1448,9 +1543,6 @@ export async function createBasemap({
       map.on('idle', check);
       checkHold = check;
     });
-  /** Whether MapLibre jumps instead of flying: the viewer prefers reduced motion. */
-  const reducedMotion = (): boolean =>
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /**
    * Whether the map draws the view it is at: the bundled lines and names
    * below the handover, street tiles from it.
@@ -1460,14 +1552,17 @@ export async function createBasemap({
       ? sourceIn(BASEMAP_IDS.usSource) && sourceIn(BASEMAP_IDS.usCitySource)
       : coarsestStreetTiles() !== null;
   // A map opening off the national view shows as soon as it has every layer and has drawn its
-  // view, all of it on screen: every other tile (a school's, a name's) can come after.
+  // view, all of it on screen: every other tile (a school's, a name's) can come after. Tiles that
+  // failed are not waited for, and draw no frame.
   if (!opensNational) {
     const revealWhenDrawn = (): void => {
-      if (live || pendingLayers.length > 0 || !viewDrawn()) return;
+      if (live || pendingLayers.length > 0 || !(viewDrawn() || streetTilesFailed())) return;
       map.off('render', revealWhenDrawn);
+      map.off('error', revealWhenDrawn);
       goLiveWhenDrawn();
     };
     map.on('render', revealWhenDrawn);
+    map.on('error', revealWhenDrawn);
   }
   /**
    * Cuts to `view`: the frame the map shows now stays on screen, still, until
@@ -1722,6 +1817,7 @@ export async function createBasemap({
   function flyTo(target: MapView, open = false): void {
     // Where the map goes now says where they are going, not what their search shows first.
     firstShown.cancel();
+    if (!open) bringLines();
     national = false;
     hideNames(NONE_HIDDEN);
     const allowed = constrainView(limits, target);
@@ -2054,6 +2150,18 @@ export async function createBasemap({
   map.on('zoomend', onZoomEnd);
   // A wheel or trackpad zoom often starts without an event on movestart; its wheel event says who moved it.
   map.on('wheel', onUserMove);
+  // Off the country the still stands in for a map that takes no pointer yet: a hand on it shows
+  // the map at once, whatever it has, and the same press or the next turn of the wheel moves it.
+  if (!opensNational) {
+    const onStill = (): void => {
+      if (live) return;
+      needAllLayers();
+      goLive();
+    };
+    for (const event of ['pointerdown', 'wheel'] as const) {
+      container.addEventListener(event, onStill, { once: true, capture: true, passive: true });
+    }
+  }
   map.on('resize', onResize);
   // Someone pressing on a school is on their way to it: what its streets need comes meanwhile.
   // A lit school's light, drawn by the glow, is pressed on through its taps (map/school-taps.ts).
@@ -2089,6 +2197,19 @@ export async function createBasemap({
   await yieldToMain();
   styleSet = true;
   map.setStyle(staged.style);
+
+  if (opening !== undefined) {
+    // On screen, at the place, settled, with every tile in: the map around it is drawn.
+    const whenNear = (): void => {
+      if (!live || national || stopped) return;
+      map.off('idle', whenNear);
+      arrive();
+    };
+    map.on('idle', whenNear);
+    // Waited for long enough, or left: the rest is on its way, and the lines with it.
+    void opening.near.then(bringLines);
+  }
+  if (open !== null) flyTo(open, true);
 
   return {
     map,
@@ -2146,9 +2267,11 @@ export async function createBasemap({
     allowed: (view) => constrainView(limits, view),
     wayAllowed: (at) => wayAllowed(limits, at),
     destroy() {
+      gone = true;
       // A flight on its way goes no further.
       cancelFlight();
       window.clearTimeout(revealTimer);
+      window.clearTimeout(nearTimer);
       window.clearTimeout(stateNamesTimer);
       firstShown.cancel();
       stopHealing();

@@ -134,7 +134,8 @@ export function readsPastWorker(): boolean {
  */
 export const fetchFile: Fetch = async (input, init) => {
   const keep = readsPastWorker();
-  const response = await fetch(input, init);
+  // A link's own files were asked for from the page's head (app/opening.ts).
+  const response = await (window.snowlightOpen?.take(input, init) ?? fetch(input, init));
   if (keep && response.status === 200) {
     const copy = response.clone();
     void import('../pwa/keep').then(

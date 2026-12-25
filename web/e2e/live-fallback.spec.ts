@@ -31,6 +31,8 @@ import type { PreviewServer } from 'vite';
 
 import { format } from '../src/copy-format';
 import { seasonFormat } from '../src/copy-season';
+import { partOf, partPath } from '../src/data/open-address';
+import { partFrom } from './predictions-part';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';
@@ -201,12 +203,15 @@ function detailsShard(): string {
   return JSON.stringify({ schema_version: 1, directory: STAMP, first: 0, rows });
 }
 
-/** The live files by their path under a root. */
-const LIVE_FILES = (closingsFile: string): Record<string, string> => ({
-  'live/closings.json': closingsFile,
-  'predictions/latest.json': PREDICTIONS,
-  'live/season.json': SEASON,
-});
+/** The live file at `path` under a root, or undefined for none. */
+const liveFile = (closingsFile: string, path: string): string | undefined => {
+  const files: Record<string, string> = {
+    'live/closings.json': closingsFile,
+    'predictions/latest.json': PREDICTIONS,
+    'live/season.json': SEASON,
+  };
+  return files[path] ?? partFrom(PREDICTIONS, path) ?? undefined;
+};
 
 /** The second root: the same files as the live host, on a server of this machine. */
 interface SecondRoot {
@@ -218,6 +223,8 @@ interface SecondRoot {
   hang: boolean;
   /** Each path asked for, in order. */
   readonly asked: string[];
+  /** When the closings were first asked for since this was last cleared (NaN). */
+  closingsAt: number;
   close(): Promise<void>;
 }
 
@@ -228,11 +235,14 @@ async function secondRoot(port: number, siteOrigin: string): Promise<SecondRoot>
     status: 200,
     hang: false,
     asked: [],
+    closingsAt: Number.NaN,
     close: () => Promise.resolve(),
   };
   const server: Server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', second.root);
     second.asked.push(url.pathname);
+    if (Number.isNaN(second.closingsAt) && url.pathname.endsWith('/live/closings.json'))
+      second.closingsAt = Date.now();
     if (second.hang) return;
     const headers = {
       'Access-Control-Allow-Origin': siteOrigin,
@@ -246,7 +256,7 @@ async function secondRoot(port: number, siteOrigin: string): Promise<SecondRoot>
     }
     const prefix = new URL(second.root).pathname;
     const body = url.pathname.startsWith(prefix)
-      ? LIVE_FILES(second.closings)[url.pathname.slice(prefix.length)]
+      ? liveFile(second.closings, url.pathname.slice(prefix.length))
       : undefined;
     if (body === undefined) {
       response.writeHead(404, { ...headers, 'Cache-Control': 'no-store' }).end();
@@ -390,6 +400,10 @@ interface LiveHost {
   mode: Host;
   /** Each URL asked of it, by the page or its worker. */
   readonly asked: string[];
+  /** When the closings were first asked for since this was last cleared (NaN). */
+  closingsAt: number;
+  /** When the page had its own script since this was last cleared (NaN): its work leads to that ask. */
+  scriptAt: number;
 }
 
 /**
@@ -397,10 +411,12 @@ interface LiveHost {
  * A filter closes the connection, or never answers; the host itself serves `closings`.
  */
 async function interceptLiveHost(context: BrowserContext, mode: Host): Promise<LiveHost> {
-  const host: LiveHost = { mode, asked: [] };
+  const host: LiveHost = { mode, asked: [], closingsAt: Number.NaN, scriptAt: Number.NaN };
   const origin = new URL(theSite().url).origin;
   await context.route('https://viaate.github.io/**', async (route: Route) => {
     host.asked.push(route.request().url());
+    if (Number.isNaN(host.closingsAt) && route.request().url().endsWith('/live/closings.json'))
+      host.closingsAt = Date.now();
     const now = host.mode;
     if (now === 'closed') {
       await route.abort('connectionclosed');
@@ -412,7 +428,7 @@ async function interceptLiveHost(context: BrowserContext, mode: Host): Promise<L
       await route.fulfill({ status: now.status, headers, body: '' });
       return;
     }
-    const file = LIVE_FILES(now.closings)[route.request().url().slice(LIVE_HOST.length)];
+    const file = liveFile(now.closings, route.request().url().slice(LIVE_HOST.length));
     if (file === undefined) {
       await route.fulfill({ status: 404, headers, body: '' });
       return;
@@ -466,6 +482,10 @@ async function visit(browser: Browser, mode: Host, worker = false, query = ''): 
     if (request.failure()?.errorText !== 'net::ERR_ABORTED') {
       problems.push(`requestfailed: ${request.url()}`);
     }
+  });
+  page.on('requestfinished', (request) => {
+    if (Number.isNaN(host.scriptAt) && /\/assets\/index-[\w-]+\.js$/.test(request.url()))
+      host.scriptAt = Date.now();
   });
   await page.clock.install({ time: NOW });
   await page.goto(`${theSite().url}${query}`);
@@ -671,10 +691,29 @@ async function keptAtHome(browser: Browser, file = FIRST): Promise<Visit> {
   return home;
 }
 
-/** The seconds from `since` until the page says it is live as of `at`. */
-async function secondsUntilLiveAt(page: Page, at: Date, since: number): Promise<number> {
+/**
+ * How long the page may take from having its script to its first ask for the closings, in seconds:
+ * it asks with its first work, and waits on nothing before it.
+ */
+const FIRST_ASK_S = 5;
+
+/**
+ * The seconds from the first ask for the closings, of `root`, until the page says it is live as of
+ * `at`: not from the reload, whose start times the machine. That the page asked at once is held
+ * beside it, so no wait of its own goes uncounted.
+ */
+async function secondsUntilLiveAt(
+  page: Page,
+  at: Date,
+  host: LiveHost,
+  root: { readonly closingsAt: number },
+): Promise<number> {
   await expect(page.locator('.updated')).toHaveText(format.liveAt(at, ZONE), SETTLE);
-  return (Date.now() - since) / 1000;
+  const now = Date.now();
+  expect((root.closingsAt - host.scriptAt) / 1000, 'seconds to the first ask').toBeLessThan(
+    FIRST_ASK_S,
+  );
+  return (now - root.closingsAt) / 1000;
 }
 
 test('a worker that kept a copy, a live host that is blocked or silent and a second root that never answers: a reload shows the kept copy with its own time within the waits, and the second is left alone after', async ({
@@ -691,10 +730,11 @@ test('a worker that kept a copy, a live host that is blocked or silent and a sec
       sessionStorage.clear();
     });
     second.asked.length = 0;
-    const since = Date.now();
+    host.closingsAt = Number.NaN;
+    host.scriptAt = Number.NaN;
     await page.reload();
-    // The worker's wait (silent), then the second root's: 8 s at most past the page's own start.
-    expect(await secondsUntilLiveAt(page, AT_42, since)).toBeLessThan(15);
+    // The worker's wait (silent), then the second root's: 8 s at most past the first ask.
+    expect(await secondsUntilLiveAt(page, AT_42, host, host)).toBeLessThan(15);
     expect(await lit(page)).toBe(2);
     expect(closingsAsked(second.asked)).toBe(1);
     // The second failed: the next polls read the live host alone, and still show the kept copy.
@@ -738,10 +778,11 @@ test('a remembered second root that stops answering, with a worker copy of the l
     [DATA_CACHE, second.root] as const,
   );
   second.asked.length = 0;
-  const since = Date.now();
+  second.closingsAt = Number.NaN;
+  host.scriptAt = Number.NaN;
   await page.reload();
   // The second root's 4 s, then the worker's copy of the live host's file at once.
-  expect(await secondsUntilLiveAt(page, AT_42, since)).toBeLessThan(10);
+  expect(await secondsUntilLiveAt(page, AT_42, host, second)).toBeLessThan(10);
   expect(await lit(page)).toBe(2);
   expect(closingsAsked(second.asked)).toBe(1);
   expect(await remembered()).toEqual([false, true]);
@@ -875,7 +916,9 @@ test('an open school panel on the blocking network reads the chances and the sea
   await expect(panel).toContainText(SCHOOLS[0].name, SETTLE);
   await expect(panel.locator('.season')).toHaveText(SEASON_LINE, SETTLE);
   const prefix = new URL(second.root).pathname;
-  expect(second.asked).toContain(`${prefix}predictions/latest.json`);
+  // Its own part of the chances first, and the whole file in its turn.
+  expect(second.asked).toContain(`${prefix}${partPath(partOf(SCHOOLS[0].id))}`);
+  await expect.poll(() => second.asked, SETTLE).toContain(`${prefix}predictions/latest.json`);
   expect(second.asked).toContain(`${prefix}live/season.json`);
   expect(blocked.problems.filter((line) => !blockedRead(line))).toEqual([]);
   await blocked.context.close();
@@ -885,7 +928,7 @@ test('an open school panel on the blocking network reads the chances and the sea
   const openPanel = open.page.locator('aside.detail');
   await expect(openPanel).toContainText(SCHOOLS[0].name, SETTLE);
   await expect(openPanel.locator('.season')).toHaveText(SEASON_LINE, SETTLE);
-  expect(open.host.asked).toContain(`${LIVE_HOST}predictions/latest.json`);
+  await expect.poll(() => open.host.asked, SETTLE).toContain(`${LIVE_HOST}predictions/latest.json`);
   expect(open.host.asked).toContain(`${LIVE_HOST}live/season.json`);
   expect(second.asked).toEqual([]);
   expect(open.problems).toEqual([]);

@@ -165,6 +165,22 @@ describe('dropOldData', () => {
     });
   });
 
+  it('drops the open files of another directory’s version, and keeps this one’s', async () => {
+    const caches = await holding({
+      [CACHE_NAMES.staticData]: [
+        `${ROOT}schools/open/aaaaaaaaaa/s12.bin`,
+        `${ROOT}schools/open/bbbbbbbbbb/s12.bin`,
+        `${ROOT}schools/open/bbbbbbbbbb/d7.bin`,
+      ],
+    });
+    const win = Object.assign(new FakeWindow(), { caches });
+    await expect(dropOldData(SHIPS, '/', win, 'bbbbbbbbbb')).resolves.toBe(1);
+    expect(left(caches)[CACHE_NAMES.staticData]).toEqual([
+      `${ROOT}schools/open/bbbbbbbbbb/d7.bin`,
+      `${ROOT}schools/open/bbbbbbbbbb/s12.bin`,
+    ]);
+  });
+
   it('drops a replay day stamped for an older directory, and the replay index another build read', async () => {
     const ships = [
       ...SHIPS,

@@ -4,6 +4,7 @@ read in this process, orphans darken only, the healthy share, and the read conve
 import json
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -550,6 +551,50 @@ def test_a_manual_status_outranks_a_list_day_that_cannot_stand_beside_it(  # noq
     report = ingest.run_pass([SourceRead(A, ReadOutcome.OK, now, read.rows)], now)
     assert (report.exit, report.refusals) == (Exit.OK, ())
     assert _days(tmp_path) == {school: [date(2027, 1, day) for day in shown]}
+
+
+@pytest.mark.parametrize(
+    ("district", "own", "shown"),
+    [(Status.CLOSED, None, False), (Status.DELAYED, None, False), (None, Status.CLOSED, True)],
+)
+def test_a_district_and_one_of_its_schools_can_have_opposite_manual_statuses(
+    district: Status | None, own: Status | None, shown: bool, tmp_path: Path
+) -> None:
+    """The school's own beats its district's, and every pass goes on, uploads included."""
+    world = World(reader=f5_reader())
+    read = _several_days(world, "SYNTHETIC Pacific School")
+    ingest = _ingest(world, tmp_path)
+    now = at("2027-01-05 18:00")
+    [status] = _by_hand(0, ALPHA[0], [date(2027, 1, 5)], now - timedelta(hours=1))
+    minutes = 60 if district is Status.DELAYED else None
+    both = [
+        replace(status, status=district, shift_minutes=minutes),
+        replace(status, status=own, level="school", key="its own"),
+    ]
+    given = list(both)
+    ingest.overrides = lambda _now: given
+    for _ in range(2):  # either way round
+        report = ingest.run_pass([SourceRead(A, ReadOutcome.OK, now, read.rows)], now)
+        assert (report.exit, report.refusals) == (Exit.OK, ())
+        assert (0 in _days(tmp_path)) is shown
+        given.reverse()
+        now += timedelta(minutes=20)
+
+
+def test_a_district_status_its_school_overrides_takes_no_list_day_away(tmp_path: Path) -> None:
+    """Only the manual status that wins stands in the file, so only it can crowd out a day."""
+    world = World(reader=f5_reader())
+    read = _several_days(world, ALPHA_SCHOOL)
+    ingest = _ingest(world, tmp_path)
+    now = at("2027-01-06 05:30")  # 11:30 PM on Jan 5 at the school, Jan 6 in its district
+    [status] = _by_hand(0, ALPHA[0], [date(2027, 1, 7)], now - timedelta(hours=1))
+    ingest.overrides = lambda _now: [
+        status,
+        replace(status, status=None, level="school", key="its own"),
+    ]
+    report = ingest.run_pass([SourceRead(A, ReadOutcome.OK, now, read.rows)], now)
+    assert (report.exit, report.refusals) == (Exit.OK, ())
+    assert _days(tmp_path) == {0: [date(2027, 1, 5), date(2027, 1, 6)]}
 
 
 def test_an_open_statement_waits_for_its_schools_own_tomorrow_too() -> None:

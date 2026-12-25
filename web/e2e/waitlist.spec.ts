@@ -270,7 +270,10 @@ test.describe('the waitlist', () => {
   }) => {
     const sent = await answerKit(page, () => new Promise<void>(() => undefined));
     await page.goto('/', { waitUntil: 'load' });
+    // The page's clock stands still but for the test's own steps: the wait is up in the last of
+    // them, not before and not later, however long the checks between them take.
     await page.clock.install();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
     await page.getByPlaceholder(waitlistCopy.form.email).fill('name@example.com');
     await page.getByRole('button', { name: waitlistCopy.form.join }).click();
     await expect(page.locator('#waitlist')).toHaveClass(/is-busy/);

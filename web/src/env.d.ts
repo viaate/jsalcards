@@ -46,7 +46,7 @@ interface ImportMeta {
 interface Window {
   /**
    * Loads the page again after a module whose files had all come still could not be imported
-   * (index.html sets it before any module runs): the browser keeps a module whose own request
+   * (index.html sets it before any module runs): a browser may keep a module whose own request
    * failed failed for as long as the page is open (app/late-code.ts). Not twice in a row: not
    * within ten minutes of the last such load in the tab. Throws `error`, the import's, on.
    */

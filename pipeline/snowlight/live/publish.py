@@ -785,7 +785,7 @@ class AdminPart:
 
     @property
     def digest(self) -> str:
-        rows = sorted(
+        rows = [
             (
                 status.school,
                 status.day.isoformat(),
@@ -796,7 +796,10 @@ class AdminPart:
                 status.key,
             )
             for status in self.statuses
-        )
+        ]
+        # A district's status and its school's own share a school and day, and an "open" has no
+        # code: None sorts before any value, since the two do not compare.
+        rows.sort(key=lambda row: [(value is not None, value) for value in row])
         return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
@@ -806,10 +809,14 @@ def beside_admin(merged: Merged, statuses: Sequence[AdminStatus]) -> Merged:
     days in a row for a school, :class:`~snowlight.schemas.live.ClosingsFile`). The admin's
     today and tomorrow are its district's, a list's the school's own, so around midnight on
     the edge of a time zone, or on top of rows published before midnight, they can be three
-    days. One school's rows would refuse the whole file; the admin outranks the lists."""
+    days. One school's rows would refuse the whole file; the admin outranks the lists. A
+    district's status that its school's own takes the place of (:func:`with_overrides`) is not
+    in the file, so it counts for nothing here."""
+    own = {(status.school, status.day) for status in statuses if status.level == "school"}
     lit: dict[int, set[date]] = {}
     for status in statuses:
-        if status.status is not None:
+        beaten = status.level != "school" and (status.school, status.day) in own
+        if status.status is not None and not beaten:
             lit.setdefault(status.school, set()).add(status.day)
     kept = [
         (closing, line)

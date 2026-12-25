@@ -27,10 +27,15 @@
  * when this build ships them, are read by the workers a range at a time from
  * zoom 9.
  *
+ * Each of them is asked for again a few times, after a longer wait each time,
+ * when it does not come (askAgain), so one lost request never costs a visit
+ * its map.
+ *
  * This module is small and ships in the entry chunk; the map code does not.
  */
 import MAPLIBRE_URL from 'virtual:snowlight/maplibre-url';
 
+import { askAgain } from './ask-again';
 import type { Basemap, BasemapOptions } from './index';
 import { yieldToMain } from './steps';
 import type { UsLinesData } from './style';
@@ -69,7 +74,7 @@ export async function fetchUsLines(): Promise<void> {
 
 /** Has the browser fetch and compile a module now, without running it (a module preload). */
 export function preloadModule(url: string): void {
-  if (document.querySelector(`link[rel="modulepreload"][href="${url}"]`) !== null) return;
+  if (document.querySelector(`link[href="${url}"]`) !== null) return;
   const link = document.createElement('link');
   link.rel = 'modulepreload';
   link.href = url;
@@ -77,40 +82,46 @@ export function preloadModule(url: string): void {
 }
 
 function isUsLines(data: unknown): data is UsLinesData {
-  if (typeof data !== 'object' || data === null) return false;
-  const { type, features } = data as { type?: unknown; features?: unknown };
-  return type === 'FeatureCollection' && Array.isArray(features);
+  const lines = data as Partial<Record<'type' | 'features', unknown>> | null;
+  return lines?.type === 'FeatureCollection' && Array.isArray(lines.features);
 }
 
 /**
  * Starts every download the map needs and resolves once all have arrived, the
  * modules have run and MapLibre's workers are starting. Rejects if any
- * download fails; the still then stays.
+ * download fails every time it is asked for (askAgain); the still then stays.
+ * For a link whose place is on its way (`aim`), the bundled lines, drawn only
+ * further out, are left for later: the map asks for them once it shows
+ * (index.ts), or they come now where the place turns out not to be known, and
+ * the map opens on the country.
  */
-export async function loadBasemap(): Promise<BasemapFactory> {
+export async function loadBasemap(aim?: Promise<unknown>): Promise<BasemapFactory> {
   // MapLibre's two modules download together but run one after the other, each in a task of
   // its own: imported together, they arrive together and run in one long task. The page module
   // is preloaded (fetched and compiled, not run) and imported once the shared one has run.
   preloadModule(MAPLIBRE_URL);
-  const sharedModule = import('./maplibre-shared');
+  const sharedModule = askAgain(() => import('./maplibre-shared'));
   sharedModule.catch(() => undefined);
   // The rest are asked for in the tasks after, a few at a time: asking for a download is work
   // of its own on the page's main thread, some twenty of them at once a long task.
   await yieldToMain();
-  const code = Promise.all([import('./index'), import('./maplibre-worker')]);
+  const code = Promise.all([
+    askAgain(() => import('./index')),
+    askAgain(() => import('./maplibre-worker')),
+  ]);
   code.catch(() => undefined);
   await yieldToMain();
   const rest = Promise.all([
-    import('./street-tiles'),
-    import('./school-tiles'),
-    fetchUsNames(),
-    fetchUsLines(),
+    askAgain(() => import('./street-tiles')),
+    askAgain(() => import('./school-tiles')),
+    askAgain(fetchUsNames),
+    (aim ?? Promise.resolve(null)).then((known) => known ?? askAgain(fetchUsLines)),
   ]);
   // Held until they are awaited below: a download that fails at once is not left unhandled.
   rest.catch(() => undefined);
   const shared = await sharedModule;
   await yieldToMain();
-  const maplibre = await import('./maplibre');
+  const maplibre = await askAgain(() => import('./maplibre'));
   await yieldToMain();
   const [[basemap, worker], [streetTiles, schoolTiles, usNames]] = await Promise.all([code, rest]);
   const workerUrl = basemap.startWorkers(
@@ -131,6 +142,7 @@ export async function loadBasemap(): Promise<BasemapFactory> {
         usNames,
         // MapLibre's workers read the lines and the names themselves: the page never hands
         // them over, a property at a time, on its main thread.
+        fetchLines: fetchUsLines,
         usLinesUrls: { lines: publicUrl(US_LINES_FILE), names: publicUrl(US_NAMES_FILE) },
         schools,
         stateAreas: publicUrl(US_STATES_FILE),

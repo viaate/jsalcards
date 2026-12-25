@@ -131,7 +131,7 @@ function start(
   moved = false,
   glow: Glow | null = null,
   frame?: BootOptions['frame'],
-  late: Pick<BootOptions, 'addressOpens' | 'formats'> = {},
+  late: Pick<BootOptions, 'addressOpens' | 'formats' | 'opening'> & { national?: boolean } = {},
 ) {
   const tab = new FakeTab(url);
   const links = createUrlStore({ host: tab });
@@ -141,6 +141,7 @@ function start(
   // A map that is up but never finishes its first frame, and no glow layer on it.
   const map = {
     moved,
+    national: late.national ?? false,
     ready: new Promise<void>(() => undefined),
     showSchools: () => undefined,
   } as unknown as Basemap;
@@ -170,6 +171,95 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.clear();
+});
+
+/** A link's opening (app/opening.ts) for school `id`, with files the page's head never asked for. */
+function openingOn(id: string, known = false) {
+  let arrive = (): void => undefined;
+  const near = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  return {
+    kind: 'school' as const,
+    id,
+    file: null,
+    part: null,
+    take: () => undefined,
+    answered: Promise.resolve(),
+    answer: vi.fn(),
+    near,
+    arrive: vi.fn(() => {
+      arrive();
+    }),
+    aim: Promise.resolve(known ? () => null : null),
+    aimAt: vi.fn(),
+    place: () => Promise.resolve(null),
+    left: () => false,
+    coded: Promise.resolve(),
+  };
+}
+
+describe('a link the page opened early', () => {
+  const link = `https://snow.test/?school=${WRENWOOD_HILL}`;
+
+  it('leaves the map where it was made, at the school, and else goes there from the country', async () => {
+    for (const known of [true, false]) {
+      const opening = openingOn(WRENWOOD_HILL, known);
+      const late = { opening, national: !known };
+      const { shown, controller } = start(link, withDirectory(), false, null, undefined, late);
+      await settle();
+      expect(shown).toHaveLength(known ? 0 : 1);
+      // Its own file did not come: the map is told so, and is made over the country.
+      expect(opening.aimAt).toHaveBeenCalledWith(null);
+      controller.abort();
+    }
+  });
+
+  it('goes to the place from a map made over the country before the address was read', async () => {
+    const opening = openingOn(WRENWOOD_HILL, true);
+    const late = { opening, national: true };
+    const { shown, controller } = start(link, withDirectory(), false, null, undefined, late);
+    await vi.waitFor(() => {
+      expect(shown).toHaveLength(1);
+    }, WAIT);
+    controller.abort();
+  });
+
+  it('holds nothing back for a school that has no place on the map', async () => {
+    const opening = openingOn('ZZ999999');
+    const late = { opening, national: true };
+    const at = 'https://snow.test/?school=ZZ999999';
+    const { controller } = start(at, withDirectory(), false, null, undefined, late);
+    await vi.waitFor(() => {
+      expect(opening.arrive).toHaveBeenCalled();
+    }, WAIT);
+    controller.abort();
+  });
+
+  it('reads no school for the glow before the map around it is drawn', async () => {
+    const glow = fakeGlow();
+    const opening = openingOn(WRENWOOD_HILL);
+    const { controller } = start(link, withDirectory(), false, glow, undefined, { opening });
+    await settle();
+    expect(glow.dust).not.toHaveBeenCalled();
+    opening.arrive();
+    await vi.waitFor(() => {
+      expect(glow.dust).toHaveBeenCalled();
+    }, WAIT);
+    controller.abort();
+  });
+
+  it('waits for nothing more once someone closes it or picks another', async () => {
+    const opening = openingOn(WRENWOOD_HILL, true);
+    const { links, controller } = start(link, NO_DATA, false, null, undefined, {
+      opening,
+    });
+    await settle();
+    expect(opening.arrive).not.toHaveBeenCalled();
+    links.select({ kind: 'school', id: '010000500870' });
+    expect(opening.arrive).toHaveBeenCalled();
+    controller.abort();
+  });
 });
 
 describe('at startup', () => {
