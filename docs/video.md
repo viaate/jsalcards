@@ -321,21 +321,45 @@ of a film and for the next film of the same place: an edition's tile never chang
 voice says where it is, the camera jumps out to the whole country and dives back. The school is
 dark then but for one point of light, until the turn of the story, when the light runs through it.
 While she tells the end, the camera leaves for good, to every school on the map, gray-white.
-snowlightmap.com stands small under her words from the first scene on, and large over the country.
-The walls are at least 9 m high: the map data rarely says.
+snowlightmap.com stands small under her words from the first scene on. The walls are at least 9 m
+high: the map data rarely says.
+
+**The ending** is the same for every story, and a stranger must learn there what Snowlight is. As the
+country comes under the picture, the address goes down once and the name comes in large where it
+was, with "The chance of a snow day at your school" under it. Both stand for two seconds, below both
+rows of her last words, so nothing moves again. Only then comes the small line about the closings.
+Snow falls, fainter over the land, where a white speck would look like one more school.
 
 Blue means closed, there as on the site. So the end lights in blue only the schools that did close
 on one real day, each by itself, in the order they closed: `web/video/closings.ts` has the day and
 the number beside each other and reads them from the same record as the storm videos. If the record
 no longer has that number, the video stops. A small line says what they are ("928 schools closed
-Tue, Dec 15").
+Tue, Dec 15"). Each has only a small glow: with more, a hundred of them are one cloud, and the open
+schools between them look closed.
+
+The camera flies through ten steps of the zoom in under a second, so nothing on the map may come or go
+within less than a whole step: the site's own fades are too short here, and `why.ts` sets longer ones
+for the roads, the coasts and the houses. No frame is without a caption: the headline goes in the very
+frame the next words come.
 
 A story may be acted out on that map: `web/video/looks/plays.ts` names those that are. A play has
 its own camera and draws on the streets with lines of light; every shape is this project's own
 code, and every frame depends on nothing but its time. `chickens.ts` is the first. Its figures
 stand in the same room as the map and are right from every side: `hen.ts`, `person.ts` and
 `truck.ts`, with the lines they share in `strokes.ts`. Every hen counts: twelve in the ring,
-seventy-three more, and all eighty-five go through the two doors, the last one late.
+seventy-three more, and all eighty-five go through the two doors, the last one late. At the end each
+egg becomes the lights of real schools, none of them one that turns blue.
+
+To have a story acted out:
+
+1. Write its play in a file of its own beside `chickens.ts`: a function that is given the school,
+   the way its building lies, the schools, and `said("word")`, the moment she says a word; it
+   answers with the parts of `Play` (`play.ts`). Take every time from `said`, so that the picture
+   follows her voice, and every number from the story's facts.
+2. Name it in `plays.ts` under the story's key. If something stands where the map has houses, name
+   that place in `PLAYS_CLEAR`.
+3. Rehearse it: `--silent --stills 0,90,180`, then the whole of it. Look at the frames one by one where
+   something comes, turns or goes: a figure is there whole or not at all, and things come one by one.
 
 **`ready`** (`web/video/looks/ready.ts`): the question, the chance as one huge number, and the area
 glowing under it, brighter where the chance is higher. The camera flies from area to area, then
