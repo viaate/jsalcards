@@ -54,7 +54,7 @@ struct RoundLock: View {
             case .chance(let n):
                 SystemRing(value: Double(n) / 100)
                 VStack(spacing: -2) {
-                    T("\(n)%", 17, .semibold, Ink.lock, tight: -0.4)
+                    T("\(n)%", 16, .semibold, Ink.lock, tight: -0.3)
                     T(face.tag, 11, .semibold, Ink.lockQuiet)
                 }
                 .offset(y: 1)
@@ -83,7 +83,7 @@ struct RoundLock: View {
             T(w, size, .semibold, Ink.lock, narrow: true)
             T(face.tag, 11, .semibold, Ink.lockQuiet)
         }
-        .offset(y: 3)
+        .offset(y: 2)
     }
 }
 
