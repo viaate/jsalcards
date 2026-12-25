@@ -14,7 +14,7 @@ from live.world import ALPHA, ALPHA_SCHOOL, EASTERN, PACIFIC, World, at, directo
 from snowlight.live.edition import EditionState, EditionVerdict
 from snowlight.live.history import Change, Event, Shown, content_of, timeline
 from snowlight.live.merge import AdminStatus, Merged, with_overrides
-from snowlight.live.publish import Exit, LivePublisher, Memory, Mode, blank_files
+from snowlight.live.publish import CLOSINGS, Exit, LivePublisher, Memory, Mode, blank_files
 from snowlight.live.publishers import DirPublisher, PublishError
 from snowlight.live.resolve import LiveDirectory, LiveSchool
 from snowlight.live.season import (
@@ -29,7 +29,7 @@ from snowlight.live.season import (
     season_file,
 )
 from snowlight.schemas.directory import DirectoryStamp
-from snowlight.schemas.live import DayTimeline, SeasonFile
+from snowlight.schemas.live import ClosingsFile, DayTimeline, SeasonFile
 from snowlight.schemas.vocab import Status
 
 STAMP = DirectoryStamp(generated_on=date(2026, 10, 14), schools=11, districts=6)
@@ -616,6 +616,27 @@ def test_a_blank_whose_answer_is_lost_is_still_made_again_when_asked_again(
     again = publisher.blank(now=later + timedelta(minutes=1), stamp=None)
     assert (again.exit, bool(again.uploaded)) == (Exit.OK, True)
     assert not publisher.memory.lit
+
+
+def test_a_blank_whose_answer_is_lost_does_not_leave_the_map_empty(tmp_path: Path) -> None:
+    """The next pass puts the closings back though they are the ones of the last upload it knows
+    of: it never waits for the heartbeat."""
+    host = LostAnswer(tmp_path / "host")
+    rig = Rig(World(), host, tmp_path / "state", tmp_path / "internal")
+    publisher = rig.publisher()
+    merged = storm(rig.world)
+    publisher.publish(merged, now=MORNING, healthy_share=1.0, edition=equal(MORNING))
+    host.lost = host.wrote = True
+    assert publisher.blank(now=MORNING + timedelta(minutes=1), stamp=None).exit is Exit.ERROR
+    blank = rig.host.file(CLOSINGS)
+    assert blank is not None
+    assert ClosingsFile.from_json_bytes(blank).closings() == []
+    after = MORNING + timedelta(minutes=2)
+    report = publisher.publish(merged, now=after, healthy_share=1.0, edition=equal(after))
+    assert f"{SHADOW}/{CLOSINGS}" in report.uploaded
+    closings = rig.host.file(CLOSINGS)
+    assert closings is not None
+    assert ClosingsFile.from_json_bytes(closings).closings()
 
 
 def test_every_blank_carries_an_empty_season_file() -> None:

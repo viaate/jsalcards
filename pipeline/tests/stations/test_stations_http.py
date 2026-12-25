@@ -165,7 +165,16 @@ def test_retry_after_is_honoured(tmp_path: Path) -> None:
     assert clock.slept == [7.0]
 
 
-@pytest.mark.parametrize("value", ["nan", "-inf", "-5", "Fri, 31 Dec 99999999999999999999 GMT"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "nan",
+        "-inf",
+        "-5",
+        "Fri, 31 Dec 99999999999999999999 GMT",
+        "Fri, 31 Dec 2026 10:00:00 +999999999999999999",  # an OverflowError, no ValueError
+    ],
+)
 def test_a_retry_after_that_names_no_wait_asks_for_none(value: str, tmp_path: Path) -> None:
     answers = [httpx.Response(503, headers={"Retry-After": value}), httpx.Response(200, text="y")]
 
@@ -186,6 +195,19 @@ def test_long_retry_after_gives_up(tmp_path: Path) -> None:
     with pytest.raises(FetchError, match="asked to wait") as info:
         make(tmp_path, handler, Clock()).fetch("https://s.test/c")
     assert info.value.status == 503
+
+
+@pytest.mark.parametrize("value", ["1700000000", "inf", "Fri, 31 Dec 2100 10:00:00 GMT"])
+def test_a_retry_after_of_more_than_a_day_is_a_day(value: str, tmp_path: Path) -> None:
+    """A clock time where seconds belong, or a date years ahead."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return robots_ok()
+        return httpx.Response(503, headers={"Retry-After": value})
+
+    with pytest.raises(FetchError, match="asked to wait 86400 s"):
+        make(tmp_path, handler, Clock()).fetch("https://s.test/c")
 
 
 def test_transport_errors_exhaust_attempts(tmp_path: Path) -> None:

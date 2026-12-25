@@ -268,6 +268,21 @@ def test_an_api_down_for_hours_no_longer_holds_back_the_lists(tmp_path: Path) ->
     assert not overrides.reused
 
 
+def test_a_good_read_between_begins_the_count_of_failed_ones_again(tmp_path: Path) -> None:
+    """Three failed reads spread over a run are blips, no outage: only the third in a row goes on
+    with the last answer."""
+    rig, host = make_rig(), Host(tmp_path / "host")
+    api = Api([_wire(ALPHA[1])])
+    ingest, overrides = _run(rig, host, tmp_path, api)
+    found = []
+    for minutes, status in ((0, 200), (5, 429), (10, 200), (15, 429), (20, 429), (25, 429)):
+        api.status = status
+        report = ingest.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        found.append((report.refusals, overrides.reused))
+    good, refused = ((), False), (("overrides",), False)
+    assert found == [good, refused, good, refused, refused, ((), True)]
+
+
 @pytest.mark.parametrize("body", [b"{}", b"<html>", b'{"overrides": [{"scope": "state"}]}'])
 def test_an_answer_that_is_not_a_list_is_never_no_statuses(body: bytes, tmp_path: Path) -> None:
     rig, host = make_rig(), Host(tmp_path / "host")

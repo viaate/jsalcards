@@ -170,10 +170,17 @@ def test_never_posts_to_an_unknown_host_or_with_broken_keys() -> None:
     )
 
 
-def test_an_address_no_request_can_be_made_for_is_gone() -> None:
-    """The API's list lets the label through; the name does not decode."""
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://xn--ls8h.notify.windows.com/w/?token=a",  # the name does not decode
+        "https://a.notify.windows.com/w/\x01",  # a control character: httpx.InvalidURL
+    ],
+)
+def test_an_address_no_request_can_be_made_for_is_gone(address: str) -> None:
+    """The API's list lets each through."""
     _private, _public, vapid = vapid_rows()
-    browser = Browser.make("https://xn--ls8h.notify.windows.com/w/?token=a")
+    browser = Browser.make(address)
     assert push_host_ok(browser.endpoint)
     seen: list[httpx.Request] = []
     got = send(
