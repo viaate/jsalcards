@@ -471,8 +471,16 @@ with "the night before" the moon comes out and "tomorrow" follows. It is nobody'
 example: never put a real school's name or chance there. The number lands whole and does not count up. It
 is in the app's teal, because blue says closed. The captions stand higher there, at 38% of the height.
 
+The snow falls behind the sign and is gone before the number, where a white speck would read as a part of
+it. The cat's and the sunny video were finished before that, with a smaller sign: they are drawn as they
+were, so that the same video comes out again.
+
 Behind it the story's own ending goes on. A play is told the time to the end of the whole video (`now.left`),
 so what it does there to lead back to its first frame happens at the real end, when this picture has gone.
+What a story has standing at our name does not stand in this picture: `now.aside` is 1 while it has the
+place, from its cut to the last half second, and what is the story's own is drawn at `1 - now.aside`, or not
+at all. `now.small` says how much of the two small lines under our name is left to cover. Only the cat, asleep
+on the name since its own last line, stays there. `tests/town-shared.test.ts` looks at every frame of it.
 
 ## Its picture
 
@@ -509,7 +517,8 @@ is a small one to start from; its words are the test's (`tests/fixtures/video/to
 things of a school to draw them with: lockers, a clock, a desk, a book, a pencil, a board, lamps, a tray.
 A pause in her words is filled with one small thing that happens: lockers slam, a pencil falls off the desk.
 
-Four stories have a play for every line. Each is 12 bars: 30.70 s, 921 frames.
+Six stories have a play for every line. Each is 12 bars, and with the line all of them end on 34.53 s,
+1,036 frames. The cat's is `town-bobcat.ts`, the sunny day's `town-sunny.ts`; the other four:
 
 | Story                                 | Its play          | What it draws with                                                             |
 | ------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |

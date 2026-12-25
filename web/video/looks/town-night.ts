@@ -4,7 +4,7 @@
  * with the app's ring around it on the ground. The ring fills to 82% when she says "the chance", the
  * sign says whose school it is when she says "at your school", and the moon comes out with "the night
  * before". In the last moment all of it goes back into the country, and the story's own end leads
- * over to its first frame.
+ * over to its first frame. What a story has standing at our name makes room for all of it (`stands`).
  *
  * It is nobody's school, and its chance is an example. The chance has the app's teal; blue would say
  * that it closed.
@@ -39,6 +39,15 @@ const RING = 34;
 const GOES = 0.46;
 const GOING = 0.3;
 const gone = (left: number): number => smooth((GOES - left) / GOING);
+/** Where the snow is gone, in picture pixels: a white speck beside the number would read as a part of it. */
+const LANDS = 1318;
+/** How much larger than at first the sign is. */
+const SIGN = 1.15;
+/** They were finished with a smaller sign and flakes before it and the number. Made again, they stay the same. */
+const FIRST_ONES: ReadonlySet<string> = new Set([
+  'bobcat-housecat-scranton-pa-2021',
+  'sunshine-bellingham-wa-2013',
+]);
 
 const rgb = ([r, g, b]: RGB, a = 1): string =>
   `rgb(${String(r)} ${String(g)} ${String(b)} / ${a.toFixed(3)})`;
@@ -256,8 +265,8 @@ function drawMoon(
   g.restore();
 }
 
-/** Flakes between `top` and `foot`, each at its own pace. */
-function drawFlakes(g: G, t: number, top: number, foot: number): void {
+/** Flakes between `top` and `foot`, each at its own pace. None is seen below `lands`. */
+function drawFlakes(g: G, t: number, top: number, foot: number, lands?: number): void {
   g.save();
   g.fillStyle = '#f1f5f7';
   const all = g.globalAlpha;
@@ -265,6 +274,7 @@ function drawFlakes(g: G, t: number, top: number, foot: number): void {
     const [a, b, c] = [(i * 0.7548777) % 1, (i * 0.5698403) % 1, (i * 0.618034) % 1];
     const down = (b + t * (0.1 + 0.12 * c)) % 1;
     g.globalAlpha = all * (0.25 + 0.6 * c) * smooth(down / 0.12) * smooth((1 - down) / 0.1);
+    if (lands !== undefined) g.globalAlpha *= smooth((lands - mix(top, foot, down)) / 70);
     g.beginPath();
     g.arc(mix(60, 1020, a) + 22 * Math.sin(t * (0.7 + c) + i), mix(top, foot, down), 2 + 4.4 * c * c, 0, 7); // prettier-ignore
     g.fill();
@@ -277,11 +287,14 @@ export interface NightLook {
   readonly draw: (g: CanvasRenderingContext2D, t: number, left: number) => void;
   /** How much of the two small lines under our name stands. */
   readonly small: (t: number) => number;
+  /** How far this picture has the place, 0 to 1: what is the story's own is not seen then. */
+  readonly stands: (t: number, left: number) => number;
   /** How far the address has grown: at the very end it has its size of the first frame again. */
   readonly address: (t: number, left: number) => number;
 }
 
-export function openNight(job: NightJob): NightLook {
+export function openNight(job: NightJob, story: string): NightLook {
+  const first = FIRST_ONES.has(story);
   const sheet = (wide: number, high: number): OffscreenCanvasRenderingContext2D => {
     const g = new OffscreenCanvas(wide, high).getContext('2d');
     if (g === null) throw new Error('no 2d canvas');
@@ -321,8 +334,10 @@ export function openNight(job: NightJob): NightLook {
     g.restore();
   };
 
+  const small = (t: number): number => 1 - smooth((t - job.from + 1 / 30) / 0.1);
   return {
-    small: (t) => 1 - smooth((t - job.from + 1 / 30) / 0.1),
+    small,
+    stands: (t, left) => (1 - small(t)) * (1 - gone(left)),
     address: (t, left) => smooth((t - job.before) / 0.3) * (1 - gone(left)),
     draw: (g, t, left) => {
       const since = t - job.from;
@@ -424,8 +439,14 @@ export function openNight(job: NightJob): NightLook {
         i === 5 || i === 19 ? 1 : [1, 9, 14, 17].includes(i) ? smooth((t - job.school - 0.04 * (i % 7)) / 0.12) : 0, // prettier-ignore
       );
       drawPine(ink, sight, [21, 14], 9);
-      drawSign(ink, sight, [-16.5, 18], lands((t - job.school + 0.04) / 0.26));
-      drawFlakes(ink, since + 3, 810, 1420);
+      const up = lands((t - job.school + 0.04) / 0.26);
+      if (first) {
+        drawSign(ink, sight, [-16.5, 18], up);
+        drawFlakes(ink, since + 3, 810, 1420);
+      } else {
+        drawFlakes(ink, since + 3, 810, 1420, LANDS);
+        drawSign(ink, sight, [-16.5, 18], up * SIGN);
+      }
       drawChance(
         ink,
         t < job.chance ? 0 : lands((t - job.chance + 1 / 30) / 0.24),

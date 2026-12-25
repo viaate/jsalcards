@@ -75,6 +75,12 @@ export interface Now {
   readonly beats: number;
   /** 1 on each beat of the song, gone before the next: for what moves with the tune. */
   readonly pulse: number;
+  /**
+   * At the ending: how far the picture all these videos share has the place (looks/town-night.ts), 0 to
+   * 1 at its cut and 0 again in the last half second, and how much of the small lines under our name stands.
+   */
+  readonly aside: number;
+  readonly small: number;
 }
 
 export interface TownClock {
@@ -126,6 +132,8 @@ export function clockOf(
         share: Math.min(1, since / Math.max(1e-6, shot.to - shot.from)),
         beats: since / BEAT,
         pulse: Math.exp(-(t - last) * 9),
+        aside: 0,
+        small: 1,
       };
     },
     said: (what, line = 0) => {

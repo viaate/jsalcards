@@ -1007,8 +1007,11 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
         const [x, y] = room.cast(...ground(hub), 0);
         gleam(g, [x, y], 60 + 330 * falls * falls, LAMP, 0.8 * smooth(falls / 0.5));
       },
-      over: (frame, { since, left }) => {
+      over: (frame, { since, left, aside, small }) => {
         const falls = clamp((FALL - left) / FALL);
+        // The door makes room for the picture all the videos share, and rises again as that one goes.
+        const BACK = 0.5;
+        const here = Math.max(1 - aside, smooth((BACK - left) / 0.05));
         const opens = after('who walks', 11);
         const shuts = after('only', 11) + 0.35;
         // At once somebody looks out through the crack, and thinks better of it.
@@ -1017,14 +1020,14 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
           1.02 * peeks + 1.15 * glide((since - opens) / 0.4) * (1 - glide((since - shuts) / 0.32));
         const out =
           glide((since - opens - 0.22) / 0.42) * (1 - glide((since - shuts + 0.26) / 0.3));
-        const grow = arrive(since / 0.3);
+        const grow = arrive(aside > 0 && left < BACK ? (BACK - left) / 0.16 : since / 0.3);
         const [x0, foot, w, h] = [58, 1392, 150, 290 * grow];
-        const small = [[x0, foot], [x0 + w, foot], [x0 + w, foot - h], [x0, foot - h]] as const; // prettier-ignore
+        const stood = [[x0, foot], [x0 + w, foot], [x0 + w, foot - h], [x0, foot - h]] as const; // prettier-ignore
         const last = doorAt();
         const way = glide(falls);
         const corner = (k: 0 | 1 | 2 | 3): V2 => [
-          mix(small[k][0], last[k][0], way),
-          mix(small[k][1], last[k][1], way),
+          mix(stood[k][0], last[k][0], way),
+          mix(stood[k][1], last[k][1], way),
         ];
         const at = (u: number, v: number, out_: number): V2 => {
           const [a, b, c, d] = [corner(0), corner(1), corner(2), corner(3)];
@@ -1034,10 +1037,11 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
         const { g } = frame;
         // The number belongs to the snow days: it comes with them.
         const counts = smooth((since - after('only', 11) + 0.45) / 0.25);
-        const ends = smooth((FALL + 0.2 - left) / 0.18);
+        const ends = smooth((BACK - 0.02 - left) / 0.16);
         for (const [top, low, much] of [
-          [0, 720, ends],
-          [990, 1062, Math.max(1 - counts, ends)],
+          [0, 622, ends],
+          [622, 720, small * ends],
+          [990, 1062, small * Math.max(1 - counts, ends)],
         ] as const) {
           if (much <= 0) continue;
           g.fillStyle = `rgb(0 0 0 / ${much.toFixed(3)})`;
@@ -1060,6 +1064,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
           g.restore();
         }
         // The room has the same door, with the class before it: that one takes over.
+        if (here <= 0) return;
         layer(
           frame,
           0.8,
@@ -1091,7 +1096,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
               },
             });
           },
-          1 - smooth((falls - 0.55) / 0.36),
+          here * (1 - smooth((falls - 0.55) / 0.36)),
         );
       },
     },

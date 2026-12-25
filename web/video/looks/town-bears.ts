@@ -893,7 +893,10 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
         gleam(g, [x, y], 60 + 460 * falls * falls, LAMP, 0.95 * smooth(falls / 0.5));
         gleam(g, [x, y], 14 + 34 * falls * falls, [255, 250, 236], smooth(falls / 0.5));
       },
-      over: ({ g }, { since, left, shot, t }) => {
+      over: ({ g }, { since, left, shot, t, aside }) => {
+        // It makes room for the picture all the videos share, and is back for its climb.
+        const here = Math.max(1 - aside, smooth((AGAIN - left) / 0.12));
+        if (here <= 0) return;
         const slide = slideAt(since, left, shot.to - shot.from);
         const SIZE = 90;
         const again = left < AGAIN;
@@ -910,7 +913,7 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
           pose: alive({ ...climbs, yaw: 0.9, nod: 0.05 }, t, 3),
           eyes: blink(since, [1.6, 2.9]),
         });
-        main.shine(g);
+        main.shine(g, 1, here);
       },
     },
   };

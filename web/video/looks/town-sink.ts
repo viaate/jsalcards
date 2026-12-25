@@ -824,7 +824,7 @@ export const sink = ({ hub, heart, axis, places, meter, clock, name }: TownSet):
       written: ({ t, left }) => t >= said("can't", 11) - 1e-6 && left > LAST,
       // All that is ours here lies over the name and its lines.
       draw: () => undefined,
-      over: ({ g, room, ground }, { since, left }) => {
+      over: ({ g, room, ground }, { since, left, aside, small }) => {
         const letter: V2 = [name.right * 3 - 14, name.line * 3 + 4];
         const [x, y] = letter;
         // What the name is stands under it only when her sentence is over, so that the eye goes
@@ -841,24 +841,31 @@ export const sink = ({ hub, heart, axis, places, meter, clock, name }: TownSet):
           g.fillRect(0, y0 - 16, W, y1 - y0 + 32);
         };
         const ends = smooth(falls / 0.45);
-        veil(618, 676, Math.max(1 - smooth((since - after('only', 11) - 0.12) / 0.2), ends));
+        veil(
+          618,
+          676,
+          small * Math.max(1 - smooth((since - after('only', 11) - 0.12) / 0.2), ends),
+        );
         veil(380, 606, ends);
-        veil(990, 1062, ends);
+        veil(990, 1062, small * ends);
         // The one light it falls towards.
         const [lx, ly] = room.cast(...ground(heart), 0);
         gleam(g, [lx, ly], 60 + 190 * falls * falls, LAMP, 0.95 * smooth(falls / 0.5));
         gleam(g, [lx, ly], 250 + 700 * falls ** 2, LAMP, 0.85 * falls ** 2.2);
         // One drop at once, down onto the coast. Then the next gathers under the t while she
-        // speaks, and lets go in the last half second.
+        // speaks, and lets go in the last half second. While the picture all the videos share stands
+        // there it is gone, and gathers again for its fall.
+        const here = Math.max(1 - aside, smooth((LAST + 0.08 - left) / 0.1));
         main.clear();
         const early = clamp((since - 0.42) / 0.34);
         if (early < 1) drawDrop(ink, [x, mix(y + 24, 1130, early * early)], 17 * smooth(since / 0.3), 0.9 + 0.5 * early); // prettier-ignore
         for (const k of [0, 0.12]) ripple(ink, [x, 1130], 130, 0.42, (since - 0.76 - k) / 0.55, 7);
         const swell = smooth((since - 1.2) / 1.9);
-        const r = 7 + 15 * swell + 10 * falls;
+        const r = (7 + 15 * swell) * here + 10 * falls;
         const [tx, ty] = TAP;
         const hang = y + r * 1.5;
-        if (swell > 0) drawDrop(ink, [mix(x, tx, falls ** 1.4), mix(hang, ty, falls ** 1.7)], r, 0.8 + 0.6 * Math.sin(Math.PI * falls)); // prettier-ignore
+        // Right of her last word, which stands a moment longer.
+        if (swell > 0 && here > 0) drawDrop(ink, [mix(x, tx, falls ** 2.2), mix(hang, ty, falls ** 1.7)], r, 0.8 + 0.6 * Math.sin(Math.PI * falls)); // prettier-ignore
         main.shine(g, 0.5);
       },
     },

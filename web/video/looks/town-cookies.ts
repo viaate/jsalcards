@@ -919,7 +919,7 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
       // The name stands there large and blue: it is not written twice.
       written: ({ t, left }) => t >= at.doesnt - 1e-6 && left > 0.2,
       draw: () => undefined,
-      over: (frame, { t, left, beats, shot }) => {
+      over: (frame, { t, left, beats, shot, small }) => {
         const { g } = frame;
         // The plate comes, waits, and is sent back; then the cake.
         const shift = (from: number, back: number, wide: number): { x: number; y: number; tilt: number; gone: number } => {
@@ -956,14 +956,14 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           g.fillStyle = dark;
           g.fillRect(0, y0, W, y1 - y0);
         }; // prettier-ignore
-        veil(994, 1062, smooth((0.72 - left) / 0.24));
+        veil(994, 1062, small * smooth((0.5 - left) / 0.2));
         veil(340, 730, goneAt(left));
         // The town's own light, where the camera falls to.
         const falls = clamp((0.5 - left) / 0.5);
         const [tx, ty] = frame.room.cast(...frame.ground(heart), 0);
         gleam(g, [tx, ty], 60 + 150 * falls * falls, LAMP, 0.9 * smooth(falls / 0.5));
         // The plate goes home, up north: at the end it stands to the pixel as the first picture has it.
-        const home = clamp((0.72 - left) / 0.68);
+        const home = clamp((0.5 - left) / 0.46);
         if (home <= 0) return;
         const go = glide(home);
         const town = atStart(frame);
@@ -982,8 +982,8 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           drawPlateful(ink, put, PLATE.r);
         });
         // The first picture's own snow and steam are there before it.
-        steam(g, town, t - clock.seconds, smooth((go - 0.8) / 0.2));
-        drawSnowfall(g, t - clock.seconds + 4, { count: 260, much: smooth((0.4 - left) / 0.36) });
+        steam(g, town, -left, smooth((go - 0.8) / 0.2));
+        drawSnowfall(g, 4 - left, { count: 260, much: smooth((0.4 - left) / 0.36) });
       },
     },
   };

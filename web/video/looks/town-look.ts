@@ -103,7 +103,7 @@ export const look: Look<TownJob> = async (job, { g }) => {
   await document.fonts.load("800 100px 'Geist Variable'");
   // The story's own clock: a play never sees the line that follows it.
   const clock = clockOf(job.lines, job.bars, job.phrases);
-  const night = job.night === null ? null : openNight(job.night);
+  const night = job.night === null ? null : openNight(job.night, job.story);
   const cuts = [...clock.shots, ...(job.night === null ? [] : [job.night])];
   const places = job.places.map(mercator);
   const centre: Point = [
@@ -330,7 +330,15 @@ export const look: Look<TownJob> = async (job, { g }) => {
   return async (t) => {
     const told = clock.now(t);
     // Behind that line the ending goes on: its last moment is the video's.
-    const now = told.shot.scene === 'end' ? { ...told, left: job.seconds - t } : told;
+    const now =
+      told.shot.scene !== 'end'
+        ? told
+        : {
+            ...told,
+            left: job.seconds - t,
+            aside: night?.stands(t, job.seconds - t) ?? 0,
+            small: night?.small(t) ?? 1,
+          };
     const shot = play[now.line];
     const seat = seatOf(now, shot);
     const { scene } = now.shot;
