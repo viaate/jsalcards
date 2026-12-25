@@ -49,9 +49,10 @@ extension ShownText {
         NSAttributedString(string: drawnString, attributes: [.font: font, .kern: tracking]).draw(at: CGPoint(x: start.x, y: start.y - font.ascender))
     }
 
-    /// For the system's own editor of a widget, which draws a list of schools by itself (ios/Widget/HomeWidget.swift).
-    var resource: LocalizedStringResource {
-        LocalizedStringResource(stringLiteral: drawnString)
+    /// For the system's own editor of a widget, which draws a list of schools by itself and keeps the line chosen
+    /// (ios/Widget/HomeWidget.swift).
+    var choice: String {
+        drawnString
     }
 }
 

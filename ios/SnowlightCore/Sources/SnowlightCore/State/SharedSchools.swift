@@ -75,29 +75,52 @@ public enum SharedAsked {
     }
 }
 
-/// A school as one number, for iOS to keep with a widget: 1 to 13 digits, and the way back.
-extension HomeSchool {
-    private static let letters = 36
-    /// Above every id of twelve digits.
-    private static let above = 1_000_000_000_000
-
-    public var number: Int {
-        if id.utf8.count == 12, let digits = Int(id) {
-            return digits
-        }
-        return HomeSchool.above + (Int(id, radix: HomeSchool.letters) ?? 0)
+/// The line of the widget's editor its owner chose, and the school it means. iOS keeps the line itself with the widget, as
+/// plain words (ios/Widget/HomeWidget.swift says why). So the school each chosen line meant is kept beside it: a widget keeps its
+/// school after the person takes that out of the app's list.
+public enum SharedPicked {
+    public static func file(in shared: URL) -> URL {
+        return shared.appendingPathComponent("picked")
     }
 
-    public init?(number: Int) {
-        guard number >= 0, number < 10 * HomeSchool.above else {
+    /// The editor's lines: whichever school is home in the app, then every saved one by its name. Of two with one name each says its place too.
+    public static func lines(_ saved: [SharedSchool]) -> [ShownText] {
+        return [SharedSchools.home] + named(saved).map { $0.line }
+    }
+
+    /// The school a line means; nil for the home school, and for a line nobody chose here.
+    public static func school(_ chosen: Data, of saved: [SharedSchool], kept: Data?) -> HomeSchool? {
+        let line = String(decoding: chosen, as: UTF8.self)
+        guard line != SharedSchools.home.drawnString else {
             return nil
         }
-        let isLong = number < HomeSchool.above
-        let digits = isLong ? String(number) : String(number - HomeSchool.above, radix: HomeSchool.letters, uppercase: true)
-        let whole = String(repeating: "0", count: max(0, (isLong ? 12 : 8) - digits.count)) + digits
-        guard let school = HomeSchool.from(Data(whole.utf8)), school.number == number else {
+        return named(saved).first { $0.line.drawnString == line }?.school ?? read(kept)[line].flatMap { HomeSchool.from(Data($0.utf8)) }
+    }
+
+    /// What is kept, with this line's school in it; nil where that is no change.
+    public static func bytes(_ kept: Data?, _ chosen: Data, means school: HomeSchool) -> Data? {
+        let line = String(decoding: chosen, as: UTF8.self)
+        var all = read(kept)
+        guard all[line] != school.id else {
             return nil
         }
-        self = school
+        all[line] = school.id
+        return try? JSONEncoder().encode(all)
+    }
+
+    private static func read(_ kept: Data?) -> [String: String] {
+        return kept.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+    }
+
+    private static func named(_ saved: [SharedSchool]) -> [(line: ShownText, school: HomeSchool)] {
+        var all: [(line: ShownText, school: HomeSchool)] = []
+        for one in saved {
+            let isAlone = saved.filter { $0.name == one.name }.count == 1
+            let line = isAlone ? one.name : one.place.map { PickLines.chosen(one.name, $0) } ?? one.name
+            if line != SharedSchools.home, !all.contains(where: { $0.line == line }) {
+                all.append((line: line, school: one.school))
+            }
+        }
+        return all
     }
 }

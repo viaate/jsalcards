@@ -161,7 +161,7 @@ final class LookTests: XCTestCase {
             XCTAssertGreaterThan(apart(ink.small, ink.snow[2]), 4.5, "\(light), the small lines")
             XCTAssertGreaterThan(apart(ink.ink, ink.snow[1]), 3, "\(light), the big word in the snow")
             XCTAssertGreaterThan(apart(ink.big, ink.sky[1]), 3, "\(light), the big word in the sky")
-            XCTAssertGreaterThan(apart(ink.name, ink.sky[0]), 3, "\(light), the name")
+            XCTAssertGreaterThan(apart(ink.name, ink.sky[0]), 4.5, "\(light), the name")
             XCTAssertGreaterThan(apart(ink.light[0], ink.dim), 1.2, "\(light), what is lit")
         }
     }
@@ -230,6 +230,27 @@ final class LookTests: XCTestCase {
                     XCTAssertGreaterThanOrEqual(dot.y - view.rise(dot.x, dot.y), min(view.words, dot.y))
                 }
             }
+        }
+    }
+
+    /// No light stands on a line of words or touches one, and one under it ends below it; elsewhere all is as without words.
+    func testTheWordsStandFree() {
+        let line = BeamLine(left: 16, right: 100, top: 84, bottom: 98)
+        for (x, y) in [(50.0, 90.0), (103, 90), (50, 101), (16, 84)] {
+            XCTAssertEqual(BeamView.clear(x, y, of: [line]), 0, "\(x) \(y)")
+        }
+        XCTAssertEqual(BeamView.clear(108, 90, of: [line]), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(BeamView.clear(130, 90, of: [line]), 1)
+        XCTAssertEqual(BeamView.clear(50, 90, of: []), 1)
+        for size in NightSize.allCases {
+            let view = size.beams
+            let y = view.height - 20
+            XCTAssertLessThanOrEqual(view.rise(50, y, under: [BeamLine(left: 16, right: 100, top: y - 20, bottom: y - 10)]), 6)
+            XCTAssertEqual(view.rise(260, y, under: [line]), view.rise(260, y))
+            XCTAssertEqual(view.rise(50, y, under: []), view.rise(50, y))
+            // The plus of "Pick a school" is whole, and away from the edge.
+            XCTAssertLessThanOrEqual(view.picking.home.x + 15 * view.mark, view.width - 15)
+            XCTAssertEqual(view.picking.home.y, view.home.y)
         }
     }
 

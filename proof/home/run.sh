@@ -53,11 +53,13 @@ xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
 xcrun simctl ui "$UDID" appearance light
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 calm
-TEST_RUNNER_OUT="$OUT" timeout 1500 xcodebuild test-without-building -project ios/SnowlightHome.xcodeproj -scheme HomeProof -destination "id=$UDID" -configuration Release \
+TEST_RUNNER_OUT="$OUT" timeout 2100 xcodebuild test-without-building -project ios/SnowlightHome.xcodeproj -scheme HomeProof -destination "id=$UDID" -configuration Release \
   -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:HomeProof/HomeProof/$TEST > out/test.log 2>&1
 ENDED=$?
 grep -E "PROOF|error:|Test Case" out/test.log | cut -c1-400
 timeout 60 xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "SnowlightWidget" AND (messageType == error OR messageType == fault)' 2>/dev/null | head -200 > out/widget-errors.txt
+# Why the widget's editor stays empty, in iOS's own words: it keeps the list's kind only of an app whose signature names a team.
+timeout 90 xcrun simctl spawn "$UDID" log show --last 2h --style compact --info --debug --predicate 'process == "linkd" AND (eventMessage CONTAINS[c] "team" OR eventMessage CONTAINS[c] "snowlight" OR messageType == error)' 2>/dev/null | cut -c1-500 | awk '{k=$0; sub(/^[^ ]+ [^ ]+ /,"",k); if(!(k in seen)){seen[k]=1; print}}' | head -300 > out/list-errors.txt
 find "$HOME/Library/Logs/DiagnosticReports" -name "Snowlight*" -print -exec cp {} out/ \;
 kill $SERVER
 python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install pillow && "$RUNNER_TEMP/py/bin/python" proof/home/sheet.py out

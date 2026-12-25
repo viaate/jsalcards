@@ -38,7 +38,7 @@ enum ChosenLook: String, AppEnum {
 protocol LookChoice {
     /// The look it has when it is added.
     static var first: ChosenLook { get }
-    var school: NightSchool? { get }
+    var school: String? { get }
     var look: ChosenLook { get }
 }
 
@@ -60,8 +60,8 @@ struct HillChoice: WidgetConfigurationIntent, LookChoice {
     static let title: LocalizedStringResource = "School"
     static let first = ChosenLook.hill
 
-    @Parameter(title: "School")
-    var school: NightSchool?
+    @Parameter(title: "School", optionsProvider: SchoolLines())
+    var school: String?
 
     @Parameter(title: "Look", default: ChosenLook.hill)
     var look: ChosenLook
@@ -83,8 +83,8 @@ struct BeamChoice: WidgetConfigurationIntent, LookChoice {
     static let title: LocalizedStringResource = "School"
     static let first = ChosenLook.beams
 
-    @Parameter(title: "School")
-    var school: NightSchool?
+    @Parameter(title: "School", optionsProvider: SchoolLines())
+    var school: String?
 
     @Parameter(title: "Look", default: ChosenLook.beams)
     var look: ChosenLook

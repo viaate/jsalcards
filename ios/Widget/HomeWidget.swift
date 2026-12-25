@@ -28,48 +28,15 @@ struct HomeWidget: Widget {
 
 // The school it is of ----------------------------------------------------------------------------
 
-/// A line of the editor's list. iOS keeps its number with the widget.
-struct NightSchool: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "School"
-    static let defaultQuery = NightSchools()
-
-    /// The first line's: whichever school is home in the app.
-    static let ofHome = -1
-
-    let id: Int
-    let name: ShownText
-    let place: ShownText?
-
-    var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: name.resource, subtitle: place?.resource)
+/// The lines of the editor's list. iOS keeps the one chosen with the widget, as plain words: a choice of a kind of the app's own it has to
+/// look up each time, and where it does not find that kind the widget is given none of its owner's choices, its look neither.
+struct SchoolLines: DynamicOptionsProvider {
+    func results() async throws -> [String] {
+        SharedPlace.lines().map { $0.choice }
     }
 
-    var school: HomeSchool? {
-        HomeSchool(number: id)
-    }
-}
-
-struct NightSchools: EntityQuery {
-    static func all() -> [NightSchool] {
-        let saved: [SharedSchool] = SharedPlace.schools()
-        let first = NightSchool(id: NightSchool.ofHome, name: SharedSchools.home, place: saved.first?.name)
-        return [first] + saved.map { NightSchool(id: $0.school.number, name: $0.name, place: $0.place) }
-    }
-
-    /// One that is no longer saved stays the widget's school until another is chosen: no widget turns to another by itself.
-    func entities(for numbers: [Int]) async throws -> [NightSchool] {
-        let all: [NightSchool] = NightSchools.all()
-        return numbers.compactMap { number in
-            all.first { $0.id == number } ?? HomeSchool(number: number).map { NightSchool(id: $0.number, name: SharedSchools.what, place: nil) }
-        }
-    }
-
-    func suggestedEntities() async throws -> [NightSchool] {
-        NightSchools.all()
-    }
-
-    func defaultResult() async -> NightSchool? {
-        NightSchools.all().first
+    func defaultResult() async -> String? {
+        SharedPlace.lines().first?.choice
     }
 }
 
@@ -78,8 +45,8 @@ struct NightChoice: WidgetConfigurationIntent, LookChoice {
     static let title: LocalizedStringResource = "School"
     static let first = ChosenLook.night
 
-    @Parameter(title: "School")
-    var school: NightSchool?
+    @Parameter(title: "School", optionsProvider: SchoolLines())
+    var school: String?
 
     @Parameter(title: "Look", default: ChosenLook.night)
     var look: ChosenLook
@@ -129,13 +96,13 @@ struct HomeProvider<Choice: WidgetConfigurationIntent & LookChoice>: AppIntentTi
         guard !context.isPreview else {
             return HomeEntry(date: homeMoment(DeviceClock.wall()), glance: Glance.example, scene: LookScene(example: choice.look, size(context), hasSchools: true))
         }
-        let read: WidgetReads.Reading = await WidgetReads.plan(of: choice.school?.school, within: Duration.seconds(4))
+        let read: WidgetReads.Reading = await WidgetReads.plan(of: SharedPlace.school(choice.school), within: Duration.seconds(4))
         return entries(read, choice.look, context).first ?? placeholder(in: context)
     }
 
     func timeline(for choice: Choice, in context: Context) async -> Timeline<HomeEntry> {
         await LooksInUse.tell(choice.look, size(context))
-        let read: WidgetReads.Reading = await WidgetReads.plan(of: choice.school?.school, within: Duration.seconds(14))
+        let read: WidgetReads.Reading = await WidgetReads.plan(of: SharedPlace.school(choice.school), within: Duration.seconds(14))
         let again: Date? = read.plan.askAgain.map { homeMoment($0) }
         return Timeline(entries: entries(read, choice.look, context), policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never)
     }

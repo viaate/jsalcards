@@ -76,7 +76,7 @@ def rounded(shown, radius):
 
 
 def owner():
-    screens = [("A chance, in the evening", "03-chance-41-p2"), ("Closed, in the morning", "09-closed-today-p2"), ("Pick a look", "editor-night-look")]
+    screens = [("A chance, in the evening", "03-chance-41-p2"), ("Closed, in the morning", "09-closed-today-p2"), ("Pick a look", "editor-beams-to-night-look")]
     shown = [(words, page(name)) for words, name in screens]
     if any(one is None for _, one in shown):
         print("not every picture for the one sheet is there:", [name for (_, name), (_, one) in zip(screens, shown) if one is None])

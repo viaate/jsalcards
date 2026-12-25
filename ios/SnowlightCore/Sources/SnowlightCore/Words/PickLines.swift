@@ -109,6 +109,11 @@ enum PickLines {
         return ShownText(String(value))
     }
 
+    /// "Synthetic Middle School, Tarnby, MO", a line of the widget's editor where another school has the same name.
+    static func chosen(_ name: ShownText, _ place: ShownText) -> ShownText {
+        return ShownText(name.drawnString + ", " + place.drawnString)
+    }
+
     private static func joined(_ pieces: [ShownText]) -> ShownText {
         return ShownText(pieces.map { $0.drawnString }.joined(separator: AppWords.space.drawnString))
     }

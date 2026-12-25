@@ -1,6 +1,6 @@
 // The folder the app shares with its widgets: the app group's (ios/Widget/AppGroup.entitlements). In it stand the home
 // school's id and the list of the saved schools, which the app writes (Shell/LockWidgets.swift), the night map's pictures,
-// which it draws (Net/NightFiles.swift), the sizes in which the look "Light beams" is in use, and the copies a widget keeps of the public files it read (Net/KeptFiles.swift),
+// which it draws (Net/NightFiles.swift), the sizes in which the look "Light beams" is in use, the schools chosen in a widget's editor, and the copies a widget keeps of the public files it read (Net/KeptFiles.swift),
 // and nothing else.
 //
 // The group's name is in the Info.plist of the app and of the widgets alike, made from the app's own identifier, which
@@ -52,6 +52,25 @@ enum SharedPlace {
             return []
         }
         return SharedSchools.read(try? Data(contentsOf: SharedSchools.file(in: folder)))
+    }
+
+    /// The lines of that editor.
+    static func lines() -> [ShownText] {
+        SharedPicked.lines(SharedPlace.schools())
+    }
+
+    /// The school the line chosen there means; nil for the home school. It is kept, for when the app has taken that school off its list.
+    static func school(_ line: String?) -> HomeSchool? {
+        guard let line, let folder = SharedPlace.folder() else {
+            return nil
+        }
+        let file: URL = SharedPicked.file(in: folder)
+        let kept: Data? = try? Data(contentsOf: file)
+        guard let school = SharedPicked.school(Data(line.utf8), of: SharedPlace.schools(), kept: kept) else {
+            return nil
+        }
+        try? SharedPicked.bytes(kept, Data(line.utf8), means: school)?.write(to: file, options: .atomic)
+        return school
     }
 
     /// The schools a widget was asked for in the last week, saved or not.
