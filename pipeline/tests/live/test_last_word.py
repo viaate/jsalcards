@@ -838,6 +838,28 @@ def test_an_old_copy_does_not_take_back_another_status_of_the_day_it_names(
     assert set(lists.shown()) == {TUE}
     lists.say(t(TUE, "5:30"), said[-2][2])
     assert lists.rest_of(TUE) == {None}
+    # only that day: the storm's next days are words the line never had
+    lists.say(t(TUE, "18:00"), "Closed Wednesday")
+    assert lists.shown() == {WED: "CLOSED"}
+    lists.say(t(WED, "18:00"), "Closed Thursday")
+    assert lists.shown() == {THU: "CLOSED"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Closed Tuesday due to snow",  # the same day in other words
+        "Closed Tuesday and Wednesday",
+        "Closed tomorrow",  # Tuesday, if it was written on Monday
+    ],
+)
+def test_words_that_may_be_as_old_as_an_old_copy_s_light_nothing(text: str) -> None:
+    lists = Lists(start=t(MON, "4:00"))
+    lists.say(t(MON, "17:00"), "Closed Tuesday")
+    lists.say(t(MON, "21:00"), "2 Hour Delay Tuesday")
+    lists.say(t(TUE, "5:30"), "Closed Tuesday")
+    lists.say(t(TUE, "9:00"), text)
+    assert lists.shown() == {}
 
 
 @pytest.mark.parametrize(
@@ -1007,6 +1029,17 @@ def test_words_stamped_that_day_must_say_the_same_all_that_day() -> None:
 
 
 # --- the stored form, a hand-over, a new day --------------------------------------------------
+
+
+def test_the_days_of_a_possible_old_copy_are_kept_as_codes_and_read_back() -> None:
+    claim = DayClaim(TUE, "closed", None, None, None, False)
+    derived = Derived(withheld=None, taken_back=(claim,))
+    stored = derived.to_json()
+    assert stored["taken_back"] == [["2026-12-15", "closed", None, None, None, False]]
+    assert Derived.from_json(stored) == derived
+    assert "taken_back" not in Derived(withheld=None).to_json()
+    with pytest.raises(ValueError, match="only codes"):
+        Derived(withheld=None, taken_back=(replace(claim, kind="SYNTHETIC words"),)).to_json()
 
 
 def test_repeats_are_kept_as_codes_and_a_row_stored_without_them_reads() -> None:

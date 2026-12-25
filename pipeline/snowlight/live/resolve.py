@@ -151,7 +151,9 @@ the next day each evening of a storm never outgrows the 36 hours an interval may
 that were on the list themselves less than 36 hours before
 (:attr:`~snowlight.live.ledger.LedgerRow.maybe_old_copy`) are not new, and when they name
 their day and give it another status than the words they replaced (:func:`_takes_back`), they
-are left undated (``REWORDED``, below).
+are left undated (``REWORDED``, below), and keep which days they named
+(:attr:`Derived.taken_back`), so that the next words, when they name only later days, count as
+new in the same way.
 Otherwise it may be new words posted now or the old posting re-rendered (a station
 rewording its whole list overnight, "Closed" to "Closed due to snow", or "Closed"
 re-worded on Tuesday to "Closed tomorrow"), and its reading depends on which: it is
@@ -705,6 +707,10 @@ class Derived:
     sighting, when the words they replaced gave the same days the same statuses ("Closed
     tomorrow" on Monday, "Closed today" on Tuesday). They light nothing: they let the row
     they replaced keep those days (:func:`_still_said`). Empty otherwise."""
+    taken_back: tuple[DayClaim, ...] = ()
+    """For a ``REWORDED`` row an old copy may have brought back (:func:`_takes_back`) only: the
+    statuses its words name. They light nothing: they show that later words give only later days
+    (:func:`_moved_on`). Empty otherwise."""
 
     def check_codes(self) -> None:
         """Raise unless every string kept is a code (no raw text can be stored).
@@ -720,7 +726,7 @@ class Derived:
             bad.append("match_level")
         if self.source_type is not None and self.source_type not in SOURCE_TYPES:
             bad.append("source_type")
-        for claim in (*self.claims, *self.repeats):
+        for claim in (*self.claims, *self.repeats, *self.taken_back):
             if claim.kind not in STATUS_KINDS:
                 bad.append("claim.kind")
             if claim.reason is not None and claim.reason not in REASON_BY_LABEL:
@@ -738,8 +744,8 @@ class Derived:
 
     def to_json(self) -> dict[str, object]:
         """The stored form (codes, ids and times only; checked by :meth:`check_codes`).
-        ``details`` and ``stand_days`` are written only when there are some, so every other
-        row's stored form is as it was before the fields."""
+        ``details``, ``stand_days``, ``repeats`` and ``taken_back`` are written only when there
+        are some, so every other row's stored form is as it was before the fields."""
         self.check_codes()
         stored: dict[str, object] = {
             "withheld": None if self.withheld is None else self.withheld.value,
@@ -768,6 +774,8 @@ class Derived:
             stored["details"] = list(self.details)
         if self.repeats:
             stored["repeats"] = [_stored_claim(claim) for claim in self.repeats]
+        if self.taken_back:
+            stored["taken_back"] = [_stored_claim(claim) for claim in self.taken_back]
         return stored
 
     @classmethod
@@ -816,6 +824,7 @@ class Derived:
             reach=tuple(_str(leaid) for leaid in _list(body["reach"])),
             details=tuple(_str(detail) for detail in _list(details)),
             repeats=tuple(_day_claim(item) for item in _list(body.get("repeats", []))),
+            taken_back=tuple(_day_claim(item) for item in _list(body.get("taken_back", []))),
         )
         derived.check_codes()
         return derived
@@ -984,7 +993,7 @@ def _moved_on(now: Derived, before: Derived) -> bool:
     """Whether every day a row gives a status is after every day the row it replaced gave: no
     re-render of the old words says a day they did not ("Closed Tuesday" for "Closed Monday").
     Words that held until further notice said the later days too."""
-    old = before.claims or before.repeats
+    old = before.claims or before.repeats or before.taken_back
     if not now.claims or not old or any(claim.ufn for claim in old):
         return False
     return min(claim.day for claim in now.claims) > max(claim.day for claim in old)
@@ -1417,8 +1426,18 @@ class Resolver:
         )
         own = self.derive(station, own_entry, seen)
         before = self.derive(station, as_before, seen)
-        same = _same_reading(own, before)
         earlier = self._said_earlier(station, pred_key, counts, version)
+        # Words that may be an old copy's have no posting time, so no words read the same at
+        # theirs; those that name only later days are new whenever they were.
+        same = _same_reading(own, before) or (
+            earlier is not None
+            and bool(earlier.taken_back)
+            and own_entry.lo is not None
+            and not entry.maybe_old_copy
+            and names_a_day(seen)
+            and _own_date(station, seen) is None
+            and _moved_on(own, earlier)
+        )
         old_copy = False
         if same and _own_date(station, seen) is None:
             if earlier is not None and entry.maybe_old_copy:
@@ -1456,11 +1475,14 @@ class Resolver:
         self.ledger.reword(entry.key)
         counts["successor:reworded"] += 1
         undated = own_entry._replace(lo=None, start=Start.REWORDED, row_stamp=None)
+        taken_back = own.claims if old_copy else ()
         repeats = () if earlier is None else self._repeats(station, own_entry, seen, earlier)
-        if not repeats:
+        if repeats:
+            counts["successor:repeats"] += 1
+        elif not taken_back:
             return undated, None
-        counts["successor:repeats"] += 1
-        return undated, replace(self.derive(station, undated, seen), repeats=repeats)
+        derived = self.derive(station, undated, seen)
+        return undated, replace(derived, repeats=repeats, taken_back=taken_back)
 
     def _said_earlier(
         self, station: Station, key: bytes, counts: Counter[str], version: str
