@@ -316,6 +316,45 @@ def test_a_deleted_status_never_comes_back_from_an_older_answer(tmp_path: Path) 
         assert _shown(host)[1] == set()
 
 
+def test_a_deleted_status_never_comes_back_after_an_admin_only_publish(tmp_path: Path) -> None:
+    """The lists are unhealthy, so the publish that takes the deleted status off keeps the
+    lists' age (the last published + 1 s): older than the kept answer, and made after it."""
+    rig, host = make_rig(), Host(tmp_path / "host")
+    api = Api([_wire(ALPHA[1])])
+    ingest, _ = _run(rig, host, tmp_path, api)
+    assert ingest.run_pass(rig.reads, MORNING).exit is Exit.OK
+    ingest.run_pass(_reads(rig, _at(5), Outcome.ERROR), _at(5))
+    pushed = (tmp_path / "overrides.json").read_bytes()  # the state's last push
+    api.active = []
+    report = ingest.run_pass(_reads(rig, _at(10), Outcome.ERROR), _at(10))
+    assert (report.refusals, bool(report.uploaded)) == (("health",), True)
+    assert _shown(host)[1] == set()
+    assert _file(host, "v1").generated_at == MORNING + timedelta(seconds=1)
+    # the run is lost before its next push, and the API goes down
+    (tmp_path / "overrides.json").write_bytes(pushed)
+    api.status = 429
+    later, overrides = _run(rig, host, tmp_path, api)
+    for minutes in (15, 20, 25, 30, 34):
+        report = later.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert report.refusals == ("overrides",)
+        assert not overrides.reused
+        assert _shown(host)[1] == set()
+
+
+def test_the_next_run_goes_on_after_a_pass_refused_for_health(tmp_path: Path) -> None:
+    rig, host = make_rig(), Host(tmp_path / "host")
+    api = Api([_wire(ALPHA[1])])
+    ingest, _ = _run(rig, host, tmp_path, api)
+    assert ingest.run_pass(rig.reads, MORNING).exit is Exit.OK
+    ingest.run_pass(_reads(rig, _at(5), Outcome.ERROR), _at(5))  # publishes nothing
+    api.status = 429
+    second, overrides = _run(rig, host, tmp_path, api)
+    for minutes, refusals in ((10, ("overrides",)), (15, ("overrides",)), (20, ())):
+        report = second.run_pass(_reads(rig, _at(minutes)), _at(minutes))
+        assert (report.refusals, _shown(host)[1]) == (refusals, {1})
+    assert overrides.reused
+
+
 def test_the_next_run_goes_on_with_the_answer_the_run_before_kept(tmp_path: Path) -> None:
     rig, host = make_rig(), Host(tmp_path / "host")
     api = Api([_wire(ALPHA[1])])

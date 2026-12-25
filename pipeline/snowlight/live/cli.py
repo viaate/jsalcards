@@ -670,10 +670,17 @@ class LastAnswer:
     """The last pass that knew no newer answer: it read this one, or could not read the API."""
     failing: bool
     """Whether that pass published with it because the API could not be read."""
+    published: datetime | None
+    """The last publish that pass knew of, before its own."""
 
     def to_json(self) -> dict[str, JSONValue]:
         answer = OverridesResponse(overrides=self.overrides).model_dump(mode="json")
-        return {"known_at": self.known_at.isoformat(), "failing": self.failing, "answer": answer}
+        return {
+            "known_at": self.known_at.isoformat(),
+            "failing": self.failing,
+            "published": None if self.published is None else self.published.isoformat(),
+            "answer": answer,
+        }
 
     @classmethod
     def load(cls, path: Path) -> "LastAnswer | None":
@@ -684,7 +691,9 @@ class LastAnswer:
             if known_at.tzinfo is None:
                 return None
             overrides = parse_overrides(json.dumps(data["answer"]).encode())
-            return cls(overrides, known_at, data["failing"] is True)
+            before = data["published"]
+            published = None if before is None else datetime.fromisoformat(before)
+            return cls(overrides, known_at, data["failing"] is True, published)
         except (OSError, ValueError, KeyError, TypeError, OverridesError):
             return None
 
@@ -702,9 +711,10 @@ class ReaderOverrides:
 
     **A status the admin deleted never comes back.** Every good answer replaces the last one, so
     this process only ever goes back to the newest it read. The run after it takes over the one
-    in the state (:data:`OVERRIDES_KEPT`) only while the live host's closings file is no later
-    than the last pass that knew no newer answer (:meth:`taken_over`): a state that missed a
-    push, behind a pass that showed a newer answer, gives none."""
+    in the state (:data:`OVERRIDES_KEPT`) only while the live host's closings file is the one of
+    the last pass that knew no newer answer, or the one before it (:meth:`taken_over`): a state
+    that missed a push, behind a pass that showed a newer answer, gives none. The file's age
+    alone does not tell: a publish of the admin's statuses alone keeps the lists' age."""
 
     finder: ApiRoot
     client: httpx.Client
@@ -731,7 +741,7 @@ class ReaderOverrides:
                 raise
             LOG.warning("overrides: %s; going on with the last answer", error)
             found, self.reused = last.overrides, True
-        self.keep(LastAnswer(found, now, self.reused))
+        self.keep(LastAnswer(found, now, self.reused, self.publisher.memory.last_published))
         if not found:
             return ()
         if self.schools is None:
@@ -758,7 +768,10 @@ class ReaderOverrides:
         if last is None or not -CLOCK_SLACK <= now - last.known_at <= OVERRIDES_KEPT_FOR:
             return None
         shown = self.publisher.read_back()
-        return last if shown is not None and shown.generated_at <= last.known_at else None
+        if shown is None:
+            return None
+        own = last.known_at.replace(microsecond=0)
+        return last if shown.generated_at in (own, last.published) else None
 
 
 def reader_overrides(
