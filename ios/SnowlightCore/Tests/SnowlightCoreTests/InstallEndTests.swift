@@ -2,7 +2,7 @@ import XCTest
 @testable import SnowlightCore
 
 /// When this copy of the app stops opening (Files/InstallEnd.swift, Words/InstallLines.swift,
-/// Screens/SettingsFoot.swift; lead R39). Every profile here is made up and holds the one key that is
+/// Screens/SettingsFoot.swift; lead R39). Every profile here is made up and holds the two keys that are
 /// looked for: no team, no name and no phone is in one.
 final class InstallEndTests: XCTestCase {
     private let chicago = "America/Chicago"
@@ -10,8 +10,11 @@ final class InstallEndTests: XCTestCase {
     /// Monday, December 28 at 11:19 PM in Chicago, the lead's own example.
     private let end: Int64 = 1_798_521_540_000
 
+    /// The key of the list of phones, which a profile made for a phone has (here with none in it).
+    private let phones = "<key>ProvisionedDevices</key><array/>"
+
     private func profile(_ text: String) -> InstallEnd? {
-        return InstallEnd(profile: Data(text.utf8))
+        return InstallEnd(profile: Data((phones + text).utf8))
     }
 
     private func known() throws -> InstallEnd {
@@ -26,7 +29,7 @@ final class InstallEndTests: XCTestCase {
         XCTAssertEqual(try known().at, end)
         // As it lies in the signed envelope: other bytes, no text of them, before it and after it.
         var bytes = Data([0x30, 0x82, 0x00, 0xFF, 0x3C, 0x6B, 0x65, 0x79])
-        bytes.append(Data("<plist><dict>\n\t<key>CreationDate</key>\n\t<date>2026-12-22T05:19:00Z</date>\n\t<key>ExpirationDate</key>\r\n \t<date>2026-12-29T05:19:00Z</date>\n</dict></plist>".utf8))
+        bytes.append(Data("<plist><dict>\n\t<key>CreationDate</key>\n\t<date>2026-12-22T05:19:00Z</date>\n\t<key>ExpirationDate</key>\r\n \t<date>2026-12-29T05:19:00Z</date>\n\t\(phones)\n</dict></plist>".utf8))
         bytes.append(Data([0xFE, 0x00, 0x3C]))
         XCTAssertEqual(InstallEnd(profile: bytes)?.at, end)
         // And of a part of other data, whose places do not start at 0.
@@ -49,10 +52,23 @@ final class InstallEndTests: XCTestCase {
             XCTAssertNil(profile(text), text)
         }
         // Cut off one byte at a time, it is never read as another end.
-        let whole = Data("\(key)\n\(date)".utf8)
+        let whole = Data("\(phones)\(key)\n\(date)".utf8)
         for count in 0..<whole.count {
             XCTAssertNil(InstallEnd(profile: whole.prefix(count)), "\(count) bytes")
         }
+    }
+
+    /// A copy from TestFlight or the App Store does not stop with its profile, which lists no phones.
+    func testACopyFromTheStoreHasNoEnd() throws {
+        let end = "<key>ExpirationDate</key><date>2026-12-29T05:19:00Z</date>"
+        XCTAssertNotNil(profile(end))
+        for text in [end, "<key>ProvisionedDevice</key><array/>" + end, "<key>Platform</key><array/>" + end] {
+            XCTAssertNil(InstallEnd(profile: Data(text.utf8)), text)
+        }
+        // The list may stand before the date or after it.
+        XCTAssertEqual(InstallEnd(profile: Data((end + phones).utf8)), profile(end))
+        let foot = SettingsFoot(end: InstallEnd(profile: Data(end.utf8)), clock: clock(dayMs), reminder: .none)
+        XCTAssertNil(foot.install)
     }
 
     func testTheLineIsTheLeadsOwn() throws {
@@ -143,13 +159,15 @@ final class InstallEndTests: XCTestCase {
         XCTAssertEqual(InstallEnd.notice.drawnString, "Snowlight stops opening tomorrow. Install it again to keep it.")
     }
 
-    /// The last row, on every phone, and in the words and to the pages of the site.
+    /// Whose app it is, Support and the last row, on every phone, the links in the words and to the pages of the site.
     func testTheLinksAreTheSitesOwn() throws {
         let foot = SettingsFoot(end: nil, clock: clock(0), reminder: .none)
         XCTAssertNil(foot.install)
         let cases = try GoldenFile.family("pages").cases
-        XCTAssertEqual(foot.links.count, cases.count)
-        for (link, one) in zip(foot.links, cases) {
+        let links = foot.links + [foot.support]
+        XCTAssertEqual(links.count, cases.count)
+        XCTAssertEqual(SitePage.allCases, links.map { $0.page })
+        for (link, one) in zip(links, cases) {
             XCTAssertEqual(link.title.drawnString, one.at(["title"])?.text)
             // Whole and in its one form: check-ios holds the site's address, rule core.address.
             let address = try XCTUnwrap(link.page.address)
@@ -158,6 +176,9 @@ final class InstallEndTests: XCTestCase {
             XCTAssertEqual(address.path, "/")
             XCTAssertEqual(address.query, one.at(["page"])?.text)
         }
-        XCTAssertEqual(shownTexts(in: foot).map { $0.drawnString }, ["Snowlight", "How Snowlight guesses", "Privacy policy"])
+        XCTAssertEqual(shownTexts(in: foot).map { $0.drawnString }, [
+            "Made by one person, not by a school or government. It can be late or wrong, so check with your school.",
+            "Support", "Snowlight", "How Snowlight guesses", "Privacy policy",
+        ])
     }
 }

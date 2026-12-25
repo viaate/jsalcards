@@ -18,12 +18,14 @@ enum SiteWords {
     /// `copy.appName`
     static let appName = ShownText("Snowlight")
 
-    // The titles of the two pages Settings links to (golden family `pages`).
+    // The titles of the three pages Settings links to (golden family `pages`).
 
     /// `howCopy.title` (web/src/copy-how.ts)
     static let howTitle = ShownText("How Snowlight guesses")
-    /// `legalCopy.pages.privacy.title` (web/src/copy-legal.ts)
+    /// `appPrivacyCopy.title` (web/src/copy-app-privacy.ts)
     static let privacyTitle = ShownText("Privacy policy")
+    /// `supportCopy.title` (web/src/copy-support.ts)
+    static let supportTitle = ShownText("Support")
 
     /// `copy.search.placeholder`
     static let searchPlaceholder = ShownText("Search a school, city, or ZIP")

@@ -1,12 +1,14 @@
 import Foundation
 
-// The foot of Settings: when this copy of the app stops opening, with the button that has the phone
-// say so the day before (lead R39), and the drawing's last row (settings-light.html), the app's name
-// over its links to two of the site's own pages. And the same line for the top of My School in the
+// The foot of Settings: whose app this is, with the link to the site's Support page (the App Store asks
+// for both); when this copy of the app stops opening, with the button that has the phone say so the day
+// before (lead R39); and the drawing's last row (settings-light.html), the app's name over its links to
+// two of the site's own pages. And the same line for the top of My School in the
 // copy's last two days, where it is seen in time by a person who never opens Settings.
 //
-// Where the app holds no profile (a simulator, and so every picture and test), or the phone's zone is
-// not on the app's list, nothing is said of an end. Once the end is past nothing is said either: the
+// Where the app holds no profile (a simulator, and so every picture and test, and a copy from the App
+// Store), or one that lists no phones (Files/InstallEnd.swift), or the phone's zone is not on the app's
+// list, nothing is said of an end. Once the end is past nothing is said either: the
 // line would be false, and iOS no longer opens the app.
 
 /// Where the notice of the day before stands, as the phone last said it.
@@ -84,12 +86,16 @@ public struct SettingsFoot: Equatable, Sendable {
         public let openSettings: ShownText?
     }
 
-    /// One of the two links.
+    /// One of the links.
     public struct Link: Equatable, Sendable {
         public let title: ShownText
         public let page: SitePage
     }
 
+    /// Whose app this is, and that it can be wrong.
+    public let maker: ShownText
+    /// Support, under that line.
+    public let support: Link
     public let install: Install?
     public let name: ShownText
     /// How Snowlight guesses, then the privacy policy.
@@ -108,8 +114,14 @@ public struct SettingsFoot: Equatable, Sendable {
         } else {
             install = nil
         }
+        maker = AppWords.madeByOnePerson
+        support = SettingsFoot.link(to: .support)
         name = SiteWords.appName
-        links = SitePage.allCases.map { page in Link(title: SettingsFoot.title(of: page), page: page) }
+        links = [SettingsFoot.link(to: .how), SettingsFoot.link(to: .privacy)]
+    }
+
+    private static func link(to page: SitePage) -> Link {
+        return Link(title: SettingsFoot.title(of: page), page: page)
     }
 
     private static func title(of page: SitePage) -> ShownText {
@@ -118,6 +130,8 @@ public struct SettingsFoot: Equatable, Sendable {
             return SiteWords.howTitle
         case .privacy:
             return SiteWords.privacyTitle
+        case .support:
+            return SiteWords.supportTitle
         }
     }
 }

@@ -1,7 +1,8 @@
 /**
- * The privacy policy and the terms of use (?privacy, ?terms): full screen over the app, open to
- * every visitor as the app is since go-live. The site has one page and no client-side routes (vite.config.ts appType
- * 'mpa'; on GitHub Pages /privacy is the waitlist's own page), so, as ?admin and ?diag=1 do, each
+ * The privacy policy and the terms of use (?privacy, ?terms), and by the same means "How Snowlight
+ * guesses" (?how), Support (?support) and the iPhone app's own privacy policy (?app-privacy), which the
+ * app's Settings links to: full screen over the app, open to every visitor as the app is since
+ * go-live. The site has one page and no client-side routes (vite.config.ts appType 'mpa'; on GitHub Pages /privacy is the waitlist's own page), so, as ?admin and ?diag=1 do, each
  * is asked for in the address. Started with the app's services (app/boot.ts), after the first
  * paint, so the page's first script carries none of it; the page's code and words
  * (ui/LegalPage.svelte, copy-legal.ts) load only when one is asked for.
@@ -20,7 +21,7 @@ import { mount, unmount } from 'svelte';
 
 import type { LegalPageName } from '../copy-legal';
 
-const PAGES: readonly LegalPageName[] = ['privacy', 'terms', 'how'];
+const PAGES: readonly LegalPageName[] = ['privacy', 'terms', 'how', 'support', 'app-privacy'];
 
 /**
  * The events the links at the foot of Settings and of the menu's About page (ui/LegalLinks.svelte,
@@ -44,7 +45,7 @@ function partName(part: string): string | null {
   }
 }
 
-/** Which page the address asks for (?privacy, ?terms or ?how), or null for none. */
+/** Which page the address asks for (?privacy, ?terms, ?how, ?support or ?app-privacy), or null for none. */
 export function legalPageOf(search: string = location.search): LegalPageName | null {
   const names = search.replace(/^\?/u, '').split('&').map(partName);
   return PAGES.find((page) => names.includes(page)) ?? null;

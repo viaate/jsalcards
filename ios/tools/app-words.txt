@@ -134,6 +134,7 @@ approved	lead R38, on the card of a school tapped on the map: saves that school	
 approved	lead R38, on My School after a sixth school is made the home school: before the name of the one that made room	You can save 5 schools, so
 approved	lead R38, on My School after a sixth school is made the home school: after that name	was taken off.
 approved	lead R38, the same line, where no name was kept with that school	one
+pending	PENDING OWNER: for the App Store, at the foot of Settings: whose app this is, and that it can be wrong	Made by one person, not by a school or government. It can be late or wrong, so check with your school.
 approved	lead R39, in Settings and over My School in its last two days: before the day this copy stops opening	This copy works until
 approved	lead R39, the same line: between the day and its time	at
 approved	lead R39, the button under it in Settings: one notice, made on the phone	Remind me the day before
