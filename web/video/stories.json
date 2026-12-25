@@ -758,6 +758,94 @@
         "The desks out, typewriters in, / from hoop to hoop.",
         "Snowlight can't predict / reporters in your gym, / only snow days."
       ],
+      "inThisTown": {
+        "bars": 10,
+        "pace": 0.98,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, the *Olympics* took the school.",
+            "shot": "Lake Placid at night from above: the lake, the town sign, and a ski jump of light on the school's roof. A block skier is already in the air in the first frame, flies over the houses and lands on the road, and the next one starts down. A line of block kids with backpacks at the door turns all heads after them. No rings, no mascot, no official sign of the Games.",
+            "fact": "turned into the press center for the 1980 Winter Olympics"
+          },
+          {
+            "bar": 1.25,
+            "after": 0.36,
+            "say": "Recess is *downhill*.",
+            "shot": "A playground slide as tall as a mountain, with slalom gates on it. Block kids go down in a tuck one after another, scarves straight behind them. They are on their way when the shot begins.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2,
+            "after": 0.38,
+            "say": "The hall pass is a *torch*.",
+            "shot": "A school hallway. A kid runs by with a burning torch, the lockers glow as it passes, and hands it to the next kid, who has been waiting with crossed legs and runs off at once.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.75,
+            "after": 0.33,
+            "say": "The janitor is *curling*.",
+            "shot": "A long shiny floor. The janitor sweeps hard and fast in front of a gliding mop bucket. It slides on alone and stops dead in the middle of a ring painted on the floor. One small nod.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3.5,
+            "after": 0.38,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light in the mountains of northern New York. The drop begins.",
+            "fact": "turned into the press center for the 1980 Winter Olympics"
+          },
+          {
+            "bar": 4,
+            "after": 0.3,
+            "say": "Lake Placid, New York, 1980.",
+            "shot": "The drop lands on the real streets and the real high school. The one camera flight ends here.",
+            "fact": "turned into the press center for the 1980 Winter Olympics",
+            "stay": true
+          },
+          {
+            "bar": 5,
+            "after": 0.27,
+            "say": "Reporters got the *classrooms*.",
+            "shot": "The school with its roof off. Desks slide out of one door onto a truck; typewriters hop in at the other, onto the empty places, their keys already going. The sign over the room turns from ENGLISH to NEWS on \"classrooms\".",
+            "fact": [
+              "the school's classrooms had become the offices of news agencies",
+              "the desks and chairs were trucked away for storage"
+            ]
+          },
+          {
+            "bar": 6,
+            "after": 0.43,
+            "say": "Kids got *five weeks* off.",
+            "shot": "The high school turns blue. On the white field beside it one kid makes snow angels in a row, week 1 to week 5: the first lies there when the shot begins, the last is done on the cut.",
+            "fact": "The students were out of school for five weeks because of it."
+          },
+          {
+            "bar": 6.75,
+            "after": 0.3,
+            "say": "Christmas only got *two days*, / the paper said.",
+            "shot": "A kid sits by a lit tree with one present. On \"two days\" the tree is wheeled out of the frame; the kid still holds the bow. On \"the paper said\" the picture shrinks and is the photo on a newspaper page of light, dated Feb 16, 1980, with the paper's own words. No writer's name, no paper's name.",
+            "fact": "School was out for only two days at Christmas and two days at New Year's."
+          },
+          {
+            "bar": 8,
+            "after": 0.52,
+            "say": "The janitor got *gold*.",
+            "shot": "CALLBACK: a podium in the school's hallway, so it is plainly the joke's own world. The janitor stands on top with the broom held upright, and a plain gold medal drops around the neck on \"gold\". The mop bucket has silver.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 8.75,
+            "after": 0.38,
+            "say": "Snowlight can't predict medals, only *snow days*.",
+            "shot": "The country at night. The medal hangs by its ribbon under the middle of the name Snowlight. The closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. In the last half second the jump stands there again and the skier takes off from it, back into the first frame.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, the Olympics took the school.\nWho at your school deserves a gold medal?\n#lakeplacid #inthistown #school #snowday #snowlight",
+        "thumbnail": { "words": "*OLYMPICS* / TOOK THE SCHOOL", "at": 0.1 }
+      },
       "facts": [
         {
           "fact": "Lake Placid High School in Lake Placid, New York was turned into the press center for the 1980 Winter Olympics.",
@@ -786,6 +874,14 @@
         {
           "fact": "The time off was almost completely made up with shorter holidays: two days off at Christmas, two at New Year's and only Good Friday at Easter.",
           "sources": [1]
+        },
+        {
+          "fact": "During the Games the school's classrooms had become the offices of news agencies; the signs outside the rooms said so instead of English, history or biology.",
+          "sources": [1, 3, 4]
+        },
+        {
+          "fact": "One paper wrote on February 16, 1980: \"School was out for only two days at Christmas and two days at New Year's.\"",
+          "sources": [1]
         }
       ],
       "sources": [
@@ -809,6 +905,13 @@
           "title": "A writer covering Olympics finds tough sledding",
           "date": "1980-02-20",
           "says": "Lake Placid High School was converted into the Olympic Press Center, with press agencies in classrooms and long rows of typewriters in the gym. Does not mention the students being off."
+        },
+        {
+          "url": "https://truthout.org/articles/chaos-in-the-competition-zone-olympic-excess-from-lake-placid-to-sochi/",
+          "publisher": "Truthout",
+          "title": "Chaos in the Competition Zone: Olympic Excess From Lake Placid to Sochi",
+          "date": "2014-02-07",
+          "says": "The press center was a converted high school: the classrooms of its upper levels housed wire service offices, and its gym filled with writers at typewriters. Of the students, 200 spent the Games at a sponsor's own school, mostly at events and exhibits."
         }
       ]
     },

@@ -4,6 +4,7 @@ import { chickens } from './town-chickens.ts';
 import { cookies } from './town-cookies.ts';
 import { lion } from './town-lion.ts';
 import { quake } from './town-quake.ts';
+import { olympics } from './town-olympics.ts';
 import { sink } from './town-sink.ts';
 import { bears } from './town-bears.ts';
 import { sunny } from './town-sunny.ts';
@@ -18,4 +19,5 @@ export const TOWN_PLAYS: Readonly<Record<string, (set: TownSet) => TownPlay>> = 
   'earthquake-prediction-new-madrid-mo-1990': quake,
   'chickens-philadelphia-pa-2008': chickens,
   'sunshine-bellingham-wa-2013': sunny,
+  'olympics-lake-placid-ny-1980': olympics,
 };
