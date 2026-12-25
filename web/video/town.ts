@@ -2,9 +2,10 @@
  * Makes an "In this town" video: `npm run video -- --kind town --story KEY`.
  *
  * The words, the bar of each shot and the text of the post are the story's own block "inThisTown"
- * in stories.json (town-words.ts). Her one take is laid on the song's bars (town-voice.ts), the
- * picture is cut on them (looks/town-look.ts), and beside the video stand its thumbnail, its caption
- * and, with --song, the same video with the song under her. docs/video.md has the rest.
+ * in stories.json (town-words.ts). Her one take is laid on the song's bars (town-voice.ts), the line
+ * all of them end on follows it (town-night.ts), the picture is cut on the bars (looks/town-look.ts),
+ * and beside the video stand its thumbnail, its caption and, with --song, the same video with the
+ * song under her. docs/video.md has the rest.
  */
 import {
   copyFileSync,
@@ -31,11 +32,13 @@ import { TILES, forget, taleOf, tell } from './spoken.ts';
 import type { TownJob } from './spoken-job.ts';
 import { stateName } from './stories.ts';
 import { FPS } from './story.ts';
+import { layNight } from './town-night.ts';
+import type { Night } from './town-night.ts';
 import { mixSong, toldOf } from './town-song.ts';
 import { cutAt, lengthOf, shotsOf } from './town-time.ts';
 import { END, layTake, paced } from './town-voice.ts';
 import type { Laid } from './town-voice.ts';
-import { captionsOf, readTown, townCaption, wrongTown } from './town-words.ts';
+import { captionsOf, readNight, readTown, townCaption, wrongTown } from './town-words.ts';
 import type { Caption, Told, Town } from './town-words.ts';
 import { outside } from './voice-net.ts';
 import { wordsOf } from './voice-times.ts';
@@ -80,6 +83,18 @@ function timetable(told: Told, laid: Laid, seconds: number, captions: readonly C
     `${String(shots.length)} shots, ${seconds.toFixed(2)} s, ${String(Math.round(seconds * FPS))} frames, ` +
       `read ${String(Math.abs(Math.round((laid.tempo - 1) * 1000)) / 10)}% ${laid.tempo < 1 ? 'slower' : 'faster'}, ` +
       `${String(told.script.text.length)} letters, ${String(told.script.spoken.length)} words`,
+  );
+}
+
+/** The same for the line that follows the story, and how long all of it is. */
+function nightTable(night: Night, last: number): void {
+  const { from, said, seconds, captions } = night;
+  const words = captions.map((one) => one.words.map(({ text }) => text).join(' ')).join(' | ');
+  say(
+    `then the line all share: ${said.from.toFixed(2)} s, ${(said.from - last).toFixed(2)} s after her last word\n` +
+      `           cut${s(from)}  said ${s(said.from)} to ${s(said.to)}, ` +
+      `then ${(seconds - said.to).toFixed(2)} s  [night]  ${words}\n` +
+      `${seconds.toFixed(2)} s, ${String(Math.round(seconds * FPS))} frames with it`,
   );
 }
 
@@ -153,8 +168,9 @@ export async function town(argv: readonly string[]): Promise<void> {
   if (wrong.length > 0) throw new Error(wrong.join('\n'));
   const told = readTown(block);
   const { text } = told.script;
+  /** The story's own: the line that follows it makes the video longer (`whole`). */
   const seconds = lengthOf(block.bars);
-  const frames = Math.round(seconds * FPS);
+  const follows = block.nightBefore === false ? null : readNight().script.text;
   const cuts = shotsOf(told.lines, seconds).map(({ from }) => from);
   const shownOf = (laid: Laid): { shown: ReturnType<typeof phrases>; captions: Caption[] } => {
     const shown = phrases(told.script, laid.words);
@@ -179,7 +195,14 @@ export async function town(argv: readonly string[]): Promise<void> {
     kept = await speak(text, voices, outside, { steady: STEADY });
     say(`${kept.sound}; ${numberText(kept.paid)} letters paid for`);
   }
-  if (kept === null && !args.silent && !args.times) {
+  // One take for all the stories: paid for once, and never again.
+  let shared = follows === null ? null : keptVoice(follows, voices);
+  if (args.speak && follows !== null && shared === null) {
+    shared = await speak(follows, voices, outside, { steady: STEADY });
+    say(`${shared.sound}; ${numberText(shared.paid)} letters paid for`);
+  }
+  const unsaid = kept === null || (follows !== null && shared === null);
+  if (unsaid && !args.silent && !args.times) {
     throw new Error(
       'nobody has said these words yet: --speak has them said, --silent does without',
     );
@@ -199,8 +222,18 @@ export async function town(argv: readonly string[]): Promise<void> {
   const { shown, captions } = shownOf(taken);
   timetable(told, taken, seconds, captions);
   tell(taken);
+  const last = taken.lines.at(-1) ?? { from: 0, to: 0 };
+  const before = { bars: block.bars, last, sound: taken.sound };
+  const night = follows === null ? null : layNight(before, shared, folder);
+  if (night !== null) {
+    nightTable(night, last.to);
+    tell({ wrong: night.wrong, look: [] });
+  }
+  const { seconds: whole, said: end, sound } = night ?? { seconds, said: last, sound: taken.sound };
+  const frames = Math.round(whole * FPS);
+  const isWrong = taken.wrong.length + (night?.wrong.length ?? 0) > 0;
   if (args.speak || args.times) {
-    if (taken.wrong.length > 0) process.exitCode = MADE_WRONG;
+    if (isWrong) process.exitCode = MADE_WRONG;
     return;
   }
 
@@ -209,7 +242,7 @@ export async function town(argv: readonly string[]): Promise<void> {
     throw new Error(`--stills are frames from 0 to ${String(frames - 1)}`);
   }
   const only = args.thumbnail !== undefined;
-  if (stills === undefined && !only && taken.wrong.length > 0) {
+  if (stills === undefined && !only && isWrong) {
     throw new Error('not drawn: put right what is wrong above');
   }
   const out = resolve(
@@ -221,11 +254,12 @@ export async function town(argv: readonly string[]): Promise<void> {
   const job: TownJob = {
     kind: 'town',
     story: tale.key,
-    seconds,
+    seconds: whole,
     bars: block.bars,
     lines: told.lines,
     phrases: shown,
     captions,
+    night,
     dots: [...lngLat],
     town: tale.town,
     state: stateName(tale.state),
@@ -242,10 +276,10 @@ export async function town(argv: readonly string[]): Promise<void> {
     browsers,
     chromium: args.chromium,
     hosts: [TILES],
-    rate: String(Math.min(10_000_000, Math.floor((MOST_BYTES * 8 * 0.9) / seconds - 192_000))),
+    rate: String(Math.min(10_000_000, Math.floor((MOST_BYTES * 8 * 0.9) / whole - 192_000))),
     trial: (count: number) => [0, Math.floor(count / 2), count - 1],
     told: (count: number) =>
-      `${tale.key}, in this town: ${seconds.toFixed(2)} s, ${String(count)} frames`,
+      `${tale.key}, in this town: ${whole.toFixed(2)} s, ${String(count)} frames`,
   };
   /** The still of `at` under `words`, as NAME-thumbnail.png. */
   const thumbnail = async (words: string, at: number): Promise<void> => {
@@ -267,18 +301,19 @@ export async function town(argv: readonly string[]): Promise<void> {
   };
   if (args.thumbnail !== undefined) {
     const at = Number(args.at ?? block.thumbnail?.at ?? 0);
-    if (!(at >= 0 && at < seconds)) throw new Error('--at is a second of the video');
+    if (!(at >= 0 && at < whole)) throw new Error('--at is a second of the video');
     await thumbnail(args.thumbnail, at);
     return;
   }
 
   if (stills === undefined) forget(out);
   const finish = async (part: string): Promise<void> => {
-    const measured = await measure(part, frames, taken.sound !== null);
+    const measured = await measure(part, frames, sound !== null);
     const lines = linesOf(measured);
     const bad = wrongIn(measured, [END[0] - 0.06, END[1] + 0.05]);
     // A frame of every caption, a moment after its first word.
-    const at = [0, ...captions.map(({ from }) => from + 0.1), (frames - 1) / FPS];
+    const written = [...captions, ...(night?.captions ?? [])];
+    const at = [0, ...written.map(({ from }) => from + 0.1), (frames - 1) / FPS];
     sheet(part, [...new Set(at)], beside(out, '.jpg'));
     for (const line of lines) say(line);
     say(`look at ${beside(out, '.jpg')}`);
@@ -298,28 +333,22 @@ export async function town(argv: readonly string[]): Promise<void> {
       made_up: false,
       sources: tale.sources.map(({ url }) => url),
       silent: args.silent,
-      text,
+      text: follows === null ? text : `${text} ${follows}`,
       post: args.silent ? '' : post,
-      seconds,
+      seconds: whole,
       bytes: measured.bytes,
       lines,
     };
     writeFileSync(beside(out, '.json'), `${JSON.stringify(note, null, 1)}\n`);
     if (post !== '') writeFileSync(beside(out, '-caption.txt'), post);
     say(out);
-    if (song !== null && taken.sound !== null) withSong(out, seconds, song);
+    if (song !== null && sound !== null) withSong(out, whole, song);
   };
   await shoot({
     ...film,
     job,
     stills,
-    voice:
-      taken.sound === null
-        ? null
-        : {
-            sound: taken.sound,
-            cut: { skip: 0, seconds, over: taken.lines.at(-1)?.to ?? seconds },
-          },
+    voice: sound === null ? null : { sound, cut: { skip: 0, seconds: whole, over: end.to } },
     finish,
   });
   if (stills === undefined && existsSync(out) && block.thumbnail !== undefined) {

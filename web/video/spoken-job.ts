@@ -67,14 +67,27 @@ export interface ReadyJob extends Spoken {
   readonly endFrom: number;
 }
 
+/** The last line all "In this town" videos share, over the end of the story's own (looks/town-night.ts). */
+export interface NightJob {
+  /** Its cut, in seconds of the video. */
+  readonly from: number;
+  readonly captions: readonly Caption[];
+  /** When she says "the chance", "at your school" and "the night before". */
+  readonly chance: number;
+  readonly school: number;
+  readonly before: number;
+}
+
 /** An "In this town" video: one shot a line, cut on the song's bars. */
 export interface TownJob extends Spoken {
   readonly kind: 'town';
   /** Its key in stories.json: its own shots are in looks/town-plays.ts. */
   readonly story: string;
+  /** The story's own bars, lines and captions: `seconds` is the whole video's, with the line after them. */
   readonly bars: number;
   readonly lines: readonly Line[];
   readonly captions: readonly Caption[];
+  readonly night: NightJob | null;
   /** "Scranton" and "Pennsylvania", as its sign has them. */
   readonly town: string;
   readonly state: string;

@@ -384,9 +384,10 @@ npm run video -- --kind town --story KEY --speak                # she says it, o
 npm run video -- --kind town --story KEY --song SONG.m4a        # the video, and one with the song under her
 ```
 
-The same stories told dry over a song, 10 or 12 bars of it: 25.60 or 30.70 s, 768 or 921 frames. It
-starts at the song's own start, so where an app plays that song under the plain video, the cuts lie
-on its beats. The song is nobody's in this repository: its path is given, and nothing of it is kept.
+The same stories told dry over a song, 10 or 12 bars of it and one and a half more for the line all of
+them end on: 29.43 or 34.53 s, 883 or 1,036 frames. It starts at the song's own start, so where an app
+plays that song under the plain video, the cuts lie on its beats. The song is nobody's in this
+repository: its path is given, and nothing of it is kept.
 `NAME.mp4` has her voice alone, `NAME-with-song.mp4` the song under it. Beside them stand
 `NAME.jpg` (a frame of every caption), `NAME.json` (what was measured), `NAME-caption.txt` and
 `NAME-thumbnail.png`.
@@ -447,6 +448,31 @@ the whole take is read faster, evenly, by at most 8%. A pause over 0.8 s stops t
 last word more than 0.6 s before the end and lines that do not fit at all: the text or the bars change
 then, not she. In these she reads more evenly than in the others, so a text is never the same purchase
 as one of theirs. She says about 2.6 words a second: 12 bars hold 62 to 72 words.
+
+## The line all of them end on
+
+After a story's own last sentence comes one that is the same in every video: "It tells you the chance at
+your school the night before." It stands once, as `NIGHT` in `town-words.ts`; a story says nothing about
+it, and `bars` stays the story's own. `"nightBefore": false` beside `bars` leaves it out.
+
+It is a take of its own, kept in the `--voices` folder under a name made from its text, like the others.
+So `--speak` buys it once, for the first story that needs it, and all the others take it from there: no
+story's own take changes or is bought again. Alone she says it quickly, in 2.7 s. `web/video/town-night.ts`
+reads it at 0.85 of that pace, close to that of the sentences before it, makes it as loud as the story's
+last sentence, and starts it with its cut, on the first beat after the story's bars. No word and no cut
+before it moves. More than 0.6 s of silence before it stops the video, and so does a
+take that is not over 0.3 to 0.6 s before the end: it needs another `pace` or other `bars` in `NIGHT` then.
+`--times` prints it below the story's lines.
+
+Its picture is the same everywhere too (`looks/town-night.ts`). The country goes dim behind it, and a
+school stands in the snow at night with the app's ring around it on the ground. With "the chance" the
+ring fills to 82% and the number stands under it, with "at your school" the sign and the windows light up,
+with "the night before" the moon comes out and "tomorrow" follows. It is nobody's school and the 82% is an
+example: never put a real school's name or chance there. The number lands whole and does not count up. It
+is in the app's teal, because blue says closed. The captions stand higher there, at 38% of the height.
+
+Behind it the story's own ending goes on. A play is told the time to the end of the whole video (`now.left`),
+so what it does there to lead back to its first frame happens at the real end, when this picture has gone.
 
 ## Its picture
 

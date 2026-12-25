@@ -39,7 +39,24 @@ export interface Town {
   readonly caption?: string;
   /** At most five words over the frame of this second: "School closed by / *85* / *chickens*". */
   readonly thumbnail?: { readonly words: string; readonly at: number };
+  /** False for a story that ends without the last line all of them share (NIGHT). */
+  readonly nightBefore?: boolean;
 }
+
+/**
+ * The last line of every one of these videos: what Snowlight does. It follows the story's own last
+ * sentence, is a take of its own, bought once (town-night.ts), and has the same picture everywhere,
+ * which waits for its second, third and fourth caption.
+ */
+export const NIGHT = {
+  say: 'It tells you / the chance / at your school / the *night before*.',
+  /** So many bars more than the story's own. */
+  bars: 1.5,
+  /** Alone she says it quickly: this slow it goes at the pace of the lines before it. */
+  pace: 0.85,
+  /** So long it is then, in seconds: for a look without her. */
+  long: 3.18,
+} as const;
 
 /** The part of a story the rules look at (stories.ts). */
 interface About {
@@ -169,6 +186,10 @@ export function readTown({ lines }: Pick<Town, 'lines'>): Told {
   };
 }
 
+/** The last line all of them share, as she says it and as it is written. */
+export const readNight = (): Pick<Told, 'script' | 'hot'> =>
+  readTown({ lines: [{ bar: 0, say: NIGHT.say, fact: 'deadpan, no claim' }] });
+
 /** One caption of the picture: every word with its time. */
 export interface Caption {
   readonly line: number;
@@ -286,6 +307,7 @@ export function wrongTown(tale: About, town: Town): string[] {
   // "Snowlight can't predict cats. Only snow days." is one sentence in two breaths.
   wrongText(text.replace(/\. Only ([^.!?]+)\.$/, ', only $1.')).forEach(bad);
   if (/light ?map/i.test(text)) bad('she says the address');
+  if (text.includes(readNight().script.text)) bad('it says the line that follows every story');
   const own = new Set(wordsIn(`${tale.town} ${STATES.find(([c]) => c === tale.state)?.[1] ?? ''}`));
   const names = wordsIn(tale.school).filter(
     (word) => word.length > 2 && !COMMON.test(word) && !own.has(word),
