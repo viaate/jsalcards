@@ -488,6 +488,17 @@ def _after_a_closing(
     return run
 
 
+def _reads(high: int | None) -> ReadHighs:
+    """A reader of ``high`` in every district it is asked for (``None``: nothing reads)."""
+
+    def read(_model: ServeModel, wanted: Mapping[date, Collection[int]], _now: datetime) -> Highs:
+        if high is None:
+            return Highs()
+        return Highs({day: dict.fromkeys(rows, high) for day, rows in wanted.items()})
+
+    return read
+
+
 def _half_an_hour_on(run: cli.Pass) -> None:
     now = run.now() + timedelta(minutes=30)
     updated = (now - timedelta(minutes=5)).isoformat()
@@ -568,22 +579,15 @@ def test_the_frozen_record_keeps_the_high_and_the_rule_s_unrounded_chance(tmp_pa
     on = world.day_after_high(world.CONFIG)
     day, now = date(2026, 1, 7), NOW + timedelta(minutes=8)
     for high, chance in ((38, 0.2413), (None, 0.3249)):
-        run = _after_a_closing(
-            MemoryHost(),
-            lambda _model, wanted, _now, high=high: Highs(
-                {}
-                if high is None
-                else {day: dict.fromkeys(rows, high) for day, rows in wanted.items()}
-            ),
-            on,
-        )
+        run = _after_a_closing(MemoryHost(), _reads(high), on)
         run.frozen = tmp_path / str(high)
         run.now, run.alerts = lambda: now, lambda: (feed("2026-01-07T02:05:00+00:00", 0), True)
         assert cli.one_pass(run) == 0
         found = {row.leaid: row for row in frozen.rows(day, day, run.frozen)[day].rows}
         kept = found.pop(world.DISTRICTS[3])
         assert (kept.base, kept.situation, kept.high) == ("after_high", "none_after", high)
-        assert (kept.served, kept.p_raw) == (True, pytest.approx(chance, abs=5e-5))
+        assert kept.served
+        assert kept.p_raw == pytest.approx(chance, abs=5e-5)
         assert found
         assert {row.high for row in found.values()} == {None}
 

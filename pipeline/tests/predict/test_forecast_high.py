@@ -4,7 +4,7 @@ of the day, a district's value, and that a failed read is only a missing high.
 Every GRIB message here is synthetic (tests/predict/grib.py); no real forecast is read."""
 
 from collections.abc import Collection, Mapping
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -29,7 +29,7 @@ def kelvin(degrees: float) -> float:
 
 def high(reference: datetime, day: date, value: float | np.ndarray) -> bytes:
     """One day's high as the file holds it: 12Z to 00Z."""
-    start = datetime.combine(day, datetime.min.time(), tzinfo=ndfd.UTC) + timedelta(hours=12)
+    start = datetime.combine(day, datetime.min.time(), tzinfo=UTC) + timedelta(hours=12)
     return grib.message(
         Element.HIGH.parameter,
         reference,
@@ -136,7 +136,8 @@ def test_before_nine_pm_a_pass_reads_the_newest_file(host: Host) -> None:
 def test_nothing_wanted_reads_nothing(host: Host) -> None:
     host.put("202601070246", {DAY: kelvin(31.0)})
     read, built = reader(host), model()
-    for nothing in ({}, {DAY: frozenset()}):
+    nothings: tuple[dict[date, frozenset[int]], ...] = ({}, {DAY: frozenset()})
+    for nothing in nothings:
         assert read(built, nothing, NOW).by_day == {}
     assert host.asked == host.opened == []
     # A day no file can hold yet is no failure either.

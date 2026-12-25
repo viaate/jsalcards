@@ -1761,7 +1761,7 @@ def record_off_nine(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFacto
 def day_after_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
     """The uploads of the dry story with the day after a winter closing off alone: its forecast
     high (``model.day_after_high``) and Missouri's record of it."""
-    off = {"day_after": {}, "day_after_high": None}
+    off: dict[str, object] = {"day_after": {}, "day_after_high": None}
     return _story_off(world_inputs, tmp_path_factory, off, "day_after_off")[0]
 
 

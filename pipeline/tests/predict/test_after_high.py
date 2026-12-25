@@ -20,7 +20,7 @@ import pytest
 from pydantic import ValidationError
 
 from predict import world
-from predict.test_alert_record import NATION, SETTINGS, forecast
+from predict.test_forecast_adjust import NATION, SETTINGS, forecast
 from snowlight.predict import after_high, frozen, serve
 from snowlight.predict import anchor as an
 from snowlight.predict.config import CONFIG_PATH, DayAfterHigh, PredictConfig
