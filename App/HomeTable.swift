@@ -9,7 +9,7 @@ struct HomeCell: View {
     var body: some View {
         HomeInside(way: way, size: size, state: state)
             .frame(width: size.usual.width, height: size.usual.height)
-            .background(HomeGround(way: way, size: size, state: state))
+            .background(HomeGround(way: way, state: state))
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 }

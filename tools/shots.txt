@@ -6,6 +6,6 @@ table-night-small 9:41 -scene home -home night -size small
 table-night-medium 9:41 -scene home -home night -size medium
 table-hill-small 9:41 -scene home -home hill -size small
 table-hill-medium 9:41 -scene home -home hill -size medium
-table-tonight-small 9:41 -scene home -home tonight -size small
-table-tonight-medium 9:41 -scene home -home tonight -size medium
+table-beams-small 9:41 -scene home -home beams -size small
+table-beams-medium 9:41 -scene home -home beams -size medium
 table-night-large 9:41 -scene home -home night -size large

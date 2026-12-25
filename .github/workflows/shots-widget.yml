@@ -24,7 +24,7 @@ jobs:
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Build and take the pictures
         env:
-          ONLY: "^labels "
+          ONLY: "^(labels|numbers) "
         run: bash tools/shoot.sh
         timeout-minutes: 16
       - name: The simulator's own screens
@@ -34,7 +34,7 @@ jobs:
         env:
           LIMIT_MINUTES: "22"
           TESTS: "test1 test2 test3 test4"
-          STATES: "waiting no-school old"
+          STATES: "s82 delayed s9 long-name"
         run: bash tools/probe.sh
       - uses: actions/upload-artifact@v7
         if: always()

@@ -6,7 +6,7 @@ import os, shutil, sys
 from PIL import Image, ImageDraw, ImageFilter
 run, out = sys.argv[1:3]; real = os.path.join(run, "real"); K = 3
 os.makedirs(os.path.join(out, "more"), exist_ok=True)
-WAYS = ["night", "hill", "tonight"]
+WAYS = ["night", "hill", "beams"]
 BOX = {"small": (26.17, 290.67, 164.33, 164.33), "medium": (26.17, 90, 349.67, 164.33)}
 load = lambda n: Image.open(os.path.join(real, n + ".png")).convert("RGB")
 def cut(im, box): return im.crop([round(v * K) for v in box])
@@ -27,7 +27,7 @@ def clean(name):
     box = [round(v * K) for v in (283, 484, 402, 590)]; m = Image.new("L", (box[2] - box[0], box[3] - box[1]), 0)
     ImageDraw.Draw(m).rectangle([12, 12, m.width, m.height - 12], fill=255); im.paste(empty.crop(box), box[:2], m.filter(ImageFilter.GaussianBlur(4))); return im
 words = Image.open(os.path.join(run, "labels.png")).convert("RGB"); numbers = Image.open(os.path.join(run, "numbers.png")).convert("RGB")
-ROWS = ["s41", "s82", "closed-today", "delayed", "no-school", "old", "waiting", "closed-tomorrow", "long-name", "tinted", "clear", "dark", "light", "small", "medium", "large"]
+ROWS = ["s41", "s82", "closed-today", "delayed", "no-school", "old", "waiting", "s9", "s2", "closed-tomorrow", "long-name", "tinted", "clear", "dark", "light", "small", "medium", "large"]
 def say(key, white=False):
     i = ROWS.index(key); im = words.crop((0, (60 + 36 * i) * K, 402 * K, (96 + 36 * i) * K)); g = im.convert("L"); b = Image.eval(g, lambda v: 255 - v).getbbox(); g = g.crop(b)
     return Image.composite(Image.new("RGB", g.size, "white" if white else "black"), Image.new("RGB", g.size, "black"), Image.eval(g, lambda v: 255 - v)), Image.eval(g, lambda v: 255 - v)
@@ -59,7 +59,7 @@ grid([[f"{w}-s41-dark" for w in WAYS], [f"{w}-closed-today-light" for w in WAYS]
 grid([[f"{w}-{s}-{look}" for w in WAYS] for look in ("tinted", "clear") for s in ("s41", "closed-today")], "tinted-clear.png", labels=["tinted", "tinted", "clear", "clear"])
 
 # Every state.
-have = [s for s in ("s41", "s82", "closed-today", "delayed", "no-school", "old", "waiting", "closed-tomorrow") if all(os.path.exists(os.path.join(real, f"{w}-{s}-light.png")) for w in WAYS)]
+have = [s for s in ROWS[:11] if all(os.path.exists(os.path.join(real, f"{w}-{s}-light.png")) for w in WAYS)]
 sw, mw, h, gap, big, top, left = 164.33, 349.67, 164.33, 14, 46, 60, 40
 W = left * 2 + 3 * (sw + gap + mw) + 2 * big; step = h + 42; H = top + len(have) * step + 72
 sheet = Image.new("RGB", (round(W * K), round(H * K)), (58, 84, 128))

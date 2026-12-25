@@ -1,6 +1,6 @@
 // Shows one mock-up full screen, picked by launch arguments:
 //   -scene phone|cells  -way 1|2  -state s41|...  -look light|dark  -measure 1       the Lock Screen's two
-//   -scene home  -home night|hill|tonight  -size small|medium|large  -page 0...2     the Home Screen's three
+//   -scene home  -home night|hill|beams  -size small|medium|large  -page 0...2     the Home Screen's three
 //   -scene numbers|labels                                                            words for the sheets
 //   -put night:s41 tells the real widgets what to show and asks the system to draw them again. -name is the facts' file.
 import SwiftUI

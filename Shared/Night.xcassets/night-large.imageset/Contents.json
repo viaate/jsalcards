@@ -1,13 +1,13 @@
 {
- "images": [
-  {
-   "filename": "night-large@2x.png",
-   "idiom": "universal",
-   "scale": "2x"
+  "images": [
+    {
+      "filename": "night-large@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
   }
- ],
- "info": {
-  "author": "xcode",
-  "version": 1
- }
 }

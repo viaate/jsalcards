@@ -39,7 +39,7 @@ struct HomeShown: View {
         let size = NightSize(family)
         HomeInside(way: entry.way, size: size, state: entry.state)
             .accessibilityIdentifier("told-\(entry.way.rawValue)-\(entry.state)")
-            .containerBackground(for: .widget) { HomeGround(way: entry.way, size: size, state: entry.state) }
+            .containerBackground(for: .widget) { HomeGround(way: entry.way, state: entry.state) }
     }
 }
 
@@ -54,7 +54,8 @@ struct LockSnowDay: Widget {
 struct HomeSnowDay: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "mock.home", provider: Provider()) { HomeShown(entry: $0) }
-            .configurationDisplayName("Snow day").description("Mock-up with made-up numbers.")
+            // The gallery's own line is where everyone who adds the widget reads whose map it is.
+            .configurationDisplayName("Your school").description("The chance of no school, and the closing when it is posted. Map © OpenStreetMap contributors.")
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
             .contentMarginsDisabled()
     }
