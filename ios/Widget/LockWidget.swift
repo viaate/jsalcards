@@ -35,16 +35,20 @@ struct LockEntry: TimelineEntry {
     let date: Date
     let glance: Glance
 
+    init(date: Date, glance: Glance) {
+        self.date = date
+        self.glance = glance
+    }
+
     init(_ entry: GlanceEntry) {
-        date = moment(entry.from)
-        glance = entry.glance
+        self.init(date: moment(entry.from), glance: entry.glance)
     }
 }
 
 struct LockProvider: TimelineProvider {
     /// Before anything is known: the system draws shapes in the place of its words.
     func placeholder(in context: Context) -> LockEntry {
-        LockEntry(GlanceEntry(from: DeviceClock.wall(), glance: Glance.loading))
+        LockEntry(date: moment(DeviceClock.wall()), glance: Glance.loading)
     }
 
     /// The face in the picker, for which iOS waits only a moment.
