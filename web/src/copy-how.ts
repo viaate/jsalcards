@@ -64,7 +64,7 @@ export const nextDayCopy = /* @__PURE__ */ deepFreeze({
   off: 'We use that number only in Missouri. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower. In other states, the next day with no alert starts low, like other days with no alert.',
 });
 const NEXT_DAY_SET = typeof __DAY_AFTER_LENT__ === 'string' ? __DAY_AFTER_LENT__ : 'off';
-const NEXT_DAY: string = `${
+const NEXT_DAY = `${
   // By its high, a freezing day starts higher than some days with an advisory.
   NEXT_DAY_SET === 'by_high' ? '' : 'It starts lower than a day with a winter advisory there. '
 }${nextDayCopy[NEXT_DAY_SET]}`;
