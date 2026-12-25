@@ -3,7 +3,7 @@
 //
 // In a bubble it draws the card of the message's address and keeps it told for as long as it is on the screen
 // (CardStore.swift). It is never told of a new message and never sends one: the message stays the one that was sent.
-// A tap opens the school's page in the app. Where iOS has shown the bubble and not said which message it is, the card
+// A tap opens the school's page in the app. Until iOS says which message a bubble is, the card
 // says to tap it, and the tap opens this same part over the chat, where iOS does say: the live card is drawn there, and
 // from then on in the bubble that was tapped.
 // Opened from Messages' own list of apps, where there is no message, it says where a live update is sent from.
@@ -23,15 +23,16 @@ final class CardViewController: MSMessagesAppViewController {
     private var address: URL?
     private var hasDrawn = false
     private var isInFront = false
-    private var wait: Task<Void, Never>?
+    /// After a tap, the wait for the app to come.
+    private var leaving: Task<Void, Never>?
     /// The bubble that was tapped to learn which message it is, until the card opened over the chat can say; and when. The
     /// chat opens at the tap or not at all, so one that waited longer is not what a later card is of.
     private static weak var asking: CardViewController?
     private static var asked: Int64?
     private static let answers = Duration.seconds(8)
 
-    /// How long a bubble may stand with nothing in it before it says to tap it.
-    private static let patience = Duration.seconds(3)
+    /// How long after a tap the app may take to come before the card is opened over the chat instead.
+    private static let patience = Duration.seconds(2)
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -39,6 +40,12 @@ final class CardViewController: MSMessagesAppViewController {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(left), name: .NSExtensionHostDidEnterBackground, object: nil)
         center.addObserver(self, selector: #selector(back), name: .NSExtensionHostWillEnterForeground, object: nil)
+        sayToTap()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        sayToTap()
     }
 
     override func willBecomeActive(with conversation: MSConversation) {
@@ -70,7 +77,7 @@ final class CardViewController: MSMessagesAppViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         come(activeConversation)
-        waitForTheMessage()
+        sayToTap()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -90,28 +97,14 @@ final class CardViewController: MSMessagesAppViewController {
 
     private func go() {
         isInFront = false
-        wait?.cancel()
+        leaving?.cancel()
         store?.stop()
     }
 
-    /// A bubble is never left empty: iOS can show one and not hand its message over.
-    private func waitForTheMessage() {
-        guard presentationStyle == .transcript, !hasDrawn, shown == nil else {
-            return
-        }
-        wait?.cancel()
-        wait = Task { [weak self] in
-            do {
-                try await Task.sleep(for: CardViewController.patience)
-            } catch {
-                return
-            }
-            self?.sayToTap()
-        }
-    }
-
+    /// A bubble is never empty, not for a moment: iOS can show one and never hand its message over, on the sender's
+    /// phone and on the receiver's. The card takes the place of these words as soon as iOS does.
     private func sayToTap() {
-        guard !hasDrawn, shown == nil else {
+        guard presentationStyle == .transcript, !hasDrawn, shown == nil else {
             return
         }
         show(UIHostingController(rootView: CardInBubble(card: LiveCard.untold) { [weak self] in
@@ -137,6 +130,7 @@ final class CardViewController: MSMessagesAppViewController {
     }
 
     @objc private func left() {
+        leaving?.cancel()
         store?.stop()
     }
 
@@ -151,6 +145,7 @@ final class CardViewController: MSMessagesAppViewController {
         if let held = activeConversation {
             draw(held)
         }
+        sayToTap()
         let grown = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 1, compatibleWith: traitCollection)
         let width = min(LiveCardView.width * min(max(grown, 1), 1.35), size.width)
         let text = DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? DynamicTypeSize.large
@@ -160,7 +155,7 @@ final class CardViewController: MSMessagesAppViewController {
     private func draw(_ conversation: MSConversation) {
         let message: URL? = conversation.selectedMessage?.url
         let isBubble: Bool = presentationStyle == .transcript
-        // A bubble whose message has not come yet has nothing to draw (`waitForTheMessage`).
+        // A bubble whose message has not come yet has nothing to draw but the words that say to tap it.
         guard !hasDrawn || message != address, message != nil || !isBubble else {
             return
         }
@@ -182,12 +177,31 @@ final class CardViewController: MSMessagesAppViewController {
         }
     }
 
-    /// The school's page in the app: iOS opens nothing else from here, no page of the web either.
+    /// The school's page in the app: iOS opens nothing else from here, no page of the web either. A tap in the bubble
+    /// that iOS leaves without an answer opens the card over the chat, so a tap always does something.
     private func open() {
         guard let address, let page = CardLink(message: address)?.inApp else {
             return
         }
-        extensionContext?.open(page)
+        extensionContext?.open(page) { @Sendable [weak self] isOpen in
+            Task { @MainActor in
+                if isOpen {
+                    self?.leaving?.cancel()
+                }
+            }
+        }
+        guard presentationStyle == .transcript else {
+            return
+        }
+        leaving?.cancel()
+        leaving = Task { [weak self] in
+            do {
+                try await Task.sleep(for: CardViewController.patience)
+            } catch {
+                return
+            }
+            self?.ask()
+        }
     }
 
     private func show(_ next: UIViewController) {

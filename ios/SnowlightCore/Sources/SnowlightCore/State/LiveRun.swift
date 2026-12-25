@@ -167,8 +167,21 @@ public enum LiveEnd: Equatable, Sendable {
     case unchanged
     /// The host said too many (a 429).
     case tooMany
-    /// Anything else: no answer, an error, or bytes that are not the file.
+    /// All of an answer came, and it is not the file.
+    case wrong
+    /// Anything else: no answer, an error, or one cut off.
     case failed
+}
+
+/// Who a run of the reads reads for.
+public enum LiveReader: Equatable, Sendable {
+    /// The app: the files of the whole country.
+    case app
+    /// A widget, which has moments to read in and little room: the school's own part of the chances, and no season file.
+    case widget
+    /// A live card in Messages: the same, for as long as the card is on the screen. Where the host has no such part it
+    /// goes by the whole file, so a card is never without its number for want of one.
+    case card
 }
 
 /// What there is to do at a moment.
@@ -300,15 +313,20 @@ public struct LiveRun {
     /// Since when the page has been only shapes, on the clock that only moves forward.
     private var shapesSince: Int64?
 
-    /// Whether it reads for a widget (State/RootedRun.swift): the closings and the chances, and no season file.
-    private let isSmall: Bool
+    /// Who it reads for (State/RootedRun.swift): the app alone has the season file.
+    private let reader: LiveReader
 
     public init() {
-        isSmall = false
+        reader = LiveReader.app
     }
 
-    init(isSmall: Bool) {
-        self.isSmall = isSmall
+    init(for reader: LiveReader) {
+        self.reader = reader
+    }
+
+    /// Whether its reading is over in moments, so the site's list and a record kept long are not read anew.
+    private var isShort: Bool {
+        return reader == LiveReader.widget
     }
 
     /// The newest closings file taken, for the map and the game; nil before one comes.
@@ -425,10 +443,10 @@ public struct LiveRun {
     }
 
     /// The live files to keep reading: all of them for a school, but for the season file where it is told a widget
-    /// alone; the country's two for its map alone.
+    /// or a card alone; the country's two for its map alone.
     private var kept: [LiveFile] {
         if school != nil {
-            return isSmall ? LiveHold.settling : LiveFile.always
+            return reader == LiveReader.app ? LiveFile.always : LiveHold.settling
         }
         return seesCountry ? LiveHold.settling : []
     }
@@ -457,7 +475,7 @@ public struct LiveRun {
         case (.record(let of), .record(let record)):
             guard of == school, recordHeld == nil, !gone else {
                 if of == school, isHanded {
-                    recordRenews = !isSmall && KeptRules.renews(held: found.copy.held, now: now.wall)
+                    recordRenews = !isShort && KeptRules.renews(held: found.copy.held, now: now.wall)
                 }
                 return false
             }
@@ -466,8 +484,8 @@ public struct LiveRun {
             // With a list or an index in hand the roots are known, and a school lost before is looked for in it. A widget's
             // short reading would be over before either came, each time anew: it reads the record again only where the
             // files are of another directory, and goes by the two roots the app was built with.
-            listIsWanted = !isSmall && list == nil && index == nil
-            recordRenews = !isSmall && KeptRules.renews(held: found.copy.held, now: now.wall)
+            listIsWanted = !isShort && list == nil && index == nil
+            recordRenews = !isShort && KeptRules.renews(held: found.copy.held, now: now.wall)
             lookForEdition()
             return true
         case (.live(let file), .closings), (.live(let file), .predictions), (.live(let file), .season):
@@ -759,7 +777,7 @@ public struct LiveRun {
             how = has(file) ? ReadEnd.unchanged : ReadEnd.failed
         case .tooMany:
             how = ReadEnd.tooMany
-        case .failed:
+        case .failed, .wrong:
             break
         }
         if how == ReadEnd.unchanged {

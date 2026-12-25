@@ -222,7 +222,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 883 today: 882 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 886 today: 885 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 46 today, since they run on the `ui` job only). A test asks
@@ -2312,7 +2312,10 @@ window, a finger high and over no other. None opens the share sheet, whose parts
 `.github/workflows/ios-store.yml` builds the app on one of GitHub's Macs, signs it for the App Store and
 sends it to Apple. From there it goes to TestFlight, which puts it on the owner's phone, and the same build
 can be sent in for the App Store. What goes is `project-widget.yml`'s app: with the Lock Screen's widgets and the
-live card in Messages. To send it without the card, take the line `- project-card.yml` out of that file.
+live card in Messages. **The switch for the card** is one line of `ios-store.yml`, `STORE_CARD: with`: with `without`
+there, the build has no card and no button for one, and nothing else of it changes. `tools/store.sh` then builds from a
+copy of that file without the line `- project-card.yml`; the project itself, and so the app on the owner's phone, keeps
+the card. `tools/store-dry.sh` runs both ways on every push.
 **What of it is proven:** the unsigned build and every look at it run on every push (`tools/build.sh`), and
 the script's own steps run against stand-ins (`tools/store-dry.sh`). The signing and the sending are not
 proven until the first real upload: no account was there to try them with.
@@ -2434,9 +2437,9 @@ policy speaks of accounts and alerts, which the app does not have. The page in t
 address. A copy from TestFlight or the App
 Store never says that it stops opening.
 
-**Still open before it is sent in for review** (TestFlight does not wait for these). Nobody has seen the app on an
-iPad: a reviewer may open an iPhone app on one, where the row that calls a school may do nothing. Open it there,
-pick a school, go through every tab, the location question and that row, on a simulator or a real one. And
+**Still open before it is sent in for review** (TestFlight does not wait for these). On an
+iPad every screen has been seen and each tab tapped on a simulator ("On an iPad" above); a reviewer may open an iPhone app
+on one, where the row that calls a school may do nothing. And
 `?support` and `?app-privacy` must be live on the site, with the owner's yes to their words.
 
 ## On your iPhone (M6)
@@ -2686,7 +2689,7 @@ phone's clock. A name too long for its line gives way to the date. After the las
 the 30 hours stands "No update".
 
 **What they read.** A widget has about 30 MB of memory, so it never reads a file of the whole country's chances. The
-same run of the reads as the app's, in a small form (`RootedRun(isSmall: true)`), asks for `live/closings.json`, the
+same run of the reads as the app's, in a small form (`RootedRun(for: .widget)`), asks for `live/closings.json`, the
 school's own part of the chances (`predictions/parts/<number>.json`, one of 127, about 38 KB, some 7 KB as sent), and
 where it has no record of the school, the site's list, its index and one shard. It asks both roots, as the app does.
 A part says which it is: another one, or the whole file, is refused. What it read is kept in the shared folder, with
@@ -2749,9 +2752,12 @@ once a closing is posted it fills and says Closed. No second message is sent.
 starts it when a chat with a card is opened and draws its view where the bubble is. Nobody can push to it and it is told
 of nothing, so it reads for itself, by the app's own code (`Net/`, compiled into it by the project): at once, then the
 closings about once a minute and the chances about every five while a card is on the screen, and nothing once the last has
-left it. All the cards on the screen share one reader, of however many schools they are (`Card/CardReads.swift`): the closings
-and the chances are files of the whole country and are had once, and each further school costs its own record. So a card moves
-while somebody looks at the chat; opened later it goes from what it last said to what is true now.
+left it. Each school with a card on the screen has one reader, however many cards it has (`Card/CardReads.swift`), in the small
+form the widgets read by (`RootedRun(for: .card)`): the closings, the school's own part of the chances
+(`predictions/parts/<number>.json`, about 38 KB) and its record. Where the host says that it has no such part, or sends
+another thing in its place, the same read goes on with the whole country's file, and so does every later one while the card is on the
+screen; no copy of that file is kept. A read that fails on its way says nothing of the part, and the part is asked for
+again. So a card moves while somebody looks at the chat; opened later it goes from what it last said to what is true now.
 
 **What a card is** (`Files/CardLink.swift`): the site's link to the school with `&card=1&day=YYYY-MM-DD` after it.
 One card, one school, one school day. The site opens the school from it and passes over the rest.
@@ -2794,11 +2800,15 @@ is the site's page of the school.
 day is told (`Text/ThisApp.swift` looks for `SnowlightCard.appex` inside the app). In the form without it there is no
 button and the page is as it was.
 
-**A bubble iOS says nothing about.** iOS is to hand a bubble's part the message it stands for. Where it has shown the
-bubble and not done so after three seconds, the card says "Tap to see this." instead of standing empty. The tap asks iOS
+**A bubble iOS says nothing about.** iOS is to hand a bubble's part the message it stands for. Until it does, the
+card says "Tap to see this.", from the first moment the bubble is there and on both sides of the chat: it once waited three
+seconds before it said so, and stood gray and empty for as long on the phone that got it. The tap asks iOS
 for the card over the chat (`requestPresentationStyle`), where it does name the message, and the card tells the tapped
 bubble, which is live from then on until the chat is left. Messages lays the app's icon and name on the bubble itself,
 so the card leaves them out there and draws them only over the chat and in the still picture.
+
+**A tap iOS leaves unanswered.** Whether iOS opens the app from a bubble is iOS's to say. Where the app has not come two
+seconds after the tap, the card opens over the chat instead, live, so a tap always does something.
 
 **What it does not do** (`card.extension`): it never sends, puts nothing in the field, does not ask who is in the chat,
 has no entitlement and asks for no permission. A tap opens its own school in the app, and nothing else.
@@ -2808,7 +2818,7 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 | `Files/CardLink.swift`, `State/CardMemory.swift`, `State/CardRing.swift`, `Screens/LiveCard.swift`, `Screens/LiveText.swift`, `Words/CardLines.swift` | all of it that is a rule, on Linux too (`LiveCardTests`) |
 | `Text/LiveCardView.swift` | the card, 240 points broad and at least 252 high, light and dark. It keeps one height through all it says, the most any of its faces needs at the phone's text size (`LiveCard.tallest`), so no text is ever drawn smaller for want of height; type grows to iOS's second accessibility size |
 | `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
-| `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads for all the cards, the drawings |
+| `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads of each school with a card, the drawings |
 | `Card/Opens.plist` | the app's own address, for the tap |
 
 **What the simulator showed, and what it cannot.** On a Mac at GitHub (iOS 26.5, a made-up school, files served there):
@@ -2829,8 +2839,8 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 Not seen in any run of these words: the message on a phone without the app, and the button's own sheet, since the
 simulator cannot send a message from an app. Only two iPhones can show whether iOS hands a bubble its message there:
 developers have written to Apple that live layouts stay empty on real iPhones since iOS 17. The build for the App Store has
-the card all the same, so that TestFlight can show it on two. Until they have shown it, take the line
-`- project-card.yml` out of `project-widget.yml` before a build is sent in for review: that build has no card and no button.
+the card all the same, so that TestFlight can show it on two. Until they have shown it, a build for review is sent with
+`STORE_CARD: without` in `ios-store.yml` ("To the App Store" above): that build has no card and no button.
 
 ## My School, live (route steps 7 and 11)
 

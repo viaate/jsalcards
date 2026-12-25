@@ -38,8 +38,17 @@ final class KeptFiles {
         self.place = place
     }
 
-    /// The last thing asked for: the next waits for it.
-    private var last: Task<Void, Never>?
+    /// The last thing asked for of each folder: the next waits for it, whichever keeper asks (each card in Messages has
+    /// one, and all of them the one folder).
+    private static var lasts: [Place: Task<Void, Never>] = [:]
+    private var last: Task<Void, Never>? {
+        get {
+            KeptFiles.lasts[place]
+        }
+        set {
+            KeptFiles.lasts[place] = newValue
+        }
+    }
 
     /// Reads a copy, checked; nil where there is none that reads.
     func read(_ item: KeptItem) -> Task<KeptBrought?, Never> {

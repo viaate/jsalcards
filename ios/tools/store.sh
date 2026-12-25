@@ -17,8 +17,10 @@
 # An unsigned app does not say what it is allowed, and the export goes by what it says: so the archive is given a
 # signature of nobody ("-"), which needs no account and holds the app group. The upload puts the real one in its place.
 #
-# To send the app without the live card, take the line "- project-card.yml" out of project-widget.yml. The widgets, the
-# version, the build number and all else are then as before, and this script looks for no card.
+# STORE_CARD says whether the live card in Messages goes with it: "with" or "without". ios-store.yml gives it in one
+# line, and that line is the switch. Without the card the project is made from a copy of project-widget.yml that lacks
+# the line "- project-card.yml"; the widgets, the version, the build number and all else are as before, and this script
+# looks for no card. Not given, it goes by what project-widget.yml has.
 #
 # The upload reads four values from its environment, which the workflow fills from GitHub's secrets:
 # APP_STORE_KEY_ID, APP_STORE_ISSUER_ID, APP_STORE_KEY_P8 and APPLE_TEAM_ID. The log of a run is public,
@@ -40,6 +42,8 @@ ARCHIVE="$RUNNER_TEMP/Snowlight.xcarchive"
 APP="$ARCHIVE/Products/Applications/Snowlight.app"
 KEY_FOLDER="$RUNNER_TEMP/store-key"
 SPEC=ios/project-widget.yml
+# The copy without the card, beside it since its paths begin there. It is made for the build and removed.
+CARDLESS=ios/project-store.yml
 GROUP="group.$APP_ID"
 
 stop() {
@@ -86,6 +90,23 @@ allow() {
   fi
 }
 
+# choose_card: whether the build has the live card, by STORE_CARD.
+choose_card() {
+  case "${STORE_CARD:-}" in
+    '') ;;
+    with)
+      if ! parts | grep -q '^SnowlightCard '; then stop "STORE_CARD is 'with', and $SPEC does not name the live card (- project-card.yml)."; fi
+      ;;
+    without)
+      trap 'rm -f "$CARDLESS"' EXIT
+      grep -vxE '  - project-card\.yml' "$SPEC" > "$CARDLESS"
+      SPEC=$CARDLESS
+      ;;
+    *) stop "STORE_CARD is '$STORE_CARD', not 'with' or 'without'." ;;
+  esac
+  if parts | grep -q '^SnowlightCard '; then echo "This build has the live card in Messages."; else echo "This build has no live card in Messages."; fi
+}
+
 archive() {
   local version="" number=${STORE_BUILD_NUMBER:-1} log="$RUNNER_TEMP/xcodebuild-archive.log" pretty=cat
   local sdk="" icon="" part="" end="" key="" rights="$RUNNER_TEMP/rights.plist" one=""
@@ -96,6 +117,7 @@ archive() {
   case "$number" in
     ''|*[!0-9.]*|.*|*.|*..*) stop "The build number '$number' is not whole numbers with dots between them." ;;
   esac
+  choose_card
   # What is allowed is written in below, from this one file: the group and nothing else.
   sed "s/\$(SNOWLIGHT_APP_ID)/$APP_ID/" ios/Widget/AppGroup.entitlements > "$rights"
   if [ "$(grep -c '<string>' "$rights")" -ne 1 ] || ! grep -qF "<string>$GROUP</string>" "$rights"; then
