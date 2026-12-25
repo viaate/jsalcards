@@ -624,6 +624,12 @@ told and then the whole area closes. Either way the closings are told, and never
 after the worse one. A state is not that place: when the closings spread so far that the run tells
 the state around a told metro instead, the rule above holds, twice the metro's count.
 
+A known limit: the 2 of a part go to the first stories found, whatever comes later. Two reports of
+delays before 6:30 in the East hold back everything after them that morning, a much bigger closing
+farther west among them ("the part already has 2 storm reports"). The cap keeps the account quiet,
+so a third report for such a morning would be a change of the cap (`store.MAX_STORM_PER_PART`), to
+decide, not a fix. The map and the post page still show the closing, and it can be posted by hand.
+
 Duplicates: before the claim the report's mark is checked against every earlier post's
 mark (queued, Haiku or storm, any age) and every queued post; on a match nothing posts and
 the run is green. The time and the date are in every report, so two reports of one place never
