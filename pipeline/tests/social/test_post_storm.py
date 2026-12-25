@@ -479,6 +479,26 @@ def test_a_state_reported_twice_in_the_evening_is_compared_with_its_statewide_re
     assert world.x.posts == []
 
 
+@pytest.mark.parametrize(("closed", "grew"), [(190, False), (350, True)])
+def test_a_morning_report_is_compared_with_the_evening_report_of_its_own_lead_status(
+    tmp_path: Path, world: World, closed: int, grew: bool
+) -> None:
+    """200 closed in the evening, then a statewide report of 500 delayed: a morning of closings
+    follows the first of them."""
+    at = datetime(2026, 12, 2, 1, 5, tzinfo=UTC)
+    runner = go(tmp_path, world, _state("s", closed))
+    for kind, lead, count, later in (("s", 0, 200, 0), ("w", 1, 500, 45)):
+        slot = f"storm-2026-12-02-e-{kind}18-18"
+        runner.seed(slot, claimed=at + timedelta(minutes=later))
+        runner.keep(slot, lead, count, 2000, at + timedelta(minutes=later))
+    assert runner() == 0
+    if grew:
+        assert "350 public schools closed, up from 200 last night" in world.x.posts[0]["text"]
+    else:
+        assert "said 200 closed, and the count has not grown" in runner.log
+        assert world.x.posts == []
+
+
 def test_a_storm_403_skips_its_slot_and_never_holds_the_queue(tmp_path: Path, world: World) -> None:
     runner = go(tmp_path, world)
     world.x.post_status = 403

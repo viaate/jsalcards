@@ -520,7 +520,8 @@ floors.
 
 The follow-up: a morning report of the place our report named the evening before, with the
 same lead status, posts only when the count grew, and then says so ("212 schools closed, up
-from 150 last night"). A state is the same place on both sides of the statewide 20%. The store
+from 150 last night"). A state is the same place on both sides of the statewide 20%; of two such
+reports in one evening, the later one with the morning's lead status counts. The store
 keeps each claimed report's lead status, count, total and closings time for this
 (`social_storms`); a slot claimed again keeps the new claim's numbers, and a released claim
 (nothing was sent) drops its numbers, so a follow-up only ever compares with a report the slot's
