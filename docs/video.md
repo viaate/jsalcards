@@ -483,6 +483,22 @@ is a small one to start from; its words are the test's (`tests/fixtures/video/to
 things of a school to draw them with: lockers, a clock, a desk, a book, a pencil, a board, lamps, a tray.
 A pause in her words is filled with one small thing that happens: lockers slam, a pencil falls off the desk.
 
+Four stories have a play for every line. Each is 12 bars: 30.70 s, 921 frames.
+
+| Story                                 | Its play          | What it draws with                                                             |
+| ------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |
+| `cookie-bribe-duluth-mn-2024`         | `town-cookies.ts` | `sweets.ts`, `parcel.ts`, `snowfall.ts`, `cookie-rooms.ts`, `cookie-things.ts` |
+| `mountain-lion-pescadero-ca-2022`     | `town-lion.ts`    | `cougar.ts`, `lion-class.ts`, `lion-tales.ts`                                  |
+| `sink-left-running-mukwonago-wi-2025` | `town-sink.ts`    | `basin.ts`, `goose.ts`, `sink-rooms.ts`                                        |
+| `bears-bridger-mt-2026`               | `town-bears.ts`   | `bear.ts`, `tree.ts`, `bear-things.ts`                                         |
+
+```sh
+npm run video -- --kind town --story bears-bridger-mt-2026 --silent # the whole video without her voice
+```
+
+A silent one checks the pictures, not the voice: her real words may fall a little earlier or later, and
+what a shot does on a word moves with them. So look at the frames again once she has spoken.
+
 Keep y 270 to 330 px free for the address, and y 810 to 950 for the captions: no face and nothing the line is about stands there.
 Below y 1536 and right of x 960 (from y 850 down) the app lays its own words and buttons: no face stands there.
 
