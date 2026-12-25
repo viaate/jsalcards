@@ -1,7 +1,8 @@
 /**
  * "In this town": one shot for each sentence, cut hard on the song's beat. The town at night from
- * above, the story's own shots (town-plays.ts), the drop onto the real place, and the ending all
- * our videos share. Captions, address and cuts are the same for every story.
+ * above, the story's own shots (town-plays.ts), the drop onto the real place, the ending all our
+ * videos share, and the line that follows it in each of these (town-night.ts). Captions, address and
+ * cuts are the same for every story.
  */
 import { mercator } from '../camera.ts';
 import type { TownJob } from '../spoken-job.ts';
@@ -28,6 +29,7 @@ import {
   postOf,
 } from './town-type.ts';
 import type { Post } from './town-type.ts';
+import { NIGHT_CAPTIONS, openNight } from './town-night.ts';
 
 const W = 1080;
 const H = 1920;
@@ -99,7 +101,10 @@ function drawFloor(g: CanvasRenderingContext2D, sight: Sight, { on, scale }: Sta
 
 export const look: Look<TownJob> = async (job, { g }) => {
   await document.fonts.load("800 100px 'Geist Variable'");
+  // The story's own clock: a play never sees the line that follows it.
   const clock = clockOf(job.lines, job.bars, job.phrases);
+  const night = job.night === null ? null : openNight(job.night);
+  const cuts = [...clock.shots, ...(job.night === null ? [] : [job.night])];
   const places = job.places.map(mercator);
   const centre: Point = [
     places.reduce((sum, [x]) => sum + x, 0) / places.length,
@@ -322,7 +327,9 @@ export const look: Look<TownJob> = async (job, { g }) => {
   if (c === null) throw new Error('no 2d canvas');
 
   return async (t) => {
-    const now = clock.now(t);
+    const told = clock.now(t);
+    // Behind that line the ending goes on: its last moment is the video's.
+    const now = told.shot.scene === 'end' ? { ...told, left: job.seconds - t } : told;
     const shot = play[now.line];
     const seat = seatOf(now, shot);
     const { scene } = now.shot;
@@ -411,6 +418,7 @@ export const look: Look<TownJob> = async (job, { g }) => {
     shot?.draw(frame, now);
     g.restore();
     if (scene === 'end') drawSnow(now.since);
+    night?.draw(g, t, now.left);
 
     const over = (): void => {
       g.save();
@@ -429,15 +437,16 @@ export const look: Look<TownJob> = async (job, { g }) => {
       return;
     }
     // A cut gives the picture a push of a few pixels, over in three frames. The words stand still.
-    const push = pushAt(clock.shots, t);
+    const push = pushAt(cuts, t);
     if (push !== 1) {
       c.clearRect(0, 0, W, H);
       c.drawImage(g.canvas, 0, 0);
       g.drawImage(copy, (W * (1 - push)) / 2, (H * (1 - push)) / 2, W * push, H * push);
     }
-    if (scene === 'end') drawName(g, now.since, job.closed);
+    if (scene === 'end') drawName(g, now.since, job.closed, night?.small(t));
     over();
-    drawAddress(g);
+    if (job.night !== null) drawCaption(g, job.night.captions, t, H * NIGHT_CAPTIONS);
+    drawAddress(g, night?.address(t, now.left));
     drawCredit(g, CREDIT, credit);
     if (shot?.written?.(now) !== false)
       drawCaption(g, job.captions, t, H * (shot?.captions ?? CAPTIONS));
