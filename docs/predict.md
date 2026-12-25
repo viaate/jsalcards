@@ -7103,10 +7103,10 @@ level. The late start is the district's own `none_after` rate on the rest. The f
 day from this number as it did from 32%, under the same cap, the district's own advisory day.
 
 **A day with an alert right after a closing** starts no lower than the larger of 32% and this rule's
-number for the day (`serve._high_floor`). In Missouri that moves nothing on the record's own days: a later
-day there starts at 66% or more, and the forecast takes an advisory down to about half its odds. Where it
-goes under, the floor is now up to 49%. In a state that starts lower the rule never passes 14%, so its
-floor is 32%, as before.
+number for the day (`serve._high_floor`). In Missouri that is rare: such a day starts at 66% or more, and
+the forecast takes an advisory down to about half its odds at most. Where that is under the high's
+number, 49% at most, the day says the high's. In a state that starts lower the rule never passes 14%, so
+its floor is 32%, as before.
 
 **One line takes it back.** `serve: "off"` in that block. The days with no alert then go by
 `day_after` and `day_after_lent` alone: 32% in Missouri and, with `day_after_lent` at `"alert_days"`,
@@ -7232,8 +7232,9 @@ most other states fewer schools stay closed a second day. How Snowlight guesses 
 (`nextDayCopy.by_high`), when the site is built with the switch on (`web/tools/day-after-switch.ts`).
 
 **The frozen record** keeps the chance before rounding as `pr`, the situation as it was (`none_after`, or
-the alert day's own) and the high as `hi` (`null` where it was not read; `FrozenRow.high`). The trial and the competitor job read such a day as they read
-one from Missouri's record: an alert day it holds up as an alert day, any other as a day with no alert.
+the alert day's own) and the high as `hi` (`null` where it was not read; `FrozenRow.high`). The trial
+and the competitor job read such a day as they read one from Missouri's record: an alert day it holds up
+as an alert day, any other as a day with no alert.
 
 **The iPhone app needs words of its own**, and nothing waits for them: a base it does not know reads as no
 sum (`ChanceDetailFile.swift`, `chanceBase`), so it shows the right chance and no reason. It needs the
