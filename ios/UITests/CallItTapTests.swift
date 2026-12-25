@@ -110,8 +110,8 @@ final class CallItTapTests: XCTestCase {
 
         closed.tap()
         CallItTapTests.wait { !closed.exists }
-        let isBack = CallItTapTests.monday("100 back", in: app).exists
-        print("ui-read\tcallit set aside\tbutton left \(closed.exists)\t100 back in Monday's row \(isBack)")
+        let isBack = CallItTapTests.monday("Got back 100", in: app).exists
+        print("ui-read\tcallit set aside\tbutton left \(closed.exists)\tGot back 100 in Monday's row \(isBack)")
         XCTAssertFalse(closed.exists, "tapped once, the button is gone")
         XCTAssertEqual(sends.count, 1, "a pick that does not count is not sent: Tuesday's row alone")
         XCTAssertTrue(CallItTapTests.says("1,340 flakes", in: app), "the 100 flakes are back")

@@ -928,7 +928,7 @@ final class CallItTests: XCTestCase {
         "How it works",
         "The evening before a school day, call Closed or Open. It’s free.",
         "When the chance of no school is 20% to 80%, you can put flakes on your pick: 50 to 500, up to a quarter of what you have. That’s once an evening, on up to 12 evenings a school year.",
-        "A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them, at a price that follows the chance.",
+        "A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them. When your side’s chance goes up, so does the price. When it goes down, the price drops too.",
         "Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.",
         "Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.",
         "The flame is your streak of right picks in a row. Skip a day and it stays.",
@@ -1043,7 +1043,7 @@ final class CallItTests: XCTestCase {
         XCTAssertEqual(words(fresh), [
             "My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "64%", "Call it", "1,000", "1,000 flakes", "0", "Streak 0",
             "Synthetic Middle School B · Tuesday", "Closed or open Tuesday?", "64% chance of no school", "36% open", "Closed", "Open",
-            "Your pick is free. Then you can put flakes on it. Settled by the closings we find. Picks close at 10:00\u{00A0}PM.",
+            "Your pick is free. Then you can put flakes on it. The closings we find decide it. Picks close at 10:00\u{00A0}PM.",
         ] + CallItTests.howItWorks)
         XCTAssertEqual(fresh.question?.tiles.map { $0.canTap }, [true, true])
         XCTAssertNil(fresh.question?.card)
@@ -1056,14 +1056,14 @@ final class CallItTests: XCTestCase {
             "2027-01-12T01:20:00Z", closings("2027-01-12T01:15:00Z"), predictions("2027-01-12T01:00:00Z", ["2027-01-11", "2027-01-12"], [0.05, 0.05])
         )
         let ordinary = callItModel(CallItBook(), calm)
-        XCTAssertEqual(ordinary.question?.fine.drawnString, "Your pick is free. Settled by the closings we find. Picks close at 10:00\u{00A0}PM.")
+        XCTAssertEqual(ordinary.question?.fine.drawnString, "Your pick is free. The closings we find decide it. Picks close at 10:00\u{00A0}PM.")
         XCTAssertEqual(ordinary.nextLook, 100 * minuteMs + 250, "to 9 PM at the school")
         let free = callItModel(CallItBook().picking(.open, in: calm), calm)
         XCTAssertNil(free.question?.card)
         XCTAssertEqual(free.question?.tiles.map { $0.pays }, [nil, nil])
         XCTAssertEqual(
             free.question?.fine.drawnString,
-            "Your pick is free. Settled by the closings we find. Picks close at 10:00\u{00A0}PM. You’ll know by Tuesday afternoon."
+            "Your pick is free. The closings we find decide it. Picks close at 10:00\u{00A0}PM. You’ll know by Tuesday afternoon."
         )
 
         // 9 PM has struck, the chance is still the site's: the tiles are closed, the bar stays.
@@ -1195,7 +1195,7 @@ final class CallItTests: XCTestCase {
         XCTAssertNil(callItOffer(try XCTUnwrap(reads(evening.record, settled: false).input(phoneZone: newYork, now: evening.now, closingsHeldMs: 0))))
         // A phone set to a zone the app has no clock for: the hour picks close is left out.
         let nowhere = try XCTUnwrap(reads(evening.record).input(phoneZone: Data("Nowhere/Here".utf8), now: evening.now, closingsHeldMs: 0))
-        XCTAssertEqual(callItModel(book, nowhere).question?.fine.drawnString.hasSuffix("Settled by the closings we find. If we find none, we’ll ask you. You’ll know by Tuesday afternoon. Flakes have no cash value."), true)
+        XCTAssertEqual(callItModel(book, nowhere).question?.fine.drawnString.hasSuffix("The closings we find decide it. If we find none, we’ll ask you. You’ll know by Tuesday afternoon. Flakes have no cash value."), true)
     }
 
     /// Where the run says that the file's chances are over, as a clock set back while the app runs has it by the

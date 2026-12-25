@@ -116,10 +116,10 @@ enum CallItLines {
         return joined([AppWords.callItStreak, AppWords.space, try number(count)])
     }
 
-    /// The fine print under the tiles while picks are open: "Your pick is free. Settled by the closings we find. Picks
+    /// The fine print under the tiles while picks are open: "Your pick is free. The closings we find decide it. Picks
     /// close at 9:00 PM.", on the reader's clock. Before a side is picked, where flakes could go on one, "Then you can
     /// put flakes on it." after the first; with a pick made, "You’ll know by Tuesday afternoon." at its end. With
-    /// flakes on it: "Settled by the closings we find. If we find none, we’ll ask you. …" And last, with a pick
+    /// flakes on it: "The closings we find decide it. If we find none, we’ll ask you. …" And last, with a pick
     /// made and anything said of flakes over it (`card`), "Flakes have no cash value."; on no other evening.
     static func fine(pick: CallItPick?, card: CallItCard?, closes: Int64, zone: String?) throws -> ShownText {
         var sentences = [AppWords.callItFree, AppWords.callItSettles]
@@ -194,6 +194,15 @@ enum CallItLines {
     /// "Sold for 123 flakes. Your pick still counts."
     static func sold(_ price: Int) throws -> ShownText {
         return spaced([joined([AppWords.callItSoldFor, AppWords.space, try flakes(price), AppWords.callItStop]), AppWords.callItStillCounts])
+    }
+
+    /// Why flakes are neither put on nor sold: "A closing was up for Tuesday, so flakes are locked.", for good; else
+    /// "Flakes are paused until the next update comes in."
+    static func none(_ pick: CallItPick) throws -> ShownText {
+        guard pick.posted == true else {
+            return AppWords.callItPaused
+        }
+        return joined([AppWords.callItWasUp, AppWords.space, try SiteFormat.weekday(pick.day), AppWords.callItFlakesLocked])
     }
 
     /// "You already put flakes on another school for Tuesday."
@@ -344,7 +353,7 @@ enum CallItLines {
         return joined([AppWords.callItPicked, AppWords.space])
     }
 
-    /// "Won 156", "Lost 100" or "100 back"; "Right", "Wrong" or "Doesn’t count" with no flakes on it; "Sold for 123"
+    /// "Won 156", "Lost 100" or "Got back 100"; "Right", "Wrong" or "Doesn’t count" with no flakes on it; "Sold for 123"
     /// however a sold one went; "Waiting" for a pick not settled yet.
     static func end(_ pick: CallItPast?) throws -> ShownText {
         guard let settled = pick else {
@@ -359,7 +368,7 @@ enum CallItLines {
         case .lost:
             return settled.isOn ? joined([AppWords.callItLost, AppWords.space, try number(settled.flakes)]) : AppWords.callItRowWrong
         case .returned:
-            return settled.isOn ? joined([try number(settled.flakes), AppWords.space, AppWords.callItBack]) : AppWords.callItRowNoCount
+            return settled.isOn ? joined([AppWords.callItBack, AppWords.space, try number(settled.flakes)]) : AppWords.callItRowNoCount
         }
     }
 

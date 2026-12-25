@@ -222,7 +222,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 872 today: 871 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 883 today: 882 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 46 today, since they run on the `ui` job only). A test asks
@@ -1907,7 +1907,8 @@ no friends in it, and nothing sent but what a person sends by their own hand ("S
 `Screens/CallItModel.swift` the screen, `Words/CallItLines.swift` its lines; the kit draws it in
 `CallIt/`, and `CallItStore` (`Shell/WindowStyle.swift`, the one view file with the settings
 store) keeps it. `CallItTests` holds the pick and how it settles on a fake clock, `CallItFlakesTests` the flakes put on one and sold,
-each trick with them and what an old kept game becomes, `CallItFlakesWordsTests` what the page says of them, `CallItNextTests` the hours picks
+each trick with them and what an old kept game becomes, `CallItTricksTests` those
+with the clock, a closing that is known and a second tap, `CallItFlakesWordsTests` what the page says of them, `CallItNextTests` the hours picks
 open and close and the line on when the next shows, `CallItWaitTests` what is said from the tap to
 the answer, `CallItDaysTests` the days without one, `CallItRecordTests` the record, and `CallItDayFileTests`
 how a pick settles by its day's own file, live over a made-up network too; `DayFileTests` holds the file's reader to the
@@ -1919,7 +1920,8 @@ is the school's tomorrow. Where the site gives no such chance (a Friday, a break
 old one, tomorrow posted) there is no pick, nor for a day many schools take off (below), and one
 line says when the next shows. Picks open with the first closings file made from 3:30 PM on, on the
 school's clock the day before (the reader makes one every five minutes): the file that says that day's own pick
-can be told. They close there at 9 PM, by the phone's clock and by the files' own stamps, or once any row is
+can be told. They close there at 9 PM, by the phone's clock, by the files' own stamps and by how long the phone has had the closings file since its
+stamp (`noEarlier`), so a clock set back opens none again; or once any row is
 posted for the day. A pick is free, whatever the chance, and until picks close its side can change, at the chance shown
 then. Every pick counts for the streak and the record, with flakes on it, without, or sold.
 
@@ -1946,12 +1948,17 @@ schools in two time zones have one evening).
 - *At the number on the button.* What stood on the page goes with the tap (`for:`), and at another number nothing happens. Nothing is put on
   or sold once any row is posted for the day, from 9 PM on, or while the closings file is not live: older than the 20 minutes My School
   says "Live" for, by when it was made and by how long the phone has held it (`isLive`, `State/Freshness.swift`), so a phone without
-  network keeps no old price, nor does one whose clock is set back while it is awake. That second count stands still while the phone
-  sleeps (`DeviceClock.forward`), so with no network and the clock set back by as long as it slept an old price stands: a trick on the
-  person's own points alone. The page turns by the clock alone then (`liveEnds`).
+  network keeps no old price, nor does one whose clock is set back. That second count stands still while the phone
+  sleeps (`DeviceClock.forward`), so with each new closings file `CallItStore` starts waits that go on in that sleep (`Task.sleep`, for
+  `CallItReads.ages`: 20 minutes, and each hour up to 6), and the file is told to have been had for no less than the longest that has ended.
+  A launch has no closings file until the network has answered in it, so none is old then without its age being known.
+  The page turns by the clock alone then (`liveEnds`).
 - *Nor once a closing was seen* (`posted`): one up at 6:30 PM and gone from the file an hour later opens the picks again, at a chance made
-  before it. The side can still change, and flakes are paused on that pick: they would go on, or be sold, at a price that does not know
-  what the person does.
+  before it. The side can still change, and flakes are locked on that pick: they would go on, or be sold, at a price that does not know
+  what the person does. Seen for the school shown with no pick made, it is kept until its day begins (`CallItBook.closings`), and a
+  pick made later has seen it too. A late start seen and gone locks nothing.
+- *Nor twice.* A tap carries what stood on its page, and the book it meets is the one after the last tap: flakes that are on do not go on
+  again, those sold are not sold again (`testASecondTapOnTheSamePage`).
 - *The balance.* With fewer than 200 and none on a pick a person is put back to 200, for nothing. 50 is a quarter of
   that, so there is always an amount.
 
@@ -1959,7 +1966,7 @@ schools in two time zones have one evening).
 middle district has 4.7 evenings at 20% to 80%, one in ten more than 8.7; the end of 12 is met in 5% to 9% of winters. With
 always the most on Closed through one snowy winter 9% of made-up people end under 400 flakes; with a half in place of a quarter it is 39%.
 
-*When none can go on* the card has one sentence: "Flakes are paused until the next update comes in.", "You already put flakes on another
+*When none can go on* the card has one sentence: "Flakes are paused until the next update comes in.", "A closing was up for Tuesday, so flakes are locked.", "You already put flakes on another
 school for Tuesday." or "You’ve used your 12 evenings with flakes this school year. Picks stay free." Outside 20% to 80%, with no side
 picked or with no amount that fits there is no card. The page has no count of evenings left, which would read as a push to use them.
 
@@ -2015,12 +2022,12 @@ says what comes next, on the school's clock:
 
 | When | The fine print |
 |---|---|
-| picks open, none made | "Your pick is free. Settled by the closings we find. Picks close at 9:00 PM." Where flakes could go on one, after its first sentence: "Then you can put flakes on it." |
-| a pick made | "Your pick is free. Settled by the closings we find. Picks close at 9:00 PM. You’ll know by Tuesday afternoon." |
-| flakes on it | "Settled by the closings we find. If we find none, we’ll ask you. Picks close at 9:00 PM. You’ll know by Tuesday afternoon." |
+| picks open, none made | "Your pick is free. The closings we find decide it. Picks close at 9:00 PM." Where flakes could go on one, after its first sentence: "Then you can put flakes on it." |
+| a pick made | "Your pick is free. The closings we find decide it. Picks close at 9:00 PM. You’ll know by Tuesday afternoon." |
+| flakes on it | "The closings we find decide it. If we find none, we’ll ask you. Picks close at 9:00 PM. You’ll know by Tuesday afternoon." |
 | from 9 PM, or once a row is posted for the day | "Picks for Tuesday are locked. You’ll know by Tuesday afternoon." |
 | from 3:30 PM on the day itself, still untold | "Picks for Tuesday are locked. Still waiting for Tuesday’s closings." |
-| before 9 PM, on a phone with no fresh file or whose first reads are on their way: tiles that can't be tapped | "Settled by the closings we find. You’ll know by Tuesday afternoon.": picks have not closed, so it does not say so |
+| before 9 PM, on a phone with no fresh file or whose first reads are on their way: tiles that can't be tapped | "The closings we find decide it. You’ll know by Tuesday afternoon.": picks have not closed, so it does not say so |
 
 "Flakes have no cash value." is its last sentence wherever the flakes card shows or flakes are on the pick, and nowhere else.
 
@@ -2107,8 +2114,9 @@ this season's evenings at such schools, and 100 on Closed 33. It can be answered
 - The pick waits for the answer as a row with "Waiting", never as the question over the tiles, and no result shows before it. The
   next evening's pick can be made meanwhile. With two days unanswered the older one is asked about first.
 - A day answered after a later one has settled counts for the streak in its own place (`CallItBook.count`): right on Tuesday, wrong on
-  Wednesday and right on Thursday is a streak of 1, whichever is told last. The best streak is kept as a number alone, so a "No"
-  told late leaves it as it was.
+  Wednesday and right on Thursday is a streak of 1, whichever is told last. The best streak follows: with
+  the first day told while an earlier one waits, the best there was before is kept (`sure`), and a late answer leaves the most of that,
+  the runs in the rows and the streak there is.
 - That it is asked is kept (`unfound`), so the question stays through the night and in an app opened anew, and the day's file is
   not read again. A closing found after all settles the pick.
 - Not answered a week after its day began, by the closings file's own stamp, the flakes come back and the streak stays.
@@ -2202,7 +2210,7 @@ first pick has settled, a title in the style of "Your picks" and six lines stand
 >
 > When the chance of no school is 20% to 80%, you can put flakes on your pick: 50 to 500, up to a quarter of what you have. That’s once an evening, on up to 12 evenings a school year.
 >
-> A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them, at a price that follows the chance.
+> A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them. When your side’s chance goes up, so does the price. When it goes down, the price drops too.
 >
 > Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.
 >
@@ -2224,7 +2232,7 @@ it when its own school is. The rows are the shown school's; the flakes, the stre
 record are the person's.
 
 **What is kept** (`CallItBook`, one key of the settings store, JSON): the flakes, the streak, the best one, one school
-year's counts, the evenings flakes went on in one school year (`evenings`), the waiting picks and the last 40 settled, by school id and day,
+year's counts, the evenings flakes went on in one school year (`evenings`), the closings seen for days to come (`closings`), the waiting picks and the last 40 settled, by school id and day,
 each with the flakes put on it (`flakes`, 0 for a free one), what they were sold for (`sold`) and, settled, whether the person's
 word did it (`said`). No name and no live file ("What the phone keeps" below has those).
 Its version is 1 since the first build: what came later is optional, so a text kept before reads. What a pick brings is not in
@@ -2261,10 +2269,11 @@ before the first of them; the result's card under the title while there is one (
 the side picked); "Send to a friend", as the Friends pictures draw it; no crest; the map's window, marker and callout are My School's own, and the panel rests where the
 chance's page does (288, drawn at 302); no shadow under the picked tile. The tiles are read, not tapped, once picks
 close. The card with the flakes and the second line in the tiles are the later pictures'. The words the drawing has none for are the lead's (`tools/app-words.txt`): nine marked "R36 lane CALLIT", and those
-marked "lane callit2", approved on December 25, 2026: "Settled by the closings we find.", the result's
+marked "lane callit2", approved on December 25, 2026: the result's
 and its button's, the record's, and those from the tap to the answer (the table above, and "Waiting"). Those of the flakes that the pictures
 of them show have the owner's yes to those pictures, the same day (marked "lane callit4"), and with it the drawing's "Each pick is 100 flakes." and "Payouts
-follow the 64% forecast." went; the rest of them, and the five lines of How it works that changed, are pending. Those of "Send to a friend" are marked with the
+follow the 64% forecast." went; the rest of them, and the five lines of How it works that changed, have the lead's of that day too. Pending (marked "lane game") are the ones changed
+since to read at once: "The closings we find decide it.", "Got back 100", "A closing was up for Tuesday, so flakes are locked." and the third line of How it works. Those of "Send to a friend" are marked with the
 owner's yes to the Friends pictures, and "There was no school.", which neither the pictures nor the lead's first sentences have,
 with the lead's of December 25, 2026.
 

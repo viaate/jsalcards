@@ -28,9 +28,9 @@ import Foundation
 // of it after the chance has moved would be a sale at a price of the person's own.
 //
 // A tap on either counts only at the number that stood on the page, and only while the closings file is live by My
-// School's own rule (`isLive`, 20 minutes): with no network, or the clock of a phone in use set back, an old price would
-// stand still while the storm moves. And no more once a closing for the day was seen with the pick, though its row goes again
-// and the picks open: the chance does not know of it, and the person does.
+// School's own rule (`isLive`, 20 minutes): with no network, or the phone's clock set back, an old price would
+// stand still while the storm moves. And no more once a closing for the day was seen, before the pick was made or after,
+// though its row goes again and the picks open: the chance does not know of it, and the person does.
 //
 // A pick is settled from what was posted, never from a guess and never by the phone's clock:
 //   1. a closings file made on the day or after it, with the school closed or remote on that
@@ -131,6 +131,8 @@ enum CallIt {
     static let toldMost: Int64 = 7 * dayMs
     /// The most settled picks kept.
     static let pastMost = 40
+    /// The most closings seen for days to come that are kept.
+    static let closingsMost = 40
 
     /// A chance in the whole percent the site shows it as, 1 to 99 (the files give no other).
     static func percent(of chance: Double) -> Int {
@@ -319,7 +321,7 @@ struct CallItPick: Equatable {
     /// clock, by a file's own stamp, once a row is posted for its day, or where that is a day many schools take off
     /// (a pick kept from before those were left out). Else they have not: the phone has no fresh file to ask by.
     func wait(_ input: MySchoolInput) -> CallItWait {
-        let newest = max(input.now, input.closings?.generatedAtMs ?? 0, input.predictions?.generatedAtMs ?? 0)
+        let newest = noEarlier(input)
         let isPosted = input.closings.map { sameStamp($0.directory, directory) && rowOn($0, day: day, school: index) != nil } ?? false
         let midnight = siteNextDay(day).flatMap { atWall($0, 0, zone) }
         return CallItWait(
@@ -574,19 +576,27 @@ func callItChance(_ input: MySchoolInput) -> (headline: ChanceHeadline, zone: St
     return (found, zone)
 }
 
+/// The moment it is at the least, whatever the phone's clock says: that clock, the two files' own stamps, and the
+/// closings file's with as long as the phone has had it since. So a clock set back after the file came opens nothing
+/// that has closed.
+private func noEarlier(_ input: MySchoolInput) -> Int64 {
+    let since = input.closings.map { $0.generatedAtMs + (input.reads?.closingsHeldMs ?? 0) } ?? 0
+    return max(input.now, since, input.predictions?.generatedAtMs ?? 0)
+}
+
 /// The pick that can be made at the input's moment, or nil: the site gives a chance for the school's
 /// tomorrow, which is no day many schools take off, the closings file is had and has no row for it,
-/// 3:30 PM has struck by the phone's clock and by that file's stamp, and 9 PM has not by them nor by
-/// the chance file's. A closings file from before 3:30 cannot tell today's pick yet, and the question
+/// 3:30 PM has struck by the phone's clock and by that file's stamp, and 9 PM has not by them, by
+/// the chance file's, nor by how long that closings file has been had (`noEarlier`). A closings file from before 3:30 cannot tell today's pick yet, and the question
 /// must not come before that result.
 func callItOffer(_ input: MySchoolInput) -> CallItOffer? {
     guard let closings = input.closings, sameStamp(closings.directory, input.record.directory),
-          let predictions = input.predictions, let shown = callItChance(input),
+          let shown = callItChance(input),
           let today = localDay(input.now, shown.zone), siteNextDay(today) == shown.headline.day,
           !isOffForMany(shown.headline.day), rowOn(closings, day: shown.headline.day, school: input.school) == nil,
           let opensAt = atWall(today, CallIt.opensAtMinute, shown.zone), min(input.now, closings.generatedAtMs) >= opensAt,
           let closesAt = atWall(today, CallIt.closesAtMinute, shown.zone),
-          max(input.now, closings.generatedAtMs, predictions.generatedAtMs) < closesAt else {
+          noEarlier(input) < closesAt else {
         return nil
     }
     let chance = shown.headline.noSchool
@@ -638,7 +648,7 @@ struct CallItNext: Equatable {
 /// calendar differ on tomorrow, the calendar cannot be the one the file is made by.
 func callItNext(_ input: MySchoolInput) -> CallItNext? {
     guard let closings = input.closings, sameStamp(closings.directory, input.record.directory),
-          let predictions = input.predictions, let outlook = callItOutlook(input),
+          let outlook = callItOutlook(input),
           let today = localDay(input.now, outlook.timeZone), let tomorrow = siteNextDay(today),
           let closesAt = atWall(today, CallIt.closesAtMinute, outlook.timeZone) else {
         return nil
@@ -655,7 +665,7 @@ func callItNext(_ input: MySchoolInput) -> CallItNext? {
         isSame = isSchoolDay(tomorrow)
         hasChance = true
     }
-    let isClosed = max(input.now, closings.generatedAtMs, predictions.generatedAtMs) >= closesAt
+    let isClosed = noEarlier(input) >= closesAt
     guard isSame, var next = nextChance(today) else {
         return nil
     }
@@ -733,7 +743,8 @@ enum CallItCard: Equatable {
     case used
 }
 
-/// Which pick a question is about, a school's for a day: a tap on its buttons carries it, and nothing of it is drawn.
+/// A school's day. Which pick a question is about: a tap on its buttons carries it, and nothing of it is drawn. And a
+/// closing seen for a day to come (`CallItBook.closings`).
 public struct CallItAsked: Equatable, Sendable {
     let school: String
     /// YYYY-MM-DD.
@@ -766,8 +777,14 @@ public struct CallItBook: Equatable, Sendable {
     private(set) var best: Int
     /// Who had the picks of a school year right: the year of the newest pick told; nil before the first.
     private(set) var year: CallItYear?
+    /// The best streak there was before a day was told while an earlier one still waited: what a late answer leaves of
+    /// `best`, with the rows, whichever it is. Nil while no told day has an earlier one waiting.
+    private(set) var sure: Int?
     /// The evenings flakes went on, of the school year of the newest; nil before the first.
     private(set) var evenings: CallItEvenings?
+    /// The days to come that the shown school was seen closed or remote for, a pick made or not: one made later is one
+    /// that saw it (`CallItPick.posted`).
+    private(set) var closings: [CallItAsked]
     /// The picks waiting, earliest day first.
     private(set) var open: [CallItPick]
     /// The picks settled, latest day first.
@@ -779,7 +796,9 @@ public struct CallItBook: Equatable, Sendable {
         streak = 0
         best = 0
         year = nil
+        sure = nil
         evenings = nil
+        closings = []
         open = []
         past = []
     }
@@ -919,6 +938,7 @@ public struct CallItBook: Equatable, Sendable {
     /// asked about stays, until their word (`answering`) or a week has passed.
     public func seen(_ input: MySchoolInput) -> CallItBook {
         var book = self
+        book.closings = seeing(input)
         book.open = []
         for pick in open {
             var held = pick
@@ -938,6 +958,23 @@ public struct CallItBook: Equatable, Sendable {
         }
         book.fill()
         return book
+    }
+
+    /// The closings seen for days to come, with those the closings file of a screen's input has for its school, and
+    /// without those of days that have begun by the file's stamp.
+    private func seeing(_ input: MySchoolInput) -> [CallItAsked] {
+        guard let file = input.closings, sameStamp(file.directory, input.record.directory),
+              let today = input.schoolZone.flatMap({ localDay(file.generatedAtMs, $0) }) else {
+            return closings
+        }
+        var seen = closings.filter { $0.day > today }
+        for day in file.days.map({ $0.day }) where day > today && CallIt.isNoSchool(rowOn(file, day: day, school: input.school)) {
+            let one = CallItAsked(school: input.record.id, day: day)
+            if !seen.contains(one) {
+                seen.append(one)
+            }
+        }
+        return seen.suffix(CallIt.closingsMost)
     }
 
     /// Nobody is left without an amount to put on: with none on a pick, a person with fewer has `CallIt.least`.
@@ -976,6 +1013,9 @@ public struct CallItBook: Equatable, Sendable {
     private mutating func settle(_ pick: CallItPick, _ answer: CallItAnswer, said: Bool = false) {
         let end: CallItEnd
         var ended: Int?
+        if sure == nil, open.contains(where: { $0.day < pick.day }) {
+            sure = best
+        }
         switch answer {
         case .untold:
             end = CallItEnd.returned
@@ -994,6 +1034,13 @@ public struct CallItBook: Equatable, Sendable {
         past.insert(settled, at: 0)
         // Latest day first; of one day, the last settled first.
         past = past.enumerated().sorted { $0.element.day == $1.element.day ? $0.offset < $1.offset : $0.element.day > $1.element.day }.map { $0.element }
+        // A run that a late answer has cut is no best streak: what stands is what was sure before, and the runs there are.
+        if let before = sure, past.contains(where: { $0.day > pick.day }) {
+            best = max(before, longestRun(past), streak)
+        }
+        if let last = past.first?.day, !open.contains(where: { $0.day < last }) {
+            sure = nil
+        }
         past = Array(past.prefix(CallIt.pastMost))
     }
 
@@ -1052,9 +1099,17 @@ public struct CallItBook: Equatable, Sendable {
             directory: input.record.directory
         )
         pick.remember(closings: input.closings, season: input.season)
+        if hasSeenClosing(for: offer, input) {
+            pick.posted = true
+        }
         book.open.append(pick)
         book.open.sort { $0.day < $1.day }
         return book
+    }
+
+    /// Whether the shown school was seen closed or remote for the offered day, though its row has gone again.
+    private func hasSeenClosing(for offer: CallItOffer, _ input: MySchoolInput) -> Bool {
+        return closings.contains(CallItAsked(school: input.record.id, day: offer.day))
     }
 
     /// Where the shown school's pick for the offered day is among those that wait; nil with none made.
@@ -1066,11 +1121,11 @@ public struct CallItBook: Equatable, Sendable {
     /// said of them: a chance under 20% or over 80% with none on, and no amount that fits (under 200 left while another
     /// pick waits). Before a side is picked it says what there would be.
     ///
-    /// Once the pick has seen a closing for its day (`CallItPick.posted`) flakes are neither put on nor sold, also where the
-    /// row has gone again and picks are open: the chance shown was made without it, so its price is not what they are worth.
+    /// Once a closing was seen for its day, by the pick (`CallItPick.posted`) or before it was made (`closings`), flakes are
+    /// neither put on nor sold, also where the row has gone again and picks are open: the chance shown was made without it, so its price is not what they are worth.
     func card(_ offer: CallItOffer, _ input: MySchoolInput) -> CallItCard? {
         let pick = place(of: offer, input).map { open[$0] }
-        let hasPrice = isLive(input) && pick?.posted != true
+        let hasPrice = isLive(input) && pick?.posted != true && !hasSeenClosing(for: offer, input)
         if let made = pick, made.flakes > 0 {
             return made.sold.map { CallItCard.sold($0) } ?? .on(price: hasPrice ? made.price(at: offer.percent) : nil)
         }
@@ -1132,7 +1187,7 @@ public struct CallItBook: Equatable, Sendable {
 
 /// The book as it is kept: JSON, under one key. Not public, like every stored form. What was added since
 /// the first form is optional (a pick's `posted`, `flakes`, `sold` and `unfound`, a past one's `ended`, `shifted`,
-/// `flakes`, `sold` and `said`, the record's `best` and `year`, the `evenings`), so the version is still 1 and a text
+/// `flakes`, `sold` and `said`, the record's `best`, `sure` and `year`, the `evenings`, the `closings`), so the version is still 1 and a text
 /// kept before reads. A pick with no `flakes` is of before there were amounts and has 100; a free one is kept
 /// with 0. What a pick pays is not kept: it is worked out from its percent and its flakes, by the rules now.
 private struct KeptBook: Codable {
@@ -1141,8 +1196,10 @@ private struct KeptBook: Codable {
     let streak: Int
     /// The record; what is missing or does not read is made from the rows.
     let best: Kept<Int>?
+    let sure: Kept<Int>?
     let year: Kept<KeptYear>?
     let evenings: Kept<KeptEvenings>?
+    let closings: [Kept<KeptClosing>]?
     let open: [Kept<KeptPick>]
     let past: [Kept<KeptPast>]
 }
@@ -1178,6 +1235,12 @@ private struct KeptEvenings: Codable {
     /// The calendar year their school year begins in.
     let from: Int
     let days: [String]
+}
+
+/// A closing seen for a day to come.
+private struct KeptClosing: Codable {
+    let school: String
+    let day: String
 }
 
 private struct KeptPick: Codable {
@@ -1282,8 +1345,9 @@ extension CallItBook {
         let counts = year.map { Kept(KeptYear(from: $0.from, told: $0.told, yours: $0.yours, forecasts: $0.forecasts, aside: $0.aside)) }
         return try? JSONEncoder().encode(
             KeptBook(
-                version: CallItBook.version, flakes: flakes, streak: streak, best: Kept(best), year: counts,
-                evenings: evenings.map { Kept(KeptEvenings(from: $0.from, days: $0.days)) }, open: picks, past: settled
+                version: CallItBook.version, flakes: flakes, streak: streak, best: Kept(best), sure: sure.map { Kept($0) }, year: counts,
+                evenings: evenings.map { Kept(KeptEvenings(from: $0.from, days: $0.days)) },
+                closings: closings.isEmpty ? nil : closings.map { Kept(KeptClosing(school: $0.school, day: $0.day)) }, open: picks, past: settled
             )
         )
     }
@@ -1368,7 +1432,10 @@ extension CallItBook {
         }
         let best = kept.best?.item.flatMap { $0 >= 0 && $0 <= CallItBook.flakesMost ? $0 : nil }
         book.best = max(best ?? longestRun(book.past), book.streak)
+        book.sure = kept.sure?.item.flatMap { $0 >= 0 && $0 <= book.best ? $0 : nil }
         book.evenings = kept.evenings?.item.flatMap(CallItBook.evenings)
+        book.closings = (kept.closings ?? []).compactMap { $0.item }.filter { isSchoolId($0.school) && siteDayStart($0.day) != nil }
+            .prefix(CallIt.closingsMost).map { CallItAsked(school: $0.school, day: $0.day) }
         book.year = kept.year?.item.flatMap { CallItBook.year($0, past: book.past) } ?? book.past.reversed().reduce(nil) { CallItYear.counting($1, in: $0) }
         return book
     }

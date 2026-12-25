@@ -193,7 +193,7 @@ public struct CallItModel: Equatable, Sendable {
         /// "Picked ", with its space: drawn as one line with the side's word.
         public let picked: ShownText
         public let word: ShownText
-        /// "Won 156", "Lost 100" or "100 back", "Right", "Wrong" or "Doesn’t count" with no flakes on it, "Sold for
+        /// "Won 156", "Lost 100" or "Got back 100", "Right", "Wrong" or "Doesn’t count" with no flakes on it, "Sold for
         /// 123"; "Waiting" while the pick does.
         public let end: ShownText?
         /// Whether that is a right pick's, "Won 156" or "Right": drawn darker than the others.
@@ -258,12 +258,12 @@ private func card(_ flakes: CallItCard, _ pick: CallItPick, percent: Int, closes
         amounts = try counts.map { try CallItLines.amount($0, on: pick.side, percent: percent, closes: closes, zone: zone) }
     case .on(let price):
         title = try CallItLines.areOn(pick)
-        line = price == nil ? AppWords.callItPaused : try CallItLines.moved(pick, to: percent)
+        line = price == nil ? try CallItLines.none(pick) : try CallItLines.moved(pick, to: percent)
         sale = try price.map { CallItModel.Sale(price: $0, button: try CallItLines.sell($0)) }
     case .sold(let price):
         line = try CallItLines.sold(price)
     case .paused:
-        line = AppWords.callItPaused
+        line = try CallItLines.none(pick)
     case .elsewhere:
         line = try CallItLines.elsewhere(pick.day)
     case .used:
@@ -357,10 +357,21 @@ public struct CallItReads: Equatable, Sendable {
         self.days = days
     }
 
+    /// When the closings file was made: another one is had from then on.
+    public var closingsMade: Int64? {
+        return closings?.generatedAtMs
+    }
+
+    /// How old, in milliseconds, a closings file is told to be once it has been had for as long, by waits that go on
+    /// while the phone sleeps: too old for a price, and hour by hour until any made since picks opened says that they have
+    /// closed. The clock that only moves forward stands still in that sleep, and the other can be set back.
+    public static let ages: [Int64] = [liveFreshMs + 1] + (1...6).map { $0 * 60 * minuteMs }
+
     /// The screen's input at a moment, for a phone whose zone has this name (its UTF-8 bytes);
     /// nil until the school's record is read. `closingsHeldMs` is how long the phone has had the closings file at that
-    /// moment (`RootedRun.closingsHeld`), asked for at each look: flakes are sold at no price older than My School calls
-    /// live, also with the phone's clock set back while it was awake.
+    /// moment (`RootedRun.closingsHeld`, and never less than the waits of `ages` have come to), asked for at each look:
+    /// flakes are sold at no price older than My School calls live, and no pick is made once 9 PM must have struck, also
+    /// with the phone's clock set back.
     public func input(phoneZone: Data, now: Int64, closingsHeldMs: Int64) -> MySchoolInput? {
         guard let school = record else {
             return nil

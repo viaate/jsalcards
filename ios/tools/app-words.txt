@@ -32,29 +32,31 @@ approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Open
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Win
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	flakes
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	flake
+approved	lead, Dec 25 2026 (lane callit4)	flake
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Your pick is free.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Then you can put flakes on it.
+approved	lead, Dec 25 2026 (lane callit4)	Then you can put flakes on it.
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Flakes have no cash value.
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Put flakes on
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Put
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	A wrong pick loses them.
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	You can sell until
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	The chance went from
-pending	PENDING LEAD: the same with the flakes on Open; the pictures have it on Closed alone, Dec 25 2026 (lane callit4)	The chance of no school went from
+approved	lead, Dec 25 2026 (lane callit4)	The chance of no school went from
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	to
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Sell for
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Sell to switch
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Sold for
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Your pick still counts.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Flakes are paused until the next update comes in.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	You already put flakes on another school for
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	You’ve used your 12 evenings with flakes this school year. Picks stay free.
+approved	lead, Dec 25 2026 (lane callit4)	Sold for
+approved	lead, Dec 25 2026 (lane callit4)	Your pick still counts.
+approved	lead, Dec 25 2026 (lane callit4)	Flakes are paused until the next update comes in.
+pending	PENDING LEAD: in its place once a closing was seen for the day, as no update brings the flakes back then (lane game)	A closing was up for
+pending	PENDING LEAD: right after the day (lane game)	, so flakes are locked.
+approved	lead, Dec 25 2026 (lane callit4)	You already put flakes on another school for
+approved	lead, Dec 25 2026 (lane callit4)	You’ve used your 12 evenings with flakes this school year. Picks stay free.
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Picked
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Streak
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Picks close at
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	.
-approved	lead, Dec 25 2026 (lane callit2)	Settled by the closings we find.
+pending	PENDING LEAD: under the tiles, in the place of "Settled by the closings we find.", which a child does not read at once (lane game)	The closings we find decide it.
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	If we find none, we’ll ask you.
 approved	lead, Dec 25 2026 (lane callit2)	You’ll know by
 approved	lead, Dec 25 2026 (lane callit2)	afternoon
@@ -73,10 +75,10 @@ approved	lead, Dec 25 2026 (lane callit2)	, the forecast
 approved	lead, Dec 25 2026 (lane callit2)	Best streak
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Won
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Lost
-approved	lead R36, no drawing has these words (R36 lane CALLIT)	back
+pending	PENDING LEAD: before the number, as Won and Lost stand, in the place of "100 back" (lane game)	Got back
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Right
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Wrong
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Doesn’t count
+approved	lead, Dec 25 2026 (lane callit4)	Wrong
+approved	lead, Dec 25 2026 (lane callit4)	Doesn’t count
 approved	lead, Dec 25 2026 (lane callit2)	Waiting
 approved	lead, Dec 25 2026 (lane callit2)	You got
 approved	lead, Dec 25 2026 (lane callit2)	right.
@@ -85,15 +87,15 @@ approved	lead, Dec 25 2026 (lane callit2)	won
 approved	lead, Dec 25 2026 (lane callit2)	was posted closed or remote, so Closed wins.
 approved	lead, Dec 25 2026 (lane callit2)	No closing was up for
 approved	lead, Dec 25 2026 (lane callit2)	when we checked, so Open wins.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	doesn’t count.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Your
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	are back.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	when we checked.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Was your school closed or remote?
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Yes
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	No
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	You said
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	was closed or remote, so Closed wins.
+approved	lead, Dec 25 2026 (lane callit4)	doesn’t count.
+approved	lead, Dec 25 2026 (lane callit4)	Your
+approved	lead, Dec 25 2026 (lane callit4)	are back.
+approved	lead, Dec 25 2026 (lane callit4)	when we checked.
+approved	lead, Dec 25 2026 (lane callit4)	Was your school closed or remote?
+approved	lead, Dec 25 2026 (lane callit4)	Yes
+approved	lead, Dec 25 2026 (lane callit4)	No
+approved	lead, Dec 25 2026 (lane callit4)	You said
+approved	lead, Dec 25 2026 (lane callit4)	was closed or remote, so Closed wins.
 approved	lead, Dec 25 2026 (lane callit2)	My school was closed
 approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	Send to a friend
 approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	I called
@@ -105,11 +107,11 @@ approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	and got it r
 approved	lead, Dec 25 2026, the owner's yes to the Friends pictures (not drawn there: the lead's sentence for a wrong Closed)	It was open.
 approved	lead, Dec 25 2026, after a wrong Open in what "Send to a friend" hands over	There was no school.
 approved	lead, Dec 25 2026 (lane callit2)	How it works
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	The evening before a school day, call Closed or Open. It’s free.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	When the chance of no school is 20% to 80%, you can put flakes on your pick: 50 to 500, up to a quarter of what you have. That’s once an evening, on up to 12 evenings a school year.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them, at a price that follows the chance.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.
-pending	PENDING LEAD: the build brief of putting flakes on a pick, Dec 25 2026; no picture has it (lane callit4)	Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
+approved	lead, Dec 25 2026 (lane callit4)	The evening before a school day, call Closed or Open. It’s free.
+approved	lead, Dec 25 2026 (lane callit4)	When the chance of no school is 20% to 80%, you can put flakes on your pick: 50 to 500, up to a quarter of what you have. That’s once an evening, on up to 12 evenings a school year.
+pending	PENDING LEAD: its end was "at a price that follows the chance.", which says neither way (lane game)	A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them. When your side’s chance goes up, so does the price. When it goes down, the price drops too.
+approved	lead, Dec 25 2026 (lane callit4)	Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.
+approved	lead, Dec 25 2026 (lane callit4)	Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
 approved	lead, Dec 25 2026 (lane callit2)	The flame is your streak of right picks in a row. Skip a day and it stays.
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[0]	January
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[1]	February

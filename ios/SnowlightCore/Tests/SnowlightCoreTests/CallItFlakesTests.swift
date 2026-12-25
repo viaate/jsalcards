@@ -265,13 +265,18 @@ final class CallItFlakesTests: XCTestCase {
     func testAnOldPriceIsPaused() throws {
         let put = try on()
         let picked = CallItBook().picking(.closed, in: try made.evening())
-        for (age, held, isLive) in [(20, 0, true), (21, 0, false), (89, 0, false), (5, 20, true), (5, 21, false), (0, 600, false), (-2, 0, true), (-3, 0, false)] as [(Int64, Int64, Bool)] {
+        for (age, held, isLive) in [(20, 0, true), (21, 0, false), (89, 0, false), (5, 20, true), (5, 21, false), (0, 60, false), (-2, 0, true), (-3, 0, false)] as [(Int64, Int64, Bool)] {
             let evening = try made.evening(age: age, held: held)
             XCTAssertEqual(try card(put, evening), .on(price: isLive ? 100 : nil), "made \(age) min ago, held \(held)")
             XCTAssertEqual(put.selling(for: 100, in: evening).flakes, isLive ? 1_000 : 900)
             XCTAssertEqual(try card(picked, evening), isLive ? .amounts([50, 100, 250]) : .paused)
             XCTAssertEqual(picked.putting(100, for: 156, in: evening).flakes, isLive ? 900 : 1_000)
         }
+        // Had for ten hours, 9 PM must have struck since: there is no pick at all.
+        let long = try made.evening(age: 0, held: 600)
+        XCTAssertNil(callItOffer(long))
+        XCTAssertEqual(put.selling(for: 100, in: long), put)
+        XCTAssertEqual(picked.putting(100, for: 156, in: long), picked)
         // The free pick needs no fresh file: its side changes as before.
         XCTAssertEqual(picked.picking(.open, in: try made.evening(age: 30)).open.first?.side, .open)
         // And it is My School's own word, on the same files.
@@ -499,12 +504,16 @@ final class CallItFlakesTests: XCTestCase {
         let days = [tuesday, "2027-01-13", "2027-01-14", "2027-01-15"]
         let evenings = try days.map { try made.evening($0) }
         let over = try days.map { try made.day($0, nothing: true) }
-        let start = try XCTUnwrap(CallItBook.decode(Data(#"{"version":1,"flakes":1000,"streak":3,"open":[],"past":[]}"#.utf8)))
+        let row = #"{"school":"000000000002","day":"2027-01-0N","closed":false,"percent":3,"flakes":0,"right":true}"#
+        let rows = ["8", "7", "6"].map { row.replacingOccurrences(of: "N", with: $0) }.joined(separator: ",")
+        // The streak of 3 there is, with its rows, and older than the rows that are kept.
+        let starts = try ["", rows].map { try XCTUnwrap(CallItBook.decode(Data(#"{"version":1,"flakes":1000,"streak":3,"open":[],"past":[\#($0)]}"#.utf8))) }
         func streak(_ rights: [Bool]) -> (last: Int, best: Int) {
             return rights.reduce((3, 3)) { ran, right in (right ? ran.0 + 1 : 0, max(ran.1, right ? ran.0 + 1 : 0)) }
         }
         var asides = 0
-        for kind in 0..<256 {
+        for kind in 0..<512 {
+            let start = starts[kind / 256]
             let rights = days.indices.map { kind >> ($0 * 2) & 1 == 1 }
             let lates = days.indices.map { kind >> ($0 * 2) & 2 == 2 }
             var book = start
@@ -523,18 +532,20 @@ final class CallItFlakesTests: XCTestCase {
             let what = zip(rights, lates).map { ($0 ? "right" : "wrong") + ($1 ? " late" : "") }.joined(separator: ", ")
             XCTAssertTrue(book.open.isEmpty, what)
             XCTAssertEqual(book.streak, streak(rights).last, what)
-            // The best streak is kept as a number alone: a wrong one told late leaves it, though it ran over that day, and
-            // a right one told late cannot lengthen a run that two wrong ones ended since.
+            // And so is the best one: a run told over a day that turns out wrong is no run, and one that a late day joins is.
+            // But for a run older than the rows, which two wrong ones ended before the late day that lengthens it was told.
             XCTAssertGreaterThanOrEqual(book.best, max(3, book.streak), what)
-            if !days.indices.contains(where: { at in lates[at] && (!rights[at] || rights[(at + 1)...].filter { !$0 }.count > 1) }) {
+            XCTAssertLessThanOrEqual(book.best, streak(rights).best, what)
+            if kind >= 256 || !days.indices.contains(where: { at in lates[at] && rights[at] && rights[(at + 1)...].filter { !$0 }.count > 1 }) {
                 XCTAssertEqual(book.best, streak(rights).best, what)
             }
+            XCTAssertNil(book.sure, what)
             if book.told(last)?.canSayClosed ?? false {
                 XCTAssertEqual(book.sayingClosed(in: last).streak, streak(Array(rights.dropLast())).last, what)
                 asides += 1
             }
         }
-        XCTAssertEqual(asides, 64)
+        XCTAssertEqual(asides, 128)
     }
 
     /// The question stays until it is answered: through the night, in an app opened anew, with no more reads made for it,

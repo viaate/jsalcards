@@ -66,6 +66,11 @@ final class CallItStore: ObservableObject {
     /// How long the phone has had the closings file of those reads, in milliseconds: it grows with no read, so it is
     /// asked for at each look.
     private var heldMs: () -> Int64 = { 0 }
+    /// The closings file whose age is waited for, by when it was made, the waits (`CallItReads.ages`), which go on while
+    /// the phone sleeps, and the longest that has ended.
+    private var agingMade: Int64?
+    private var aging: [Task<Void, Never>] = []
+    private var agedMs: Int64 = 0
     /// The debug tour's fixture, which stands at a moment of its own.
     private var fixture: MySchoolInput?
     /// Whether the last pick's result, on the screen when something on the page was tapped, stays there until
@@ -86,6 +91,37 @@ final class CallItStore: ObservableObject {
     func see(_ next: CallItReads?, heldMs held: @escaping () -> Int64) {
         reads = next
         heldMs = held
+        if let made = next?.closingsMade, made != agingMade {
+            age(made)
+        }
+        look()
+    }
+
+    /// Waits for the closings file just had to grow old: a phone that slept, its clock set back since, is told so.
+    private func age(_ made: Int64) {
+        agingMade = made
+        agedMs = 0
+        for wait in aging {
+            wait.cancel()
+        }
+        aging = []
+        for age in CallItReads.ages {
+            aging.append(Task { @MainActor [weak self] in
+                do {
+                    try await Task.sleep(for: Duration.milliseconds(age))
+                } catch {
+                    return
+                }
+                self?.aged(age, made)
+            })
+        }
+    }
+
+    private func aged(_ age: Int64, _ made: Int64) {
+        guard made == agingMade else {
+            return
+        }
+        agedMs = max(agedMs, age)
         look()
     }
 
@@ -161,7 +197,7 @@ final class CallItStore: ObservableObject {
 
     /// The screen's input at this moment, on the phone's own clock and zone.
     private var input: MySchoolInput? {
-        fixture ?? reads?.input(phoneZone: DeviceClock.zone(), now: DeviceClock.wall(), closingsHeldMs: heldMs())
+        fixture ?? reads?.input(phoneZone: DeviceClock.zone(), now: DeviceClock.wall(), closingsHeldMs: max(agedMs, heldMs()))
     }
 
     private func take(_ next: CallItBook) {
