@@ -8311,7 +8311,7 @@ over a state's rows of the squared miss of what the rule says less that of 1%; b
 
 | Answer | Then |
 |---|---|
-| `high_full` passes (also when both do) | Each scored state with rows enough takes the full level (`full: [mo, wv, nm]`, once `config.py` lets that list hold them). The level of the other states needs a new ruling |
+| `high_full` passes (also when both do) | Each scored state with rows enough takes the full level (`full: [mo, ky, wv, nm]`, once `config.py` lets that list hold them). The level of the other states needs a new ruling |
 | Only `high_lower` passes | The lower level stays |
 | Neither passes | 1% may be served there, only by a new ruling |
 | Not judged | Nothing. What is served stays |
