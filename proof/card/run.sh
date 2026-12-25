@@ -3,6 +3,18 @@ set -uo pipefail
 mkdir -p out/shots
 # A Mac has no `timeout` of its own.
 timeout() { perl -e 'alarm shift; exec @ARGV or die "no such command: $ARGV[0]\n"' "$@"; }
+# A simulator just started, on a Mac whose clock just jumped, is busy for minutes: a question about its screen then gets no
+# answer in time. So the test begins once the Mac has been calm twice in a row, after six minutes at the latest.
+calm() {
+  local at now quiet=0
+  for at in $(seq 1 36); do
+    now=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+    if [ "$now" -lt 6 ]; then quiet=$((quiet + 1)); else quiet=0; fi
+    [ "$quiet" -ge 2 ] && break
+    sleep 10
+  done
+  echo "[$SECONDS s] calm: $(sysctl -n vm.loadavg)"
+}
 sudo systemsetup -settimezone America/New_York >/dev/null 2>&1
 sudo systemsetup -setusingnetworktime off >/dev/null 2>&1
 bash ios/tools/get-xcodegen.sh || exit 1
@@ -83,6 +95,7 @@ look() { # <phone> <name> [short]
   xcrun simctl uninstall "$1" "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" 2>/dev/null
   xcrun simctl install "$1" "$APP" || echo "not installed"
   for TRY in 1 2 3; do timeout 60 xcrun simctl launch "$1" com.apple.MobileSMS && break; sleep 8; done
+  calm
   gallery "$1"
   try "$1" "$2" testATheAppsButton 420
   xcrun simctl io "$1" recordVideo --codec h264 --force out/film.mov > /dev/null 2>&1 &

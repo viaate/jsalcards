@@ -4,6 +4,18 @@ set -uo pipefail
 mkdir -p out
 OUT="$PWD/out"
 timeout() { perl -e 'alarm shift; exec @ARGV or die "no such command: $ARGV[0]\n"' "$@"; }
+# A simulator just started, on a Mac whose clock just jumped, is busy for minutes: a question about its screen then gets no
+# answer in time. So the test begins once the Mac has been calm twice in a row, after six minutes at the latest.
+calm() {
+  local at now quiet=0
+  for at in $(seq 1 36); do
+    now=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+    if [ "$now" -lt 6 ]; then quiet=$((quiet + 1)); else quiet=0; fi
+    [ "$quiet" -ge 2 ] && break
+    sleep 10
+  done
+  echo "[$SECONDS s] calm: $(sysctl -n vm.loadavg)"
+}
 sudo systemsetup -settimezone America/New_York >/dev/null 2>&1
 sudo systemsetup -setusingnetworktime off >/dev/null 2>&1
 bash ios/tools/get-xcodegen.sh || exit 1
@@ -37,6 +49,7 @@ SERVER=$!
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
 xcrun simctl ui "$UDID" appearance light
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+calm
 TEST_RUNNER_OUT="$OUT" timeout 1200 xcodebuild test-without-building -project ios/SnowlightLock.xcodeproj -scheme LockProof -destination "id=$UDID" -configuration Release \
   -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:LockProof/LockProof/testTheLockScreen > out/test.log 2>&1
 ENDED=$?

@@ -114,7 +114,7 @@ def weigh():
             except subprocess.TimeoutExpired as late:
                 told.write("no answer from %s\n" % late.cmd[0])
             told.flush()
-            time.sleep(1)
+            time.sleep(3)
 
 
 threading.Thread(target=weigh, daemon=True).start()

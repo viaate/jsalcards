@@ -67,8 +67,11 @@ final class LockProof: XCTestCase {
         button()
         at(0.5, 0.4).press(forDuration: 2)
         sleep(3)
-        let customize = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Customize'"))
-        guard let first = customize.allElementsBoundByIndex.last(where: { $0.exists && $0.isHittable }) else {
+        // The buttons first: a question about every element there is takes long among all the pictures of this page.
+        let named = NSPredicate(format: "label CONTAINS[c] 'Customize'")
+        let buttons = board.buttons.matching(named).allElementsBoundByIndex
+        let customize = buttons.isEmpty ? board.descendants(matching: .any).matching(named).allElementsBoundByIndex : buttons
+        guard let first = customize.last(where: { $0.exists && $0.isHittable }) else {
             print("PROOF not there: Customize")
             shot("fail-customize")
             return false
