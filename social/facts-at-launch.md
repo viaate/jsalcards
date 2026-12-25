@@ -75,7 +75,7 @@ past records lean toward big storm days, so a score on them would not be a fair 
 - [COMING] model-refit: A refit takes over the model only once it has had enough storm days and held-out days show it is no worse; that has not happened yet, so the model has not changed by what it learns. | terms: learns, learning, relearn, relearns, retrain, retrains, retrained, retraining, refit, refits
 - [TESTING] model-reasons: More reasons, like how many of the districts next door have canceled, are built into the model but switched off, as past winters did not show that they help. | terms: reasons, districts next door
 - [TESTING] model-outlook: A night-before outlook, which would weigh the evening's alerts and forecasts for the next morning, is built and was tested on past winters; it did not make the chances better there, so it is switched off and no chance anyone sees uses it. | terms: night-before, night before, outlook, outlooks
-- [TESTING] watches: A winter storm watch can raise a district's chance; I am testing that quietly in the background first, and the map does not show it yet. | terms: watch, watches, winter storm watch
+- [LIVE] watches: When a winter storm watch or an extreme cold watch is out for a school day that has no winter alert yet, the school's panel says so; a watch does not change the chance, and a warning that follows can. | terms: watch, watches, winter storm watch, extreme cold watch, cold watch
 
 ## Facts
 

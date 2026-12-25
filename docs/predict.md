@@ -5425,6 +5425,11 @@ was read.
 
 Until it passes, a watch moves no chance.
 
+**Added Dec 24, 2026: seen before the rule.** The rule above says that nothing was worked out for
+it. One count had been: at 10 AM on Dec 17, 40 districts had a watch and no alert for Dec 18, and by
+1 PM all 40 had an alert for it (23 an advisory, 17 a warning). It is a count of alerts alone, from
+a day before the test's first one, and no closing of theirs was read for it.
+
 ## The storm drill (predict-next STORM-DRILL)
 
 Before a big storm we play one through the real system, hour by hour, and read the number a
@@ -5516,6 +5521,11 @@ districts read 8% to 11% (3 in) and 29% to 45% (20 in) at 4 PM Monday, each with
 line, and at 8 PM, under the warning, exactly what they read at 9:30 PM (29% to 39%, and 87% to
 91%). B2 still shows: Wednesday starts at Missouri's 32% and its 10 inches raise it to 44% to 47%.
 Every other row shows as before.
+
+**The drill does not show what other states take of Missouri's number** ("The day after a winter
+closing in every state"): no district of the story outside Missouri closes, so
+`model.day_after_lent` moves nothing in it and a green drill says nothing of that line.
+`test_serve.py` and `test_alert_record.py` hold it.
 
 **Since Dec 22, 2026 the story starts from the levels of that day** ("The levels of Dec 22",
 above). No verdict changed, and no day with no alert did. The `watch` districts under the warning
@@ -7886,7 +7896,22 @@ winter after an advisory; after a warning 0 of 129, 54% of 369, 0 of 4 and 59% o
 over all its years, not in each. Missouri's rows were seen before the rule was written, so they prove
 nothing about it, and no other state's record has judged it: the state test above asks the same two
 questions of West Virginia and New Mexico. **So turning it on is the lead's ruling, not a passed test.**
-What there is to weigh is 1% against those shares.
+
+**Neither number is proven better than 1% in Missouri itself.** The state test's own limits, read on
+the rows the numbers were counted from (Dec 24, 2026, after the switch was built), say NO to both,
+as the range is not wholly below 0 when whole dates are drawn again:
+
+| The number | Change in Brier score against 1%, 90% range by date | The share that closed, 90% range by date | Dates on which no district closed | Without the largest date |
+|---|---|---|---|---|
+| 21%, after an advisory | -0.040, from -0.095 to +0.007 | 9% to 35% | 9 of 22 | 20% (571 of 2,905) |
+| 42%, after a warning | -0.172, from -0.289 to +0.057 | 15% to 57% | 4 of 7 | 30% (104 of 344), so 42% is over 10 points too high |
+
+For the day after a closing, the same reading says YES to `next_day` (34%: -0.187 to -0.031) and NO
+to `after_off` (16%: -0.082 to +0.011). Both numbers here are still nearer to what happened than 1%,
+which is what the page says today. The question for the lead is so: 21% and 42%, a lower number
+after a warning (30% is the share without its largest date), or 1% until a state's file has judged
+them. **The page's words go with it:** "more than 2 in 5 districts" is the 42%, and its range starts
+at 15%.
 
 **What it does not do.**
 
