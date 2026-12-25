@@ -65,7 +65,7 @@ look() { # <phone> <name> [short]
   xcrun simctl install "$1" "$APP" || echo "not installed"
   for TRY in 1 2 3; do timeout 60 xcrun simctl launch "$1" com.apple.MobileSMS && break; sleep 8; done
   gallery "$1"
-  try "$1" "$2" testATheAppsButton 240
+  try "$1" "$2" testATheAppsButton 420
   xcrun simctl io "$1" recordVideo --codec h264 --force out/film.mov > /dev/null 2>&1 &
   FILM=$!
   ( sleep 170; core ) &

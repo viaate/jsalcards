@@ -172,6 +172,9 @@ final class CardProof: XCTestCase {
     /// on the live card, and the side that got it.
     func testTheSameBubbleChanges() throws {
         ask("stage/41")
+        // The app was put on the phone again for this test: a Messages already running knows only the extension that is gone.
+        messages.terminate()
+        sleep(2)
         messages.activate()
         if !messages.wait(for: .runningForeground, timeout: 60) { messages.activate() }
         sleep(4)
