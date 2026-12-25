@@ -800,6 +800,23 @@ def test_words_for_a_day_the_line_said_before_are_no_newer_than_it(first: str, t
     assert WED not in lists.shown()
 
 
+@pytest.mark.parametrize(("other", "status"), [("Open Thursday", None), (None, "CLOSED")])
+def test_a_line_back_after_an_old_copy_is_no_newer_than_what_was_said_meanwhile(
+    other: str | None, status: str | None
+) -> None:
+    # an old copy of the page brings Wednesday's line back for some hours of the night, and then
+    # Thursday's is back: it was up before the other station's "open"
+    lists = Lists()
+    lists.say(t(TUE, "18:00"), "Closed Wednesday")
+    lists.say(t(WED, "12:30"))
+    lists.say(t(WED, "20:00"), "Closed Thursday")
+    lists.say(t(WED, "21:00"), "Closed Wednesday")
+    if other is not None:
+        lists.say(t(WED, "23:20"), other, source=OTHER)
+    lists.say(t(THU, "3:30"), "Closed Thursday")
+    assert lists.rest_of(THU) == {status}
+
+
 # --- what a kept closing shows, and how it is counted ------------------------------------------
 
 

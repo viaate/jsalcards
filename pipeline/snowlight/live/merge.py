@@ -120,7 +120,6 @@ from zoneinfo import ZoneInfo
 
 from snowlight.live.details import agreed
 from snowlight.live.guards import Rules, Withheld, breaker_limit
-from snowlight.live.ledger import LONGEST
 from snowlight.live.provenance import MORNING_KEPT, SourceType, provenance_line
 from snowlight.live.resolve import DayClaim, LiveDirectory, Resolved, RowResult
 from snowlight.output import JSONValue
@@ -582,17 +581,15 @@ def _own_later_words(group: list[Item]) -> list[Item]:
     that a status of the same listing came after: the source replaced those words by it.
 
     The status must be the listing's last word and first seen after them. One whose own words
-    were on the list less than :data:`~snowlight.live.ledger.LONGEST` before that
-    (:attr:`~snowlight.live.ledger.LedgerRow.back_from`) counts for nothing here: "Closed",
-    then "Open", then "Closed" again may be an old copy of the page. So may words that code from
-    before the column first read (:data:`~snowlight.live.ledger.NOT_KNOWN`, later than any read).
+    were on the list not long before (:attr:`~snowlight.live.ledger.LedgerRow.maybe_old_copy`)
+    counts for nothing here: "Closed", then "Open", then "Closed" again.
     """
     since: dict[bytes, datetime] = {}
     for item in group:
         row = item.result.row
         if item.verdict != "claim" or item.result.superseded:
             continue
-        if row.back_from is None or row.hi - row.back_from >= LONGEST:
+        if not row.maybe_old_copy:
             since[row.ident] = max(row.hi, since.get(row.ident, row.hi))
     return [
         item

@@ -345,6 +345,12 @@ class LedgerRow(NamedTuple):
     it was on the list before; ``None`` for a key the ledger does not hold from before, and
     :data:`NOT_KNOWN` for a row that code from before the column wrote."""
 
+    @property
+    def maybe_old_copy(self) -> bool:
+        """Whether an old copy of the page may have brought the key's words back: they were on
+        the list less than :data:`LONGEST` before, or it is not known when they were."""
+        return self.back_from is not None and self.hi - self.back_from < LONGEST
+
 
 class SourceState(NamedTuple):
     """What the ledger keeps about one source between passes."""

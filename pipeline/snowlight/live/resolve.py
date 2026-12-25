@@ -147,7 +147,9 @@ where the readings always agree, that is asked first: a delay raised to a closin
 When it reads the same either way and gives only days after every day the predecessor gave
 ("Closed Tuesday", then "Closed Wednesday" on Tuesday evening: :func:`_moved_on`), its words are
 new too, put up since the old ones were last seen, and it is dated from then: a line changed to
-the next day each evening of a storm never outgrows the 36 hours an interval may span.
+the next day each evening of a storm never outgrows the 36 hours an interval may span. Words
+that were on the list themselves less than 36 hours before
+(:attr:`~snowlight.live.ledger.LedgerRow.maybe_old_copy`) are not new.
 Otherwise it may be new words posted now or the old posting re-rendered (a station
 rewording its whole list overnight, "Closed" to "Closed due to snow", or "Closed"
 re-worded on Tuesday to "Closed tomorrow"), and its reading depends on which: it is
@@ -1381,9 +1383,9 @@ class Resolver:
         posting to its own first sighting when it reads the same at both intervals (it
         may re-render the old posting, and merge orders rows by when they were posted);
         from the last sighting of its predecessor when it then gives only later days
-        (:func:`_moved_on`); its own interval when its words
-        name something its predecessor's did not (a kind of status, an open statement or
-        a dissent: a change no re-render makes). Otherwise it is left undated
+        (:func:`_moved_on`) and no old copy can have brought it back; its own interval when
+        its words name something its predecessor's did not (a kind of status, an open
+        statement or a dissent: a change no re-render makes). Otherwise it is left undated
         (``REWORDED``): "Closed" re-worded on Tuesday to "Closed tomorrow" reads Wednesday
         if posted Tuesday and Tuesday if it re-renders Monday's posting, and nothing tells
         which, so it lights neither.
@@ -1403,7 +1405,12 @@ class Resolver:
         same = _same_reading(own, before)
         earlier = self._said_earlier(station, pred_key, counts, version)
         if same and _own_date(station, seen) is None:
-            if own_entry.lo is not None and earlier is not None and _moved_on(own, earlier):
+            if (
+                own_entry.lo is not None
+                and not entry.maybe_old_copy
+                and earlier is not None
+                and _moved_on(own, earlier)
+            ):
                 # New words, put up since the old ones were last seen. That is the last read,
                 # or earlier when the line left the list for some hours: a read without it may
                 # have been a slip, and a word another source posted meanwhile the newer one.
