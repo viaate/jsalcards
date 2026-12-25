@@ -1,14 +1,15 @@
 // The one place that turns a ShownText into drawn text.
 //
-// Every string the app draws, says or shares goes through one of the seven things in this file. It is the
+// Every string the app draws, says or shares goes through one of the eight things in this file. It is the
 // only file in SnowlightKit or the app that makes a text view, and the only one that
 // reads a ShownText's characters, so no other view can draw words of its own or hand
 // characters to a control that takes a plain string: controls are given the text view
 // below, or a label built from ShownLabel, and a UIKit view is given its VoiceOver label
 // by a function (the map view's, M3 2.4). One more says one aloud (sayAloud), one hands one to the
-// system's share sheet (ShareSchool), and the last gives the app's one notice its words
-// (Shell/ThisInstall.swift).
+// system's share sheet (ShareSchool), one gives the app's one notice its words (Shell/ThisInstall.swift), and the last
+// gives a live update's message the words under its picture (Text/CardMessage.swift).
 
+import Messages
 import SnowlightCore
 import SwiftUI
 import UIKit
@@ -99,4 +100,13 @@ func giveVoiceOverLabel(to view: UIView, from text: ShownText) {
 /// stops opening tomorrow (Shell/ThisInstall.swift). iOS writes the app's name over it.
 func giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {
     content.body = text.drawnString
+}
+
+/// Gives a live update's message the words of a `LiveText`: under the picture, the school with what is true of the day,
+/// then when it was so and where the latest is; in the list of chats, the same; and for VoiceOver, the card's own line.
+func giveCardWords(to message: MSMessage, _ layout: MSMessageTemplateLayout, from text: LiveText) {
+    layout.caption = text.line.drawnString
+    layout.subcaption = text.latest.drawnString
+    message.summaryText = text.summary.drawnString
+    message.accessibilityLabel = text.card.spoken.drawnString
 }

@@ -16,7 +16,8 @@ below).
 | `SnowlightKit/` | The SwiftUI package: the views. It draws only what a screen model of SnowlightCore hands it. Its `Net/` folder holds the one file that reads the phone's clocks and zone (rule 4), the two that read the network, the one that hears whether the phone is online, and the loop that keeps My School live (rule 5). Its `Map/` folder holds the live map ("The live map (R36)" below). |
 | `App/` | The app's entry point, five lines. |
 | `project.yml` | The XcodeGen spec. The `.xcodeproj` is made from it on the Mac runner and never committed. |
-| `Widget/`, `project-widget.yml` | The proof of a widget (lead R39): an extension that shows the app's name and nothing else, and the spec that builds the app with it. `project.yml` names neither ("The widget's proof" below). |
+| `Card/` | The app's part in Messages: the live card, an extension that draws a texted school's day in the chat and keeps it up to date ("The live card in Messages" below). |
+| `Widget/`, `project-widget.yml` | The proof of a widget (lead R39): an extension that shows the app's name and nothing else; and the spec that builds the app with both extensions. `project.yml` names none of it ("The widget's proof" below). |
 | `App.xcconfig` | The app target's settings file (M6): the real identifier where signing is off, and the git-ignored `Local.xcconfig` where it exists. |
 | `open.command`, `ON-YOUR-IPHONE.md` | M6: on the Mac, make the project and open it in Xcode; the owner's one-page guide. |
 | `tools/` | The scripts the workflows run, and the files they compare against; `tools/phone.sh` puts the app on the owner's phone (M6); `tools/store.sh` sends it to Apple ("To the App Store"). |
@@ -68,7 +69,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    who said so).
 3. **A view draws only what its screen model hands it.** No string literal in a view (but
    symbol names in `Shell/Names.swift`, the two names of `Shell/ThisPhone.swift`, rule
-   11, the three names of `Shell/ThisInstall.swift`, rule 12, the eight header words of `Net/LiveFetcher.swift` and the four
+   11, the three names of `Shell/ThisInstall.swift`, rule 12, the one of `Text/ThisApp.swift`, the eight header words of `Net/LiveFetcher.swift` and the four
    header words of `Net/SiteFetcher.swift`, rule 5; the map's names and the site's own six
    addresses in `Map/MapNames.swift`, `map.names` and `map.address`; and the four header words of
    `Map/MapEngine.swift`, `map.engine`);
@@ -80,7 +81,8 @@ Each rule is held by a script, a test or the compiler, named beside it.
    whole to SnowlightCore; the copies of public files in `Net/KeptFiles.swift`, rule 5; and the app's own page in iOS Settings, whose address
    `Pick/PhoneSettings.swift` makes of iOS's own text in one form, `view.settings`; and what
    `Shell/ThisInstall.swift` reads of this copy of the app, rule 12). The share sheet is
-   opened by `Shell/Shown.swift` alone, over the one text SnowlightCore made for it (`view.share`). SnowlightCore's public surface holds no text at all but two things:
+   opened by `Shell/Shown.swift` alone, over the one text SnowlightCore made for it (`view.share`). `Card/` is held to
+   every rule of a view, but for the forms "The live card in Messages" names (`card.extension`). SnowlightCore's public surface holds no text at all but two things:
    a `ShownText`'s characters (`drawnString`, read only in `Shell/Shown.swift`) and what a
    person typed into search (`SearchQuery.typed`, reachable in a view only as the binding
    `$query.typed`). So SnowlightCore hands a view no other text; what the system itself
@@ -116,8 +118,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    hands it none on a launch of the picture tour or a UI test; the debug tour names none of
    them (`net.caller`). So the app makes a request for My School only with a school chosen and
    while it is in front, and reads the list of schools only while Pick or Search is open; the one
-   thing it reads with no school is what the map behind Pick draws, on the open iPhone Duo alone
-   ("The country behind Pick and Search" below), and of a school besides the home school (one tapped on
+   thing it reads with no school is what the map behind Pick draws, on the open iPhone Duo
+   ("The country behind Pick and Search" below), or the same two files for the page a live update in Messages
+   opened on a phone with no school picked ("The live card in Messages" below; `RootView.readsCountry`), and of a school besides the home school (one tapped on
    a map, one whose page is open, and the other saved ones while their days are listed) the details'
    index and the one shard of 256 schools it is in, the files My School's own record is read from ("A
    tap on a school" and "Every saved school's day" below; `Net/SchoolRecords.swift`, which the map feed
@@ -142,8 +145,8 @@ Each rule is held by a script, a test or the compiler, named beside it.
    read: where it names others, by the repository variables the guard does not see, the app
    reads those from its next read on. It takes one only where the site's own rule for a root does
    (`liveRootOf`: https, a folder, no query, fragment or credentials), and only in its plainest
-   form; `core.address` holds that no other text becomes a root. Four addresses the app reads nothing
-   from are made in two more files. `Files/SchoolLink.swift` makes two: the site's link to a school,
+   form; `core.address` holds that no other text becomes a root. Five addresses the app reads nothing
+   from are made in three more files. `Files/CardLink.swift` makes the one a live card carries (`core.card`). `Files/SchoolLink.swift` makes two: the site's link to a school,
    which is only ever text, for the
    share sheet, and the call to a school's phone, which iOS opens after a tap (`core.link`: each in one
    form, from an id the site's check takes or ten digits; no other text of the app calls or mails).
@@ -218,7 +221,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 750 today: 749 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 770 today: 769 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 38 today, since they run on the `ui` job only). A test asks
@@ -319,7 +322,7 @@ change rarely.
 - **`ios-core.yml`, iOS core** (Linux, about a minute). On every push or pull request that
   changes `ios/**` or the file itself. Runs `tools/check-ios.mjs`, the fixture check
   (`tools/sync-fixtures.mjs --check`), the golden check under two odd zones
-  (`America/St_Johns`, `Pacific/Kiritimati`), a syntax-only parse of the kit, the app and the widget's proof
+  (`America/St_Johns`, `Pacific/Kiritimati`), a syntax-only parse of the kit, the app and its two extensions
   (`swiftc -frontend -parse`), a dry run of the App Store's script against stand-ins for Xcode
   (`tools/store-dry.sh`), and the core tests under each of the two zones.
 - **`ios-app.yml`, iOS app** (macOS: about 25 minutes in all, its jobs side by side). On the same
@@ -337,7 +340,7 @@ change rarely.
   today's size, route step 3), prints the colors at named points, and uploads the small pictures:
   `ios-shots` (and `ios-shots-27`), 14 days. The macos-26 app job also runs the phone
   script's dry run and proves the path of its settings file, unsigned (M6). The map job, last, builds
-  the app's other form, with the widget's proof in it, unsigned (`tools/widget-check.sh`). The UI tests
+  the app's other form, with its two extensions in it, unsigned (`tools/widget-check.sh`). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
   086baf3 (`tools/ui-test.sh`, three groups, My School's, the map's, and the taps and drags, which go on with
   the map's simulator, at most 15 minutes each and the first, which builds them, 18). On a simulator just made the app
@@ -2213,7 +2216,7 @@ System, as a fresh install has it.
 |---|---|
 | `tools/phone.sh` | Checks Xcode and the phone, finds the team, makes the project, builds, installs and starts the app; stops with one plain sentence when the owner has something to do. |
 | `tools/pin.sh` | The map engine's pin check (M3 2.1), shared by `tools/build.sh`, `tools/ui-test.sh` and `tools/phone.sh`: the build that goes onto the phone is held to the same bytes as CI's. |
-| `tools/widget-check.sh` | CI alone: the app with the widget's proof in it, built unsigned for a generic iPhone and looked at. |
+| `tools/widget-check.sh` | CI alone: the app with its two extensions in it, built unsigned for a generic iPhone and looked at. |
 | `open.command` | Double-clicked on the Mac: `tools/phone.sh --open`, which makes the project with the team and the separate identifier, checks them as the install does and opens it in Xcode, where Run puts the app on the phone. |
 | `App.xcconfig` | The app target's settings file, named for Debug and Release in `project.yml`: `SNOWLIGHT_APP_ID = $(SNOWLIGHT_APP_ID_$(CODE_SIGNING_ALLOWED))`, which is `com.snowlightmap.app` only where signing is off and `com.snowlightmap.phone.unset` (no one's app) where Xcode may sign; then `#include? "Local.xcconfig"`. |
 | `Local.xcconfig` | Never committed (`.gitignore` ignores `Local.xcconfig*`; `signing.ignore`, `signing.file`); written by the script on the Mac, first under `ios/out/phone/` and then moved into place: `SNOWLIGHT_TEAM` (the team), `DEVELOPMENT_TEAM = $(SNOWLIGHT_TEAM)`, `SNOWLIGHT_APP_ID` (the separate identifier) and `CODE_SIGN_STYLE = Automatic`. |
@@ -2260,7 +2263,7 @@ bash ios/tools/phone.sh              # Release: build, install on the phone, sta
 bash ios/tools/phone.sh --debug      # the same with Debug
 bash ios/tools/phone.sh --geometry   # Debug, started as the tour starts it: the real width
 bash ios/tools/phone.sh --open       # make the project and open it in Xcode (what open.command runs)
-bash ios/tools/phone.sh --no-widget  # the app alone, the widget's proof not tried
+bash ios/tools/phone.sh --no-widget  # the app alone, neither extension tried
 ```
 
 1. **Xcode:** `DEVELOPER_DIR` if set, else the one `xcode-select` names when it is a whole
@@ -2291,9 +2294,9 @@ bash ios/tools/phone.sh --no-widget  # the app alone, the widget's proof not tri
    holds (`~/Library/Developer/Xcode/UserData/Provisioning Profiles`, and the place before Xcode 16,
    `~/Library/MobileDevice/Provisioning Profiles`) and moves those of this app's own identifier, the
    team and the separate identifier letter for letter, into a dated folder beside it
-   (`Provisioning Profiles moved by Snowlight/<day and time>`), which it says. Where the widget's proof is
-   tried it moves the proof's own profile too, the same identifier with `.widget` after it, letter for
-   letter (lead ruling R40): made on an earlier day it would end before the app's. It deletes none and
+   (`Provisioning Profiles moved by Snowlight/<day and time>`), which it says. Where the form with
+   the extensions is tried it moves theirs too, the same identifier with `.widget` or `.card` after it, letter for
+   letter (lead ruling R40): made on an earlier day they would end before the app's. It deletes none and
    touches no other app's. Where the app does not reach the phone, they go back. Where Xcode gets no
    new one (Apple not reached, the account's session over), the one moved aside goes back and the app
    is built with it (its log is `build-old-profile.log`; `build.log` keeps the reason). The script
@@ -2301,9 +2304,9 @@ bash ios/tools/phone.sh --no-widget  # the app alone, the widget's proof not tri
    over the sentence that has the owner sign in again in Xcode, since no further run could move the
    day until then; for a Mac that did not get through, to run it again once it is online. Whether
    Apple gives a free account a whole new 7 days each time is for the Mac to show: the script reads
-   the end from the built app and says so where it is less than 6 days off. Where the
-   widget's profile ends before the app's all the same, the script says its day too.
-7. **The form with the widget's proof, tried first** ("The widget's proof" below).
+   the end from the built app and says so where it is less than 6 days off. Where an
+   extension's profile ends before the app's all the same, the script says its day too.
+7. **The form with the two extensions, tried first** ("The widget's proof" below).
 8. **The build:** `xcodebuild build` for the phone (`platform=iOS,id=...`) with
    `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`: automatic signing with
    the free team. Release unless `--debug` or `--geometry`. Then the map engine's pin
@@ -2417,32 +2420,127 @@ the word Snowlight (`Widget/SnowlightWidget.swift`), with an app group named aft
 (`Widget/AppGroup.entitlements`). It reads and keeps nothing.
 
 **The app is the same with it and without it.** `project.yml` does not know of it. `project-widget.yml` is
-`project.yml` whole (XcodeGen's `include`) with the extension's target, and adds to the app's own target
-two things: the extension, and the entitlements file with the group. It makes a project of its own,
+`project.yml` whole (XcodeGen's `include`) with the targets of the two extensions, this one and the live card
+("The live card in Messages" below), and adds to the app's own target
+four things: the two extensions, the entitlements file with the group, and the app's own address
+(`Card/Opens.plist`). It makes a project of its own,
 `ios/SnowlightWithWidget.xcodeproj` (git-ignored). `widget.proof` holds all of that line by line, and that
-no file of the kit or the app names the widget. The two projects, made on Linux by XcodeGen 2.46.0 built
+no file of the kit or the app names the widget. The two projects, before the live card came, made on Linux by XcodeGen 2.46.0 built
 from its source, were compared: every line of the plain one is in the other but for the project's own name.
 
-**`tools/phone.sh` tries it and does without it.** It builds the form with the widget first, in a build
+**`tools/phone.sh` tries it and does without it.** It builds the form with the two extensions first, in a build
 folder of its own, reads back from what was signed that both the app and the extension have the group, and
 installs it. Whatever goes wrong there, a project that is not made, a build, a signature Apple refuses, an
 install the phone refuses, it says why in one line, shows the lines that say error with the private values
 hidden, and then builds and installs the app alone as if the other had never been. Only two causes end the
 run at once, since the app alone would meet them too: a key this Mac does not let `codesign` use, and a
 locked phone. Where Xcode could not use its Apple Account, or the Mac did not get through to Apple, it says
-that Apple was not asked: that is no answer on the widget, and the proof is still open. Its last lines say
-which form is on the phone: "the app is on the iPhone WITH the widget" or "WITHOUT the widget", and why.
+that Apple was not asked: that is no answer on them, and the proof is still open. Its last lines say
+which form is on the phone: "the app is on the iPhone WITH the live card and the widget" or "WITHOUT the live
+card and the widget", and why. The two go on together or not at all.
 A phone can also take that form and then not start it. For a developer it does not trust yet and for an app
 group it refuses iOS has one sentence, so the script cannot tell which: it says which form is on the phone and
 until when, what to tap or where the log is, and that, should the app still not open, a run with `--no-widget`
 puts the app alone on the phone. It ends with 3, as wherever the app is on the phone and was not seen to start.
-The extension takes a second of the 10 identifiers a free account can make in a week,
-`<phone app id>.widget`, the same every time.
+The two take a second and a third of the 10 identifiers a free account can make in a week,
+`<phone app id>.widget` and `<phone app id>.card`, the same every time.
 
 CI builds both forms unsigned on every push: `project.yml`'s in every job, and this one in the map job
-(`tools/widget-check.sh`: Release for a generic iPhone, the identifiers, the extension's kind and its
+(`tools/widget-check.sh`: Release for a generic iPhone, the identifiers, each extension's kind and its
 version looked at). A Home Screen size needs a drawing first; what a real widget will show and read is a
 later step.
+
+### The live card in Messages
+
+"Text a live update", on My School and on any school's page under what leads it, puts a card in a message: the
+ring with the chance of no school, the school and the day. It is sent once, by the person, in iOS's own sheet. In
+a chat on an iPhone with Snowlight the card then keeps itself up to date: the ring moves as the chance does, and
+once a closing is posted it fills and says Closed. No second message is sent.
+
+**How.** An iMessage extension (`Card/`, target `SnowlightCard`) with a live layout (`MSMessageLiveLayout`): iOS
+starts it when a chat with a card is opened and draws its view where the bubble is. Nobody can push to it and it is told
+of nothing, so it reads for itself, by the app's own code (`Net/`, compiled into it by the project): at once, then the
+closings about once a minute and the chances about every five while a card is on the screen, and nothing once the last has
+left it. All the cards on the screen share one reader, of however many schools they are (`Card/CardReads.swift`): the closings
+and the chances are files of the whole country and are had once, and each further school costs its own record. So a card moves
+while somebody looks at the chat; opened later it goes from what it last said to what is true now.
+
+**What a card is** (`Files/CardLink.swift`): the site's link to the school with `&card=1&day=YYYY-MM-DD` after it.
+One card, one school, one school day. The site opens the school from it and passes over the rest.
+A card is text someone sent, so it is taken only where the address made again from what was read out of it is
+that very text (`core.card`); any other says "Update Snowlight to see this." and reads nothing.
+
+**A tap opens the school in the app.** iOS lets an extension of Messages open its own app and nothing else, no page of the
+web either (Apple, `NSExtensionContext.open`), so the app has an address of its own, `snowlight://school/<id>`. The form with the
+extension alone brings it to the app (`Card/Opens.plist`), and `RootView` opens that school's page. Any app may send such an
+address, so it is taken only where it is that very form around a school's id, and it does no more than open the page.
+On the phone of somebody who has just got the app no school is picked yet: the page then comes over Pick, with the closings
+and the chances read for it, and Pick is there again when it is closed.
+
+**What it says** (`Screens/LiveCard.swift`, on `mySchoolPage`'s own rules but for the two below): the chance; Closed, Delayed start, Early dismissal or Remote day as posted, a delay never as a full ring; a
+posted status taken back, and then the chance again; nothing posted; and, while it cannot read, what it last
+said in gray with that hour. What it last said is kept on the phone for the 50 newest cards (`State/CardMemory.swift`): the
+kind, the number and the time, under the school and the day. Once the day is over it stays at its last true word with
+the day, and reads no more. No chance is ever drawn as full: only a posted closing fills the ring, and a chance of
+95% or more leaves a gap in it.
+
+Two things the app need not mind and a card must, since it may be the only thing somebody looks at. A card that said a posted
+status takes it back only by a closings file made no earlier than the one that said it: while that file cannot be read, is of
+another directory or is an older copy, the card stays at Closed with its time, whatever chance is read beside it. And a chance
+had with no closings file at all is drawn in gray with the chance's own time ("Updated 5:30 AM"), as an old number is.
+
+**How the ring moves** (`State/CardRing.swift`): from what was last shown to the new number, slower for a longer
+way; to full, and only then the word Closed; back when the chance falls; not at all with Reduce Motion. A card put away half
+way begins anew at what is true when it comes back.
+
+**On a phone without the app** (`Text/CardMessage.swift`) the message is a picture of the card as it was sent, with "As of
+5:02 PM" at its foot, and two lines under it: "Maple Street School: 41% chance of no school Tuesday" and "As of 5:02 PM. Latest
+at snowlightmap.com". A posted status says "Maple Street School: Delayed start Tue, Jan 12" and "Posted 5:42 AM.", so the hour it
+was posted never reads as the hour school starts. A phone may show these lines and not the picture, so they say all of it by
+themselves, and the list of chats says the same. The picture stays as it is. By Apple's
+account, an iPhone without the app shows that and offers the app at a tap, and a Mac opens the message's address, which
+is the site's page of the school.
+
+**Where the button is.** Only in the form with the extension in it, on a phone that can send messages, for a school whose
+day is told (`Text/ThisApp.swift` looks for `SnowlightCard.appex` inside the app). In the form without it there is no
+button and the page is as it was.
+
+**A bubble iOS says nothing about.** iOS is to hand a bubble's part the message it stands for. Where it has shown the
+bubble and not done so after three seconds, the card says "Tap to see this." instead of standing empty. The tap asks iOS
+for the card over the chat (`requestPresentationStyle`), where it does name the message, and the card tells the tapped
+bubble, which is live from then on until the chat is left. Messages lays the app's icon and name on the bubble itself,
+so the card leaves them out there and draws them only over the chat and in the still picture.
+
+**What it does not do** (`card.extension`): it never sends, puts nothing in the field, does not ask who is in the chat,
+has no entitlement and asks for no permission. A tap opens its own school in the app, and nothing else.
+
+| File | What it does |
+|---|---|
+| `Files/CardLink.swift`, `State/CardMemory.swift`, `State/CardRing.swift`, `Screens/LiveCard.swift`, `Screens/LiveText.swift`, `Words/CardLines.swift` | all of it that is a rule, on Linux too (`LiveCardTests`) |
+| `Text/LiveCardView.swift` | the card, 240 points broad and at least 252 high, light and dark. It keeps one height through all it says, the most any of its faces needs at the phone's text size (`LiveCard.tallest`), so no text is ever drawn smaller for want of height; type grows to iOS's second accessibility size |
+| `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
+| `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads for all the cards, the drawings |
+| `Card/Opens.plist` | the app's own address, for the tap |
+
+**What the simulator showed, and what it cannot.** On a Mac at GitHub (iOS 26.5, a made-up school, files served there):
+
+- **Sent, tapped, live.** Messages sent the card and wrote "Delivered" under it. The bubble said "Tap to see this.": the
+  simulator tells a bubble which message it stands for no more than before. A tap on it opened the card over the chat, iOS
+  handing the message over, with no step of the test's. The open card then went by itself from 41% to 53%, to 64%,
+  round to the full ring and "Closed", and back to 41% when the closing was taken back; light, dark and at the largest
+  text; nothing was sent again.
+- **The bubble behind it.** After the tap the log has the same bubble draw 41% and then 53% by what the opened card
+  handed on. It was behind the opened card then, so there is no picture of it.
+- **The address.** The app opened by a card's own address shows that school with its live number, over another home school and
+  with no school picked. The tap that should open that address from a live card was not reached.
+- **Room and memory.** Every face fits the card's height at four text sizes, up to the second accessibility size, and
+  no words are smaller than iOS's caption, 12 points at the standard size. One school's card took 25 MB, ten cards of ten
+  schools 25 MB, and 63 MB with a predictions file as large as the whole country's; the ten read each shared file once.
+
+Not seen in any run of these words: the message on a phone without the app, and the button's own sheet, since the
+simulator cannot send a message from an app. Only two iPhones can show whether iOS hands a bubble its message there:
+developers have written to Apple that live layouts stay empty on real iPhones since iOS 17. Until two have shown
+it, a build for the App Store is made without the extension, and so without the button.
 
 ## My School, live (route steps 7 and 11)
 
@@ -2460,7 +2558,8 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 
 **The rules** (each in `LiveRunTests`, on a fake clock and a fake network):
 
-- With no school, nothing is read, but the two files of the map behind Pick on the open Duo. With
+- With no school, nothing is read, but the two files of the map behind Pick on the open Duo or of a page a live
+  update opened. With
   one, files are read only while the app is in front, at the site's pace: the closings file each minute, the predictions file each five, the season
   file each ten. The screen shows itself again at each answer and at each turn of the day (7:30
   AM, 3:30 PM, midnight) by the clock alone.
@@ -3393,6 +3492,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Words/SeasonWords.swift` | `seasonFormat.line` (`copy-season.ts`) | `SeasonTests` |
 | `Words/ShareLines.swift` (lead R39) | the share card's text (`copy-share.ts` `alt`, `asOf`, `cardDay`; `app/share-card.ts` `cardModel`; `app/share-offer.ts`) and the panel's address and phone (`app/school.ts` `factsOf`) | `SchoolShareTests` |
 | `Files/SchoolLink.swift` (lead R39) | the site's link to a school (`state/url.ts` `shareHref`) and the call to its phone | `SchoolShareTests` |
+| `Files/CardLink.swift`, `Words/CardLines.swift` | the app's own: a live card's address and its words, in the site's forms of a time and a day | `LiveCardTests` |
 | `State/LiveSchedule.swift` (route, 1c) | `newerClosings`, `newerPredictions` (`data/live.ts:227-249`), the pace (`:179`, `:212`, `:257`, `:606`), `turnTimer`'s wait (`data/live.ts:1150-1202`), and the app's own schedule over them: each file read at its pace from its last read, counted on the phone's two clocks as the site counts a poll's (`Clocks`, `elapsed`, `pollWhileVisible`, `data/live.ts:268-288`, `:338-415`: due once the pace has passed on the clock that only moves forward or on the wall clock, so a wall clock set back holds no read off), the closings file read at once when the phone comes back online, as the site's `online` renews its one reader of that file and reads through it (`:386-392`; `closingsReader`'s `renew`, `:574-581`), while the predictions file keeps its own five-minute gate (`app/school.ts:1380-1404`, `data/live.ts:715-719`) and the season file is not read again for it, the screen shown again at each read and at the model's next change (on the wall clock), and a 429 stretching that file's pace, doubled each time, to six times at most. The 429 rule is the app's (the site has none), and so is reading the season file again every `SEASON_READ_MS` (`data/season.ts:36`, the time one read serves every panel) while the screen is in front, with the closings file's timeout: the site reads it only as a panel opens (`app/school.ts:1499-1504`) | `LiveScheduleTests` |
 | `Days/PanelTurns.swift` (route, 1b) | the school panel's own clocks: the zone it tells a school's day by (`watchSchool`, `app/school.ts:1214-1232`, with `toldZones`, `data/live.ts:739-754`), `latestZone` and `nextTurn` (`app/chance.ts:424-559`), `nearbyZone`, `nearbyTurn` and `earlier` (`app/school.ts:583-622`), and the panel's next turn (`app/school.ts:1297-1298`) | `MySchoolChanceTests`, `MySchoolClockTests` |
 | `Words/ChanceLines.swift` (route, 1a) | the chance section's headline: `chanceView`'s `day`, `number`, `meaning` and `delay` (`app/chance.ts:1492-1621`) over `headlineDay`; with `SchoolLines.decided` (`app/school.ts:769-772`), which days a posted row decides; from step 6 also the page's reading of the number and its sign, `format.chance` (`ui/ChanceSection.svelte:133`), and the chance itself for the drawings; and `waitLine` for one outlook, the line in its place while the next chance is still to come (the site asks it for several only in its area panel, which the app has not) | `ChanceHeroTests`, `NextChanceTests` |

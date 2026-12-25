@@ -61,7 +61,12 @@ struct SchoolDay: View {
                 } else if let shown = nothing {
                     NothingBlock(nothing: shown)
                 } else if let chance = model.leadingChance {
-                    ChanceBlock(chance: chance, freshness: model.freshness, openWhy: openWhy)
+                    ChanceBlock(chance: chance, freshness: model.freshness, text: model.text, openWhy: openWhy)
+                }
+                // Under a status or the line that nothing is on file; the chance has it under its own lines.
+                if model.leadingChance == nil, TextUpdateButton.isOffered(model.text) {
+                    TextUpdateButton(text: model.text)
+                        .padding(.top, CGFloat(Bands.length(Band.cardGap)))
                 }
                 // At the accessibility text sizes the top row is the district's alone.
                 if let handed = model.share, corner == nil, textSize.isAccessibilitySize {

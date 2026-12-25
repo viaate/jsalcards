@@ -271,7 +271,8 @@ final class ChanceDetailsTests: XCTestCase {
     /// Most days: a small chance, no alert and no snow. One row, one plain reason, one part.
     func testACalmDay() throws {
         let family = try family()
-        let key = try XCTUnwrap(family.files.keys.first(where: { key in
+        // The nights are not calm; and the keys in their order, so each run asks the same.
+        let key = try XCTUnwrap(family.files.keys.filter { !$0.hasPrefix("night") }.sorted().first(where: { key in
             guard let made = try? model(key, family) else {
                 return false
             }

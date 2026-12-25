@@ -61,7 +61,7 @@ jobs:
         run: bash ios/tools/map-check.sh
       - name: The screens parse (syntax only; the Mac compiles them)
         run: |
-          find ios/SnowlightKit/Sources ios/App ios/Widget -name '*.swift' -print0 | xargs -0 -n 1 swiftc -frontend -parse
+          find ios/SnowlightKit/Sources ios/App ios/Widget ios/Card -name '*.swift' -print0 | xargs -0 -n 1 swiftc -frontend -parse
       - name: Core tests in a half-hour zone with clock changes
         env:
           TZ: America/St_Johns

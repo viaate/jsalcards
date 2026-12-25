@@ -8,7 +8,7 @@
 #   bash ios/tools/phone.sh --open           make the project and open it in Xcode (no phone needed)
 #   bash ios/tools/phone.sh --geometry       Debug, started as the tour starts it: its measures
 #   bash ios/tools/phone.sh --prove-include  CI: the path of the settings file, unsigned, no phone
-#   add --no-widget to an install            leave the widget's proof out from the start
+#   add --no-widget to an install            leave both extensions out from the start
 #   add --dry-run to any of the first five   say every command it would run, and run none
 #
 # It asks nothing and waits for no one, so it can run in a Remote Control session on the Mac.
@@ -23,12 +23,13 @@
 # checks that twice before anything reaches the phone. A free Apple Account's install stops
 # opening when its profile ends, 7 days after Xcode made it; the script says the day. Xcode keeps
 # the profile on the Mac and would sign with it again, and the day would stay where it was: so an
-# install first moves this app's own cached profile and its widget's, and no other, into a dated folder
+# install first moves this app's own cached profile and its two extensions', and no other, into a dated folder
 # beside Xcode's (it deletes nothing, and puts them back where the app does not reach the phone).
 #
-# The app goes on the phone in one of two forms: with the proof of a widget in it, an extension that
-# shows the app's name and an app group (project-widget.yml, Widget/), or alone (project.yml). The one
-# with it is tried first. Where it does not build, does not sign or does not install, the app alone is
+# The app goes on the phone in one of two forms: with its two extensions in it, the live card in Messages (Card/)
+# and the proof of a widget, which shows the app's name and has an app group (Widget/; both project-widget.yml), or
+# alone (project.yml), and then it has no button that texts a live card. The one
+# with them is tried first. Where it does not build, does not sign or does not install, the app alone is
 # built and installed as if the other had never been. One the phone takes and then does not start is for the
 # owner to judge, since iOS gives a developer not trusted yet and an app group it refuses the same words: the
 # last line then says to run this again with --no-widget. Once the app is on the phone, whatever happens
@@ -760,14 +761,14 @@ profile_app() {
 }
 
 # fresh_profile: moves this app's own cached profiles into a dated folder beside Xcode's, so that
-# Xcode makes a new one, good for a whole 7 days; and, where the widget's proof is tried, the widget's
-# own, which would else end days before the app's. This app's own are those whose identifier is the
-# team and the separate identifier, letter for letter, and the widget's the same with .widget after it;
-# every other profile stays where it is, one for any app (*) too. The two places are Xcode 16's and
+# Xcode makes a new one, good for a whole 7 days; and, where the form with the extensions is tried, theirs,
+# which would else end days before the app's. This app's own are those whose identifier is the
+# team and the separate identifier, letter for letter, the widget's the same with .widget after it and the
+# live card's with .card; every other profile stays where it is, one for any app (*) too. The two places are Xcode 16's and
 # later, and the one before it.
 fresh_profile() {
-  local place="" file="" app="" stamp="" aside="" to="" count=0 of_widget=0 also="" widget="" what=""
-  if [ "$WIDGET" = 1 ]; then widget="$PHONE_ID.widget"; also=" or <team>.$widget"; fi
+  local place="" file="" app="" stamp="" aside="" to="" count=0 of_widget=0 also="" widget="" card="" what=""
+  if [ "$WIDGET" = 1 ]; then widget="$PHONE_ID.widget"; card="$PHONE_ID.card"; also=", <team>.$widget or <team>.$card"; fi
   stamp=$(date '+%Y-%m-%d %H.%M.%S')
   private
   for place in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
@@ -781,13 +782,14 @@ fresh_profile() {
       app=$(profile_app "$file")
       if [ "$app" = "$TEAM.$PHONE_ID" ]; then what="this app's"
       elif [ -n "$widget" ] && [ "$app" = "$TEAM.$widget" ]; then what="the widget's"
+      elif [ -n "$card" ] && [ "$app" = "$TEAM.$card" ]; then what="the live card's"
       else continue; fi
       to="$aside/${file##*/}"
       if ! mkdir -p "$aside" || [ -e "$to" ] || ! mv "$file" "$to"; then
         if [ "$what" = "this app's" ]; then
           say "note: this app's cached profile could not be moved aside, so the day this install stops opening may stay as it was."
         else
-          say "note: the widget's cached profile could not be moved aside, so the widget may stop before the app."
+          say "note: $what cached profile could not be moved aside, so it may stop before the app."
         fi
         continue
       fi
@@ -799,7 +801,7 @@ fresh_profile() {
       say "moved this app's own cached profile ($count) aside, so Xcode makes a new one for 7 days: $(hide "$aside")"
     fi
     if [ "$of_widget" -gt 0 ]; then
-      say "moved the widget's own cached profile ($of_widget) aside, so the widget does not stop before the app: $(hide "$aside")"
+      say "moved the widget's and the live card's own cached profiles ($of_widget) aside, so neither stops before the app: $(hide "$aside")"
     fi
   done
   if [ "$DRY" = 0 ] && [ "$MOVED_APP" = 0 ]; then say "Xcode holds no cached profile of this app: it makes one."; fi
@@ -828,16 +830,19 @@ day_said() { date -r "$1" '+%A %B %e at %H:%M' 2>/dev/null | tr -s ' ' || true; 
 
 # The day the install stops opening: the end of the profile Xcode put in the app, in the
 # Mac's own time, or empty when it cannot be read; and whether that is a new profile's, 6 days off
-# or more (a new one has 7). The widget's proof has a profile of its own, which Xcode may have had
-# before where it could not be moved aside: WIDGET_EXPIRES is its end where that is over an hour before the app's, else empty.
+# or more (a new one has 7). Each extension has a profile of its own, which Xcode may have had
+# before where it could not be moved aside: WIDGET_EXPIRES is the widget's end where that is over an hour before the
+# app's, else empty, and CARD_EXPIRES the live card's.
 EXPIRES=""
 FRESH=1
 WIDGET_EXPIRES=""
+CARD_EXPIRES=""
 expiry() {
-  local app_end="" appex="$1/PlugIns/SnowlightWidget.appex"
+  local app_end="" parts="$1/PlugIns"
   EXPIRES=""
   FRESH=1
   WIDGET_EXPIRES=""
+  CARD_EXPIRES=""
   profile_end "$1"
   app_end=$END_AT
   if [ -n "$app_end" ]; then
@@ -845,9 +850,13 @@ expiry() {
     if [ $((app_end - $(date '+%s'))) -lt $((6 * 86400)) ]; then FRESH=0; fi
   fi
   case "$1" in */dd-widget/*) ;; *) return 0 ;; esac
-  profile_end "$appex"
+  profile_end "$parts/SnowlightWidget.appex"
   if [ -n "$app_end" ] && [ -n "$END_AT" ] && [ $((app_end - END_AT)) -gt 3600 ]; then
     WIDGET_EXPIRES=$(day_said "$END_AT")
+  fi
+  profile_end "$parts/SnowlightCard.appex"
+  if [ -n "$app_end" ] && [ -n "$END_AT" ] && [ $((app_end - END_AT)) -gt 3600 ]; then
+    CARD_EXPIRES=$(day_said "$END_AT")
   fi
 }
 
@@ -858,7 +867,7 @@ build_app() {
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration
 }
 
-# with_widget: the app with the widget's proof in it, built, looked at and installed. 0 where it is on
+# with_widget: the app with its two extensions in it, built, looked at and installed. 0 where it is on
 # the phone. 1 where it is not, for whatever reason, said in WHY; it stops for nothing but a key this
 # Mac does not let codesign use and a phone that is locked, which the app alone would meet too. Its
 # project, its build folder and its logs are its own (PROJECT and DD below reach what it calls), so
@@ -905,10 +914,15 @@ with_widget() {
   fi
   built=$(ask "$PHONE_ID.widget" plutil -extract CFBundleIdentifier raw -o - "$appex/Info.plist" || true)
   if [ "$DRY" = 0 ] && [ "$built" != "$PHONE_ID.widget" ]; then
-    WHY="it is not in the app that was built, or has another identifier"
+    WHY="the widget is not in the app that was built, or has another identifier"
     return 1
   fi
-  # The app group is half of what is to be proved: it is read back from what was signed.
+  built=$(ask "$PHONE_ID.card" plutil -extract CFBundleIdentifier raw -o - "$APP/PlugIns/SnowlightCard.appex/Info.plist" || true)
+  if [ "$DRY" = 0 ] && [ "$built" != "$PHONE_ID.card" ]; then
+    WHY="the live card is not in the app that was built, or has another identifier"
+    return 1
+  fi
+  # The app group is half of what the widget is to prove: it is read back from what was signed.
   private
   private_text="$PRIVATE/signed.plist"
   for built in "$APP" "$appex"; do
@@ -930,7 +944,7 @@ with_widget() {
 }
 
 # FORM: which of the two forms is on the phone, the one plain line that says so; WITH: 1 where it is the one
-# with the widget.
+# with the extensions.
 FORM=""
 WITH=0
 # OLD_PROFILE: empty, or, where Xcode got no new profile and the app was built with the one it had, why
@@ -948,7 +962,7 @@ why_old() {
   fi
 }
 
-# build_install: this app's cached profile moved aside, and its widget's; the app with the widget's proof tried; and
+# build_install: this app's cached profile moved aside, and its extensions'; the app with them tried; and
 # where that did not come to the phone, the app alone: the build for the phone, the pin, the
 # identifier and the profile's end read from the built app, then the install.
 APP=""
@@ -959,7 +973,7 @@ build_install() {
   generate
   check_settings "nothing was built"
   if [ "$DRY" = 0 ]; then
-    say "building $CONFIG for the phone: about 10 minutes the first time (the map engine is fetched), a few after; as long again where the widget's proof has to be left out. The raw logs: $WORK/build-widget.log and $WORK/build.log."
+    say "building $CONFIG for the phone: about 10 minutes the first time (the map engine is fetched), a few after; as long again where the widget and the live card have to be left out. The raw logs: $WORK/build-widget.log and $WORK/build.log."
     say "if the Mac's screen asks to let codesign use a key, the owner types the Mac's password there and clicks Always Allow."
   fi
   fresh_profile
@@ -967,17 +981,17 @@ build_install() {
     if with_widget; then
       INSTALLED=1
       WITH=1
-      FORM="the app is on the iPhone WITH the widget: Apple signed it and its app group. It shows the name Snowlight and nothing else: hold the Lock Screen, tap Customize, tap under the clock and choose Snowlight."
+      FORM="the app is on the iPhone WITH the live card and the widget: Apple signed both and the app group. The live card: open your school, tap Text a live update and pick who gets it. The widget is a test that shows the name Snowlight and nothing else: hold the Lock Screen, tap Customize, tap under the clock and choose Snowlight."
       if [ "$DRY" = 0 ]; then return 0; fi
       note "had that form not been built, signed or installed, the app alone would be, as follows"
       INSTALLED=0
       WITH=0
     else
-      say "the widget is left out: $(hide "$WHY"). Building the app alone."
-      FORM="the app is on the iPhone WITHOUT the widget: $(hide "$WHY"). The app itself is the same."
+      say "the live card and the widget are left out: $(hide "$WHY"). Building the app alone."
+      FORM="the app is on the iPhone WITHOUT the live card and the widget: $(hide "$WHY"). The app itself is the same, but for the button Text a live update, which is not there."
     fi
   else
-    FORM="the app is on the iPhone without the widget, as --no-widget asks."
+    FORM="the app is on the iPhone without the live card and the widget, as --no-widget asks."
   fi
   if ! build_app "$WORK/build.log"; then
     # No new profile could be had (Apple not reached, the account's session over). The one that was
@@ -986,7 +1000,7 @@ build_install() {
     # it signs with: a key it could not use is no missing profile.)
     if [ "$MOVED_APP" = 0 ] || grep -qiE "$KEYCHAIN_WORDS" "$WORK/build.log" || ! grep -qiE "$PROFILE_WORDS" "$WORK/build.log"; then explain "$WORK/build.log"; fi
     why_old "$WORK/build.log"
-    case "$WHY" in "Xcode did not build"*) FORM="$FORM The app alone got no new profile either, so this is no answer on the widget." ;; esac
+    case "$WHY" in "Xcode did not build"*) FORM="$FORM The app alone got no new profile either, so this is no answer on the live card or the widget." ;; esac
     grep -iE 'error:' "$WORK/build.log" | sort -u | head -4 | redact || true
     put_back
     say "Xcode got no new profile: the one moved aside is back in its place, and the app is built with it."
@@ -1021,6 +1035,9 @@ ending() {
   if [ -n "$WIDGET_EXPIRES" ]; then
     say "the widget has a profile of its own, which ends before the app's: $WIDGET_EXPIRES. The widget may stop then."
   fi
+  if [ -n "$CARD_EXPIRES" ]; then
+    say "the live card has a profile of its own, which ends before the app's: $CARD_EXPIRES. It may stop then."
+  fi
   if [ -n "$OLD_PROFILE" ]; then
     if [ "$FRESH" = 0 ]; then say "this run did NOT move that day: the app is signed with the profile Xcode already had."; fi
     say "Xcode got no new profile when it asked: $OLD_PROFILE"
@@ -1033,7 +1050,7 @@ ending() {
 }
 
 # on_phone: the app is on the phone and was not seen to run: which form of it and until when is said now, and
-# from here every end is 3. Where that form has the widget, the widget may be why: no phone has tried it yet.
+# from here every end is 3. Where that form has the extensions, they may be why: no phone has tried them yet.
 on_phone() {
   STOPS=3
   if [ "$WITH" = 1 ]; then

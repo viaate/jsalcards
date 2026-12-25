@@ -1,13 +1,14 @@
 #!/bin/bash
-# The app with the proof of a widget in it (project-widget.yml), built as tools/phone.sh builds it but
+# The app with its two extensions in it, the live card in Messages and the proof of a widget (project-widget.yml), built as tools/phone.sh builds it but
 # unsigned: Release, for a generic iPhone, with no certificate, no team, no profile and no phone. Nothing
 # runs it. The map job runs this after tools/build.sh, whose resolved packages it uses, so CI builds both
 # forms of the app on every push: project.yml's everywhere, and this one here.
 #
-# What it looks for in what was built: the app's own identifier, the extension inside it with an
-# identifier that begins with the app's, and the point of iOS the extension is for. That nothing else of
-# the app differs is held without a build, by tools/check-ios.mjs (rule widget.proof): project-widget.yml
-# may add to the app's own target the extension and its app group alone.
+# What it looks for in what was built: the app's own identifier, each extension inside it with an
+# identifier that begins with the app's, and the point of iOS it is for; that the live card was built with
+# its icon for Messages, and the app with the address a tap on a card opens; and that the card asks for no permission. That nothing else of
+# the app differs is held without a build, by tools/check-ios.mjs (rules widget.proof and card.extension):
+# project-widget.yml may add to the app's own target the two extensions, the widget's app group and that address alone.
 set -euo pipefail
 LOG="$RUNNER_TEMP/xcodebuild-widget.log"
 PRETTY=cat
@@ -23,15 +24,16 @@ if ! xcodebuild build \
   CODE_SIGNING_ALLOWED=NO \
   ONLY_ACTIVE_ARCH=YES ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
   2>&1 | tee "$LOG" | "$PRETTY"; then
-  echo "::error::The unsigned build of the app with the widget's proof failed. The last 80 lines of its raw log follow."
+  echo "::error::The unsigned build of the app with its two extensions failed. The last 80 lines of its raw log follow."
   tail -80 "$LOG"
   exit 1
 fi
-echo "[$SECONDS s] the build with the widget's proof is done"
+echo "[$SECONDS s] the build with the two extensions is done"
 pin_check "$RUNNER_TEMP/dd/SourcePackages"
 
 APP="$RUNNER_TEMP/dd-widget/Build/Products/Release-iphoneos/Snowlight.app"
-APPEX="$APP/PlugIns/SnowlightWidget.appex"
+WIDGET="$APP/PlugIns/SnowlightWidget.appex"
+CARD="$APP/PlugIns/SnowlightCard.appex"
 FAILED=0
 # holds <what> <file> <key> <value>: the value of a key of a built settings file.
 holds() {
@@ -45,15 +47,26 @@ holds() {
   fi
 }
 holds "the app's identifier" "$APP/Info.plist" CFBundleIdentifier com.snowlightmap.app
-holds "the extension's identifier" "$APPEX/Info.plist" CFBundleIdentifier com.snowlightmap.app.widget
-holds "the extension's name" "$APPEX/Info.plist" CFBundleDisplayName Snowlight
-holds "what the extension is" "$APPEX/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.widgetkit-extension
-for KEY in CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
-  holds "the extension's $KEY, as the app's" "$APPEX/Info.plist" "$KEY" "$(plutil -extract "$KEY" raw -o - "$APP/Info.plist" 2>/dev/null || true)"
+holds "the app's own address" "$APP/Info.plist" CFBundleURLTypes.0.CFBundleURLSchemes.0 snowlight
+holds "the widget's identifier" "$WIDGET/Info.plist" CFBundleIdentifier com.snowlightmap.app.widget
+holds "the live card's identifier" "$CARD/Info.plist" CFBundleIdentifier com.snowlightmap.app.card
+holds "what the widget is" "$WIDGET/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.widgetkit-extension
+holds "what the live card is" "$CARD/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.message-payload-provider
+holds "what the live card starts with" "$CARD/Info.plist" NSExtension.NSExtensionPrincipalClass CardViewController
+holds "the live card's icon for Messages" "$CARD/Info.plist" MSMessagesExtensionStoreIconName "iMessage App Icon"
+for APPEX in "$WIDGET" "$CARD"; do
+  holds "${APPEX##*/}, its name" "$APPEX/Info.plist" CFBundleDisplayName Snowlight
+  for KEY in CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
+    holds "${APPEX##*/}, its $KEY as the app's" "$APPEX/Info.plist" "$KEY" "$(plutil -extract "$KEY" raw -o - "$APP/Info.plist" 2>/dev/null || true)"
+  done
 done
-du -sh "$APP" "$APPEX" || true
+if plutil -p "$CARD/Info.plist" | grep UsageDescription; then
+  echo "::error::The live card asks for a permission."
+  FAILED=1
+fi
+du -sh "$APP" "$WIDGET" "$CARD" || true
 if [ "$FAILED" -ne 0 ]; then
   ls -R "$APP/PlugIns" | head -40 || true
   exit 1
 fi
-echo "The app with the widget's proof was built, unsigned."
+echo "The app with its two extensions was built, unsigned."
