@@ -1447,7 +1447,7 @@ export interface DayEntry {
  * the status its timeline ended the day on; a status taken back by then counts nowhere.
  * One row per school with at least one such day, in school order: ``gaps`` as in
  * closings.json, and ``closed[i]``, ``delayed[i]``, ``remote[i]`` and
- * ``early_dismissal[i]`` are the i-th school's days.
+ * ``early_dismissal[i]`` are the i-th school's days. ``marks`` says which days those are.
  */
 export interface SeasonFile {
   readonly schema_version: SchemaVersion;
@@ -1470,6 +1470,11 @@ export interface SeasonFile {
   readonly delayed: readonly DayTally[];
   readonly remote: readonly DayTally[];
   readonly early_dismissal: readonly DayTally[];
+  /**
+   * The days counted, school by school in the file's order, each school's rising: as many of each
+   * status as its counts. Left out of a file that does not say them.
+   */
+  readonly marks?: readonly SeasonMark[];
 }
 
 /**
@@ -1478,6 +1483,14 @@ export interface SeasonFile {
  * @maximum 366
  */
 export type DayTally = number;
+
+/**
+ * One day counted for one school: the days since the first day counted, times 4, plus the status (0
+ * closed, 1 delayed, 2 remote, 3 early dismissal).
+ * @minimum 0
+ * @maximum 1463
+ */
+export type SeasonMark = number;
 
 // opens --------------------------------------------------------------------------
 
