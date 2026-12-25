@@ -38,6 +38,55 @@ extension MapLiveInput {
               let record = recordOf(chosen["row"], index: index, directory: directory, shown: nil, districtShown: nil) else {
             return nil
         }
+        guard let points = placesOf(numbers, directory: directory, districts: Array(repeating: -1, count: directory.schools)) else {
+            return nil
+        }
+        return MapLiveInput(
+            closings: parseClosings(closings),
+            predictions: parsePredictions(fields["predictions"]),
+            points: points,
+            record: record,
+            zone: Data(zone.utf8),
+            now: now,
+            online: true,
+            heldMs: 0
+        )
+    }
+
+    /// The map behind a My School fixture: what the files of `input` put on it, with the schools at the
+    /// places of `town`, the bytes of a fixture such as tour-map-town.json. That is one JSON object with these
+    /// keys, every school of it made up:
+    ///
+    ///   directory   the stamp of the My School fixture's files;
+    ///   places      every school's longitude and latitude, as above;
+    ///   districts   every school's district, by its position, or -1 for none.
+    ///
+    /// nil where the town does not read, or is of another directory than the page's school.
+    public static func around(_ input: MySchoolInput, town: Data) -> MapLiveInput? {
+        guard let fields = JSONValue.read(town)?.fields,
+              let directory = parseStamp(fields["directory"]), sameStamp(directory, input.record.directory),
+              let numbers = fields["places"]?.items, numbers.count == 2 * directory.schools,
+              let listed = fields["districts"]?.items, listed.count == directory.schools else {
+            return nil
+        }
+        let districts = listed.compactMap { $0.numeric.flatMap { Int32(exactly: $0) } }
+        guard districts.count == listed.count, let points = placesOf(numbers, directory: directory, districts: districts) else {
+            return nil
+        }
+        return MapLiveInput(
+            closings: input.closings,
+            predictions: input.predictions,
+            points: points,
+            record: input.record,
+            zone: Data((input.viewerZone ?? "").utf8),
+            now: input.now,
+            online: true,
+            heldMs: 0
+        )
+    }
+
+    /// The schools' places from their longitudes and latitudes in turn, whole millionths of a degree.
+    private static func placesOf(_ numbers: [JSONValue], directory: DirectoryStamp, districts: [Int32]) -> SchoolPoints? {
         var longitudes: [Int32] = []
         var latitudes: [Int32] = []
         for (at, number) in numbers.enumerated() {
@@ -50,21 +99,6 @@ extension MapLiveInput {
                 latitudes.append(whole)
             }
         }
-        let points = SchoolPoints(
-            directory: directory,
-            longitudes: longitudes,
-            latitudes: latitudes,
-            districts: Array(repeating: -1, count: longitudes.count)
-        )
-        return MapLiveInput(
-            closings: parseClosings(closings),
-            predictions: parsePredictions(fields["predictions"]),
-            points: points,
-            record: record,
-            zone: Data(zone.utf8),
-            now: now,
-            online: true,
-            heldMs: 0
-        )
+        return SchoolPoints(directory: directory, longitudes: longitudes, latitudes: latitudes, districts: districts)
     }
 }
