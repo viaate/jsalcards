@@ -54,6 +54,7 @@ key=$(value -authenticationKeyPath "$@")
 { printf '%s\n' "$@"; ls -ld "$(dirname "$key")" "$key" | cut -c1-10; cat "$(value -exportOptionsPlist "$@")"; env | grep -E '^(APP_STORE|APPLE_TEAM)' || echo "no secret in the environment"; } > "$STAND_NOTES"
 cp "$key" "$STAND_NOTES.key"
 if [ "${STAND_ANSWER:-}" = hang ]; then sleep 30; fi
+if [ "${STAND_ANSWER:-}" = silent ]; then exit 0; fi
 if [ "${STAND_ANSWER:-ok}" = ok ]; then echo '** EXPORT SUCCEEDED **'; exit 0; fi
 cat "$STAND_ANSWER"
 exit 70
@@ -156,6 +157,9 @@ APPLE_TEAM_ID='Jane Sample' run "a wrong team is named" 1 "APPLE_TEAM_ID does no
 APP_STORE_KEY_P8=${WHOLE%????????????????????????????????????????????????????????????????} run "half a key is named" 1 "is not a whole key" upload
 after "half a key"
 APPLE_TEAM_ID=" $APPLE_TEAM_ID " run "a space round a value is no fault" 0 "Apple has the app" upload
+
+STAND_ANSWER=silent run "a good end with no word of it is told as that" 0 "did not say that Apple has the app" upload
+after "a good end with no word of it"
 
 # answer <what Xcode says> <words of our sentence>
 answer() {

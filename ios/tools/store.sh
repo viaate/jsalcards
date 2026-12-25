@@ -281,7 +281,11 @@ PLIST
   trap 'kill "$XCODE" 2>/dev/null || true; exit 130' INT
   wait "$XCODE" || ended=$?
   clean
-  if [ "$ended" -eq 0 ] && grep -qF '** EXPORT SUCCEEDED **' "$log"; then
+  if [ "$ended" -eq 0 ]; then
+    if ! grep -qiE 'EXPORT SUCCEEDED|upload succeeded' "$log"; then
+      echo "::warning::Xcode ended well but did not say that Apple has the app. Look in App Store Connect, under TestFlight."
+      return 0
+    fi
     echo "[$SECONDS s] Apple has the app: version $(held CFBundleShortVersionString), build $(held CFBundleVersion)."
     echo "It takes Apple some minutes to get it ready. Then it is in TestFlight in App Store Connect; Apple writes a mail if something is wrong with it."
     return 0
