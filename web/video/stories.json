@@ -1204,6 +1204,96 @@
         "Growing up could wait a day. / Go build a snowman, it said.",
         "Snowlight can't build the snowman, / only predict the snow day."
       ],
+      "inThisTown": {
+        "bars": 10,
+        "lines": [
+          {
+            "bar": 0,
+            "say": "In this town, homework is a *snowman*.",
+            "shot": "Jefferson County from above at night, snow falling, the real streets, the town sign JEFFERSON COUNTY. A snowman as tall as the school stands before it, a school backpack on its back and a paper tag HOMEWORK on one arm. Block kids on a ladder set the last button. It has no nose yet.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 1,
+            "after": 0.44,
+            "say": "A carrot is *extra credit*.",
+            "shot": "Three small snowmen on three school desks, a block kid behind each. One kid pushes in a carrot and +5 pops up. The kid beside it looks, and pushes in two.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2,
+            "after": 0.38,
+            "say": "Late work *melts*.",
+            "shot": "A kid runs in through the classroom door with a snowman in both arms, the clock past eight. It is a head shorter on the first word; on 'melts' only the hat is left in the kid's hands.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 2.75,
+            "after": 0.33,
+            "say": "One kid turned in a *puddle*.",
+            "shot": "The teacher's desk, close. A puddle on a tray, two buttons and a carrot floating in it. The kid behind it stands very straight and proud. One drop falls off the desk.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 3.5,
+            "after": 0.43,
+            "say": "This one is *real*.",
+            "shot": "Hard cut to the dark country, one warm light at the eastern tip of West Virginia, there on the first frame. The drop begins.",
+            "fact": "Jefferson County Schools in West Virginia was completely closed on Wednesday, December 16, 2020"
+          },
+          {
+            "bar": 3.75,
+            "after": 0.3,
+            "say": "Jefferson County, West Virginia, 2020.",
+            "shot": "The drop lands on the real county between its rivers. A small plate reads Wed, Dec 16, 2020. The one camera flight of the video ends here.",
+            "fact": "Jefferson County Schools in West Virginia was completely closed on Wednesday, December 16, 2020",
+            "stay": true
+          },
+          {
+            "bar": 5.25,
+            "after": 0.42,
+            "say": "Online school got a *snow day*.",
+            "shot": "A kid at a kitchen table before a laptop with a grid of block faces. Face after face leaves its square, then on 'snow day' the laptop folds itself shut. In the dark window behind, the county's 16 schools turn blue one by one.",
+            "fact": [
+              "The schools were open only for remote learning at the time.",
+              "closed for virtual"
+            ]
+          },
+          {
+            "bar": 6,
+            "after": 0.34,
+            "say": "The letter said, go build a *snowman*.",
+            "shot": "The letter of light with its real last words, 'for tomorrow...go build a snowman.' The three dots roll off the paper, grow, and stack themselves into a snowman. No name and no signature on the letter.",
+            "fact": "but for tomorrow…go build a snowman."
+          },
+          {
+            "bar": 7,
+            "after": 0.38,
+            "say": "Growing up can *wait*.",
+            "shot": "A door frame with pencil marks for a kid's height, one mark a year. The kid stands against it under a hat far too large, then runs out through the door into the snow. The pencil is left swinging on its string.",
+            "fact": "We will return to the serious and urgent business of growing up on Thursday"
+          },
+          {
+            "bar": 7.75,
+            "after": 0.45,
+            "say": "The puddle got an *A*.",
+            "shot": "CALLBACK: the puddle again on the teacher's desk, the kid as straight as before. A small paper flag with a red A is planted in it on 'A'. The carrot turns round once.",
+            "fact": "deadpan, no claim"
+          },
+          {
+            "bar": 8.5,
+            "after": 0.52,
+            "say": "Snowlight can't grade puddles, only predict *snow days*.",
+            "shot": "The country at night, snow. The big snowman leans on the last letter of the name Snowlight, without a nose. The real closings of Tue, Dec 15 light one by one. In the last half second it stands in the first picture again, still without its carrot.",
+            "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
+          }
+        ],
+        "caption": "In this town, homework is a snowman.\nWould your teacher accept a puddle?\n#jeffersoncounty #inthistown #school #snowday #snowlight",
+        "thumbnail": {
+          "words": "HOMEWORK: / *ONE SNOWMAN*",
+          "at": 1.6
+        }
+      },
       "facts": [
         {
           "fact": "Jefferson County Schools in West Virginia was completely closed on Wednesday, December 16, 2020: 'Closed for students… closed for virtual… closed for staff.'",
