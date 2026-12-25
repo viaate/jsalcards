@@ -64,7 +64,12 @@ final class LiveCardTests: XCTestCase {
 
     /// The words of a card, in the order it holds them, its spoken line left out.
     private func words(_ card: LiveCard) -> [String] {
-        return (shownTexts(in: card.says) + [card.foot].compactMap { $0 }).map { $0.drawnString }
+        return (shownTexts(in: card.says) + [card.foot].compactMap { $0 }).map(plain)
+    }
+
+    /// The site's times have a narrow space before AM and PM; here a plain one, to be read.
+    private func plain(_ text: ShownText) -> String {
+        return text.drawnString.replacingOccurrences(of: "\u{202f}", with: " ")
     }
 
     private func evening(_ chance: Double, made: String = "2027-01-11T22:02:00Z") throws -> PredictionsFile {
@@ -77,7 +82,7 @@ final class LiveCardTests: XCTestCase {
         let sent = try card("2027-01-11T22:03:00Z", try closings("2027-01-11T22:02:00Z"), try evening(0.41))
         XCTAssertEqual(sent.school?.drawnString, "Maple Street School")
         XCTAssertEqual(words(sent), ["41", "%", "Chance of no school Tuesday", "Live · 5:02 PM"])
-        XCTAssertEqual(sent.spoken.drawnString, "Snowlight. Maple Street School. 41% chance of no school Tuesday.")
+        XCTAssertEqual(plain(sent.spoken), "Snowlight. Maple Street School. 41% chance of no school Tuesday.")
         XCTAssertFalse(sent.isOver)
 
         let later = try card("2027-01-12T01:15:00Z", try closings("2027-01-12T01:14:00Z"), try evening(0.64, made: "2027-01-12T01:10:00Z"), memory: sent.memory)
@@ -90,7 +95,7 @@ final class LiveCardTests: XCTestCase {
         }
         XCTAssertEqual(posted.status, .closed)
         XCTAssertEqual(words(closed), ["Closed", "Tuesday, January 12", "Posted 5:42 AM"])
-        XCTAssertEqual(closed.spoken.drawnString, "Snowlight. Maple Street School. Closed. Tuesday, January 12. Posted 5:42 AM.")
+        XCTAssertEqual(plain(closed.spoken), "Snowlight. Maple Street School. Closed. Tuesday, January 12. Posted 5:42 AM.")
     }
 
     /// It is about the day it was sent for: another day's closing or chance never stands on it.
@@ -133,7 +138,7 @@ final class LiveCardTests: XCTestCase {
         let first = try card("2027-01-11T22:03:00Z", nil, nil, settled: false)
         XCTAssertEqual(first.says, .loading)
         XCTAssertNil(first.memory)
-        XCTAssertEqual(first.spoken.drawnString, "Snowlight. Maple Street School. Loading.")
+        XCTAssertEqual(plain(first.spoken), "Snowlight. Maple Street School. Loading.")
         // Opened again later: the last number, marked as old and with its time, until the new one is had.
         let kept = try XCTUnwrap(try card("2027-01-11T22:03:00Z", try closings("2027-01-11T22:02:00Z"), try evening(0.41)).memory)
         let again = try card("2027-01-12T01:15:00Z", nil, nil, memory: kept, settled: false, hasRecord: false)
@@ -143,7 +148,7 @@ final class LiveCardTests: XCTestCase {
         XCTAssertTrue(old.isOld)
         XCTAssertEqual(again.school?.drawnString, "Maple Street School")
         XCTAssertEqual(words(again).last, "Updated 5:02 PM")
-        XCTAssertEqual(again.spoken.drawnString, "Snowlight. Maple Street School. 41% chance of no school Tuesday. Updated 5:02 PM.")
+        XCTAssertEqual(plain(again.spoken), "Snowlight. Maple Street School. 41% chance of no school Tuesday. Updated 5:02 PM.")
         // A chance read before the closings file is no word yet: a closing may be posted.
         XCTAssertEqual(try card("2027-01-11T22:03:00Z", nil, try evening(0.41), settled: false).says, .loading)
         // A posted row is.
@@ -198,12 +203,17 @@ final class LiveCardTests: XCTestCase {
     /// The day over, it stays at its last true word with the day, and asks for nothing: also where only the kept word
     /// has the school's clock.
     func testTheDayIsOver() throws {
-        let closed = try XCTUnwrap(try card("2027-01-12T10:50:00Z", try closings("2027-01-12T10:49:00Z", status: 0, ago: 7), nil, memory: nil).memory)
+        let row = try closings("2027-01-12T10:49:00Z", status: 0, ago: 7)
+        let closed = try XCTUnwrap(try card("2027-01-12T10:50:00Z", row, try chances("2027-01-12T10:30:00Z", tuesday, 0.71, 0.2)).memory)
+        let noClock = try XCTUnwrap(try card("2027-01-12T10:50:00Z", row, nil).memory)
         let chance = try XCTUnwrap(try card("2027-01-12T01:15:00Z", try closings("2027-01-12T01:14:00Z"), try evening(0.64, made: "2027-01-12T01:10:00Z")).memory)
         let quiet = try XCTUnwrap(try card("2027-01-12T15:00:00Z", try closings("2027-01-12T14:59:00Z"), try chances("2027-01-12T14:50:00Z", tuesday, 0.41, 0.88)).memory)
         // 11:59 PM on Tuesday is still the day; at midnight it is over.
         XCTAssertFalse(try card("2027-01-13T04:59:00Z", nil, nil, memory: closed).isOver)
         XCTAssertTrue(try card("2027-01-13T05:00:00Z", nil, nil, memory: closed).isOver)
+        // Where the school's clock is not known it waits until the day is over everywhere.
+        XCTAssertFalse(try card("2027-01-13T05:00:00Z", nil, nil, memory: noClock).isOver)
+        XCTAssertTrue(try card("2027-01-13T14:00:00Z", nil, nil, memory: noClock).isOver)
         for hasRecord in [true, false] {
             let after = try card("2027-01-13T14:00:00Z", nil, nil, memory: closed, hasRecord: hasRecord)
             XCTAssertTrue(after.isOver)
@@ -338,9 +348,9 @@ final class LiveCardTests: XCTestCase {
         let model = try page("2027-01-11T22:03:00Z", try closings("2027-01-11T22:02:00Z"), try evening(0.41))
         let text = try XCTUnwrap(model.text)
         XCTAssertEqual(text.link, try link())
-        XCTAssertEqual(text.line.drawnString, "41% at 5:02 PM")
+        XCTAssertEqual(plain(text.line), "41% at 5:02 PM")
         XCTAssertEqual(text.latest.drawnString, "Latest at snowlightmap.com")
-        XCTAssertEqual(text.summary.drawnString, "Maple Street School: 41% at 5:02 PM")
+        XCTAssertEqual(plain(text.summary), "Maple Street School: 41% at 5:02 PM")
         // The picture says both too, and is the live card's own.
         XCTAssertEqual(words(text.card), ["41", "%", "Chance of no school Tuesday", "41% at 5:02 PM"])
         XCTAssertEqual(text.card.school?.drawnString, "Maple Street School")
@@ -348,14 +358,14 @@ final class LiveCardTests: XCTestCase {
         XCTAssertFalse(shownTexts(in: model).contains(text.line))
         // On a phone in another zone the school's clock is named, for who gets it.
         let away = try XCTUnwrap(try page("2027-01-11T22:03:00Z", try closings("2027-01-11T22:02:00Z"), try evening(0.41), viewer: "America/Los_Angeles").text)
-        XCTAssertEqual(away.line.drawnString, "41% at 5:02 PM ET")
+        XCTAssertEqual(plain(away.line), "41% at 5:02 PM ET")
     }
 
     func testTheTextIsOfTheDayThePageLeadsWith() throws {
         let row = try closings("2027-01-12T10:49:00Z", status: 0, ago: 7)
         let closed = try XCTUnwrap(try page("2027-01-12T10:50:00Z", row, try chances("2027-01-12T10:30:00Z", tuesday, 0.71, 0.2)).text)
         XCTAssertEqual(closed.link, try link())
-        XCTAssertEqual(closed.line.drawnString, "Closed at 5:42 AM")
+        XCTAssertEqual(plain(closed.line), "Closed at 5:42 AM")
         XCTAssertEqual(words(closed.card), ["Closed", "Tuesday, January 12", "Posted 5:42 AM"])
         // Posted the evening before: the other day leads, and the card is of it.
         let eve = try XCTUnwrap(try page("2027-01-11T17:00:00Z", try closings("2027-01-11T16:59:00Z", status: 0), nil).text)
@@ -363,7 +373,7 @@ final class LiveCardTests: XCTestCase {
         // Nothing on file on a Saturday: the next school day's, whose chance shows up in the card.
         let saturday = try XCTUnwrap(try page("2027-01-16T15:12:00Z", try closings("2027-01-16T15:07:00Z"), try chances("2027-01-16T15:00:00Z", "2027-01-16", nil, nil)).text)
         XCTAssertEqual(saturday.link, try link(try XCTUnwrap(nextChance("2027-01-16")).day))
-        XCTAssertEqual(saturday.line.drawnString, "Updated 10:07 AM")
+        XCTAssertEqual(plain(saturday.line), "Updated 10:07 AM")
         // Nothing said, nothing to text.
         XCTAssertNil(try page("2027-01-12T10:50:00Z", nil, nil).text)
     }

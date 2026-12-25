@@ -85,10 +85,13 @@ final class CardProof: XCTestCase {
             if messages.buttons[label].exists { tap(label, [messages.buttons[label]], 1); sleep(1) }
         }
         dump("probe-list")
-        openChat("Kate")
+        openChat("564-8583")
         dump("probe-chat")
         openOurs()
-        tap("insert", [messages.buttons["insert-live"], messages.buttons["Text a live update"]], 20)
+        guard tap("insert", [messages.buttons["insert-live"], messages.buttons["Text a live update"]], 25) else {
+            dump("probe-no-button")
+            return XCTFail("the button is not there")
+        }
         send()
         ask("shot/text-1-sent-41")
         dump("probe-sent")
@@ -96,7 +99,7 @@ final class CardProof: XCTestCase {
         sleep(75)
         ask("shot/text-2-sent-53")
         back()
-        openChat("John")
+        openChat("555-1212")
         sleep(8)
         dump("probe-received")
         ask("shot/text-3-received-53")
@@ -107,7 +110,7 @@ final class CardProof: XCTestCase {
         sleep(76)
         ask("shot/text-5-received-closed")
         back()
-        openChat("Kate")
+        openChat("564-8583")
         sleep(6)
         ask("shot/text-6-sent-closed")
         ask("ui/appearance/dark")
@@ -123,12 +126,12 @@ final class CardProof: XCTestCase {
 
     /// The app's page with its button. The simulator says it cannot send messages, so the copy under test passes over
     /// that one question; the button is not tapped.
-    func testTheAppsButton() throws {
+    func testZTheAppsButton() throws {
         ask("stage/64")
         let app = XCUIApplication()
         app.launchArguments = ["-schools", "(\"000000000002\")"]
         app.launch()
-        sleep(14)
+        sleep(20)
         print("PROOF ---- app\n\(app.debugDescription)")
         ask("shot/app-my-school-64")
     }

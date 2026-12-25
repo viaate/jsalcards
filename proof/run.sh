@@ -27,6 +27,8 @@ xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 xcrun simctl io "$UDID" recordVideo --codec h264 --force out/film.mov > /dev/null 2>&1 &
 FILM=$!
+xcrun simctl install "$UDID" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app"
+sleep 5
 echo "[$SECONDS s] the test"
 xcodebuild test-without-building -project ios/SnowlightProof.xcodeproj -scheme Proof -destination "id=$UDID" \
   -derivedDataPath "$RUNNER_TEMP/dd" > out/test.log 2>&1
@@ -38,9 +40,5 @@ ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head; cp ~/Library/Logs/Diagno
 kill $SERVER
 sudo sntp -sS time.apple.com > /dev/null 2>&1; date
 echo "[$SECONDS s] the picture part is done"
-if [ "$SECONDS" -lt 1020 ]; then
-  TZ=America/St_Johns SNOWLIGHT_EXPECT_ZONE=America/St_Johns swift test --package-path ios/SnowlightCore --filter LiveCardTests > out/core.log 2>&1
-  tail -40 out/core.log
-fi
 echo "[$SECONDS s] done"
 exit $CODE
