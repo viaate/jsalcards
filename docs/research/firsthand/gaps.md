@@ -467,7 +467,7 @@ Read by the pipeline's own client on 2026-12-24 at 22:34:47 UTC (200, 307,456 by
 | Article | What says who is closed, and when | Rows before | Rows now |
 |---|---|---|---|
 | "Multiple Schools Close Tuesday Due to Icy Roads" | a sentence that districts have announced closures as of that morning, then a list of names; the title names the day | 0 | 6 |
-| "Emergency school closures at District 93" | its opening sentence: all schools of one named district, on a weekday with its date | 1, its headline | 1, the district |
+| A story titled for emergency closures at one numbered district | its opening sentence: all schools of one named district, on a weekday with its date | 1, its headline | 1, the district |
 | "More school closures announced across Eastern Idaho" | a sentence that more schools have announced closures on a weekday, then a list of names | 1, its headline | 10 |
 
 Each row is for the day its article names. A name with no status is read as closed only when the sentence that leads
@@ -489,9 +489,9 @@ What of KIFI's articles still lights nothing:
   closed or delayed Wednesday, March 6:"). The live reader reads each row together with that sentence, cannot tell which
   of the two it says, and holds it: none of the 19 rows of 2024-03-06 would light. Rows that say "closed" under a
   sentence of closures alone do light since this day.
-- **Stories of a single closing** ("Taylorview Middle School closed Thursday ..."). Each is one row named by its
-  headline, and the matcher places none of the 20 headlines. "Teton Elementary Closed Monday Due to Power Outage"
-  (2026-12-21) is not even read, for want of the word "school" in its title.
+- **Stories of a single closing** (one school's name and "closed Thursday" in the title). Each is one row named by its
+  headline, and the matcher places none of the 20 headlines. One of 2026-12-21, about an elementary, is not even read,
+  for want of the word "school" in its title.
 
 ## Critics' second round (s4, 2026-10-13 evening)
 

@@ -65,8 +65,8 @@ gives these rows or none; under one of the older titles they stand in for what w
 the same lines, and every other row stays as it was typed. The prose around the list is never
 read.
 
-One more title, "Emergency school closures at District 93", opens with one sentence that says
-it all ("all <district> schools will be closed tomorrow, Thursday Jan. 7."): held to that
+One more title, "Emergency school closures at District <number>", opens with one sentence that
+says it all ("all <district> schools will be closed tomorrow, Thursday Jan. 7."): held to that
 sentence (:data:`_WHOLE_DISTRICT`), it is one row, the district's, for the date it gives.
 
 The rows are dated (``Listing.dated_rows``): the live reader keeps an article's rows only
@@ -132,7 +132,7 @@ written since December 2026: it is read by the sentence over its list or not at 
 _DISTRICT_TITLE = re.compile(
     r"\bschool\s+clos(?:ures?|ings?)\s+at\s+(?:[\w'.-]+\s+){0,4}?district\b", re.IGNORECASE
 )
-"""Titles of a story of one whole district's closing ("... school closures at District 93")."""
+"""Titles of a story of one whole district's closing ("... closures at District <number>")."""
 _STORY_TITLE = re.compile(
     r"\b(?:schools?|classes|class)\b(?:\W+[\w'-]+){0,5}?\W+(?:closed|cancell?ed)\b"
     r"|\b(?:cancell?ed|cancels|cancel|cancell?ing|closes)\W+(?:[\w'-]+\W+){0,2}?"

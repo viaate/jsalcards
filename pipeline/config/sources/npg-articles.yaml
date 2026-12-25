@@ -114,7 +114,7 @@ stations:
     and 16, in a new form. The closed schools and districts are named with no status beside them, under
     a sentence that says it for all of them (''Multiple Schools Close Tuesday Due to Icy Roads'', ''More
     school closures announced across Eastern Idaho''), and one whole district''s closing is told in one
-    sentence (''Emergency school closures at District 93''). wp_closings reads both forms since that day.'
+    sentence, under a title of emergency closures at that district. wp_closings reads both forms since that day.'
   list_files: []
   page_check: null
   robots:
