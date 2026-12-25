@@ -2056,15 +2056,15 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   though the browser may keep a link's request going for a while after the link is taken out
   (`web/src/app/late-code.ts`, `web/tools/chunk-url.ts`, `web/src/pwa/config.ts`). A panel's code
   is tried for only while a panel that needs it is open; the next to open starts the tries again.
+  Its import keeps Vite's module preloads, so once its files have come the browser asks for all
+  its chunks at once, from its cache, rather than one level of imports at a time, each level
+  waiting on a turn of a main thread that a map in flight gives up a frame at a time (a ZIP code's
+  panel picked as the map flies came about a fifth later without them).
   Search's code, its results list and the account sheet load the same way, tried for while the
   person is at the search field or has asked for the sheet. The search index is asked for again
   after a failed request, a server's error or 20 s with nothing of it: 1 s later, each wait
   doubling up to 30 s, while there is text to search, and at the next focus of the field; the
   text typed by then is searched once it comes (`web/src/app/search.ts`).
-  Its import keeps Vite's module preloads, so once its files have come the browser asks for all
-  its chunks at once, from its cache, rather than one level of imports at a time, each level
-  waiting on a turn of a main thread that a map in flight gives up a frame at a time (a ZIP code's
-  panel picked as the map flies came about a fifth later without them).
   The app's own code (`web/src/app/boot.ts`) is fetched first too, each file again after a failed
   or stalled download, but for the chunks it shares with the address store and the map's code,
   which ask for them before it. Some browsers keep a module that failed to download failed, with
@@ -2084,8 +2084,8 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   it answered), a chunk the app's code shares with code the page asks for first, the address
   store, the map's code or the data reader's cache keeper, whose first request, theirs, failed
   (those built as `files`, `bounds`, `url`, `data-files`, `keep` and the two `school-names`), and
-  the page's first script failing, or a file of a panel's or the account sheet's code that the
-  server no longer has, as in a tab left open over a new version. The page then loads again at the same address (`snowlightLost`
+  the page's first script failing, or a file of a panel's, the account sheet's or search's code
+  that the server no longer has while someone waits for it, as in a tab left open over a new version. The page then loads again at the same address (`snowlightLost`
   in `web/index.html`), for a panel's code only while a panel that needs it is open, never by
   itself for one the person has closed, and not twice in a row: lost again within ten minutes of
   that load, the module keeps failing, and the page stays as it is; lost later, in a tab kept
