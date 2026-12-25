@@ -198,9 +198,15 @@ async function visit(
   browser: Browser,
   query: string,
   hold: RegExp | null = null,
-  options: BrowserContextOptions & { readonly script?: () => void } = {},
+  options: BrowserContextOptions & {
+    readonly script?: () => void;
+    /** Whether every request for the street tiles fails. */
+    readonly tilesFail?: boolean;
+    /** Waits, in milliseconds, that never end: what they would do in the end has to come sooner. */
+    readonly endless?: readonly number[];
+  } = {},
 ): Promise<Visit> {
-  const { script, ...rest } = options;
+  const { script, tilesFail = false, endless = [], ...rest } = options;
   const context = await browser.newContext({
     ...devices['Pixel 7'],
     timezoneId: 'America/Chicago',
@@ -233,6 +239,10 @@ async function visit(
     await route.fulfill({ ...answer, headers }).catch(() => undefined);
   });
   await context.route(`${TILES}**`, async (route) => {
+    if (tilesFail) {
+      await route.abort();
+      return;
+    }
     await held(route);
     const json = !route.request().url().endsWith('.pbf');
     const body = json ? JSON.stringify({ tiles: [`${TILES}t/{z}/{x}/{y}.pbf`] }) : '';
@@ -242,6 +252,12 @@ async function visit(
       .catch(() => undefined);
   });
   await page.clock.install({ time: NOW });
+  // After the clock, which puts its own timers in.
+  await context.addInitScript((waits: readonly number[]) => {
+    const real = window.setTimeout.bind(window);
+    window.setTimeout = ((run: TimerHandler, wait?: number, ...rest: unknown[]) =>
+      waits.includes(wait ?? 0) ? 0 : real(run, wait, ...rest)) as typeof window.setTimeout;
+  }, endless);
   await page.goto(`${site.url}${query}`, { waitUntil: 'commit' });
   return { context, page, asked, errors, release };
 }
@@ -429,29 +445,33 @@ test('a connection lost as the near map is drawn keeps neither the mode switch n
 const mapMade = (page: Page): Promise<unknown> =>
   page.waitForFunction(() => window.snowlightMap?.getZoom() !== undefined, null, WAIT);
 
+/** How long a link's map waits for its tiles before it shows as it is (index.ts LINK_REVEAL_MS). */
+const REVEAL = 4000;
+/** How long the rest waits for the near map at the very most (opener.ts NEAR_LIMIT_MS). */
+const NEAR_LIMIT = 12_000;
+
 test('street tiles that fail do not hold the map back: it shows what it has at once', async ({
   browser,
 }) => {
   const { context, page, asked } = await visit(browser, `?school=${ALPHA.id}`, null, {
-    script: () => undefined,
+    tilesFail: true,
+    endless: [REVEAL, NEAR_LIMIT],
   });
-  await context.route(`${TILES}**`, (route) => route.abort());
-  await page.reload({ waitUntil: 'commit' });
-  asked.length = 0;
   await mapMade(page);
-  // Well before the longest it waits for tiles still on their way (LINK_REVEAL_MS).
-  await expect(page.locator('.map.is-live')).toBeVisible({ timeout: 3000 });
-  await expect.poll(() => count(asked, /data\/schools\/points/), { timeout: 4500 }).toBe(1);
+  await expect(page.locator('.map.is-live')).toBeVisible(WAIT);
+  await expect.poll(() => count(asked, /data\/schools\/points/), WAIT).toBe(1);
   await context.close();
 });
 
 test('street tiles that are slow hold the lights back a few seconds, not for as long as they take', async ({
   browser,
 }) => {
-  const { context, page, asked } = await visit(browser, `?school=${ALPHA.id}`, /\.pbf$/);
+  const { context, page, asked } = await visit(browser, `?school=${ALPHA.id}`, /\.pbf$/, {
+    endless: [NEAR_LIMIT],
+  });
   await mapMade(page);
-  await expect(page.locator('.map.is-live')).toBeVisible({ timeout: 6000 });
-  await expect.poll(() => count(asked, /data\/schools\/points/), { timeout: 4500 }).toBe(1);
+  await expect(page.locator('.map.is-live')).toBeVisible(WAIT);
+  await expect.poll(() => count(asked, /data\/schools\/points/), WAIT).toBe(1);
   await context.close();
 });
 
@@ -463,10 +483,11 @@ test('a drag or a wheel on the still country moves the map, before its tiles are
       viewport: { width: 1200, height: 800 },
       isMobile: false,
       hasTouch: false,
+      endless: [REVEAL],
     });
     await mapMade(page);
     await expect
-      .poll(() => page.evaluate(() => window.snowlightMap?.getZoom() ?? 0))
+      .poll(() => page.evaluate(() => window.snowlightMap?.getZoom() ?? 0), WAIT)
       .toBeGreaterThan(8);
     const view = (): Promise<string> =>
       page.evaluate(() => {
@@ -485,8 +506,8 @@ test('a drag or a wheel on the still country moves the map, before its tiles are
       await page.waitForTimeout(100);
       await page.mouse.wheel(0, 300);
     }
-    await expect(page.locator('.map.is-live')).toBeVisible({ timeout: 1000 });
-    await expect.poll(view, { timeout: 1500 }).not.toBe(before);
+    await expect(page.locator('.map.is-live')).toBeVisible(WAIT);
+    await expect.poll(view, WAIT).not.toBe(before);
     await context.close();
   }
 });
