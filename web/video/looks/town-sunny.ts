@@ -561,7 +561,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
         golden(
           frame,
           { at, y: 570, r: 176, light: 1 - 0.999 * gray, low: 0.25 },
-          { gray, own: 0.8 * (1 - gray) },
+          { gray, own: 0.8 },
           things,
           ({ x, y, r }) => {
             const go = glide((t - TAKE.cloud + 0.3) / 1.1);
@@ -645,7 +645,12 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
             });
           },
         });
-        golden(frame, { at: [100, 0], y: 0, r: 1, light: 0, low: 0 }, { gray: 1, own: 0 }, things);
+        golden(
+          frame,
+          { at: [100, 0], y: 0, r: 1, light: 0, low: 0 },
+          { gray: 1, own: 0.8 },
+          things,
+        );
         const { cast } = lay(frame, heart, meter);
         const high = 17 + 3.4 * Math.cos(((along + 12) / 15.6) * Math.PI * 2);
         const [x, y] = cast(-70, along, high);
@@ -683,7 +688,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
             front: 20 + 440 * smooth((since - 0.05) / 0.95) ** 1.3,
             hot: 1 - smooth((since - 0.8) / 0.5),
             gray: 1 - smooth(since / 0.9),
-            own: 0.6 * smooth((since - 0.3) / 0.6),
+            own: 0.8,
           },
           [
             ...week(frame, {

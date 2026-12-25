@@ -477,4 +477,5 @@ Keep y 270 to 330 px free for the address, and y 810 to 950 for the captions: no
 stand, walk, run, sit, turn the head, point, throw the arms up, shrug and carry a thing; there are
 grown-ups and children of any size, told apart by hat, scarf, bag, vest and hair. `someone(7, 'child')` is
 always the same child, `pose(t, from)` moves into a pose and out of it, and `strideOf` keeps the feet
-from sliding.
+from sliding. They can wear big sunglasses (`shades`) and sunscreen (`cream`), and lie on the back
+(`onBack`, in a room turned for it, as in `town-sunny.ts`).

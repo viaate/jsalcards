@@ -464,7 +464,8 @@ export function town(heart: Point, meter: number): Town {
             const face = polygon(cast, ring, high);
             if (face !== null) trace(g, face);
           }
-          const flat = blend(NIGHT, [50, 60, 74], (0.5 + (ours ? 0.35 : 0.06) * gray) * away);
+          const plain = blend(NIGHT, [50, 60, 74], (0.5 + (ours ? 0.35 : 0.06) * gray) * away);
+          const flat = ours ? blend(plain, [118, 70, 44], own * away) : plain;
           const tops = blend(flat, ours ? [206, 112, 40] : [150, 78, 32], gold * away * 0.9);
           if (gold > 0) {
             // The light lies on it from the sun's side.
