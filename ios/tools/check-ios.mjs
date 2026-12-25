@@ -3987,7 +3987,7 @@ const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/clo
 const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
 /** Shell/Shown.swift, with the one share sheet and the one notice's words. */
 const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\n';
-/** The clean files of the widget's proof. */
+/** The clean files of the widgets' project. */
 /** (j) The live card's files: the least that holds each form once. */
 const CARD_LINK_CLEAN = [
   'import Foundation',

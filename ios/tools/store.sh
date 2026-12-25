@@ -2,8 +2,10 @@
 # The app for the App Store and TestFlight, built and sent on a Mac GitHub runs (.github/workflows/ios-store.yml; what the
 # owner does first is in ios/README.md, "To the App Store").
 #
-#   store.sh archive   builds the app for iPhones, unsigned, and looks at what came out. It needs no
-#                      account and no secret, so tools/build.sh runs it on every push too.
+#   store.sh archive   builds the app for iPhones with its parts for other places in it, the Lock Screen's widgets
+#                      and the live card in Messages (project-widget.yml), unsigned, looks at what came out, and
+#                      writes in it what each part is allowed. It needs no account and no secret, so
+#                      tools/build.sh runs it on every push too.
 #   store.sh upload    signs that archive for the App Store and sends it to Apple.
 #   store.sh clean     removes the key's folder. The upload removes it itself, however it ends; the
 #                      workflow asks once more.
@@ -11,6 +13,12 @@
 # The build and the signing are two steps so that no key is on the machine while the app and its map
 # package are built. Automatic signing would also want a phone on the account before it signs a build
 # for one, and a new account has none; a signature for the App Store wants no phone.
+#
+# An unsigned app does not say what it is allowed, and the export goes by what it says: so the archive is given a
+# signature of nobody ("-"), which needs no account and holds the app group. The upload puts the real one in its place.
+#
+# To send the app without the live card, take the line "- project-card.yml" out of project-widget.yml. The widgets, the
+# version, the build number and all else are then as before, and this script looks for no card.
 #
 # The upload reads four values from its environment, which the workflow fills from GitHub's secrets:
 # APP_STORE_KEY_ID, APP_STORE_ISSUER_ID, APP_STORE_KEY_P8 and APPLE_TEAM_ID. The log of a run is public,
@@ -31,15 +39,17 @@ DD="$RUNNER_TEMP/dd"
 ARCHIVE="$RUNNER_TEMP/Snowlight.xcarchive"
 APP="$ARCHIVE/Products/Applications/Snowlight.app"
 KEY_FOLDER="$RUNNER_TEMP/store-key"
+SPEC=ios/project-widget.yml
+GROUP="group.$APP_ID"
 
 stop() {
   echo "::error::$1"
   exit 1
 }
 
-# held <key>: the value the built app's Info.plist gives, or nothing.
+# held <key> [part]: the value the Info.plist of the built app, or of a part in it, gives, or nothing.
 held() {
-  plutil -extract "$1" raw -o - "$APP/Info.plist" 2>/dev/null || true
+  plutil -extract "$1" raw -o - "${2:-$APP}/Info.plist" 2>/dev/null || true
 }
 
 # must <what it is> <what the app has> <what it must have>
@@ -48,9 +58,37 @@ must() {
   echo "  $1: $2"
 }
 
+# parts: the extensions the store's build has, a name and the end of its identifier a line.
+parts() {
+  echo "SnowlightWidget widget"
+  if grep -qxE '  - project-card\.yml' "$SPEC"; then echo "SnowlightCard card"; fi
+}
+
+# private_as <part> <file>: that a part holds its privacy file as it is written.
+private_as() {
+  if [ ! -f "$1/PrivacyInfo.xcprivacy" ] || ! cmp -s \
+    <(plutil -convert xml1 -o - "$1/PrivacyInfo.xcprivacy" | LC_ALL=C sort) \
+    <(plutil -convert xml1 -o - "$2" | LC_ALL=C sort); then
+    stop "The app does not hold $2 as it is written, at the top of ${1##*/}."
+  fi
+}
+
+# allow <what it is> <rights file or nothing>: a signature of nobody, with what it is allowed written in it.
+allow() {
+  if [ -n "${2:-}" ]; then
+    codesign --force --sign - --entitlements "$2" --generate-entitlement-der "$1"
+    if ! codesign --display --entitlements - --xml "$1" 2>/dev/null | grep -qF "<string>$GROUP</string>"; then
+      stop "${1##*/} does not say that it is allowed the app group $GROUP: the export would leave it out."
+    fi
+    echo "  ${1##*/} asks for the app group $GROUP"
+  else
+    codesign --force --sign - "$1"
+  fi
+}
+
 archive() {
   local version="" number=${STORE_BUILD_NUMBER:-1} log="$RUNNER_TEMP/xcodebuild-archive.log" pretty=cat
-  local sdk="" icon=""
+  local sdk="" icon="" part="" end="" key="" rights="$RUNNER_TEMP/rights.plist" one=""
   version=$(sed -n 's/^    MARKETING_VERSION: "\([0-9][0-9.]*\)"$/\1/p' ios/project.yml)
   case "$version" in
     ''|*[!0-9.]*) stop "The app's version could not be read from ios/project.yml (MARKETING_VERSION)." ;;
@@ -58,15 +96,16 @@ archive() {
   case "$number" in
     ''|*[!0-9.]*|.*|*.|*..*) stop "The build number '$number' is not whole numbers with dots between them." ;;
   esac
-  # An unsigned archive says nothing of what an app is allowed (its entitlements), so the export would
-  # sign without them: an app group would be missing with no word said.
-  if grep -qE '^[^#]*(CODE_SIGN_ENTITLEMENTS|entitlements:)' ios/project.yml; then
-    stop "ios/project.yml gives the app entitlements, which this way of signing would leave out (ios/README.md, \"To the App Store\")."
+  # What is allowed is written in below, from this one file: the group and nothing else.
+  sed "s/\$(SNOWLIGHT_APP_ID)/$APP_ID/" ios/Widget/AppGroup.entitlements > "$rights"
+  if [ "$(grep -c '<string>' "$rights")" -ne 1 ] || ! grep -qF "<string>$GROUP</string>" "$rights"; then
+    stop "ios/Widget/AppGroup.entitlements asks for something else than the one app group $GROUP."
   fi
+  "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec "$SPEC"
   if command -v xcbeautify >/dev/null 2>&1; then pretty=xcbeautify; fi
   rm -rf "$ARCHIVE"
   if ! xcodebuild archive \
-    -project ios/Snowlight.xcodeproj -scheme Snowlight -configuration Release \
+    -project ios/SnowlightWithWidget.xcodeproj -scheme Snowlight -configuration Release \
     -destination 'generic/platform=iOS' \
     -derivedDataPath "$DD" -archivePath "$ARCHIVE" \
     CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO CURRENT_PROJECT_VERSION="$number" \
@@ -98,17 +137,33 @@ archive() {
   esac
   if [ "${sdk%%.*}" -lt 26 ]; then stop "The app was built with the iOS $sdk SDK; the App Store takes 26 or newer."; fi
   echo "  the iOS SDK: $sdk"
-  if [ ! -f "$APP/PrivacyInfo.xcprivacy" ] || ! cmp -s \
-    <(plutil -convert xml1 -o - "$APP/PrivacyInfo.xcprivacy" | LC_ALL=C sort) \
-    <(plutil -convert xml1 -o - ios/App/PrivacyInfo.xcprivacy | LC_ALL=C sort); then
-    stop "The app does not hold ios/App/PrivacyInfo.xcprivacy as it is written, at its top."
-  fi
+  private_as "$APP" ios/App/PrivacyInfo.xcprivacy
   echo "  the privacy file is in it"
   if [ ! -f "$APP/MapLibre-LICENSE.txt" ]; then stop "The app does not hold the map engine's license (ios/App/MapLibre-LICENSE.txt)."; fi
   echo "  the map engine's license is in it"
   if [ -n "$(find "$APP" -name '*.mobileprovision' -print)" ]; then stop "The unsigned app holds a profile."; fi
   no_tour "$APP"
-  echo "The app is built for the App Store, unsigned: version $version, build $number."
+  must "the number of its parts" "$(find "$APP/PlugIns" -mindepth 1 -maxdepth 1 -name '*.appex' 2>/dev/null | wc -l | tr -d ' ')" "$(parts | wc -l | tr -d ' ')"
+  while read -r part end; do
+    one="$APP/PlugIns/$part.appex"
+    must "the identifier of $part" "$(held CFBundleIdentifier "$one")" "$APP_ID.$end"
+    for key in CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
+      must "$key in $part, as in the app," "$(held "$key" "$one")" "$(held "$key")"
+    done
+    case "$end" in widget) private_as "$one" ios/Widget/PrivacyInfo.xcprivacy ;; card) private_as "$one" ios/Card/PrivacyInfo.xcprivacy ;; esac
+    echo "  the privacy file of $part is in it"
+  done < <(parts)
+  must "the name of the shared folder" "$(held SnowlightGroup)" "$GROUP"
+  must "the name of the shared folder in SnowlightWidget" "$(held SnowlightGroup "$APP/PlugIns/SnowlightWidget.appex")" "$GROUP"
+  # From the inside out: a signature covers what is in it.
+  for one in "$APP"/Frameworks/*; do
+    if [ -e "$one" ]; then allow "$one"; fi
+  done
+  while read -r part end; do
+    case "$end" in widget) allow "$APP/PlugIns/$part.appex" "$rights" ;; *) allow "$APP/PlugIns/$part.appex" ;; esac
+  done < <(parts)
+  allow "$APP" "$rights"
+  echo "The app is built for the App Store, with no signature of anybody's: version $version, build $number."
 }
 
 # without_space <value>: the value with every space and line end taken out.
@@ -210,7 +265,9 @@ why() {
   elif said 'redundant binary|bundle version.*(already been used|must be higher|higher than)|already been uploaded'; then
     echo "Apple has a build with this number or a larger one. Run it again for a larger number; if .github/workflows/ios-store.yml was renamed, its numbers began again at 1 (ios/README.md, \"To the App Store\")."
   elif said 'app identifier.*(not available|cannot be registered)|failed registering bundle identifier|bundle identifier.*not available'; then
-    echo "The identifier $APP_ID is not in this account. The Account Holder registers it at developer.apple.com/account (Identifiers), then push again; if Apple says it is taken, another account has it."
+    echo "An identifier of the app is not in this account. The Account Holder registers $APP_ID, $APP_ID.widget and $APP_ID.card at developer.apple.com/account (Identifiers), then push again; if Apple says one is taken, another account has it."
+  elif said 'app.?group|application-groups'; then
+    echo "The app group is not in this account, or not ticked for both identifiers. The Account Holder registers $GROUP (Identifiers, App Groups) and turns App Groups on, with that group, for $APP_ID and $APP_ID.widget, then push again."
   elif said 'maximum number of.*certificates|certificate limit'; then
     echo "The account has as many distribution certificates as Apple allows. Remove one that is not used at developer.apple.com/account (Certificates), then push again."
   elif said 'network connection was lost|timed out|could not connect|internet connection|status code:? 5[0-9][0-9]|service unavailable|try again later'; then

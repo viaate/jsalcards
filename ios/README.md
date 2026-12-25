@@ -17,7 +17,8 @@ below).
 | `App/` | The app's entry point, five lines. |
 | `project.yml` | The XcodeGen spec. The `.xcodeproj` is made from it on the Mac runner and never committed. |
 | `Card/` | The app's part in Messages: the live card, an extension that draws a texted school's day in the chat and keeps it up to date ("The live card in Messages" below). |
-| `Widget/`, `project-widget.yml` | The proof of a widget (lead R39): an extension that shows the app's name and nothing else; and the spec that builds the app with both extensions. `project.yml` names none of it ("The widget's proof" below). |
+| `Widget/`, `project-widget.yml` | The Lock Screen's two widgets, and the spec that builds the app with both extensions, for a phone and for the App Store. `project.yml` names none of it ("The Lock Screen's widgets" below). |
+| `project-card.yml` | The live card's own part of that spec, taken in by one line of it. Without that line the app has no card and no button for one. |
 | `App.xcconfig` | The app target's settings file (M6): the real identifier where signing is off, and the git-ignored `Local.xcconfig` where it exists. |
 | `open.command`, `ON-YOUR-IPHONE.md` | M6: on the Mac, make the project and open it in Xcode; the owner's one-page guide. |
 | `tools/` | The scripts the workflows run, and the files they compare against; `tools/phone.sh` puts the app on the owner's phone (M6); `tools/store.sh` sends it to Apple ("To the App Store"). |
@@ -2106,7 +2107,8 @@ they are, and taps "My school was closed", which gives the 100 back.
 
 `.github/workflows/ios-store.yml` builds the app on one of GitHub's Macs, signs it for the App Store and
 sends it to Apple. From there it goes to TestFlight, which puts it on the owner's phone, and the same build
-can be sent in for the App Store. What goes is `project.yml`'s app: no widget and no Messages extension.
+can be sent in for the App Store. What goes is `project-widget.yml`'s app: with the Lock Screen's widgets and the
+live card in Messages. To send it without the card, take the line `- project-card.yml` out of that file.
 **What of it is proven:** the unsigned build and every look at it run on every push (`tools/build.sh`), and
 the script's own steps run against stand-ins (`tools/store-dry.sh`). The signing and the sending are not
 proven until the first real upload: no account was there to try them with.
@@ -2115,8 +2117,12 @@ proven until the first real upload: no account was there to try them with.
 
 1. The membership is active, and the Account Holder has agreed to what Apple asks at
    developer.apple.com/account and in App Store Connect under Business. Without that no app can be added.
-2. Register the identifier `com.snowlightmap.app` (developer.apple.com/account, Certificates, Identifiers &
-   Profiles, Identifiers, the plus sign, App IDs, App, "Explicit"), with no capability ticked.
+2. Register one app group and three identifiers (developer.apple.com/account, Certificates, Identifiers &
+   Profiles, Identifiers, the plus sign), in this order. The Account Holder or an Admin does it.
+   - App Groups: `group.com.snowlightmap.app`.
+   - App IDs, App, "Explicit": `com.snowlightmap.app`, with **App Groups** ticked, and in its Configure that group.
+   - The same: `com.snowlightmap.app.widget`, with **App Groups** ticked and that group.
+   - The same: `com.snowlightmap.app.card`, with no capability ticked. (Not needed for a build without the card.)
 3. Make the app in App Store Connect (Apps, the plus sign, New App). Apple takes no build for an app that is
    not there. Platforms: iOS. Name: `Snowlight: School Closings`. Primary Language: English (U.S.). Bundle ID:
    `com.snowlightmap.app`. SKU: `snowlight-ios` (nobody else sees it). User Access: Full Access. Then Create.
@@ -2170,19 +2176,18 @@ account of one person has that person's name as its team. No artifact and no cac
 **The archive is unsigned for a second reason.** To sign a build while it is made, Xcode wants a profile that
 lists a phone, and a new account has none. A signature for the App Store lists none.
 
-**When the widget or the Messages extension joins,** three things come with it, and `store.sh` stops until the
-first is done. (1) An unsigned archive does not say what the app is allowed, its app group, so the export
-would leave that out without a word: the archive must then carry it. One way is an archive signed with no
-identity (`-`); **that is not tried**, and one public report of such an archive (a Mac app's export, with the team
-named in the export's options) says Xcode refused it with "No Team Found in Archive". So try the export on a Mac
-first, before anything is built on it, and then change the check at the top of `archive` to look for the app
-group. (2) Each extension needs its own identifier
-registered in step 2, and the app group. (3) Each needs its own `PrivacyInfo.xcprivacy`; settings shared
-through a group are Apple's reason `1C8F.1`.
+**What each part is allowed.** An unsigned archive does not say it, and the export goes by what the archive says, so
+the app group would be missing without a word. So once the archive has been looked at, `store.sh` gives each part in
+it a signature of nobody (`codesign --sign -`), which needs no account: the app and the widgets with the app group from
+`Widget/AppGroup.entitlements`, the card with nothing. It reads the group back from both and stops where it is not
+there. The upload puts the real signature in its place. That Apple takes the result is **not proven** until the first
+real upload. The version, the build number and the lowest iOS must be the app's in each part, and each has its own
+`PrivacyInfo.xcprivacy`. What the app and the widgets share is files, not settings, so Apple's reason `1C8F.1` is not
+needed.
 
 **What the App Store looks at in the app.** `App/PrivacyInfo.xcprivacy`: no tracking, nothing collected, and
 the two kinds of system call Apple wants a reason for, the app's own settings (`CA92.1`) and the time since the
-phone started (`35F9.1`, `Net/DeviceClock.swift`). A new use of such a call is added there in the same commit.
+phone started (`35F9.1`, `Net/DeviceClock.swift`). The card's says the same, and the widgets' the second alone. A new use of such a call is added there in the same commit.
 `ITSAppUsesNonExemptEncryption` is NO: the app has only iOS's own https. `App/MapLibre-LICENSE.txt` is the map
 engine's license, which must travel with it. At the foot of Settings: whose app this is, and the ways to
 Support and to the app's own privacy policy, `?app-privacy` ("When this copy stops opening", below); the site's
@@ -2306,7 +2311,7 @@ bash ios/tools/phone.sh --no-widget  # the app alone, neither extension tried
    Apple gives a free account a whole new 7 days each time is for the Mac to show: the script reads
    the end from the built app and says so where it is less than 6 days off. Where an
    extension's profile ends before the app's all the same, the script says its day too.
-7. **The form with the two extensions, tried first** ("The widget's proof" below).
+7. **The form with the two extensions, tried first** ("The Lock Screen's widgets" below).
 8. **The build:** `xcodebuild build` for the phone (`platform=iOS,id=...`) with
    `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`: automatic signing with
    the free team. Release unless `--debug` or `--geometry`. Then the map engine's pin
@@ -2411,22 +2416,63 @@ fit beside the two of the last row, and the last row and the end's line keep the
 three has a drawing: they are the page's own grey line, link and row. The picture is `light-settings-install` (`-tour.install ends`,
 `Tour/TourInstall.swift`), in the map job.
 
-### The widget's proof (lead R39)
+### The Lock Screen's widgets
 
-Whether a free Apple Account signs an extension and an app group on the owner's phone is not known until
-it is tried. Apple's table "Supported capabilities (iOS)" ticks App Groups for a free account, and an
-extension is no capability. So there is a proof, and no more than that: one Lock Screen widget that shows
-the word Snowlight (`Widget/SnowlightWidget.swift`), with an app group named after the app
-(`Widget/AppGroup.entitlements`). It reads and keeps nothing.
+Two sizes of one widget, both in the picker (`Widget/`). The round one is a closed ring filled to the chance, with
+"41%" and "TUE" in it. The wide one has three lines: "41% tomorrow", "Chance of no school" and the school. When a
+closing is posted the ring is whole and says "Closed", and the lines say "Closed today" and "Posted 5:42 AM". A
+Home Screen size waits for its drawing; it can take the same faces, with no change to how the files are read.
 
-**The app is the same with it and without it.** `project.yml` does not know of it. `project-widget.yml` is
-`project.yml` whole (XcodeGen's `include`) with the targets of the two extensions, this one and the live card
-("The live card in Messages" below), and adds to the app's own target
-four things: the two extensions, the entitlements file with the group, and the app's own address
+**What they say** is SnowlightCore's (`Screens/Glance.swift`), read off the model of My School at that moment, so it
+is the app's own number and the app's own day. iOS is handed the faces of the next 30 hours at once, each with the
+moment it is from, and shows each at its time.
+
+| What is so | The first two lines | Round |
+|---|---|---|
+| a chance | 41% tomorrow / Chance of no school | the ring to 41%, at most to 95% |
+| a posted closing | Closed today / Posted 5:42 AM | the whole ring, Closed |
+| the same, not said again for 90 minutes | Closed today / Updated 5:52 AM | Closed, no ring |
+| another status | Delayed start today / Today, 10:00 AM | Delayed (Remote, Early), no ring |
+| a school day, nothing posted, no chance | Nothing posted today / Updated 8:10 AM | a clock |
+| a weekend | No school today / Next chance Sunday | a calendar |
+| a break or a holiday, by the calendar | Most schools off Mon / Next chance Sun, Jan 3 | a calendar |
+| what was read is over 90 minutes old | No update / since 6:12 PM (Offline, where the phone is) | No data |
+| nothing was ever read | No update / Tap to open | No data |
+| no school picked | Pick a school / in Snowlight | Pick |
+
+A chance needs both files, the chances' and the closings', to be at most 90 minutes old: a closing may be posted that
+nobody could read. The face for when that is over is already in what iOS was handed, so no old number stays however
+late iOS comes back. The day turns at the school's own midnight and its own 3:30 PM and 7:30 AM; a time is on the
+phone's clock. A name too long for its line gives way to the date.
+
+**What they read.** A widget has about 30 MB of memory, so it never reads a file of the whole country's chances. The
+same run of the reads as the app's, in a small form (`RootedRun(isSmall: true)`), asks for `live/closings.json`, the
+school's own part of the chances (`predictions/parts/<number>.json`, one of 127, about 38 KB, some 7 KB as sent), and
+where it has no record of the school, the site's list, its index and one shard. It asks both roots, as the app does.
+A part says which it is: another one, or the whole file, is refused. What it read is kept in the shared folder, with
+its true time, for the next time, and a file that has not changed is not sent again.
+
+**When they read.** iOS gives a widget some 40 to 70 readings a day and promises none. It is asked for one every 20
+minutes from 5 to 11 PM before a school day and every 15 from 4:30 to 8 AM on one, on the school's clock, once an hour
+in between, and every four hours where no school day is near: about 50 on a school day.
+
+**What the app tells them.** One thing: the home school's id, in a file of the shared folder
+(`Net/SharedPlace.swift`). It has them drawn anew when that changes, each time it comes to the front, and while it is
+there whenever what they say would change (`Shell/LockWidgets.swift`). A tap on one opens that school in the app.
+Before a phone just started is unlocked, that file cannot be read: they then say that there is no update, and not that
+no school is picked.
+
+**The app is the same with them and without them.** `project.yml` does not know of them. `project-widget.yml` is
+`project.yml` whole (XcodeGen's `include`) with the targets of the two extensions, the widgets' and, from
+`project-card.yml`, the live card's ("The live card in Messages" below), and adds to the app's own target
+four things: the two extensions, the entitlements file with the group, and the app's own address and the group's name
 (`Card/Opens.plist`). It makes a project of its own,
-`ios/SnowlightWithWidget.xcodeproj` (git-ignored). `widget.proof` holds all of that line by line, and that
-no file of the kit or the app names the widget. The two projects, before the live card came, made on Linux by XcodeGen 2.46.0 built
-from its source, were compared: every line of the plain one is in the other but for the project's own name.
+`ios/SnowlightWithWidget.xcodeproj` (git-ignored). `widget.lock` holds all of that line by line. In an app without
+that Info.plist line there is no shared folder, and nothing of this is done.
+
+**A free Apple Account.** Whether one signs an extension and an app group on the owner's phone is not known until
+it is tried. Apple's table "Supported capabilities (iOS)" ticks App Groups for a free account, and an
+extension is no capability.
 
 **`tools/phone.sh` tries it and does without it.** It builds the form with the two extensions first, in a build
 folder of its own, reads back from what was signed that both the app and the extension have the group, and
@@ -2435,7 +2481,7 @@ install the phone refuses, it says why in one line, shows the lines that say err
 hidden, and then builds and installs the app alone as if the other had never been. Only two causes end the
 run at once, since the app alone would meet them too: a key this Mac does not let `codesign` use, and a
 locked phone. Where Xcode could not use its Apple Account, or the Mac did not get through to Apple, it says
-that Apple was not asked: that is no answer on them, and the proof is still open. Its last lines say
+that Apple was not asked: that is no answer on them, and the question is still open. Its last lines say
 which form is on the phone: "the app is on the iPhone WITH the live card and the widget" or "WITHOUT the live
 card and the widget", and why. The two go on together or not at all.
 A phone can also take that form and then not start it. For a developer it does not trust yet and for an app
@@ -2447,8 +2493,7 @@ The two take a second and a third of the 10 identifiers a free account can make 
 
 CI builds both forms unsigned on every push: `project.yml`'s in every job, and this one in the map job
 (`tools/widget-check.sh`: Release for a generic iPhone, the identifiers, each extension's kind and its
-version looked at). A Home Screen size needs a drawing first; what a real widget will show and read is a
-later step.
+version looked at, and that the widgets hold nothing of the map's engine).
 
 ### The live card in Messages
 
@@ -2487,7 +2532,8 @@ the day, and reads no more. No chance is ever drawn as full: only a posted closi
 Two things the app need not mind and a card must, since it may be the only thing somebody looks at. A card that said a posted
 status takes it back only by a closings file made no earlier than the one that said it: while that file cannot be read, is of
 another directory or is an older copy, the card stays at Closed with its time, whatever chance is read beside it. And a chance
-had with no closings file at all is drawn in gray with the chance's own time ("Updated 5:30 AM"), as an old number is.
+had beside a closings file of another directory is drawn in gray with the chance's own time ("Updated 5:30 AM"), as an old
+number is. With no closings file at all no chance is given, as in the app: "Snowlight can’t reach its data right now."
 
 **How the ring moves** (`State/CardRing.swift`): from what was last shown to the new number, slower for a longer
 way; to full, and only then the word Closed; back when the chance falls; not at all with Reduce Motion. A card put away half

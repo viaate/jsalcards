@@ -1,6 +1,6 @@
 // The app target's settings file (M6): project.yml names it for Debug and Release.
-// project-widget.yml names it too for the widget's proof, whose identifier is the app's with .widget
-// after it (lead R39).
+// project-widget.yml names it too for the Lock Screen's widgets, whose identifier is the app's with .widget
+// after it (lead R39), and project-card.yml for the live card's, with .card.
 //
 // It gives the app its real identifier, com.snowlightmap.app, only where signing is off
 // (CODE_SIGNING_ALLOWED=NO, which every CI build passes): a free Apple ID never signs it.

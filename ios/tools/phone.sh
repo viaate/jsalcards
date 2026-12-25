@@ -27,7 +27,7 @@
 # beside Xcode's (it deletes nothing, and puts them back where the app does not reach the phone).
 #
 # The app goes on the phone in one of two forms: with its two extensions in it, the live card in Messages (Card/)
-# and the proof of a widget, which shows the app's name and has an app group (Widget/; both project-widget.yml), or
+# and the Lock Screen's widgets, which share an app group with the app (Widget/; both project-widget.yml), or
 # alone (project.yml), and then it has no button that texts a live card. The one
 # with them is tried first. Where it does not build, does not sign or does not install, the app alone is
 # built and installed as if the other had never been. One the phone takes and then does not start is for the
@@ -917,12 +917,15 @@ with_widget() {
     WHY="the widget is not in the app that was built, or has another identifier"
     return 1
   fi
-  built=$(ask "$PHONE_ID.card" plutil -extract CFBundleIdentifier raw -o - "$APP/PlugIns/SnowlightCard.appex/Info.plist" || true)
-  if [ "$DRY" = 0 ] && [ "$built" != "$PHONE_ID.card" ]; then
-    WHY="the live card is not in the app that was built, or has another identifier"
-    return 1
+  # The card's one line may have been taken out of the project.
+  if grep -qxE '  - project-card\.yml' ios/project-widget.yml; then
+    built=$(ask "$PHONE_ID.card" plutil -extract CFBundleIdentifier raw -o - "$APP/PlugIns/SnowlightCard.appex/Info.plist" || true)
+    if [ "$DRY" = 0 ] && [ "$built" != "$PHONE_ID.card" ]; then
+      WHY="the live card is not in the app that was built, or has another identifier"
+      return 1
+    fi
   fi
-  # The app group is half of what the widget is to prove: it is read back from what was signed.
+  # Without the app group the widgets never learn which school is picked: it is read back from what was signed.
   private
   private_text="$PRIVATE/signed.plist"
   for built in "$APP" "$appex"; do
@@ -981,14 +984,14 @@ build_install() {
     if with_widget; then
       INSTALLED=1
       WITH=1
-      FORM="the app is on the iPhone WITH the live card and the widget: Apple signed both and the app group. The live card: open your school, tap Text a live update and pick who gets it. The widget is a test that shows the name Snowlight and nothing else: hold the Lock Screen, tap Customize, tap under the clock and choose Snowlight."
+      FORM="the app is on the iPhone WITH the live card and the widget: Apple signed both and the app group. The live card: open your school, tap Text a live update and pick who gets it. The widgets: pick your school in the app, then hold the Lock Screen, tap Customize, tap under the clock and choose Snowlight."
       if [ "$DRY" = 0 ]; then return 0; fi
       note "had that form not been built, signed or installed, the app alone would be, as follows"
       INSTALLED=0
       WITH=0
     else
       say "the live card and the widget are left out: $(hide "$WHY"). Building the app alone."
-      FORM="the app is on the iPhone WITHOUT the live card and the widget: $(hide "$WHY"). The app itself is the same, but for the button Text a live update, which is not there."
+      FORM="the app is on the iPhone WITHOUT the live card and the widget: $(hide "$WHY"). The app itself is the same, but for the button Text a live update and the Lock Screen's widgets, which are not there."
     fi
   else
     FORM="the app is on the iPhone without the live card and the widget, as --no-widget asks."

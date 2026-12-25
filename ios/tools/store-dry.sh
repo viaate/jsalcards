@@ -11,7 +11,7 @@ STORE=ios/tools/store.sh
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 export RUNNER_TEMP="$WORK/temp"
-mkdir -p "$RUNNER_TEMP" "$WORK/bin"
+mkdir -p "$RUNNER_TEMP/xcodegen/bin" "$WORK/bin"
 . ios/tools/pin.sh
 
 # The stand-in for xcodebuild. An archive makes the app STAND_BREAK asks for; an export notes what it
@@ -40,13 +40,24 @@ if [ "$1" = archive ]; then
     asks) asks=true ;;
     number) number=7 ;;
   esac
-  printf 'CFBundleIdentifier\t%s\nCFBundleShortVersionString\t%s\nCFBundleVersion\t%s\nITSAppUsesNonExemptEncryption\t%s\nUIDeviceFamily\t%s\nCFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName\tAppIcon\nDTPlatformVersion\t%s\n' \
+  printf 'CFBundleIdentifier\t%s\nCFBundleShortVersionString\t%s\nCFBundleVersion\t%s\nITSAppUsesNonExemptEncryption\t%s\nUIDeviceFamily\t%s\nCFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName\tAppIcon\nDTPlatformVersion\t%s\nMinimumOSVersion\t26.0\nSnowlightGroup\tgroup.com.snowlightmap.app\n' \
     "$id" "$STAND_VERSION" "$number" "$asks" "$family" "$sdk" > "$app/Info.plist"
   printf 'ApplicationProperties.CFBundleIdentifier\t%s\n' "$id" > "$(value -archivePath "$@")/Info.plist"
   [ "${STAND_BREAK:-}" = privacy ] || cp ios/App/PrivacyInfo.xcprivacy "$app/"
   [ "${STAND_BREAK:-}" = license ] || cp ios/App/MapLibre-LICENSE.txt "$app/"
   [ "${STAND_BREAK:-}" != profile ] || touch "$app/embedded.mobileprovision"
   [ "${STAND_BREAK:-}" != tour ] || echo 'tour.name' > "$app/Snowlight"
+  # Its parts, as project-widget.yml has them.
+  for part in SnowlightWidget:widget:Widget SnowlightCard:card:Card; do
+    name=${part%%:*}; end=${part#*:}; folder=${end#*:}; end=${end%%:*}
+    if [ "$end" = card ] && { [ "${STAND_BREAK:-}" = part ] || ! grep -qx '  - project-card.yml' ios/project-widget.yml; }; then continue; fi
+    mkdir -p "$app/PlugIns/$name.appex"
+    [ "${STAND_BREAK:-}" = partid ] && end=other
+    [ "${STAND_BREAK:-}" = partnumber ] && number=7
+    printf 'CFBundleIdentifier\t%s\nCFBundleShortVersionString\t%s\nCFBundleVersion\t%s\nMinimumOSVersion\t26.0\nSnowlightGroup\tgroup.com.snowlightmap.app\n' \
+      "com.snowlightmap.app.$end" "$STAND_VERSION" "$number" > "$app/PlugIns/$name.appex/Info.plist"
+    [ "${STAND_BREAK:-}" = partprivacy ] || cp "ios/$folder/PrivacyInfo.xcprivacy" "$app/PlugIns/$name.appex/"
+  done
   exit 0
 fi
 [ "$1" = -exportArchive ]
@@ -70,13 +81,31 @@ else
   cat "$file"
 fi
 X
+# The stand-in for the signature of nobody: what a part is allowed is kept beside it, and read back.
+cat > "$WORK/bin/codesign" <<'X'
+#!/bin/bash
+set -euo pipefail
+for part in "$@"; do :; done
+note="$SIGNED/$(basename "$part")"
+if [ "$1" = --display ]; then cat "$note"; exit 0; fi
+[ "$1 $2 $3" = "--force --sign -" ] || exit 9
+: > "$note"
+echo "${part##*/}" >> "$SIGNED/order"
+if [ "$4" = --entitlements ] && [ "${STAND_BREAK:-}" != group ]; then cp "$5" "$note"; fi
+X
+cat > "$RUNNER_TEMP/xcodegen/bin/xcodegen" <<'X'
+#!/bin/bash
+[ "$*" = "generate --spec ios/project-widget.yml" ]
+X
+chmod +x "$RUNNER_TEMP/xcodegen/bin/xcodegen"
+mkdir -p "$WORK/signed"
 cat > "$WORK/bin/git" <<'X'
 #!/bin/bash
 echo "$PIN_COMMIT"
 X
 chmod +x "$WORK/bin/"*
 STAND_VERSION=$(sed -n 's/^    MARKETING_VERSION: "\(.*\)"$/\1/p' ios/project.yml)
-export PIN_COMMIT PIN_CHECKSUM STAND_VERSION STAND_NOTES="$WORK/notes" PATH="$WORK/bin:$PATH"
+export PIN_COMMIT PIN_CHECKSUM STAND_VERSION STAND_NOTES="$WORK/notes" SIGNED="$WORK/signed" PATH="$WORK/bin:$PATH"
 # The pinned commit is read from the checkout's git data.
 mkdir -p "$RUNNER_TEMP/dd/SourcePackages/checkouts/maplibre-gl-native-distribution/.git"
 
@@ -104,11 +133,25 @@ wrong() {
 export STORE_BUILD_NUMBER=12.1
 for fault in "build|The build for the App Store failed" "id|identifier" "family|the kinds of device" "sdk|takes 26 or newer" \
   "asks|the answer on encryption" "number|the build number" "privacy|PrivacyInfo.xcprivacy" "license|license" \
-  "profile|holds a profile" "tour|launch key tour.name"; do
+  "profile|holds a profile" "tour|launch key tour.name" "part|the number of its parts" "partid|the identifier of SnowlightWidget" \
+  "partnumber|CFBundleVersion in SnowlightWidget" "partprivacy|ios/Widget/PrivacyInfo.xcprivacy" "group|does not say that it is allowed the app group"; do
   STAND_BREAK=${fault%%|*} run "a build with a wrong ${fault%%|*} stops" 1 "${fault#*|}" archive
 done
 STORE_BUILD_NUMBER='1.2; x' run "a build number that is none stops" 1 "is not whole numbers" archive
+rm -f "$SIGNED/order"
 run "a right build passes" 0 "build 12.1." archive
+# Each part before the app they are in, whose signature covers them; and the card, which shares no folder, asks for nothing.
+[ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex SnowlightCard.appex Snowlight.app " ] || wrong "the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
+[ ! -s "$SIGNED/SnowlightCard.appex" ] || wrong "the live card is allowed something"
+# The one line that takes the live card out of the store's build, in a copy of what the script reads.
+mkdir -p "$WORK/without/ios"
+cp -R ios/project.yml ios/project-widget.yml ios/App ios/Widget ios/Card ios/tools "$WORK/without/ios/"
+ln -s "$PWD/ios/SnowlightKit" "$PWD/ios/SnowlightCore" "$WORK/without/ios/"
+sed -i.bak '/^  - project-card\.yml$/d' "$WORK/without/ios/project-widget.yml"
+cd "$WORK/without"
+run "a build without the live card passes" 0 "build 12.1." archive
+if grep -q SnowlightCard "$WORK/log"; then wrong "the build without the live card looks for one"; fi
+cd - > /dev/null
 
 openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt > "$WORK/key.p8" 2>/dev/null
 WHOLE=$(cat "$WORK/key.p8")
@@ -176,6 +219,7 @@ answer 'error: No suitable application records were found.' 'has no app for'
 answer 'error: The bundle version must be higher than the previously uploaded version: 12.1' 'a larger one'
 answer "error: Invalid Pre-Release Train. The train version '1.0.0' is closed for new build submissions" 'Raise MARKETING_VERSION'
 answer "error: Failed Registering Bundle Identifier. The app identifier cannot be registered to your development team." 'is not in this account'
+answer "error: exportArchive Provisioning profile doesn't support the group.com.snowlightmap.app App Group." 'The app group is not in this account'
 answer 'error: This request is forbidden: you do not have permission. (status code: 403)' 'may not do this'
 answer "error: exportArchive No profiles for 'com.snowlightmap.app' were found" 'could not sign'
 answer 'error: The network connection was lost.' 'Run it again'
