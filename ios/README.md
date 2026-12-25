@@ -1683,9 +1683,10 @@ file out of form is refused whole and asked for again.
   nearest the town, then the rest of both. A ZIP code gives the schools nearest it, after up to five
   there whose name has it; a district alone, the schools nearest it. At most 60 rows.
 - **What the app does beyond the site's search** (`Screens/SchoolFinder.swift`). In the engine every
-  typed word must match, and the site shows its answer as it is. Here the text is asked again where
-  people write a name another way than the directory, and what that finds goes under what the text
-  itself finds:
+  typed word must match, and the site asks it once more only without a "school" typed after a name
+  (`web/src/search/school-word.ts`, which is not ported: the first point here does the same). Here the
+  text is asked again where people write a name another way than the directory, and what that finds
+  goes under what the text itself finds:
   - without "the", "my", "school" and "schools", with hs, ms and es written out as high, middle and
     elementary, and with "ps121" as two words. A school whose whole name is those words goes first,
     unless the text itself found one of that name;
