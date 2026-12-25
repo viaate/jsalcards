@@ -558,7 +558,7 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
           g.globalAlpha = 1;
         }
         const on = stageAt(frame, hub, (axis + 28) * deg, meter);
-        const starts = 1.15;
+        const starts = 1.7;
         const go = smooth((since - starts) / 0.25);
         if (go > 0 && scale > 0) {
           const line: readonly V3[] = [[-150, 118, 0], [-90, 104, 0], [-40, 94, 0], [4, 88, 0]]; // prettier-ignore
@@ -726,13 +726,13 @@ export const bobcat = ({ hub, axis, meter, clock, heart, name }: TownSet): TownP
         const { p } = on;
         const SIZE = 6.2;
         const { up, door, high } = PORCH;
-        const run = clamp((since + 0.05) / 1.1);
+        const run = clamp((since + 0.25) / 1.05);
         const line: readonly V3[] = [[7, 33, 0], [3, 25, 0], [0.5, 16, 0], [0, 6, 0], [0, -4.6, 0]]; // prettier-ignore
         const far = 38.7 * (1 - (1 - run) ** 1.3);
         const at = walkOn(line, far);
         const step = smooth((far - 14) / 8);
-        const down = glide((since - 1.12) / 0.5);
-        const turns = glide((since - 0.98) / 0.45);
+        const down = glide((since - 0.92) / 0.42);
+        const turns = glide((since - 0.78) / 0.42);
         const lies: Pose = { ...POSES.LIE, yaw: 0.1, tip: 0.1 };
         const one: Cat = {
           ...on.at(at.x, at.y),
