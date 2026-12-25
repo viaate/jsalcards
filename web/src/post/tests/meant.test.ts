@@ -252,6 +252,7 @@ describe('a town by its short name', () => {
   it('comes first, by the name in use', async () => {
     for (const [text, first] of [
       ['nyc', 'New York City / New York'],
+      ['NYC DOE', 'New York City / New York'],
       ['NYC schools', 'New York City / New York'],
       ['dc', 'Washington, D.C. / District of Columbia'],
       ['D.C.', 'Washington, D.C. / District of Columbia'],

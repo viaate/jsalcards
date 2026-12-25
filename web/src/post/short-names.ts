@@ -83,6 +83,7 @@ export type Town = readonly [name: string, state: string];
 /** What a town is called for short, and the town; the likelier one first where it is two. */
 export const TOWNS: readonly (readonly [short: string, ...towns: Town[]])[] = [
   ['nyc', ['New York', 'NY']],
+  ['nyc doe', ['New York', 'NY']],
   ['dc', ['Washington', 'DC']],
   ['philly', ['Philadelphia', 'PA']],
   ['slc', ['Salt Lake City', 'UT']],
