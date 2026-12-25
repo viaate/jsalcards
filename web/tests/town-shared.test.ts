@@ -131,11 +131,11 @@ function ending(key: string) {
 }
 
 describe('the last shot all of them share', () => {
-  it('is the end of all six stories', () => {
+  it('is the end of all ten stories', () => {
     expect(tales.map(({ inThisTown }) => inThisTown?.nightBefore)).toEqual(
       tales.map(() => undefined),
     );
-    expect(next).toHaveLength(4);
+    expect(next).toHaveLength(8);
   });
 
   it('has the place alone from its cut to the last half second, and not before or after', () => {
