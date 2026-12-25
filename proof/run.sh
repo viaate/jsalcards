@@ -11,8 +11,8 @@ d=json.load(sys.stdin)["devices"]
 print([x["udid"] for k in sorted(d) for x in d[k] if x["name"]=="iPhone 17 Pro"][-1])')
 echo "phone $UDID"
 if ! xcodebuild build-for-testing -project SnowlightProof.xcodeproj -scheme Proof -destination "id=$UDID" \
-  -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO > ../out/build.log 2>&1; then
-  grep -E "error:|warning: .*Card" ../out/build.log | sort -u | head -60
+  -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO -IDEBuildingContinueBuildingAfterErrors=YES > ../out/build.log 2>&1; then
+  grep -E "error:|warning: .*(Card|Text)/" ../out/build.log | sort -u | head -90
   tail -20 ../out/build.log
   exit 1
 fi
@@ -37,5 +37,10 @@ xcrun simctl spawn "$UDID" log show --last 20m --predicate 'process == "Snowligh
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head; cp ~/Library/Logs/DiagnosticReports/*Snowlight* out/ 2>/dev/null
 kill $SERVER
 sudo sntp -sS time.apple.com > /dev/null 2>&1; date
+echo "[$SECONDS s] the picture part is done"
+if [ "$SECONDS" -lt 1020 ]; then
+  TZ=America/St_Johns SNOWLIGHT_EXPECT_ZONE=America/St_Johns swift test --package-path ios/SnowlightCore --filter LiveCardTests > out/core.log 2>&1
+  tail -40 out/core.log
+fi
 echo "[$SECONDS s] done"
 exit $CODE

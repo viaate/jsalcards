@@ -31,8 +31,11 @@ public struct CardLink: Equatable, Hashable, Sendable {
 
     /// The card a message's address is of; nil for any other address.
     public init?(message address: URL) {
-        let text = address.absoluteString
-        guard let mark = text.range(of: cardMark), let start = text[..<mark.lowerBound].lastIndex(of: Character(equals)) else {
+        self.init(sent: address.absoluteString)
+    }
+
+    init?(sent text: String) {
+        guard let mark = text.range(of: cardMark), let start = text[..<mark.lowerBound].lastIndex(of: "=") else {
             return nil
         }
         let id = String(text[text.index(after: start)..<mark.lowerBound])
@@ -42,6 +45,3 @@ public struct CardLink: Equatable, Hashable, Sendable {
         self = link
     }
 }
-
-/// What stands before the id in the site's link.
-private let equals = "="
