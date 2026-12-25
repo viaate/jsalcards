@@ -358,7 +358,7 @@ describe('log in by username or email', () => {
 
   it('limits salt requests per address', async () => {
     const address = '203.0.113.77';
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 120; i++) {
       const r = await api.call('POST', '/v1/login/salt', { body: { login: `x${i}` }, ip: address });
       assert.equal(r.status, 200);
     }
