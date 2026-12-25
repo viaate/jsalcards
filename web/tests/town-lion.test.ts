@@ -1,6 +1,6 @@
 /**
  * The play of the lion that takes English (video/looks/town-lion.ts): every line has its own shot,
- * the pictures follow her words, only the shot in which the school closes knows blue, and the last
+ * the pictures follow her words, nothing in it is blue, for nobody says the school was closed, and the last
  * picture's door is the door of the first. The page has a canvas; here one stands in that writes down
  * what color it is given.
  */
@@ -171,21 +171,19 @@ describe('the lion that takes English', () => {
     }
   });
 
-  it('knows no blue but the closed school', () => {
+  it('is blue nowhere: they were sent home, and nobody says the school was closed', () => {
+    expect(tale.how).toMatch(/^sent /);
     for (let frame = 0; frame < seconds * FPS; frame += 11)
       expect(draw(frame / FPS).colors.filter(isBlue), `frame ${String(frame)}`).toEqual([]);
+    for (const [line, shot] of Object.entries(play)) expect(shot.closed, line).toBeUndefined();
   });
 
-  it('closes the school in the shot in which they are sent home, and in no other', () => {
-    const closing = TOWN.lines.findIndex(({ say }) => say.includes('sent home'));
-    for (const { lines, from, to } of clock.shots)
-      for (const t of [from, (from + to) / 2, to - 1 / FPS]) {
-        const closed = at(t).closed?.(clock.now(t)) ?? 0;
-        if (!lines.includes(closing)) expect(closed).toBe(0);
-      }
-    const much = (t: number): number => at(t).closed?.(clock.now(t)) ?? 0;
-    expect(much(clock.said('else', closing))).toBe(0);
-    expect(much((clock.lines[closing]?.to ?? 0) - 0.1)).toBeGreaterThan(0.95);
+  it('puts the light of the school out as they are sent home', () => {
+    const line = TOWN.lines.findIndex(({ say }) => say.includes('sent home'));
+    const light = (t: number): number => at(t).school?.(clock.now(t)) ?? 0;
+    expect(light(cut(line))).toBe(1);
+    expect(light(clock.said('else', line))).toBe(1);
+    expect(light((clock.lines[line]?.to ?? 0) - 0.1)).toBeLessThan(0.3);
   });
 
   it('opens the door of an empty room on a final exam, and nobody is in there', () => {
@@ -205,9 +203,9 @@ describe('the lion that takes English', () => {
     const facts = JSON.stringify([TOWN, tale]).toLowerCase();
     expect(all.size).toBeGreaterThan(2);
     for (const text of all) expect(facts, text).toContain(text.toLowerCase());
-    // Officers were called before noon; the clock says no more than that.
-    expect(CLOCK).toBeLessThan(12 * 60);
-    expect(facts).toMatch(/before noon/);
+    // The clocks on the walls show the time at which the sheriff's office was called.
+    const [, hour, minute] = /called at about (\d+):(\d+) in the morning/.exec(facts) ?? [];
+    expect(CLOCK).toBe(Number(hour) * 60 + Number(minute));
   });
 
   it('ends with the door of its first picture, where that stands', () => {
@@ -221,6 +219,13 @@ describe('the lion that takes English', () => {
       expect(Math.abs((last[i]?.[1] ?? 0) - y)).toBeLessThan(2);
     });
     expect(seen.gates.at(-1)?.open).toBe(0);
+  });
+
+  it('never has two doors in one picture', () => {
+    for (let t = cut(TOWN.lines.length - 1); t < seconds; t += 1 / FPS) {
+      draw(t);
+      expect(seen.gates.length, t.toFixed(2)).toBeLessThan(2);
+    }
   });
 
   it('comes back into the room of its first picture, with nothing written over it', () => {

@@ -13,8 +13,8 @@ type P = readonly [right: number, up: number];
 export interface Bough {
   readonly line: readonly P[];
   readonly thick: readonly [from: number, to: number];
-  /** The share of it that is still inside the trunk. */
-  readonly bare?: number;
+  /** The share of it that has no line, for it is still inside the trunk: on its right side, seen along it, and on its left. */
+  readonly bare?: readonly [right: number, left: number];
 }
 export interface Clump {
   readonly at: P;
@@ -30,9 +30,10 @@ export const BOUGHS = {
 } as const satisfies Record<string, Bough>;
 /** Where the trunk ends and its two arms begin. */
 export const FORK = { right: -0.02, up: 6.05 } as const;
+/** The two arms go on where the trunk ends: their outer lines are the trunk's own. */
 const ARMS: readonly Bough[] = [
-  { line: [[-0.02, 5.6], [-0.25, 6.7], [-0.9, 7.7], [-1.7, 8.5]], thick: [0.72, 0.14], bare: 0.2 },
-  { line: [[0.02, 5.6], [0.16, 6.8], [0.4, 7.9], [0.7, 9.1]], thick: [0.74, 0.12], bare: 0.2 },
+  { line: [[-0.055, 5.6], [-0.25, 6.7], [-0.9, 7.7], [-1.7, 8.5]], thick: [0.74, 0.14], bare: [0.2, 0] },
+  { line: [[0.05, 5.6], [0.16, 6.8], [0.4, 7.9], [0.7, 9.1]], thick: [0.75, 0.12], bare: [0, 0.2] },
 ]; // prettier-ignore
 const WOOD: readonly Bough[] = [
   { line: [[0.1, 4.7], [0.9, 5.6], [2.0, 6.3], [3.2, 7.0]], thick: [0.44, 0.13] },
@@ -132,7 +133,7 @@ export function drawClump(
 export function drawBough(
   g: Pen,
   on: Stage,
-  { line, thick, bare = 0 }: Bough,
+  { line, thick, bare = [0, 0] }: Bough,
   light: number,
   tone: string | CanvasGradient,
 ): void {
@@ -154,9 +155,8 @@ export function drawBough(
   shape(g, body, tone);
   g.strokeStyle = rgb([255, 208, 146], light);
   // No line where it comes out of the trunk.
-  const from = Math.round(n * bare);
-  draft(g, a.slice(from), Math.max(1.8, wide * 0.045));
-  draft(g, b.slice(from), Math.max(1.8, wide * 0.045));
+  for (const [k, edge] of [a, b].entries())
+    draft(g, edge.slice(Math.round(n * (bare[k] ?? 0))), Math.max(1.8, wide * 0.045));
   g.strokeStyle = rgb([226, 150, 92], 0.5 * light);
   for (const k of [-0.35, 0.3]) draft(g, side(k).slice(1, Math.round(n * 0.72)), Math.max(1.2, wide * 0.022)); // prettier-ignore
 }

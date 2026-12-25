@@ -171,6 +171,14 @@ describe('the play of the sink', () => {
     for (let t = cut(CLOSES + 1); t < cut(CLOSES + 2); t += 5 / FPS) expect(blues(t)).toBe(0);
   });
 
+  it('gives the goose one face at a time as it turns its head, never two over each other', () => {
+    for (let t = cut(CLOSES + 1); t < cut(CLOSES + 2); t += 1 / FPS) {
+      const white = drawn(t).colors.filter((color) => color.startsWith('rgb(255 248 234 / '));
+      expect(white.length, t.toFixed(2)).toBeGreaterThan(0);
+      for (const color of white) expect(color, t.toFixed(2)).toMatch(/ [01]\.000\)$/);
+    }
+  });
+
   it('turns the schools blue while she says that the whole district closed, not before', () => {
     expect(blues(clock.said('The next day', CLOSES))).toBe(0);
     const half = blues(clock.said('district', CLOSES));

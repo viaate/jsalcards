@@ -4,7 +4,7 @@
  * the final, taken for a prank, found under the teacher's desk, and what became of it. Its words are
  * the story's `inThisTown` block.
  *
- * Nothing is blue before the shot in which everyone is sent home.
+ * Nothing of it is blue: everyone was sent home, but nobody says that the school was closed. Its light goes out.
  */
 import { mercator } from '../camera.ts';
 import { between, mix, rgb } from './blob.ts';
@@ -28,7 +28,6 @@ import {
 } from './lion-class.ts';
 import {
   H,
-  PLAIN,
   flatRoom,
   LAMP,
   W,
@@ -66,7 +65,7 @@ const HANDS = [[255, 196, 144], [172, 104, 66], [230, 160, 108], [120, 74, 52]] 
 const PAL = { age: 'child', kind: 0, shirt: 'sage', pants: 'rust', hair: 'short' } as const;
 const child = (seed: number): ReturnType<typeof someone> => someone(seed, 'child');
 
-/** Sat at a desk: its paws up on the top, `desk` high in its own size, its tail up beside it, or `laid` on the floor. */
+/** Sat at a desk: its paws up on the top, `desk` high in its own size, its tail up beside it, `wide` farther out, or `laid` on the floor. */
 export function seated(
   desk: number,
   {
@@ -74,7 +73,8 @@ export function seated(
     lift = 0,
     reach = 0.62,
     laid = false,
-  }: { sway?: number; lift?: number; reach?: number; laid?: boolean } = {},
+    wide = 0,
+  }: { sway?: number; lift?: number; reach?: number; laid?: boolean; wide?: number } = {},
 ): Pose {
   const { SIT } = LION;
   return {
@@ -92,10 +92,10 @@ export function seated(
         ]
       : [
           [-0.64, 0.22, 0.08],
-          [-0.66, 0.44, 0.12],
-          [-0.6, 0.6 + 0.02 * sway, mix(0.36, 0.5, lift)],
-          [-0.54, 0.62 + 0.05 * sway, mix(0.66, 1.0, lift)],
-          [-0.52, 0.56 + 0.13 * sway, mix(0.96, 1.52, lift)],
+          [-0.66, 0.44 + 0.6 * wide, 0.12],
+          [-0.6, 0.6 + wide + 0.02 * sway, mix(0.36, 0.5, lift)],
+          [-0.54, 0.62 + wide + 0.05 * sway, mix(0.66, 1.0, lift)],
+          [-0.52, 0.56 + wide + 0.13 * sway, mix(0.96, 1.52, lift)],
         ],
   };
 }
@@ -186,7 +186,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
   const openWay = axis - 24;
   const opening = ({ since }: { since: number }): Seat => ({
     on: hub,
-    x: 178,
+    x: 170,
     y: 445,
     zoom: 14.88 + 0.02 * since,
     pitch: 57,
@@ -196,7 +196,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
     stageAt(sight as Frame, hub, (openWay + 9) * deg, meter, GROWN);
 
   /** Seconds of the fall back into the first picture. */
-  const FALL = 0.4;
+  const FALL = 0.36;
   /** Where the classroom's door stands in the video's first frame: its corners from the lower left on. */
   const doorAt = (): readonly [V2, V2, V2, V2] => {
     const at = gateIn(openStage(first()), DOOR);
@@ -243,7 +243,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
         }
       });
     };
-    row(-1.0, [[-0.95, 14], [1.34, 15]]); // prettier-ignore
+    row(-1.0, [[-0.95, 14], [1.22, 15]]); // prettier-ignore
     row(-0.1, [[-1.42, 18]]);
     const SIZE = 1.62;
     const up = 0.52;
@@ -255,6 +255,8 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
           ...seated((up + 0.02) / SIZE, {
             sway: Math.sin(t * 3.1 + 0.6),
             lift: 0.05 + 0.36 * flick,
+            // Out of the face of the one behind it.
+            wide: 0.12,
           }),
           yaw: 0.08 * Math.sin(t * 1.3) + 0.12 * reads,
           nod: 0.14 - 0.3 * reads,
@@ -265,10 +267,10 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
       ears: 0.6 * during(t, looks + 0.15, looks + 0.3, 0.08, 0.16),
       eyes: blink(t, [after('takes', 0) + 0.05]),
     });
-    atDesk(frame, on, one, { x: LX, y: 1.2, long: 1.25, deep: 0.5, up }, () => {
+    atDesk(frame, on, one, { x: LX, y: 1.2, long: 1.1, deep: 0.5, up }, () => {
       drawPaper(ink, lying(on, { x: LX, y: 1.27, up: up + 0.01, wide: 0.42, high: 0.34 }), { fat: 2.5 }); // prettier-ignore
     });
-    row(0.75, [[-1.35, 0], [1.58, 7]]); // prettier-ignore
+    row(0.75, [[-1.3, 0], [1.37, 7]]); // prettier-ignore
   };
   return {
     0: {
@@ -294,9 +296,9 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
         const ups: readonly (readonly [x: number, y: number, seed: number, at: number])[] = [
           [1.0, -0.55, 15, 0.12],
           [-0.92, -0.6, 14, 0.42],
-          [1.8, -1.35, 12, 0.7],
+          [1.3, -1.35, 12, 0.7],
           [-1.52, -1.4, 18, 0.86],
-          [1.36, 0.55, 7, 1.06],
+          [1.07, 0.55, 7, 1.06],
           [-1.16, 0.5, 0, 1.3],
         ];
         const TALL = 1.4;
@@ -406,12 +408,12 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
           { x: 0.5, y: 0.36, long: 1.1, deep: 0.74, up },
         ];
         const goes = done(2) + 0.02;
-        const reach = glide((since - goes + 0.22) / 0.24);
-        const pushes = glide((since - goes - 0.02) / 0.16);
-        const falls = Math.max(0, since - goes - 0.13);
+        // Out to the pencil next door, and back with it under the paw: now it has one.
+        const reach = glide((since - goes + 0.36) / 0.24);
+        const pulls = glide((since - goes + 0.08) / 0.32);
         const sees = after('no pencil', 2);
-        const eyesOn = pose(since, sees - 0.05, 0.18, Math.max(0, goes - sees - 0.32));
-        const startled = smooth((falls - 0.05) / 0.12);
+        const eyesOn = pose(since, sees - 0.05, 0.18, Math.max(0, goes - sees - 0.36));
+        const startled = smooth((pulls - 0.15) / 0.3);
         people(frame, on, [
           {
             at: [pal.x, -0.14],
@@ -420,8 +422,9 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
               sit: 1,
               turn: UP,
               carry: 0.75,
-              look: 0.45 * startled,
-              nod: mix(0.1, 0.3, startled) + 0.04 * Math.sin(since * 5) * (1 - startled),
+              // Its eyes go after its pencil.
+              look: 0.75 * startled,
+              nod: mix(0.1, 0.16, startled) + 0.04 * Math.sin(since * 5) * (1 - startled),
               mood: startled > 0.5 ? 'oh' : 'flat',
               blink: blinks(5, since),
             },
@@ -430,30 +433,32 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
         const SIZE = 1.32;
         const at: Point = [0.52, -0.62];
         const base = seated((up + 0.02) / SIZE, { sway: Math.sin(since * 3.2), laid: true, reach: 0.6 }); // prettier-ignore
-        const pencil: V3 = [-0.41, mix(0.5, pal.y + pal.deep / 2 + 0.02, pushes) + 0.5 * falls, up + 0.03 - Math.min(up, 4.6 * falls * falls)]; // prettier-ignore
-        /** The paw that goes out: where the pencil's far side is, in its own space. */
+        const pencil: V3 = [mix(-0.41, 0.16, pulls), mix(0.5, 0.52, pulls), up + 0.03];
+        /** The paw that goes out: on the pencil, in its own space. */
         const paw: V3 = [
-          (mix(0.36, pal.y + pal.deep / 2 - 0.1, pushes) - at[1]) / SIZE,
-          (-0.3 - at[0]) / SIZE,
-          (up + 0.02 + 0.16 * Math.sin(Math.PI * reach) * (1 - pushes)) / SIZE,
+          (pencil[1] - 0.1 - at[1]) / SIZE,
+          (pencil[0] + 0.09 - at[0]) / SIZE,
+          (up + 0.03 + 0.16 * Math.sin(Math.PI * reach) * (1 - pulls)) / SIZE,
         ];
+        // It leans over only as far as its paw is out.
+        const leans = reach * (1 - 0.85 * pulls);
         const tap = 0.05 * Math.max(0, Math.sin(since * 9)) * (1 - reach);
-        const spine = base.spine.map(([x, y, z], i): V3 => [x + 0.05 * Math.min(i, 5) * 0.4, y - 0.035 * i * 0.5 * reach, z - 0.012 * i]); // prettier-ignore
+        const spine = base.spine.map(([x, y, z], i): V3 => [x + 0.05 * Math.min(i, 5) * 0.4, y - 0.035 * i * 0.5 * leans, z - 0.012 * i]); // prettier-ignore
         const one = beast(on, at, SIZE, {
           turn: UP,
           pose: {
             ...alive(base, since),
             spine,
-            head: [0.5, -0.1 * reach, 1.16],
+            head: [0.5, -0.1 * leans, 1.16],
             paws: base.paws.map((v, i) =>
               i === 1 ? between([v[0], v[1], v[2] + tap], paw, reach) : v,
             ),
             // At its own paper, at the pencil next door, and then at us.
             yaw: -0.62 * eyesOn,
             nod: mix(-0.1, 0.16, smooth((since - goes + 0.3) / 0.2)),
-            tip: 0.1 * reach,
+            tip: 0.1 * leans,
           },
-          eyes: blink(since, [0.3, goes + 0.42]),
+          eyes: blink(since, [0.3]),
           ears: 0.3 * startled,
         });
         atDesk(
@@ -465,13 +470,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
             drawDesk(ink, on, pal);
             drawPaper(ink, lying(on, { x: pal.x - 0.14, y: 0.36, up: up + 0.01, wide: 0.4, high: 0.5, turn: 0.05 }), { title: 'FINAL', fat: 3 }); // prettier-ignore
             drawPaper(ink, lying(on, { x: own.x + 0.02, y: 0.4, up: up + 0.01, wide: 0.42, high: 0.5, turn: -0.04 }), { title: 'FINAL', fat: 3 }); // prettier-ignore
-            if (falls < 0.33)
-              drawPencil(ink, on, {
-                at: pencil,
-                long: 0.42,
-                way: 0.12 - 1.4 * falls,
-                tips: 2.4 * falls,
-              });
+            drawPencil(ink, on, { at: pencil, long: 0.42, way: mix(0.12, -0.16, pulls) });
           },
           { from: pal.x - pal.long / 2 },
         );
@@ -792,7 +791,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
       },
     },
 
-    // Everyone else goes home, and the school turns blue.
+    // Everyone else goes home, and the school's light goes out. It is not blue: nobody says it was closed.
     9: {
       seat: ({ since }) => ({
         on: hub,
@@ -804,15 +803,9 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
       }),
       captions: 0.27,
       sign: null,
-      // The windows go out, and it is blue: as fast as a switch.
-      school: ({ since }) => 1 - 0.7 * pose(since, after('sent', 9) - 0.14, 0.1, 0.02),
-      closed: ({ since }) => smooth((since - after('sent', 9)) / 0.1),
+      school: ({ since }) => 1 - 0.78 * smooth((since - after('sent', 9)) / 0.36),
       draw: (frame, { since }) => {
         const on = stageAt(frame, hub, (axis - 14) * deg, meter);
-        const flash = Math.max(0, since - after('sent', 9) - 0.02);
-        layer(frame, 0.5, () => {
-          gleam(ink, on.p(8, 4, 8), 760, PLAIN, 0.24 * smooth(flash / 0.08) * (1 - smooth((flash - 0.08) / 0.4))); // prettier-ignore
-        });
         // Everyone else: the one who stays looks over the roof, its paws on the edge, and sees them off.
         const EDGE = { left: -60.8, right: -28.9, down: -33, up: 10.8 };
         const BIG = 50;
@@ -1043,7 +1036,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
       },
     },
 
-    // A door on the country: who is that? Then it shuts, and is the door of the first picture.
+    // A door on the country: who is that? Then it shuts, and the first picture's room has it again.
     11: {
       seat: ({ since, left }) => {
         const falls = clamp((FALL - left) / FALL) ** 2;
@@ -1074,9 +1067,9 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
       },
       over: (frame, { since, left, aside, small }) => {
         const falls = clamp((FALL - left) / FALL);
-        // The door makes room for the picture all the videos share, and rises again as that one goes.
-        const BACK = 0.5;
-        const here = Math.max(1 - aside, smooth((BACK - left) / 0.05));
+        // The door makes room for the picture all the videos share, and does not come back: over that one
+        // it would stand before its number. The room of the first picture has it.
+        const here = falls > 0 || left < 1 ? 0 : 1 - aside;
         const opens = after('who walks', 11);
         const shuts = after('only', 11) + 0.35;
         // At once somebody looks out through the crack, and thinks better of it.
@@ -1085,24 +1078,16 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
           1.02 * peeks + 1.15 * glide((since - opens) / 0.4) * (1 - glide((since - shuts) / 0.32));
         const out =
           glide((since - opens - 0.22) / 0.42) * (1 - glide((since - shuts + 0.26) / 0.3));
-        const grow = arrive(aside > 0 && left < BACK ? (BACK - left) / 0.16 : since / 0.3);
+        const grow = arrive(since / 0.3);
         const [x0, foot, w, h] = [58, 1392, 150, 290 * grow];
-        const stood = [[x0, foot], [x0 + w, foot], [x0 + w, foot - h], [x0, foot - h]] as const; // prettier-ignore
-        const last = doorAt();
-        const way = glide(falls);
-        const corner = (k: 0 | 1 | 2 | 3): V2 => [
-          mix(stood[k][0], last[k][0], way),
-          mix(stood[k][1], last[k][1], way),
+        const at = (u: number, v: number, out_: number): V2 => [
+          x0 + w * u - 0.12 * w * out_,
+          foot - h * v + (0.3 - 0.36 * v) * w * out_,
         ];
-        const at = (u: number, v: number, out_: number): V2 => {
-          const [a, b, c, d] = [corner(0), corner(1), corner(2), corner(3)];
-          const one = (k: 0 | 1): number => mix(mix(a[k], b[k], u), mix(d[k], c[k], u), v);
-          return [one(0) - 0.12 * w * out_, one(1) + (0.3 - 0.36 * v) * w * out_];
-        };
         const { g } = frame;
         // The number belongs to the snow days: it comes with them.
         const counts = smooth((since - after('only', 11) + 0.45) / 0.25);
-        const ends = smooth((BACK - 0.02 - left) / 0.16);
+        const ends = smooth((0.48 - left) / 0.16);
         for (const [top, low, much] of [
           [0, 622, ends],
           [622, 720, small * ends],
@@ -1113,14 +1098,11 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
           g.fillRect(0, top, W, low - top);
         }
         if (falls > 0) {
-          // The first picture's room comes out from behind its own door.
+          // The first picture's room comes out of the place where the door was.
           const grown = mix(0.1, 1, glide(falls));
-          const middle = (all: readonly V2[]): V2 => [
-            all.reduce((sum, [v]) => sum + v, 0) / 4,
-            all.reduce((sum, [, v]) => sum + v, 0) / 4,
-          ];
-          const [fx, fy] = middle(last);
-          const [tx, ty] = middle([corner(0), corner(1), corner(2), corner(3)]);
+          const last = doorAt();
+          const [fx, fy] = [0, 1].map((k) => last.reduce((sum, one) => sum + (one[k] ?? 0), 0) / 4) as unknown as V2; // prettier-ignore
+          const [tx, ty] = [mix(x0 + w / 2, fx, glide(falls)), mix(foot - 145, fy, glide(falls))];
           g.save();
           g.translate(tx, ty);
           g.scale(grown, grown);
@@ -1128,7 +1110,6 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
           classroom({ ...frame, ...first() }, 0);
           g.restore();
         }
-        // The room has the same door, with the class before it: that one takes over.
         if (here <= 0) return;
         layer(
           frame,
@@ -1162,7 +1143,7 @@ export const lion = ({ hub, axis, meter, clock }: TownSet): TownPlay => {
               },
             });
           },
-          here * (1 - smooth((falls - 0.55) / 0.36)),
+          here,
         );
       },
     },

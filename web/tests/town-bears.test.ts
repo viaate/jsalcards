@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { flatRoom } from '../video/looks/light.ts';
 import type { Frame, Point } from '../video/looks/play.ts';
-import { AGAIN, FAMILY, TIMES, bears, slideAt } from '../video/looks/town-bears.ts';
+import { AGAIN, DUSK, FAMILY, TIMES, bears, slideAt } from '../video/looks/town-bears.ts';
 import type { TownPlay, TownSet, TownShot } from '../video/looks/town-play.ts';
 import { phrases } from '../video/phrases.ts';
 import { rehearsal } from '../video/spoken-voice.ts';
@@ -195,7 +195,21 @@ describe('her words and the picture', () => {
       if (lines[0] !== LINES.canceled) expect(shotOf(lines[0] ?? 0).closed).toBeUndefined();
   });
 
-  it('draws nothing blue before the day is canceled, and nothing blue in the night after', () => {
+  it('goes home in the last light: at 8:30 on that day the sun is just over the edge there', () => {
+    // How high the sun stands, by the usual formulas: May 20 is day 140, the clock is six hours behind.
+    const [year, lat] = [((2 * Math.PI) / 365) * (140 - 1 + 8.5 / 24), (45.29 * Math.PI) / 180];
+    const ahead = 229.18 * (0.000075 + 0.001868 * Math.cos(year) - 0.032077 * Math.sin(year) - 0.014615 * Math.cos(2 * year) - 0.040849 * Math.sin(2 * year)); // prettier-ignore
+    const tilt = 0.006918 - 0.399912 * Math.cos(year) + 0.070257 * Math.sin(year) - 0.006758 * Math.cos(2 * year) + 0.000907 * Math.sin(2 * year); // prettier-ignore
+    const noon = 12 * 60 + 4 * 108.91 - 6 * 60 - ahead;
+    const turn = ((12 * 60 + TIMES.night - noon) / 4) * (Math.PI / 180);
+    const high = Math.asin(Math.sin(lat) * Math.sin(tilt) + Math.cos(lat) * Math.cos(tilt) * Math.cos(turn)); // prettier-ignore
+    expect((high * 180) / Math.PI).toBeGreaterThan(0);
+    expect((high * 180) / Math.PI).toBeLessThan(4);
+    for (const [t, { colors }] of film)
+      expect(colors.has(DUSK), String(t)).toBe(lineAt(t) === LINES.night);
+  });
+
+  it('draws nothing blue before the day is canceled, and nothing blue in the evening after', () => {
     const off = clock.said('canceled', LINES.canceled);
     for (const [t, { colors }] of film) {
       if (lineAt(t) === LINES.canceled && t >= off - 0.05) continue;

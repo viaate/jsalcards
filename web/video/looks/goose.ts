@@ -190,8 +190,10 @@ export function drawGoose(g: Pen, room: Room, goose: Goose): void {
   const [nc, ns] = [Math.cos(nod), Math.sin(nod)];
   // How far its face is turned to us, and how much larger the head is then: the look is the joke.
   const facing = (deep(head) - deep([head[0] + 0.1 * lc, head[1] + 0.1 * ls, head[2]])) / (0.1 * goose.size); // prettier-ignore
-  const front = smooth((facing - 0.72) / 0.2);
-  const big = 1 + 0.32 * front;
+  const nears = smooth((facing - 0.72) / 0.2);
+  const big = 1 + 0.32 * nears;
+  // Its face from before is another than from the side: one or the other, never both at once.
+  const front = nears < 0.5 ? 0 : 1;
   /** A place on the head: ahead, to its left, up. */
   const on = ([f, l, u]: V3): V3 => {
     const [a, h] = [(f * nc + u * ns) * big, (u * nc - f * ns) * big];

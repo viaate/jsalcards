@@ -134,7 +134,7 @@ export const lateBy = (t: number, { one, two }: Pick<Moments, 'one' | 'two'>): n
   60 * arrive((t - one - 0.18) / 0.62) + 60 * arrive((t - two - 0.3) / 0.4);
 
 /** How many cookies are in the box at each look into it, the first to the last. */
-export const LEFT = [9, 4, 1] as const;
+export const LEFT = [9, 1] as const;
 
 /** What one sees of them before the lid shuts, in the small box on the street. */
 const SENT: readonly Cookie[] = [-1, 0, 1].map((k) => ({
@@ -811,7 +811,9 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
           },
         });
         drawSnowfall(g, t, { count: 270, wind: 50 });
-        drawTag(g, [330, 640], DAYS.again, { size: 60, grown: spring((since - 0.12) / 0.32, 1.8) });
+        // As the day before had it: the day in the middle under the words, and under it what the blue is.
+        drawTag(g, [540, 640], DAYS.again, { size: 60, grown: spring((since - 0.12) / 0.32, 1.8) });
+        if (t > at.none) drawTag(g, [540, 742], 'snow day', { size: 56, blue: true, grown: spring((t - at.none) / 0.3, 1.8) }); // prettier-ignore
       },
     },
 
@@ -849,7 +851,7 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
       },
     },
 
-    // The box again: at each look there are fewer.
+    // The box again: its lid falls shut, and when it is up again only one is left, with a bite out of it.
     9: {
       stage: ({ since }) => stage({ y: 478, scale: 178 * near(since, 1.4), pitch: 47, bearing: -5 + 2.4 * since }), // prettier-ignore
       captions: 0.235,
@@ -870,12 +872,11 @@ export const cookies = ({ hub, heart, axis, places, meter, clock, name }: TownSe
         const holds = Array.from({ length: LEFT[0] }, (_, i) => i)
           .filter((i) => keeps(look, i))
           .map((i): Cookie => {
-            const lies = inBox(i, look === 1 && i === 4 ? { bites: [{ at: 0.3, size: 0.4 }] } : {});
             if (look === 0) {
+              const lies = inBox(i);
               const [cx, cy, up] = lies.at;
               return { ...lies, at: [cx, cy, up + 0.2 * down(0.05 + 0.05 * Math.floor(i / 3) + 0.03 * (i % 3))] }; // prettier-ignore
             }
-            if (look < last) return lies;
             // The last one stands against the back; then it falls over.
             return {
               at: [0.02, mix(-0.12, 0.06, over), mix(0.32, 0.2, over) + 0.03 * Math.abs(rock)],
@@ -1027,26 +1028,26 @@ export function weighs(
   };
 }
 
-/** Which look into the box it is, how far its lid is up, and seconds since it last clapped shut. */
+/**
+ * Which look into the box it is, how far its lid is up, and seconds since it clapped shut. It shuts once
+ * and stays shut for a moment: a white lid that claps again and again is a light that flickers.
+ */
 export function peeks(
   t: number,
   from: number,
-  { but, not }: Pick<Moments, 'but' | 'not'>,
+  { but }: Pick<Moments, 'but'>,
 ): { look: number; open: number; claps: number } {
-  const shuts = [Math.max(from + 0.42, but + 0.38), Math.max(not - 0.02, but + 1.05)];
-  const opens = shuts.map((one) => one + 0.26);
-  let [open, look, claps] = [1, 0, 9];
-  shuts.forEach((shut, i) => {
-    if (t < shut) return;
-    const down = clamp((t - shut) / 0.13) ** 2;
-    const up = arrive((t - (opens[i] ?? 0)) / 0.24);
-    open = Math.max(1 - down, up);
-    look = t >= shut + 0.13 ? i + 1 : i;
-    claps = Math.max(0, t - shut - 0.13);
-  });
-  return { look, open, claps };
+  const shuts = Math.max(from + 0.42, but + 0.38);
+  if (t < shuts) return { look: 0, open: 1, claps: 9 };
+  const [falls, stays] = [0.13, 0.34];
+  const down = clamp((t - shuts) / falls) ** 2;
+  const up = arrive((t - shuts - falls - stays) / 0.24);
+  return {
+    look: t >= shuts + falls ? 1 : 0,
+    open: Math.max(1 - down, up),
+    claps: Math.max(0, t - shuts - falls),
+  };
 }
 
 /** Whether the `i`th of the nine is still there at this look. */
-export const keeps = (look: number, i: number): boolean =>
-  look === 0 || (look === 1 ? [1, 3, 4, 8].includes(i) : i === 4);
+export const keeps = (look: number, i: number): boolean => look === 0 || i === 4;

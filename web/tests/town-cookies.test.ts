@@ -26,6 +26,7 @@ import type { TownPlay } from '../video/looks/town-play.ts';
 import { phrases } from '../video/phrases.ts';
 import { rehearsal } from '../video/spoken-voice.ts';
 import { readTales } from '../video/stories.ts';
+import { FPS } from '../video/story.ts';
 import { clockOf, lengthOf } from '../video/town-time.ts';
 import { paced } from '../video/town-voice.ts';
 import { readTown } from '../video/town-words.ts';
@@ -181,6 +182,20 @@ describe('what happens in them', () => {
     expect(all).toEqual([...all].sort((a, b) => b - a));
     expect(closes(at.none, at.none, at.both, 0, 29)).toBe(0);
     expect(closes(at.both, at.none, at.both, 28, 29)).toBeCloseTo(1, 9);
+  });
+
+  it('says "snow day" under the day on Tuesday as on Monday, once the first school is shut', () => {
+    expect(paint(cutOf(7) + 0.5).texts).toContain(DAYS.again);
+    expect(paint(at.none - 0.05).texts).not.toContain('snow day');
+    expect(paint(at.none + 0.1).texts).toEqual(expect.arrayContaining([DAYS.again, 'snow day']));
+  });
+
+  it('shuts the box once, and keeps it shut long enough to be no flicker', () => {
+    const from = cutOf(9);
+    const opens = Array.from({ length: Math.floor((cutOf(10) - from) * FPS) }, (_, i) => peeks(from + i / FPS, from, at).open); // prettier-ignore
+    const shut = opens.flatMap((open, i) => (open < 0.01 ? [i] : []));
+    expect(shut.length).toBeGreaterThanOrEqual(8);
+    expect((shut.at(-1) ?? 0) - (shut[0] ?? 0)).toBe(shut.length - 1);
   });
 
   it('has fewer cookies in the box at each look, and never changes them while it is open', () => {

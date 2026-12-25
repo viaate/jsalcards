@@ -1,7 +1,7 @@
 /**
  * "In this town, school waits for the bears": a mother black bear and her two yearlings up a tree at
  * the school, told on the song's beat. Bears get no detention, nobody can call their mom, for she is in the
- * tree too; then the real town, a late start, a day off, and in the night they come down and go. Its
+ * tree too; then the real town, a late start, a day off, and in the evening they come down and go. Its
  * words are the story's `inThisTown` block.
  *
  * The map knows no building there: the plain block of town-ground.ts stands for the school. It turns blue
@@ -131,22 +131,65 @@ function dawn(g: CanvasRenderingContext2D, much = 1): void {
   g.fillRect(0, 0, 1080, 1920);
   g.restore();
 }
-/** The night over it: a thin moon, and a few stars. */
-function night(g: CanvasRenderingContext2D, t: number): void {
-  for (let i = 0; i < 26; i++) {
-    const [x, y] = [((i * 0.7548777 + 0.1) % 1) * 1080, 24 + ((i * 0.5698403) % 1) * 215];
-    g.fillStyle = rgb([255, 244, 220], 0.45 + 0.25 * Math.sin(t * 1.6 + i * 2.4));
+/** The sky low over the hills, in which the sun goes down. */
+export const DUSK = 'rgb(255 178 92)';
+/**
+ * The evening over it. At 8:30 on May 20 the sun is just going down there, behind us on the right: a low
+ * band of light over the hills, no stars and no moon. `turn` is how far the camera has turned, in degrees.
+ */
+function evening(g: CanvasRenderingContext2D, turn: number): void {
+  const sky = g.createLinearGradient(0, 0, 0, 250);
+  sky.addColorStop(0, 'rgb(150 72 58)');
+  sky.addColorStop(0.45, 'rgb(226 112 58)');
+  sky.addColorStop(1, DUSK);
+  g.fillStyle = sky;
+  // The hills far off: their backs against the light, and the town's own ground before them.
+  const hills = (low: number, high: number, seed: number, color: string): void => {
     g.beginPath();
-    g.arc(x, y, 1.8 + 1.8 * ((i * 0.618034) % 1), 0, 7);
+    g.moveTo(0, 330);
+    for (let x = 0; x <= 1080; x += 12) {
+      const k = (x + turn * 42) / 100 + seed;
+      const up = 0.5 + 0.27 * Math.sin(k * 0.52) + 0.16 * Math.sin(k * 1.13 + 1.3) + 0.07 * Math.sin(k * 2.7); // prettier-ignore
+      g.lineTo(x, mix(low, high, up));
+    }
+    g.lineTo(1080, 330);
+    g.closePath();
+    const down = g.createLinearGradient(0, high, 0, 330);
+    down.addColorStop(0, color);
+    down.addColorStop(0.5, color);
+    down.addColorStop(1, color.replace(')', ' / 0)'));
+    g.fillStyle = down;
+    g.fill();
+  };
+  g.fillRect(0, 0, 1080, 230);
+  // Long thin clouds, lit from below.
+  for (const [x, y, wide, much] of [
+    [760, 44, 520, 0.5],
+    [300, 78, 380, 0.36],
+    [930, 104, 300, 0.55],
+  ] as const) {
+    const streak = g.createLinearGradient(x - wide / 2, 0, x + wide / 2, 0);
+    streak.addColorStop(0, 'rgb(255 214 150 / 0)');
+    streak.addColorStop(0.5, rgb([255, 214, 150], much));
+    streak.addColorStop(1, 'rgb(255 214 150 / 0)');
+    g.fillStyle = streak;
+    g.beginPath();
+    g.ellipse(x - turn * 30, y, wide / 2, 9, 0, 0, 7);
     g.fill();
   }
-  const [x, y, r] = [846, 158, 50];
-  gleam(g, [x, y], 190, LAMP, 0.4);
-  g.fillStyle = 'rgb(255 240 206)';
-  g.beginPath();
-  g.arc(x, y, r, Math.PI * 0.5, Math.PI * 1.5, true);
-  g.ellipse(x, y, r * 0.42, r, 0, Math.PI * 1.5, Math.PI * 0.5);
-  g.fill();
+  hills(196, 118, 0, 'rgb(104 50 40)');
+  hills(236, 172, 4.4, 'rgb(46 24 22)');
+  // What is left of the day lies on the ground, more of it where the sun is.
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  const land = g.createLinearGradient(0, 200, 0, 1500);
+  land.addColorStop(0, rgb([236, 124, 74], 0.3));
+  land.addColorStop(0.4, rgb([150, 74, 58], 0.2));
+  land.addColorStop(1, rgb([92, 48, 48], 0.07));
+  g.fillStyle = land;
+  g.fillRect(0, 0, 1080, 1920);
+  gleam(g, [1180, 420], 900, [255, 150, 84], 0.2);
+  g.restore();
 }
 
 /** The last moments of the ending, in seconds: the small bear climbs up again, and the camera falls. */
@@ -802,14 +845,14 @@ export const bears = ({ hub, meter, clock, heart, name }: TownSet): TownPlay => 
       },
     },
 
-    // Down, and away down the street, one round back behind the other.
+    // The sun goes down. So do they, and away down the street, one round back behind the other.
     9: {
       seat: ({ since }) => ({ on: at(54, -26), x: 85 - 8 * since, y: 408, zoom: 17.15 + 0.02 * since, pitch: 60, bearing: 180 + 1.5 * since }), // prettier-ignore
       captions: 0.25,
       school: () => 0.12,
       draw: (frame, { t, since }) => {
         const { room, g } = frame;
-        night(g, t);
+        evening(g, 1.5 * since);
         const G = 8.1;
         const on = treeOn(frame, TREE, G);
         const plain = stageAt(frame, hub, 0, meter);

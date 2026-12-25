@@ -11,8 +11,8 @@ import { onFace } from './stand.ts';
 
 const TYPE = "'Geist Variable'";
 const WOOD: Ink = [255, 196, 132];
-/** A few minutes before noon: they were all sent home before it. */
-export const CLOCK = 11 * 60 + 52;
+/** It came before the school day began: the sheriff's office was called at about 8:20 in the morning. */
+export const CLOCK = 8 * 60 + 20;
 
 /** A place on a flat thing: `u` across and `v` down it, 0 to 1. */
 export type Face = (u: number, v: number) => V2;

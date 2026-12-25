@@ -421,7 +421,7 @@
             "bar": 2.25,
             "after": 0.42,
             "say": "It has *no pencil*.",
-            "shot": "Close on two desks: pencil and paper on one, paper and one large paw on the other. In the pause the paw pushes the neighbor's pencil off the desk.",
+            "shot": "Close on two desks: pencil and paper on one, paper and one large paw on the other. In the pause the paw reaches over and pulls the neighbor's pencil to its own exam.",
             "fact": "deadpan, no claim"
           },
           {
@@ -469,7 +469,7 @@
             "bar": 8.5,
             "after": 0.36,
             "say": "Everyone else got *sent home*.",
-            "shot": "From above: block kids and teachers walk out of the far door one by one and off along the road, the school turns blue. The lion looks over the roof, both paws on the edge, and sees them off.",
+            "shot": "From above: block kids and teachers walk out of the far door one by one and off along the road, the school's light goes out. No blue: nobody says it was closed. The lion looks over the roof, both paws on the edge, and sees them off.",
             "fact": "Students and staff were sent home for the rest of the day, before noon."
           },
           {
@@ -483,7 +483,7 @@
             "bar": 10.25,
             "after": 0.42,
             "say": "Snowlight can't predict who walks into class, only *snow days*.",
-            "shot": "The country at night, a small door standing on it opens and the lion looks round the edge. Then the name Snowlight, the closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. The door shuts, and it is the classroom door that opens the video again.",
+            "shot": "The country at night, a small door standing on it opens and the lion looks round the edge. Then the name Snowlight, the closing lines, snowlightmap.com, the real closings of Tue, Dec 15 one by one, light snow. The door shuts, and in the last half second the classroom of the first picture comes up where it stood.",
             "fact": "deadpan, no claim about the story; true of Snowlight, and the closings shown are the real record of Tue, Dec 15, 2026"
           }
         ],
@@ -497,6 +497,10 @@
         {
           "fact": "On Wednesday, June 1, 2022, a young mountain lion walked into an English classroom at Pescadero High School in Pescadero, California.",
           "sources": [1, 2]
+        },
+        {
+          "fact": "It was found before the school day began; the sheriff's office was called at about 8:20 in the morning.",
+          "sources": [2, 4]
         },
         {
           "fact": "The sheriff's office said a custodian shut the classroom door and kept it inside.",
@@ -540,7 +544,7 @@
           "publisher": "KTVU FOX 2",
           "title": "Mountain lion safely removed from English classroom at Pescadero High School",
           "date": "2022-06-01",
-          "says": "Own interviews with a teacher and a student; finals and graduation rehearsal stopped; a school bus took students to the elementary school for early dismissal; the last day of school was Thursday."
+          "says": "Own interviews with a teacher and a student; the sheriff's office was called at about 8:23 a.m.; finals and graduation rehearsal stopped; a school bus took students to the elementary school for early dismissal; the last day of school was Thursday."
         },
         {
           "url": "https://localnewsmatters.org/2022/06/02/mountain-lion-disrupts-final-day-of-classes-at-pescadero-school-relocated-to-oakland-zoo/",
@@ -554,7 +558,7 @@
           "publisher": "CBS San Francisco (KPIX)",
           "title": "Mountain lion safely removed after wandering into classroom at Pescadero High School",
           "date": "2022-06-01",
-          "says": "Custodian shut the door; final exams interrupted; superintendent's senior prank quote; tranquilized and taken to the Oakland Zoo. Does not mention the sending home."
+          "says": "It walked in before the school day started at 8:20 a.m.; custodian shut the door; final exams interrupted; superintendent's senior prank quote; tranquilized and taken to the Oakland Zoo. Does not mention the sending home."
         },
         {
           "url": "https://cbsnews.com/sanfrancisco/news/mountain-lion-trapped-in-pescadero-high-classroom-moved-to-southern-california-zoo",
@@ -660,7 +664,7 @@
             "bar": 8.5,
             "after": 0.62,
             "say": "That night, the bears decided to *move on*.",
-            "shot": "Night, 8:30 on the clock in the grass. The bears climb down one after another and walk off past it, before the dark school, three round backs in a row.",
+            "shot": "The last light of a May evening, 8:30 on the clock in the grass: in Bridger the sun sets a few minutes later. The bears climb down one after another and walk off past it, before the dark school, three round backs in a row.",
             "fact": "the school's update said the family of bears 'decided to move on'"
           },
           {
@@ -1015,7 +1019,7 @@
             "bar": 7.25,
             "after": 0.56,
             "say": "The next day, *no school* again.",
-            "shot": "Night to morning over the snowy roofs, still snowing hard. The schools light up blue again, one after another. Small type: Tue, Mar 26, 2024.",
+            "shot": "Night to morning over the snowy roofs, still snowing hard. The schools light up blue again, one after another. Small type, as on the day before: Tue, Mar 26, 2024, snow day.",
             "fact": "There was no school in Duluth, Minnesota on Tuesday, March 26, 2024, after a spring snowstorm."
           },
           {
@@ -1029,7 +1033,7 @@
             "bar": 9.25,
             "after": 0.55,
             "say": "But they / did not hurt / either.",
-            "shot": "The box again, close: there are fewer cookies than before. One has a bite out of it. Crumbs. No person is seen eating.",
+            "shot": "The box again, close, all nine in it. The lid falls shut once and stays shut for a moment. When it is up again, one is left, with a bite out of it. Crumbs. No person is seen eating.",
             "fact": "The cookies in no way influenced this decision but also did not hurt it either."
           },
           {
