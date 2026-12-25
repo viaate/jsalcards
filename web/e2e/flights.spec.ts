@@ -2049,6 +2049,31 @@ test('reads the flight chances again within seconds of a first read that failed'
   expect(asked).toBe(3);
 });
 
+test('asks for the flight chances again within seconds while the waivers file never answers', async ({
+  page,
+}) => {
+  await keepOwnTime(page, {
+    failed: ['.fl-updated', 'We could not read the flight chances just now.'],
+    read: ['.fl-updated', 'Updated 5 min ago'],
+  });
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
+  let waivers = 0;
+  await page.route('**/data/flights/waivers.json', () => {
+    waivers += 1;
+  });
+  let asked = 0;
+  await page.route('**/data/flights/latest.json', async (route) => {
+    asked += 1;
+    if (asked <= 2) await route.abort();
+    else await route.fallback();
+  });
+  await page.goto('/?mode=flights&airport=MCI');
+  const failedAt = await cameAt(page, 'failed', 60_000);
+  expect((await cameAt(page, 'read', 60_000)) - failedAt).toBeLessThan(10_000);
+  expect(waivers).toBeGreaterThan(0);
+});
+
 for (const [what, address, file, bad, good] of [
   [
     'a flight’s usual times',
