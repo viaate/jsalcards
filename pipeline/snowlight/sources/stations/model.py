@@ -49,7 +49,7 @@ the reader); the reader follows it and records the page as a :class:`ViaPage`.
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Final, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
@@ -401,3 +401,9 @@ class ShapeError(ValueError):
     Raised instead of returning an empty listing, so a redesigned page shows up
     as an error rather than as a day with no closings.
     """
+
+
+FIRST_FILLED: Final = "a first filled document was met"
+"""How the :class:`ShapeError` of an adapter begins that has only ever seen its list empty, when
+the list says something for the first time. Such a list is no read, and opens an alert of its own
+(:mod:`snowlight.live.health`), so that a person reads it and the form of its rows is added."""

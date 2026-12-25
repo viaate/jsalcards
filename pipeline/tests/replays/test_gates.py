@@ -892,7 +892,7 @@ def test_every_registry_platform_is_classified() -> None:
     assert not REPLAY_PLATFORMS & KNOWN_OUT
     assert set(EXCLUDED_PLATFORMS) <= DISTRICT_SITES
     assert len(STATUS_BOARDS) == 7
-    assert len(UNCLASSIFIED) == 9
+    assert len(UNCLASSIFIED) == 10
 
 
 # --- read gates ---------------------------------------------------------------------------------

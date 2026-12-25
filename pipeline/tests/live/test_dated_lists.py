@@ -815,7 +815,9 @@ def test_the_state_lists_silence_never_carries_a_district() -> None:
         for station in stations.values()
         if PLATFORM_TYPES[station.platform] is SourceType.STATE_BOARD
     }
-    assert state_lists >= SILENT_LISTS
+    # KVRR's is the one TV list among them: no filled document of it has been read yet.
+    assert SILENT_LISTS - state_lists == {"kvrr-fargo"}
+    assert set(stations) >= SILENT_LISTS
 
 
 # --- Alabama's own --------------------------------------------------------------------------------

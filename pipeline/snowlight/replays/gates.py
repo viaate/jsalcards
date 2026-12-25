@@ -202,6 +202,7 @@ UNCLASSIFIED: Final[frozenset[str]] = frozenset(
         "ecc",
         "eventdelay",
         "heritage",
+        "kvrr",
         "lockwood",
         "ncpr",
         "npg",

@@ -633,6 +633,20 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     days with each closing under its own, and until then that day never reached the status reader:
     "Closed" put up on a Sunday evening for Tuesday lit Monday. A closing whose dates name two
     days, or not the day it is filed under, or that has none, lights nothing.
+- **A list only ever seen empty.** KVRR's (`kvrr-fargo`, Fargo and Grand Forks, since Dec 24,
+  2026) is a Google document that the station's program writes again through the day. No document
+  with a closing in it has been seen, and how one writes a school is not guessed:
+  - It is read as empty only when its whole text is the one it had when it held nothing, with a
+    heading for today or tomorrow, and only on the day it says it was made, in Fargo's time
+    (`DAY_PLATFORMS` in `snowlight/sources/stations/fetch.py`). Yesterday's document, one with no
+    time or with another heading is an error, never an empty list. So the first reads after
+    midnight are errors until the station's program has written the new day's.
+  - Any other text under the heading is an error too, one that says a first filled document was
+    met: it lights nothing and opens the `filled` alert ([Alerts](#alerts)). A person then reads the
+    document, and the form of its rows is added to `snowlight/sources/stations/kvrr.py`.
+  - **Until then the list gives no closing**, and it is no proof for any school: its silence is no
+    word, and an empty read of it is no second list that backs another's (`SILENT_LISTS` in
+    `snowlight/predict/labels.py`). The market's schools still rest on `gray-kvly` alone.
 - **State boards.** A state's or a county's own board lights a day only when the row's own date
   says that day (`BOARD_ROW_DATES` in `snowlight/live/provenance.py`), or, on a board with no row
   date, by a row stamp of the last 18 hours. District ids of its own (`leaids`) say which
@@ -1152,6 +1166,7 @@ Where an alert goes depends on the mode:
 | `health` | healthy share under 60% for 3 passes in a row (a real reading problem lasts) | 2 passes at 60% or more |
 | `platform` | at least 3 and at least half of one platform's polled lists have had no good read for 60 minutes, errors and blocks alike ([Lists that stop reading](#lists-that-stop-reading)) | fewer than that are failing, for 30 minutes (3 hours where it opened again within a day of its last closing) |
 | `source` | the daily digest (after 15:00 UTC) names a list with no good read for over 24 h, or none on record ([Lists that stop reading](#lists-that-stop-reading)) | every list it named has read well again (or is no longer polled) |
+| `filled` | a list only ever seen empty (KVRR's) said something for the first time, in a form its adapter does not know yet. Nothing lights by it: **read the list while it is up**, and add the form of its rows ([Lists that stop reading](#lists-that-stop-reading)) | it reads well again (or is no longer polled) |
 | `breaker` | the breaker or the spike hold fired | 2 clean passes |
 | `edition` | a mismatch, a blank, an unreadable deployment, or code ahead of the deploy for 15 min | the handshake is good |
 | `cold` | 20 or more candidate rows and over 25% `unknown_start` in a morning window | the window ends |
@@ -1196,6 +1211,12 @@ memory was empty, closed the issue as recovered 80 minutes later.
   A list of a platform whose alert is open is not added, but a list once named stays named
   until it reads well. A digest made before the last one could be told counts that one's names
   as new still.
+- **`filled`** opens at the pass that meets the first filled document of a list only ever seen
+  empty (the cause `first_filled`, below), whatever the other lists do. The two above are too slow
+  for it: one list is no platform's half, and such a list may be cleared before it has gone
+  unread for a day (KVRR takes a day's list down after 4 PM). The issue names the list and none of
+  its words. It stays open until the list reads well again, so a list that fills, is cleared and
+  fills again opens a second issue.
 
 A replay of made-up reads shaped as those days (`test_list_health.py`: half the platform's lists
 failing by 19:43 UTC, all 46 by 21:25, handovers every 5 h 20 min) opens `platform` at 20:30 with
@@ -1233,8 +1254,8 @@ list with an archive audience, `audiences.json.gz`; `B`: a county-proven list wi
 `read-sources.json.gz`; `other`: every other source the state holds), the count of lists by the
 cause of their last read (`ok`, `empty`, `stale`, `refused_401`, `refused_403`, `refused_429`,
 `http_4xx`, `http_5xx`, `no_answer`, `timeout` for the pass deadline, `deferred`, `partial`,
-`error`), those `never read` (no cause kept and no ledger row) and those `dark` (no good read in
-45 days, the ledger's `last_good_at`). The cause is kept per source in `cadence.json` from each
+`first_filled` for a list only ever seen empty that said something, `error`), those `never read`
+(no cause kept and no ledger row) and those `dark` (no good read in 45 days, the ledger's `last_good_at`). The cause is kept per source in `cadence.json` from each
 pass's pool result and its last health record, since the ledger keeps only the outcome (a 401
 and a 403 are both `blocked` there). With status words such a row names its districts `*` (every day) in
 the morning record each slot, so the prediction's call time never counts a district it names as

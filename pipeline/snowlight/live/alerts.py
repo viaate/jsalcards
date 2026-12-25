@@ -7,7 +7,9 @@ at 60% or more),
 no good read for 60 minutes; clears when fewer are failing for 30 minutes, or for 3 hours
 where it opened again within a day), ``source`` (the
 daily digest of the lists with no good read for over 24 hours; clears when each list it named
-has read well again; both judged in :mod:`snowlight.live.health`), ``breaker`` (the breaker
+has read well again), ``filled`` (a list only ever seen empty said something, in a form its
+adapter does not know yet: a person must read it; clears when it reads well again; the three are
+judged in :mod:`snowlight.live.health`), ``breaker`` (the breaker
 or the spike hold fired; clears after 2 clean passes), ``edition`` (a mismatch, a blank, an
 unreadable deployment, or code ahead of the deploy for 15 minutes; clears when the handshake
 is good), ``cold`` (at
@@ -128,6 +130,8 @@ class Kind(StrEnum):
     """At least half of one platform's polled lists have had no good read for an hour; one
     alert for each platform (its ``subject``)."""
     SOURCE = "source"
+    FILLED = "filled"
+    """A list only ever seen empty said something its adapter cannot read yet."""
     BREAKER = "breaker"
     EDITION = "edition"
     COLD = "cold"
@@ -590,6 +594,11 @@ class IssueSink:
             text += f": {alert.detail.get('unread')} of {alert.detail.get('lists')} lists not read"
         elif alert.kind == Kind.SOURCE:
             text += ": every list it named has read well again or is no longer polled"
+        elif alert.kind == Kind.FILLED:
+            text += (
+                ": the list reads well again or is no longer polled; what it held was not read,"
+                " and the next filled one opens this again"
+            )
         self.api.close(number, text)
 
 
@@ -620,8 +629,8 @@ def morning(now: datetime) -> bool:
 
 @dataclass(slots=True)
 class ReaderAlerts:
-    """Turns each pass of the reader into alert changes (see the module; ``platform`` and
-    ``source`` are :class:`snowlight.live.health.ListHealth`'s)."""
+    """Turns each pass of the reader into alert changes (see the module; ``platform``,
+    ``source`` and ``filled`` are :class:`snowlight.live.health.ListHealth`'s)."""
 
     book: AlertBook
     good_health: int = 0

@@ -46,6 +46,7 @@ _BROADCASTERS: Final = (
     "hearst",
     "heritage",
     "hubbard",
+    "kvrr",
     "lockwood",
     "nbc-owned",
     "ncpr",

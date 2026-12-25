@@ -45,6 +45,7 @@ def test_t20_every_registry_platform_has_a_source_type() -> None:
     assert platforms <= set(PLATFORM_TYPES), sorted(platforms - set(PLATFORM_TYPES))
     assert set(PLATFORM_TYPES) == platforms
     assert source_type("gray") is SourceType.BROADCASTER_LIST
+    assert source_type("kvrr") is SourceType.BROADCASTER_LIST
     with pytest.raises(KeyError):
         source_type("unknown")
 

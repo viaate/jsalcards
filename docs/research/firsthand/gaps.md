@@ -364,7 +364,7 @@ one we read). Each list below is another station's of the same market, in a form
 station's own closings page was read first and is seen to load the file, or to hold the list itself; the list was then
 read once by `read_station` with the pipeline's own client. No school was closed that day: the lists stood empty, but
 for churches (nine on WCSH's, one on WBOC's). How a filled one reads is tested from its bytes to the map with made-up
-rows (`tests/live/test_second_lists.py`).
+rows (`tests/live/test_second_lists.py`). KVRR's for Fargo, last below, is in no form known yet, and gives no closings.
 
 | List | Market | Stands beside | Read (UTC) | Answer |
 |---|---|---|---|---|
@@ -397,6 +397,32 @@ time"), in a form the BLOX adapter already reads (`closings-grid`). At 21:14 and
 needs no code, only an entry with WKBN's four counties, once the file answers our client steadily. WFMJ's terms (read
 2026-12-24) forbid any use that "Involves a web crawler, robot, spider, or other automated method to retrieve, data
 mine, scrape or otherwise gather information or Content available through the Service".
+
+**Fargo and Grand Forks: KVRR, watched, no closings yet.** 439 schools (257 in North Dakota, 182 in Minnesota) in 35
+counties have no list but `gray-kvly`. KVRR's page (https://www.kvrr.com/weather/school-closings/) frames a Google
+document that the station's program writes again about every five minutes: when it was made, a heading for today or
+tomorrow, and "No announcements at this time." It has an entry (`kvrr-fargo`) and an adapter of its own (`kvrr`).
+
+| Read (UTC) | Answer |
+|---|---|
+| the page, 2026-12-24 23:39:12 | 200, 264,727 bytes; frames the document |
+| the document, 23:39:17 | 200, 181,085 bytes; made 17:38:06 in Fargo, tomorrow's heading, empty (that morning: 07:38:07, today's, empty) |
+| the document, by `read_station`, 23:51:51 | 200, 181,192 bytes, `kvrr-standings`, 0 rows; made 17:43:06 |
+
+- **No document with a closing in it has been seen.** How one writes a school is not known, and the adapter does not
+  guess it: any text but the empty sentence under the heading is an error that says a first filled document was met, and
+  nothing lights.
+- **So this list gives no closings today, and must not be counted as proof for these schools.** They still rest on
+  `gray-kvly` alone. What it gives is a second list that is watched, and the `filled` alert the first time it fills
+  ([docs/live.md](../../live.md), "Alerts"). Its silence is no word that a school is open, and backs no other list's
+  (`SILENT_LISTS`).
+- **What to do when the alert opens:** a person reads the document while it is up (the station takes a day's list down
+  after 4 PM), and the form of its rows is added to `snowlight/sources/stations/kvrr.py`, with a test in that form. Only
+  then can it leave `SILENT_LISTS`.
+- The station's terms (https://www.kvrr.com/site/terms.html, read 2026-12-24 23:39:55 UTC) allow "personal noncommercial
+  use", speak of access "whether automated or otherwise", and hold no clause against automated reading; they forbid
+  putting the site's material into another site or service without written permission. docs.google.com's robots.txt
+  allows `/document` (Crawl-delay 1). Both are in the entry.
 
 ## KIFI's closings articles in a new form (2026-12-24)
 

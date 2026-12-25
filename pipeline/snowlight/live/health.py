@@ -1,7 +1,7 @@
-"""How the polled lists read, across runs: the ``platform`` alert and the daily ``source``
-digest (:mod:`snowlight.live.alerts` says where alerts go).
+"""How the polled lists read, across runs: the ``platform`` alert, the daily ``source`` digest
+and the ``filled`` alert (:mod:`snowlight.live.alerts` says where alerts go).
 
-Both are judged from what the private state keeps of each list, which a handover carries over:
+All are judged from what the private state keeps of each list, which a handover carries over:
 the ledger's ``last_good_at`` and ``last_outcome`` and the cause of the last read in
 ``cadence.json``. A run's own memory only delays a change, never makes one. (From Dec 17 to 22
 2026 a template change left 46 of one platform's 47 lists unread. The digest of the time counted
@@ -36,6 +36,15 @@ other platforms read well at their last try, the runner's own network is the lik
 issue closes when none is left. The names new since the last digest stand first. A list of a
 platform whose alert is open is not added: that alert speaks for it. A day on which nothing
 changed says nothing.
+
+**``filled``** (:meth:`ListHealth.filled`), at the pass itself: the lists only ever seen empty
+that said something for the first time, in a form their adapter does not know yet
+(:data:`~snowlight.live.causes.Cause.FIRST_FILLED`). Nothing lights by such a list, and a person
+has to read it while it is up, to add the form of its rows. The other two are too slow for that:
+one list is no platform's half, and it may be cleared before it has gone unread for a day. A list
+stays named until it reads well again (the document of the evening before is an error of another
+kind after midnight, and the storm is not over), so a storm opens one issue for each time the list
+fills.
 
 What could not be told on GitHub is tried again after an hour, at any pass
 (:meth:`~snowlight.live.alerts.AlertBook.retry`), and a digest made before that was told still
@@ -157,7 +166,7 @@ def _count(now: datetime, lists: Sequence[ListRead]) -> dict[str, int | str | li
 
 @dataclass(slots=True)
 class ListHealth:
-    """Turns the polled lists' state after each pass into the two alerts (see the module)."""
+    """Turns the polled lists' state after each pass into the three alerts (see the module)."""
 
     book: AlertBook
     failing: dict[str, datetime] = field(default_factory=dict)
@@ -170,9 +179,10 @@ class ListHealth:
     digest_day: str | None = None
 
     def after_pass(self, now: datetime, lists: Sequence[ListRead]) -> None:
-        """Judge every platform at ``now``, then the day's digest when it is due, then tell
-        again what GitHub did not take."""
+        """Judge every platform at ``now``, then the day's digest when it is due, then the lists
+        that fill for the first time, then tell again what GitHub did not take."""
         self._judge(now, lists)
+        self.filled(now, lists)
         for alert in list(self.book.open.values()):
             self.book.retry(alert, now)
 
@@ -224,6 +234,18 @@ class ListHealth:
         due = not isinstance(counted, str) or now - datetime.fromisoformat(counted) >= every
         if moved and due and unread >= enough(len(group)):  # not while it falls to its end
             self.book.set(Kind.PLATFORM, True, now, detail, subject=platform)
+
+    def filled(self, now: datetime, lists: Sequence[ListRead]) -> None:
+        """The ``filled`` alert: the lists that said something for the first time, each until
+        it reads well again."""
+        before = _ids(self.book.open.get(Kind.FILLED), "sources")
+        named = sorted(
+            item.source_id
+            for item in lists
+            if item.good is not True
+            and (item.source_id in before or item.cause == Cause.FIRST_FILLED)
+        )
+        self.book.set(Kind.FILLED, bool(named), now, {"sources": named})
 
     def digest(self, now: datetime, lists: Sequence[ListRead]) -> None:
         """The day's ``source`` digest, once a UTC day from :data:`DIGEST_HOUR`."""

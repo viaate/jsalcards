@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from live.lists import ALDER, BIRCH, Lists, Where, both
+from live.lists import ALDER, BIRCH, TUESDAY, Lists, Where, both
+from snowlight.sources.stations.model import FIRST_FILLED
 
 STORM = date(2027, 1, 11)
 """A Monday; the lists are read empty for four days before it."""
@@ -122,3 +123,57 @@ def test_a_second_list_that_is_cleared_lights_nothing(tmp_path: Path, second: Se
         lists.read(second.source, when, second.writes(()))
         assert lists.reasons[second.source] is None
         assert lists.lit(when) == {}
+
+
+# Fargo's: watched, and nothing more until a filled document was read by a person ----------------
+
+FARGO = Where("ND", "38", "38017", "America/Chicago")
+KVRR = "kvrr-fargo"
+NOTHING = "No announcements at this time."
+
+
+def standings(generated: str, day: str, *under: str) -> bytes:
+    """KVRR's document as its program writes it, with ``under`` as the lines below its heading."""
+    lines = (
+        "Report of School Standings Generated on ",
+        generated,
+        "Standings for the day will be removed after 4:00 p.m.",
+        "New standings for tomorrow will start to be posted today after 5:00 p.m.",
+        "",
+        f"{day}&#39;s School Closings or Delays:",
+        "",
+        *under,
+    )
+    content = "".join(f'<p class="c1"><span class="c0">{line}</span></p>' for line in lines)
+    return (
+        "<!DOCTYPE html><html><head></head><body>"
+        f'<div class="c4 doc-content">{content}</div></body></html>'
+    ).encode()
+
+
+def test_fargos_second_list_lights_nothing_and_takes_nothing_away(tmp_path: Path) -> None:
+    lists = Lists(tmp_path, FARGO, KVRR)
+    row = "SYNTHETIC Alder School District: Closed"
+    lists.district("SYNTHETIC Alder School District", ALDER)
+    evening = "Monday January 11 2027 17:38:06"
+    lists.tv("2027-01-11 17:30")
+    lists.read(KVRR, "2027-01-11 17:40", standings(evening, "Tomorrow", NOTHING))
+    assert lists.reasons[KVRR] is None
+    assert lists.lit("2027-01-11 17:40") == {}
+    # A first filled document gives no row, and says what it is.
+    lists.read(KVRR, "2027-01-11 18:10", standings(evening, "Tomorrow", row))
+    assert FIRST_FILLED in (lists.reasons[KVRR] or "")
+    assert lists.lit("2027-01-11 18:10") == {}
+    # What another list says of the same schools stands, whatever KVRR's says or does not.
+    lists.tv("2027-01-11 18:20", alder="Closed Tuesday")
+    morning = "Tuesday January 12 2027 05:38:06"
+    for when, answer in (
+        ("2027-01-11 18:25", standings(evening, "Tomorrow", row)),
+        ("2027-01-11 18:55", standings(evening, "Tomorrow", NOTHING)),
+        ("2027-01-12 00:10", standings(evening, "Tomorrow", NOTHING)),
+        ("2027-01-12 05:40", standings(morning, "Today", NOTHING)),
+        ("2027-01-12 06:10", standings(morning, "Today", row)),
+    ):
+        lists.read(KVRR, when, answer)
+        lists.tv(when, alder="Closed Tuesday")
+        assert lists.lit(when) == both(ALDER, TUESDAY, "CLOSED")

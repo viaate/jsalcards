@@ -22,7 +22,8 @@ winter storm warning or advisory for the area.
   - the station has fewer than 5 populated captures in the archive, so a whole list cannot
     be told from a partial one (`thin_station`, 1,458; its empty reads still count);
   - on a storm day the list held under half the station's median rows (`small_capture`,
-    35), or only an empty list with no market peer reading (`empty_uncorroborated`, 66);
+    35), or only an empty list with no market peer reading (`empty_uncorroborated`, 66; a
+    list whose silence says nothing, `SILENT_LISTS`, is no such peer);
   - a list named the district in a row the replay step did not light (`listed_unread`,
     434: the 100-label audit found eight such districts labeled open while their rows
     said closed or delayed);
@@ -5382,8 +5383,8 @@ gained a named winter storm reason. The committed model is not refit for it: the
    first of them. The archive's read gates then apply: an unreadable or barely placed read,
    a list with too few reads, a storm-day list under half its usual rows, an empty list
    while a market peer holds 5 rows or more, and on a storm day an empty list no other list
-   of the market backs up, are not reads. A district a list named that morning is never
-   open: whatever the live guards kept off the map (a conflict, a weak reading, a tripped
+   of the market backs up (one whose silence says nothing backs up none), are not reads.
+   A district a list named that morning is never open: whatever the live guards kept off the map (a conflict, a weak reading, a tripped
    breaker, a refused publish) shows up this way. It is delayed only when every status a
    list named it with is one the map showed on one of its schools: a district the map lit
    delayed is delayed, and one a list also named closed, remote, dismissed early, or with

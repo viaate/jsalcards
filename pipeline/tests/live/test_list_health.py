@@ -585,6 +585,64 @@ def test_the_digest_goes_on_from_the_issue_of_the_reader_before_this(rig: Rig) -
     assert len(rig.issues.issues) == 1
 
 
+# A list that fills for the first time -------------------------------------------------------
+
+
+FARGO = "kvrr-fargo"
+
+
+def fargo(cause: str, *, good: bool = False) -> list[ListRead]:
+    return [*FINE, ListRead(FARGO, "kvrr", good, NOW - HOURS, cause)]
+
+
+def test_a_first_filled_list_opens_an_alert_at_the_pass_that_reads_it(rig: Rig) -> None:
+    rig.passes(fargo("empty", good=True), 60)
+    rig.passes(fargo("error"), 5)  # yesterday's document, say: no word of a filled one
+    assert rig.titles() == []
+    rig.passes(fargo("first_filled"), 5)
+    assert rig.titles() == ["Live alert: filled (v1)"]
+    assert "kvrr-fargo" in str(rig.issues.issues[1]["body"])
+    assert rig.kept()["filled:"]["sources"] == [FARGO]
+    # Its other reads of that night, and the next run, say it no second time.
+    rig.passes(fargo("first_filled"), 120)
+    rig.start_run()
+    rig.passes(fargo("error"), 300)
+    rig.passes(fargo("first_filled"), 60)
+    assert (len(rig.issues.issues), rig.issues.comments) == (1, [])
+    assert rig.titles() == ["Live alert: filled (v1)"]
+    # It closes when the list reads well again, and the next filled one is told as well.
+    rig.passes(fargo("empty", good=True), 5)
+    assert rig.titles() == []
+    ((_, text),) = rig.issues.comments
+    assert "what it held was not read" in text
+    rig.passes(fargo("first_filled"), 5)
+    assert rig.titles() == ["Live alert: filled (v1)"]
+    assert len(rig.issues.issues) == 2
+
+
+def test_a_first_filled_list_is_told_while_the_others_do_not_read(rig: Rig) -> None:
+    down = lists("gray", 60, good=False, ago=HOURS)
+    rig.passes([*down, ListRead(FARGO, "kvrr", False, None, "first_filled")], 5)
+    assert rig.titles() == ["Live alert: filled (v1)"]
+
+
+def test_a_filled_list_that_is_read_no_more_closes_its_alert(rig: Rig) -> None:
+    rig.passes(fargo("first_filled"), 5)
+    rig.passes(FINE, 5)
+    assert rig.titles() == []
+
+
+def test_a_filled_list_that_github_did_not_take_is_told_an_hour_later(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as patch:
+        rig.github_down(patch)
+        rig.passes(fargo("first_filled"), 5)
+    assert rig.titles() == []
+    rig.passes(fargo("first_filled"), 65)
+    assert rig.titles() == ["Live alert: filled (v1)"]
+
+
 # Dec 17 to 22 -------------------------------------------------------------------------------
 
 
