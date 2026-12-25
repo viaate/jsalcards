@@ -291,11 +291,18 @@
     if (view.kind === 'flight') go({ ...view, day }, false);
   }
 
+  /** The last leg left by its button that was opened at a minute of its own, and that minute. */
+  let timed: { readonly leg: string; readonly leaves: number } | null = null;
+
   function setLeg(to: string): void {
     if (view.kind !== 'flight') return;
-    // Not the minute it leaves: that was the other leg's.
+    // The minute it leaves is the leg's own: kept for a press that comes back to that leg.
     const { kind, carrier, number, from, day } = view;
-    go({ kind, carrier, number, from, to, day }, false);
+    const flight = `${carrier}${String(number)}-${from}`;
+    if (view.to !== undefined && view.leaves !== undefined)
+      timed = { leg: `${flight}-${view.to}`, leaves: view.leaves };
+    const leaves = timed?.leg === `${flight}-${to}` ? { leaves: timed.leaves } : {};
+    go({ kind, carrier, number, from, to, ...leaves, day }, false);
   }
 
   /** Where the open flight lands, once its panel has found it: its arc and both ends in view. */

@@ -2667,6 +2667,15 @@ test('keeps the city picked for a flight that lands at two in its address, over 
   await expect(chip).toBeFocused();
   await page.reload();
   await expect(chip).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+  // Opened at a minute of its own, the leg has it still after a press on it and on the other one.
+  await page.goto('/?mode=flights&flight=WN42-MCI-LAX-900');
+  await expect(chip).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+  await chip.press('Enter');
+  await expect(page).toHaveURL(/flight=WN42-MCI-LAX-900(&|$)/);
+  await page.locator('.mode-ui .detail').getByRole('button', { name: 'MCI to DEN' }).press('Enter');
+  await expect(page).toHaveURL(/flight=WN42-MCI-DEN(&|$)/);
+  await chip.press('Enter');
+  await expect(page).toHaveURL(/flight=WN42-MCI-LAX-900(&|$)/);
 });
 
 test('"/" goes to the search, whose pick shows in a contrast theme', async ({ page }) => {
