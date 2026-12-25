@@ -15,7 +15,8 @@
 // `newerPredictions`). The second root passes the live host's tag on with the file and asks the
 // live host with the one it is sent (live-proxy.ts `PASSED`, `CONDITIONAL`), so a file's tag holds at
 // both, and a file unchanged since costs either a 304. A tag goes only to the pair of roots its file
-// came from (`LiveRequest.sendsTag`).
+// came from (`LiveRequest.sendsTag`), and none goes where the file is to come whole for the phone's copy of it
+// (`LiveRun.comesWhole`).
 //
 // Held on fake clocks and a fake network (RootedRunTests).
 
@@ -428,7 +429,8 @@ public struct RootedRun {
             let past = max(now.monotonic - read.began.monotonic, now.wall - read.began.wall, 0)
             requests.append(LiveRequest(
                 id: made, source: .live(one.file, address), seconds: read.ask.seconds - Double(past) / 1000,
-                sendsTag: heldFrom[one.file] == one.pair || KeptRules.tagGoes(copyFrom[one.file], to: one.root), ask: read.ask, place: one.place, pair: one.pair
+                sendsTag: !run.comesWhole(one.file) && (heldFrom[one.file] == one.pair || KeptRules.tagGoes(copyFrom[one.file], to: one.root)),
+                ask: read.ask, place: one.place, pair: one.pair
             ))
             reads[one.read]?.requests[one.place] = made
         }

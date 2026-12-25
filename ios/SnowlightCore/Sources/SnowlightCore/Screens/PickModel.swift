@@ -2,16 +2,8 @@ import Foundation
 
 // What the Pick screen shows ("Pick your school", approved draft 3's onboarding-pick), and what
 // the Search tab shows under its field: the schools found for what is typed, or nearest to the
-// phone. The site's engine finds them (Search/SearchEngine.swift); this file says which of its
-// answers become rows:
-//
-//   - a school is a row, and nothing else is: a district, a city or a ZIP code is not a school
-//     to pick;
-//   - where the text names a place before it names a school (a ZIP code, a city's name), the
-//     rows are the schools there: those in or near it whose own name has the words too, then
-//     the ones nearest it, then the other schools of that name;
-//   - where it finds no school at all but a district, the rows are the schools nearest it;
-//   - with "Use my location", the schools nearest the phone, ranked on the phone.
+// phone. The site's engine finds them (Search/SearchEngine.swift), and Screens/SchoolFinder.swift
+// says which of its answers become rows, and in what order.
 //
 // Questions are numbered as they are asked (`PickState`), and an answer to an older question
 // never takes the place of a newer one's, however late it comes.
@@ -44,8 +36,9 @@ public struct PickRow: Equatable, Sendable {
     }
 }
 
-/// Where the phone is, for one ranking on the phone. It is never kept and never sent: nothing
-/// but `SearchEngine.schools(near:)` reads it.
+/// A place to look for schools around: where the phone is, or where the home school is. It orders
+/// what is found, on the phone (`SchoolFinder`), and nothing else reads it: where the phone is, is
+/// never written down and never sent.
 public struct PhonePlace: Equatable, Sendable {
     let latitude: Double
     let longitude: Double
@@ -60,84 +53,6 @@ public struct PhonePlace: Equatable, Sendable {
     }
 }
 
-extension SearchEngine {
-    /// The most rows a question is answered with.
-    static let mostRows = 20
-    /// Rows for the schools of a place's own name, before the ones nearest it.
-    private static let namedRows = 5
-
-    /// The schools for what is typed, best first; none for a text with no word.
-    public func schools(for query: SearchQuery) -> [PickRow] {
-        let results = search(query.typed, limit: SearchEngine.mostLimit)
-        let named = results.schools.filter { $0.record.kind == .school }
-        let places = results.order.first == .zips ? results.zips : results.cities
-        guard results.order.first != .schools, let place = places.first?.record else {
-            if named.isEmpty, let place = (results.schools.first ?? results.cities.first ?? results.zips.first)?.record {
-                return rows(nearest(place.latitude, place.longitude, query))
-            }
-            return rows(named)
-        }
-        let near = NearView(latitude: place.latitude, longitude: place.longitude, kilometres: SearchEngine.townKilometres)
-        let here = search(query.typed, limit: SearchEngine.mostLimit, near: near).schools.filter { hit in
-            hit.record.kind == .school && near.holds(hit.record.latitude, hit.record.longitude)
-                && !(hit.record.shown == nil ? hit.highlight : hit.shownHighlight).isEmpty
-        }
-        let nearby = nearest(place.latitude, place.longitude, query)
-        // A ZIP code's schools fill the list; a city's leave room for the other schools of its name.
-        let half = place.kind == .zip ? SearchEngine.mostRows : SearchEngine.mostRows / 2
-        return rows(Array(here.prefix(SearchEngine.namedRows)) + Array(nearby.prefix(half)) + named + nearby)
-    }
-
-    /// The schools nearest the phone, nearest first.
-    public func schools(near place: PhonePlace) -> [PickRow] {
-        return rows(nearest(place.latitude, place.longitude, SearchQuery()))
-    }
-
-    /// The schools nearest a point, nearest first, with what is typed marked in their names.
-    private func nearest(_ latitude: Double, _ longitude: Double, _ query: SearchQuery) -> [SearchHit] {
-        let words = ParsedQuery(Array(query.typed.utf16)).words.map { PhraseWord(text: $0, budget: 0) }
-        // A few more than are shown, for those `rows` leaves out.
-        return index.nearestSchools(latitude, longitude, SearchEngine.mostRows + 5).compactMap { index.record($0) }.map { record in
-            SearchHit(
-                record: record,
-                match: .exact,
-                highlight: SearchEngine.highlight(Array(record.name.utf16), words, .exact),
-                shownHighlight: record.shown.map { SearchEngine.highlight(Array($0.utf16), words, .exact) } ?? []
-            )
-        }
-    }
-
-    /// Hits as rows, each school once, `mostRows` at most; a row that would read the same as one
-    /// above it and is the same place is left out, as the site leaves it out (`sameRow`: the
-    /// directory lists a few private schools twice), and so is one whose id is not a school's.
-    private func rows(_ hits: [SearchHit]) -> [PickRow] {
-        var out: [(row: PickRow, record: SearchRecord)] = []
-        for hit in hits {
-            if out.count == SearchEngine.mostRows {
-                break
-            }
-            guard let id = parseSchoolId(hit.record.id), id == hit.record.id else {
-                continue
-            }
-            let row = PickRow(
-                school: HomeSchool(id: id),
-                name: PickLines.name(hit),
-                place: PickLines.place(hit.record),
-                spot: MapPlace(lat: hit.record.latitude, lon: hit.record.longitude)
-            )
-            let repeated = out.contains { one in
-                one.row.school == row.school
-                    || (one.row.whole == row.whole && one.row.place == row.place
-                        && abs(one.record.latitude - hit.record.latitude) < 0.01 && abs(one.record.longitude - hit.record.longitude) < 0.01)
-            }
-            if !repeated {
-                out.append((row: row, record: hit.record))
-            }
-        }
-        return out.map { $0.row }
-    }
-}
-
 /// What the Pick screen, or the Search tab, knows while it is open: the question last asked, the
 /// newest answer that came, whether the list of schools is there, and the school tapped.
 public struct PickState: Equatable, Sendable {
@@ -145,8 +60,8 @@ public struct PickState: Equatable, Sendable {
     private var asked = 0
     /// The number of the question the rows answer, or the last one withdrawn.
     private var answered = 0
-    /// The rows of the newest answer; nil where nothing is asked.
-    private var rows: [PickRow]?
+    /// The newest answer; nil where nothing is asked.
+    private var list: PickList?
     /// The list of schools could not be read, and is being asked for again.
     private var failed = false
     /// The list of schools is being read: the screen is open and it is not there yet.
@@ -171,7 +86,7 @@ public struct PickState: Equatable, Sendable {
         refused = false
         asked += 1
         answered = asked
-        rows = nil
+        list = nil
         chosen = nil
     }
 
@@ -196,14 +111,14 @@ public struct PickState: Equatable, Sendable {
 
     /// An answer to question `number`: shown unless a newer one's is, or it was withdrawn. The
     /// school tapped stays tapped while it is still among the rows.
-    public mutating func answer(_ found: [PickRow], to number: Int) {
+    public mutating func answer(_ found: PickList, to number: Int) {
         guard number > answered, number <= asked else {
             return
         }
         answered = number
-        rows = found
+        list = found
         failed = false
-        if let school = chosen?.school, !found.contains(where: { $0.school == school }) {
+        if let school = chosen?.school, !found.rows.contains(where: { $0.school == school }) {
             chosen = nil
         }
     }
@@ -213,9 +128,11 @@ public struct PickState: Equatable, Sendable {
         failed = true
     }
 
-    /// The screen opened: the list of schools is asked for.
+    /// The screen opened: the list of schools is asked for, and how the tries ended when it was open
+    /// before says nothing of this one.
     public mutating func opened() {
         reading = true
+        failed = false
     }
 
     /// The list of schools is there.
@@ -232,15 +149,20 @@ public struct PickState: Equatable, Sendable {
     /// What is under the field now.
     var found: PickFound {
         let waits = asked > answered
-        if let rows = rows {
+        if let list = list {
             // The newest answer stays while a newer question is being answered.
-            return rows.isEmpty ? (waits ? .looking : .none) : .rows(rows)
+            return list.rows.isEmpty ? (waits ? .looking : .none) : .rows(list)
         }
         if waits {
             return failed ? .failed : .looking
         }
         if refused {
             return .refused
+        }
+        // Nothing is asked. A first try still on its way says nothing on the screen; one that failed
+        // does, before a name is typed for nothing.
+        if failed {
+            return .failed
         }
         return reading ? .reading : .nothing
     }
@@ -250,20 +172,21 @@ public struct PickState: Equatable, Sendable {
 enum PickFound: Equatable {
     /// Nothing is asked.
     case nothing
-    /// Nothing is asked, and the list of schools is still being read.
+    /// Nothing is asked, and the first try for the list of schools is still on its way.
     case reading
     case looking
+    /// The list of schools did not come, whether anything is asked or not.
     case failed
     /// The phone does not let the app know where it is.
     case refused
     /// No school matches.
     case none
-    case rows([PickRow])
+    case rows(PickList)
 
     /// The schools found; none in any other state.
     var rows: [PickRow] {
-        if case .rows(let rows) = self {
-            return rows
+        if case .rows(let list) = self {
+            return list.rows
         }
         return []
     }
@@ -272,15 +195,16 @@ enum PickFound: Equatable {
 /// What the screens draw under the field: nothing, one line, or the schools found.
 public enum PickResults: Equatable, Sendable {
     case nothing
-    /// Nothing is drawn, and VoiceOver reads the line: the list of schools is on its way and
-    /// nothing is typed yet, so nothing on the screen says it (lead ruling R36d).
+    /// Nothing is drawn, and VoiceOver reads the line: the list of schools is on its way for the
+    /// first time and nothing is typed yet, so nothing on the screen says it (lead ruling R36d).
     case unseen(ShownText)
     case line(ShownText)
     /// The phone does not let the app know where it is: the line that says so, and the button that
     /// opens the app's own page in iOS Settings (lead R37).
     case refused(ShownText, open: ShownText)
-    /// The heading, the count beside it and the rows.
-    case found(heading: ShownText, count: ShownText, rows: [PickRow])
+    /// The heading, the count beside it and the rows; no count where the list is not whole, since it
+    /// would read as if there were no more.
+    case found(heading: ShownText, count: ShownText?, rows: [PickRow])
 
     /// Whether anything is drawn under "Use my location", which then has a line under it.
     public var isDrawn: Bool {
@@ -306,8 +230,8 @@ public enum PickResults: Equatable, Sendable {
             self = .refused(AppWords.locationOff, open: AppWords.openSettings)
         case .none:
             self = .line(AppWords.noSchoolsFound)
-        case .rows(let rows):
-            self = .found(heading: AppWords.results, count: PickLines.count(rows.count), rows: rows)
+        case .rows(let list):
+            self = .found(heading: AppWords.results, count: list.isWhole ? PickLines.count(list.rows.count) : nil, rows: list.rows)
         }
     }
 }

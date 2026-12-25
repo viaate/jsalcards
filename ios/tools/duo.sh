@@ -46,6 +46,10 @@
 #      (duo-closed-<look>-myschool-chance-under), light and dark, and D1b (tour-chance, its late
 #      start's line under the chance) Beside the map, light only
 #      (duo-closed-light-myschool-chance-delay), as the route's LR-11 counts them: 5 pictures;
+#      and then the Why page over that chance (-tour.why open: duo-closed-light-myschool-why), light
+#      only, the first picture of that page on the Duo: 1 picture. It covers the tabs, and where the
+#      system stands its bar's button there is not known until this picture is taken, so the app's
+#      geometry line is printed and not judged;
 #   4b. then the first read on My School (route step 8, sheet D's D5), tour-closed at a point
 #      of its reads (-tour.read), Beside the map, light only, at 6:55, as the route's LR-11
 #      counts them: the first reads on their way (duo-closed-light-myschool-loading) and ended
@@ -57,7 +61,8 @@
 #      (duo-closed-light-myschool-pick): Continue must be the phone's own round button in the
 #      column of the system's side controls (the side controls' own pixel line), with no tab bar
 #      there (the app's own geometry line: the tabs wait until a school is picked), and no wide
-#      button at the sheet's foot;
+#      button at the sheet's foot; and the same screen as a new user meets it, with nothing typed
+#      and that button waiting (-tour.pick first: duo-closed-light-myschool-pick-first), light;
 #   4d. then what version 4 added (lead R39), light only, Beside the map: the saved schools' days in
 #      the Map tab's sheet over the made-up storm (-tour.schools storm: duo-closed-light-map-saved), the
 #      first picture of the map engine on this simulator, whose facts are printed and not judged; and
@@ -71,7 +76,7 @@
 #   6. that a choice made in Settings is kept across a launch: Under the controls chosen in
 #      code through the tiles' own call (duo-closed-light-settings-chose-under), then the
 #      app stopped and started again without the tour touching the kept layout
-#      (duo-closed-light-settings-kept), 28 pictures in all;
+#      (duo-closed-light-settings-kept), 30 pictures in all;
 #   7. pictures the inner screen once with the app running, to say what it holds, and prints what
 #      this Xcode's devicectl says of a fold (Apple documents only Device Hub's buttons for it).
 #      The open layout is pictured on the map job's iPhone instead (tour.sh, -tour.room open);
@@ -97,7 +102,7 @@
 # be pictured, a picture's words changed, the app not knowing it is on a Duo, or a tab
 # screen's tab bar not on the right; and, once this image has the Duo's device type and a
 # runtime that makes it, when the Duo does not boot, the app cannot be installed, or fewer
-# than all 28 pictures were taken (out of time included). Only an image with no Duo device
+# than all 30 pictures were taken (out of time included). Only an image with no Duo device
 # type, or no runtime that makes one, is said and ends with 0.
 #
 # Bash 3.2 on macOS: no associative arrays, no mapfile.
@@ -133,7 +138,7 @@ say() { echo "[duo $SECONDS s] $*"; }
 FAILED=0
 fail() { echo "::error::$*"; FAILED=1; }
 # The pictures the tour must take, once the Duo exists.
-TOTAL=28
+TOTAL=30
 # give_up <why>: a failure that ends the Duo's tour here.
 give_up() { fail "$*"; say "the Duo's tour stops: status 1"; exit 1; }
 
@@ -376,10 +381,12 @@ again() {
 # map) and closed-under (tour-closed, Under the controls), M1 5.4; the chance's chance
 # (tour-chance-no-delay, Beside the map), chance-under (the same, Under the controls) and
 # chance-delay (tour-chance, Beside the map), route step 6, each with its files just read
-# (-tour.read live: "Not posted yet" is said only then); the first read's loading,
+# (-tour.read live: "Not posted yet" is said only then), and why (the Why page over
+# chance-delay's day); the first read's loading,
 # cant-reach and live (tour-closed at a point of its reads, -tour.read, Beside the map),
 # route step 8, of which the tour takes the first two in light only until route step 2 (R35);
-# pick (Pick your school, a name typed and the first school picked); the Map tab's saved (the storm's
+# pick (Pick your school, a name typed and the first school picked) and pick-first (the same with
+# nothing typed); the Map tab's saved (the storm's
 # lights and three of its schools saved); and Settings' page (a school's page over it).
 # 1 when the tour must
 # stop: no time left (said, not a failure), or two screens in a row that never came up or
@@ -396,10 +403,12 @@ closed() {
     chance) set -- -tour.outside beside -tour.fixture tour-chance-no-delay -tour.read live ;;
     chance-under) set -- -tour.outside under -tour.fixture tour-chance-no-delay -tour.read live ;;
     chance-delay) set -- -tour.outside beside -tour.fixture tour-chance -tour.read live ;;
+    why) set -- -tour.outside beside -tour.fixture tour-chance -tour.read live -tour.why open ;;
     loading) set -- -tour.outside beside -tour.fixture tour-closed -tour.read loading ;;
     cant-reach) set -- -tour.outside beside -tour.fixture tour-closed -tour.read unreached ;;
     live) set -- -tour.outside beside -tour.fixture tour-closed -tour.read live ;;
     pick) set -- -tour.outside beside -tour.pick found ;;
+    pick-first) set -- -tour.outside beside -tour.pick first ;;
     saved) set -- -tour.outside beside -tour.camera national -tour.lights storm -tour.schools storm ;;
     page) set -- -tour.outside beside -tour.page tour-details ;;
     chose-under) set -- -tour.outsideThen under ;;
@@ -471,7 +480,7 @@ closed() {
   else
     fail "$name: the app did not say this phone has an outside screen ($(grep -o 'this phone has an outside screen: [a-z]*' "$LOGS/$name.err" 2>/dev/null | head -1))."
   fi
-  if [ "$variant" = pick ]; then
+  if [ "$variant" = pick ] || [ "$variant" = pick-first ]; then
     bar_gone "$name"
     return 0
   fi
@@ -479,8 +488,8 @@ closed() {
     say "$name: $(grep -h -o -E "tour: the map's sheet .*" "$LOGS/$name.err" 2>/dev/null | tail -1)"
     grep -E '^(map: |map views made|network requests|window: )' "$DATA/Documents/tour/$name.facts.txt" 2>/dev/null | sed "s/^/$name: /" || true
   fi
-  # The sheet of a school's page may take the tab bar's place.
-  if [ "$screen" = search ] || [ "$variant" = page ]; then judged=no; fi
+  # The sheet of a school's page may take the tab bar's place, and the Why page covers the tabs.
+  if [ "$screen" = search ] || [ "$variant" = page ] || [ "$variant" = why ]; then judged=no; fi
   bar_on_right "$name" "$judged"
 }
 
@@ -495,7 +504,7 @@ for mode in light dark; do
 done
 say "closed: $TAKEN of 10 pictures"
 
-echo "=== The chance on My School (route step 6): D1 Beside the map and Under the controls, light and dark; D1b Beside the map, light"
+echo "=== The chance on My School (route step 6): D1 Beside the map and Under the controls, light and dark; D1b and its Why page Beside the map, light"
 if [ "$STOPPED" = no ]; then
   for mode in light dark; do
     for pair in "myschool chance" "myschool chance-under"; do
@@ -505,8 +514,9 @@ if [ "$STOPPED" = no ]; then
     [ "$STOPPED" = no ] || break
   done
   if [ "$STOPPED" = no ] && ! closed light myschool chance-delay; then STOPPED=yes; fi
+  if [ "$STOPPED" = no ] && ! closed light myschool why; then STOPPED=yes; fi
 fi
-say "the chance: $TAKEN of 15 pictures"
+say "the chance: $TAKEN of 16 pictures"
 
 echo "=== The first read on My School (route step 8): D5 loading and can't reach, Beside the map, light"
 if [ "$STOPPED" = no ]; then
@@ -515,11 +525,16 @@ if [ "$STOPPED" = no ]; then
     if ! closed light $pair; then STOPPED=yes; break; fi
   done
 fi
-say "the first read: $TAKEN of 17 pictures"
+say "the first read: $TAKEN of 18 pictures"
 
-echo "=== Pick your school (R15, R18): Continue among the system's side controls, light"
-if [ "$STOPPED" = no ] && ! closed light myschool pick; then STOPPED=yes; fi
-say "Pick your school: $TAKEN of 18 pictures"
+echo "=== Pick your school (R15, R18): Continue among the system's side controls, light; a school picked, and nothing typed yet"
+if [ "$STOPPED" = no ]; then
+  for pair in "myschool pick" "myschool pick-first"; do
+    # shellcheck disable=SC2086
+    if ! closed light $pair; then STOPPED=yes; break; fi
+  done
+fi
+say "Pick your school: $TAKEN of 20 pictures"
 
 echo "=== The saved schools' days over the map, and a school's page (lead R39), Beside the map, light"
 if [ "$STOPPED" = no ]; then
@@ -528,7 +543,7 @@ if [ "$STOPPED" = no ]; then
     if ! closed light $pair; then STOPPED=yes; break; fi
   done
 fi
-say "the saved schools and a page: $TAKEN of 20 pictures"
+say "the saved schools and a page: $TAKEN of 22 pictures"
 
 echo "=== The Outside screen setting on the Duo, closed: B chosen, My School with details in A and closed in B"
 if [ "$STOPPED" = no ]; then
@@ -540,7 +555,7 @@ if [ "$STOPPED" = no ]; then
     [ "$STOPPED" = no ] || break
   done
 fi
-say "closed with the setting: $TAKEN of 26 pictures"
+say "closed with the setting: $TAKEN of 28 pictures"
 
 echo "=== A choice made in Settings, kept across a launch"
 if [ "$STOPPED" = no ]; then

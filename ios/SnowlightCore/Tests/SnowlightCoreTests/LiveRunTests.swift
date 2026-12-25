@@ -1261,8 +1261,8 @@ final class LiveRunTests: XCTestCase {
     // An edition change -------------------------------------------------------------------------
 
     /// The closings file comes from a new directory: it says nothing of the school (never that
-    /// nothing is posted), the list and the record are read again at once, and the day shows by
-    /// the new record.
+    /// nothing is posted), and the last file of the record's own directory goes on telling what it has posted, with its
+    /// age. The list and the record are read again at once, and the day shows by the new record.
     func testAnEditionChangeReadsTheListAndTheRecordAgain() throws {
         let world = try closedWorld()
         world.run.show(try school("000000000002"))
@@ -1278,11 +1278,12 @@ final class LiveRunTests: XCTestCase {
         world.replies["shard 000000000002"] = Reply(after: 1_000, says: .file(shard(LiveRunTests.nextEdition, ids: ["000000000002"])))
         world.run(until: 60_100)
         XCTAssertEqual(world.times("list again"), [60_100])
-        XCTAssertNil(world.step.model?.posted)
-        XCTAssertNotEqual(world.step.model?.lead, .loading)
+        XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        XCTAssertEqual(world.step.model?.update?.drawnString, "Updated 6:50\u{A0}AM")
         world.run(until: 61_400)
         XCTAssertEqual(world.run.record?.index, 0)
         XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        XCTAssertEqual(world.step.model?.update?.drawnString, "Live \u{b7} 6:55\u{A0}AM")
         // The predictions file is still of the old directory: one look more at once, which finds
         // the record's own edition, then less and less often.
         world.run(until: 280_000)
@@ -1291,11 +1292,17 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(world.step.model?.posted?.status, .closed)
     }
 
-    /// The live files both of a new directory: while its record is read for the first time the
-    /// screen shows what is coming, and that the data cannot be reached only once that brought none.
+    /// The live files both of a new directory: while its record is read for the first time a school with nothing
+    /// posted before has what is coming, and that the data cannot be reached only once that brought none. One that was
+    /// posted closed goes on being closed, whatever that read brings.
     func testAnEditionChangeShowsTheShapesWhileItsRecordIsRead() throws {
-        for isServed in [true, false] {
+        for (isServed, wasPosted) in [(true, false), (false, false), (true, true), (false, true)] {
             let world = try closedWorld()
+            if !wasPosted {
+                var first = try tour("tour-closed", "closings")
+                first["days"] = [Any]()
+                world.replies["closings"] = Reply(says: .file(bytes(first)))
+            }
             world.run.show(try school("000000000002"))
             world.run.front(true)
             world.run(until: 299_000)
@@ -1314,33 +1321,53 @@ final class LiveRunTests: XCTestCase {
             }
             world.run(until: 300_150)
             XCTAssertEqual(world.times("list again"), [300_100])
-            XCTAssertEqual(world.step.model?.lead, .loading)
+            if wasPosted {
+                XCTAssertEqual(world.step.model?.posted?.status, .closed)
+                XCTAssertEqual(world.step.model?.update?.drawnString, "Updated 6:50\u{A0}AM")
+            } else {
+                XCTAssertEqual(world.step.model?.lead, .loading)
+            }
             world.run(until: 302_000)
-            XCTAssertEqual(world.step.model?.posted?.status, isServed ? .closed : nil)
-            XCTAssertEqual(isCantReach(world.step.model), !isServed)
+            XCTAssertEqual(world.step.model?.posted?.status, isServed || wasPosted ? .closed : nil)
+            XCTAssertEqual(isCantReach(world.step.model), !isServed && !wasPosted)
         }
     }
 
     /// While the site still serves the old directory, the list is read again a minute later and
-    /// then twice as long each time, at most every ten minutes; what is held stays.
+    /// then twice as long each time, at most every ten minutes; what is held stays. The closings file says nothing of
+    /// the school's place: where the app read one of the old directory before it, the school is still closed by that one,
+    /// and where it read none, the predictions file is of the record's own directory, so the chance leads.
     func testTheSiteStillOnTheOldEdition() throws {
-        let world = try closedWorld()
-        var next = try tour("tour-closed", "closings")
-        next["directory"] = LiveRunTests.nextEdition
-        world.replies["closings"] = Reply(after: 0, says: .file(bytes(next)))
-        for name in ["list", "index", "shard 000000000002"] {
-            world.replies[name]?.after = 0
+        for wasRead in [false, true] {
+            let world = try closedWorld()
+            var next = try tour("tour-closed", "closings")
+            next["generated_at"] = "2027-01-12T11:55:30Z"
+            next["directory"] = LiveRunTests.nextEdition
+            for name in ["closings", "list", "index", "shard 000000000002"] {
+                world.replies[name]?.after = 0
+            }
+            world.replies["predictions"] = Reply(after: 0, says: .fresh(try tour("tour-chance", "predictions")))
+            world.run.show(try school("000000000002"))
+            world.run.front(true)
+            if wasRead {
+                world.run(until: 59_000)
+            }
+            world.replies["closings"] = Reply(after: 0, says: .file(bytes(next)))
+            var leads: Set<String> = []
+            world.watch = { leads.insert($0.step.model?.posted?.word.drawnString ?? ($0.step.model?.lead == .chance ? "chance" : "none")) }
+            let first: Int64 = wasRead ? 60_000 : 0
+            world.run(until: first + 3_600_000)
+            let times: [Int64] = [0, 60_000, 180_000, 420_000, 900_000, 1_500_000, 2_100_000, 2_700_000, 3_300_000]
+            XCTAssertEqual(world.times("list again"), times.map { $0 + first })
+            XCTAssertNotNil(world.run.record)
+            if wasRead {
+                XCTAssertEqual(leads, ["Closed"])
+                XCTAssertEqual(world.step.model?.update?.drawnString, "Updated 6:50\u{A0}AM")
+            } else {
+                XCTAssertFalse(leads.contains("Closed"))
+                XCTAssertEqual(world.step.model?.lead, .chance)
+            }
         }
-        world.replies["predictions"] = Reply(after: 0, says: .fresh(try tour("tour-chance", "predictions")))
-        world.run.show(try school("000000000002"))
-        world.run.front(true)
-        world.run(until: 3_600_000)
-        XCTAssertEqual(world.times("list again"), [0, 60_000, 180_000, 420_000, 900_000, 1_500_000, 2_100_000, 2_700_000, 3_300_000])
-        XCTAssertNotNil(world.run.record)
-        XCTAssertNil(world.step.model?.posted)
-        // The closings file says nothing of its place; the predictions file is of its own
-        // directory, so the chance leads.
-        XCTAssertEqual(world.step.model?.lead, .chance)
     }
 
     /// Two servers of the site, one behind the other, answer in turn while the live files are of

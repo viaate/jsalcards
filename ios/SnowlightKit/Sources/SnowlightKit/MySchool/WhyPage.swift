@@ -131,6 +131,8 @@ struct WhyPage: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // iOS 27 draws a hard band with a line under the bar by itself; iOS 26 fades, as this asks for.
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .modifier(KeepsScroll(kept))
             .ignoresSafeArea()
         }

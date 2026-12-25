@@ -105,8 +105,9 @@
 //     And on the pictures of its other states (route steps 9 and 12 to 14: StatePicture and
 //     mySchoolStatePoints below): the same grounds, tab points and grabber, the marker each
 //     draws in its own color, each card's `fill` and the big word's color.
-//   - Pick your school (<look>-pick, lane PICK): its own points (pickPoints below), and no
-//     page or tab bar point, since it lies over the whole window;
+//   - Pick your school (<look>-pick, lane PICK, and <look>-pick-first, the same screen with nothing
+//     typed): its own points (pickPoints below), and no page or tab bar point, since it lies over
+//     the whole window;
 //   - Call it with the game (<look>-callit-picked, light-callit-waits, R36): the map's ground,
 //     the school's dot, the grabber, and the two tiles or the panel's ground and the tab bar
 //     (callItPoints below).
@@ -280,7 +281,17 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         let line: Int? = variant == "calm" ? nil : (variant == "chance-delay" ? 66 : 63)
         return mySchoolChancePoints(look: dark, calm: variant == "calm", line: line)
     }
-    if variant == "why" || variant == "why-calm" {
+    if variant == "late" {
+        // A small chance with no badge, as the calm day's, so its lines stand where light-myschool-calm has
+        // them (iOS app run 51586208724): the line under the chance across y 60%, the one row's words across 70%.
+        let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
+        return mySchoolChancePoints(look: dark, calm: true, line: 60) + [NamedPoint(
+            x: 13, y: 70, expect: .awayFrom(sheet, 60),
+            what: "the row that says no alert starts before school: ink somewhere across to x 60%", judged: placesMeasuredHere,
+            runTo: 70, run: .someAwayFrom(sheet, 60), runAcrossTo: 60
+        )]
+    }
+    if variant == "why" || variant == "why-calm" || variant == "why-late" {
         return whyPagePoints(look: dark, alert: variant == "why")
     }
     if variant == "loading" || variant == "cant-reach" {
@@ -653,7 +664,8 @@ func mySchoolChancePoints(look dark: Bool, calm: Bool = false, line: Int? = nil)
 }
 
 /// The points of the Why page's pictures (R36, lane CHANCE: <look>-myschool-why over a storm
-/// night, and -why-calm), in its look: the map's ground at the window's top (5%, 4%: 20.1, 35.0 pt,
+/// night, -why-calm, and -why-late, whose alert starts too late to count and so has no card), in
+/// its look: the map's ground at the window's top (5%, 4%: 20.1, 35.0 pt,
 /// left of the clock); the panel's ground in its margin at 75%, and at 94%, where the page has no
 /// tab bar; and on a day with an alert, its card at 90%, 15% (361.8, 131.1 pt: inside the card's
 /// corner, right of its words). Flat grounds, placed by the drawing: no picture of the page has
@@ -1074,13 +1086,49 @@ func duoChancePoints(look dark: Bool, under: Bool, page: Shade) -> [NamedPoint] 
 ///     ring, where the wide button was: `sheet` within 8.
 /// Continue's own place is the side controls' run, which every Duo picture has: down x 90%, some
 /// ink, and on this screen nothing else is there, since it covers the tabs.
-func duoPickPoints() -> [NamedPoint] {
+/// With nothing typed (-pick-first) no row is picked, so the sheet is at 2%, 70% too; and Continue waits,
+/// its chevron paler: some point at least 40 from the page down the same run, where the map's ground is 26
+/// away. The waiting chevron was 84 away on iOS 26.5 (light-myschool-open-first, iOS app run 51586208724);
+/// on this phone it is measured on no picture yet.
+func duoPickPoints(first: Bool) -> [NamedPoint] {
     let sheet = Wanted.sheetLight
     let fill = Wanted.fillLight
-    return [
+    var points = [
         NamedPoint(x: 75, y: 35, expect: .near(sheet, 8), what: "the sheet right of its title, sheet " + sheet.hex, judged: true),
-        NamedPoint(x: 2, y: 70, expect: .near(fill, 8), what: "the picked row's ground, fill " + fill.hex, judged: true),
+        first
+            ? NamedPoint(x: 2, y: 70, expect: .near(sheet, 8), what: "no row picked: the sheet " + sheet.hex, judged: true)
+            : NamedPoint(x: 2, y: 70, expect: .near(fill, 8), what: "the picked row's ground, fill " + fill.hex, judged: true),
         NamedPoint(x: 60, y: 93, expect: .near(sheet, 8), what: "no wide Continue at the sheet's foot: the sheet " + sheet.hex, judged: true),
+    ]
+    if first {
+        points.append(NamedPoint(x: 90, y: 58, expect: .awayFrom(Wanted.pageLight, 40), what: "Continue waiting among the side controls: its paler chevron somewhere down to 96%", judged: true,
+                                 runTo: 96, run: .someAwayFrom(Wanted.pageLight, 40)))
+    }
+    return points
+}
+
+/// The Why page on the closed Duo, Beside the map (duo-closed-light-myschool-why), over tour-chance's day,
+/// worked out from MySchool/WhyPage.swift: the panel from the leading edge to the side controls at 382, the
+/// column beside it the map's own ground. Where the system stands the bar's button on this phone, and so how
+/// far down the alert's card and the panel begin, no picture has shown, so what is asked for holds at either place:
+///   - the panel's ground at its leading edge, at 0%, 75% and down at 97%: `sheet` within 8 (the day's call has
+///     a ground of its own from 4 pt on, so no point stands further in);
+///   - the page's words, some ink in the box from x 4%, y 40% to 40%, 60%;
+///   - the column's ground at 90%, 40%: `mapBg` within 16, the panel stopping at the side controls.
+/// Printed: the alert's card at 75%, 17% (349.5, 115.3 pt, right of its words), and the run down x 90% of every
+/// Duo picture, in which the button may stand or not.
+func duoWhyPoints() -> [NamedPoint] {
+    let sheet = Wanted.sheetLight
+    let mapBg = Wanted.mapBgLight
+    return [
+        NamedPoint(x: 0, y: 75, expect: .near(sheet, 8), what: "the panel's ground at its leading edge, sheet " + sheet.hex, judged: true),
+        NamedPoint(x: 0, y: 97, expect: .near(sheet, 8), what: "the panel's ground on to the window's foot, sheet " + sheet.hex, judged: true),
+        NamedPoint(x: 4, y: 40, expect: .awayFrom(sheet, 60), what: "the page's words: ink somewhere in the box to 40%, 60%", judged: true,
+                   runTo: 60, run: .someAwayFrom(sheet, 60), runAcrossTo: 40),
+        NamedPoint(x: 90, y: 40, expect: .near(mapBg, 16), what: "Beside the map: the map's ground, mapBg " + mapBg.hex + ", under the side column", judged: true),
+        NamedPoint(x: 75, y: 17, expect: .near(sheet, 8), what: "the alert's card, sheet " + sheet.hex, judged: false),
+        NamedPoint(x: 90, y: 58, expect: .awayFrom(mapBg, 60), what: "something of the system's in the side column's lower half: ink somewhere down to 96%", judged: false,
+                   runTo: 96, run: .someAwayFrom(mapBg, 60)),
     ]
 }
 
@@ -1144,7 +1192,13 @@ func duoPoints(for rest: String) -> [NamedPoint] {
         runTo: 96, run: .someAwayFrom(page.shade, 60)
     )]
     if screen == "myschool" && variant == "pick" {
-        return drawn + duoPickPoints()
+        return drawn + duoPickPoints(first: false)
+    }
+    if screen == "myschool" && variant == "pick-first" {
+        return duoPickPoints(first: true)
+    }
+    if screen == "myschool" && variant == "why" {
+        return duoWhyPoints()
     }
     if screen == "map" && variant == "saved" {
         return drawn + duoSavedPoints()
@@ -1426,15 +1480,34 @@ func shadeBoxes(for picture: String) -> [ShadeBox] {
 ///     the panel's gradient is still in it there);
 ///   - the picked row's ground at 3%, 66% (12.1, 576.8 pt, left of the column): `fill` within 8;
 ///   - Continue at 15%, 92% (60.3, 804.1 pt, left of its word): `solid` within 8.
-func pickPoints(look dark: Bool) -> [NamedPoint] {
+/// With nothing typed (<look>-pick-first) the same two, and:
+///   - no row: `sheet` within 8 at 3%, 66%, and all down x 50% from y 58% to 85% (506.9 to 742.9 pt,
+///     between "Use my location" and Continue);
+///   - Continue waits at a third of its strength (Pick/PickScreen.swift): at its own point, at least 20
+///     from the sheet, so it is there, and at least 60 from `solid`, so it is not ready. Its shade by
+///     arithmetic, #aaabac by day and #67686c at night, is printed only: no picture has shown it.
+func pickPoints(look dark: Bool, first: Bool) -> [NamedPoint] {
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
     let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
     let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
     let fill = pick(Wanted.fillLight, Wanted.fillDark)
     let solid = pick(Wanted.solidLight, Wanted.solidDark)
-    return [
+    let grounds = [
         NamedPoint(x: 90, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
         NamedPoint(x: 97, y: 40, expect: .near(sheet, 8), what: "the sheet right of its title, sheet " + sheet.hex, judged: placesMeasuredHere),
+    ]
+    if first {
+        let waiting = pick(Shade(red: 0xaa, green: 0xab, blue: 0xac), Shade(red: 0x67, green: 0x68, blue: 0x6c))
+        return grounds + [
+            NamedPoint(x: 3, y: 66, expect: .near(sheet, 8), what: "no row picked: the sheet " + sheet.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 50, y: 58, expect: .near(sheet, 8), what: "nothing listed: the sheet all the way down to 85%", judged: placesMeasuredHere,
+                       runTo: 85, run: .allNear(sheet, 8)),
+            NamedPoint(x: 15, y: 92, expect: .awayFrom(sheet, 20), what: "Continue drawn: at least 20 from the sheet", judged: placesMeasuredHere),
+            NamedPoint(x: 15, y: 92, expect: .awayFrom(solid, 60), what: "Continue waiting: at least 60 from solid " + solid.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 15, y: 92, expect: .near(waiting, 12), what: "Continue at a third of its strength, " + waiting.hex, judged: false),
+        ]
+    }
+    return grounds + [
         NamedPoint(x: 3, y: 66, expect: .near(fill, 8), what: "the picked row's ground, fill " + fill.hex, judged: placesMeasuredHere),
         NamedPoint(x: 15, y: 92, expect: .near(solid, 8), what: "Continue, solid " + solid.hex, judged: placesMeasuredHere),
     ]
@@ -1527,7 +1600,7 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     let parts = picture.split(separator: "-").map { String($0) }
     let screen = parts.count > 1 ? parts[1] : ""
     if screen == "pick" {
-        return pickPoints(look: page.shade.hex == Wanted.pageDark.hex)
+        return pickPoints(look: page.shade.hex == Wanted.pageDark.hex, first: parts.count > 2 && parts[2] == "first")
     }
     if screen == "school" {
         return schoolPagePoints(look: page.shade.hex == Wanted.pageDark.hex)

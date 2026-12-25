@@ -34,18 +34,21 @@ final class AppFormatTests: XCTestCase {
         XCTAssertThrowsError(try AppFormat.dayLine("2027-1-12"))
     }
 
-    /// The district line of a public school, with the site's own grades.
+    /// The district line of a public school, with the site's own grades: a line of it breaks at the dot and
+    /// not before the grades, but at the accessibility text sizes, where the view takes its loose form.
     func testTheDistrictLine() throws {
         let district = ShownText("Synthetic District One")
         let written: [(String, String, String)] = [
-            ("06", "08", "Synthetic District One · Grades 6–8"),
-            ("KG", "05", "Synthetic District One · Grades K–5"),
-            ("PK", "12", "Synthetic District One · Grades PK–12"),
-            ("KG", "KG", "Synthetic District One · Grades K"),
+            ("06", "08", "Synthetic District One · Grades\u{00A0}6–8"),
+            ("KG", "05", "Synthetic District One · Grades\u{00A0}K–5"),
+            ("PK", "12", "Synthetic District One · Grades\u{00A0}PK–12"),
+            ("KG", "KG", "Synthetic District One · Grades\u{00A0}K"),
         ]
         for (low, high, line) in written {
             let grades = try SiteFormat.grades(low, high)
             XCTAssertEqual(AppFormat.districtLine(district: district, grades: grades).drawnString, line, "\(low) to \(high)")
+            let loose = line.replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ")
+            XCTAssertEqual(AppFormat.districtLine(district: district, grades: grades).loose.drawnString, loose, "\(low) to \(high)")
         }
     }
 

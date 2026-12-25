@@ -2,19 +2,22 @@
 
 Files the core tests read from the test bundle. No test reads the network.
 
-Two folders arrive here with the tools that make them, and neither is edited by hand:
+Three folders arrive here with the tools that make them, and none is edited by hand:
 
 - `golden/`: answers made by running the site's own code, one file per family
   (`ios/tools/gen-golden.mjs`).
 - `site/`: byte-for-byte copies of the pipeline's synthetic test files
   (`ios/tools/sync-fixtures.mjs`).
+- `tour-words/`: byte-for-byte copies of the words files of the tour's pictures that
+  TourWordsTests holds to the model (`ios/tools/tour-words/`, by the same tool).
 
 Beside them:
 
 - `tour/`: the picture tour's fixtures, each a school, its record and its live files, made
   once from the pipeline's synthetic files (M1 5.1; `tour-chance.json`, route step 1b, holds
   the examples predictions file too; those of My School's other states, route step 9 on, are
-  copies of `tour-closed` changed) and the source from then on; the school-view, school-chance and
+  copies of `tour-closed` changed; `tour-late.json` is `tour-chance.json` at 6:55 AM of its
+  day, with the two days of the pipeline's late-alert file, an advisory from 10 AM) and the source from then on; the school-view, school-chance and
   school-states families read them. Not edited by hand.
 - `rules-version.json`: the app's rules version and the sha256 over every family's cases,
   written by `ios/tools/gen-golden.mjs` beside `golden/`, never in it (RulesVersionTests).

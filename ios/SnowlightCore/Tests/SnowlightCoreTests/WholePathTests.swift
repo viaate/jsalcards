@@ -102,13 +102,13 @@ final class WholePathTests: XCTestCase {
         // The list names the index's file, whose bytes the search reads.
         let files = try XCTUnwrap(SiteFiles.decode(try list()))
         XCTAssertEqual(files.searchIndex?.address.lastPathComponent, "search-index.0123456789.bin")
-        let engine = try XCTUnwrap(SearchEngine(index: try FixtureFile.data("tour/tour-search.bin")))
+        let finder = try XCTUnwrap(SchoolFinder(index: try FixtureFile.data("tour/tour-search.bin")))
         var state = PickState()
         for length in 1...typed.count {
             var query = SearchQuery()
             query.typed = String(typed.prefix(length))
             let number = state.ask()
-            state.answer(engine.schools(for: query), to: number)
+            state.answer(finder.schools(for: query), to: number)
         }
         guard case .found(_, _, let rows) = PickResults(state) else {
             throw NoRow()
@@ -173,7 +173,7 @@ final class WholePathTests: XCTestCase {
         try run(world, until: 1_000, name: "Brackenfell Middle")
         XCTAssertEqual(words(world.step.model), WholePathTests.tabs + [
             "Brackenfell Middle", "Closed",
-            "Synthetic District One · Grades 6–8", "Brackenfell Middle",
+            "Synthetic District One · Grades\u{00A0}6–8", "Brackenfell Middle",
             "Closed", "Tuesday, January 12", "Posted 5:46\u{00A0}AM", "Closed today",
             "22", "%", "Chance of no school Wednesday", "31% chance of a late start instead", "22%", "Wednesday", "Chance of no school",
             "This school year", "2 closed · 1 delayed ", "since Oct 27",

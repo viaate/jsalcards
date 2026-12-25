@@ -22,7 +22,7 @@ actor SchoolList {
     /// The file as the site sent it, and its published name.
     private var file: Data?
     private var named: SiteFileName?
-    private var engine: SearchEngine?
+    private var finder: SchoolFinder?
     /// How many screens are open.
     private var open = 0
     /// A screen has opened: a read that ends once every screen has closed again keeps no engine.
@@ -60,13 +60,13 @@ actor SchoolList {
     func closed() {
         open = max(0, open - 1)
         if open == 0 {
-            engine = nil
+            finder = nil
         }
     }
 
     /// True once the list is there to search; false where a try to read it failed.
     func load() async -> Bool {
-        if engine != nil {
+        if finder != nil {
             return true
         }
         if let onItsWay = reading {
@@ -93,40 +93,41 @@ actor SchoolList {
         guard let data = file else {
             return false
         }
-        guard let made = SchoolList.engine(over: data) else {
+        guard let made = SchoolList.finder(over: data) else {
             file = nil
             named = nil
             return false
         }
         if open > 0 || !wasOpened {
-            engine = made
+            finder = made
         }
         return true
     }
 
-    private static func engine(over data: Data) -> SearchEngine? {
+    private static func finder(over data: Data) -> SchoolFinder? {
         guard isGzip(data) else {
-            return SearchEngine(index: data)
+            return SchoolFinder(index: data)
         }
         guard let body = gzipBody(data), let bytes = try? (body as NSData).decompressed(using: .zlib) else {
             return nil
         }
-        return SearchEngine(index: bytes as Data)
+        return SchoolFinder(index: bytes as Data)
     }
 
-    /// The schools for what is typed; nil where the question was given up or the list let go.
-    func schools(for query: SearchQuery) -> [PickRow]? {
-        if Task.isCancelled {
+    /// The schools for what is typed, those around the phone's place first, or with none around the
+    /// home school's, as the list has it; nil where the question was given up or the list let go.
+    func schools(for query: SearchQuery, near place: PhonePlace?, home: HomeSchool?) -> PickList? {
+        guard !Task.isCancelled, let finder = self.finder else {
             return nil
         }
-        return engine?.schools(for: query)
+        return finder.schools(for: query, near: place ?? home.flatMap { school in finder.place(of: school) })
     }
 
     /// The schools nearest the phone, ranked here, on the phone.
-    func schools(near place: PhonePlace) -> [PickRow]? {
+    func schools(near place: PhonePlace) -> PickList? {
         if Task.isCancelled {
             return nil
         }
-        return engine?.schools(near: place)
+        return finder?.schools(near: place)
     }
 }

@@ -8,7 +8,8 @@
 // its top edge (CSS:292-294), Apple's own share drawing in `ink`. It takes a finger 44 wide and high
 // and opens the system's share sheet over the site's card text and link (Shell/Shown.swift,
 // SnowlightCore's SchoolShare). VoiceOver says "Share". The line is centred on the row (align-items: center), in `ink2`, and wraps if
-// it must. The name sits 9 below the row, in `ink`; VoiceOver reads it as a heading.
+// it must, at the dot: "Grades 6–8" keeps together, but at the accessibility text sizes. The name sits 9
+// below the row, in `ink`; VoiceOver reads it as a heading.
 //
 // At the accessibility text sizes the line needs the whole width, so the row has no button there: the button
 // has a row of its own under what leads the page (SchoolDay.swift). On the page of a school in the system's sheet
@@ -34,7 +35,7 @@ struct SchoolHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                ShownLabel(header.districtLine)
+                ShownLabel(textSize.isAccessibilitySize ? header.districtLine.loose : header.districtLine)
                     .typeStyle(.panelLine)
                     .foregroundStyle(Color.token(.ink2))
                     .fixedSize(horizontal: false, vertical: true)
