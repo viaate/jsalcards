@@ -222,10 +222,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 798 today: 797 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 843 today: 842 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 38 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 42 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -343,7 +343,7 @@ change rarely.
   script's dry run and proves the path of its settings file, unsigned (M6). The map job, last, builds
   the app's other form, with its two extensions in it, unsigned (`tools/widget-check.sh`). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
-  086baf3 (`tools/ui-test.sh`, three groups, My School's, the map's, and the taps and drags, which go on with
+  086baf3 (`tools/ui-test.sh`, three groups, My School's, the map's, and the taps and drags, Call it's with them, which go on with
   the map's simulator, at most 15 minutes each and the first, which builds them, 18). On a simulator just made the app
   is started once before the tests, since XCTest gives a start 60 seconds and its very first there can take longer
   (run 51257986225).
@@ -455,8 +455,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 110 iPhone pictures equal
-`tools/tour-words/`, 81 on the app jobs (82 pictures with the probe, whose file is printed only) and 29
+it is ready; the words of 119 iPhone pictures equal
+`tools/tour-words/`, 90 on the app jobs (91 pictures with the probe, whose file is printed only) and 29
 on the `map` job, which takes every picture that came with version 4, and the two of a town typed; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the
 measure of route step 3 (`measure-parse`, "The live files and the phone's clocks" below). The words file of a picture is **the words its
@@ -473,7 +473,7 @@ left and the top:
 | Pictures | Point | Must be |
 |---|---|---|
 | all but the probe and My School drawn from a fixture | 50%, 60% | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
-| the four tab screens | 94% from the top, at x 10%, 28%, 45%, 61% (My School, Map, Call it, Settings), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other three within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225) |
+| the four tab screens | 94% from the top, at x 10%, 28%, 45%, 61% (My School, Map, Call it, Settings), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other three within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225); so over Call it's dark panel with the game on it, within 4 of `#24262c` (run 51761092669) |
 | settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
 | settings but `-saved` and `-install` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
@@ -530,6 +530,7 @@ left and the top:
 | `light-myschool-named` (the `map` job, lead ruling R39: the name over the first reads' shapes) | the points of `-loading` but its bones; 37%, 43% and 15%, 47%; 85%, 43% and 40%, 47%; the district line | the two shapes under the name, `fill` within 8, and right of each `sheet`; the line's ink as on `-closed` |
 | `light-myschool-kept` (the `map` job, R39: no network, the page told from the phone's copies) | `-live`'s points and `-closed`'s four ink lines | as on `-live`: its line reads "Offline · Updated 6:50 AM" |
 | `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7), and `light-myschool-delayed-next` (a delay with a forecast and all the cards; its tab points printed only) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed-next` the box x 5% to 35%, y 57% to 60%, some point at least 60 from `sheet`: the forecast under the day; on `-delayed`, `-delayed-next`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
+| `<look>-callit-{picked,chosen,on}`, `light-callit-{free,sold,won,closed,waits,told,asks,first}` (R36) | 5%, 23%; 43%, 17%; 50%, 34%; the four tab points at 94%; and what the state draws: the tiles at 6%, 58% and 93%, 58%; the amounts at 15%, 70% and 42%, 70%; the card's button at 10%, 76% (`-chosen`) or 10%, 73% (`-on`); the card at 93%, 66% (`-sold`); the card over the question at 93%, 45% (`-won`, `-told`, `-asks`); 50%, 86% (`-waits`) | as on `-chance`, the closed marker's dot on `-waits` and `-won`; the bar over the `sheet`, since this page ends at its top edge; the picked tile's and the card's button's `solid`, the other tile's and the cards' `fill`, an amount's `fill2`, and `sheet` inside the ring of the one chosen, each within 8. The two `-ax5`: the first two points alone |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` but `-myschool-pick-first` and `-myschool-why` (their own rows) | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
@@ -744,6 +745,8 @@ stood 19 pt higher than in the others. In three of the nine the view behind a Pi
 no bar stands there, and nothing moved. The app's line tells the two places apart, the tour says which it was, and
 any other fails it. What only an open Duo shows: the system's side controls and time
 there, the glass over the town's live map, a real fold, and the step from Pick to My School.
+Every picture with a map is taken until two in a row are the same: a slow simulator can show a map's last
+frame seconds after the map says it is idle (run 51761092669 had half of a town's streets).
 
 **How it differs from the drawings.** The crests and the snowfall are not in the app yet on any phone, nor the
 layers button; the weather is the day's forecast: its snow, else its ice, else how cold it feels ("What the renders add to a status's
@@ -836,6 +839,8 @@ one height draws none.
 - At the window's foot, what lifts My School's and Call it's panel off its rest is still the
   system's own scroll, so its page is reached as before by a hand, VoiceOver and a keyboard; it stops
   with the panel at the top of the screen or back at rest, never between.
+- What a tap brings under the tab bar comes into view by the same scroll (`PanelHeights.showing`; Call it's card with the
+  flakes, "Call it (R36)"): up to the top of the screen, and as much farther as it takes; not at all where all of it is seen already.
 - What is let down shows its first rows: the 110 pt grow with the reader's text size, and a page
   that was scrolled goes back to its top.
 
@@ -1137,8 +1142,8 @@ ground, the marker, the stem and the clock are decoration. Under the chance (rou
 the callout (the name, then the chance's chip, "62%"; the pie is decoration), the district line, the
 name, and the chance as one element: "62%" (the site's own reading of the number and its sign,
 `ui/ChanceSection.svelte:129-133`; the sign itself is not read), the chance's line and, under D1b,
-the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (38: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's two, the ten on Pick,
+the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. The number of UI tests run must equal `tools/ui-test-count.txt` (42: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's six, the ten on Pick,
 Search, the saved schools and the next day's Why, the five on the map and the four that drag the panels). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line and the grabber alone; under the update line, the closed screen's elements and the
@@ -1824,11 +1829,14 @@ taps Search.
 ## Call it (R36)
 
 The Call it tab is a small game for one person, all on the phone: call Closed or Open for the
-school's next school day the evening before, for flakes that are worth nothing. No account,
-no friends, nothing sent. `SnowlightCore/State/CallIt.swift` holds its rules and what it keeps,
+school's next school day the evening before. A pick is free, and on an evening that could go either way
+flakes, points that are worth nothing, can be put on it. No account,
+no friends in it, and nothing sent but what a person sends by their own hand ("Send to a friend" below).
+`SnowlightCore/State/CallIt.swift` holds its rules and what it keeps,
 `Screens/CallItModel.swift` the screen, `Words/CallItLines.swift` its lines; the kit draws it in
 `CallIt/`, and `CallItStore` (`Shell/WindowStyle.swift`, the one view file with the settings
-store) keeps it. `CallItTests` holds all of it on a fake clock, `CallItNextTests` the hours picks
+store) keeps it. `CallItTests` holds the pick and how it settles on a fake clock, `CallItFlakesTests` the flakes put on one and sold,
+each trick with them and what an old kept game becomes, `CallItFlakesWordsTests` what the page says of them, `CallItNextTests` the hours picks
 open and close and the line on when the next shows, `CallItWaitTests` what is said from the tap to
 the answer, `CallItDaysTests` the days without one, `CallItRecordTests` the record, and `CallItDayFileTests`
 how a pick settles by its day's own file, live over a made-up network too; `DayFileTests` holds the file's reader to the
@@ -1841,21 +1849,48 @@ old one, tomorrow posted) there is no pick, nor for a day many schools take off 
 line says when the next shows. Picks open with the first closings file made from 3:30 PM on, on the
 school's clock the day before (the reader makes one every five minutes): the file that says that day's own pick
 can be told. They close there at 9 PM, by the phone's clock and by the files' own stamps, or once any row is
-posted for the day. A pick costs 100 flakes and a
-right one brings back 100 over the chance shown (64%: Closed 156, Open 278), 1,000 at most. Until
-picks close the side can change, at the chance shown then, for nothing more. A person starts with
-1,000, and with under 100 left and no pick waiting is put back to 100, so there is always one to make.
+posted for the day. A pick is free, whatever the chance, and until picks close its side can change, at the chance shown
+then. Every pick counts for the streak and the record, with flakes on it, without, or sold.
 
 - *Why not before 3:30 PM.* Changing sides is free, so a pick of Closed at 1% in the morning, before
   a storm's alert is out, was a free ticket: kept if the chance rose, changed to Open if not.
 - *Why not at 3:30 by the clock alone.* The phone's file is up to some minutes old then and can't tell today's
   pick yet, so tomorrow's question would come first and today's pick stand as "Waiting" under it. Until that file
   comes a pick waiting for today is the question, its tiles closed, or the line says "later today".
-- *Why 1,000 at most* (`CallIt.paysMost`): it is what a side of 10% brings. At 1% the chance alone
-  would bring 10,000, ten times what a person starts with, for one evening. From 10% to 90% both sides
-  are worth the 100 they cost, to within half a flake (a payout is whole flakes). On an evening when a
-  tile is held to it (a chance under 10% or over 90%, or a pick made at one) the fine print reads
-  "Payouts follow the 1% forecast, up to 1,000."; on every other it is the drawing's.
+
+**Flakes on a pick** (`CallItBook.card`, `putting`, `selling`). A person starts with 1,000. While the chance shown is 20% to
+80%, both included, a card stands under the tiles of a pick made: "Put flakes on Closed?" and the amounts, 50, 100, 250 and
+500, as far as each is at most a quarter of what the person has. None is chosen beforehand: a tap on an amount shows on both tiles what
+a right pick would bring and, under the amounts, the one button that puts it on ("Put 100 on Closed"); the page alone knows of it until then (`choosing`), and
+it is chosen no more once the side, the chance or the balance is another. It is once an evening, on one
+pick, over all schools, and on at most 12 evenings of a school year (July 1 to June 30; kept by the day the pick is for, so two
+schools in two time zones have one evening).
+
+- *What they bring.* A right pick brings the amount over the side's chance when they went on, to the nearest flake: 100 on
+  Closed at 64% bring 156, on Open 278. A wrong one loses the amount and nothing more. While they are on the side stands: neither
+  tile can be tapped, and the other one says "Sell to switch" wherever the card has the button that sells them.
+- *Selling.* Until picks close one tap sells them all, for the amount times the side's chance now over its chance then, rounded down, at
+  least 1: 123 for those 100 at 79%. That goes on when the chance has left 20% to 80%, and it never brings more than a right pick
+  would (`CallItFlakesTests` reads all 48,312 pairs of numbers). After it the pick is free again, its side can change, and no flakes go on that evening.
+- *At the number on the button.* What stood on the page goes with the tap (`for:`), and at another number nothing happens. Nothing is put on
+  or sold once any row is posted for the day, from 9 PM on, or while the closings file is not live: older than the 20 minutes My School
+  says "Live" for, by when it was made and by how long the phone has held it (`isLive`, `State/Freshness.swift`), so a phone without
+  network keeps no old price, nor does one whose clock is set back while it is awake. That second count stands still while the phone
+  sleeps (`DeviceClock.forward`), so with no network and the clock set back by as long as it slept an old price stands: a trick on the
+  person's own points alone. The page turns by the clock alone then (`liveEnds`).
+- *Nor once a closing was seen* (`posted`): one up at 6:30 PM and gone from the file an hour later opens the picks again, at a chance made
+  before it. The side can still change, and flakes are paused on that pick: they would go on, or be sold, at a price that does not know
+  what the person does.
+- *The balance.* With fewer than 200 and none on a pick a person is put back to 200, for nothing. 50 is a quarter of
+  that, so there is always an amount.
+
+*Why 20% to 80%, a quarter and 12.* At 1% the chance alone would bring a hundred times the amount for one evening. Over ten winters the
+middle district has 4.7 evenings at 20% to 80%, one in ten more than 8.7; the end of 12 is met in 5% to 9% of winters. With
+always the most on Closed through one snowy winter 9% of made-up people end under 400 flakes; with a half in place of a quarter it is 39%.
+
+*When none can go on* the card has one sentence: "Flakes are paused until the next update comes in.", "You already put flakes on another
+school for Tuesday." or "You’ve used your 12 evenings with flakes this school year. Picks stay free." Outside 20% to 80%, with no side
+picked or with no amount that fits there is no card. The page has no count of evenings left, which would read as a push to use them.
 
 **No pick for a day many schools take off** (`isOffForMany`, `State/CallItDays.swift`). The calendar the
 chances are made by knows Thanksgiving, December 24 to January 1 and the summer. On other days off a
@@ -1909,12 +1944,14 @@ says what comes next, on the school's clock:
 
 | When | The fine print |
 |---|---|
-| picks open, none made | "Each pick is 100 flakes. Payouts follow the 64% forecast. Flakes have no cash value. Settled by the closings we find. Picks close at 9:00 PM." |
-| a pick made | the same, and at its end "You’ll know by Tuesday afternoon." |
-| a pick made, and another chance shown now | the same, with "You picked at 64%." after "Payouts follow the 81% forecast.": the picked tile keeps its payout |
-| from 9 PM, or once a row is posted for the day | "Picks for Tuesday are locked. You’ll know by Tuesday afternoon. Flakes have no cash value." |
-| from 3:30 PM on the day itself, still untold | "Picks for Tuesday are locked. Still waiting for Tuesday’s closings. Flakes have no cash value." |
-| before 9 PM, on a phone with no fresh file or whose first reads are on their way: tiles that can't be tapped | "Each pick is 100 flakes. Flakes have no cash value. Settled by the closings we find. You’ll know by Tuesday afternoon.": picks have not closed, so it does not say so |
+| picks open, none made | "Your pick is free. Settled by the closings we find. Picks close at 9:00 PM." Where flakes could go on one, after its first sentence: "Then you can put flakes on it." |
+| a pick made | "Your pick is free. Settled by the closings we find. Picks close at 9:00 PM. You’ll know by Tuesday afternoon." |
+| flakes on it | "Settled by the closings we find. If we find none, we’ll ask you. Picks close at 9:00 PM. You’ll know by Tuesday afternoon." |
+| from 9 PM, or once a row is posted for the day | "Picks for Tuesday are locked. You’ll know by Tuesday afternoon." |
+| from 3:30 PM on the day itself, still untold | "Picks for Tuesday are locked. Still waiting for Tuesday’s closings." |
+| before 9 PM, on a phone with no fresh file or whose first reads are on their way: tiles that can't be tapped | "Settled by the closings we find. You’ll know by Tuesday afternoon.": picks have not closed, so it does not say so |
+
+"Flakes have no cash value." is its last sentence wherever the flakes card shows or flakes are on the pick, and nowhere else.
 
 "By Tuesday afternoon" is true of every ending: a closing settles a pick sooner, and from 3:30 PM the day's own
 file does. For a reader whose own Tuesday afternoon is over by then (6 PM or later on their clock, or the next day: a
@@ -1955,7 +1992,7 @@ such pick makes no request more than before. It is not kept on the phone: what i
 |---|---|
 | nothing yet: the first read is on its way, a second most often | waits, and its own question stays with "Still waiting for Tuesday’s closings."; the next day's is not asked, so nothing is shown and taken away again |
 | the day's file, of the pick's directory and made since 3:30 PM (or final) | settles |
-| the host's own word that it has none (404 or 410) | settles the old way, at once: none is written for a day on which no school anywhere posted a thing |
+| the host's own word that it has none (404 or 410) | settles as a day nothing was found for, at once: none is written for a day on which no school anywhere posted a thing. The season's count is not asked: what is new in it is another day's |
 | nothing, an error, bytes that are not that day's file | waits: read again 1, 2, 4, 8 and 16 s after, then every five minutes. The next day's question comes meanwhile, and the pick is a row with "Waiting" |
 | a file made before 3:30 PM (a host may serve a copy some minutes old), of another directory, or emptied by an emergency stop | the same, read again every five minutes |
 
@@ -1968,12 +2005,15 @@ when the next day's picks close, and because after the school's midnight the clo
    emergency stop) has no row either, so the season file, emptied with it, must not be empty;
 4. for a day gone by, `live/season.json`: the school's days closed or remote
    since the newest count from before the day. No new one, or as many as there were weekdays,
-   tells the day (less the day before, where that one is known); anything between does not. The
+   tells the day (less the day before, where a closing was seen on that one); anything between does not. The
    file counts whole days over everywhere, so the morning after it may not tell yet: the pick
    waits. No weekend day has had a school in the live files (Nov 9 to Dec 21, 2026).
 
-A day none of these tells gives the 100 back and leaves the streak alone; so does one still
-untold a week on, or whose season count began again. So the game can be left for weeks: the live host keeps the
+The day before with no row in its evening is not taken for a school day: one closing in six is gone by then, and the one new
+day of the count would be read as the pick's own (a closing on Tuesday gone by the evening, and 250 on Open for Wednesday lost to it).
+
+A day none of these tells gives the flakes on the pick back and leaves the streak alone; so does one still
+untold a week on, or whose season count began again. With flakes on it the pick waits out that week for its day's file first. So the game can be left for weeks: the live host keeps the
 last month's days, and a pick whose day went by unseen is told by its file with the first look. A pick that the old way
 settled before stays as it is.
 
@@ -1982,50 +2022,94 @@ remote, early and taken back as the pipeline's own code. The whole app was built
 and 6.4 (run 51701761339), and every picture of the tab looked at. No picture shows the moment the file is on its way, and no
 Mac test reads a real day's file: that moment is held by `CallItDayFileTests` alone, on a fake network.
 
-*What no file tells.* Some schools are on no list that is read. Two rules soften it:
+**The question to the person** (`CallItBook.asks`, `answering`). Most schools are on no list that is read: 96% have had nothing found this
+school year. So where the files would say that nothing was posted, and flakes are on the pick, the person is asked, on a card in the
+result's place: "No closing was up for Tuesday when we checked. Was your school closed or remote?", Yes or No. Their word settles
+it as a file would, flakes, streak and record, and is kept with the row (`said`). Without the question 100 on Open brought 138 on
+this season's evenings at such schools, and 100 on Closed 33. It can be answered untruly; that fools the person's own phone alone.
+
+- It is asked of a pick with flakes on it alone. A free one, and one whose flakes were sold, settles as Open. A late start or an
+  early dismissal was found, so it is not asked about.
+- The answer is for the day the buttons stood under (`CallItAsked`), so a tap that comes twice, or as the page turns to another school,
+  tells no other day. How that day went stands in the question's place until the tab is shown again, whatever has settled since;
+  with two days to ask about, the second is asked then. Putting the app away counts as leaving the tab.
+- The pick waits for the answer as a row with "Waiting", never as the question over the tiles, and no result shows before it. The
+  next evening's pick can be made meanwhile. With two days unanswered the older one is asked about first.
+- A day answered after a later one has settled counts for the streak in its own place (`CallItBook.count`): right on Tuesday, wrong on
+  Wednesday and right on Thursday is a streak of 1, whichever is told last. The best streak is kept as a number alone, so a "No"
+  told late leaves it as it was.
+- That it is asked is kept (`unfound`), so the question stays through the night and in an app opened anew, and the day's file is
+  not read again. A closing found after all settles the pick.
+- Not answered a week after its day began, by the closings file's own stamp, the flakes come back and the streak stays.
+
+*What no file tells.* Two more rules soften it:
 
 - a closed or remote row for the day seen in a file made before the day began is kept with the pick
   (`posted`). If the day's file has no change of the school at all (struck out by hand), or in the old way nothing is there
-  at 3:30 PM or the season's count has no new day, the day is untold: 100
+  at 3:30 PM or the season's count has no new day, the day is untold: the flakes
   back, the streak as it was. A delay in its place is a posting, and Open was right;
 - the last word on their own school is the person's (`CallItBook.sayingClosed`). Under a wrong Closed of the newest
-  settled day a button says "My school was closed" while its result shows: the 100 come back, and so does the
-  streak that pick had ended (`ended`). It pays no win, since it can't be checked. Two schools called wrong on one
+  settled day a button says "My school was closed" while its result shows: the
+  streak that pick had ended comes back (`ended`), and the day leaves the record. It is for a pick that was free at the end, so there are
+  no flakes to give back (one of an old game, with its 100 on it, gives those), and it pays no win, since it can't be checked. Two schools called wrong on one
   day can each be set aside, and the streak comes back with the last of them.
 
 The button has an end: three picks a school year (`CallIt.asideMost`, counted beside the year's counts), and none where a
 late start or an early dismissal was posted for the day (`shifted`), which the app did see. After the third there is no
-button, and nothing says why. Without an end to it a wrong Closed costs nothing. Played through 100 made-up winters of 8
-closings, at the chances that districts which closed had stood at: Closed every evening and a tap after each wrong one
-ended with 3,007 flakes on average and never had fewer than the evening before, where following the chance ended with
-870. With the end to it the same person ends with 205, and three taps are worth 300 at the most.
+button, and nothing says why. Without an end to it no wrong Closed would ever end a streak.
 
 And the words say what was found, not what the school did: "No closing was up for Tuesday when we checked, so Open wins."
-A right Open reads "Your pick for Tuesday won 278 flakes.", since "You got Tuesday right" would be untrue for a school that
+A right Open reads "Your pick for Tuesday won 278 flakes.", or with none on it the sentence of a wrong Closed, since "You got Tuesday right" would be untrue for a school that
 did close; a right Closed was posted, so it says it.
 
 One closing in thirty that is up before 9:30 AM is taken back by then, and rule 1 has settled its pick by that time if the app
 was opened while it was up. It stays settled.
 
 **The result** (`CallItModel.Result`, `CallItBook.told`). A pick settles while nobody looks, so a card under the
-title says how the shown school's newest settled one went: "You got Tuesday right. Won 156 flakes.", "Your pick for
-Tuesday won 278 flakes.", "Tuesday was posted closed or remote, so Closed wins.", "No closing was up for Tuesday when we
-checked, so Open wins." or "Tuesday doesn’t count. Your 100 flakes are back." It shows from when the pick settles until
+title says how the shown school's newest settled one went. With flakes on it: "You got Tuesday right. Won 156 flakes.", "Your pick for
+Tuesday won 278 flakes." or "Tuesday doesn’t count. Your 100 flakes are back." Free or sold: "You got Tuesday right." and
+"Tuesday doesn’t count." Either way: "Tuesday was posted closed or remote, so Closed wins.", "No closing was up for Tuesday when we
+checked, so Open wins." or, where the person's word made an Open wrong, "You said Tuesday was closed or remote, so Closed wins." It shows from when the pick settles until
 one for a later day is made at that school, and for 7 days after its day at most; the weekday tells the day for 6 of
 them, then its date ("Tue, Jan 12"), on the reader's clock. So no mark of having been seen is kept. Its row is in the
 list all the while.
 
-The tap that makes the next pick does not take the card away while the tab stays on the screen (`CallItStore.pick`,
-`keepsResult`): the tiles stand under it and would move under the finger. It goes when the tab is shown again, or when
-those picks close. One with the button stays until they close in any case, so that a person who picks first can still
+The tap that makes the next pick does not take the card away while the tab stays on the screen, nor does any other on the page
+(`CallItStore.tapped`, `keepsResult`): the tiles stand under it and would move under the finger. How an answered day went stays in the
+question's place the same way (`answered`), that day's and not the newest one's. It goes when the tab is shown again, or when those picks close. One with the button stays until they close in any case, so that a person who picks first can still
 say it.
 
+**Send to a friend** (`PickShare`, `CallItLines.asking` and `telling`; the owner's yes to the Friends pictures, December 25,
+2026). It stands in two places, and both open iOS's own share sheet over a short text the core makes
+(`ShareSheetButton`, `Shell/Shown.swift`, as My School's share button does):
+
+| Where | When | The text |
+|---|---|---|
+| a row under the fine print, in the form of the list's rows | a pick is made for the question's day, and the site gives its chance for that day | "I called Closed for Tuesday. Snowlight says 64% chance of no school. What do you call?" |
+| a small button on the result's card, beside "My school was closed" where that one stands too | the pick was right | "I called Closed for Tuesday at 64% and got it right. Streak 3." |
+| the same | a Closed was wrong | "I called Closed for Tuesday at 64%. It was open." |
+| the same | an Open was wrong | "I called Open for Tuesday at 36%. There was no school." |
+
+- Never the school, its town, a name or the flakes: a friend who gets it knows whose school it is, and whoever it is passed
+  on to does not. `testNoSentTextNamesTheSchool` reads it at each chance, for both sides and every end.
+- No address goes with it. My School's own share adds the site's link to the school, and that link names the school. The
+  bare address would open a site that has no game, and the pictures have the text alone.
+- No button on a day given back, nor after "My school was closed": that pick counts for nothing. No row where the site
+  gives no chance for the day (a row posted, from 7:30 AM of the day itself, the file too old), since the text says it.
+- The first text has the chance over the tiles now, not the one picked at. The others have the picked side's own share of
+  the chance it was picked at, as the bar shows it: Closed at 64% is Open at 36%.
+- The day is the weekday while that alone tells it, else the date ("Tue, Jan 12"), by the rule of the card's own sentence.
+- The streak is the flame's number, said from two in a row on.
+- "It was open." is the person's word on their own school. The card itself says only what was found.
+- The app sends and keeps nothing, and is told nothing of what was picked in the sheet. VoiceOver reads the button's
+  words, and as its hint the text, so it is heard before it is sent and the two buttons are told apart.
+
 **The record** (`State/CallItRecord.swift`, `CallItLines.record`). In most places nearly every evening stands at 1%,
-so a pick brings one flake, and one wrong pick ends the streak. So under "Your picks", over the rows, stand one or two
+so a pick is free and brings no flakes, and one wrong pick ends the streak. So under "Your picks", over the rows, stand one or two
 grey lines that no storm sets back to nothing: "Right this year: you 12 of 15, the forecast 13 of 15." and, while it is
 more than the flame says, "Best streak 6".
 
-- The forecast is the other player: at the chance the pick is paid by it calls Closed from 50% up and Open below
+- The forecast is the other player: at the pick's own chance it calls Closed from 50% up and Open below
   (`CallIt.forecastCallsClosedFrom`). A pick settled counts for both, each right or wrong by the same closings; a day
   given back counts for neither.
 - "My school was closed" takes its day out of both counts, and the streak it brings back can be the best one.
@@ -2041,20 +2125,26 @@ more than the flame says, "Best streak 6".
 
 **How it works** (`CallItModel.HowItWorks`, `CallItLines.works`). A person who installs the app in a break meets the
 tab weeks before a pick can be made, and nothing else on it says what a pick or the two numbers are. So until their
-first pick has settled, a title in the style of "Your picks" and four lines stand in the empty list's place:
+first pick has settled, a title in the style of "Your picks" and six lines stand in the empty list's place:
 
-> The evening before a school day, call Closed or Open.
+> The evening before a school day, call Closed or Open. It’s free.
 >
-> A pick costs 100 flakes. A right one wins them back and more, up to 1,000.
+> When the chance of no school is 20% to 80%, you can put flakes on your pick: 50 to 500, up to a quarter of what you have. That’s once an evening, on up to 12 evenings a school year.
 >
-> Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal.
+> A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them, at a price that follows the chance.
+>
+> Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.
+>
+> Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
 >
 > The flame is your streak of right picks in a row. Skip a day and it stays.
 
 They show in a break, on a Friday, under the first question, while the first pick waits (under its row, once its day has
 passed untold), while the first reads are on their way and where the data cannot be reached. They go for good once
 one pick has settled, right, wrong or given back, at any school: the book has a settled pick then, so no mark of having
-been read is kept. No icons and nothing to close. The tests hold each line to the game: the 100 and the 1,000, the
+been read is kept. On an evening when flakes can go on a pick they stand under the rows again for a person who has never had any on one
+(`CallItBook.hasPut`), a side picked or not: most first picks are made at 1%, where no flakes can go on, and are settled weeks before the
+first evening that has a card. With the first flakes put on they go. No icons and nothing to close. The tests hold each line to the game: every number in them, the
 side each status of the map is, and the streak over a week without a pick and over the winter break.
 
 **Schools.** A pick belongs to the school it was made for: it keeps that school's place, its
@@ -2063,45 +2153,79 @@ it when its own school is. The rows are the shown school's; the flakes, the stre
 record are the person's.
 
 **What is kept** (`CallItBook`, one key of the settings store, JSON): the flakes, the streak, the best one, one school
-year's counts, the waiting picks and the last 40 settled, by school id and day. No name and no live file ("What the phone keeps" below has those).
-Its version is 1 since the first build: what came later is optional, so a text kept before reads. What a pick pays is not in
-it: it is worked out from the pick's percent by the rules of the build that reads it, so a side under 10% picked before the
-1,000 brings 1,000. A pick or a row that does not read is left out alone, and a part of the record that does not, or is out of range, is made from the
+year's counts, the evenings flakes went on in one school year (`evenings`), the waiting picks and the last 40 settled, by school id and day,
+each with the flakes put on it (`flakes`, 0 for a free one), what they were sold for (`sold`) and, settled, whether the person's
+word did it (`said`). No name and no live file ("What the phone keeps" below has those).
+Its version is 1 since the first build: what came later is optional, so a text kept before reads. What a pick brings is not in
+it: it is worked out from the pick's percent. A pick or a row kept with no `flakes` is from when each had 100 on it, and has them still: it
+brings what it brought then, 1,000 at most (a side counts as 10% at least, which no pick made since is under), can be sold, and its
+side stands meanwhile. A pick or a row that does not read, or with an amount or a sale that no tap makes, is left out alone, evenings that do not read count as none, and a part of the record that does not, or is out of range, is made from the
 rows again; flakes or a streak out of range start the game again.
 
 **What it says.** The chance and its bar are the site's, for its day, and go when it gives none.
 A pick says what the person called and what it brought, never what a school will do or did; its result
 says what was posted or not found, and the fine print, while picks are open, that it is settled by the
-closings found. Payouts are spoken of while a pick can be made, by the chance the bar shows.
+closings found. It names a number of flakes only once the person has chosen or put on an amount.
 
-**At the largest text sizes** the chips go under the title, the result's mark over its words, the bar's two
-shares and the tiles over each other, and what a past pick brought under its day (My School's own rows do the same).
+**The card with the flakes, as drawn** (`CallItFlakes`, `CallIt/CallItParts.swift`; the pictures of December 25, 2026). It has a tile's fill
+and corners and stands 10 under the tiles, so that they stay where they are as it comes, grows and goes. The amounts are grey
+capsules of one width; the chosen one is the panel's own color with a ring of ink, so the one filled thing on the card is its button. With flakes on,
+the name of the side not picked is drawn at 45% and "Sell to switch" under it at full strength. The button that puts them on and the one that
+sells them stand at different heights, so a second tap in the same place does not sell what the first put on.
+
+*Seen whole.* The page ends at the tab bar's top edge (`endsAtBar`, `Panel/PanelStage.swift`; My School's runs on behind the glass): under
+it lies the panel's own ground, into which the page fades over the bar's first 16 pt, so no button and no number is half read there. With
+the last result's card still over the question the flakes card would end under the bar. So a tap on a tile, and one on an amount, which makes the card
+longer, take the page up until all of it stands over the bar (`pageShows`, `KeepsScroll`; at once with less motion), and do nothing where it
+does already, as on all the pictures. Opened, the page stands at its top: on a small phone, with a result's card and flakes on at once, the button
+that sells is then a scroll away.
+
+**At the largest text sizes** the chips go under the title, the result's mark over its words, its two buttons one
+under the other (at any size where they do not fit side by side), the bar's two shares and the tiles over each other, the amounts two in a row where they do not fit in one, and what a past pick brought under its day (My School's own rows do the same).
 
 **How it differs from the drawing** (draft 3's `callit-light.html`): no Friends, no other players on the map or in the
 fine print ("not other players" is cut), the school's last five picks in the Friends rows' place with the record over
 them (its lines push the rows down by some 28 pt each, so the last row stands lower than drawn), and How it works there
 before the first of them; the result's card under the title while there is one (a tile's fill and corners, the mark of
-the side picked); no crest; the map's window, marker and callout are My School's own, and the panel rests where the
+the side picked); "Send to a friend", as the Friends pictures draw it; no crest; the map's window, marker and callout are My School's own, and the panel rests where the
 chance's page does (288, drawn at 302); no shadow under the picked tile. The tiles are read, not tapped, once picks
-close. The words the drawing has none for are the lead's (`tools/app-words.txt`): nine marked "R36 lane CALLIT", and those
-marked "lane callit2", approved on December 25, 2026: "forecast, up to", "Settled by the closings we find.", the result's
-and its button's, How it works, the record's, and those from the tap to the answer (the table above, and "Waiting").
+close. The card with the flakes and the second line in the tiles are the later pictures'. The words the drawing has none for are the lead's (`tools/app-words.txt`): nine marked "R36 lane CALLIT", and those
+marked "lane callit2", approved on December 25, 2026: "Settled by the closings we find.", the result's
+and its button's, the record's, and those from the tap to the answer (the table above, and "Waiting"). Those of the flakes that the pictures
+of them show have the owner's yes to those pictures, the same day (marked "lane callit4"), and with it the drawing's "Each pick is 100 flakes." and "Payouts
+follow the 64% forecast." went; the rest of them, and the five lines of How it works that changed, are pending. Those of "Send to a friend" are marked with the
+owner's yes to the Friends pictures, and "There was no school.", which neither the pictures nor the lead's first sentences have,
+with the lead's of December 25, 2026.
 
-**Pictures.** `-tour.callit picked`, `closed`, `waits`, `told` and `first` (`Tour/TourCallIt.swift`) show it on made-up
-books: `light-` and `dark-callit-picked`, `light-callit-closed`, the same pick at 9:05 PM at the school (the fixture
-`tour-callit-night`), `light-callit-waits`, `light-callit-told`, Monday's wrong Closed with its button, and
-`light-callit-first`, a new player's first evening with How it works under the question. All but `first` have the
-record, filled from their books' rows, and `-told` its second line too, as its streak is over; `-waits` shows four rows
-under it that end above the tab bar. The closed
-Duo's tour takes the first one too (`duo-closed-light-callit-picked`).
-`light-callit-first-ax5` is the same at the largest text size, the tab's longest page: its map and dot are judged by
-their points, the rest by eye (nothing cut, nothing overlapping, the page scrolls). Without the key the tab of a
+**Pictures.** `-tour.callit <state>` (`Tour/TourCallIt.swift`) shows it on made-up books, every tap made in code through the page's own calls.
+Six states are one story, as the pictures with flakes tell it:
+
+| State | Pictures | When, and the chance shown | What it shows |
+|---|---|---|---|
+| `free` | `light-callit-free` | Sunday 8:20 PM, 3% (the fixture `tour-callit-calm`) | nothing picked, and no flakes to put on |
+| `picked` | `light-`, `dark-callit-picked`, `duo-closed-light-callit-picked` | Monday 5:10 PM, 64% (`tour-callit-storm`) | Closed picked, and the amounts |
+| `chosen` | `light-`, `dark-callit-chosen`, `light-callit-chosen-ax5` | the same | 100 chosen, and its button |
+| `on` | `light-`, `dark-callit-on` | 8:20 PM, 79% (`tour-callit-rise`) | the 100 put on, and their price now |
+| `sold` | `light-callit-sold` | the same | the same after they were sold |
+| `won` | `light-callit-won` | Tuesday 7:05 AM (`tour-callit-after`) | the school posted closed: what the pick won, with "Send to a friend", and when the next one shows |
+
+The others are light only, on another week of it: `light-callit-closed`, a pick at 9:05 PM at the school, once picks have closed (the fixture
+`tour-callit-night`); `light-callit-waits`, a school closed today with no chance on file, whose four rows end above the tab bar; `light-callit-told`, Monday's wrong
+Closed with its two buttons and the record's second line, as its streak is over; `light-callit-asks`, the question to the person; and
+`light-callit-first`, a new player's first evening with How it works under the question. `light-callit-first-ax5` is the same at the largest text size,
+the tab's longest page: its map and dot, and those of `-chosen-ax5`, are judged by their points, the rest by eye (nothing cut, nothing overlapping, the page
+scrolls). "Send to a friend" stands on all but `-free`, `-waits`, `-asks` and the two `-first`: the row once a pick is made, the card's button on `-told` and
+`-won`. What it hands over is not drawn, so no words file has it. `TourWordsTests` plays every state in SnowlightCore, with the same books, and
+holds the words files to it. Without the key the tab of a
 tour launch is the plain one, as it is with no school chosen. The root view tells the game what
 the live school's reads bring (`CallItReads`), whichever tab is shown, and the tab looks at the
-clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open. Two UI
-tests (`UITests/CallItTapTests.swift`): one starts the first picture and taps the other tile, and the pick
-moves there and the flakes stay; one starts `-told`, picks for Tuesday, which leaves Monday's card and the tiles where
-they are, and taps "My school was closed", which gives the 100 back.
+clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open.
+
+Six UI tests (`UITests/CallItTapTests.swift`) tap on those states with a finger: the other tile takes the pick and costs no flakes; an amount brings its button,
+100 go on Closed and leave the balance, the other tile is no button meanwhile, and sold they are back; Monday's wrong Closed keeps its card
+through Tuesday's pick, and "My school was closed" gives back the 100 that an old game had on it; "Yes" answers the question, and the win stands in its place;
+under Monday's card the card with the flakes, an amount chosen, ends over the tab bar; and at the largest text size every button of the page is inside the
+window, a finger high and over no other. None opens the share sheet, whose parts are iOS's own.
 
 ## To the App Store
 

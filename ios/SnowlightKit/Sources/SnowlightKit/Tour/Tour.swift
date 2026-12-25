@@ -79,8 +79,8 @@
 //                                 bar's own selection: the one view the host makes is shown
 //                                 in the Map tab's page (M3 2.4 item 2, lead ruling MV-1)
 //     -tour.callit <state>        with -tour.screen callit only: the Call it game on a made-up
-//                                 book and fixture (TourCallIt.swift): picked, closed, waits, told or
-//                                 first
+//                                 book and fixture (TourCallIt.swift): free, picked, chosen, on, sold, won,
+//                                 closed, waits, told, asks or first
 //     -tour.install ends          Settings says when this copy of the app stops opening, a made-up
 //                                 end (TourInstall.swift); no other launch of the tour has one
 //     -tour.measure parse         with -tour.screen myschool only, and no fixture, camera,
@@ -805,7 +805,7 @@ enum Tour {
             return
         }
         // The Call it screen on a launch that asks for the game.
-        if screen == ScreenID.callIt, let game = TourCallIt.game?.model {
+        if screen == ScreenID.callIt, let game = TourCallIt.game?.model?.choosing(TourCallIt.chosen) {
             Tour.write(shownTexts(in: game).map { $0.drawnString }, for: plan)
             return
         }

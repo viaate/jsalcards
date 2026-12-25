@@ -6,7 +6,7 @@
 // characters to a control that takes a plain string: controls are given the text view
 // below, or a label built from ShownLabel, and a UIKit view is given its VoiceOver label
 // by a function (the map view's, M3 2.4). One more says one aloud (sayAloud), one hands one to the
-// system's share sheet (ShareSchool), one gives the app's one notice its words (Shell/ThisInstall.swift), and the last
+// system's share sheet (ShareSheetButton), one gives the app's one notice its words (Shell/ThisInstall.swift), and the last
 // gives a live update's message the words under its picture (Text/CardMessage.swift).
 
 import Messages
@@ -63,14 +63,27 @@ struct NameLabel: View {
     }
 }
 
-/// A button that opens the system's share sheet over a school's message and link (SnowlightCore's
-/// `SchoolShare`), one plain text: whatever app a person picks gets both, and the sheet asks no network for
-/// a picture of a link. The app sends nothing itself, and hears nothing of what was picked.
-struct ShareSchool<Label: View>: View {
-    private let share: SchoolShare
+/// What the app hands to the system's share sheet, made whole by SnowlightCore: a school's message and link
+/// (`SchoolShare`), or a pick of the Call it game with no link and no title (`PickShare`).
+protocol SharedWords {
+    var title: ShownText? { get }
+    var text: ShownText { get }
+}
+
+extension SchoolShare: SharedWords {}
+
+extension PickShare: SharedWords {
+    var title: ShownText? { nil }
+}
+
+/// A button that opens the system's share sheet over one of those, one plain text: whatever app a person
+/// picks gets all of it, and the sheet asks no network for a picture of a link. The app sends nothing itself,
+/// and hears nothing of what was picked.
+struct ShareSheetButton<Label: View>: View {
+    private let share: any SharedWords
     private let label: Label
 
-    init(_ share: SchoolShare, @ViewBuilder label: () -> Label) {
+    init(_ share: any SharedWords, @ViewBuilder label: () -> Label) {
         self.share = share
         self.label = label()
     }

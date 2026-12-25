@@ -215,7 +215,7 @@ public struct RootView: View {
             }
             // The game hears every read, whichever tab is shown, so a pick settles.
             .onChange(of: gameReads, initial: true) {
-                callIt.see(gameReads)
+                callIt.see(gameReads, heldMs: { [live = live] in live.closingsHeldMs })
                 // And asks for the file of a day that a pick waits for.
                 live.want(callIt.days)
             }
@@ -402,6 +402,15 @@ public struct RootView: View {
         return CallItStore()
     }
 
+    /// The amount of flakes a tour launch has chosen on the Call it page; none on every other launch.
+    private static var chosenAmount: Int? {
+        #if DEBUG
+        return TourCallIt.chosen
+        #else
+        return nil
+        #endif
+    }
+
     /// The screen the app opens to: My School, or the screen a tour launch names.
     private static func firstScreen() -> ScreenID {
         #if DEBUG
@@ -560,7 +569,7 @@ public struct RootView: View {
                 tabLabel(model.tabs.map, ScreenID.map, GlyphName.mapFill, GlyphName.mapLine)
             }
             Tab(value: ScreenID.callIt) {
-                CallItPage(game: callIt, plain: model.callIt)
+                CallItPage(game: callIt, plain: model.callIt, chosen: RootView.chosenAmount)
             } label: {
                 tabLabel(model.tabs.callIt, ScreenID.callIt, GlyphName.pickFill, GlyphName.pickLine)
             }

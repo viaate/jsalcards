@@ -109,7 +109,7 @@ final class CallItNextTests: XCTestCase {
     /// never changes: "on Monday.", and with "Picks for Monday are locked." before it "[Monday closed] on Monday."
     private func said(_ model: CallItModel) -> String {
         if let question = model.question {
-            return question.canPick ? question.asks.drawnString : "a question that cannot be answered"
+            return question.tiles.allSatisfy { $0.canTap } ? question.asks.drawnString : "a question that cannot be answered"
         }
         let line = (model.line?.drawnString ?? "nothing").replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ")
         let short = line.replacingOccurrences(of: "Your next pick shows up here ", with: "")
@@ -430,7 +430,7 @@ final class CallItNextTests: XCTestCase {
                     for tick in ticks.sorted(by: >) {
                         for now in [tick, tick - 1] {
                             let shown = try model(place, now: now)
-                            if shown.question?.canPick == true {
+                            if shown.question?.tiles.allSatisfy({ $0.canTap }) == true {
                                 pick = now
                             } else if let at = pick {
                                 lines += 1

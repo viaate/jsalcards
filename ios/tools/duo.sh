@@ -76,7 +76,7 @@
 #      code through the tiles' own call (duo-closed-light-settings-chose-under), then the
 #      app stopped and started again without the tour touching the kept layout
 #      (duo-closed-light-settings-kept);
-#   6b. then, light only, with the status bar at 8:20 as on the iPhone's: Call it with the
+#   6b. then, light only, with the status bar at 5:10 as on the iPhone's: Call it with the
 #      game, Beside the map (-tour.callit picked: duo-closed-light-callit-picked);
 #   6c. and the last, light, with the status bar at 8:14: My School on a closed day with all that can stand under it, Beside the map (the
 #      fixture tour-closed-next: duo-closed-light-myschool-closed-next), 32 pictures in all;
@@ -575,7 +575,7 @@ say "with the kept choice: $TAKEN of 30 pictures"
 
 echo "=== Call it with the game (R36), a side picked, Beside the map, light"
 if [ "$STOPPED" = no ]; then
-  status_bar_at "8:20"
+  status_bar_at "5:10"
   if ! closed light callit picked; then STOPPED=yes; fi
 fi
 say "Call it: $TAKEN of $TOTAL pictures"

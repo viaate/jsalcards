@@ -348,12 +348,3 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     }
     return MapLive(lights: groups, pill: pill, key: mapKey(lit.counts), school: school, directory: input.points?.directory, nextChange: next)
 }
-
-/// The moment a file called live stops being called so, one millisecond on, as the site's
-/// UpdateTime sets its timers: twenty minutes after it was made, or after the app took it,
-/// whichever comes first.
-private func liveEnds(generatedAt: Int64, heldMs: Int64, now: Int64) -> Int64 {
-    let byHold = now + max(0, liveFreshMs - heldMs) + 1
-    let byAge = generatedAt + liveFreshMs + 1
-    return byAge > now ? min(byHold, byAge) : byHold
-}

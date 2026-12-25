@@ -73,6 +73,24 @@ const TOUR_WORDS = [
   'light-myschool-why-late.txt',
   'light-pick-first.txt',
   'light-pick-town.txt',
+  // Call it's, every state of -tour.callit.
+  'light-callit-free.txt',
+  'light-callit-picked.txt',
+  'dark-callit-picked.txt',
+  'duo/light-callit-picked.txt',
+  'light-callit-chosen.txt',
+  'dark-callit-chosen.txt',
+  'light-callit-chosen-ax5.txt',
+  'light-callit-on.txt',
+  'dark-callit-on.txt',
+  'light-callit-sold.txt',
+  'light-callit-won.txt',
+  'light-callit-closed.txt',
+  'light-callit-waits.txt',
+  'light-callit-told.txt',
+  'light-callit-asks.txt',
+  'light-callit-first.txt',
+  'light-callit-first-ax5.txt',
 ];
 
 function say(line) {
