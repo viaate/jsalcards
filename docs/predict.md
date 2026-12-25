@@ -40,8 +40,8 @@ they go on changing there. The table only sums up: the section named in a row ho
 | No alert, right after a storm, in other states ("No alert, right after a storm") | off: a test, nothing scored | The files of West Virginia (due Jan 11) and New Mexico (due Jan 19), and 100 district-days on 5 dates for each question | its registered test, scored once | when both files are in; from Jan 26, 2027 with those that are; closed after Mar 31, 2027 |
 | Missouri's number for the day after a closing, in other states, on a day with no alert ("The day after a winter closing in every state") | on: such a day starts at 32%. The count speaks against it: 3 of 264 such days had no school. One line takes it away and keeps the floor below (`day_after_lent: "alert_days"`) | The owner's ruling. They asked for a day-after chance in every state, so taking it back is theirs to decide. It stays until they answer (the lead, Dec 25, 2026) | the owner | before the first school day after a closing in January, Tue Jan 5, 2027 at the earliest |
 | The same number as the floor of a day with an alert, in other states (same section) | on, as since Dec 19, 2026: such a day starts no lower than 32%. The same line takes it away too (`"off"`) | Days to judge it by: 17 so far, 1 closed, 13 of them one state's on one day, none under a cold alert | the lead | none set |
-| Missouri's own number on the first day back after a weekend or a day off ("The day after a winter closing in Missouri", "One number for two kinds of day") | on at 32%, about twice what closed: 140 of 849 (16.5%) | A ruling on two numbers in place of one. The split was seen before any rule, so no test can pass it on Missouri's record | the lead | none set; it can first show on Mon Jan 11, 2027, after a closing on Fri Jan 8 |
-| A storm over the days off, in Missouri ("A storm over the days off") | off: built, one line turns it on | A ruling, as no state's record has judged it. On Missouri's own rows neither number, 21% or 42%, is proven better than 1% by the state test's limits ("What it rests on"). The site that knows its words has to be live first | the lead | none set; the first school day it could move is Mon Jan 11, 2027 |
+| Missouri's own number on the first day back after a weekend or a day off ("The day after a winter closing in Missouri", "One number for two kinds of day") | on at 32%, about twice what closed: 140 of 849 (16.5%) | The records of West Virginia and New Mexico, scored. Until then it stays one number, 32% (the lead's ruling of Dec 25, 2026): the split was seen before any rule, so no test can pass it on Missouri's record | the lead | when the state test is scored, Jan 26, 2027 or sooner if both files are in. It can first show on Mon Jan 11, after a closing on Fri Jan 8 |
+| A storm over the days off, in Missouri ("A storm over the days off") | off: built, one line turns it on | The records of West Virginia and New Mexico, scored. Until then it stays off (the lead's ruling of Dec 25, 2026), as no state's record has judged it and on Missouri's own rows neither number, 21% or 42%, is proven better than 1% by the state test's limits ("What it rests on") | the lead | when the state test is scored, Jan 26, 2027 or sooner if both files are in |
 | The night-before outlook ("The night-before outlook") | closed | Nothing | the lead, Dec 24, 2026 | none |
 | The reasons' terms, the districts next door and the usual posting time ("The reasons (piece 3)") | closed | Nothing | the lead, Dec 24, 2026 | none |
 | The usual call time in the chance ("The usual call time") | closed; its view in the log stays | Nothing | the lead, Dec 24, 2026 | none |
@@ -7072,6 +7072,14 @@ the Dec 14 day timeline): the day after counts 181 districts closed Monday (149 
 before the no-reason rule), Tuesday serves 32% to the 149, and no other of the 36,454 chances or
 late starts moves.
 
+**One number for two kinds of day (the lead's ruling of Dec 25, 2026: it stays one for now).** The 32%
+is said on the very next day after a closing and on the first day back after a weekend or a day off.
+In Missouri's record they are not alike: by the state test's rows, 1,246 of 3,684 next days had no
+school (33.8%) and 140 of 849 first days back (16.5%; "No alert, right after a storm", below:
+Missouri's four numbers). The split was seen before any rule was written, so no test on Missouri's
+record can pass it, and it rests on 9 dates. It stays one number until West Virginia's and New
+Mexico's records are scored: that test asks both questions, `next_day` and `after_off`, of each state.
+
 **The day off a source took back (Dec 15, 2026: the lead's ruling, the serving flag only).** The
 passes of Dec 15 served 1% for Tuesday to 28 Missouri districts that closed Monday: their source
 swapped Monday's line for Tuesday's before Monday's local midnight, the live history recorded a
@@ -7967,7 +7975,8 @@ dates for the warning's 42%, one of which holds 252 of them. They swing: 11%, 38
 winter after an advisory; after a warning 0 of 129, 54% of 369, 0 of 4 and 59% of 94. Each number beats 1%
 over all its years, not in each. Missouri's rows were seen before the rule was written, so they prove
 nothing about it, and no other state's record has judged it: the state test above asks the same two
-questions of West Virginia and New Mexico. **So turning it on is the lead's ruling, not a passed test.**
+questions of West Virginia and New Mexico. **The lead's ruling of Dec 25, 2026: it stays off until those
+two records are scored.** Turning it on after that is the lead's ruling too.
 
 **Neither number is proven better than 1% in Missouri itself.** The state test's own limits, read on
 the rows the numbers were counted from (Dec 24, 2026, after the switch was built), say NO to both,
@@ -7980,9 +7989,9 @@ as the range is not wholly below 0 when whole dates are drawn again:
 
 For the day after a closing, the same reading says YES to `next_day` (34%: -0.187 to -0.031) and NO
 to `after_off` (16%: -0.082 to +0.011). Both numbers here are still nearer to what happened than 1%,
-which is what the page says today. The question for the lead is so: 21% and 42%, a lower number
-after a warning (30% is the share without its largest date), or 1% until a state's file has judged
-them. **The page's words go with it:** "more than 2 in 5 districts" is the 42%, and its range starts
+which is what the page says until the two states' files have judged them (the ruling above). What is
+left to rule on then: 21% and 42%, or a lower number after a warning (30% is the share without its
+largest date). **The page's words go with it:** "more than 2 in 5 districts" is the 42%, and its range starts
 at 15%.
 
 **What it does not do.**
