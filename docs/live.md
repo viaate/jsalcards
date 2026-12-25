@@ -1767,8 +1767,8 @@ What stays held:
     (`NEAR_SHARE`) are the same listing in the same words, and the new listings are fewer than a
     quarter of the known ones (`FEW_NEW`);
   - a page cut short showed only some of it at first. A later read then completes the last list
-    before the spell, row for row, with fewer new listings than that beside it: at least half of the
-    list, and 3 rows, came back at that one read.
+    before the spell, row for row (3 or more), with fewer new listings than that beside it, and at
+    least half of the list came back at that one read.
 
   So 11 of December's 12 rows with one new are held, and so are the 11 alone, whatever comes after
   them. Nine of the 12 with one new, 11 with three, or the 12 in new words are a new storm, and so

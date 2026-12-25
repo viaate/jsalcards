@@ -441,6 +441,18 @@ def test_an_old_list_whose_page_was_cut_at_first_is_not_dated_as_new(
     assert one.lit() == {"N0", "N1"}
 
 
+@pytest.mark.parametrize(("size", "first"), [(3, 1), (4, 1), (4, 2), (5, 2)])
+def test_a_short_old_list_whose_page_was_cut_at_first_is_not_dated_as_new(
+    size: int, first: int
+) -> None:
+    one = _six(closed(*SIX[:size]))
+    one.read(EARLY, closed(*SIX[:first]))
+    one.read("2027-01-04 05:20", closed(*SIX[:size], "N0"))
+    assert one.lit() == {"N0"}
+    one.read("2027-01-04 05:40", closed(*SIX[:size], "N0", "N1"))
+    assert one.lit() == {"N0", "N1"}
+
+
 @pytest.mark.parametrize(
     ("reads", "new"),
     [

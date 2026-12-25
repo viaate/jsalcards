@@ -63,8 +63,8 @@ Rules (spec 7.2):
   an old list put back, with a new row on it or not (:func:`_put_back`): the last list before
   the spell (at least ``OLD_LIST``, 3 keys, all of them and no other known listing) with fewer
   listings never seen than that, or nearly the last list or the fullest of its last days; when a
-  later read makes what is back that whole last list, at least half of it and ``OLD_LIST`` keys
-  at that read, since a page cut short showed the rest before (:func:`_back_whole`); and when a
+  later read makes what is back that whole last list, at least half of it at that read, since a
+  page cut short showed the rest before (:func:`_back_whole`); and when a
   row says itself that it is old, its words naming a day over for two days or more and none near
   the read (:func:`_says_it_is_old`): the bare rows beside it are of the same list. A
   storm that brings nearly the same list back at one read cannot be told from that and stays
@@ -690,7 +690,8 @@ def _back_whole(
     before = {entry.key for entry in every if entry.last_seen > woke}
     whole = before | returning
     came = len(whole) - len(before)
-    return whole if came >= max(OLD_LIST, len(before)) and fresh < len(whole) else None
+    is_whole = len(whole) >= OLD_LIST and came >= len(before)
+    return whole if is_whole and fresh < len(whole) else None
 
 
 def _predecessor(replaced: Sequence[LedgerRow]) -> tuple[bytes | None, bool]:
