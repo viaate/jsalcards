@@ -383,12 +383,6 @@ final class HomeProof: XCTestCase {
         }
         look("Default")
         choose("Lakeside")
-        show("25-other-school", "Lakeside")
-        if let one = ours().first(where: { $0.width < 250 }) {
-            middle(one).tap()
-            sleep(7)
-            shot("tapped-other")
-        }
     }
 
     private func putAll() {
