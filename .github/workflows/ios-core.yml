@@ -6,7 +6,8 @@ name: iOS core
 # of the pipeline's synthetic files differs from its source. The golden check runs the site's
 # own code and fails when one of its answers no longer matches the golden files the Swift
 # tests are held to. The map check (ios/tools/map-check.sh) fails when the map's files made
-# from the site's own differ from what the site would make now. The screens are parsed for
+# from the site's own differ from what the site would make now. The App Store's script runs dry,
+# against stand-ins for Xcode (ios/tools/store-dry.sh). The screens are parsed for
 # syntax only; the Mac compiles them.
 # The tests and the golden check always run under a zone that is not UTC: on a UTC
 # machine, code that leans on the device's zone by mistake gives right answers.
@@ -15,10 +16,12 @@ on:
     paths:
       - ios/**
       - .github/workflows/ios-core.yml
+      - .github/workflows/ios-store.yml
   pull_request:
     paths:
       - ios/**
       - .github/workflows/ios-core.yml
+      - .github/workflows/ios-store.yml
 
 permissions:
   contents: read
@@ -52,6 +55,8 @@ jobs:
         run: |
           TZ=America/St_Johns node ios/tools/gen-golden.mjs --check
           TZ=Pacific/Kiritimati node ios/tools/gen-golden.mjs --check
+      - name: The App Store's script, dry, with stand-ins for Xcode
+        run: bash ios/tools/store-dry.sh
       - name: The map's files match the site's
         run: bash ios/tools/map-check.sh
       - name: The screens parse (syntax only; the Mac compiles them)

@@ -19,7 +19,7 @@ below).
 | `Widget/`, `project-widget.yml` | The proof of a widget (lead R39): an extension that shows the app's name and nothing else, and the spec that builds the app with it. `project.yml` names neither ("The widget's proof" below). |
 | `App.xcconfig` | The app target's settings file (M6): the real identifier where signing is off, and the git-ignored `Local.xcconfig` where it exists. |
 | `open.command`, `ON-YOUR-IPHONE.md` | M6: on the Mac, make the project and open it in Xcode; the owner's one-page guide. |
-| `tools/` | The scripts the workflows run, and the files they compare against; `tools/phone.sh` puts the app on the owner's phone (M6). |
+| `tools/` | The scripts the workflows run, and the files they compare against; `tools/phone.sh` puts the app on the owner's phone (M6); `tools/store.sh` sends it to Apple ("To the App Store"). |
 
 ## The rules
 
@@ -27,11 +27,15 @@ Each rule is held by a script, a test or the compiler, named beside it.
 
 1. **No signing material, no secret, no billed machine.** No certificate, key, profile,
    keychain, account export, certificate request, signed app, team value or token anywhere in
-   the repository (`signing.file`). Every CI build passes `CODE_SIGNING_ALLOWED=NO`; the one
-   signed build is `tools/phone.sh`'s, run on the owner's Mac with the git-ignored
-   `Local.xcconfig` ("On your iPhone (M6)"). No other file allows signing or asks Xcode to
-   make a profile or register a phone (`signing.build`), and a workflow runs that script only
-   as its dry run or its proof (`workflow.signing`). The iOS workflows read no secret, have
+   the repository (`signing.file`). Every CI build passes `CODE_SIGNING_ALLOWED=NO`. Two scripts
+   sign: `tools/phone.sh`, run on the owner's Mac with the git-ignored `Local.xcconfig` ("On your
+   iPhone (M6)"), and `tools/store.sh`, which signs a finished unsigned archive for the App Store
+   and sends it ("To the App Store"). No other file allows signing or asks Xcode to
+   make a profile, and only the first registers a phone (`signing.build`). A workflow runs the first
+   only as its dry run or its proof, and only `ios-store.yml` runs the second's upload
+   (`workflow.signing`). That workflow alone reads secrets, four of them; what starts it, whose
+   repository it is, the one step that gets them and the step that removes the key are held line for
+   line (`workflow.store`). The other iOS workflows read none (`workflow.secrets`). All of them have
    `permissions: contents: read`, run only on `ubuntu-24.04`, `macos-26` or `xcode-27`, and
    use only `actions/checkout@v7`, `actions/setup-node@v7` and `actions/upload-artifact@v7`.
    (`tools/check-ios.mjs`, rules `signing.*`, `workflow.*`, `runner.label`.)
@@ -137,7 +141,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    which is only ever text, for the
    share sheet, and the call to a school's phone, which iOS opens after a tap (`core.link`: each in one
    form, from an id the site's check takes or ten digits; no other text of the app calls or mails).
-   `Files/SitePages.swift` makes the two of the site's own pages that Settings
+   `Files/SitePages.swift` makes the three of the site's own pages that Settings
    links to, each a name on the site's own list of pages (`core.address`), which iOS opens in the
    browser.
    Each read is one GET with no body, from one ephemeral session with no cache, cookie
@@ -268,7 +272,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    other rule holds in it (`words.literal`, `view.device`, with samples).
 12. **One file reads the signing profile inside the app and makes a notice, and there is one
    notice** (lead R39). `Shell/ThisInstall.swift` hands the profile's bytes to SnowlightCore's
-   `InstallEnd`, which finds one date in them, and nowhere else; it alone asks whether the phone is
+   `InstallEnd`, which finds in them one date and whether phones are listed, and nowhere else; it alone asks whether the phone is
    set to 24 hours; and it alone makes a notice of the phone's own, the one that says this copy of
    the app stops opening tomorrow, which does not repeat and is asked for only by a tap. Each is
    there once, in one form, and no other file of the kit or the app, the tour included, may name
@@ -303,14 +307,15 @@ own count).
 
 ## The workflows
 
-Three workflows, all in `.github/workflows/`. Logic lives in `tools/` so the workflow files
+Four workflows, all in `.github/workflows/`. Logic lives in `tools/` so the workflow files
 change rarely.
 
 - **`ios-core.yml`, iOS core** (Linux, about a minute). On every push or pull request that
   changes `ios/**` or the file itself. Runs `tools/check-ios.mjs`, the fixture check
   (`tools/sync-fixtures.mjs --check`), the golden check under two odd zones
   (`America/St_Johns`, `Pacific/Kiritimati`), a syntax-only parse of the kit, the app and the widget's proof
-  (`swiftc -frontend -parse`), and the core tests under each of the two zones.
+  (`swiftc -frontend -parse`), a dry run of the App Store's script against stand-ins for Xcode
+  (`tools/store-dry.sh`), and the core tests under each of the two zones.
 - **`ios-app.yml`, iOS app** (macOS: about 25 minutes in all, its jobs side by side). On the same
   changes. Five jobs: `app (macos-26, Xcode 26.6)`, the one that counts, with Xcode pinned by its path;
   `map` and `ui` on the same image, below;
@@ -320,7 +325,8 @@ change rarely.
   23:45 and 28:07 in run 51215714686, 3 minutes of the second the core tests, which it then still had; their limit is
   40 and only ends a job that hangs. An app job runs the
   core tests on Apple's Foundation, fetches XcodeGen (pinned by version and checksum),
-  generates the project, builds Debug and Release unsigned for the simulator, takes the
+  generates the project, builds Debug and Release unsigned for the simulator (and, on macos-26, the app
+  as the App Store gets it, unsigned, with every check of `tools/store.sh`), takes the
   picture tour (and, in it, prints the seconds and memory of a read of a predictions file of
   today's size, route step 3), prints the colors at named points, and uploads the small pictures:
   `ios-shots` (and `ios-shots-27`), 14 days. The macos-26 app job also runs the phone
@@ -331,6 +337,9 @@ change rarely.
   the map's simulator, at most 15 minutes each and the first, which builds them, 18). On a simulator just made the app
   is started once before the tests, since XCTest gives a start 60 seconds and its very first there can take longer
   (run 51257986225).
+- **`ios-store.yml`, iOS store** (macOS). On a push to the branch `release/ios` of this repository and on
+  nothing else: signs the app and sends it to Apple ("To the App Store", below). While its secrets are not
+  set it says so in one line and ends green.
 - **`ios-words-watch.yml`, iOS words watch** (Linux, under a minute). On a push that
   changes the site's code (`web/src/**`, `web/scripts/check-copy.mjs`), the pipeline's
   shared fixtures or the file itself: `sync-fixtures.mjs --check` and `gen-golden.mjs
@@ -1812,6 +1821,76 @@ clock again each time it is shown, so tiles that 9 PM has closed are never drawn
 test (`UITests/CallItTapTests.swift`) starts the first picture and taps the other tile: the pick
 moves there and the flakes stay.
 
+## To the App Store
+
+`.github/workflows/ios-store.yml` builds the app on one of GitHub's Macs, signs it for the App Store and
+sends it to Apple. From there it goes to TestFlight, which puts it on the owner's phone, and the same build
+can be sent in for the App Store. What goes is `project.yml`'s app: no widget and no Messages extension.
+**What of it is proven:** the unsigned build and every look at it run on every push (`tools/build.sh`), and
+the script's own steps run against stand-ins (`tools/store-dry.sh`). The signing and the sending are not
+proven until the first real upload: no account was there to try them with.
+
+**What the owner does first, in this order** (Apple's own pages, read December 25, 2026):
+
+1. The membership is active, and the Account Holder has agreed to what Apple asks at
+   developer.apple.com/account and in App Store Connect under Business. Without that no app can be added.
+2. Register the identifier `com.snowlightmap.app` (developer.apple.com/account, Certificates, Identifiers &
+   Profiles, Identifiers, the plus sign, App IDs, App, "Explicit"), with no capability ticked.
+3. Make the app in App Store Connect (Apps, the plus sign, New App: iOS, that identifier). Apple takes no
+   build for an app that is not there.
+4. In Users and Access, Integrations, App Store Connect API: ask for access (the Account Holder, once),
+   then under **Team Keys** make a key with the role **Admin**. Apple holds the certificate and signs with it,
+   and only the Account Holder and Admins may have that done with a key; an Individual Key cannot make a
+   profile at all. The `.p8` file can be downloaded once. A key's role cannot be changed later: a wrong one is
+   revoked and made anew.
+5. Put four values in this repository's Settings, under Secrets and variables, Actions, New repository
+   secret. They go nowhere else, and never into a chat or a file here.
+
+| Secret | What it is | Where it is read |
+|---|---|---|
+| `APP_STORE_KEY_ID` | the key's id, 10 characters | beside the key in the list of Team Keys |
+| `APP_STORE_ISSUER_ID` | the account's issuer id, 36 characters | above that list |
+| `APP_STORE_KEY_P8` | the whole text of the `.p8` file | the file, opened in a text editor |
+| `APPLE_TEAM_ID` | the Team ID, 10 characters | developer.apple.com/account, Membership details |
+
+**To send a build:** push the commit to the branch `release/ios`. Push only a commit whose iOS core and iOS
+app runs are green: this workflow does not wait for them. Some minutes after it ends, the build is in App
+Store Connect under TestFlight. A tester inside the account (Internal Testing) gets it with no review of
+Apple's, and a build works for 90 days. To send the same commit again, run the workflow again on GitHub.
+
+**The version and the build number.** `MARKETING_VERSION` in `project.yml` is what people see: raise it once a
+version is in the App Store, since Apple then takes no more builds for it. The build number is the
+workflow's run number and attempt (run 12, tried twice: 12.2), so each upload has a larger one with no edit.
+Renaming `ios-store.yml` would begin the runs again at 1: raise `MARKETING_VERSION` with it, which begins
+the numbers anew.
+
+**How it is kept safe.** The build and the signing are two steps. The first makes an unsigned archive, with
+no key on the machine, and stops on a wrong identifier, version, build number, icon, SDK or kind of device,
+a privacy file or a license that is missing, and any trace of the picture tour. The second gets the
+four values, writes the key into a folder only it can read, and has Xcode sign the archive and send it. The
+folder is removed when that ends, however it ends, and a last step asks once more. No certificate and no
+keychain is made. The run's log is public, so what Xcode says is not shown: a refusal we know becomes one
+sentence that says what to do, and of another only the lines of errors are shown, with the account's names
+and numbers hidden. No artifact and no cache holds anything of it.
+
+**The archive is unsigned for a second reason.** To sign a build while it is made, Xcode wants a profile that
+lists a phone, and a new account has none. A signature for the App Store lists none.
+
+**When the widget or the Messages extension joins,** three things come with it, and `store.sh` stops until the
+first is done. (1) An unsigned archive does not say what the app is allowed, its app group, so the export
+would leave that out without a word: the archive must then carry it, signed with no identity (`-`), and the
+check at the top of `archive` is changed to look for it. (2) Each extension needs its own identifier
+registered in step 2, and the app group. (3) Each needs its own `PrivacyInfo.xcprivacy`; settings shared
+through a group are Apple's reason `1C8F.1`.
+
+**What the App Store looks at in the app.** `App/PrivacyInfo.xcprivacy`: no tracking, nothing collected, and
+the two kinds of system call Apple wants a reason for, the app's own settings (`CA92.1`) and the time since the
+phone started (`35F9.1`, `Net/DeviceClock.swift`). A new use of such a call is added there in the same commit.
+`ITSAppUsesNonExemptEncryption` is NO: the app has only iOS's own https. `App/MapLibre-LICENSE.txt` is the map
+engine's license, which must travel with it. At the foot of Settings: whose app this is, and the ways to
+Support and to the privacy policy ("When this copy stops opening", below). A copy from TestFlight or the App
+Store never says that it stops opening.
+
 ## On your iPhone (M6)
 
 M6 puts the app on the owner's own iPhone (an iPhone Duo on iOS 27.1) from the owner's Mac
@@ -2002,9 +2081,11 @@ Mac said the day. Now the app says it, from the profile iOS keeps inside it:
   there is no button. Where iOS refuses, "Open Settings" stands in its place.
 
 `Files/InstallEnd.swift` looks for one key in the profile's bytes, `ExpirationDate`, and takes its date
-only where the key is there once with a whole date after it. Everything else in the profile (the team, the
-person's name, the phone's id) is not read. With no profile (the simulator, so every picture and test of
-CI but the one with a made-up end) or a zone the app's list does not have, nothing is said; and nothing
+only where the key is there once with a whole date after it, and only in a profile that has the key of a list
+of phones, `ProvisionedDevices`. A profile for TestFlight or the App Store has no such list (Apple's TN3125)
+and its date is not the day the copy stops, so those copies say nothing and set no notice. Everything else in
+the profile (the team, the person's name, the ids of the phones) is not read. With no profile (the simulator,
+so every picture and test of CI but the one with a made-up end) or a zone the app's list does not have, nothing is said; and nothing
 once the end is past. `Screens/SettingsFoot.swift` says what is shown and when the notice is due, pure and
 tested (`InstallEndTests`). `Shell/ThisInstall.swift` reads the profile and speaks to iOS (rule 12). An
 install before the notice is due has a later end, so each time the app comes to the front a notice that
@@ -2018,8 +2099,12 @@ old notice would come at its old time. Nothing of it leaves the phone.
 ring, and its name over two links in grey, at the page's own foot as drawn, or after the last section where the page is longer than its room
 or is in the open Duo's panel. The links' words are the two pages' own titles on the site, "How Snowlight
 guesses" and "Privacy policy" (golden family `pages`), in place of the drawing's "How the chance works"
-and "Privacy"; `Files/SitePages.swift` makes their addresses. The line and the button have no drawing: they
-are the page's own grey line and row. The picture is `light-settings-install` (`-tour.install ends`,
+and "Privacy"; `Files/SitePages.swift` makes their addresses. **Above it and above the line of the end**
+stand whose app this is, "Made by one person, not by a school or government. It can be late or wrong, so check
+with your school." (PENDING OWNER in `app-words.txt`), and the link "Support", to the site's own page
+(`web/src/copy-support.ts`, `snowlightmap.com/?support`), which the App Store asks for. A third link does not
+fit beside the two of the last row, and the last row and the end's line keep their places. None of these
+three has a drawing: they are the page's own grey line, link and row. The picture is `light-settings-install` (`-tour.install ends`,
 `Tour/TourInstall.swift`), in the map job.
 
 ### The widget's proof (lead R39)
@@ -3023,7 +3108,8 @@ the site's `schoolStatus`, the rows after tomorrow included.
 
 ## Bumping the pinned Xcode
 
-The `app` job pins Xcode by its path: `DEVELOPER_DIR` in `.github/workflows/ios-app.yml`.
+The `app`, `map` and `ui` jobs pin Xcode by its path: `DEVELOPER_DIR` in `.github/workflows/ios-app.yml`.
+`ios-store.yml` has the same line, and `tools/store-dry.sh` fails while the two differ.
 When the `macos-26` image drops that Xcode, the job's first step fails with "The pinned
 Xcode is gone from this image" and lists the Xcodes it has.
 
@@ -3040,8 +3126,8 @@ Xcode is gone from this image" and lists the Xcodes it has.
 ## Bumping XcodeGen
 
 XcodeGen is fetched as the release's `xcodegen.zip`, pinned by version and checksum
-(`XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `ios-app.yml`; `tools/get-xcodegen.sh` checks
-it). To move to a new version, on any machine:
+(`XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `ios-app.yml` and `ios-store.yml`, held equal by
+`tools/store-dry.sh`; `tools/get-xcodegen.sh` checks it). To move to a new version, on any machine:
 
 ```
 curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/<version>/xcodegen.zip
@@ -3050,7 +3136,7 @@ unzip -l xcodegen.zip             # must show xcodegen/bin/xcodegen
 rm xcodegen.zip
 ```
 
-Put the version and the digest you computed in `ios-app.yml`. Read the release notes for
+Put the version and the digest you computed in both files. Read the release notes for
 changes to `project.yml`'s keys. It is a workflow change, as above.
 
 ## What the first runs proved

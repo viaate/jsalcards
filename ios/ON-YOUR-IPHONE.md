@@ -1,10 +1,44 @@
 # Snowlight on your iPhone
 
-This puts the Snowlight app on your own iPhone from your Mac mini. It costs nothing and needs
-no developer account: only your own Apple Account (what used to be called your Apple ID), the
-free one you already have. Nothing to buy, nothing to sign up for.
+There are two ways. **TestFlight** is the easy one: no cable, no Mac, and a build works for 90
+days. It needs your paid Apple Developer account. **From your Mac** is free, but the app stops
+opening after 7 days and you do it again.
 
-## What you do once
+## With TestFlight
+
+TestFlight is Apple's own app for trying apps before they are in the App Store.
+
+Once:
+
+1. **Wait until your developer account is active.** Apple writes you a mail.
+2. **Do the steps in `README.md`, "To the App Store"**, one after the other: say yes to Apple's
+   agreements, make the identifier, make the app, make the key, and put the four values in GitHub's
+   secrets. The key is like a password to your account. Put it in GitHub's secret box and nowhere
+   else. Never paste it into a chat.
+3. **Tell the lead it is done.** The lead sends the first build. It takes about half an hour.
+4. **Add yourself as a tester.** On appstoreconnect.apple.com, open your app and click TestFlight.
+   Next to Internal Testing, click the plus sign, give the group a name, and tick "Enable automatic
+   distribution". Then add yourself.
+5. **On the iPhone, get TestFlight from the App Store.** Open it, sign in with the same Apple
+   Account, and tap Install beside Snowlight.
+
+After that, each new build shows up in TestFlight by itself. Tap Update to get it. A build works for
+90 days, and a newer one starts the 90 days again. This copy never says that it stops opening in
+Settings: TestFlight itself shows how many days are left.
+
+If you had Snowlight from your Mac before, you now see it twice, because Apple counts them as two
+apps. Your schools are not carried over, so pick them again in the new one. Then remove the old one:
+press and hold its icon, and tap Remove App.
+
+The same build can go to the App Store. That is a page to fill in and a button to press, and Apple
+then looks at the app before anyone can get it.
+
+## From your Mac, for free
+
+This needs no developer account: only your own Apple Account (what used to be called your Apple
+ID), the free one you already have. Nothing to buy, nothing to sign up for.
+
+### What you do once
 
 1. **Get Xcode.** On the Mac, open the App Store, search for Xcode and click Get. It is large,
    so let it finish. Then open Xcode once. If it asks to install more parts, click Install and
@@ -32,7 +66,7 @@ free one you already have. Nothing to buy, nothing to sign up for.
 If something is missing, the script stops and says in one sentence what to tap or click.
 Do that, then tell the lead to run it again.
 
-## The first time only
+### The first time only
 
 - The first time the phone is plugged in, the Mac spends a few minutes getting it ready (Xcode
   says Preparing). Keep the phone plugged in and unlocked until it is done.
@@ -42,7 +76,7 @@ Do that, then tell the lead to run it again.
   General > VPN & Device Management, tap your Apple Account under Developer App, tap Trust,
   then Trust again. Then tap the Snowlight icon.
 
-## Every 7 days
+### Every 7 days
 
 An app put on a phone with a free Apple Account stops opening 7 days after Xcode made its
 signing profile. That is Apple's rule for free accounts, not a fault. The app says the day and
@@ -57,7 +91,7 @@ folder beside them on the Mac. It deletes nothing.) Your schools and the choices
 If the script ends with "Xcode got no new profile", the app is on the phone but the day has not
 moved. The same line says why and what to do. Most often you sign in to Xcode again (step 2 above).
 
-## Good to know
+### Good to know
 
 - The script first tries the app with a small test: a Lock Screen widget that only says Snowlight.
   If Apple does not sign it for a free account, the script puts the app on the phone without it.

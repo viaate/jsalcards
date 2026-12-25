@@ -8,8 +8,10 @@
 //       settings file writes them: a certificate, key, profile, keychain, account export,
 //       certificate request, signed app or archive, or a copy of ios/Local.xcconfig; a
 //       signing identity; a build that may sign or asks Xcode for a profile anywhere but
-//       tools/phone.sh, and that script in a workflow other than as its dry run or its
-//       proof (M6); and, read in every text file whole (comments, ios/README.md and this
+//       tools/phone.sh, on the owner's Mac (M6), and tools/store.sh, for the App Store; the first
+//       in a workflow other than as its dry run or its proof, and the second's upload in any
+//       workflow but ios-store.yml, whose trigger, secrets and signing step are held line for line
+//       (workflow.store); a secret in any other place; and, read in every text file whole (comments, ios/README.md and this
 //       file included, since a value is never needed to name a rule): a team setting given
 //       anything but a reference ($(SNOWLIGHT_TEAM), the value ios/Local.xcconfig holds on
 //       the Mac that installs the app on the owner's phone, M6), a team value on a line that
@@ -27,7 +29,7 @@
 //       which makes the site's file names below it in one form, the two live roots, written
 //       once each in Files/LiveAddress.swift, which makes the three live files' addresses at a
 //       root in one form, and the site's own address, written once in Files/SitePages.swift, which
-//       makes the two pages' that Settings links to in one form; none reads anything), a formatter, a pattern engine, a crash path, any import but
+//       makes the three pages' that Settings links to in one form; none reads anything), a formatter, a pattern engine, a crash path, any import but
 //       Foundation; in the kit and the app, the device's clock and zone read anywhere but in
 //       Net/DeviceClock.swift and there in any but its three forms, and the network named
 //       anywhere but in Net/LiveFetcher.swift, Net/SiteFetcher.swift and, for the system's one
@@ -146,8 +148,80 @@ const APP_FORMAT = 'ios/SnowlightCore/Sources/SnowlightCore/Words/AppFormat.swif
 /** The 12 month names of AppWords.months, in calendar order (M1 4.2a, RD-7 (a)). */
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const LOCAL_CONFIG = 'ios/Local.xcconfig';
-/** The one script that signs, on the owner's Mac (M6). */
+/** The script that signs on the owner's Mac (M6). */
 const PHONE_SCRIPT_PATH = 'ios/tools/phone.sh';
+/**
+ * (a) The one workflow that signs, and the script it signs with ("To the App Store" in README.md). The
+ * parts that keep the four values where they belong are held line for line (comments and empty lines
+ * aside): what starts it, whose repository it is, that it looks only at whether each value is there, the
+ * one step that gets them, and the last step, which removes the key. A change to one is made here and
+ * there in the same commit, on purpose.
+ */
+const STORE_WORKFLOW = '.github/workflows/ios-store.yml';
+const STORE_SCRIPT_PATH = 'ios/tools/store.sh';
+const STORE_BLOCKS = [
+  ['the trigger, a push to release/ios alone', [
+    'on:',
+    '  push:',
+    '    branches:',
+    '      - release/ios',
+  ]],
+  ['one upload at a time', [
+    'concurrency:',
+    '  group: ios-store',
+    '  cancel-in-progress: false',
+  ]],
+  ['the look at whether the four values are there', [
+    '  look:',
+    '    name: are the four values there',
+    "    if: github.repository == 'viaate/jsalcards' && github.ref == 'refs/heads/release/ios'",
+    '    runs-on: ubuntu-24.04',
+    '    timeout-minutes: 5',
+    '    outputs:',
+    '      ready: ${{ steps.values.outputs.ready }}',
+    '    steps:',
+    '      - id: values',
+    '        env:',
+    "          HAS_APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID != '' }}",
+    "          HAS_APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID != '' }}",
+    "          HAS_APP_STORE_KEY_P8: ${{ secrets.APP_STORE_KEY_P8 != '' }}",
+    "          HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}",
+    '        run: |',
+    '          set -euo pipefail',
+    '          missing=""',
+    '          for name in APP_STORE_KEY_ID APP_STORE_ISSUER_ID APP_STORE_KEY_P8 APPLE_TEAM_ID; do',
+    '            has="HAS_$name"',
+    '            if [ "${!has}" != true ]; then missing="$missing $name"; fi',
+    '          done',
+    '          if [ -n "$missing" ]; then',
+    '            echo "Nothing was sent to Apple. Not set in this repository\'s secrets yet:$missing."',
+    '            echo "ready=no" >> "$GITHUB_OUTPUT"',
+    '          else',
+    '            echo "ready=yes" >> "$GITHUB_OUTPUT"',
+    '          fi',
+  ]],
+  ["the upload's condition", [
+    '  upload:',
+    '    needs: look',
+    "    if: needs.look.outputs.ready == 'yes'",
+  ]],
+  ['the one step that signs', [
+    '      - name: Sign it and send it to Apple',
+    '        timeout-minutes: 25',
+    '        env:',
+    '          APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}',
+    '          APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}',
+    '          APP_STORE_KEY_P8: ${{ secrets.APP_STORE_KEY_P8 }}',
+    '          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}',
+    '        run: bash ios/tools/store.sh upload',
+  ]],
+  ["the key's folder removed last, however the run ends", [
+    "      - name: Remove the key's folder",
+    '        if: always()',
+    '        run: bash ios/tools/store.sh clean',
+  ]],
+];
+
 /** The ignore file that keeps Local.xcconfig, which holds the owner's team, out of every commit (M6). */
 const IOS_GITIGNORE = 'ios/.gitignore';
 const THIS_MACHINE = 'ThisMachineTests.swift';
@@ -959,7 +1033,7 @@ const SHARE_NAMES = /(?<![A-Za-z0-9_])(?:ShareLink|SharePreview|UIActivityViewCo
  * name, each a name the site's own list of pages has (web/src/app/legal.ts).
  */
 const SITE_PAGES = 'ios/SnowlightCore/Sources/SnowlightCore/Files/SitePages.swift';
-const SITE_PAGES_LITERALS = ['https://snowlightmap.com/?', 'how', 'privacy'];
+const SITE_PAGES_LITERALS = ['https://snowlightmap.com/?', 'how', 'privacy', 'support'];
 const SITE_PAGES_FORMS = [
   [/(?<![A-Za-z0-9_])(?:NS)?URL\s*(?:\.\s*init\s*)?\(/, 1, 'one URL (URL(string: sitePageAsked + name))'],
   [/(?<![A-Za-z0-9_])sitePageAsked(?![A-Za-z0-9_])/, 2, "the site's address, written once (private let sitePageAsked = \"https://snowlightmap.com/?\") and named only where the one URL is made"],
@@ -1595,6 +1669,7 @@ function checkTree(files, banned) {
 
     // (a) Signing settings and secrets, in every text file.
     for (const found of matches(values, PROFILE_NAMES)) {
+      if (PHONES_KEY_FILES.has(path) && PHONES_KEY_FILES.get(path).test(values.split('\n')[found.line - 1])) continue;
       hit('signing.profile', path, found.line, `${found.text}: a provisioning profile, or a setting or key that names one`);
     }
     for (const found of matches(values, /CODE_SIGN_IDENTITY(?:\[[^\]\n]*\])?[ \t]*[=:][ \t]*([^\n]*)/)) {
@@ -1602,11 +1677,13 @@ function checkTree(files, banned) {
       const first = value.split(/\s+/)[0].replace(/^(["'])(.*)\1$/, '$2');
       if (first !== '-') hit('signing.identity', path, found.line, `CODE_SIGN_IDENTITY is given '${value}', not '-'`);
     }
-    // (a) A signed build is made only by tools/phone.sh, on the owner's Mac: no other file
-    // asks Xcode to make a profile or register a device, and no file allows signing.
+    // (a) A signed build is made only by tools/phone.sh, on the owner's Mac, and by tools/store.sh, for
+    // the App Store, which registers no phone: no other file asks Xcode to make a profile, and no file
+    // allows signing.
     if (path !== PHONE_SCRIPT_PATH) {
       for (const found of matches(values, PROVISIONING_FLAGS)) {
-        hit('signing.build', path, found.line, `${found.text}: only tools/phone.sh, on the owner's Mac, asks Xcode to make a profile or register a phone`);
+        if (path === STORE_SCRIPT_PATH && found.text === '-allowProvisioningUpdates') continue;
+        hit('signing.build', path, found.line, `${found.text}: only tools/phone.sh, on the owner's Mac, and tools/store.sh, for the App Store, ask Xcode to make a profile, and only the first registers a phone`);
       }
     }
     for (const found of matches(values, SIGNING_ALLOWED)) {
@@ -2195,7 +2272,7 @@ function checkSitePages(path, swift, files, hit) {
   }
   const typed = swift.literals.map((literal) => literal.value);
   if (typed.join(' ') !== SITE_PAGES_LITERALS.join(' ')) {
-    hit('core.address', path, 0, `it holds ${typed.map((one) => `"${one}"`).join(', ')}, not the site's address and its two pages' names alone (${SITE_PAGES_LITERALS.join(', ')})`);
+    hit('core.address', path, 0, `it holds ${typed.map((one) => `"${one}"`).join(', ')}, not the site's address and its three pages' names alone (${SITE_PAGES_LITERALS.join(', ')})`);
   }
   const spans = formSpans(swift.uncommented, [FORM_PAGE_ASKED, FORM_PAGE_URL]);
   for (const [name, count, what] of SITE_PAGES_FORMS) {
@@ -2682,7 +2759,18 @@ function teamValue(rest) {
 /** A provisioning profile's setting, an export's list of them, or a profile's own keys. (a) */
 const PROFILE_NAMES = /(?<![A-Za-z0-9_])(?:PROVISIONING_PROFILE[A-Z_]*|provisioningProfiles|ProvisionedDevices|ProvisionsAllDevices|AppIDName)(?![A-Za-z0-9_])/;
 
-/** (a) What asks Xcode to make a profile or register a phone: tools/phone.sh alone may. */
+/**
+ * (a) The one name of a profile that three files may write, and how: the key of the list of phones,
+ * whose being there tells a copy that stops from one of the App Store (Files/InstallEnd.swift), and the
+ * same key with an empty list in the made-up profiles of the tour and the tests. No phone is ever in one.
+ */
+const PHONES_KEY_FILES = new Map([
+  ['ios/SnowlightCore/Sources/SnowlightCore/Files/InstallEnd.swift', /^[^P]*"<key>ProvisionedDevices<\/key>"\.utf8[^P]*$/],
+  [`${TOUR_DIR}TourInstall.swift`, /^[^P]*"<key>ProvisionedDevices<\/key><array\/><key>ExpirationDate[^P]*$/],
+  ['ios/SnowlightCore/Tests/SnowlightCoreTests/InstallEndTests.swift', /^[^P]*"<key>ProvisionedDevices<\/key><array\/>"$/],
+]);
+
+/** (a) What asks Xcode to make a profile or register a phone: the two scripts that sign alone may. */
 const PROVISIONING_FLAGS = /-allowProvisioning(?:Updates|DeviceRegistration)(?![A-Za-z0-9_])/;
 /** (a) A value given to CODE_SIGNING_ALLOWED; only NO is ever given. */
 const SIGNING_ALLOWED = /(?<![A-Za-z0-9_$(])CODE_SIGNING_ALLOWED["']?[ \t]*[=:][ \t]*["']?([^\s"',;)]*)/;
@@ -2849,7 +2937,7 @@ const WORKFLOW_SECRETS = [
 const UTC_NAMES = /^:?(?:UTC|UCT|GMT|GMT0|GMT[+-]0|Zulu|Universal|Greenwich|Z|Etc\/(?:UTC|UCT|GMT|GMT0|GMT[+-]0|Zulu|Universal|Greenwich))$/i;
 
 /**
- * (a) An iOS workflow: no secrets, standard runners only, GitHub's own three actions only,
+ * (a) An iOS workflow: no secrets (but the four of ios-store.yml, in its locked parts alone), standard runners only, GitHub's own three actions only,
  * read-only permissions. The file is read line by line, so every place the words runs-on,
  * uses, permissions and secrets appear is checked, wherever and however they are written:
  * a form this reader does not follow (a quoted key, a flow mapping, the word inside a
@@ -2857,10 +2945,11 @@ const UTC_NAMES = /^:?(?:UTC|UCT|GMT|GMT0|GMT[+-]0|Zulu|Universal|Greenwich|Z|Et
  * in other characters: an escape by number, and a tag.
  */
 function checkWorkflow(path, values, hit) {
+  const open = path === STORE_WORKFLOW ? checkStore(path, values, hit) : values;
   for (const [pattern, what] of WORKFLOW_SECRETS) {
-    for (const found of matches(values, pattern)) hit('workflow.secrets', path, found.line, `a workflow reaches for a secret: ${what}`);
+    for (const found of matches(open, pattern)) hit('workflow.secrets', path, found.line, `a workflow reaches for a secret: ${what}`);
   }
-  // CI never signs (M6): the phone script runs only as its dry run or its proof, never
+  // No workflow but the App Store's signs (M6): the phone script runs only as its dry run or its proof, never
   // through open.command, and Xcode is never asked to make a profile or register a phone.
   for (const found of matches(values, PROVISIONING_FLAGS)) {
     hit('workflow.signing', path, found.line, `${found.text}: CI never asks Xcode to make a profile or register a phone`);
@@ -2872,6 +2961,9 @@ function checkWorkflow(path, values, hit) {
     if (!/(?:^|\s)--(?:dry-run|prove-include)(?=\s|["']|$)/.test(found.match[1])) {
       hit('workflow.signing', path, found.line, 'tools/phone.sh in a workflow without --dry-run or --prove-include: CI never builds for a phone or signs');
     }
+  }
+  for (const found of matches(open, /store\.sh(?![A-Za-z0-9_-])([^\n;&|)`]*)/)) {
+    if (!/^\s+archive\s*$/.test(found.match[1])) hit('workflow.signing', path, found.line, "tools/store.sh in a workflow other than to build (archive): only the locked step of ios-store.yml signs and sends");
   }
   for (const found of matches(values, /\\[xuU][0-9A-Fa-f]/)) {
     hit('workflow.syntax', path, found.line, 'an escape by number, which can spell any key or value in other characters');
@@ -2917,6 +3009,38 @@ function checkWorkflow(path, values, hit) {
     hit('workflow.permissions', path, permissions.number, 'permissions must be exactly contents: read');
   }
   checkTestZones(path, lines, hit);
+}
+
+/**
+ * (a) The App Store's workflow (rule workflow.store): each of its locked parts is there once, line for
+ * line, and in its place: what starts it before its jobs, and the key removed last. Returns the text
+ * without them, in which every rule of a workflow then holds, so a secret or an upload in any other
+ * place is refused.
+ */
+function checkStore(path, values, hit) {
+  const lines = values.split('\n').map((line) => line.trimEnd());
+  const full = lines.map((line, index) => index).filter((index) => lines[index] !== '');
+  const open = [...lines];
+  for (const [what, block] of STORE_BLOCKS) {
+    const starts = full.map((_, at) => at).filter((at) => block.every((line, k) => lines[full[at + k]] === line));
+    if (starts.length !== 1) {
+      hit('workflow.store', path, 0, `${what}: ${starts.length === 0 ? 'not there line for line' : 'there more than once'} (STORE_BLOCKS)`);
+      continue;
+    }
+    for (let k = 0; k < block.length; k += 1) open[full[starts[0] + k]] = '';
+    // What follows may not go on inside it: another branch, trigger, value or step's key.
+    const next = full[starts[0] + block.length];
+    const indent = (line) => line.length - line.trimStart().length;
+    const most = indent(block[0]) + (block[0] === '  upload:' ? 2 : 0);
+    if (next !== undefined && indent(lines[next]) > most) hit('workflow.store', path, next + 1, `${what}: it goes on past its locked lines`);
+    if (block === STORE_BLOCKS.at(-1)[1] && starts[0] + block.length !== full.length) hit('workflow.store', path, full[starts[0]] + 1, `${what}: a step comes after it`);
+  }
+  open.forEach((line, index) => {
+    if (/^on\s*:|^["']on["']|^\S*(?:concurrency|env|defaults)\s*:/.test(line)) hit('workflow.store', path, index + 1, 'a second trigger, or a setting for the whole workflow, outside its locked parts');
+    if (/^ {2}\S/.test(line) && !/^ {2}contents: read$/.test(line)) hit('workflow.store', path, index + 1, 'a job beside the two');
+    if (/upload-artifact|cache|continue-on-error/i.test(line)) hit('workflow.store', path, index + 1, 'an artifact, a cache or a fault let pass: nothing of a signed build leaves the machine but to Apple');
+  });
+  return open.join('\n');
 }
 
 /**
@@ -3156,6 +3280,24 @@ const PHONE_SCRIPT = 'ios/tools/phone.sh';
 const GUIDE = 'ios/ON-YOUR-IPHONE.md';
 const EXPORT_OPTIONS = 'ios/tools/ExportOptions.plist';
 const PHONE_WORKFLOW = '.github/workflows/ios-sample-phone.yml';
+/** The App Store's workflow, clean: its locked parts and what stands between them. */
+const STORE_CLEAN = [
+  'name: iOS store',
+  STORE_BLOCKS[0][1],
+  'permissions:',
+  '  contents: read',
+  STORE_BLOCKS[1][1],
+  'jobs:',
+  STORE_BLOCKS[2][1],
+  STORE_BLOCKS[3][1],
+  '    runs-on: macos-26',
+  '    steps:',
+  '      - uses: actions/checkout@v7',
+  '      - run: bash ios/tools/store.sh archive',
+  STORE_BLOCKS[4][1],
+  STORE_BLOCKS[5][1],
+  '',
+].flat().join('\n');
 
 const view = (body) => `import SwiftUI\nstruct Sample: View {\n    var body: some View {\n        ${body}\n    }\n}\n`;
 const core = (body) => `import Foundation\nfunc sample() {\n    ${body}\n}\n`;
@@ -3502,9 +3644,9 @@ const THIS_INSTALL_CLEAN = [
   '    private static func readEnd() -> InstallEnd? {', '        guard let place = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),', '              let bytes = try? Data(contentsOf: place) else {', '            return nil', '        }', '        return InstallEnd(profile: bytes)', '    }',
   '    private static var hours24: Bool {', '        let cycle: Locale.HourCycle = Locale.autoupdatingCurrent.hourCycle', '        return cycle == Locale.HourCycle.zeroToTwentyThree || cycle == Locale.HourCycle.oneToTwentyFour', '    }', '}', '',
 ].join('\n');
-/** The clean file that makes the addresses of the site's two pages, and the site's own list of its pages. */
-const SITE_PAGES_CLEAN = 'import Foundation\nprivate let sitePageAsked = "https://snowlightmap.com/?"\npublic enum SitePage {\n    case how\n    case privacy\n    public var address: URL? {\n        return URL(string: sitePageAsked + name)\n    }\n    private var name: String {\n        switch self {\n        case .how:\n            return "how"\n        case .privacy:\n            return "privacy"\n        }\n    }\n}\n';
-const LEGAL_TS_CLEAN = "const PAGES: readonly LegalPageName[] = ['privacy', 'terms', 'how'];\n";
+/** The clean file that makes the addresses of the site's three pages, and the site's own list of its pages. */
+const SITE_PAGES_CLEAN = 'import Foundation\nprivate let sitePageAsked = "https://snowlightmap.com/?"\npublic enum SitePage {\n    case how\n    case privacy\n    case support\n    public var address: URL? {\n        return URL(string: sitePageAsked + name)\n    }\n    private var name: String {\n        switch self {\n        case .how:\n            return "how"\n        case .privacy:\n            return "privacy"\n        case .support:\n            return "support"\n        }\n    }\n}\n';
+const LEGAL_TS_CLEAN = "const PAGES: readonly LegalPageName[] = ['privacy', 'terms', 'how', 'support'];\n";
 /** (g) The app's own page in iOS Settings, in its one form (rule view.settings). */
 const SETTINGS_CLEAN = 'import Foundation\nimport UIKit\nenum PhoneSettings {\n    @MainActor static var page: URL? {\n        URL(string: UIApplication.openSettingsURLString)\n    }\n}\n';
 /** (g) The one file that asks where the phone is, in its forms (rule map.location). */
@@ -3624,6 +3766,8 @@ const CLEAN = new Map([
   [LIVE_ADDRESS, LIVE_ADDRESS_CLEAN],
   [SCHOOL_LINK, SCHOOL_LINK_CLEAN],
   [SITE_PAGES, SITE_PAGES_CLEAN],
+  [STORE_WORKFLOW, STORE_CLEAN],
+  [STORE_SCRIPT_PATH, 'xcodebuild archive CODE_SIGNING_ALLOWED=NO\nxcodebuild -exportArchive -allowProvisioningUpdates\n'],
   [SITE_PAGES_SITE, LEGAL_TS_CLEAN],
   // (g) The map a build a person installs has: its addresses beside the site's, the one link,
   // the engine's settings, the two hosts and a host's one view.
@@ -4267,12 +4411,44 @@ const altered = (clean, old, made) => {
   if (!clean.includes(old)) throw new Error(`check-ios: a clean sample has no "${old}"`);
   return clean.replace(old, made);
 };
-// (c) The site's two pages (rule core.address).
+// (a) The App Store's workflow (rule workflow.store) and what it alone may do.
+for (const [name, old, made, rules] of [
+  ['on every branch', '    branches:\n      - release/ios\n', '', ['workflow.store']],
+  ['on another branch too', '      - release/ios\n', "      - release/ios\n      - 'side/**'\n", ['workflow.store']],
+  ['on a pull request too', 'on:\n', 'on:\n  pull_request:\n', ['workflow.store']],
+  ['with a button', '      - release/ios\n', '      - release/ios\n  workflow_dispatch:\n', ['workflow.store']],
+  ['with a second list of triggers', 'jobs:\n', 'on: [push, pull_request]\njobs:\n', ['workflow.store']],
+  ['with a second list of triggers, quoted', 'jobs:\n', '"on": [push, pull_request]\njobs:\n', ['workflow.store']],
+  ['in any repository', "github.repository == 'viaate/jsalcards' && ", '', ['workflow.store', 'workflow.secrets']],
+  ['without a look at the values', "    if: needs.look.outputs.ready == 'yes'\n", '', ['workflow.store']],
+  ['a value shown', 'HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != \'\' }}', 'HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}', ['workflow.store', 'workflow.secrets']],
+  ['a fifth secret', '          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}\n', '          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}\n          OTHER: ${{ secrets.OTHER }}\n', ['workflow.store', 'workflow.secrets']],
+  ['a secret in another step', '      - run: bash ios/tools/store.sh archive\n', '      - run: bash ios/tools/store.sh archive\n        env:\n          KEY: ${{ secrets.APP_STORE_KEY_P8 }}\n', ['workflow.secrets']],
+  ['a secret for the whole workflow', 'jobs:\n', 'env:\n  KEY: ${{ secrets.APP_STORE_KEY_P8 }}\njobs:\n', ['workflow.store', 'workflow.secrets']],
+  ['a second upload', '      - run: bash ios/tools/store.sh archive\n', '      - run: bash ios/tools/store.sh upload\n', ['workflow.signing']],
+  ['the script by a name in a value', 'store.sh archive\n', 'store.sh "$WHAT"\n', ['workflow.signing']],
+  ['an artifact', '      - uses: actions/checkout@v7\n', '      - uses: actions/upload-artifact@v7\n', ['workflow.store']],
+  ['the key left behind', '        if: always()\n', '', ['workflow.store']],
+  ['a step after the last', 'store.sh clean\n', 'store.sh clean\n      - run: echo more\n', ['workflow.store']],
+  ['a word more in the signing step', 'store.sh upload\n', 'store.sh upload\n        shell: bash -x {0}\n', ['workflow.store']],
+  ['a third job', 'jobs:\n', 'jobs:\n  more:\n    runs-on: macos-26\n', ['workflow.store']],
+  ['an upload stopped halfway', 'cancel-in-progress: false', 'cancel-in-progress: true', ['workflow.store']],
+]) {
+  SAMPLES.push({ name: `the App Store's workflow, ${name}`, rules, files: [[STORE_WORKFLOW, altered(STORE_CLEAN, old, made)]] });
+}
+SAMPLES.push(
+  { name: 'the upload in another workflow', rules: ['workflow.signing'], files: [[WORKFLOW, workflow({ run: 'bash ios/tools/store.sh upload' })]] },
+  { name: "the App Store's script asked to register a phone", rules: ['signing.build'], files: [[STORE_SCRIPT_PATH, 'xcodebuild -exportArchive -allowProvisioningDeviceRegistration\n']] },
+  { name: 'a phone in the list of a made-up profile', rules: ['signing.profile'], files: [[`${TOUR_DIR}TourInstall.swift`, '#if DEBUG\nlet made = "<key>ProvisionedDevices</key><array><string>0</string></array>"\n#endif\n']] },
+  { name: 'the key of the phones read in another file', rules: ['signing.profile'], files: [[CORE_STATE, 'let key = "<key>ProvisionedDevices</key>".utf8\n']] },
+);
+// (c) The site's three pages (rule core.address).
 for (const [name, old, made] of [
   ['another address', '"https://snowlightmap.com/?"', '"https://example.com/?"'],
   ['the address without the mark', '"https://snowlightmap.com/?"', '"https://snowlightmap.com/"'],
   ['a page of another name', 'return "how"', 'return "admin"'],
   ['a school in the address', 'sitePageAsked + name)', 'sitePageAsked + name + school)'],
+  ['support by another name', 'return "support"', 'return "help"'],
   ['a second address', '    private var name', '    public var other: URL? { URL(string: sitePageAsked) }\n    private var name'],
 ]) {
   SAMPLES.push({ name: `${name} in Files/SitePages.swift`, rules: ['core.address'], files: [[SITE_PAGES, altered(SITE_PAGES_CLEAN, old, made)]] });
@@ -4404,7 +4580,7 @@ for (const [, what, [old, made, said]] of LIVE_FETCHER_NEVER) {
 /** The rules, each of which at least one sample must hold. */
 const RULES = [
   'signing.file', 'signing.profile', 'signing.identity', 'signing.team', 'signing.device', 'signing.email', 'signing.ignore',
-  'signing.build', 'workflow.signing',
+  'signing.build', 'workflow.signing', 'workflow.store',
   'workflow.secrets', 'runner.label', 'workflow.uses', 'workflow.permissions', 'workflow.syntax', 'workflow.zone',
   'words.literal', 'words.names', 'words.text', 'words.table', 'words.drawn', 'words.system', 'words.value',
   'view.device', 'view.layout', 'view.network', 'view.import', 'code.unsafe',
