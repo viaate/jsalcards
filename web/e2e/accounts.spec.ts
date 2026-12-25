@@ -1561,6 +1561,30 @@ test.describe('a build with a directory', () => {
     });
   }
 
+  test('Settings opens on its choices, with no field that brings a phone’s keyboard up', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser, PHONE);
+    await page.getByRole('button', { name: 'Account menu for Jo' }).tap();
+    await page.getByRole('menuitem', { name: 'Settings' }).tap();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await expect(settings).toBeVisible();
+    await expect.poll(() => focusInSheet(page)).toBe(true);
+    await expect(settings.getByLabel('Name', { exact: true })).not.toBeFocused();
+    await page.context().close();
+  });
+
+  test('Escape on a school gives the keyboard to the map', async ({ browser }) => {
+    const page = await schoolBehind(browser);
+    // The map takes no focus until it has drawn: the still picture stands in for it till then.
+    await expect(page.locator('svg.still')).toHaveCount(0, { timeout: 30_000 });
+    await page.locator('aside.detail').getByRole('button', { name: copy.actions.pin }).focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('aside.detail')).toHaveCount(0);
+    await expect(page.locator('.maplibregl-canvas')).toBeFocused();
+    await page.context().close();
+  });
+
   /** Escape closes the account sheet alone: the school behind it stays, the focus on `back`. */
   async function escapeClosesSheet(page: Page, back: Locator): Promise<void> {
     await page.keyboard.press('Escape');

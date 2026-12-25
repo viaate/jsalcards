@@ -375,6 +375,8 @@
 
   function onFocus(): void {
     focused = true;
+    // Someone typing keeps the field: a panel picked before that comes in late leaves it alone.
+    focusPanel = false;
     // Coming back to the field shows its results again, even ones Escape hid.
     dismissed = false;
     void services.then((app) => {
@@ -528,10 +530,15 @@
     (Detail !== null && schoolView !== null) || (Area !== null && areaView !== null),
   );
   let panelWasShown = false;
+  /** Close or Escape was pressed: the keyboard's place goes to the map as the panel goes. */
+  let closing = false;
   $effect(() => {
     if (panelShown === panelWasShown) return;
     panelWasShown = panelShown;
     basemap?.controlsChanged();
+    if (closing && !panelShown && document.activeElement === document.body)
+      document.querySelector<HTMLElement>('.maplibregl-canvas')?.focus({ preventScroll: true });
+    closing = false;
   });
 
   // After a pick the panel takes focus, so the keyboard goes on from where the pick lands.
@@ -542,6 +549,7 @@
   });
 
   function closePanel(): void {
+    closing = true;
     urls?.select(null);
   }
 

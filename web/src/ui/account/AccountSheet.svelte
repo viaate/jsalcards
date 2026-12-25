@@ -62,14 +62,17 @@
    */
   async function holdFocus(field: boolean): Promise<void> {
     await tick();
-    if (dialog === undefined || pageOver() || dialog.contains(document.activeElement)) return;
+    // Closed meanwhile, as after the account is deleted.
+    if (dialog?.isConnected !== true || pageOver()) return;
+    if (dialog.contains(document.activeElement)) return;
     const first = field ? dialog.querySelector<HTMLElement>('input, button.primary') : null;
     (first ?? dialog).focus();
   }
 
-  // Each view as it opens, the first one too. My schools has no field.
+  // Each view as it opens, the first one too. My schools has no field, and
+  // Settings opens on its choices: a field would bring a phone's keyboard up over them.
   $effect(() => {
-    void holdFocus(view !== 'schools');
+    void holdFocus(view !== 'schools' && view !== 'settings');
   });
 
   onMount(() => {

@@ -7322,6 +7322,35 @@ test.describe('with data staged', () => {
     await later.close();
   });
 
+  test('typing keeps the search field when the panel picked before comes in late', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/assets\/DetailPanel-[\w-]{7}\.js/u, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.clock.setFixedTime(SYNTHETIC_NOW);
+    await page.goto(site);
+    await waitForMap(page);
+    const field = page.locator('input.search-input');
+    await field.fill('wrenwood');
+    await page.locator('.results').getByRole('option').first().click();
+    await field.fill('');
+    await field.pressSequentially('wren');
+    release();
+    await expect(page.locator('aside.detail')).toBeVisible({ timeout: 20_000 });
+    await expect(field).toBeFocused();
+    await page.keyboard.type('wood');
+    await expect(field).toHaveValue('wrenwood');
+    await context.close();
+  });
+
   test('on a phone the update time is not drawn while a full sheet, the results or the menu covers its place', async ({
     browser,
   }) => {
