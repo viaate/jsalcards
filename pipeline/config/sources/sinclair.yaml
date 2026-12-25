@@ -53,13 +53,19 @@ platform:
         (a 403, or a bot challenge) is not worked around.'
   notes: 'Station list: Sinclair''s station map (https://sbgi.net/wp-json/sbg/v1/station-map, 140 station
     web domains), checked station by station in the first-hand check of 2026-09-26 (docs/research/firsthand/others.json,
-    group Sinclair) and re-read live by this part on 2026-09-27. 38 news stations publish a list this
-    adapter reads: 36 frame a NewsTicker export (or, at WJAC, WSBT, WTOV, WCYB and KRCG, a ''Closings
-    Last Updated at'' grid) under /resources/ftptransfer/{call}/closings/ on their own host; WBFF frames
-    its export on ftptransfer.sinclairstoryline.com; KATV and WZTV frame a Chameleon display page whose
+    group Sinclair) and re-read live by this part on 2026-09-27. 38 news stations published a list this
+    adapter reads then: 36 framed a NewsTicker export (or, at WJAC, WSBT, WTOV, WCYB and KRCG, a ''Closings
+    Last Updated at'' grid) under /resources/ftptransfer/{call}/closings/ on their own host; WBFF framed
+    its export on ftptransfer.sinclairstoryline.com; KATV and WZTV framed a Chameleon display page whose
     script reads the Chameleon ticker (ticker.news.sinclairinc.cloud). The live poller reads each framed
     file directly (data_url); the Chameleon display pages are followed to the ticker address they carry
-    (base64-encoded, with the page''s own public key, which is therefore not written here). Five secondary
+    (base64-encoded, with the page''s own public key, which is therefore not written here). Since 2026-12-24
+    (piece SINCLAIR-MOVED) 36 news stations'' lists are read, KRCG''s two (37 sources): WCYB, WLOS and
+    WTOV frame a Chameleon display page whose list is the cham-closings.json beside it, read directly;
+    WSTM and KRCG frame a Ross-Flow display page on sbgcg.com, which writes its ticker address in another
+    form and is followed as KATV''s is; KRCG''s older file is still written, so it is read too; WKEF''s
+    file is written no more, so it is retired. `snowlight stations sinclair-check`, run by hand, asks
+    each station''s page whether it still shows the list read here (docs/live.md, "Commands"). Five secondary
     sites frame a copy of their news station''s file under their own host and are read once, as that station:
     foxrochester.com (WUHF: WHAM''s file), foxchattanooga.com (WTVC''s), cw7michigan.com / arcwestmichigan.com
     (WWMT''s), cwcentralpa.com (WHP''s) and fox23maine.com (WPFO: WGME''s). Stations whose pages frame
@@ -608,11 +614,21 @@ stations:
       DMA*'''
     fips: ['36011', '36023', '36053', '36067', '36075', '36099', '36109']
   page_url: https://cnycentral.com/weather/closings
-  data_url: https://cnycentral.com/resources/ftptransfer/wstm/closings/closings.htm
+  data_url: https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=WSTM&file=closings.html
   export_url: null
   archive_urls:
   - https://cnycentral.com/weather/closings
+  - https://sbgcg.com/TickCore/Ross-Flow/Stations/WSTM/closings.html
+  - https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=WSTM&file=closings.html
+  - https://ticker.news.sinclairinc.cloud/chameleon/blade/query/70/CLOSINGS/
   - https://cnycentral.com/resources/ftptransfer/wstm/closings/closings.htm
+  former_urls:
+  - url: https://cnycentral.com/resources/ftptransfer/wstm/closings/closings.htm
+    evidence: 'The station''s own list file before its page moved to the Ross-Flow display page: https://cnycentral.com/weather/closings
+      framed it in the first-hand check of 2026-09-26 and in the live read of 2026-09-27, and on 2026-12-24
+      (19:30:49Z) frames https://sbgcg.com/TickCore/Ross-Flow/Stations/WSTM/closings.html instead. The
+      old file still answers and has not been written since before that check: read 2026-12-24T19:31:17Z,
+      HTTP 200, 618 bytes, Last-Modified Tue, 21 Jul 2026 13:25:10 GMT; newsticker-html, empty.'
   poll_minutes: null
   status: active
   evidence: 'First-hand check of 2026-09-26 (docs/research/firsthand/others.json, record WSTM/WTVH; variant
@@ -623,16 +639,47 @@ stations:
     captured 2025-01-10T00:36:13Z: newsticker-html, 5 rows (''Grace Chapel in Skaneateles'', ''Holy Cross
     Church, DeWitt'', ...). Archived https://cnycentral.com/resources/ftptransfer/wstm/closings/closings.htm
     captured 2025-02-06T08:29:41Z: newsticker-html, 3 rows (''Fabius-Pompey Central Schools'', ''Moravia
-    Central Schools'', ...).'
+    Central Schools'', ...). Moved 2026-12-24 (piece SINCLAIR-MOVED): the station''s page, read live 2026-12-24T19:30:49Z,
+    frames https://sbgcg.com/TickCore/Ross-Flow/Stations/WSTM/closings.html (HTTP 200, last written Wed,
+    10 Jun 2026 17:14:43 GMT), whose script loads the page below for WSTM. Live read of https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=WSTM&file=closings.html
+    2026-12-24T19:31:15Z: HTTP 200, 15556 bytes, no Last-Modified; sinclair-chameleon-page, deferred,
+    loads https://ticker.news.sinclairinc.cloud/chameleon/blade/query/70/CLOSINGS/?format=json&h=23&pretty=true&...&api_key=(key).
+    Live read of that query 2026-12-24T19:31:25Z: HTTP 200, 28 bytes; chameleon-json, empty. The old file
+    was last written Tue, 21 Jul 2026 13:25:10 GMT, so it read as an empty list while nobody wrote it.
+    The new list has not been seen with rows yet.'
   list_files:
+  - url: https://sbgcg.com/TickCore/Ross-Flow/Stations/WSTM/closings.html
+    loaded_by: frame
+    seen: The station's Next.js closings page https://cnycentral.com/weather/closings frames this Ross-Flow
+      display page (NewsCustomPage htmlEmbed iframe; live read 2026-12-24T19:30:49Z).
+  - url: https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=WSTM&file=closings.html
+    loaded_by: script
+    seen: The framed page's script loads this page for the station its own path names, and shows it in
+      its place (live read 2026-12-24T19:31:05Z).
+  - url: https://ticker.news.sinclairinc.cloud/chameleon/blade/query/70/CLOSINGS/
+    loaded_by: script
+    seen: 'The loaded page''s script reads this Chameleon query (address base64-encoded in the page as
+      encodedJsonUrl, with a public key, not written here); read live 2026-12-24T19:31:25Z: {"bladeQueryItem":
+      []}.'
   - url: https://cnycentral.com/resources/ftptransfer/wstm/closings/closings.htm
     loaded_by: frame
-    seen: The station's Next.js closings page frames it (NewsCustomPage htmlEmbed iframe), per the first-hand
-      check of 2026-09-26 and this part's live read of 2026-09-27.
-  page_check: null
+    seen: The station's Next.js closings page framed it (NewsCustomPage htmlEmbed iframe), per the first-hand
+      check of 2026-09-26 and the live read of 2026-09-27; it no longer does (live read 2026-12-24T19:30:49Z).
+  page_check:
+    checked_at: '2026-12-24T19:30:49Z'
+    page: https://cnycentral.com/weather/closings
+    loads:
+    - https://sbgcg.com/TickCore/Ross-Flow/Stations/WSTM/closings.html
+    - https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=WSTM&file=closings.html
+    - https://ticker.news.sinclairinc.cloud/chameleon/blade/query/70/CLOSINGS/
+    shows: The page's frame holds the "Closings Display" page; its list is empty, for which that page's
+      script writes "NO CLOSINGS AT THIS TIME."
+    method: 'The page, the display page it frames and the list that page''s script loads, each read once
+      with the pipeline''s own client and the project''s User-Agent, not opened in a browser. loads: the
+      closings list files so named, without the cache-busting query the scripts add.'
   robots:
   - url: https://cnycentral.com/weather/closings
-    checked_at: '2026-09-27T07:03:46Z'
+    checked_at: '2026-12-24T19:34:48Z'
     state: parsed
     allowed: true
     rule: 'Allow: /'
@@ -648,23 +695,14 @@ stations:
     - google-extended
     - gptbot
     sha256: 48836ba75318ca8123f939350dcd058c9dc25bc8d3db287f1d45773e9aa6cb8b
-  - url: https://cnycentral.com/resources/ftptransfer/wstm/closings/closings.htm
-    checked_at: '2026-09-27T07:03:46Z'
-    state: parsed
-    allowed: false
-    rule: 'Disallow: /resources/ftptransfer/'
+  - url: https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=WSTM&file=closings.html
+    checked_at: '2026-12-24T19:34:48Z'
+    state: unavailable
+    allowed: true
+    rule: 'robots.txt unavailable (4xx): unrestricted'
     crawl_delay: null
-    disallowed_agents:
-    - anthropic-ai
-    - applebot-extended
-    - ccbot
-    - chatgpt-user
-    - claude-web
-    - claudebot
-    - cohere-ai
-    - google-extended
-    - gptbot
-    sha256: 48836ba75318ca8123f939350dcd058c9dc25bc8d3db287f1d45773e9aa6cb8b
+    disallowed_agents: []
+    sha256: null
 - id: sinclair-kyuu-ld
   platform: sinclair
   call_sign: KYUU
@@ -754,14 +792,14 @@ stations:
       IN DMA'''
     fips: ['18177', '39011', '39021', '39023', '39037', '39057', '39091', '39107', '39109', '39113', '39135',
       '39149']
-  page_url: https://dayton247now.com/weather/closings
-  data_url: https://dayton247now.com/resources/ftptransfer/wrgt/closings/closings.html
+  page_url: null
+  data_url: null
   export_url: null
   archive_urls:
   - https://dayton247now.com/weather/closings
   - https://dayton247now.com/resources/ftptransfer/wrgt/closings/closings.html
   poll_minutes: null
-  status: active
+  status: no_endpoint
   evidence: 'First-hand check of 2026-09-26 (docs/research/firsthand/others.json, record WKEF; variant
     sinclair-next-ftptransfer). Live read of https://dayton247now.com/resources/ftptransfer/wrgt/closings/closings.html
     2026-09-27T05:46:26Z: HTTP 200, 556 bytes, Last-Modified Tue, 21 Jul 2026 13:15:27 GMT; newsticker-html,
@@ -769,48 +807,17 @@ stations:
     4 empty. Never seen with a row: the archive lists 7 captures of its list file (2021 to 2025; listings
     of run 36299187602); the archive lists 465 captures of its page (2019 to 2026; listings of run 36299187602).
     Downloaded and read: 1 deferred, 4 empty; 1 not read (a page with no list whose file was not captured
-    near it, or a capture the archive did not serve).'
-  list_files:
-  - url: https://dayton247now.com/resources/ftptransfer/wrgt/closings/closings.html
-    loaded_by: frame
-    seen: The station's Next.js closings page frames it (NewsCustomPage htmlEmbed iframe), per the first-hand
-      check of 2026-09-26 and this part's live read of 2026-09-27.
+    near it, or a capture the archive did not serve). Retired 2026-12-24 (piece SINCLAIR-MOVED): the station''s
+    page https://dayton247now.com/weather/closings, read live 2026-12-24T19:30:59Z, still frames https://dayton247now.com/resources/ftptransfer/wrgt/closings/closings.html,
+    and nobody writes it: read 2026-12-24T19:31:11Z, HTTP 200, 556 bytes, Last-Modified Tue, 21 Jul 2026
+    13:15:27 GMT; newsticker-html, empty. 16 districts of its counties were lit from the market''s other
+    lists on 2026-12-10, 2026-12-15 and 2026-12-16 while it stood unwritten, so its empty list says nothing.
+    The page names no other list, and none is guessed. Every county it covers is in at least one other
+    active list, and its archive addresses stay, so its earlier captures are still read. Re-check https://dayton247now.com/weather/closings
+    by 2027-01-08 (queue: docs/research/firsthand/gaps.md, ''Retired lists to re-check'').'
+  list_files: []
   page_check: null
-  robots:
-  - url: https://dayton247now.com/weather/closings
-    checked_at: '2026-09-27T07:03:43Z'
-    state: parsed
-    allowed: true
-    rule: 'Allow: /'
-    crawl_delay: null
-    disallowed_agents:
-    - anthropic-ai
-    - applebot-extended
-    - ccbot
-    - chatgpt-user
-    - claude-web
-    - claudebot
-    - cohere-ai
-    - google-extended
-    - gptbot
-    sha256: 48836ba75318ca8123f939350dcd058c9dc25bc8d3db287f1d45773e9aa6cb8b
-  - url: https://dayton247now.com/resources/ftptransfer/wrgt/closings/closings.html
-    checked_at: '2026-09-27T07:03:43Z'
-    state: parsed
-    allowed: false
-    rule: 'Disallow: /resources/ftptransfer/'
-    crawl_delay: null
-    disallowed_agents:
-    - anthropic-ai
-    - applebot-extended
-    - ccbot
-    - chatgpt-user
-    - claude-web
-    - claudebot
-    - cohere-ai
-    - google-extended
-    - gptbot
-    sha256: 48836ba75318ca8123f939350dcd058c9dc25bc8d3db287f1d45773e9aa6cb8b
+  robots: []
 - id: sinclair-wztv
   platform: sinclair
   call_sign: WZTV
@@ -1066,16 +1073,21 @@ stations:
     empty. Archived captures read (archive-captures runs 36299187602, 36317643857, 36324857670): 2 deferred,
     7 empty, 1 populated. Archived https://krcgtv.com/resources/ftptransfer/krcg/closings/WebClose.htm
     captured 2025-02-06T02:54:12Z: closings-grid, 3 rows (''Crocker R-II Schools'', ''Jamestown C-1'',
-    ...).'
+    ...). Read again 2026-12-24 (piece SINCLAIR-MOVED): the station''s page, read live 2026-12-24T19:30:54Z,
+    now frames the Ross-Flow display page that sinclair-krcg-ross reads, and this file is still written:
+    read 2026-12-24T19:31:10Z, HTTP 200, 230 bytes, Last-Modified Thu, 24 Dec 2026 19:23:03 GMT; closings-grid,
+    empty. It lit 15 districts on 2026-12-14, and the display page''s list has not been seen with rows,
+    so both are read.'
   list_files:
   - url: https://krcgtv.com/resources/ftptransfer/krcg/closings/WebClose.htm
     loaded_by: frame
-    seen: The station's Next.js closings page frames it (NewsCustomPage htmlEmbed iframe), per the first-hand
-      check of 2026-09-26 and this part's live read of 2026-09-27.
+    seen: The station's Next.js closings page framed it (NewsCustomPage htmlEmbed iframe), per the first-hand
+      check of 2026-09-26 and the live read of 2026-09-27; since then the page frames another list (sinclair-krcg-ross;
+      live read 2026-12-24T19:30:54Z), and this file is still written.
   page_check: null
   robots:
   - url: https://krcgtv.com/weather/closings
-    checked_at: '2026-09-27T07:03:38Z'
+    checked_at: '2026-12-24T19:34:47Z'
     state: parsed
     allowed: true
     rule: 'Allow: /'
@@ -1092,7 +1104,7 @@ stations:
     - gptbot
     sha256: 48836ba75318ca8123f939350dcd058c9dc25bc8d3db287f1d45773e9aa6cb8b
   - url: https://krcgtv.com/resources/ftptransfer/krcg/closings/WebClose.htm
-    checked_at: '2026-09-27T07:03:38Z'
+    checked_at: '2026-12-24T19:34:47Z'
     state: parsed
     allowed: false
     rule: 'Disallow: /resources/ftptransfer/'
@@ -1108,6 +1120,84 @@ stations:
     - google-extended
     - gptbot
     sha256: 48836ba75318ca8123f939350dcd058c9dc25bc8d3db287f1d45773e9aa6cb8b
+- id: sinclair-krcg-ross
+  platform: sinclair
+  call_sign: KRCG
+  name: KRCG (krcgtv.com), the list its page frames
+  market: Columbia - Jefferson City, MO
+  dma: Columbia - Jefferson City, MO DMA
+  states: [MO]
+  counties:
+    basis: dma
+    source: 'DMA county list: alex-patton/US-TVDMA-BY-COUNTY usa-tvdma-county.csv at commit 7f254b8c1843c62ec976a71c40d366d45f6f29cd
+      (sha256 2e2cd00265a8d704...), names resolved to FIPS with the Census 2025 county Gazetteer; Connecticut
+      via the Census county-to-town crosswalk (snowlight.sources.stations.dma); market ''Columbia - Jefferson
+      City, MO DMA'''
+    fips: ['29007', '29019', '29027', '29041', '29051', '29053', '29089', '29125', '29131', '29135', '29139',
+      '29141', '29151', '29175']
+  page_url: https://sbgcg.com/TickCore/Ross-Flow/Stations/KRCG/closings.html
+  data_url: https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=KRCG&file=closings.html
+  export_url: null
+  archive_urls:
+  - https://sbgcg.com/TickCore/Ross-Flow/Stations/KRCG/closings.html
+  - https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=KRCG&file=closings.html
+  - https://ticker.news.sinclairinc.cloud/chameleon/blade/query/114/CLOSINGS/
+  poll_minutes: null
+  status: active
+  evidence: 'Added 2026-12-24 (piece SINCLAIR-MOVED): KRCG''s second list. The station''s page https://krcgtv.com/weather/closings,
+    read live 2026-12-24T19:30:54Z, frames https://sbgcg.com/TickCore/Ross-Flow/Stations/KRCG/closings.html
+    (HTTP 200, last written Fri, 14 Aug 2026 20:22:30 GMT), whose script loads the page below for KRCG.
+    Live read of https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=KRCG&file=closings.html
+    2026-12-24T19:31:20Z: HTTP 200, 15524 bytes, no Last-Modified; sinclair-chameleon-page, deferred,
+    loads https://ticker.news.sinclairinc.cloud/chameleon/blade/query/114/CLOSINGS/?format=json&h=23&pretty=true&...&api_key=(key).
+    Live read of that query 2026-12-24T19:31:30Z: HTTP 200, 28 bytes; chameleon-json, empty. The list
+    has not been seen with rows yet. The file the page framed before is still written and is read as sinclair-krcg;
+    page_url here is the display page, since the station''s page is that source''s. The station''s page,
+    opened in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent by pagecheck.cjs
+    at 2026-12-24T20:15:01Z, loaded the display page, the page below it and the query, each HTTP 200,
+    and showed "NO CLOSINGS AT THIS TIME."'
+  list_files:
+  - url: https://sbgcg.com/TickCore/Ross-Flow/Stations/KRCG/closings.html
+    loaded_by: frame
+    seen: The station's Next.js closings page https://krcgtv.com/weather/closings frames this Ross-Flow
+      display page (NewsCustomPage htmlEmbed iframe; live read 2026-12-24T19:30:54Z).
+  - url: https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=KRCG&file=closings.html
+    loaded_by: script
+    seen: The framed page's script loads this page for the station its own path names, and shows it in
+      its place (live read 2026-12-24T19:31:10Z).
+  - url: https://ticker.news.sinclairinc.cloud/chameleon/blade/query/114/CLOSINGS/
+    loaded_by: script
+    seen: 'The loaded page''s script reads this Chameleon query (address base64-encoded in the page as
+      encodedJsonUrl, with a public key, not written here); read live 2026-12-24T19:31:30Z: {"bladeQueryItem":
+      []}.'
+  page_check:
+    checked_at: '2026-12-24T19:31:10Z'
+    page: https://sbgcg.com/TickCore/Ross-Flow/Stations/KRCG/closings.html
+    loads:
+    - https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=KRCG&file=closings.html
+    - https://ticker.news.sinclairinc.cloud/chameleon/blade/query/114/CLOSINGS/
+    shows: The "Closings Display" page; its list is empty, for which its script writes "NO CLOSINGS AT
+      THIS TIME."
+    method: 'The display page and the list its script loads, each read once with the pipeline''s own client
+      and the project''s User-Agent, not opened in a browser. loads: the closings list files so named,
+      without the cache-busting query the scripts add.'
+  robots:
+  - url: https://sbgcg.com/TickCore/Ross-Flow/Stations/KRCG/closings.html
+    checked_at: '2026-12-24T19:34:47Z'
+    state: unavailable
+    allowed: true
+    rule: 'robots.txt unavailable (4xx): unrestricted'
+    crawl_delay: null
+    disallowed_agents: []
+    sha256: null
+  - url: https://sbgcg.com/TickCore/Ross-Flow/closings-output.php?station=KRCG&file=closings.html
+    checked_at: '2026-12-24T19:34:47Z'
+    state: unavailable
+    allowed: true
+    rule: 'robots.txt unavailable (4xx): unrestricted'
+    crawl_delay: null
+    disallowed_agents: []
+    sha256: null
 - id: sinclair-ktul
   platform: sinclair
   call_sign: KTUL
@@ -2050,11 +2140,21 @@ stations:
     fips: ['21131', '21133', '47019', '47059', '47073', '47091', '47163', '47171', '47179', '51027', '51051',
       '51105', '51167', '51169', '51173', '51191', '51195', '51520', '51720']
   page_url: https://wcyb.com/weather/closings
-  data_url: https://wcyb.com/resources/ftptransfer/wcyb/closings/Schools.html
+  data_url: https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.json
   export_url: null
   archive_urls:
   - https://wcyb.com/weather/closings
+  - https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.html
+  - https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.json
   - https://wcyb.com/resources/ftptransfer/wcyb/closings/Schools.html
+  former_urls:
+  - url: https://wcyb.com/resources/ftptransfer/wcyb/closings/Schools.html
+    evidence: 'The station''s own list file before its page moved to the Chameleon ticker''s: https://wcyb.com/weather/closings
+      framed it in the first-hand check of 2026-09-26 and in the live read of 2026-09-27, and on 2026-12-24
+      (19:30:34Z) frames https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.html instead,
+      whose script loads cham-closings.json from the same folder. The old file still answers and is no
+      longer written: read 2026-12-24T19:31:16Z, HTTP 200, 231 bytes, Last-Modified Thu, 19 Nov 2026 15:42:48
+      GMT; closings-grid, empty.'
   poll_minutes: null
   status: active
   evidence: 'First-hand check of 2026-09-26 (docs/research/firsthand/others.json, record WCYB/WEMT; variant
@@ -2062,16 +2162,42 @@ stations:
     2026-09-27T05:48:19Z: HTTP 200, 229 bytes, Last-Modified Wed, 16 Sep 2026 12:51:21 GMT; closings-grid,
     empty. Archived captures read (archive-captures run 36299187602): 1 deferred, 1 populated. Archived
     https://wcyb.com/resources/ftptransfer/wcyb/closings/Schools.html captured 2026-02-23T05:15:54Z: closings-grid,
-    35 rows (''BUCHANAN CO. SCHOOLS'', ''CARTER CO. SCHOOLS'', ...).'
+    35 rows (''BUCHANAN CO. SCHOOLS'', ''CARTER CO. SCHOOLS'', ...). Moved 2026-12-24 (piece SINCLAIR-MOVED):
+    the station''s page, read live 2026-12-24T19:30:34Z, frames https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.html
+    (HTTP 200, last written Thu, 17 Dec 2026 22:06:11 GMT), a Chameleon display page whose script loads
+    cham-closings.json beside it. Live read of https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.json
+    2026-12-24T19:31:06Z: HTTP 200, 76 bytes, Last-Modified Thu, 24 Dec 2026 19:29:19 GMT; chameleon-json,
+    empty. The old file was last written Thu, 19 Nov 2026 15:42:48 GMT, so it read as an empty list while
+    nobody wrote it. The new file has not been seen with rows yet. Opened in Chromium 2026-12-24T20:15:01Z,
+    the page loaded both files and showed "NO CLOSINGS AT THIS TIME."; the list was rewritten at 20:10:17,
+    20:14:24 and 20:20:33 UTC, empty each time.'
   list_files:
+  - url: https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.html
+    loaded_by: frame
+    seen: The station's Next.js closings page frames this Chameleon display page (NewsCustomPage htmlEmbed
+      iframe; live read 2026-12-24T19:30:34Z).
+  - url: https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.json
+    loaded_by: script
+    seen: The display page's script loads this file beside itself (fetch of ./cham-closings.json; live
+      read 2026-12-24T19:30:59Z).
   - url: https://wcyb.com/resources/ftptransfer/wcyb/closings/Schools.html
     loaded_by: frame
-    seen: The station's Next.js closings page frames it (NewsCustomPage htmlEmbed iframe), per the first-hand
-      check of 2026-09-26 and this part's live read of 2026-09-27.
-  page_check: null
+    seen: The station's Next.js closings page framed it (NewsCustomPage htmlEmbed iframe), per the first-hand
+      check of 2026-09-26 and the live read of 2026-09-27; it no longer does (live read 2026-12-24T19:30:34Z).
+  page_check:
+    checked_at: '2026-12-24T20:15:01Z'
+    page: https://wcyb.com/weather/closings
+    loads:
+    - https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.html
+    - https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.json
+    shows: CLOSINGS Click here to report your closing/delay. [frame cham-closings.html] NO CLOSINGS AT
+      THIS TIME.
+    method: 'Opened in Chromium 141 (Playwright 1.56.1, headless) with the project''s User-Agent by pagecheck.cjs;
+      images, media and fonts not loaded; every request and response recorded. loads: the closings list
+      files the page requested that answered 200, without the cache-busting query the page adds.'
   robots:
   - url: https://wcyb.com/weather/closings
-    checked_at: '2026-09-27T07:03:41Z'
+    checked_at: '2026-12-24T19:34:48Z'
     state: parsed
     allowed: true
     rule: 'Allow: /'
@@ -2087,8 +2213,8 @@ stations:
     - google-extended
     - gptbot
     sha256: 48836ba75318ca8123f939350dcd058c9dc25bc8d3db287f1d45773e9aa6cb8b
-  - url: https://wcyb.com/resources/ftptransfer/wcyb/closings/Schools.html
-    checked_at: '2026-09-27T07:03:41Z'
+  - url: https://wcyb.com/resources/ftptransfer/wcyb/closings/cham-closings.json
+    checked_at: '2026-12-24T19:34:48Z'
     state: parsed
     allowed: false
     rule: 'Disallow: /resources/ftptransfer/'
@@ -2338,11 +2464,21 @@ stations:
       '37115', '37121', '37149', '37161', '37173', '37175', '37199', '45001', '45007', '45021', '45045',
       '45047', '45059', '45073', '45077', '45083', '45087']
   page_url: https://wlos.com/weather/closings
-  data_url: https://wlos.com/resources/ftptransfer/wlos/closings/schoolclosing.html
+  data_url: https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.json
   export_url: null
   archive_urls:
   - https://wlos.com/weather/closings
+  - https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.html
+  - https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.json
   - https://wlos.com/resources/ftptransfer/wlos/closings/schoolclosing.html
+  former_urls:
+  - url: https://wlos.com/resources/ftptransfer/wlos/closings/schoolclosing.html
+    evidence: 'The station''s own list file before its page moved to the Chameleon ticker''s: https://wlos.com/weather/closings
+      framed it in the first-hand check of 2026-09-26 and in the live read of 2026-09-27, and on 2026-12-24
+      (19:30:39Z) frames https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.html instead,
+      whose script loads cham-closings.json from the same folder. The old file is still written, though
+      no page shows it: read 2026-12-24T19:31:16Z, HTTP 200, 619 bytes, Last-Modified Thu, 24 Dec 2026
+      19:25:05 GMT; newsticker-html, empty.'
   poll_minutes: null
   status: active
   evidence: 'First-hand check of 2026-09-26 (docs/research/firsthand/others.json, record WLOS; variant
@@ -2352,16 +2488,40 @@ stations:
     2 populated. Archived http://wlos.com/resources/ftptransfer/wlos/closings/schoolclosing.html captured
     2020-12-01T11:05:49Z: newsticker-html, 42 rows ("All God''s Children CEC", ''Arden Presbyterian Preschool'',
     ...). Archived https://wlos.com/resources/ftptransfer/wlos/closings/schoolclosing.html captured 2024-12-04T10:27:02Z:
-    newsticker-html, 7 rows (''Avery County Schools'', ''Irene Wortham Center Adult Day Center'', ...).'
+    newsticker-html, 7 rows (''Avery County Schools'', ''Irene Wortham Center Adult Day Center'', ...).
+    Moved 2026-12-24 (piece SINCLAIR-MOVED): the station''s page, read live 2026-12-24T19:30:39Z, frames
+    https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.html (HTTP 200, last written Wed,
+    25 Nov 2026 19:04:50 GMT), a Chameleon display page whose script loads cham-closings.json beside it.
+    Live read of https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.json 2026-12-24T19:31:06Z:
+    HTTP 200, 76 bytes, Last-Modified Thu, 24 Dec 2026 19:27:54 GMT; chameleon-json, empty. The old file
+    is still written, but the page no longer shows it. The new file has not been seen with rows yet.'
   list_files:
+  - url: https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.html
+    loaded_by: frame
+    seen: The station's Next.js closings page frames this Chameleon display page (NewsCustomPage htmlEmbed
+      iframe; live read 2026-12-24T19:30:39Z).
+  - url: https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.json
+    loaded_by: script
+    seen: The display page's script loads this file beside itself (fetch of ./cham-closings.json; live
+      read 2026-12-24T19:31:00Z).
   - url: https://wlos.com/resources/ftptransfer/wlos/closings/schoolclosing.html
     loaded_by: frame
-    seen: The station's Next.js closings page frames it (NewsCustomPage htmlEmbed iframe), per the first-hand
-      check of 2026-09-26 and this part's live read of 2026-09-27.
-  page_check: null
+    seen: The station's Next.js closings page framed it (NewsCustomPage htmlEmbed iframe), per the first-hand
+      check of 2026-09-26 and the live read of 2026-09-27; it no longer does (live read 2026-12-24T19:30:39Z).
+  page_check:
+    checked_at: '2026-12-24T19:30:39Z'
+    page: https://wlos.com/weather/closings
+    loads:
+    - https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.html
+    - https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.json
+    shows: The page's frame holds the "Closings Display" page; its list is empty, for which that page's
+      script writes "NO CLOSINGS AT THIS TIME."
+    method: 'The page, the display page it frames and the list that page''s script loads, each read once
+      with the pipeline''s own client and the project''s User-Agent, not opened in a browser. loads: the
+      closings list files so named, without the cache-busting query the scripts add.'
   robots:
   - url: https://wlos.com/weather/closings
-    checked_at: '2026-09-27T07:03:44Z'
+    checked_at: '2026-12-24T19:34:48Z'
     state: parsed
     allowed: true
     rule: 'Allow: /'
@@ -2377,8 +2537,8 @@ stations:
     - google-extended
     - gptbot
     sha256: 48836ba75318ca8123f939350dcd058c9dc25bc8d3db287f1d45773e9aa6cb8b
-  - url: https://wlos.com/resources/ftptransfer/wlos/closings/schoolclosing.html
-    checked_at: '2026-09-27T07:03:44Z'
+  - url: https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.json
+    checked_at: '2026-12-24T19:34:48Z'
     state: parsed
     allowed: false
     rule: 'Disallow: /resources/ftptransfer/'
@@ -2557,11 +2717,21 @@ stations:
     fips: ['39013', '39059', '39067', '39081', '39111', '39121', '54009', '54029', '54051', '54069', '54095',
       '54103']
   page_url: https://wtov9.com/weather/closings
-  data_url: https://wtov9.com/resources/ftptransfer/wtov/closings/closings.html
+  data_url: https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.json
   export_url: null
   archive_urls:
   - https://wtov9.com/weather/closings
+  - https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.html
+  - https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.json
   - https://wtov9.com/resources/ftptransfer/wtov/closings/closings.html
+  former_urls:
+  - url: https://wtov9.com/resources/ftptransfer/wtov/closings/closings.html
+    evidence: 'The station''s own list file before its page moved to the Chameleon ticker''s: https://wtov9.com/weather/closings
+      framed it in the first-hand check of 2026-09-26 and in the live read of 2026-09-27, and on 2026-12-24
+      (19:30:44Z) frames https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.html instead,
+      whose script loads cham-closings.json from the same folder. The old file is still written, though
+      no page shows it: read 2026-12-24T19:31:16Z, HTTP 200, 230 bytes, Last-Modified Thu, 24 Dec 2026
+      19:24:47 GMT; closings-grid, empty.'
   poll_minutes: null
   status: active
   evidence: 'First-hand check of 2026-09-26 (docs/research/firsthand/others.json, record WTOV; variant
@@ -2570,16 +2740,39 @@ stations:
     empty. Archived captures read (archive-captures runs 36299187602, 36338052203): 1 deferred, 2 empty,
     1 populated. Archived https://wtov9.com/resources/ftptransfer/wtov/closings/closings.html captured
     2025-01-29T05:43:08Z: closings-grid, 3 rows (''HANCOCK COUNTY SCHOOLS'', ''MADONNA HIGH SCHOOL'',
-    ...).'
+    ...). Moved 2026-12-24 (piece SINCLAIR-MOVED): the station''s page, read live 2026-12-24T19:30:44Z,
+    frames https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.html (HTTP 200, last written
+    Wed, 25 Nov 2026 19:06:50 GMT), a Chameleon display page whose script loads cham-closings.json beside
+    it. Live read of https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.json 2026-12-24T19:31:06Z:
+    HTTP 200, 76 bytes, Last-Modified Thu, 24 Dec 2026 19:28:47 GMT; chameleon-json, empty. The old file
+    is still written, but the page no longer shows it. The new file has not been seen with rows yet.'
   list_files:
+  - url: https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.html
+    loaded_by: frame
+    seen: The station's Next.js closings page frames this Chameleon display page (NewsCustomPage htmlEmbed
+      iframe; live read 2026-12-24T19:30:44Z).
+  - url: https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.json
+    loaded_by: script
+    seen: The display page's script loads this file beside itself (fetch of ./cham-closings.json; live
+      read 2026-12-24T19:31:00Z).
   - url: https://wtov9.com/resources/ftptransfer/wtov/closings/closings.html
     loaded_by: frame
-    seen: The station's Next.js closings page frames it (NewsCustomPage htmlEmbed iframe), per the first-hand
-      check of 2026-09-26 and this part's live read of 2026-09-27.
-  page_check: null
+    seen: The station's Next.js closings page framed it (NewsCustomPage htmlEmbed iframe), per the first-hand
+      check of 2026-09-26 and the live read of 2026-09-27; it no longer does (live read 2026-12-24T19:30:44Z).
+  page_check:
+    checked_at: '2026-12-24T19:30:44Z'
+    page: https://wtov9.com/weather/closings
+    loads:
+    - https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.html
+    - https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.json
+    shows: The page's frame holds the "Closings Display" page; its list is empty, for which that page's
+      script writes "NO CLOSINGS AT THIS TIME."
+    method: 'The page, the display page it frames and the list that page''s script loads, each read once
+      with the pipeline''s own client and the project''s User-Agent, not opened in a browser. loads: the
+      closings list files so named, without the cache-busting query the scripts add.'
   robots:
   - url: https://wtov9.com/weather/closings
-    checked_at: '2026-09-27T07:03:47Z'
+    checked_at: '2026-12-24T19:34:49Z'
     state: parsed
     allowed: true
     rule: 'Allow: /'
@@ -2595,8 +2788,8 @@ stations:
     - google-extended
     - gptbot
     sha256: 48836ba75318ca8123f939350dcd058c9dc25bc8d3db287f1d45773e9aa6cb8b
-  - url: https://wtov9.com/resources/ftptransfer/wtov/closings/closings.html
-    checked_at: '2026-09-27T07:03:47Z'
+  - url: https://wtov9.com/resources/ftptransfer/wtov/closings/cham-closings.json
+    checked_at: '2026-12-24T19:34:49Z'
     state: parsed
     allowed: false
     rule: 'Disallow: /resources/ftptransfer/'

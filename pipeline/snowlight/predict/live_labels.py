@@ -34,8 +34,9 @@ raw text:
     (``thin_station``), or on a storm day one under ``capture_min_share`` of its source's
     median rows (``small_capture``); an empty read is void while another source of its market
     holds ``market_rows_void`` rows in the window (``voided_empty``), and on a storm day empty
-    reads alone count only when another source of the market read too
-    (``empty_uncorroborated``). The counts and medians are the record's (it keeps 10 days).
+    reads alone count only when another source of the market read too, other than one whose
+    silence says nothing (``empty_uncorroborated``). The counts and medians are the record's
+    (it keeps 10 days).
   - A district a present row of any list named for D, or for every day (a withheld,
     undated or dissenting row), from the day before through the end of its window, is never
     ``open`` (``listed_unread``; stricter than the archive, which lets a district any of
@@ -96,6 +97,7 @@ from snowlight.predict.day_status import READING, last_statuses
 from snowlight.predict.geography import state_of_leaid
 from snowlight.predict.labels import (
     LABEL_SCHEMA,
+    SILENT_LISTS,
     LitStatus,
     Outcome,
     StationRead,
@@ -677,7 +679,7 @@ class _Windows:
             window = station_window(qualified, every, self.morning, self.settings)
             readers: dict[str, set[str]] = defaultdict(set)
             for source, item in window.items():
-                if item.populated or item.empty:
+                if (item.populated or item.empty) and source not in SILENT_LISTS:
                     readers[self.morning.market_of.get(source, source)].add(source)
             self.found[key] = (window, readers)
         return self.found[key]

@@ -20,7 +20,8 @@ gate display, not labels.
 * **Audience** of station ``s``: the districts it listed (any school or the district row,
   any status) on at least ``audience_days`` distinct local days; ``s`` carries ``d`` on D
   only from the first day it listed ``d`` (a list never shows a district open before it is
-  known to carry it). A list whose silence says nothing (:data:`SILENT_LISTS`) carries none.
+  known to carry it). A list whose silence says nothing (:data:`SILENT_LISTS`) carries none,
+  and is no market peer of another list's empty read.
 * **Read on D**: a station that carries ``d`` on D has a populated or empty
   read fetched in [``read_from``, ``read_until``) local on D, in ``d``'s zone, that can
   show the district. Deferred and count-only reads never count, nor do:
@@ -228,7 +229,9 @@ SILENT_LISTS: Final = frozenset(
     {
         "alsde-statewide",
         "gohsep-parish-schools",
+        "kvrr-fargo",
         "scdoe-statewide",
+        "wibx-utica",
         "wveis-charter",
         "wveis-private",
         "wveis-statewide",
@@ -237,11 +240,18 @@ SILENT_LISTS: Final = frozenset(
 """Lists whose silence says nothing of a district, so they carry none, here
 (:func:`audiences`) and in the live read's record
 (:meth:`snowlight.predict.live_read.Coverage.candidates`): a district they do not
-name is never open by them. South Carolina's state record: its districts may report up to
-five days after they reopen, and its page says "No report does not mean schools are open".
+name is never open by them. Nor does an empty read of one back another list's of its market
+(``empty_uncorroborated``), here and in the live labels.
+
+South Carolina's state record: its districts may report up to five days after they reopen, and
+its page says "No report does not mean schools are open".
 Alabama's: a system may report days after its closing. Louisiana's table: "Open" is its default,
 not a parish's word. West Virginia's lists: whether every county and school posts there is not
-known."""
+known. KVRR's document, a TV station's: no filled one has been read, so whether it would name a
+closing at all, or in a form the adapter reads, is not known
+(:mod:`snowlight.sources.stations.kvrr`). WIBX's sheet, a radio station's: typed by hand, it stays
+at its last day until the next storm, and whether it is filled for every one is not known
+(:mod:`snowlight.sources.stations.wibx`)."""
 
 
 def audiences(
@@ -592,7 +602,7 @@ def day_rows(
         listened: dict[str, list[str]] = defaultdict(list)
         readers_of_market: dict[str, set[str]] = defaultdict(set)
         for station, item in window.items():
-            if item.populated or item.empty:
+            if (item.populated or item.empty) and station not in SILENT_LISTS:
                 readers_of_market[inputs.market_of.get(station, station)].add(station)
             for district in carries(inputs.audience, station, day):
                 if inputs.zone_of.get(district) == zone:

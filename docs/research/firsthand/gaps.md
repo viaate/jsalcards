@@ -95,6 +95,15 @@ written 2025-01-24), and a Gray site's GSync content API answers with a time sta
 not a write time; that is why the entries count the content API as no live list of its own, which they state
 without these reasons.
 
+On 2026-12-24 one more was retired (piece SINCLAIR-MOVED): WKEF's (Dayton, Ohio and Indiana, 12 counties). Its
+page, read once with the pipeline's own client at 19:30:59 UTC, still frames
+`https://dayton247now.com/resources/ftptransfer/wrgt/closings/closings.html`, and that file, read at 19:31:11 UTC
+(556 bytes, no rows), was last written 2026-07-21T13:15:27Z. The other Sinclair files are rewritten through the
+day, closings or not, and 16 districts of WKEF's counties were lit from the market's other two lists on
+2026-12-10, 2026-12-15 and 2026-12-16 while this one stood unwritten. The page names no other list, so there is
+no address to move to. `cox-whio` and `nexstar-wdtn` are registered with the same 12 counties, so no county loses
+its cover. It joins the queue.
+
 **The re-check of 2026-12-07** (piece RETIRED-RECHECK; it was due by 2026-12-01). Each page but WTVQ's was opened
 once in Chromium 141 with the project's User-Agent (06:55 to 06:57 UTC; robots.txt allowed each of those
 fourteen), each Gray export was asked once more with a HEAD (06:59 UTC), and the pipeline's own adapters read
@@ -153,18 +162,19 @@ lists, read or not, changes which counties a source covers; and none held a row 
 | 1 | `gray-kgns` | 2027-01-08 | dead by one closure event, a warning; the one event it missed (2025-01-21) came in January |
 | 2 | `abc-owned-kgo` | 2027-01-08 | dead by one closure event, a warning (2023-02-24, in February), and the update time it shares with KABC and KFSN |
 | 3 | `gray-kmvt` | 2026-12-11 | a snow market (Twin Falls) whose closure weather has come: the station's own story of school closures on 2026-12-04 came after its list's last write (2025-08-23); its site left Gray's platform and has no closings page yet |
-| 4 | `gray-kjct` | 2027-01-08 | a snow market (Grand Junction-Montrose; 20 events missed, the last in February); its site left Gray's platform and has no closings page yet |
-| 5 | `gray-wafb` | 2027-01-08 | 2 events missed, the last a winter storm warning in January (2025-01-21) |
-| 6 | `gray-wflx` | 2027-01-08 | 2 events missed, both tropical (2024-09-25, 2024-10-09); looked at with the rest for a site move |
-| 7 | `gray-wvue` | 2027-01-08 | 2 events missed, the last a winter storm warning in January (2025-01-21) |
-| 8 | `gray-wjhg` | 2027-01-08 | 3 events missed, the first and the last tropical (2024-09-25, 2026-10-08); looked at with the rest for a site move |
-| 9 | `gray-kplc` | 2027-01-08 | 5 events missed, the last blizzard and winter storm warnings in January (2025-01-21) |
-| 10 | `gray-wect` | 2027-01-08 | 5 events missed, the last a winter storm warning in January (2025-01-22) |
-| 11 | `gray-wcjb` | 2027-01-08 | 6 events missed, the last a winter storm warning in January (2025-01-22) |
-| 12 | `gray-wcsc` | 2027-01-08 | 6 events missed, the last a winter storm warning in January (2025-01-22) |
-| 13 | `abc-owned-kabc` | 2027-01-08 | 27 events missed, the last a winter storm warning in February (2026-02-16) |
-| 14 | `abc-owned-kfsn` | 2027-01-08 | 46 events missed, the first and the last winter storm warnings (2019-05-16, 2026-04-21) |
-| 15 | `scripps-wtvq` | 2027-01-08 | a temporary (302) redirect to a malformed LEX18 address; LEX18 covers its counties meanwhile |
+| 4 | `sinclair-wkef` | 2027-01-08 | a snow market (Dayton) whose closures its list missed three times this month (2026-12-10, 2026-12-15, 2026-12-16); its page still frames the file nobody writes |
+| 5 | `gray-kjct` | 2027-01-08 | a snow market (Grand Junction-Montrose; 20 events missed, the last in February); its site left Gray's platform and has no closings page yet |
+| 6 | `gray-wafb` | 2027-01-08 | 2 events missed, the last a winter storm warning in January (2025-01-21) |
+| 7 | `gray-wflx` | 2027-01-08 | 2 events missed, both tropical (2024-09-25, 2024-10-09); looked at with the rest for a site move |
+| 8 | `gray-wvue` | 2027-01-08 | 2 events missed, the last a winter storm warning in January (2025-01-21) |
+| 9 | `gray-wjhg` | 2027-01-08 | 3 events missed, the first and the last tropical (2024-09-25, 2026-10-08); looked at with the rest for a site move |
+| 10 | `gray-kplc` | 2027-01-08 | 5 events missed, the last blizzard and winter storm warnings in January (2025-01-21) |
+| 11 | `gray-wect` | 2027-01-08 | 5 events missed, the last a winter storm warning in January (2025-01-22) |
+| 12 | `gray-wcjb` | 2027-01-08 | 6 events missed, the last a winter storm warning in January (2025-01-22) |
+| 13 | `gray-wcsc` | 2027-01-08 | 6 events missed, the last a winter storm warning in January (2025-01-22) |
+| 14 | `abc-owned-kabc` | 2027-01-08 | 27 events missed, the last a winter storm warning in February (2026-02-16) |
+| 15 | `abc-owned-kfsn` | 2027-01-08 | 46 events missed, the first and the last winter storm warnings (2019-05-16, 2026-04-21) |
+| 16 | `scripps-wtvq` | 2027-01-08 | a temporary (302) redirect to a malformed LEX18 address; LEX18 covers its counties meanwhile |
 
 The "events missed" are those the closure-season record (`closure-days.json` of 2026-10-13) found after each
 list's last write, as each entry's retirement note gives them: their number, the first and the last; the
@@ -347,6 +357,145 @@ counties the station is registered for (none has been seen on the list), so they
 row that names its district may be: their 109 schools, written as the list writes a school, each find themselves.
 
 
+## Second lists for snowy markets (2026-12-24)
+
+A market with one list goes dark when that list does (on 2026-12-24 KRCG's page was found to show another file than the
+one we read). Each list below is another station's of the same market, in a form an adapter already reads. For each, the
+station's own closings page was read first and is seen to load the file, or to hold the list itself; the list was then
+read once by `read_station` with the pipeline's own client. No school was closed that day: the lists stood empty, but
+for churches (nine on WCSH's, one on WBOC's). How a filled one reads is tested from its bytes to the map with made-up
+rows (`tests/live/test_second_lists.py`). The two last below have an adapter of their own: KVRR's for Fargo, in no form
+known yet, gives no closings; WIBX's for Utica is a sheet typed by hand, read with rows on it.
+
+| List | Market | Stands beside | Read (UTC) | Answer |
+|---|---|---|---|---|
+| `blox-komu` | Columbia - Jefferson City, MO (14 counties) | `sinclair-krcg`, `sinclair-krcg-ross` | 2026-12-24 20:57:00 | 200, 2,714 bytes, `blox-newsticker-xml`, 0 rows |
+| `tegna-wcsh`, widened | Bangor, ME (6 counties, beside Portland's 11) | `gray-wabi` | 2026-12-24 21:00:21 | 200, 137,287 bytes, `tegna-closings-module`, 9 rows |
+| `blox-wisc` | Madison, WI (11 counties) | `allen-wkow`, `gray-wmtv` | 2026-12-24 21:02:28 | 200, 88 bytes, `blox-sc-xml`, 0 rows |
+| `blox-wkbt` | La Crosse - Eau Claire, WI (13 counties) | `allen-wxow`, `allen-wqow`, `gray-weau`, `nexstar-wlax` | 2026-12-24 21:08:56 | 200, 83 bytes, `blox-sc-xml`, 0 rows |
+| `blox-wboc` | Salisbury, MD (4 counties, and 6 around them) | `blox-wrde` | 2026-12-24 21:12:11 | 200, 199,170 bytes, `blox-closings-cards`, 1 row |
+
+**Bangor.** WCSH's page is WLBZ's too, and says so ("in WCSH 6 Portland and WLBZ 2 Bangor"), but it was registered for
+Portland's counties only, so few of Bangor's names on it matched. The widened entry was held to the page archived
+2020-03-26: of its 249 rows, the 52 that matched before match the same schools, 8 more match, all in the 6 counties,
+and none came to match another school or two at once. Of the 308 names of the 6 counties' districts and schools (NCES
+2024-25), written as NCES writes them, 302 find their own school now, against 6 before; the other 6 are names that more
+than one school has, and match none. Every name of Portland's counties finds what it found before.
+One name to watch: "Madison" alone finds the district of Madison, New Hampshire, as it did before the page counted for
+Bangor, though Maine's Madison (RSU 59 in NCES, found as "RSU 59" and "MSAD 59") is covered too now. No row that says
+only "Madison" has been seen on this page. When one is, it is looked up and pinned in `config/aliases.yaml`.
+
+**Salisbury.** Coast TV's was the only list for Somerset, Wicomico and Worcester. WBOC's page is of the same make and
+owner: empty at 13:25 UTC, it held one closing at 21:12, a church's, in the form of Coast TV's cards. Its site's Local
+News menu names ten counties, more than the market's four, so the entry holds the ten (`basis: observed`). Matched on
+the names of their 256 schools and 30 districts (NCES 2024-25), none finds another's, nor does any name of the four
+counties next to them. The six more counties bring 127 schools and all 16 districts found by name; 5 school names of
+the market's four, shared with a school of the six, now match none.
+
+**Youngstown: WFMJ left out.** WFMJ would stand beside `nexstar-wkbn` and `nexstar-wytv`, two sites of one owner. Its
+page (https://www.wfmj.com/weather/school-closings-and-delays/) is an iframe of
+`https://jhansen.bloxcms.com/app/wfmj_weather_images/closings.html`, a file on a BLOX host that is not the station's
+own. At 13:28 UTC the file answered 200 to the pipeline's own client (566 bytes, "No Closings have been reported at this
+time"), in a form the BLOX adapter already reads (`closings-grid`). At 21:14 and, after half an hour with no request, at
+21:46 it answered HTTP 429, and it was not asked again. So WFMJ has no entry: the poller would meet the same refusal. It
+needs no code, only an entry with WKBN's four counties, once the file answers our client steadily. WFMJ's terms (read
+2026-12-24) forbid any use that "Involves a web crawler, robot, spider, or other automated method to retrieve, data
+mine, scrape or otherwise gather information or Content available through the Service".
+
+**Fargo and Grand Forks: KVRR, watched, no closings yet.** 439 schools (257 in North Dakota, 182 in Minnesota) in 35
+counties have no list but `gray-kvly`. KVRR's page (https://www.kvrr.com/weather/school-closings/) frames a Google
+document that the station's program writes again about every five minutes: when it was made, a heading for today or
+tomorrow, and "No announcements at this time." It has an entry (`kvrr-fargo`) and an adapter of its own (`kvrr`).
+
+| Read (UTC) | Answer |
+|---|---|
+| the page, 2026-12-24 23:39:12 | 200, 264,727 bytes; frames the document |
+| the document, 23:39:17 | 200, 181,085 bytes; made 17:38:06 in Fargo, tomorrow's heading, empty (that morning: 07:38:07, today's, empty) |
+| the document, by `read_station`, 23:51:51 | 200, 181,192 bytes, `kvrr-standings`, 0 rows; made 17:43:06 |
+
+- **No document with a closing in it has been seen.** How one writes a school is not known, and the adapter does not
+  guess it: any text but the empty sentence under the heading is an error that says a first filled document was met, and
+  nothing lights.
+- **So this list gives no closings today, and must not be counted as proof for these schools.** They still rest on
+  `gray-kvly` alone. What it gives is a second list that is watched, and the `filled` alert the first time it fills
+  ([docs/live.md](../../live.md), "Alerts"). Its silence is no word that a school is open, and backs no other list's
+  (`SILENT_LISTS`).
+- **What to do when the alert opens:** a person reads the document while it is up (the station takes a day's list down
+  after 4 PM), and the form of its rows is added to `snowlight/sources/stations/kvrr.py`, with a test in that form. Only
+  then can it leave `SILENT_LISTS`.
+- The station's terms (https://www.kvrr.com/site/terms.html, read 2026-12-24 23:39:55 UTC) allow "personal noncommercial
+  use", speak of access "whether automated or otherwise", and hold no clause against automated reading; they forbid
+  putting the site's material into another site or service without written permission. docs.google.com's robots.txt
+  allows `/document` (Crawl-delay 1). Both are in the entry.
+
+**Utica: WIBX's sheet, a third list (2026-12-25).** It stands beside `allen-wktv` and `nexstar-wutr`. WIBX 950, a
+Townsquare radio station, frames a Google Sheet it types by hand on https://wibx950.com/school-closings/ (the check of
+2026-09-26 had found only old articles at `/closings`). On 2026-12-21 the sheet named four districts of Oneida and
+Herkimer with a delay; the map showed none of them, on that day or any other (public day files, 2026-11-12 to 12-24). It
+has an entry (`wibx-utica`) and an adapter (`wibx`).
+
+| Read (UTC) | Answer |
+|---|---|
+| the page, 2026-12-25 01:42:14 | 200, 181,916 bytes; frames the sheet |
+| the sheet's CSV, by `read_station`, 01:51:07 | 200, 743 bytes, `wibx-sheet`, 4 rows, all for 2026-12-21: over, so an empty read |
+
+- **Why the other two gave nothing on Dec 21: not settled. No failed match was shown, and one fault of ours was found.**
+  No public file or log says what a list held that morning. Known:
+  - The names: as WIBX writes the four, and with "CSD" or "Central Schools" behind them, each finds its district in both
+    lists' counties. With "Central School" behind them none did (checked on NCES's names, without grades). How the two
+    lists write them is not known.
+  - The lists can work: on 2026-11-13 the map showed schools of ten districts of Otsego and Herkimer, and no list we
+    read but these two covers those counties. Which of the two gave them is not public.
+  - WKTV's address is right: on 2026-12-24 its page still framed the file we read, written minutes before, and empty. No
+    row of it has been seen, so one in another form than KIMT's, which the adapter reads, would be an error.
+  - The words: **"2 Hour Delay, No AM BOCES", as WIBX wrote it, lights nothing on any other list.** The reader's
+    `partial_program` note holds such a row, and sets it against other lists' word for the district. That is every
+    list's rule and is not changed here.
+  - The private morning record can settle it: `snowlight live evidence pull --kind morning --since 2026-12-21`.
+- The day at the top is the only one its rows light; it stood unchanged for days after ([docs/live.md](../../live.md),
+  "Lists whose rows say their day"). It has not been read on its own day yet, nor with anything under Notes.
+- Counties: the market's three, as the other two lists have them (Herkimer, Oneida, Otsego). Nothing seen asks for more.
+- Terms: Townsquare's, as for `townsquare-wkxw` ("Any automated use of the system, such as using scripts, is
+  prohibited"), read by the owner's decision of 2026-09-25. Only the sheet is polled. docs.google.com's robots.txt
+  allows `/spreadsheet` (Crawl-delay 1); it sends the CSV on to a googleusercontent.com host, whose robots.txt answered
+  4xx.
+
+## KIFI's closings articles in a new form (2026-12-24)
+
+KIFI's articles (`npg-articles-kifi`) are the one source we read for the whole Idaho Falls - Pocatello market; the
+others there are single districts' own pages. The three articles it wrote for the ice of 2026-12-15 and 16 lit nothing:
+their titles were not known, or were read as a headline, and the names in their lists stand with no status beside them.
+Read by the pipeline's own client on 2026-12-24 at 22:34:47 UTC (200, 307,456 bytes):
+
+| Article | What says who is closed, and when | Rows before | Rows now |
+|---|---|---|---|
+| "Multiple Schools Close Tuesday Due to Icy Roads" | a sentence that districts have announced closures as of that morning, then a list of names; the title names the day | 0 | 6 |
+| A story titled for emergency closures at one numbered district | its opening sentence: all schools of one named district, on a weekday with its date | 1, its headline | 1, the district |
+| "More school closures announced across Eastern Idaho" | a sentence that more schools have announced closures on a weekday, then a list of names | 1, its headline | 10 |
+
+Each row is for the day its article names. A name with no status is read as closed only when the sentence that leads
+straight into its list is one the reader knows word for word, announces closures and nothing else, and names one day; the
+row carries that date in full, so it lights no other day however late it is read. The rule and its limits are in the
+adapter (`wp_closings`, "Names under a sentence"); made-up articles of each form, and of the forms that must light
+nothing, are in `tests/stations/test_wp_closings_kifi.py`, and `tests/live/test_closings_articles.py` follows some to the
+map.
+
+What of KIFI's articles still lights nothing:
+
+- **Prose.** One more school closed and two on a two-hour late start stand in sentences below the first list, and are
+  left out.
+- **Names the matcher does not place.** Of the 17 names in the three articles it places 10 (on an NCES 2024-25 directory
+  without towns, so the live count may differ by a few). Two of the other seven are whole districts, written with
+  "County" where NCES has none or where another state's county shares the name. `config/aliases.yaml` is where such names
+  are pinned; an entry there moves `derived_version`.
+- **The older lists, with a status on each row under one sentence for both** ("The following schools and districts are
+  closed or delayed Wednesday, March 6:"). The live reader reads each row together with that sentence, cannot tell which
+  of the two it says, and holds it: none of the 19 rows of 2024-03-06 would light. Rows that say "closed" under a
+  sentence of closures alone do light since this day.
+- **Stories of a single closing** (one school's name and "closed Thursday" in the title). Each is one row named by its
+  headline, and the matcher places none of the 20 headlines. One of 2026-12-21, about an elementary, is not even read,
+  for want of the word "school" in its title.
+
 ## Critics' second round (s4, 2026-10-13 evening)
 
 The second critic panel found the gate still failing (Wyoming short), and three faults in what it counted. Each is
@@ -528,7 +677,8 @@ another outlet is not: the AP's story of UK school closures of 2024-11-19, carri
 not read), keeps an article's rows while stamped within 36 hours, and takes the newest closings article's publication
 as the list's own time, judged by the closure-season rule like any list's (2026-10-07 on 2026-10-13: in use). The poller
 reads all 47 of KIFI's own closings articles of 2022-10 to 2026-10 as closings and none of the wire's or the stories
-about closings that announce none (`tests/stations/test_wp_closings_kifi.py`). In the winter of 2025-26 KIFI wrote no
+about closings that announce none (`tests/stations/test_wp_closings_kifi.py`); which of them can light a school is
+under "KIFI's closings articles in a new form (2026-12-24)", above. In the winter of 2025-26 KIFI wrote no
 weather list, but it still wrote weather closings as stories: "SCHOOL CLOSURE" (2026-04-27, "Butte County Joint School
 District is closed today due to snow and inclement weather"), beside an illness closing ("Classes Canceled: Rising
 illnesses and absences force multi-day closure for Ririe School District", 2026-01-28); the list's current time is set

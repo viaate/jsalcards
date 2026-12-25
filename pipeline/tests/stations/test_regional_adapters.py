@@ -167,6 +167,139 @@ def test_sinclair_chameleon_answers_and_pages() -> None:
         sinclair.parse(b'<script>sinclairDigital.siteSlug = "abcd";</script>')
 
 
+def test_sinclair_embed_frame_written_over_several_lines_is_read() -> None:
+    # As WTOV's and KRCG's pages write it (read 2026-12-24): the frame's tag runs over several
+    # lines, so the payload holds an escaped line break between its name and its address.
+    markup = (
+        '<h3><a href="/weather/submit-a-closing">Report</a></h3>\n\n<iframe\n'
+        '  src="https://sbgcg.com/TickCore/Ross-Flow/Stations/DEMO/closings.html"\n'
+        'Closings Display "\n  title="Demo Closings"\n  loading="lazy">\n</iframe>\n'
+    )
+    embed = json.dumps({"className": "NewsCustomPage_htmlEmbed__x", "html": markup,
+                        "presentationKey": "demo"})  # fmt: skip
+    page = f"<html><script>self.__next_f.push([1,{json.dumps(embed)}])</script></html>".encode()
+    listing = sinclair.parse(page)
+    assert listing.follows == ("https://sbgcg.com/TickCore/Ross-Flow/Stations/DEMO/closings.html",)
+    assert sinclair.parse(sinclair.slice_body(page)) == listing
+
+
+def test_sinclair_embed_text_is_read_right_after_another_text() -> None:
+    # As WLOS' page writes it (read 2026-12-24): a text row of the page's stream has a length
+    # and no line break after it, so the embed's text begins where another script's text ends.
+    frame = "https://wlos.com/resources/ftptransfer/wlos/closings/cham-closings.html"
+    html = f'<p>See the list \u2013 below.</p><iframe src="{frame}"></iframe>'
+    other = "// \u00e9 loader\n14:T5,wrong\n);"
+    head = json.dumps('0:["className":"NewsCustomPage_htmlEmbed__x","html":"$14","k":1]\n')
+    rows = f"13:T{len(other.encode()):x},{other}14:T{len(html.encode()):x},{html}9:[]\n"
+    page = "".join(
+        f"<script>self.__next_f.push([1,{push}])</script>" for push in (head, json.dumps(rows))
+    ).encode()
+    listing = sinclair.parse(page)
+    assert listing.follows == (frame,)
+    assert sinclair.parse(sinclair.slice_body(page)) == listing
+
+
+def _ross_flow_page(address: str, *, use: str | None = None) -> bytes:
+    """A Ross-Flow display page as sbgcg.com writes it, its address made up (synthetic)."""
+    encoded = base64.b64encode(address.encode()).decode()
+    line = use or 'jsonUrl = encodedJsonUrl ? atob(encodedJsonUrl) : "";'
+    return (
+        '<!DOCTYPE html><html lang="en"><head><title>Closings Display</title></head><body>'
+        '<div id="closing-list"></div><script>(function() {\n'
+        f'            const encodedJsonUrl = "{encoded}";\n'
+        '            let jsonUrl = "";\n            try {\n'
+        f'                {line}\n            }} catch (error) {{\n                jsonUrl = "";\n'
+        "            }\n            fetchAndDisplayClosings();\n"
+        "        })();</script></body></html>"
+    ).encode()
+
+
+TICKER = "https://ticker.example.invalid/chameleon/blade/query/9/CLOSINGS/?format=json&h=9&k=v"
+
+
+def test_sinclair_ross_flow_page_leads_to_the_list_its_script_reads() -> None:
+    # As the page that writes WSTM's and KRCG's lists holds it: the address is a constant of
+    # its own, decoded on the next lines, where KATV's page decodes it in one.
+    page = _ross_flow_page(TICKER)
+    listing = sinclair.parse(page)
+    assert (listing.variant, listing.state) == ("sinclair-chameleon-page", ListingState.DEFERRED)
+    assert (listing.follows, listing.rows) == ((TICKER,), ())
+    sliced = sinclair.slice_body(page)
+    assert sinclair.parse(sliced) == listing
+    assert sinclair.slice_body(sliced) == sliced
+    assert len(sliced) < len(page)
+    # What the script reads there, filled and empty: the Chameleon answer, as for KATV.
+    filled = (
+        b'{\n  "bladeQueryItem": [{"id": 1, "name": "School", "group_name": "Schools", '
+        b'"institution_name": "Synthetic School District", "statusName": "Closed", '
+        b'"lastModified": "2027-01-04T05:10:00-05:00"}]\n}'
+    )
+    rows = sinclair.parse(filled).rows
+    assert [(r.name, r.status, r.updated_text) for r in rows] == [
+        ("Synthetic School District", "Closed", "2027-01-04T05:10:00-05:00")
+    ]
+    empty = sinclair.parse(b'{\n  "bladeQueryItem": []\n}')
+    assert (empty.variant, empty.state) == ("chameleon-json", ListingState.EMPTY)
+
+
+BROKEN = "https://t.invalid/q?format=json&api_key=not-a-real-key"
+
+
+@pytest.mark.parametrize(
+    ("page", "message"),
+    [
+        # The page itself shows "NO CLOSINGS AT THIS TIME." for each of these: it has no list to
+        # read, so it says nothing about the schools and is never read as an empty list.
+        (_ross_flow_page(""), "holds an empty data address"),
+        (_ross_flow_page(TICKER).replace(b'encodedJsonUrl = "a', b'encodedJsonUrl = "@'), "names"),
+        (_ross_flow_page(TICKER).replace(b"const encodedJsonUrl", b"const otherUrl"), "names no"),
+        (_ross_flow_page(TICKER, use='jsonUrl = encodedJsonUrl || "";'), "names no data address"),
+        (_ross_flow_page(TICKER)[:200], "names no data address"),
+        (
+            b"<title>Closings Display</title><script>"
+            b'const encodedJsonUrl = "aGk"; jsonUrl = encodedJsonUrl ? atob(encodedJsonUrl) : "";',
+            "does not decode",
+        ),
+        (_ross_flow_page(BROKEN.replace("https:", "http:")), "not an https URL"),
+        (_ross_flow_page("closings.json?api_key=not-a-real-key"), "not an https URL"),
+        (_ross_flow_page(TICKER) + _ross_flow_page(BROKEN), "names 2 data addresses"),
+    ],
+    ids=["empty", "not-base64", "no-constant", "not-decoded", "cut", "bad-base64", "http",
+         "relative", "two"],
+)  # fmt: skip
+def test_a_ross_flow_page_without_a_readable_address_is_no_empty_list(
+    page: bytes, message: str
+) -> None:
+    with pytest.raises(ShapeError, match=message) as raised:
+        sinclair.parse(page)
+    # The address carries the page's key: no error repeats any of it.
+    assert "api_key" not in str(raised.value)
+    assert "invalid" not in str(raised.value)
+
+
+def test_sinclair_display_page_reads_one_closing_written_alone_and_either_stamp() -> None:
+    # Each display page wraps a list that is one object (normalizeList), and WCYB's shows
+    # modifiedDate where a closing has no lastModified.
+    one = {
+        "institution_name": "Synthetic School District",
+        "statusName": "Closed",
+        "modifiedDate": "2027-01-04T05:10:00-05:00",
+        "name": "School",
+    }
+    for body in ({"bladeQueryItem": one}, {"closingGroup": {"closingList": one}}):
+        (row,) = sinclair.parse(json.dumps(body).encode()).rows
+        assert (row.name, row.status) == ("Synthetic School District", "Closed")
+        assert row.updated_text == "2027-01-04T05:10:00-05:00"
+        assert row.extra == {"name": "School"}
+    both = {**one, "lastModified": "2027-01-05T05:10:00-05:00"}
+    (row,) = sinclair.parse(json.dumps({"bladeQueryItem": [both]}).encode()).rows
+    assert row.updated_text == "2027-01-05T05:10:00-05:00"
+    assert row.extra == {"name": "School", "modifiedDate": "2027-01-04T05:10:00-05:00"}
+    for value in ("{}", "null", '"x"'):
+        with pytest.raises(ShapeError, match="not a list"):
+            sinclair.parse(f'{{"bladeQueryItem": {value}}}'.encode())
+
+
 def test_sinclair_page_shell_reads_the_frame_in_its_injected_markup() -> None:
     # As the 2025 page shells write it: the facade's iframe presentation carries its
     # markup base64-encoded; a sign-up frame may come before the list file's.
@@ -865,14 +998,14 @@ def test_eventdelay_list_mode_storm_days() -> None:
         ListingState.POPULATED,
         0,
     )
-    # The status is the widget's own, with the day the closing is filed under behind it.
-    on = " on Wednesday, January 8, 2025"
-    assert {r.status.removesuffix(on) == r.extra["status"] for r in storm.rows} == {True}
+    # The status is the widget's own, under the day the closing is filed under.
+    under = "Wednesday, January 8, 2025: "
+    assert {r.status.removeprefix(under) == r.extra["status"] for r in storm.rows} == {True}
     assert {r.extra["closure_date"] for r in storm.rows} == {"2025-01-08"}
     shown = [
-        (r.name, r.status.removesuffix(on), r.updated_text, r.extra["category"])
+        (r.name, r.status.removeprefix(under), r.updated_text, r.extra["category"])
         for r in storm.rows
-        if r.status.endswith(on)
+        if r.status.startswith(under)
     ]
     assert shown == [
         (
@@ -912,7 +1045,7 @@ def test_eventdelay_list_mode_storm_days() -> None:
     assert [(r.name, r.status, r.extra["day"]) for r in sunday.rows] == [
         (
             "DELAWARE MUSEUM OF NATURE AND SCIENCE",
-            "Closed on Sunday, January 19, 2025",
+            "Sunday, January 19, 2025: Closed",
             "Sunday, January 19th",
         )
     ]

@@ -29,7 +29,7 @@ from snowlight.predict import cli, learn
 from snowlight.predict import serve as serve_module
 from snowlight.predict.artifact import SITUATION_KEYS, Learned, ModelArtifact
 from snowlight.predict.config import PredictConfig
-from snowlight.predict.labels import LitStatus
+from snowlight.predict.labels import SILENT_LISTS, LitStatus
 from snowlight.predict.learn import (
     Decision,
     LearnStore,
@@ -239,6 +239,11 @@ def test_the_archive_read_gates_hold_for_live_reads() -> None:
     both = label(morning_of({"tv": [EMPTY], "radio": [EMPTY]}), lit=DARK)
     assert both == dict.fromkeys(KC_CARRIED, ("open", None))
     assert label(morning_of({"tv": [EMPTY]}), WeatherClass.NONE, DARK) == both
+    # A list whose silence says nothing is no such other list.
+    for silent in sorted(SILENT_LISTS):
+        beside = morning_of({"tv": [EMPTY], silent: [EMPTY]})
+        beside = replace(beside, market_of={**beside.market_of, silent: "KC"})
+        assert label(beside, lit=DARK) == alone
     # An empty list while a market peer holds five rows or more: void (voided_empty).
     busy = label(morning_of({"tv": [EMPTY], "radio": [(6, 6, 0)]}), WeatherClass.NONE, DARK)
     assert busy == dict.fromkeys(KC_CARRIED, ("unknown", "voided_empty"))

@@ -95,7 +95,7 @@ def test_synthetic_supplements_that_are_errors(
         dma.read_supplement(path)
 
 
-def _synthetic_registry(folder: Path, fips: list[str]) -> Registry:
+def _synthetic_registry(folder: Path, fips: list[str], source: str = "synthetic") -> Registry:
     """A one-station registry in the Washington market holding ``fips`` (synthetic)."""
     platform = {
         "id": "demo",
@@ -114,7 +114,7 @@ def _synthetic_registry(folder: Path, fips: list[str]) -> Registry:
         "market": "Washington, DC",
         "dma": WASHINGTON,
         "states": ["DC", "MD", "VA"],
-        "counties": {"basis": "dma", "source": "synthetic", "fips": fips},
+        "counties": {"basis": "dma", "source": source, "fips": fips},
         "page_url": "https://example.test/closings",
         "data_url": None,
         "archive_urls": [],
@@ -152,3 +152,15 @@ def test_placed_counties_do_not_excuse_missing_or_foreign_ones(tmp_path: Path) -
     # So is a county the second list placed in another market (Broomfield: Denver).
     foreign = _synthetic_registry(tmp_path, ["08014", "11001", "24031", "51013", "51059"])
     assert county_mismatches(foreign, first, filled) == ["demo-wxyz: 5 listed, 3 in market"]
+
+
+def test_a_list_shown_in_two_markets_holds_the_counties_of_both(tmp_path: Path) -> None:
+    markets = synthetic_markets()
+    both = sorted([*markets.by_dma[WASHINGTON], *markets.by_dma[DENVER]])
+    named = f"synthetic; market '{WASHINGTON}' and market '{DENVER}'"
+    # The second market counts only where the source names it, and then all of it.
+    registry = _synthetic_registry(tmp_path, both)
+    assert county_mismatches(registry, markets) == ["demo-wxyz: 5 listed, 3 in market"]
+    assert county_mismatches(_synthetic_registry(tmp_path, both, named), markets) == []
+    short = _synthetic_registry(tmp_path, both[1:], named)
+    assert county_mismatches(short, markets) == ["demo-wxyz: 4 listed, 5 in market"]

@@ -20,7 +20,9 @@ For each station in the registry (in id order):
    page loads must be led to one of them; a page that names another file, or
    none, is an error (:func:`page_check_mismatch`). An answer a server makes for each
    request says when it was made (:data:`ANSWER_PLATFORMS`): one made more than
-   :data:`ANSWER_CURRENT` before its read is an old copy, and an error too.
+   :data:`ANSWER_CURRENT` before its read is an old copy, and an error too. A list written
+   again through the day that calls its day "today" or "tomorrow" (:data:`DAY_PLATFORMS`)
+   counts only on the day it says it was made, in its station's own time.
 4. A list last written before the last winter began (its file's ``Last-Modified``,
    or the time the list itself says it was updated, is older than
    :func:`~snowlight.sources.stations.model.stale_before`) is judged by its market's
@@ -68,12 +70,13 @@ Outputs, under ``pipeline/out/internal/stations/`` (internal, never published)::
 """
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
+from zoneinfo import ZoneInfo
 
 from snowlight import __version__
 from snowlight.output import JSONValue, write_bytes_atomic, write_json
@@ -130,6 +133,10 @@ ANSWER_PLATFORMS = frozenset({"scdoe"})
 ANSWER_CURRENT = timedelta(hours=1)
 """How long after it was made such an answer is taken as current: caches on the way may keep it
 for minutes."""
+DAY_PLATFORMS: Mapping[str, str] = {"kvrr": "America/Chicago"}
+"""Platforms whose list says when it was made (``Listing.list_updated_at``) and calls its day
+"today" or "tomorrow", with the time zone it means: read on any other day than that one it is an
+error (step 3), as its words would then be of another day."""
 UNREAD_STATES = frozenset({ListingState.COUNT_ONLY, ListingState.DEFERRED})
 
 
@@ -373,10 +380,17 @@ def _read_live(
 
 
 def _check_current(station: Station, listing: Listing, read_at: datetime) -> None:
-    """Refuse an answer that is an old copy (step 3)."""
+    """Refuse an answer that is an old copy, and a list of another day (step 3)."""
     made = listing.declared_at
     if station.platform in ANSWER_PLATFORMS and made and made < read_at - ANSWER_CURRENT:
         raise ShapeError(f"the answer was made {iso_utc(made)}, an old copy")
+    if station.platform in DAY_PLATFORMS:
+        zone, said = ZoneInfo(DAY_PLATFORMS[station.platform]), listing.list_updated_at
+        if said is None:
+            raise ShapeError("the list says no time of its own")
+        written, today = (moment.astimezone(zone).date() for moment in (said, read_at))
+        if written != today:
+            raise ShapeError(f"the list is of another day: made on {written}, read on {today}")
 
 
 def _robots_record(verdict: RobotsVerdict) -> RobotsRecord:

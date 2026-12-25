@@ -1083,6 +1083,28 @@
     "note": ""
   },
   {
+    "file": "blox/komu-live-20261224.xml",
+    "source_id": "blox-komu",
+    "adapter": "blox",
+    "mode": "live",
+    "url": "https://www.komu.com/app/closings.xml",
+    "captured_at": "2026-12-24T20:57:00Z",
+    "archive_url": null,
+    "retrieved_at": "2026-12-24T20:57:00Z",
+    "original_sha256": "8470e590a2a21cee9a9a8a5e211443d2573af634ccacca6dc7e398323885becb",
+    "original_bytes": 2714,
+    "slice": "blox-v1",
+    "sha256": "8470e590a2a21cee9a9a8a5e211443d2573af634ccacca6dc7e398323885becb",
+    "bytes": 2714,
+    "expected": {
+      "variant": "blox-newsticker-xml",
+      "state": "empty",
+      "rows": 0,
+      "names": []
+    },
+    "note": "KOMU's NewsTicker export with no closing (the DTD names every field of a record)."
+  },
+  {
     "file": "blox/kxly-page-20210215.html",
     "source_id": "blox-kxly",
     "adapter": "blox",
@@ -1153,6 +1175,28 @@
     "note": "The page's list script reads /app/closings/closings.xml through xml2json (oClosing.Name1); the file itself answered HTTP 429 after backoff on 2026-09-26 and 2026-09-27. Read at 06:20/06:57 UTC by this part's probe run, which used the same client (PoliteClient, the repository's User-Agent); a later capture of the file answered HTTP 429 (TownNews throttling)."
   },
   {
+    "file": "blox/wboc-live-20261224.html",
+    "source_id": "blox-wboc",
+    "adapter": "blox",
+    "mode": "live",
+    "url": "https://www.wboc.com/closings/",
+    "captured_at": "2026-12-24T13:25:25Z",
+    "archive_url": null,
+    "retrieved_at": "2026-12-24T13:25:25Z",
+    "original_sha256": "a30ca513196978271f86edc67463e0818b0eab46913e4c9fc782b370e76fb1e6",
+    "original_bytes": 192566,
+    "slice": "blox-v1",
+    "sha256": "fb61c839c47803a2d0cf020a2b90f043d4604a11141bc1ea75a5385a99d0d60d",
+    "bytes": 107,
+    "expected": {
+      "variant": "blox-closings-cards",
+      "state": "empty",
+      "rows": 0,
+      "names": []
+    },
+    "note": "WBOC's page with no closing: its closings block is empty. Read at 13:25 UTC by the day's survey of stations' pages with the same client (PoliteClient, the repository's User-Agent); at 21:12 UTC the block held one closing, a church's, in the form of Coast TV's cards."
+  },
+  {
     "file": "blox/wics-page-20260226.html",
     "source_id": "blox-wics",
     "adapter": "blox",
@@ -1173,6 +1217,50 @@
       "names": []
     },
     "note": "WICS's only capture of the weather closings tables in winter 2026: both tables empty."
+  },
+  {
+    "file": "blox/wisc-live-20261224.xml",
+    "source_id": "blox-wisc",
+    "adapter": "blox",
+    "mode": "live",
+    "url": "https://www.channel3000.com/app/school-closings/closings.xml",
+    "captured_at": "2026-12-24T21:02:28Z",
+    "archive_url": null,
+    "retrieved_at": "2026-12-24T21:02:28Z",
+    "original_sha256": "7037fdb0d4c67e354be911181bb2feab7eda1a91d8a74708567433e9954bbed0",
+    "original_bytes": 88,
+    "slice": "blox-v1",
+    "sha256": "7037fdb0d4c67e354be911181bb2feab7eda1a91d8a74708567433e9954bbed0",
+    "bytes": 88,
+    "expected": {
+      "variant": "blox-sc-xml",
+      "state": "empty",
+      "rows": 0,
+      "names": []
+    },
+    "note": "WISC's closings application file with no closing."
+  },
+  {
+    "file": "blox/wkbt-live-20261224.xml",
+    "source_id": "blox-wkbt",
+    "adapter": "blox",
+    "mode": "live",
+    "url": "https://www.news8000.com/app/bticlosings/WKBT-closings-C.xml",
+    "captured_at": "2026-12-24T21:08:56Z",
+    "archive_url": null,
+    "retrieved_at": "2026-12-24T21:08:56Z",
+    "original_sha256": "87a7634fa5f792f1ce01b5cd277853b5c84f0343b1b495998b78417303c41a0d",
+    "original_bytes": 83,
+    "slice": "blox-v1",
+    "sha256": "87a7634fa5f792f1ce01b5cd277853b5c84f0343b1b495998b78417303c41a0d",
+    "bytes": 83,
+    "expected": {
+      "variant": "blox-sc-xml",
+      "state": "empty",
+      "rows": 0,
+      "names": []
+    },
+    "note": "WKBT's closings application file with no closing."
   },
   {
     "file": "blox/wrcb-live-20260927.html",

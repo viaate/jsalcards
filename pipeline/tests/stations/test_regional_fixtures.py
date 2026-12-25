@@ -70,6 +70,7 @@ VARIANTS = {
     ("blox", "blox-script-page", ListingState.DEFERRED),
     ("blox", "blox-frame-page", ListingState.DEFERRED),
     ("blox", "blox-closings-cards", ListingState.POPULATED),
+    ("blox", "blox-closings-cards", ListingState.EMPTY),
     ("blox", "blox-weather-closings", ListingState.EMPTY),
     ("santacruzcoe", "santacruzcoe-page", ListingState.DEFERRED),
     ("santacruzcoe", "santacruzcoe-widget", ListingState.DEFERRED),

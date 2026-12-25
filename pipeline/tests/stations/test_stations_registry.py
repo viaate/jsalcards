@@ -111,6 +111,9 @@ MOVED_2026_12_22 = {
 }
 """Two districts whose sites moved to Apptegy (piece SOURCE-ALERT): each homepage is read as an
 Apptegy source of the same district, its earlier captures in the form they had."""
+RETIRED_2026_12_24 = {"sinclair-wkef"}
+"""WKEF's list (piece SINCLAIR-MOVED): its page still frames the file, last written in July while
+the market's other two lists lit closings on three December days."""
 RECHECK_QUEUE = DEFAULT_REGISTRY_DIR.parents[2] / "docs/research/firsthand/gaps.md"
 THIN_VERDICT = "it rests on one closure event, and that event is a warning, not an observed closure"
 
@@ -266,6 +269,7 @@ def test_retired_sources_keep_their_reason_and_their_archive() -> None:
     assert {k for k, day in retired.items() if day == "2026-11-12"} == RETIRED_2026_11_12
     assert {k for k, day in retired.items() if day == "2026-12-07"} == RETIRED_2026_12_07
     assert {k for k, day in retired.items() if day == "2026-12-22"} == set(MOVED_2026_12_22)
+    assert {k for k, day in retired.items() if day == "2026-12-24"} == RETIRED_2026_12_24
     moved = {**MOVED_2026_12_07, **MOVED_2026_12_22}
     assert read_as == {"moved": moved, "shown": SHOWN_2026_12_07}
     # Every retired source whose list is not read elsewhere is in the re-check queue once, under

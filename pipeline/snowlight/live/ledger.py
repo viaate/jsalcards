@@ -48,6 +48,23 @@ Rules (spec 7.2):
   an earlier local day than its return in any US zone. A key back the same day
   after a spell of empty or old reads keeps its first sighting, so a list restored
   after a glitch is never dated as new (F1);
+* a list back after a **quiet spell** (at least ``QUIET``, 36 hours, of good reads that were
+  all empty, none judged from old rows still on the page and none more than ``longest`` after
+  the one before) is live when it shows a listing the ledger has no key of, gone ones
+  included: an old copy holds only listings it had. Every key such a read adds is then dated
+  as new from the last good read, back or in new words, with no predecessor, and so is what
+  the list has shown since the spell ended, from the last empty read, when the listing comes
+  within ``SAME_STORM`` (6 hours) of that read. While every listing is known the rows stay
+  held, as after one quiet night. So they do, for good, when the read that ends the spell is
+  an old list put back, with a new row on it or not (:func:`_put_back`): the last list before
+  the spell (at least ``OLD_LIST``, 3 keys, all of them and no other known listing) with fewer
+  listings never seen than that, or nearly the last list or the fullest of its last days. A
+  storm that brings nearly the same list back at one read cannot be told from that and stays
+  held too. Failed reads neither count nor end a spell;
+* a digest of the last list of at least ``OLD_LIST`` keys before a quiet spell is kept until
+  the next one, past the 14 days the keys are: when the read that ends a spell is exactly that
+  list, it is an old copy, and the keys the ledger no longer holds have ``lo`` unknown and no
+  ``earliest``, as the ones it holds are held;
 * every key a read adds keeps ``earliest``, the earliest its words may have been on the
   list: its own first sighting, or for a key back as a new appearance (absent 3 hours or
   more, gone or not) the earliest the ledger saw it before, and for a successor (tied or
@@ -76,7 +93,18 @@ Rules (spec 7.2):
   as churn, so only the weekday or date its words name can date it (from ``earliest``);
 * a ``not_modified`` read without its rows confirms the last good read: it refreshes
   the rows present and the hold, and changes no presence;
-* keys unseen for 14 days are pruned;
+* a list read at **another address** than its last good read was starts anew, whatever the
+  old address showed: the new file or page may have held its rows for weeks. On the first good
+  read there, every key the old address was not showing at its last read has ``lo`` unknown,
+  no predecessor and no ``earliest``, so nothing dates it but its own row stamp or the day its
+  list says it is for; the rows both show keep theirs. From the next read on it is dated as
+  any list. The ledger keeps a digest of the address under its secret, never the address (some
+  carry a key). A source with none kept (a ledger from before the column) is taken as read at
+  the address it had, unless the caller says its list has had another (``has_moved``): then its
+  last read may have been there, and this one is taken as the first at the new address;
+* keys unseen for 14 days are pruned; those last seen within ``LAST_DAYS`` (3 days) before the
+  source's last list showed a row go with that list, so that while the ledger knows any of a
+  storm's rows, the rest of them are not taken for listings never seen;
 * ``good_reads`` keeps the UTC hours each source was read well in for 14 days
   (:meth:`Ledger._note_good`), which is all the resolver asks of it.
 
@@ -88,6 +116,7 @@ again (:func:`slim`). A ledger an older code wrote is rewritten so on open, ever
 kept, in one transaction (:func:`_rewrite`); that older code reads and writes the new form too.
 """
 
+import hashlib
 import hmac
 import json
 import re
@@ -112,6 +141,20 @@ from snowlight.sources.stations.model import RawRow
 FLAP: Final = timedelta(hours=3)
 PRUNE: Final = timedelta(days=14)
 LONGEST: Final = timedelta(hours=36)
+QUIET: Final = timedelta(hours=36)
+"""How long a list must have been read as empty for what comes after to be a new storm's."""
+SAME_STORM: Final = timedelta(hours=6)
+"""How long after a quiet spell's last empty read a listing never seen still dates its rows."""
+OLD_LIST: Final = 3
+"""Rows from which a whole list back at once is the old one put back, not chance."""
+NEAR_LIST: Final = 5
+"""Rows two lists must share for one to be nearly the other (:func:`_nearly`)."""
+NEAR_SHARE: Final = 0.8
+"""The least share of either list's rows that the two then have in common."""
+FEW_NEW: Final = 0.25
+"""The listings never seen beside nearly an old list are fewer than this share of its rows."""
+LAST_DAYS: Final = timedelta(days=3)
+"""How long before a list last showed a row what it held is still that storm's."""
 CHURN_SHARE: Final = 0.5
 CHURN_MIN_ROWS: Final = 5
 PARTIAL_SHARE: Final = 0.5
@@ -151,8 +194,8 @@ class Start(StrEnum):
     WARM = "warm"
     """``lo`` is the source's previous good read."""
     COLD = "cold"
-    """No previous good read within ``longest``, or a row new since a short read
-    (:meth:`Ledger._still_short`): ``lo`` is unknown."""
+    """No previous good read of this address within ``longest``, or a row new since a short
+    read (:meth:`Ledger._still_short`): ``lo`` is unknown."""
     CHURN = "churn"
     """The read re-keyed the list: ``lo`` is unknown."""
     REWORDED = "reworded"
@@ -382,6 +425,10 @@ class Observed:
     """Churn on keys (F3): every new key that is not a successor has ``lo`` unknown."""
     reappeared: tuple[bytes, ...] = ()
     """Keys back after 3 hours or more that count as new appearances (T1f)."""
+    moved: bool = False
+    """The first good read at another address: every key it added has no known start."""
+    redated: tuple[bytes, ...] = ()
+    """Keys held since a quiet spell ended, now dated from its last empty read."""
     counts: Mapping[str, int] = field(default_factory=dict)
 
 
@@ -397,7 +444,8 @@ CREATE INDEX IF NOT EXISTS rows_source ON rows (source_id);
 CREATE TABLE IF NOT EXISTS sources (
     source_id TEXT PRIMARY KEY, last_good_at TEXT, last_outcome TEXT NOT NULL,
     blocked_until TEXT, next_due TEXT, rows_last INTEGER NOT NULL DEFAULT 0,
-    etag TEXT, last_modified TEXT, sha256 TEXT, derived_version TEXT, pending TEXT
+    etag TEXT, last_modified TEXT, sha256 TEXT, derived_version TEXT, pending TEXT,
+    address BLOB, quiet_since TEXT, woke_from TEXT, shown BLOB
 );
 CREATE TABLE IF NOT EXISTS good_reads (
     source_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (source_id, at)
@@ -421,10 +469,18 @@ _INSERT_ROW: Final = (
 )
 _IN_CHUNK: Final = 500
 """Keys per ``IN (...)`` lookup: under SQLite's bound-parameter limit."""
-_ADDED_COLUMNS: Final = (("rows", "earliest", "TEXT"),)
+_ADDED_COLUMNS: Final = (
+    ("rows", "earliest", "TEXT"),
+    ("sources", "address", "BLOB"),
+    ("sources", "quiet_since", "TEXT"),
+    ("sources", "woke_from", "TEXT"),
+    ("sources", "shown", "BLOB"),
+)
 """Columns added after a schema version was in use, each nullable: a ledger written before
 gets them on open (its rows read ``None``), and code from before reads a ledger with them
 unchanged, so neither needs a new schema version (which starts a new, cold ledger)."""
+_DIGEST_BYTES: Final = 16
+"""What is kept of a digest per source: enough to tell two apart, half the bytes in the state."""
 _REWRITTEN: Final = ("rows", "derived", "good_reads")
 """Tables an older code made with a rowid, so with every key written twice."""
 _DROPPED_INDEXES: Final = ("rows_ident", "good_reads_source")
@@ -470,6 +526,13 @@ def _pending(text: object) -> _Short | None:
     )
 
 
+def _keys_digest(keys: Iterable[bytes]) -> str:
+    digest = hashlib.sha256()
+    for key in sorted(keys):
+        digest.update(key)
+    return digest.hexdigest()
+
+
 def _churn(before: set[bytes], now: set[bytes]) -> bool:
     """At least half of ``now`` new and at least half of ``before`` gone, from at least 5."""
     return (
@@ -506,6 +569,74 @@ def _sightings(entries: Iterable[LedgerRow]) -> list[datetime] | None:
             return None
         moments.extend((entry.hi, entry.earliest))
     return moments
+
+
+class _Spell(NamedTuple):
+    """A source's quiet spell, as kept between its reads."""
+
+    quiet: datetime | None = None
+    """The first of the empty reads since the list last showed a row."""
+    woke: datetime | None = None
+    """The last empty read of a spell that ended with known listings alone: they are held
+    until a listing never seen dates them."""
+    shown: bytes | None = None
+    """The digest of the last list of at least ``OLD_LIST`` keys before a spell, whenever."""
+
+
+class _Woken(NamedTuple):
+    """What a read says of its source's quiet spell."""
+
+    spell: _Spell
+    """The spell to keep."""
+    live: datetime | None = None
+    """The last empty read before the list showed itself live again: it dates what the list
+    has held since."""
+    old: bool = False
+    """The read is the last list before the spell, key for key: an old copy."""
+
+
+def _last_list(every: Sequence[LedgerRow]) -> set[bytes]:
+    """The keys of a source's last read that held any."""
+    latest = max((entry.last_seen for entry in every), default=None)
+    return {entry.key for entry in every if entry.last_seen == latest}
+
+
+def _fullest_list(every: Sequence[LedgerRow]) -> set[bytes]:
+    """The most keys a source held at once in the ``LAST_DAYS`` before its last row went: a
+    list often goes down row by row before it is cleared, and a copy of it may be older."""
+    latest = max((entry.last_seen for entry in every), default=None)
+    if latest is None:
+        return set()
+    moments = {entry.hi for entry in every} | {entry.last_seen for entry in every}
+    lists = (
+        {entry.key for entry in every if entry.hi <= moment <= entry.last_seen}
+        for moment in sorted(moments)
+        if moment >= latest - LAST_DAYS
+    )
+    return max(lists, key=len)
+
+
+def _nearly(rows: set[bytes], old: set[bytes]) -> bool:
+    """Whether two lists are one but for a few rows: the same listings in the same words."""
+    shared = len(rows & old)
+    return shared >= NEAR_LIST and shared >= NEAR_SHARE * max(len(rows), len(old))
+
+
+def _put_back(every: Sequence[LedgerRow], idents: Mapping[bytes, bytes], fresh: set[bytes]) -> bool:
+    """Whether a read is an old list of the source put back, by what it holds beside listings
+    never seen (``fresh``).
+
+    It is when that is the last list, key for key (at least ``OLD_LIST``), and the new listings
+    are fewer; or nearly the last list or the fullest of its last days (:func:`_nearly`), and
+    they are few (``FEW_NEW``). A storm that brings back a part of the list, other known
+    listings too, or the same ones in new words, is no such list."""
+    returning = {key for key, ident in idents.items() if ident not in fresh}
+    last = _last_list(every)
+    if returning == last and len(last) >= OLD_LIST and len(fresh) < len(last):
+        return True
+    if len(fresh) >= FEW_NEW * len(returning):
+        return False
+    return _nearly(returning, last) or _nearly(returning, _fullest_list(every))
 
 
 def _predecessor(replaced: Sequence[LedgerRow]) -> tuple[bytes | None, bool]:
@@ -738,18 +869,27 @@ class Ledger:
 
     # --- writes ------------------------------------------------------------------------------
 
-    def observe(
+    def observe(  # noqa: PLR0913 - what a read is
         self,
         source_id: str,
         outcome: Outcome,
         fetched_at: datetime,
         rows: Sequence[SeenRow] = (),
+        *,
+        address: str | None = None,
+        has_moved: bool = False,
+        stale: bool = False,
     ) -> Observed:
         """Fold one read of a source into the ledger (see the module's rules).
 
         A ``not_modified`` read may come without its rows: it then confirms the last
         good read as it was (see :meth:`_confirm`). Pass the rows when the fetch layer
-        has them, so the read is checked like any other.
+        has them, so the read is checked like any other. ``address`` is where the list was
+        read; ``None`` when the caller does not say (it is then taken as unchanged).
+        ``has_moved``: the registry names an earlier address of the list, which decides only
+        while the ledger keeps none.
+        ``stale`` is an empty read judged from old rows the page still shows: it takes them
+        down like any, and is no part of a quiet spell.
         """
         previous = self.source(source_id)
         with self._db:
@@ -760,8 +900,15 @@ class Ledger:
             if last is not None and fetched_at <= last:
                 self._set_outcome(source_id, Outcome.LATE, previous)
                 return Observed(outcome=Outcome.LATE)
+            digest = None if address is None else self._address(source_id, address)
+            moved = last is not None and self._moved(source_id, digest, has_moved=has_moved)
             if outcome is Outcome.NOT_MODIFIED and not rows:
-                return self._confirm(source_id, fetched_at, previous)
+                if moved:  # it confirms a body the ledger never took from this address
+                    self._set_outcome(source_id, Outcome.PARTIAL, previous)
+                    return Observed(outcome=Outcome.PARTIAL)
+                confirmed = self._confirm(source_id, fetched_at, previous)
+                self._read_at(source_id, digest)
+                return confirmed
             keys = {self.key(source_id, row): row for row in rows}
             duplicates = len(rows) - len(keys)
             before: _Short | None = None
@@ -776,8 +923,113 @@ class Ledger:
                         (Outcome.PARTIAL.value, short.text(), source_id),
                     )
                     return Observed(outcome=Outcome.PARTIAL, counts={"duplicate_keys": duplicates})
-            observed = self._good(source_id, outcome, fetched_at, keys, last, short=before)
+            observed = self._good(
+                source_id,
+                outcome,
+                fetched_at,
+                keys,
+                last,
+                short=before,
+                moved=moved,
+                stale=stale,
+            )
+            self._read_at(source_id, digest)
             return replace(observed, counts={**observed.counts, "duplicate_keys": duplicates})
+
+    def _address(self, source_id: str, address: str) -> bytes:
+        """The digest kept of a source's address: under the ledger's secret, as a key is."""
+        parts = ("address", source_id, address)
+        digest = hmac.digest(self._secret, "\x1f".join(parts).encode("utf-8"), "sha256")
+        return digest[:_DIGEST_BYTES]
+
+    def _moved(self, source_id: str, digest: bytes | None, *, has_moved: bool) -> bool:
+        """Whether the source's last good read was at another address. With no digest kept
+        (none told, or a ledger from before the column) it may have been when the list
+        ``has_moved``, and else is not known to."""
+        (kept,) = self._db.execute(
+            "SELECT address FROM sources WHERE source_id = ?", (source_id,)
+        ).fetchone()
+        if digest is None:
+            return False
+        return has_moved if kept is None else kept != digest
+
+    def _read_at(self, source_id: str, digest: bytes | None) -> None:
+        if digest is not None:
+            self._db.execute(
+                "UPDATE sources SET address = ? WHERE source_id = ?", (digest, source_id)
+            )
+
+    def _spell(  # noqa: PLR0913 - what a spell is judged by
+        self,
+        source_id: str,
+        fetched_at: datetime,
+        last: datetime | None,
+        idents: Mapping[bytes, bytes],
+        known: Iterable[LedgerRow],
+        *,
+        broken: bool,
+        churned: bool,
+    ) -> _Woken:
+        """What this read says of the source's quiet spell (the module's rules).
+
+        ``broken``: no spell runs on through this read (a new address, or an empty read judged
+        from old rows). A spell is void when a row was seen since it began: code from before
+        these columns, run in between, kept none."""
+        quiet_text, woke_text, shown = self._db.execute(
+            "SELECT quiet_since, woke_from, shown FROM sources WHERE source_id = ?", (source_id,)
+        ).fetchone() or (None, None, None)
+        quiet, woke = _when(quiet_text), _when(woke_text)
+        if broken or last is None or fetched_at - last > self.longest:
+            quiet = woke = None
+        if not idents:
+            if broken:
+                return _Woken(_Spell(shown=shown))
+            if quiet is None or any(entry.last_seen > quiet for entry in known):
+                quiet = fetched_at
+                before = _last_list(self.rows(source_id))
+                shown = self._digest(before) if len(before) >= OLD_LIST else shown
+            return _Woken(_Spell(quiet, woke, shown))
+        if last is None or (quiet is None and woke is None):
+            return _Woken(_Spell(shown=shown))
+        every = self.rows(source_id)
+        fresh = set(idents.values()) - {entry.ident for entry in every}
+        if (
+            quiet is not None
+            and last - quiet >= QUIET
+            and all(entry.last_seen <= quiet for entry in every)
+        ):
+            if shown is not None and shown == self._digest(idents):
+                return _Woken(_Spell(shown=shown), old=True)
+            woke = None if _put_back(every, idents, fresh) else last
+        elif woke is not None and fetched_at - woke > SAME_STORM:
+            woke = None
+        if woke is None or not fresh or churned:
+            return _Woken(_Spell(woke=woke, shown=shown))
+        return _Woken(_Spell(shown=shown), live=woke)
+
+    @staticmethod
+    def _digest(keys: Iterable[bytes]) -> bytes:
+        """What is kept of a whole list: its keys are made under the ledger's secret."""
+        return bytes.fromhex(_keys_digest(keys))[:_DIGEST_BYTES]
+
+    def _redate(self, entries: Iterable[LedgerRow], lo: datetime) -> list[bytes]:
+        """Date the rows first seen after ``lo`` and held since as new from ``lo``, and forget
+        what the resolver derived of them while they were held."""
+        found = [
+            entry.key
+            for entry in entries
+            if entry.hi > lo
+            and entry.start is not Start.CHURN
+            and (entry.lo is None or entry.lo < lo or entry.pred is not None)
+        ]
+        for key in found:
+            self._db.execute(
+                "UPDATE rows SET lo = ?, start = ?, pred = NULL WHERE key = ?",
+                (_iso(lo), Start.WARM.value, key),
+            )
+            self._db.execute("DELETE FROM derived WHERE key = ?", (key,))
+            self._db.execute("DELETE FROM darkens WHERE key = ?", (key,))
+        return sorted(found)
 
     def _confirm(
         self, source_id: str, fetched_at: datetime, previous: SourceState | None
@@ -851,6 +1103,8 @@ class Ledger:
         last: datetime | None,
         *,
         short: _Short | None,
+        moved: bool = False,
+        stale: bool = False,
     ) -> Observed:
         known = {row.key: row for row in self.rows(source_id, include_gone=False)}
         before = {key for key, row in known.items() if row.absent_since is None}
@@ -875,18 +1129,32 @@ class Ledger:
             if not DAY_HEADING.search(row.section or "")
         }
         seen_plain = self._plain.get(source_id, {})
-        moved: dict[bytes, list[LedgerRow]] = {}
+        refiled: dict[bytes, list[LedgerRow]] = {}
         for key, entry in known.items():
             if key not in keys and key in seen_plain and fetched_at - entry.last_seen < FLAP:
-                moved.setdefault(seen_plain[key], []).append(entry)
+                refiled.setdefault(seen_plain[key], []).append(entry)
         self._plain[source_id] = {k: v for k, v in seen_plain.items() if k in known} | plain
-        warm = last is not None and fetched_at - last <= self.longest
+        spell, live_from, old = self._spell(
+            source_id,
+            fetched_at,
+            last,
+            idents,
+            known.values(),
+            broken=moved or stale,
+            churned=churn or key_churn,
+        )
+        undated = moved or old  # nothing tells when what this read adds went up
+        warm = last is not None and fetched_at - last <= self.longest and not moved
+        live = live_from is not None  # a new storm's list: whatever it adds, it adds now
         now = _iso(fetched_at)
         returned: list[bytes] = []
         reappeared: list[bytes] = []
         for key in keys.keys() & known.keys():
             entry = known[key]
             absent = entry.absent_since
+            if absent is not None and moved:
+                reappeared.append(key)  # gone from the old address: this one may be older
+                continue
             if absent is not None and fetched_at - absent >= FLAP:
                 if entry.lapsed:
                     reappeared.append(key)  # T1f: a new appearance, dated as any new key
@@ -900,6 +1168,10 @@ class Ledger:
                 "UPDATE rows SET last_seen = ?, absent_since = NULL, lapsed = 0 WHERE key = ?",
                 (now, key),
             )
+        redated: list[bytes] = []
+        if live_from is not None:
+            standing = [known[key] for key in keys.keys() & known.keys() - set(reappeared)]
+            redated = self._redate(standing, live_from)
         successors: list[bytes] = []
         ambiguous = 0
         oldest: list[datetime] | None = None
@@ -909,17 +1181,17 @@ class Ledger:
             tied = over = False  # over: linked over a new heading, by its words alone
             earlier = known.get(key) or gone_before.get(key)
             seen_before = [] if earlier is None else [earlier]
-            if key in new:
+            if key in new and not undated:
                 replaced = absent_by_ident.get(idents[key]) or []
-                pred, tied = _predecessor(replaced)
-                if not replaced and (replaced := moved.get(plain.get(key, b""), [])):
+                pred, tied = (None, False) if live else _predecessor(replaced)
+                if not replaced and (replaced := refiled.get(plain.get(key, b""), [])) and not live:
                     # all in its own words, so any of them dates it: the one posted first
                     pred, over = min(replaced, key=lambda entry: (entry.hi, entry.key)).key, True
                 seen_before.extend(replaced)  # a successor may re-render the listing's words
             ambiguous += tied
             if pred is not None:
                 successors.append(key)
-            if key in reappeared and not known[key].lapsed:
+            if undated or (key in reappeared and not known[key].lapsed and not live):
                 lo = None
             elif warm and not tied and (pred is not None or not (churn or key_churn)):
                 lo = last
@@ -936,6 +1208,8 @@ class Ledger:
             else:
                 start = Start.COLD
             moments = _sightings(seen_before)
+            if moved or (old and earlier is None):
+                moments = None  # weeks ago, for all the ledger knows
             unlinked = earlier is None and (pred is None or over) and not tied
             if moments is not None and last is not None and (unlinked or not warm):
                 # Unlinked (dated from the last read or not: part of a list moved to another
@@ -973,13 +1247,7 @@ class Ledger:
             if new:
                 self._db.execute("UPDATE rows SET lapsed = 1 WHERE key = ?", (key,))
         gone = self._age(source_id, fetched_at)
-        cutoff = _iso(fetched_at - PRUNE)
-        pruned = [
-            row[0]
-            for row in self._db.execute(
-                "SELECT key FROM rows WHERE source_id = ? AND last_seen < ?", (source_id, cutoff)
-            )
-        ]
+        pruned = self._outlived(source_id, fetched_at - PRUNE)
         for key in pruned:
             self._db.execute("DELETE FROM rows WHERE key = ?", (key,))
             self._db.execute("DELETE FROM derived WHERE key = ?", (key,))
@@ -991,9 +1259,14 @@ class Ledger:
             " rows_last = excluded.rows_last, pending = NULL",
             (source_id, now, outcome.value, len(keys)),
         )
+        self._db.execute(
+            "UPDATE sources SET quiet_since = ?, woke_from = ?, shown = ? WHERE source_id = ?",
+            (_iso(spell.quiet), _iso(spell.woke), spell.shown, source_id),
+        )
         self._note_good(source_id, now)
         self._db.execute(
-            "DELETE FROM good_reads WHERE source_id = ? AND at < ?", (source_id, cutoff)
+            "DELETE FROM good_reads WHERE source_id = ? AND at < ?",
+            (source_id, _iso(fetched_at - PRUNE)),
         )
         return Observed(
             outcome=outcome,
@@ -1005,6 +1278,8 @@ class Ledger:
             churn=churn,
             key_churn=key_churn,
             reappeared=tuple(sorted(reappeared)),
+            moved=moved,
+            redated=tuple(redated),
             counts={
                 "rows": len(keys),
                 "new": len(new),
@@ -1012,11 +1287,26 @@ class Ledger:
                 "ambiguous_successors": ambiguous,
                 "returned": len(returned),
                 "reappeared": len(reappeared),
+                "redated": len(redated),
                 "vanished": len(vanished),
                 "gone": len(gone),
                 "pruned": len(pruned),
             },
         )
+
+    def _outlived(self, source_id: str, cutoff: datetime) -> list[bytes]:
+        """The keys last seen before ``cutoff``, but for those of the last list's days while the
+        ledger still holds that list: a storm's rows go together."""
+        (latest,) = self._db.execute(
+            "SELECT MAX(last_seen) FROM rows WHERE source_id = ?", (source_id,)
+        ).fetchone()
+        last = _when(None if latest is None else str(latest))
+        if last is not None and last >= cutoff:
+            cutoff = min(cutoff, last - LAST_DAYS)
+        found = self._db.execute(
+            "SELECT key FROM rows WHERE source_id = ? AND last_seen < ?", (source_id, _iso(cutoff))
+        )
+        return [row[0] for row in found]
 
     def _note_good(self, source_id: str, now: str | None) -> None:
         """Keep a good read's UTC hour in ``good_reads``.
@@ -1257,10 +1547,10 @@ def cold_census(path: Path, *, stamp_window: timedelta = LONGEST) -> str:
     first sighting (a row with one is dated by it, never withheld, and so is a row of a board
     that also says the day each row is for by a stamp of any age: :func:`_dates_row`). Of them:
     first seen with no good read of their source in the ``LONGEST`` (36 h) before
-    (``good_reads``: a first read or a gap), with one (back after 3 hours on a later day, or a
-    tied successor, or a row new to a list as its clearing was taken), or before what
-    ``good_reads`` keeps (its 14 days before the source's last good read); the rows by UTC
-    first-seen day; and how many sources hold them. ``good_reads``
+    (``good_reads``: a first read or a gap), with one (back after 3 hours on a later day, a tied
+    successor, a list first read at another address, or a row new to a list as its clearing was
+    taken), or before what ``good_reads`` keeps (its 14 days before the source's last good
+    read); the rows by UTC first-seen day; and how many sources hold them. ``good_reads``
     keeps the UTC hours of the good reads only, so a read in the hour of the 36 h edge, or in
     the hour of the row's first sighting, can count on either side of it. It reads
     the ledger read only and never raises."""
@@ -1311,7 +1601,7 @@ def cold_census(path: Path, *, stamp_window: timedelta = LONGEST) -> str:
         f"ledger cold census: {len(rows)} rows present with lo unknown from a cold start "
         "and no row stamp dating them (unknown_start) "
         f"({kinds['first']} with no good read of their source in the 36 h before: a first read "
-        f"or a gap; {kinds['warm']} with one: back after 3 h on a later day, a tied "
-        f"successor, or new as a cleared list was taken; {kinds['past']} before what good_reads "
-        f"keeps) in {len(holding)} sources; by first-seen UTC day: {by_day}"
+        f"or a gap; {kinds['warm']} with one: back after 3 h on a later day, a tied successor, "
+        f"a new address, or new as a cleared list was taken; {kinds['past']} before what "
+        f"good_reads keeps) in {len(holding)} sources; by first-seen UTC day: {by_day}"
     )

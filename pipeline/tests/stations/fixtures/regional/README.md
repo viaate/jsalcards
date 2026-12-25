@@ -64,10 +64,14 @@ This file is generated from the provenance files; edit those, not this.
 | `blox/koam-cgs-20230201.xml` | blox-koam (archive) | https://www.koamnewsnow.com/app/closings/closings.xml ([capture](https://web.archive.org/web/20230201181826id_/https://www.koamnewsnow.com/app/closings/closings.xml)) | 2023-02-01 18:18:26 | 2026-09-27 14:40:05 | `d5d9aa3f64dd6e44…` (1440 bytes) | blox-v1 | blox-cgs-xml | populated | 24 |
 | `blox/koam-live-20260927.xml` | blox-koam (live) | https://www.koamnewsnow.com/app/closings/KOAM-closingsC.xml | 2026-09-27 07:12:49 | 2026-09-27 07:12:49 | `59501bf296a98eb9…` (83 bytes) | blox-v1 | blox-sc-xml | empty | 0 |
 | `blox/koam-page-live-20260927.html` | blox-koam (live) | https://www.koamnewsnow.com/weather/closings-and-delays/ | 2026-09-27 07:10:04 | 2026-09-27 07:10:04 | `877b124061acecce…` (372184 bytes) | blox-v1 | blox-script-page | deferred | 0 |
+| `blox/komu-live-20261224.xml` | blox-komu (live) | https://www.komu.com/app/closings.xml | 2026-12-24 20:57:00 | 2026-12-24 20:57:00 | `8470e590a2a21cee…` (2714 bytes) | blox-v1 | blox-newsticker-xml | empty | 0 |
 | `blox/kxly-page-20210215.html` | blox-kxly (archive) | https://www.kxly.com/weather/school-closures/ ([capture](https://web.archive.org/web/20210215110102id_/https://www.kxly.com/weather/school-closures/)) | 2021-02-15 11:01:02 | 2026-09-27 20:50:49 | `49a9d5a57e60fb39…` (135780 bytes) | blox-v1 | heritage-bti-table | empty | 0 |
 | `blox/kxly-page-20221130.html` | blox-kxly (archive) | https://www.kxly.com/weather/school-closures/ ([capture](https://web.archive.org/web/20221130005457id_/https://www.kxly.com/weather/school-closures/)) | 2022-11-30 00:54:57 | 2026-09-27 20:50:02 | `e7e644bd292977ac…` (28314 bytes) | blox-v1 | heritage-bti-table | populated | 3 |
 | `blox/kxly-page-live-20260927.html` | blox-kxly (live) | https://www.kxly.com/weather/school-closures/ | 2026-09-27 06:57:17 | 2026-09-27 06:57:17 | `ed8d622a453dfa03…` (215859 bytes) | blox-v1 | blox-script-page | deferred | 0 |
+| `blox/wboc-live-20261224.html` | blox-wboc (live) | https://www.wboc.com/closings/ | 2026-12-24 13:25:25 | 2026-12-24 13:25:25 | `a30ca51319697827…` (192566 bytes) | blox-v1 | blox-closings-cards | empty | 0 |
 | `blox/wics-page-20260226.html` | blox-wics (archive) | https://www.newschannel20.com/weather/closings/ ([capture](https://web.archive.org/web/20260226104753id_/https://www.newschannel20.com/weather/closings/)) | 2026-02-26 10:47:53 | 2026-09-27 21:58:17 | `8c642703d6051ea1…` (48657 bytes) | blox-v1 | blox-weather-closings | empty | 0 |
+| `blox/wisc-live-20261224.xml` | blox-wisc (live) | https://www.channel3000.com/app/school-closings/closings.xml | 2026-12-24 21:02:28 | 2026-12-24 21:02:28 | `7037fdb0d4c67e35…` (88 bytes) | blox-v1 | blox-sc-xml | empty | 0 |
+| `blox/wkbt-live-20261224.xml` | blox-wkbt (live) | https://www.news8000.com/app/bticlosings/WKBT-closings-C.xml | 2026-12-24 21:08:56 | 2026-12-24 21:08:56 | `87a7634fa5f792f1…` (83 bytes) | blox-v1 | blox-sc-xml | empty | 0 |
 | `blox/wrcb-live-20260927.html` | blox-wrcb (live) | https://local3news.com/app/closings/closings.html | 2026-09-27 06:20:07 | 2026-09-27 06:20:07 | `cace6542d747c609…` (991 bytes) | blox-v1 | newsticker-html | populated | 2 |
 | `blox/wrcb-page-live-20260927.html` | blox-wrcb (live) | https://www.local3news.com/local-weather/school-closings/ | 2026-09-27 07:10:32 | 2026-09-27 07:10:32 | `114946de35929e34…` (329393 bytes) | blox-v1 | blox-frame-page | deferred | 0 |
 | `blox/wrde-live-20260927.html` | blox-wrde (live) | https://www.coasttv.com/closings/ | 2026-09-27 07:10:37 | 2026-09-27 07:10:37 | `f7b27283c8d89903…` (192023 bytes) | blox-v1 | blox-closings-cards | populated | 2 |
@@ -248,10 +252,14 @@ Notes:
 - `blox/khqa-page-20260226.html`: The weather closings tables, archived empty; no capture of them holds rows.
 - `blox/koam-cgs-20230201.xml`: KOAM's earlier closings file, a CGS Mercury Publisher export; its page now loads KOAM-closingsC.xml.
 - `blox/koam-live-20260927.xml`: Last-Modified Tue, 10 Feb 2026 07:02:46 GMT: the file was last written in the last winter.
+- `blox/komu-live-20261224.xml`: KOMU's NewsTicker export with no closing (the DTD names every field of a record).
 - `blox/kxly-page-20210215.html`: The same page with its no-closings line.
 - `blox/kxly-page-20221130.html`: KXLY's page before BLOX: the schoolclosings.org table written into the page (GTxcel theme).
 - `blox/kxly-page-live-20260927.html`: The page's list script reads /app/closings/closings.xml through xml2json (oClosing.Name1); the file itself answered HTTP 429 after backoff on 2026-09-26 and 2026-09-27. Read at 06:20/06:57 UTC by this part's probe run, which used the same client (PoliteClient, the repository's User-Agent); a later capture of the file answered HTTP 429 (TownNews throttling).
+- `blox/wboc-live-20261224.html`: WBOC's page with no closing: its closings block is empty. Read at 13:25 UTC by the day's survey of stations' pages with the same client (PoliteClient, the repository's User-Agent); at 21:12 UTC the block held one closing, a church's, in the form of Coast TV's cards.
 - `blox/wics-page-20260226.html`: WICS's only capture of the weather closings tables in winter 2026: both tables empty.
+- `blox/wisc-live-20261224.xml`: WISC's closings application file with no closing.
+- `blox/wkbt-live-20261224.xml`: WKBT's closings application file with no closing.
 - `blox/wrcb-live-20260927.html`: Two county school systems listed as Open under TN and GA headings. Read at 06:20/06:57 UTC by this part's probe run, which used the same client (PoliteClient, the repository's User-Agent); a later capture of the file answered HTTP 429 (TownNews throttling).
 - `blox/wrsp-page-20260126.html`: While Sinclair ran it, the page was a Sinclair Next.js page framing a NewsTicker file.
 - `blox/wrsp-page-20260313.html`: The largest capture of the weather closings tables in winter 2026 (267 KB): both tables empty.
