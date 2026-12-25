@@ -12,7 +12,7 @@ import pytest
 
 from predict import world
 from snowlight.live.publishers import PublishError, blob_etag
-from snowlight.predict import cli, learn
+from snowlight.predict import cli, frozen, learn
 from snowlight.predict.alerts_live import UgcIndex
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.forecast_high import HighReader, ReadHighs
@@ -561,6 +561,31 @@ def test_a_high_that_does_not_read_never_holds_up_a_pass(
     assert cli.one_pass(run) == 0
     assert (_day_after_base(host, 3).points, _day_after_base(host, 3).high) == (18, 40)
     assert "day after: Jan 7: nothing listed" in capsys.readouterr().err
+
+
+def test_the_frozen_record_keeps_the_high_and_the_rule_s_unrounded_chance(tmp_path: Path) -> None:
+    """The evening's record of such a day: what January is judged on."""
+    on = world.day_after_high(world.CONFIG)
+    day, now = date(2026, 1, 7), NOW + timedelta(minutes=8)
+    for high, chance in ((38, 0.2413), (None, 0.3249)):
+        run = _after_a_closing(
+            MemoryHost(),
+            lambda _model, wanted, _now, high=high: Highs(
+                {}
+                if high is None
+                else {day: dict.fromkeys(rows, high) for day, rows in wanted.items()}
+            ),
+            on,
+        )
+        run.frozen = tmp_path / str(high)
+        run.now, run.alerts = lambda: now, lambda: (feed("2026-01-07T02:05:00+00:00", 0), True)
+        assert cli.one_pass(run) == 0
+        found = {row.leaid: row for row in frozen.rows(day, day, run.frozen)[day].rows}
+        kept = found.pop(world.DISTRICTS[3])
+        assert (kept.base, kept.situation, kept.high) == ("after_high", "none_after", high)
+        assert (kept.served, kept.p_raw) == (True, pytest.approx(chance, abs=5e-5))
+        assert found
+        assert {row.high for row in found.values()} == {None}
 
 
 def test_the_reader_of_the_highs_is_made_only_while_its_switch_is_on() -> None:

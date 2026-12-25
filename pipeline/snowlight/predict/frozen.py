@@ -127,6 +127,8 @@ ROW_KEYS: Final[Mapping[str, str]] = {
     "b": "the base's kind",
     "lv": "the district's class level before rounding (a class day)",
     "pts": "the class level as published, in points (a class day)",
+    "hi": "the day's forecast high the chance follows (whole degrees F), null where it was not "
+    "read; only on a day right after a winter closing served by it",
     "o": "the exposure offset of the district in its class (log odds)",
     "rs": "the reasons shown: [kind, points] each",
     "sa": "1 when the district said school is on",
@@ -816,7 +818,7 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
         if regular and model.p_rate.size:
             row["lv"] = _r(float(model.p_rate[i, k]))
     if isinstance(base, AfterHighBase):
-        row["hi"] = base.high  # the forecast high the chance follows; null: not read
+        row["hi"] = base.high
     if regular and klass in CLASSES:
         row["o"] = _r(float(offsets[i, CLASSES.index(klass)]), TERM_ROUND)
     if item.why.reasons:
@@ -1571,6 +1573,9 @@ class FrozenRow:
     switch: Mapping[str, Any] = field(default_factory=dict)
     """The freeze header's live switch terms (``arm``, ``sha256``, ``model_sha256`` each; empty
     in rows frozen before predict-next TIMING-AUTO)."""
+    high: int | None = None
+    """The forecast high a day right after a winter closing follows (base ``after_high``); ``None``
+    on any other day, and where it was not read."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1628,6 +1633,7 @@ def _make_row(header: Mapping[str, Any], row: Mapping[str, Any]) -> FrozenRow:
         base=row.get("b"),
         level=_float(row.get("lv")),
         points=None if points is None else int(points),
+        high=None if row.get("hi") is None else int(row["hi"]),
         offset=_float(row.get("o")),
         reasons=tuple((str(kind), int(n)) for kind, n in row.get("rs") or ()),
         said_open=row.get("sa") == 1,

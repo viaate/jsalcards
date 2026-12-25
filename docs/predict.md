@@ -7232,7 +7232,7 @@ most other states fewer schools stay closed a second day. How Snowlight guesses 
 (`nextDayCopy.by_high`), when the site is built with the switch on (`web/tools/day-after-switch.ts`).
 
 **The frozen record** keeps the chance before rounding as `pr`, the situation as it was (`none_after`, or
-the alert day's own) and the high as `hi`. The trial and the competitor job read such a day as they read
+the alert day's own) and the high as `hi` (`null` where it was not read; `FrozenRow.high`). The trial and the competitor job read such a day as they read
 one from Missouri's record: an alert day it holds up as an alert day, any other as a day with no alert.
 
 **The iPhone app needs words of its own**, and nothing waits for them: a base it does not know reads as no
