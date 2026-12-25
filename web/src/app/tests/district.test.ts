@@ -472,6 +472,97 @@ describe('watching a district', () => {
     expect(directoryOf).toHaveBeenCalledWith(STAMP);
   });
 
+  it('says for a link what its schools posted from its own small file, while its chances are on their way', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(CLOSINGS))));
+    const directoryOf = vi.fn(() => Promise.resolve(DIRECTORY));
+    const onAnswer = vi.fn();
+    let give: (part: null) => void = () => undefined;
+    const seen: (DistrictView | null)[] = [];
+    const stop = watchDistrict({
+      files: createDataFiles(['live/closings.json'], 'https://link.snow.test/data/'),
+      directory: directoryOf,
+      early: {
+        district: Promise.resolve({
+          directory: { ...DIRECTORY },
+          bounds: null as never,
+          records: new Map(SCHOOLS.map((record) => [record.id, record])),
+        }),
+        part: new Promise((resolve) => {
+          give = resolve;
+        }),
+      },
+      later: new Promise<void>(() => undefined),
+      onAnswer,
+      id: KC33,
+      onView: (next) => seen.push(next),
+      now: () => new Date('2026-01-13T10:00:00Z'),
+      timeZone: () => ZONE,
+    });
+    await vi.waitFor(() => {
+      expect(seen.at(-1)).toMatchObject({
+        name: 'Kansas City 33',
+        loading: false,
+        chance: null,
+        counts: [{ status: 'closed' }],
+      });
+    });
+    // The map around it and the whole directory wait for all of the answer.
+    expect(onAnswer).not.toHaveBeenCalled();
+    give(null);
+    await vi.waitFor(() => {
+      expect(onAnswer).toHaveBeenCalledTimes(1);
+    });
+    expect(directoryOf).not.toHaveBeenCalled();
+    stop();
+    fetchSpy.mockRestore();
+  });
+
+  it('says what its schools posted as soon as the closings and the directory are in, and the chance when its file comes', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
+      (url instanceof Request ? url.url : url.toString()).includes('predictions')
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve(new Response(JSON.stringify(CLOSINGS))),
+    );
+    const directoryOf = vi.fn(() => Promise.resolve(DIRECTORY));
+    const get = vi.fn((id: string) => Promise.resolve(RECORDS.get(id) ?? null));
+    const seen: (DistrictView | null)[] = [];
+    const stop = watchDistrict({
+      files: createDataFiles(
+        ['predictions/latest.json', 'live/closings.json'],
+        'https://slow.snow.test/data/',
+      ),
+      directory: directoryOf,
+      details: { get },
+      id: KC33,
+      onView: (next) => seen.push(next),
+      // 4 AM in Kansas City: every US clock is on Tuesday, so no school waits for its zone.
+      now: () => new Date('2026-01-13T10:00:00Z'),
+      timeZone: () => ZONE,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(seen.at(-1)).toMatchObject({
+      name: 'Kansas City 33',
+      loading: false,
+      chance: null,
+      counts: [{ status: 'closed' }],
+    });
+    answer(new Response(JSON.stringify({ ...PREDICTIONS, generated_at: '2026-01-13T09:55:00Z' })));
+    await vi.waitFor(() => {
+      expect(seen.at(-1)?.chance?.number).toBe('64');
+    });
+    stop();
+    // Each file, the directory and each school's record read once.
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(directoryOf).toHaveBeenCalledTimes(1);
+    expect(directoryOf).toHaveBeenCalledWith(STAMP);
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
   it('reads the directory again after a read that got no answer, saying it is reading meanwhile, never that there is no such district', async () => {
     vi.useFakeTimers();
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>

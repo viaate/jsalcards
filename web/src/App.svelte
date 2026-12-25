@@ -26,8 +26,10 @@
   import { mapLost } from './app/map-lost';
   import { grantedPlace, opensNearby } from './app/nearby';
   import { STATUS_KEYS, copy, shellFormat } from './copy';
+  import type { Opening } from './app/opening';
   import type { Basemap, MapView, Place } from './map/basemap';
-  import { askAgain, loadBasemap, tellLost } from './map/basemap/load';
+  import { askAgain, tellLost } from './map/basemap/ask-again';
+  import { loadBasemap } from './map/basemap/load';
   import type { Glow } from './map/glow-mount';
   import { markStep, yieldToMain } from './map/basemap/steps';
   import { afterFirstPaint } from './shell/paint';
@@ -229,10 +231,13 @@
     signal: AbortSignal,
     links: LateUrlStore,
     onCreated: (map: Basemap) => void,
+    opening: Opening | undefined,
   ): Promise<MapParts | undefined> {
     // A function, so each check reads the signal afresh after an await.
     const aborted = (): boolean => signal.aborted;
     await afterFirstPaint();
+    // A link's answer comes before any of the map's code (app/opening.ts).
+    await opening?.answered;
     if (aborted() || mapElement === undefined || frameElement === undefined) return;
     const container = mapElement;
     const frame = frameElement;
@@ -251,7 +256,7 @@
     let missed: MapView | null | undefined;
     try {
       const loading = Promise.all([
-        loadBasemap().catch(mapLost),
+        loadBasemap(opening?.aim).catch(mapLost),
         // The map waits on it, so it is asked for again twice only.
         askAgain(() => import('./map/glow-mount'), 2).catch(() => null),
       ]);
@@ -276,6 +281,7 @@
       await yieldToMain();
       if (aborted()) return;
       const view = links.state.view;
+      const open = (await opening?.place(links)) ?? null;
       // Back, or a link read late, while the map is created with `view`: the map goes there next.
       const brought: UrlState[] = [];
       const stopBringing = links.subscribe((state, origin) => {
@@ -286,6 +292,8 @@
           container,
           frame,
           view,
+          open,
+          opening,
           near,
           controls: () => stage?.querySelectorAll(CONTROLS) ?? [],
           // Off the national view, the still goes as the map first shows, never over it.
@@ -298,6 +306,8 @@
       }
       const since = brought.at(-1);
       missed = since === undefined || since.view === view ? undefined : since.view;
+      // Made at a link's place that was left meanwhile (home, Back, closed): the map goes home.
+      if (opening?.left(links) && open) missed ??= null;
       if (aborted()) {
         map.destroy();
         return;
@@ -380,18 +390,17 @@
 
   function onFocus(): void {
     focused = true;
+    // Someone typing keeps the field: a panel picked before that comes in late leaves it alone.
+    focusPanel = false;
     // Coming back to the field shows its results again, even ones Escape hid.
     dismissed = false;
     void services.then((app) => {
       if (app?.searchable !== true) return;
       app.warmSearch();
       if (Results === null) {
-        import('./ui/SearchResults.svelte').then(
-          (module) => {
-            Results = module.default;
-          },
-          () => undefined,
-        );
+        void app.searchResults().then((list) => {
+          Results = list;
+        });
       }
       if (query.trim() !== '' && options === null) runSearch(query);
     });
@@ -514,24 +523,21 @@
     const from = cameFrom;
     cameFrom = null;
     if (from === null) return;
+    // Its panel takes the focus again, as when it was picked.
+    focusPanel = true;
     if (from.pushed && urls?.read === true) history.back();
     else urls?.select({ kind: 'zip', id: from.zip });
   }
 
-  /** Opens a school from the nearby list (or the map), as a pick of it would. */
-  function openNearby(school: Pick<NearbyView, 'id' | 'name' | 'lat' | 'lon'>): void {
-    go({ ...school, kind: 'school' }, school.name, '');
-  }
-
   /**
-   * Opens a school clicked or tapped on the map, its dot, its name or its
-   * light, as a pick of it would: the same step, the same camera, the same
-   * panel, and the focus on it (any click on the map takes it from the search
-   * field).
+   * Opens a school pressed on the map (its dot, its name or its light) or in a
+   * panel's list, as a pick of it would: the same step, the same camera, the
+   * same panel, and the focus on it (any click on the map takes it from the
+   * search field, and a row goes with the panel it was in).
    */
   function openTapped(school: SchoolHit): void {
     focusOpened(school.id);
-    openNearby(school);
+    go({ ...school, kind: 'school' }, school.name, '');
   }
 
   // The panel comes or goes over the map: its labels keep clear of it.
@@ -539,10 +545,15 @@
     (Detail !== null && schoolView !== null) || (Area !== null && areaView !== null),
   );
   let panelWasShown = false;
+  /** Close or Escape was pressed: the keyboard's place goes to the map as the panel goes. */
+  let closing = false;
   $effect(() => {
     if (panelShown === panelWasShown) return;
     panelWasShown = panelShown;
     basemap?.controlsChanged();
+    if (closing && !panelShown && document.activeElement === document.body)
+      basemap?.map.getCanvas().focus({ preventScroll: true });
+    closing = false;
   });
 
   // After a pick the panel takes focus, so the keyboard goes on from where the pick lands.
@@ -553,6 +564,7 @@
   });
 
   function closePanel(): void {
+    closing = true;
     urls?.select(null);
   }
 
@@ -756,12 +768,11 @@
   function openSheet(view: SheetView): void {
     sheetView = view;
     if (Sheet !== null) return;
-    import('./ui/account/AccountSheet.svelte').then(
-      (module) => {
-        Sheet = module.default;
-      },
-      () => undefined,
-    );
+    void services
+      .then((app) => app?.accountSheet())
+      .then((sheet) => {
+        if (sheet !== undefined) Sheet = sheet;
+      });
   }
 
   // An account with no username (a v1 one), or one the admin renamed, picks one before anything else.
@@ -848,7 +859,8 @@
     const mapCreated = new Promise<Basemap>((resolve) => {
       created = resolve;
     });
-    const started = startMap(controller.signal, links, created);
+    const opening = window.snowlightOpen;
+    const started = startMap(controller.signal, links, created, opening);
     const map = started.then((parts) => parts?.basemap);
     const glow = started.then((parts) => parts?.glow ?? null);
     // The app's code once its files have come, each fetched again after a failed download: a
@@ -872,6 +884,7 @@
           links,
           ...(links.read ? {} : { addressOpens: links.opens }),
           formats,
+          opening,
           map,
           mapCreated,
           glow,
@@ -896,6 +909,7 @@
             replay = next;
           },
           onSchool: openTapped,
+          sheetOpen: () => sheetView !== null,
         });
       })
       .catch(() => null);
@@ -906,6 +920,7 @@
       // The address as the page opened on, read with the account code: ?admin asks for the admin view.
       const search = location.search;
       void afterFirstPaint()
+        .then(() => opening?.near)
         .then(() => import('./account/boot'))
         .then(({ asksForAdmin, startAccounts }) => {
           adminWanted = asksForAdmin(search);
@@ -1092,7 +1107,7 @@
       onclose={closePanel}
       onpin={togglePin}
       link={shareable ? schoolLink : undefined}
-      onnearby={openNearby}
+      onnearby={openTapped}
       back={cameFrom?.id === schoolView.id ? { label: cameFrom.label, onback: backToArea } : null}
       onsettle={() => basemap?.controlsChanged()}
       bind:element={detailElement}

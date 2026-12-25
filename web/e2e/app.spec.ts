@@ -394,14 +394,22 @@ function failing(what: string, how: Failing): string {
   return `${what} never answers the first time`;
 }
 
+/** The directory's own files, which a panel waits on only without its small one. */
+const WHOLE_FILE = /details|meta|points/;
+
+/** A link's own small file comes empty (data/open.ts), so its panel reads the whole ones. */
+async function withoutOwnFile(page: Page): Promise<void> {
+  await page.route(/\/data\/schools\/open\//, (route) => route.fulfill({ status: 200, body: '' }));
+}
+
 /**
- * Fails, as `how` says, the first request of `page` that `matching` matches, and lets every later
- * one through. Resolves to the list of the URLs failed, filled in as they are.
+ * Fails, as `how` says, the first request of `page` that `matching` matches (the first `times`),
+ * and lets every later one through. Resolves to the list of the URLs failed, filled in as they are.
  */
-async function failOnce(page: Page, matching: RegExp, how: Failing): Promise<string[]> {
+async function failOnce(page: Page, matching: RegExp, how: Failing, times = 1): Promise<string[]> {
   const failures: string[] = [];
   await page.route(matching, async (route) => {
-    if (failures.length > 0) {
+    if (failures.length >= times) {
       await route.fallback();
       return;
     }
@@ -2343,12 +2351,12 @@ function shapedPredictions(shape: NightShape): string {
  * (`late`: at 3 AM, from the 2 AM one, three hours left). `calm`: no night at all. Every amount is
  * made up, and none is the approved picture's (critic r1 B2) or any real night's of REAL_NIGHTS
  * (critic r2 S1): 7 to 8 inches, heaviest 12 to 4 AM; 3 to 4 inches at 3 AM. Its screenshots are
- * named "made-up-...".
+ * named "made-up-...". `raised`: the evening's, on a day with no alert that the snow raised.
  */
-function nightPredictions(kind: 'evening' | 'late' | 'calm'): string {
+function nightPredictions(kind: 'evening' | 'raised' | 'late' | 'calm'): string {
   const generated = kind === 'late' ? '2026-01-13T09:00:00Z' : '2026-01-13T03:00:00Z';
   const night =
-    kind === 'evening'
+    kind === 'evening' || kind === 'raised'
       ? { least: [0.3, 0.8, 1.6, 2.7, 3.9, 5.0, 6.0, 6.8, 7.3], low: 7.0, high: 8.0, heavy: [2, 6] }
       : { least: [1.0, 2.0, 3.1], low: 3.0, high: 4.0 };
   return JSON.stringify({
@@ -2374,11 +2382,12 @@ function nightPredictions(kind: 'evening' | 'late' | 'calm'): string {
             ...(kind === 'calm' ? {} : { night }),
             why: {
               base: {
-                kind: 'alert',
                 points: 48,
-                alert: 'winter_storm_warning',
                 borrowed: false,
                 live: false,
+                ...(kind === 'raised'
+                  ? { kind: 'similar_days' }
+                  : { kind: 'alert', alert: 'winter_storm_warning' }),
               },
               reasons: [
                 {
@@ -2388,6 +2397,7 @@ function nightPredictions(kind: 'evening' | 'late' | 'calm'): string {
                   high: 8.0,
                   overnight: false,
                   at: '2026-01-13T01:19:00Z',
+                  ...(kind === 'raised' ? { against: 'none' } : {}),
                 },
               ],
             },
@@ -3189,7 +3199,14 @@ test.describe('with data staged', () => {
   });
 
   test('the staged build ships exactly its published files, none of the pipeline’s own', () => {
-    const shipped = filesIn(path.join(root, 'site', 'data')).sort();
+    const all = filesIn(path.join(root, 'site', 'data')).sort();
+    // The small files a link to one school or district opens from (tools/open-files.ts), all of
+    // one version, which the page's code names.
+    const open = /^schools\/open\/[0-9a-f]{10}\/[sd]\d+\.(?:bin|json)$/u;
+    expect(
+      new Set(all.filter((file) => open.test(file)).map((file) => file.split('/')[2])).size,
+    ).toBe(1);
+    const shipped = all.filter((file) => !open.test(file));
     expect(shipped).toEqual([
       'files.json',
       'live/closings.json',
@@ -3631,6 +3648,19 @@ test.describe('with data staged', () => {
         await expect(near, name).toHaveCount(1, { timeout: 30_000 });
         await expect(near.locator('.near-distance'), name).toHaveText(format.apart(2530));
         await expect(near.locator('.glyph'), name).toHaveCount(evening ? 0 : 1);
+        if (evening && name === 'desktop') {
+          // On a short window the panel fills its height, and ends clear above the day line.
+          await page.setViewportSize({ width: 1280, height: 560 });
+          const line = page.locator('.map-day');
+          await expect(line, name).toHaveText('Showing Tuesday', { timeout: 30_000 });
+          const panel = page.locator('aside.detail');
+          expect(
+            await panel.locator('.body').evaluate((body) => body.scrollHeight > body.clientHeight),
+            name,
+          ).toBe(true);
+          const [foot, top] = await Promise.all([panel.boundingBox(), line.boundingBox()]);
+          expect((foot?.y ?? 0) + (foot?.height ?? 0) + 4, name).toBeLessThanOrEqual(top?.y ?? 0);
+        }
         if (evening && name === 'phone') {
           // Opened by its link, the panel is on the page before the day line: its sheet covers
           // the line all the same, and no word of it is drawn over the panel's own.
@@ -4213,13 +4243,10 @@ test.describe('with data staged', () => {
       const zooms = (): Promise<number[]> =>
         page.evaluate(() => (window as unknown as { snowlightZooms: number[] }).snowlightZooms);
       const opensStraight = async (final: number): Promise<void> => {
-        const seen = await zooms();
-        const start = seen[0] ?? 0;
-        expect(start).toBeLessThan(final - 4);
-        // The view it opened on, then only where it is first shown and the settle in: no zoom of
-        // a flight's way in, no stop, and never out again.
+        const after = await zooms();
+        // Made where it is first shown, then only the settle in: never the country, no zoom of a
+        // flight's way in, no stop, and never out again.
         const from = reducedMotion === 'reduce' ? final : final - OPEN_SETTLE_ZOOM;
-        const after = seen.filter((zoom) => zoom > start + 1e-3);
         expect(after.length).toBeGreaterThan(0);
         for (const zoom of after) {
           expect(zoom).toBeGreaterThanOrEqual(from - 1e-3);
@@ -4356,6 +4383,8 @@ test.describe('with data staged', () => {
     await panel.locator('.near').first().click();
     await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
     await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    // The new panel takes the focus, as after a pick in search.
+    await expect(panel).toBeFocused();
     await expectMapNear(page, 39.033929, -94.580311, 15);
     await panel.locator('.close').click();
     await expect(panel).toHaveCount(0);
@@ -4805,10 +4834,14 @@ test.describe('with data staged', () => {
 
     // The districts next door that canceled, from the live file; when this one announces is
     // the chart's to say.
-    await expect(section.locator('.moment')).toHaveText([
-      `${format.time(new Date('2026-01-13T02:41:00Z'), ZONE)} Blue Valley canceled Tuesday`,
-      `${format.time(new Date('2026-01-13T02:52:00Z'), ZONE)} Olathe canceled Tuesday`,
-    ]);
+    // (Their names come with the directory, once the map around the school is drawn.)
+    await expect(section.locator('.moment')).toHaveText(
+      [
+        `${format.time(new Date('2026-01-13T02:41:00Z'), ZONE)} Blue Valley canceled Tuesday`,
+        `${format.time(new Date('2026-01-13T02:52:00Z'), ZONE)} Olathe canceled Tuesday`,
+      ],
+      { timeout: 30_000 },
+    );
     // Each with a filled dot in the map's blue for closed, between the gray time and the words,
     // and a dotted rail from the first dot down to the second.
     const marks = await section.locator('.moment').evaluateAll((nodes) =>
@@ -5132,10 +5165,10 @@ test.describe('with data staged', () => {
     const panel = page.locator('aside.detail');
     const section = panel.locator('.chance');
     await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
-    await expect(section.locator('.moment .label')).toHaveText([
-      /^8:41\sPM CT$/u,
-      /^8:52\sPM CT$/u,
-    ]);
+    await expect(section.locator('.moment .label')).toHaveText(
+      [/^8:41\sPM CT$/u, /^8:52\sPM CT$/u],
+      { timeout: 30_000 },
+    );
     for (const width of [1440, 320]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       // The time's own words, however they wrap, end before the moment's words start.
@@ -6865,6 +6898,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      if (WHOLE_FILE.test(matching.source)) await withoutOwnFile(page);
       const failures = await failOnce(page, matching, how);
       await fixDate(page, SYNTHETIC_NOW);
       await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
@@ -6877,18 +6911,19 @@ test.describe('with data staged', () => {
           throw await withPageState(error, page, failed, problems);
         });
       await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
-      // The school nearest it, keyed with its status today (SYNTHETIC: closed), by the zones and
-      // the directory the panel reads.
-      await expect(panel.locator('.near .glyph.is-closed')).toHaveCount(1, {
-        timeout: FIRST_FLIGHT_MS,
-      });
+      // The school nearest it, keyed with its status today (SYNTHETIC: closed): of its own
+      // district, so with the answer, before the directory is asked for (app/school.ts nearbyZone).
+      const nearest = panel.locator('.near .glyph.is-closed');
+      await expect(nearest).toHaveCount(1, { timeout: FIRST_FLIGHT_MS });
       // It failed, and was asked for again: a retry that fetches anew, not a kept failure (a file
       // the status needs nothing of, as the covered file, a second later: app/school.ts
       // readAgain).
-      expect(failures).toHaveLength(1);
+      await expect.poll(() => failures.length, { timeout: FIRST_FLIGHT_MS }).toBe(1);
       await expect
         .poll(() => requests.filter((url) => matching.test(url)).length)
         .toBeGreaterThanOrEqual(2);
+      expect(failures).toHaveLength(1);
+      await expect(nearest).toHaveCount(1);
       // Every style sheet the page holds has loaded: the panel is drawn as it should be.
       await expectSheetsIn(page);
       expect(await panel.evaluate((element) => getComputedStyle(element).position)).not.toBe(
@@ -6946,6 +6981,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      if (WHOLE_FILE.test(matching.source)) await withoutOwnFile(page);
       const failures = await failOnce(page, matching, how);
       await fixDate(page, SYNTHETIC_NOW);
       await page.goto(`${site}?district=2011640`);
@@ -6977,6 +7013,102 @@ test.describe('with data staged', () => {
     });
   }
 
+  // What search needs at the first tap on its field, each failed once: the text typed is found all
+  // the same, its list drawn as it should be, with nothing typed again (src/app/search.ts). The
+  // list's code is failed twice: its preload takes the first, and its import asks again by itself.
+  for (const [what, matching, how, times] of [
+    ['its results list’s code', /\/assets\/SearchResults-[\w-]{7}\.js(?:\?|$)/u, 'refused', 2],
+    [
+      'its results list’s style sheet',
+      /\/assets\/SearchResults-[\w-]{7}\.css(?:\?|$)/u,
+      'refused',
+      1,
+    ],
+    ['its client’s code', 'src/search/client.ts', 'refused', 1],
+    ['its worker’s code', /\/assets\/worker-[\w-]+\.js(?:\?|$)/u, 'refused', 1],
+    ['its index', /\/data\/search-index\.bin(?:\?|$)/u, 'refused', 1],
+    ['its index', /\/data\/search-index\.bin(?:\?|$)/u, 'server error', 1],
+  ] as const) {
+    const name = failing(what, how).replace(/once$/u, times === 2 ? 'twice' : 'once');
+    test(`search finds the school typed when ${name}`, async ({ browser }) => {
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      const { problems } = watch(page);
+      const failures = await failOnce(
+        page,
+        typeof matching === 'string' ? chunkHolding(path.join(root, 'site'), matching) : matching,
+        how,
+        times,
+      );
+      await page.goto(site);
+      await waitForMap(page);
+      const input = page.locator('input.search-input');
+      await input.click();
+      await input.pressSequentially('wrenwood');
+      const results = page.locator('.results');
+      await expect(results.getByRole('option').first()).toContainText('Wrenwood', {
+        timeout: 15_000,
+      });
+      expect(failures).toHaveLength(times);
+      expect(await results.evaluate((element) => getComputedStyle(element).position)).toBe(
+        'absolute',
+      );
+      expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
+      await context.close();
+    });
+  }
+
+  // An iPhone's keyboard covers the page's foot and shrinks only the visual viewport.
+  test('the search results end above a phone’s keyboard and scroll to the last one, in Schools and in Flights', async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const VISIBLE = 240;
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 664 },
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const view = window.visualViewport;
+      if (view === null) return;
+      let height: number | null = null;
+      Object.defineProperty(view, 'height', { get: () => height ?? window.innerHeight });
+      (window as unknown as { keyboard: (visible: number) => void }).keyboard = (visible) => {
+        height = visible;
+        view.dispatchEvent(new Event('resize'));
+      };
+    });
+    const reach = async (list: string, field: Locator, text: string): Promise<void> => {
+      await field.click();
+      await field.fill(text);
+      const options = page.locator(`${list} [role="option"]`);
+      await expect(options.nth(1)).toBeVisible({ timeout: 30_000 });
+      await page.evaluate((visible) => {
+        (window as unknown as { keyboard: (visible: number) => void }).keyboard(visible);
+      }, VISIBLE);
+      const bottom = (of: Locator): Promise<number> =>
+        of.evaluate((element) => element.getBoundingClientRect().bottom);
+      await expect.poll(() => bottom(page.locator(list))).toBeLessThanOrEqual(VISIBLE);
+      await page.locator(list).evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      expect(await bottom(options.last())).toBeLessThanOrEqual(VISIBLE);
+    };
+    await page.goto(site);
+    await waitForMap(page);
+    await reach('.results', page.locator('input.search-input'), 'kansas');
+    await page.goto(`${site}?mode=flights`);
+    await reach(
+      '.fl-results',
+      page.getByRole('combobox', { name: 'Search an airport, flight or route' }),
+      'San',
+    );
+    await context.close();
+  });
+
   // The directory, or its points, never answered the first time: the read is given up once it
   // has had nothing for twenty seconds (data/files.ts READ_TIMEOUT_MS), both its requests with
   // it, and the panel that waits on it reads it again then (data/directory.ts loadDirectory),
@@ -7007,15 +7139,22 @@ test.describe('with data staged', () => {
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
-      // The school nearest it, keyed with its status today (SYNTHETIC: closed), once the
-      // directory is read again.
-      await expect(panel.locator('.near .glyph.is-closed'))
+      // The school nearest it, keyed with its status today (SYNTHETIC: closed): with the answer,
+      // and still once the directory is read again.
+      const nearest = panel.locator('.near .glyph.is-closed');
+      await expect(nearest)
         .toHaveCount(1, { timeout: FIRST_FLIGHT_MS })
         .catch(async (error: unknown) => {
           throw await withPageState(error, page, failed, problems);
         });
+      await expect.poll(() => failures.length, { timeout: FIRST_FLIGHT_MS }).toBe(1);
+      await expect
+        .poll(() => requests.filter((url) => matching.test(url)).length, {
+          timeout: FIRST_FLIGHT_MS,
+        })
+        .toBeGreaterThanOrEqual(2);
       expect(failures).toHaveLength(1);
-      expect(requests.filter((url) => matching.test(url)).length).toBeGreaterThanOrEqual(2);
+      await expect(nearest).toHaveCount(1);
       // The stalled request was called off by the page itself; nothing else failed.
       expect(failed.filter((request) => !request.startsWith('net::ERR_ABORTED '))).toEqual([]);
       expect(problems.filter((problem) => problem.startsWith('pageerror'))).toEqual([]);
@@ -7033,6 +7172,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      await withoutOwnFile(page);
       const failures = await failOnce(page, matching, 'stalled');
       await fixDate(page, SYNTHETIC_NOW);
       await page.goto(`${site}?district=2011640`);
@@ -7290,7 +7430,7 @@ test.describe('with data staged', () => {
   }
 
   // Flights hides Schools' controls from the first paint, and needs the map. Vite tells the page of
-  // a failed import, and nothing but the map's loader of a failed file (load.ts tellLost).
+  // a failed import, and nothing but the map's loader of a failed file (ask-again.ts tellLost).
   for (const [what, matching] of [
     ['the bundled lines', /\/geo\/us-lines\.[\w-]+\.json(?:\?|$)/u],
     ['the bundled names', /\/geo\/us-names\.[\w-]+\.json(?:\?|$)/u],
@@ -7592,25 +7732,20 @@ test.describe('with data staged', () => {
       await expect(updated.locator('time')).toHaveAttribute('datetime', '2026-01-12T12:42:00Z');
       await expect(updated.locator('.dot')).toHaveCount(1);
 
-      // On the search field's line at the right edge; on a phone, across from the wordmark,
-      // just before the menu's button at the end of that line.
+      // On the search field's line at the right edge; on a phone, whose strip has no room for it
+      // beside the mode switch, just under the field, at its right end.
+      await expect(page.locator('.mode-switch')).toBeVisible({ timeout: 30_000 });
       const line = await updated.boundingBox();
       const field = await page.locator('.search').boundingBox();
-      const name = await page.locator('h1.wordmark').boundingBox();
-      const button = await page.locator('button.menu-button').boundingBox();
-      if (line === null || field === null || name === null || button === null) {
-        throw new Error('no box');
-      }
+      if (line === null || field === null) throw new Error('no box');
       if (viewport.width >= 720) {
         expect(Math.abs(line.y + line.height / 2 - (field.y + field.height / 2))).toBeLessThan(1);
         expect(Math.abs(viewport.width - 20 - (line.x + line.width))).toBeLessThan(3);
         expect(line.x).toBeGreaterThan(field.x + field.width + 100);
       } else {
-        expect(Math.abs(line.y + line.height / 2 - (name.y + name.height / 2))).toBeLessThan(1);
-        expect(line.y + line.height).toBeLessThanOrEqual(field.y);
-        expect(line.x + line.width).toBeLessThanOrEqual(button.x - 8);
-        expect(button.x - (line.x + line.width)).toBeLessThan(12);
-        expect(line.x).toBeGreaterThan(name.x + name.width + 24);
+        expect(line.y).toBeGreaterThan(field.y + field.height + 4);
+        expect(line.y).toBeLessThan(field.y + field.height + 16);
+        expect(Math.abs(field.x + field.width - 8 - (line.x + line.width))).toBeLessThan(3);
       }
 
       // Offline, it says so, and keeps the file's time.
@@ -7642,7 +7777,67 @@ test.describe('with data staged', () => {
     await later.close();
   });
 
-  test('the update time at its longest keeps beside the field, and the list opens under it', async ({
+  test('typing keeps the search field when the panel picked before comes in late', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/assets\/DetailPanel-[\w-]{7}\.js/u, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.clock.setFixedTime(SYNTHETIC_NOW);
+    await page.goto(site);
+    await waitForMap(page);
+    const field = page.locator('input.search-input');
+    await field.fill('wrenwood');
+    await page.locator('.results').getByRole('option').first().click();
+    await field.fill('');
+    await field.pressSequentially('wren');
+    release();
+    await expect(page.locator('aside.detail')).toBeVisible({ timeout: 20_000 });
+    await expect(field).toBeFocused();
+    await page.keyboard.type('wood');
+    await expect(field).toHaveValue('wrenwood');
+    await context.close();
+  });
+
+  test('on a phone the update time is not drawn while a full sheet, the results or the menu covers its place', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.clock.setFixedTime(SYNTHETIC_NOW);
+    await page.goto(site);
+    await waitForMap(page);
+    const updated = page.locator('.updated');
+    await expect(updated).toBeVisible({ timeout: 30_000 });
+    await expect(updated).toHaveCSS('opacity', '1');
+    await page.locator('button.menu-button').click();
+    await expect(page.locator('aside.menu')).toBeVisible();
+    await expect(updated).toHaveCSS('opacity', '0');
+    await page.keyboard.press('Escape');
+    await expect(updated).toHaveCSS('opacity', '1');
+    await page.locator('input.search-input').fill('wrenwood');
+    const first = page.locator('.results').getByRole('option').first();
+    await expect(first).toBeVisible();
+    await expect(updated).toHaveCSS('opacity', '0');
+    await first.click();
+    // The sheet at its first height leaves the line alone.
+    const sheet = page.locator('aside.detail');
+    await expect(sheet).toHaveAttribute('data-detent', 'open');
+    await expect(updated).toHaveCSS('opacity', '1');
+    await sheet.locator('.grip').click();
+    await expect(sheet).toHaveAttribute('data-detent', 'full');
+    await expect(updated).toHaveCSS('opacity', '0');
+    await context.close();
+  });
+
+  test('the update time at its longest keeps clear of the field, the menu’s button and the mode switch, and the list opens under the field', async ({
     browser,
   }) => {
     const zone = 'America/Chicago';
@@ -7651,34 +7846,57 @@ test.describe('with data staged', () => {
     const nextDay = new Date('2026-01-13T15:00:00Z');
 
     /**
-     * The line's words right of the field and of the menu's button just after it, clear of both,
-     * inside the strip, ending at its edge.
+     * The line's words in full, at the page's right edge: from 1280 px inside the strip, right of
+     * the mode switch, and narrower just under it. With the account's room kept or not, as builds
+     * with an accounts API and without one are.
      */
-    async function besideField(page: Page, width: number, where: string): Promise<void> {
-      const field = await page.locator('.search').boundingBox();
-      const button = await page.locator('button.menu-button').boundingBox();
-      const name = await page.locator('h1.wordmark').boundingBox();
-      if (field === null || button === null || name === null) throw new Error('no field');
-      const words = await page.locator('.updated time').evaluate((time) => {
-        const range = document.createRange();
-        range.selectNodeContents(time);
-        const { left, right, top, bottom } = range.getBoundingClientRect();
-        return { left, right, top, bottom, clipped: time.scrollWidth > time.clientWidth };
-      });
-      expect(words.clipped, where).toBe(false);
-      if (width < 720) {
-        // A phone: between the wordmark and the menu's button on their line, over the field.
-        expect(words.left, where).toBeGreaterThanOrEqual(name.x + name.width + 12);
-        expect(words.right, where).toBeLessThanOrEqual(button.x - 8);
-        expect(words.top, where).toBeGreaterThanOrEqual(0);
-        expect(words.bottom, where).toBeLessThanOrEqual(field.y);
-        return;
+    async function clearOfStrip(page: Page, width: number, where: string): Promise<void> {
+      for (const accounts of [false, true]) {
+        const at = await page.evaluate((kept) => {
+          document.documentElement.toggleAttribute('data-accounts', kept);
+          const box = (selector: string): { left: number; right: number; bottom: number } => {
+            const found = document.querySelector(selector)?.getBoundingClientRect();
+            if (found === undefined) throw new Error(`no ${selector}`);
+            return { left: found.left, right: found.right, bottom: found.bottom };
+          };
+          const time = document.querySelector('.updated time');
+          if (time === null) throw new Error('no update time');
+          const range = document.createRange();
+          range.selectNodeContents(time);
+          const { left, right, top, bottom } = range.getBoundingClientRect();
+          const clipped = time.scrollWidth > time.clientWidth;
+          const room = getComputedStyle(document.documentElement).getPropertyValue(
+            '--account-room',
+          );
+          document.documentElement.removeAttribute('data-accounts');
+          return {
+            words: { left, right, top, bottom, clipped },
+            kept: room !== '',
+            field: box('.search'),
+            fieldTop: document.querySelector('.search')?.getBoundingClientRect().top ?? 0,
+            strip: box('header.bar'),
+            switcher: box('.mode-switch'),
+          };
+        }, accounts);
+        const { words, field, switcher } = at;
+        const here = `${where}${accounts ? ', account' : ''}`;
+        expect(at.kept, here).toBe(accounts);
+        expect(words.clipped, here).toBe(false);
+        expect(words.left, here).toBeGreaterThanOrEqual(at.strip.left);
+        if (width >= 1280) {
+          expect(words.left, here).toBeGreaterThanOrEqual(switcher.right + 12);
+          expect(Math.abs(width - 20 - (accounts ? 180 : 0) - words.right), here).toBeLessThan(4);
+          expect(words.top, here).toBeGreaterThanOrEqual(at.fieldTop);
+          expect(words.bottom, here).toBeLessThanOrEqual(field.bottom);
+        } else {
+          expect(words.top, here).toBeGreaterThanOrEqual(field.bottom + 4);
+          expect(words.top, here).toBeGreaterThanOrEqual(switcher.bottom);
+          expect(words.bottom - words.top, here).toBeLessThan(24);
+          expect(Math.abs(at.strip.right - (width < 720 ? 8 : 0) - words.right), here).toBeLessThan(
+            4,
+          );
+        }
       }
-      expect(button.x, where).toBeGreaterThanOrEqual(field.x + field.width + 8);
-      expect(words.left, where).toBeGreaterThanOrEqual(button.x + button.width + 12);
-      expect(Math.abs(width - 20 - words.right), where).toBeLessThan(4);
-      expect(words.top, where).toBeGreaterThanOrEqual(field.y);
-      expect(words.bottom, where).toBeLessThanOrEqual(field.y + field.height);
     }
 
     for (const viewport of [
@@ -7687,6 +7905,8 @@ test.describe('with data staged', () => {
       { width: 720, height: 900 },
       { width: 800, height: 900 },
       { width: 1024, height: 768 },
+      { width: 1279, height: 800 },
+      { width: 1280, height: 800 },
       { width: 844, height: 390 },
     ]) {
       const where = `${String(viewport.width)}x${String(viewport.height)}`;
@@ -7708,17 +7928,16 @@ test.describe('with data staged', () => {
       expect(Math.abs(list.x - field.x), where).toBeLessThan(0.5);
       expect(Math.abs(list.width - field.width), where).toBeLessThan(0.5);
       expect(list.y, where).toBeGreaterThan(field.y + field.height);
-      await input.press('Escape');
-      await input.press('Escape');
 
       const updated = page.locator('.updated');
       await expect(updated).toHaveText(format.updatedAt(generated, zone, nextDay), {
         timeout: 30_000,
       });
-      await besideField(page, viewport.width, where);
+      await expect(page.locator('.mode-switch')).toBeVisible({ timeout: 30_000 });
+      await clearOfStrip(page, viewport.width, where);
       await context.setOffline(true);
       await expect(updated).toHaveText(format.offline(generated, zone, nextDay));
-      await besideField(page, viewport.width, `${where}, offline`);
+      await clearOfStrip(page, viewport.width, `${where}, offline`);
       await context.setOffline(false);
       expect(problems).toEqual([]);
       await context.close();
@@ -7954,8 +8173,9 @@ test.describe('with data staged', () => {
     });
 
     // Asked for again past the hung try, under a new address; the address bar left as the link was.
-    await expect.poll(() => held.length, { timeout: FIRST_FLIGHT_MS }).toBeGreaterThan(1);
-    expect(new Set(held.map((route) => route.request().url())).size).toBe(held.length);
+    // (The opener asks for it first, at the address the first try joins.)
+    await expect.poll(() => held.length, { timeout: FIRST_FLIGHT_MS }).toBeGreaterThan(2);
+    expect(new Set(held.map((route) => route.request().url())).size).toBe(held.length - 1);
     expect(page.url()).toBe(link);
     await context.close();
   });
@@ -8825,7 +9045,7 @@ test.describe('with data staged', () => {
         serviceWorkers: 'block',
       });
       const page = await context.newPage();
-      let kind: 'evening' | 'late' | 'calm' = 'evening';
+      let kind: 'evening' | 'raised' | 'late' | 'calm' = 'evening';
       let clock = new Date('2026-01-13T03:05:00Z');
       await fixDate(page, clock);
       const { problems } = watch(page);
@@ -8883,6 +9103,19 @@ test.describe('with data staged', () => {
         } else await panel.screenshot({ path: file });
       };
       await shoot('made-up-9pm');
+
+      // The same night with no alert, the chance raised by the snow alone: the reason still shows.
+      kind = 'raised';
+      await page.reload();
+      await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
+      await expect(chart.locator('.col')).toHaveCount(10);
+      await expect(section.locator('.reason')).toHaveText(
+        'No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up.',
+      );
+      await expect(section.locator('.sum > li').nth(1).locator('p').first()).toHaveText(
+        'The forecast has snow by noon. So the chance goes up.',
+      );
+      await shoot('made-up-raised');
 
       // 3 AM: three hours left, from the 2 AM forecast; no span to name.
       kind = 'late';
@@ -9070,6 +9303,8 @@ test.describe('with data staged', () => {
         await page.route('**/data/live/closings.json*', (route) =>
           route.fulfill({ contentType: 'application/json', body: quietClosings(now) }),
         );
+        // The school is made up in the details above: its own small file comes empty.
+        await withoutOwnFile(page);
         const panel = page.locator('aside.detail');
         const section = panel.locator('.chance');
         const chart = section.locator('.chart');

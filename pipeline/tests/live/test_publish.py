@@ -338,8 +338,8 @@ def test_t10e_a_spike_that_changes_holds_again(rig: Rig) -> None:
     assert again.refusals == ("spike_hold",)
 
 
-@pytest.mark.parametrize(("gone", "shown"), [(1, True), (200, True), (201, False)])
-def test_t10e_a_spike_is_the_same_while_nine_in_ten_of_its_rows_are_still_there(
+@pytest.mark.parametrize(("gone", "shown"), [(1, True), (100, True), (101, False)])
+def test_t10e_a_spike_is_the_same_while_nearly_all_of_its_rows_are_still_there(
     gone: int, shown: bool, rig: Rig
 ) -> None:
     """In a big storm some listing is taken back or reworded between any two passes: that

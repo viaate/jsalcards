@@ -24,6 +24,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 
 import { devices, expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -31,6 +32,8 @@ import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
 import { copy } from '../src/copy';
+import { districtBucket, schoolBucket } from '../src/data/open-address';
+import type { DistrictsFile, SchoolsFile } from '../src/data/open-format';
 import { FLIGHT_LEAD } from '../src/map/basemap/flight';
 import { HELD_FRAME_CLASS } from '../src/map/basemap/held-frame';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
@@ -539,6 +542,38 @@ test('the build ships the pipeline’s own files, under names that change with t
     expect(file).toMatch(/^schools\/areas\/(?:\d+|index)\.[0-9a-f]{10}\.json$/);
     expect(file).toContain(sha256(path.join(data, file)).slice(0, 10));
   }
+  // The small files a link to one school or district opens from (tools/open-files.ts), made by the
+  // build: one version of them, that holds each school once, in the file the page asks for, and
+  // each district at its own place in the directory.
+  const open = shipped.filter((file) => file.startsWith('schools/open/'));
+  expect(new Set(open.map((file) => path.posix.dirname(file))).size).toBe(1);
+  const { ids } = (
+    JSON.parse(readFileSync(path.join(SITE_DATA, 'schools/meta.json'), 'utf8')) as {
+      districts: { ids: string[] };
+    }
+  ).districts;
+  const opened = new Set<string>();
+  const misplaced: string[] = [];
+  for (const file of open) {
+    const [, kind, bucket] = /\/([sd])(\d+)\.bin$/u.exec(file) ?? [];
+    const held = JSON.parse(gunzipSync(readFileSync(path.join(data, file))).toString()) as
+      SchoolsFile | DistrictsFile;
+    expect(held.directory.schools).toBe(meta.count);
+    if ('r' in held) {
+      for (const [, id] of held.t.slice(0, held.r.length)) {
+        if (kind !== 's' || opened.has(id) || String(schoolBucket(id)) !== bucket)
+          misplaced.push(id);
+        opened.add(id);
+      }
+    } else {
+      for (const [id, { index: at }] of Object.entries(held.d)) {
+        if (kind !== 'd' || ids[at] !== id || String(districtBucket(id)) !== bucket)
+          misplaced.push(id);
+      }
+    }
+  }
+  expect(misplaced).toEqual([]);
+  expect(opened.size).toBe(meta.count);
   // The build's own list of them, for the iPhone app (tools/data-files.ts).
   const list = JSON.parse(readFileSync(path.join(data, 'files.json'), 'utf8')) as {
     files: Record<string, string>;
@@ -552,13 +587,14 @@ test('the build ships the pipeline’s own files, under names that change with t
       file !== 'files.json' &&
       !/^(schools\/(meta|points|schools)|search-index)\.[0-9a-f]{10}\./.test(file) &&
       !details.includes(file) &&
-      !areas.includes(file),
+      !areas.includes(file) &&
+      !open.includes(file),
   );
   for (const file of rest) {
     expect(sha256(path.join(data, file))).toBe(sha256(path.join(SITE_DATA, file)));
   }
   expect(shipped.filter((file) => /internal|\.jsonl$|^search\//.test(file))).toEqual([]);
-  expect(shipped).toHaveLength(rest.length + details.length + areas.length + 5);
+  expect(shipped).toHaveLength(rest.length + details.length + areas.length + open.length + 5);
   expect(index).toMatch(/^search-index\.[0-9a-f]{10}\.bin$/);
 });
 
@@ -749,6 +785,77 @@ test('the menu shows the dots, dust and names of public schools, private ones or
   await toggle(copy.menu.public);
   await expect.poll(filters).toEqual([...layers.map(() => null), ring]);
   await expect.poll(dust).toEqual({ dust: all, dustHidden: 0 });
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
+/** Takes the map's WebGL context, or gives it back. */
+function contextLost(page: Page, lost: boolean): Promise<void> {
+  return page.evaluate(async (lost) => {
+    const kept = window as unknown as { loss_?: WEBGL_lose_context | null | undefined };
+    const canvas = window.snowlightMap?.getCanvas();
+    kept.loss_ ??= canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context');
+    const heard = new Promise((resolve) => {
+      window.snowlightMap?.once(lost ? 'webglcontextlost' : 'webglcontextrestored', resolve);
+    });
+    if (lost) kept.loss_?.loseContext();
+    else kept.loss_?.restoreContext();
+    await heard;
+  }, lost);
+}
+
+test('Schools has its dots and names when it was picked while the browser held back the WebGL context', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const { problems } = watch(page);
+  await page.goto(`${site}?mode=flights&at=${String(NASHUA.lat)},${String(NASHUA.lon)},13`);
+  await settle(page);
+  const schools = page.locator('[data-mode-key="schools"]');
+  await expect(schools).toBeVisible();
+  await contextLost(page, true);
+  await schools.click();
+  await contextLost(page, false);
+  for (const layer of ['school-dots', 'school-names']) {
+    await expect
+      .poll(async () => (await drawn(page, layer)).length, { timeout: 60_000 })
+      .toBeGreaterThan(0);
+  }
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
+test('a school picked and a kind hidden while the browser holds back the WebGL context are on the map once it is back', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const { problems } = watch(page);
+  await page.goto(`${site}?at=${String(NASHUA.lat)},${String(NASHUA.lon)},13`);
+  await settle(page);
+  await expect.poll(async () => (await drawn(page, 'school-dots')).length).toBeGreaterThan(0);
+  const filters = (): Promise<unknown[]> =>
+    page.evaluate(
+      (ids) => ids.map((id) => window.snowlightMap?.getFilter(id) ?? null),
+      ['school-dots', 'school-light', 'school-names', 'school-space'],
+    );
+  await contextLost(page, true);
+  await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
+  await page.locator('aside.menu label.item', { hasText: copy.menu.private }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('combobox').fill('nashua elementary');
+  await page.getByRole('option').filter({ hasText: NASHUA_NAME }).first().click();
+  await expect(page.locator('aside.detail')).toBeVisible();
+  await contextLost(page, false);
+
+  // The open school has its ring, and only public schools and it have a dot.
+  await expect
+    .poll(async () => (await drawn(page, 'school-selected')).map(({ id }) => id), {
+      timeout: 60_000,
+    })
+    .toContain(NASHUA.id);
+  for (const filter of await filters()) expect(JSON.stringify(filter)).toContain(NASHUA.id);
   expect(problems).toEqual([]);
   await context.close();
 });
@@ -1231,7 +1338,8 @@ for (const { name, query, pick, straight } of OFF_SCREEN) {
     const closest = straight ? zoom : zoom - FLIGHT_LEAD;
     expect(Math.min(...there.map((frame) => frame.zoom))).toBeGreaterThan(closest - 0.01);
     if (!straight) expect(Math.min(...there.map((frame) => frame.zoom))).toBeLessThan(zoom - 1);
-    expect(await page.locator(`canvas.${HELD_FRAME_CLASS}`).count()).toBe(0);
+    // The map can be at rest under the last of the fade (HELD_FRAME_FADE_MS).
+    await expect(page.locator(`canvas.${HELD_FRAME_CLASS}`)).toHaveCount(0);
     expect(blankFrames(frames)).toEqual([]);
     // Past the handover every frame not under the held view draws street tiles.
     const bare = frames.filter(

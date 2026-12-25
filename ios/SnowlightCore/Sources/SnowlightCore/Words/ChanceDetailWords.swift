@@ -800,8 +800,8 @@ enum ChanceWords {
         let district: String
         let now: Int64
         let zones: ChanceZones
-        /// The night's chart shows: the snow line then says its comparison alone, never a second
-        /// forecast's amount (`said.night`).
+        /// The night's chart shows: the snow line then says its comparison alone, or with none
+        /// only that there is snow, never a second forecast's amount (`said.night`, `charted`).
         let night: Bool
     }
 
@@ -834,11 +834,18 @@ enum ChanceWords {
             }
             if context.night || low == nil || high == nil {
                 // The night's chart gives the amount, or the forecast leaves the range: the
-                // comparison alone; with none, nothing can be said.
-                guard let usual = most else {
+                // comparison alone. With none, beside the chart, only that there is snow; with no
+                // chart nothing can be said.
+                let when = dated ? by : ""
+                if let usual = most {
+                    said.append("The forecast has \(than) snow\(when) than \(usual).")
+                } else if context.night {
+                    said.append(part.points < 0
+                        ? "We count how much snow the forecast has\(when)."
+                        : "The forecast has snow\(when).")
+                } else {
                     throw SiteRefusal()
                 }
-                said.append("The forecast has \(than) snow\(dated ? by : "") than \(usual).")
             } else if let least = low, let top = high {
                 if top == 0, overnight || most == nil {
                     throw SiteRefusal()

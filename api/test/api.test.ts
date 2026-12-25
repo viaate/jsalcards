@@ -31,7 +31,8 @@ function keys(email: string, key: string) {
     email_salt: createHash('sha256').update(`snowlight-v1|${login}`).digest('base64url'),
     name_key: fakeKey(`name|${login}`),
     name_salt: nameSalt,
-    username: `snowfan_${userCounter}`,
+    // The count in letters: some numbers are blocked in a username (src/usernames).
+    username: `snowfan_${String(userCounter).replace(/\d/g, (d) => 'abcdefghij'[Number(d)]!)}`,
   };
 }
 
@@ -420,6 +421,97 @@ describe('rate limits', () => {
     );
   });
 
+  it('stops wrong current passwords after 10 in one session, and only there', async () => {
+    const key = fakeKey('holder');
+    const { body } = await signup('holder@example.com', 'Holder', key);
+    const other = await api.call('POST', '/v1/login', {
+      body: { login: 'holder@example.com', key },
+      ip: ip(),
+    });
+    const change = (token: string, current_key: string) =>
+      api.call('PATCH', '/v1/me', { token, body: { current_key, new_key: key } });
+    const remove = (token: string, guess: string) =>
+      api.call('DELETE', '/v1/me', { token, body: { key: guess } });
+    // Changing the password and deleting the account share one count, from any address.
+    const tries = [];
+    for (let i = 0; i < 12; i++) {
+      const send = i % 2 === 0 ? change : remove;
+      tries.push((await send(body.token, fakeKey(`guess${i}`))).status);
+    }
+    assert.deepEqual(tries, [...Array<number>(10).fill(403), 429, 429]);
+    assert.equal((await change(body.token, key)).status, 429);
+    assert.equal((await remove(body.token, key)).status, 429);
+    // The owner's own session still changes the password, which ends the first one.
+    assert.equal((await change(other.body.token, key)).status, 200);
+    assert.equal((await api.call('GET', '/v1/me', { token: body.token })).status, 401);
+  });
+
+  it('does not count right current passwords', async () => {
+    const key = fakeKey('right-one');
+    const { body } = await signup('right.one@example.com', 'Right', key);
+    // A right password with a change that is then refused keeps the session as it is.
+    for (let i = 0; i < 12; i++) {
+      const r = await api.call('PATCH', '/v1/me', {
+        token: body.token,
+        body: { current_key: key, new_key: 'short' },
+      });
+      assert.equal(r.status, 400);
+    }
+  });
+
+  it('answers 5 email changes a day for one account, taken or not, and still renames', async () => {
+    const key = fakeKey('asker');
+    await signup('asked@example.com');
+    const { body } = await signup('asker@example.com', 'Asker', key);
+    let token = body.token;
+    const ask = async (email: string, current_key = key) => {
+      const r = await api.call('PATCH', '/v1/me', {
+        token,
+        body: { email, current_key, new_key: key },
+      });
+      token = r.body.token ?? token;
+      return r;
+    };
+    // A wrong password and the email it already has ask nothing.
+    assert.equal((await ask('asked@example.com', fakeKey('not-it'))).status, 403);
+    assert.equal((await ask('asker@example.com')).status, 200);
+    const statuses = [];
+    for (let i = 0; i < 5; i++)
+      statuses.push((await ask(i % 2 === 0 ? 'asked@example.com' : `free${i}@example.com`)).status);
+    assert.deepEqual(statuses, [409, 200, 409, 200, 409]);
+    for (const email of ['asked@example.com', 'free9@example.com']) {
+      const over = await ask(email);
+      assert.equal(over.status, 429);
+      assert.equal(over.body.error, 'too_many_emails');
+    }
+    const named = await api.call('PATCH', '/v1/me', { token, body: { name: 'Asker Two' } });
+    assert.equal(named.status, 200);
+    // Its count goes with the account.
+    const counts = () => api.sql("SELECT * FROM rate_limits WHERE bucket LIKE 'email-change:%'");
+    const before = (await counts()).length;
+    assert.equal((await api.call('DELETE', '/v1/me', { token, body: { key } })).status, 200);
+    assert.equal((await counts()).length, before - 1);
+  });
+
+  it('counts every address of one IPv6 /64 as one, and another /64 apart', async () => {
+    const wrong = async (i: number, address: string) =>
+      (
+        await api.call('POST', '/v1/login', {
+          body: { login: `six${i}@example.com`, key: fakeKey('bad') },
+          ip: address,
+        })
+      ).status;
+    const tries = [];
+    for (let i = 0; i < 12; i++)
+      tries.push(await wrong(i, `2001:db8:64:1:${i + 1}:2:3:${(i * 791).toString(16)}`));
+    assert.deepEqual(tries, [...Array<number>(10).fill(401), 429, 429]);
+    assert.equal(await wrong(12, '2001:db8:64:2::1'), 401);
+    // IPv4 addresses beside each other still have a budget each.
+    const beside = [];
+    for (let i = 0; i < 12; i++) beside.push(await wrong(i, `100.64.20.${i + 1}`));
+    assert.deepEqual(beside, Array<number>(12).fill(401));
+  });
+
   it('keeps no address in the clear', async () => {
     const rows = await api.sql('SELECT bucket FROM rate_limits');
     assert.ok(rows.length > 0);
@@ -490,6 +582,129 @@ describe('sessions', () => {
       ip: ip(),
     });
     assert.equal(relog.status, 200);
+  });
+
+  /** Runs `sql` in the database at each `when`, as another request's write in between would. */
+  async function between(when: string, sql: string, run: () => Promise<void>): Promise<void> {
+    await api.sql(`CREATE TRIGGER meanwhile ${when} BEGIN ${sql}; END`);
+    try {
+      await run();
+    } finally {
+      await api.sql('DROP TRIGGER meanwhile');
+    }
+  }
+
+  it('gives no session to a login whose password was changed, or account disabled, while it ran', async () => {
+    const key = fakeKey('mid-old');
+    const { body } = await signup('mid@example.com', 'Mid', key);
+    const { id } = body.user;
+    const sessions = () => api.sql('SELECT * FROM sessions WHERE user_id = ?1', id);
+    const login = () =>
+      api.call('POST', '/v1/login', { body: { login: 'mid@example.com', key }, ip: ip() });
+    // A login compares the key, then writes last_login_at, then opens its session.
+    for (const set of ["key_hash = 'AAAA'", 'disabled = 1']) {
+      const [held] = await api.sql('SELECT key_hash FROM users WHERE id = ?1', id);
+      await between(
+        `AFTER UPDATE OF last_login_at ON users WHEN NEW.id = '${id}'`,
+        `UPDATE users SET ${set} WHERE id = '${id}'; DELETE FROM sessions WHERE user_id = '${id}'`,
+        async () => {
+          const r = await login();
+          assert.equal(r.status, 401, set);
+          assert.equal(r.body.error, 'bad_login');
+        },
+      );
+      assert.deepEqual(await sessions(), [], set);
+      await api.sql(
+        'UPDATE users SET key_hash = ?2, disabled = 0 WHERE id = ?1',
+        id,
+        held.key_hash,
+      );
+    }
+    assert.equal((await login()).status, 200);
+  });
+
+  it('changes nothing when the password was changed elsewhere while it ran', async () => {
+    const key = fakeKey('both-old');
+    const { body } = await signup('both@example.com', 'Both', key);
+    const { id } = body.user;
+    const change = () =>
+      api.call('PATCH', '/v1/me', {
+        token: body.token,
+        body: { current_key: key, new_key: fakeKey('both-new') },
+      });
+    const [held] = await api.sql('SELECT * FROM users WHERE id = ?1', id);
+    // The right password's count is given back after the compare and before the change.
+    await between(
+      "AFTER UPDATE ON rate_limits WHEN NEW.bucket LIKE 'password:%'",
+      `UPDATE users SET key_hash = 'AAAA' WHERE id = '${id}'`,
+      async () => {
+        const r = await change();
+        assert.equal(r.status, 403);
+        assert.equal(r.body.error, 'wrong_password');
+      },
+    );
+    const [kept] = await api.sql('SELECT * FROM users WHERE id = ?1', id);
+    assert.deepEqual(kept, { ...held, key_hash: 'AAAA' });
+    // A reset just after the change is written, before its new session: no session is left.
+    await api.sql('UPDATE users SET key_hash = ?2 WHERE id = ?1', id, held.key_hash);
+    await between(
+      `AFTER UPDATE OF key_hash ON users WHEN NEW.id = '${id}'`,
+      `UPDATE users SET key_hash = 'AAAA' WHERE id = '${id}'; DELETE FROM sessions WHERE user_id = '${id}'`,
+      async () => assert.equal((await change()).status, 401),
+    );
+    assert.deepEqual(await api.sql('SELECT * FROM sessions WHERE user_id = ?1', id), []);
+  });
+
+  it('lets one of two password changes sent at once through, and its password is the one that works', async () => {
+    const key = fakeKey('pair-old');
+    for (let round = 0; round < 15; round++) {
+      const email = `pair${round}@example.com`;
+      const { body } = await signup(email, 'Pair', key);
+      const login = (with_key: string) =>
+        api.call('POST', '/v1/login', { body: { login: email, key: with_key }, ip: ip() });
+      const second = await login(key);
+      const news = [fakeKey(`pair-a${round}`), fakeKey(`pair-b${round}`)];
+      const changes = await Promise.all(
+        [body.token, second.body.token].map((token, i) =>
+          api.call('PATCH', '/v1/me', { token, body: { current_key: key, new_key: news[i] } }),
+        ),
+      );
+      const works = await Promise.all(news.map(async (k) => (await login(k)).status === 200));
+      assert.deepEqual(
+        changes.map((r) => r.status === 200),
+        works,
+      );
+      assert.equal(works.filter(Boolean).length, 1);
+    }
+  });
+
+  it('leaves no session of the old password after a change or a reset, whatever logs in meanwhile', async () => {
+    const admin = await adminToken();
+    for (let round = 0; round < 16; round++) {
+      const key = fakeKey(`race-old${round}`);
+      const { body } = await signup(`race${round}@example.com`, 'Race', key);
+      const logins = Array.from({ length: 5 }, () =>
+        api.call('POST', '/v1/login', {
+          body: { login: `race${round}@example.com`, key },
+          ip: ip(),
+        }),
+      );
+      const changed =
+        round % 2 === 0
+          ? api.call('PATCH', '/v1/me', {
+              token: body.token,
+              body: { current_key: key, new_key: fakeKey(`race-new${round}`) },
+            })
+          : api.call('POST', `/v1/admin/users/${body.user.id}/reset-password`, {
+              token: admin,
+              body: { key: fakeKey(`race-new${round}`) },
+            });
+      assert.equal((await changed).status, 200);
+      for (const r of await Promise.all(logins)) {
+        if (r.status !== 200) continue;
+        assert.equal((await api.call('GET', '/v1/me', { token: r.body.token })).status, 401);
+      }
+    }
   });
 
   it('changes email only with the password, and moves the login', async () => {
@@ -581,6 +796,62 @@ describe('saved schools', () => {
       me.body.user.schools.map((s: { id: string }) => s.id),
       ['390437801234', 'A1234567'],
     );
+  });
+
+  it('adds and removes one school and leaves the others alone, all at once', async () => {
+    const { body } = await signup('oneschool@example.com');
+    const change = (sent: unknown) =>
+      api.call('PUT', '/v1/me/schools', { token: body.token, body: sent });
+    const ids = async (): Promise<string[]> =>
+      (await api.call('GET', '/v1/me', { token: body.token })).body.user.schools.map(
+        (s: { id: string }) => s.id,
+      );
+    const school = (n: number) => ({ id: `39043780123${n}`, name: `Made Up ${n}` });
+
+    const first = await change({ add: school(0) });
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.body.user.schools, [school(0)]);
+
+    // Every page sends its change at the same time: none undoes another's.
+    const answers = await Promise.all([
+      ...[1, 2, 3, 4].map((n) => change({ add: school(n) })),
+      change({ remove: school(0).id }),
+    ]);
+    assert.deepEqual(
+      answers.map((r) => r.status),
+      [200, 200, 200, 200, 200],
+    );
+    assert.deepEqual(
+      (await ids()).sort(),
+      [1, 2, 3, 4].map((n) => school(n).id),
+    );
+
+    // The newest is first; one already saved, or already gone, changes nothing.
+    const fifth = await change({ add: school(5) });
+    assert.equal(fifth.body.user.schools[0].id, school(5).id);
+    assert.equal((await change({ add: school(1) })).body.user.schools.length, 5);
+    assert.equal((await change({ remove: school(0).id })).body.user.schools.length, 5);
+
+    const sixth = await change({ add: school(6) });
+    assert.equal(sixth.status, 409);
+    assert.equal(sixth.body.error, 'schools_full');
+    assert.equal((await ids()).length, 5);
+  });
+
+  it('refuses a change that is not a school', async () => {
+    const { body } = await signup('badschool@example.com');
+    for (const sent of [
+      { add: { id: '../etc', name: 'x' } },
+      { add: { id: '390437801234', name: '<b>' } },
+      { add: null },
+      { remove: '../etc' },
+      { remove: ['390437801234'] },
+      {},
+    ]) {
+      const r = await api.call('PUT', '/v1/me/schools', { token: body.token, body: sent });
+      assert.equal(r.status, 400);
+      assert.equal(r.body.error, 'bad_schools');
+    }
   });
 });
 
@@ -728,6 +999,16 @@ describe('the admin', () => {
     assert.equal(list.body.users[0].schools, 0);
     const wild = await api.call('GET', '/v1/admin/users?q=%25', { token });
     assert.equal(wild.body.users.length, 0);
+    // A long search, past D1's limit of 50 bytes on a LIKE pattern.
+    const long = `a.very.long.name.for.a.test@${'long-'.repeat(8)}school.example.com`;
+    await signup(long, 'Long Email');
+    const whole = await api.call('GET', `/v1/admin/users?q=${long.toUpperCase()}`, { token });
+    assert.equal(whole.status, 200);
+    assert.equal(whole.body.total, 1);
+    assert.equal(whole.body.users[0].email, long);
+    const signs = await api.call('GET', `/v1/admin/users?q=${'%25'.repeat(30)}`, { token });
+    assert.equal(signs.status, 200);
+    assert.deepEqual([signs.body.total, signs.body.users], [0, []]);
   });
 
   it('disables, enables, resets and deletes a user, with an audit trail', async () => {

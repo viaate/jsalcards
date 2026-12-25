@@ -2870,7 +2870,9 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
 
 * **The headline** is the published part that moved the chance most, up or down (largest
   absolute amount; ties in this order): the standing part, the region part, the held parts
-  together, snow, ice, cold, said open. Its sentence follows that part's own sign; "more (or
+  together, snow, ice, cold. Where the district or private school said school is on, the chance
+  is 1% and the headline is always that, on every kind of day: "Riverside said school is on, so
+  the chance is low." Its sentence follows that part's own sign; "more (or
   fewer) than a typical district" follows the district's days a winter against `ref`. Every part
   0: "A winter storm warning is out for Thursday. That sets this chance." An alert day served
   from the chain says how often schools close on days like this, by the published base. A day
@@ -4342,7 +4344,9 @@ The token is never written to a log, a file or a chat.
   commit) and uploads a file with no districts. Every later pass's upload is refused while
   the hold is set (it is read in the very commit the upload builds on), so a running loop's
   heartbeat or an alert change never brings the chances back. GitHub Pages may serve the
-  old file for up to 10 more minutes.
+  old file for up to 10 more minutes. Run it from the code the job runs, or newer: an older
+  `predict blank` that knows nothing of the file's 127 parts leaves them as they were, and a link
+  to one school would go on showing its chance for up to 90 minutes ("The parts").
 - **To stop the runs:** **Actions**, **predict**, **...**, **Disable workflow**. A
   disabled workflow also refuses the owner's Worker's dispatches. Cancelling a run starts
   no successor (the successor step runs only after a run that succeeded or failed), but
@@ -4732,6 +4736,41 @@ dark pass. Whoever reverts or removes the stamp's writer deletes `v1/predictions
 `v1-shadow/predictions/stamp.json` from the live host in the same step: a stamp left behind
 ages into a false "Not working" on the status page, while with none it reads "Could not check".
 
+**The parts.** The file is also cut into 127 small ones, `v1/predictions/parts/0.json` to
+`126.json` (`snowlight/predict/parts.py`), so that a page that opens one school reads about 7 kB
+in place of the whole file. The whole file stays as it was, and is what the page reads when a
+part is no use to it.
+
+- **Which part.** A public district is in part (its 7-digit id as a number) mod 127. A private
+  school with an entry of its own is in part (its 8-character id read in base 36) mod 127. The id
+  alone says it, so nothing else has to be read first.
+- **What a part holds.** The whole file's own fields, unchanged. Of `districts` and `schools`, only
+  the entries of the part. Of `outlooks`, only those its schools name, numbered again. And three
+  more: `part`, `parts` (127) and `school_rows`, each school's place in the whole file's
+  `schools`. An empty `schools` or `outlooks` is left out, as in the whole file. The shape is
+  `PredictionsPart` (`snowlight/schemas/predictions.py`). It is not in the registry of published
+  files, as the stamp is not: only the live host holds the parts, never the site's own data folder.
+- **When they go up.** All 127, in the commit of the file they are cut from, every time, and with
+  `predict blank` too (parts with nothing in them). `v1/` only: the shadow folder has none.
+- **When they cannot.** Each part is then `{"schema_version":1,"gone":true}`, which the page
+  refuses, and it reads the whole file. That is so when the cut fails (`predict: no parts this
+  pass`, an entry whose id is not known among the reasons), and when the host does not take a
+  commit this large (any refusal, since GitHub names no limit nor what it answers past one, or a
+  connection lost or timed out): the file goes up at once a second time with the parts gone (`the
+  host did not take the parts`). Neither makes a pass dark. A rate limit or a refused token (a
+  401) is never tried again.
+- **What they cost.** Measured on the file of Dec 24, 2026 (4.4 MB, 556 kB gzip): 0.3 to 0.5 s to
+  cut, 4.6 MB in all (883 kB gzip, 6 to 8 kB a part) and 5.1 MB more in the commit's one request,
+  about 0.5 s at 10 MB/s. On a made-up file near the size budget (15.3 MB): about 1 s, and 18.4 MB
+  more in the request. No request more. Each upload also adds the parts to the live repository's
+  history, which nothing here trims.
+- **To take them away.** To stop only the fast link, put the site back and leave the writer: a page
+  that asks for no part is not touched by them. To take the writer out, in this order: put the
+  code back; cancel the `predict` run (a run keeps the code it started with, and its next upload
+  would write all 127 again); once a run on the older code has started, delete
+  `v1/predictions/parts/` from the live host in one commit. Until then a link can show the last
+  part first, for as long as a chance may be shown at all (90 minutes from when it was made).
+
 What each setting does to each watch:
 
 | Setting | The watch every 5 minutes | The Watchdog step after a run |
@@ -5011,6 +5050,7 @@ and the page says it.
 | It starts at 4 PM or later | A winter advisory starts at 9 PM on Tuesday. Most schools are out by then, so it does not raise this chance. |
 | The forecast's snow or ice raised the day | The same, then: The snow or ice in the forecast does raise it. |
 | The day after a day off | School was off the day before. Then the same. |
+| The district or private school said school is on | Riverside said school is on, so the chance is low. |
 | A Missouri day after a winter closing (its number, here or lent) | What happened and how often, as before, then the same. |
 
 - **The day and the hour are the school's.** The weekday goes at the school's midnight and
@@ -5040,8 +5080,13 @@ and the page says it.
   left out and the rest of the chance's reasons stand: the day says what it said before.
 - The words are `headline.late` and `build.startLate` in `web/src/copy-chance.ts`. The page's tests
   read this file's own golden day by day through to the words
-  (`web/src/data/tests/predictions.contract.test.ts`). The app's are the same, held to the page's
-  code by its golden family `late-alert` (`ios/tools/gen-golden.mjs`).
+  (`web/src/data/tests/predictions.contract.test.ts`). The app's are held to the page's code by
+  its golden family `late-alert` (`ios/tools/gen-golden.mjs`).
+- **A copy of the app made before Dec 25, 2026** differs from the site in two places. Where the
+  district or private school said school is on, the site's line always says so; that copy can name
+  the alert, the day before or another part. Where a night chart shows and the snow reason has no
+  comparison, the site says "The forecast has snow by 1 PM. So the chance goes up."; that copy gives
+  no reasons. The app's next release says what the site says (from its rules version 25 on).
 
 **What changed: the file says which alert, and when it starts.** On a day with `why.alert_out`,
 `why.alert_from: {alert, at}` (left out where there is none) names the winter alert out that starts
@@ -8307,7 +8352,11 @@ school whose night is exactly 127 mm reads 5.0 in ("5 in", a 5.0 bar), never 4.9
 whole-millimetre totals sit on a tenth step or at least 7.9e-4 in from one (critic r1 B1). The reasons quote the forecaster's grid
 (NDFD), which disagrees often on the same hours; so while a night chart shows, the snow reason
 states no amount (owner decision O6): "The forecast has more snow by 1 PM than most storms."
-One amount for the night's snow is ever on screen.
+Where the reason has no comparison (`against: none`, as on every day with no alert that the
+forecast's snow raised), it says "The forecast has snow by 1 PM. So the chance goes up.", or, where
+it lowers the chance, "We count how much snow the forecast has by 1 PM. So the chance goes down.";
+until Dec 24, 2026 such a day showed no reasons at all beside the chart. One amount for the
+night's snow is ever on screen.
 
 **When a district-day carries a night.** Its night is open at the pass (from 7 AM the day before
 to before 6 AM on the day, `schemas/predictions.py` `night_day` / `night_open`, one definition

@@ -520,11 +520,12 @@ floors.
 
 The follow-up: a morning report of the place our report named the evening before, with the
 same lead status, posts only when the count grew, and then says so ("212 schools closed, up
-from 150 last night"). A state is the same place on both sides of the statewide 20%. The store
-keeps each claimed report's lead status, count, total and closings time for this
-(`social_storms`); a slot claimed again keeps the new claim's numbers, and a released claim
-(nothing was sent) drops its numbers, so a follow-up only ever compares with a report the slot's
-claim sent.
+from 150 last night"). A state is the same place on both sides of the statewide 20% (`w` and
+`s` in the slot); when it was reported twice that evening, the later report with the same lead
+status counts. The store keeps each claimed report's lead status, count, total and closings time
+for this (`social_storms`); a slot claimed again keeps the new claim's numbers, and a released
+claim (nothing was sent) drops its numbers, so a follow-up only ever compares with a report the
+slot's claim sent.
 
 The checks (`report.check`, in the post job before the claim) build the report again from the
 story and refuse any other text (a swapped number or name, an extra line, another hashtag,
@@ -940,7 +941,8 @@ network at all:
    "Tomorrow (Thu, Dec 24)" and "As of 8:05 PM ET, Wed, Dec 23"). The site draws a lit school
    a few pixels wide, too small on a phone's timeline, so the card draws a brighter light in
    the same color over each school the story counts (`picture.Seen.marks`); schools it does
-   not count keep the map's own small glow. The stamp takes the corner that covers fewer of
+   not count keep the map's own small glow. The alt text names only the statuses that glow
+   in the picture (far schools may lie outside it). The stamp takes the corner that covers fewer of
    the story's schools, on a shade dark enough that no town's name shows through its words.
    At most a tenth of the schools (the far ones the picture was not framed on) may be under
    it; under 40 schools none may be, nor may the stamp's or the logo's shade dim one.

@@ -901,6 +901,8 @@ test('a ZIP code picked opens its area beside the map, where the school panel op
   await back.click();
   await expect.poll(() => new URL(page.url()).searchParams.get('zip')).toBe('64130');
   await expect(panel.locator('h2')).toHaveText('64130');
+  // The area takes the focus back, as its panel did when it was picked.
+  await expect(panel).toBeFocused();
   expect(await page.evaluate(() => history.length)).toBe(entries + 1);
   await expectFramed(page, '64130');
   // Escape closes it.
@@ -1540,17 +1542,14 @@ test.describe('a district', () => {
       pagesFormat.districtDescription(BROOKSIDE_NAME, 'Missouri', 2),
     );
     await expectDistrictFramed(page, BROOKSIDE);
-    // Opened straight at its schools: the view it opened on, then only its settle in, never a
-    // flight's way in from the country.
+    // The map is made at its schools: then only its settle in, never the country, nor a flight's
+    // way in from it.
     const seen = await page.evaluate(
       () => (window as unknown as { snowlightZooms: number[] }).snowlightZooms,
     );
     const final = (await mapView(page)).zoom;
-    const start = seen[0] ?? 0;
-    expect(start).toBeLessThan(final - 4);
-    const after = seen.filter((zoom) => zoom > start + 1e-3);
-    expect(after.length).toBeGreaterThan(0);
-    for (const zoom of after) expect(zoom).toBeGreaterThanOrEqual(final - 0.7 - 1e-3);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const zoom of seen) expect(zoom).toBeGreaterThanOrEqual(final - 0.7 - 1e-3);
     // Closed: the address holds nothing, and the title and description are the map's again.
     await panel.getByRole('button', { name: copy.detail.close }).click();
     await expect(panel).toHaveCount(0);

@@ -49,6 +49,9 @@ class FakeMap {
   layer: GlowLayer | null = null;
   private onLoad: (() => void)[] = [];
   private onZoom: (() => void)[] = [];
+  private onLost: (() => void)[] = [];
+  /** The schools with a state on the style now, with each one's state. */
+  states = new Map<string | number | undefined, Record<string, unknown>>();
 
   constructor({ hasSchools = true } = {}) {
     this.hasSchools = hasSchools;
@@ -57,6 +60,18 @@ class FakeMap {
   load(): void {
     this.loaded = true;
     for (const listener of this.onLoad.splice(0)) listener();
+  }
+
+  /** The browser takes the WebGL context: MapLibre drops the style, and each state on it. */
+  lose(): void {
+    this.loaded = false;
+    this.states.clear();
+    for (const listener of [...this.onLost]) listener();
+  }
+
+  /** Whether anything still listens for a lost context. */
+  get watchingContext(): boolean {
+    return this.onLost.length > 0;
   }
 
   zoomTo(zoom: number): void {
@@ -80,9 +95,11 @@ class FakeMap {
   }
   on(event: string, listener: () => void): void {
     if (event === 'zoom') this.onZoom.push(listener);
+    else if (event === 'webglcontextlost') this.onLost.push(listener);
   }
   off(event: string, listener: () => void): void {
     if (event === 'zoom') this.onZoom = this.onZoom.filter((l) => l !== listener);
+    else if (event === 'webglcontextlost') this.onLost = this.onLost.filter((l) => l !== listener);
     else this.onLoad = this.onLoad.filter((l) => l !== listener);
   }
   getSource(id: string): object | undefined {
@@ -112,6 +129,7 @@ class FakeMap {
     expect(target.source).toBe(BASEMAP_IDS.schoolsSource);
     expect(target.sourceLayer).toBe(SCHOOLS_TILE_LAYER);
     this.calls.push(['set', target.id, state]);
+    this.states.set(target.id, { ...this.states.get(target.id), ...(state as object) });
   }
   removeFeatureState(
     target: { source: string; sourceLayer?: string; id?: string | number },
@@ -120,6 +138,14 @@ class FakeMap {
     expect(target.source).toBe(BASEMAP_IDS.schoolsSource);
     expect(target.sourceLayer).toBe(SCHOOLS_TILE_LAYER);
     this.calls.push(['remove', target.id, key]);
+    // MapLibre throws at every frame from then on for a school with no state on the style
+    // (source_state.ts coalesceChanges), so the map draws nothing more.
+    const state = this.states.get(target.id);
+    if (state === undefined) throw new Error(`no state to take off ${String(target.id)}`);
+    this.states.set(
+      target.id,
+      Object.fromEntries(Object.entries(state).filter(([name]) => name !== key)),
+    );
   }
 }
 
@@ -538,6 +564,48 @@ describe('the glow on the map', () => {
     map.calls = [];
     glow.light(NOTHING_LIT);
     expect(map.calls).toEqual([]);
+  });
+
+  it('marks its schools again when the browser gives back a WebGL context it took, and goes on with the next file', async () => {
+    const map = new FakeMap();
+    const glow = mount(map);
+    map.load();
+    const places = directoryPlaces();
+    glow.light(litIn(places, 0, 6));
+    await covered(map);
+    const marked = new Map(map.states);
+    expect([...marked.keys()].sort()).toEqual([0, 1, 3, 5, 6, 7]);
+
+    // The style comes back as it was, with no state on it: each mark goes on again.
+    map.lose();
+    map.load();
+    expect(map.states).toEqual(marked);
+
+    // The next file, with a school fewer: only what is on the style is taken off it.
+    glow.light(litIn(places, 6));
+    await covered(map);
+    const on = (): unknown[] =>
+      [...map.states].filter(([, state]) => Object.keys(state).length > 0).sort();
+    expect(on()).toEqual([
+      [6, { [SCHOOL_LIT_STATE]: true }],
+      [7, { [SCHOOL_COVERED_STATE]: true }],
+    ]);
+
+    // A file that comes while the context is gone: its schools are marked once it is back.
+    map.lose();
+    map.calls = [];
+    glow.light(litIn(places, 2));
+    for (let n = 0; n < 20; n++) await settle();
+    expect(map.calls).toEqual([]);
+    map.load();
+    await covered(map);
+    expect(on()).toEqual([
+      [2, { [SCHOOL_LIT_STATE]: true }],
+      [4, { [SCHOOL_COVERED_STATE]: true }],
+    ]);
+
+    glow.remove();
+    expect(map.watchingContext).toBe(false);
   });
 
   it('keeps the schools it shows, for a tap on their light to find', () => {

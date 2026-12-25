@@ -747,7 +747,9 @@ export class GlowLayer implements CustomLayerInterface {
     this.frame = null;
     this.cpuMs = 0;
     const res = this.ensureResources(gl);
-    if (res === null || this.failed || args.shaderData.variantName !== 'mercator') return;
+    // MapLibre can draw once more before it hears that the browser took the context away.
+    if (res === null || this.failed || gl.isContextLost()) return;
+    if (args.shaderData.variantName !== 'mercator') return;
     const frame = this.beginFrame(gl, res);
     const packed = this.packed;
     // A flat theme's light shows only until its glyphs are whole (render).

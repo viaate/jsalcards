@@ -178,6 +178,21 @@ EXTRA_PART: Final = re.compile(
 """Words that narrow a district row on top of :data:`snowlight.replays.build.PART_WORDS`:
 intermediate schools, bus routes, a side of the district, "only"."""
 
+TEST_ROW: Final = re.compile(
+    r"[(\[{*<]\s*(?:this\s+is\s+)?(?:(?:only|just|for|an?)\s+){0,2}(?:test(?:ing)?|demo)\s*[)\]}*>]|"
+    r"^[^.;:,|]*\b(?:closed|closing|closure|delay(?:ed)?|dismissal)"
+    r"(?:\s+(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day))?"
+    r"(?:\s+(?:test\s+)?(?:for\s+)?test(?:ing)?(?:\s+purposes)?|\W+systems?\s+(?:test|check))\W*$|"
+    r"^\W*demo\b|[-*]\s*demo\W*$",
+    re.IGNORECASE,
+)
+"""A station trying out its list, in the words the replay's list leaves out ("Closed Tuesday
+**TEST**", "Closed (for testing)", "Closed Tuesday test", "Closed - system test", "Demo -
+Closed"): the word right after the status and its day, and last. A test of something else
+("Testing postponed", "No Saturday test", "System check of boilers") is no such row."""
+TEST_SECTION: Final = re.compile(r"\W*(?:test(?:ing|s)?|samples?|demo)\W*", re.IGNORECASE)
+"""A heading (the whole of it) over rows a station tries its list out with."""
+
 
 def wording_reason(text: str, name: str, *, remote: bool) -> str | None:
     """Why a row's words keep its status from lighting, or ``None``.
@@ -188,7 +203,7 @@ def wording_reason(text: str, name: str, *, remote: bool) -> str | None:
     clause about other days, which lets "Snow packet day, buses resume Wednesday"
     through; live does not.
     """
-    if NON_WEATHER_WORDS.search(name) or NON_WEATHER_WORDS.search(text):
+    if NON_WEATHER_WORDS.search(name) or NON_WEATHER_WORDS.search(text) or TEST_ROW.search(text):
         return "planned"
     if not remote and (
         learning_mode(text) or EXTRA_LEARNING.search(text) or LEARNING_WORDS.search(name)

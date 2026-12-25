@@ -280,6 +280,8 @@ export const flightsCopy = /* @__PURE__ */ deepFreeze({
   flight: {
     title: 'Flight',
     left: 'Its usual time today has passed. See tomorrow.',
+    /** The same for a saved trip of a day before today. */
+    dayPassed: 'The day of this flight has passed.',
     /** Not in the flights that usually fly from here, and no regional flight has its number. */
     notFound: 'We could not find this flight in the flights that usually fly from here.',
     notThatDay: 'It does not usually fly this day.',

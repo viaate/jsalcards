@@ -376,4 +376,27 @@
     position: absolute;
     inset: -10px 0;
   }
+
+  /*
+    A contrast theme (Windows) takes every fill away: the bars are outlined and filled in the
+    theme's own inks, and the days' marks keep their own.
+  */
+  @media (forced-colors: active) {
+    .track {
+      border: 1px solid CanvasText;
+    }
+
+    .seg.is-base {
+      background: GrayText;
+    }
+
+    .seg.is-up {
+      background: CanvasText;
+    }
+
+    .cell,
+    .key {
+      forced-color-adjust: none;
+    }
+  }
 </style>

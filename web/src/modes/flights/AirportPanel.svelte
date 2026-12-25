@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readUntil } from '../../app/tries';
   import {
     BLOCK_KEYS,
     airlineName,
@@ -301,9 +302,10 @@
     const asked = code;
     routes = undefined;
     picked = null;
-    void files.routes(asked).then((read) => {
-      if (asked === code) routes = read;
-    });
+    return readUntil(
+      () => files.routes(asked),
+      (read) => (routes = read),
+    );
   });
 
   /** The airlines that usually fly from here, the busiest first; null before the routes are read. */

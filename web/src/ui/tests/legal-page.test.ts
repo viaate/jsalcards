@@ -89,6 +89,31 @@ describe('LegalPage', () => {
     expect(items[2]?.textContent.trim()).toMatch(/^Apple, Google, Microsoft or Mozilla, through /u);
   });
 
+  it('keeps the keyboard from the app behind it while it is open, and no longer', () => {
+    const target = document.createElement('div');
+    target.innerHTML = '<main></main><div inert></div>';
+    document.body.append(target);
+    const [app, already] = target.children;
+    component = mount(LegalPage, { target, props: { page: 'terms', onclose: vi.fn() } });
+    flushSync();
+    expect(app?.hasAttribute('inert')).toBe(true);
+    expect(target.querySelector('.legal')?.hasAttribute('inert')).toBe(false);
+    void unmount(component);
+    component = undefined;
+    expect(app?.hasAttribute('inert')).toBe(false);
+    // What was inert before stays so.
+    expect(already?.hasAttribute('inert')).toBe(true);
+  });
+
+  it('closes on Escape wherever the focus is, before the app behind it hears the key', () => {
+    const onclose = vi.fn();
+    show('terms', onclose);
+    const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(key);
+    expect(onclose).toHaveBeenCalledTimes(1);
+    expect(key.defaultPrevented).toBe(true);
+  });
+
   it('closes on Escape and on its close button', () => {
     const onclose = vi.fn();
     const target = show('terms', onclose);

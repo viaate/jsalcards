@@ -139,6 +139,11 @@
         --menu-size: var(--bar-height);
         --menu-gap: 10px;
         --menu-room: calc(var(--menu-gap) + var(--menu-size) + 12px - var(--brand-gap));
+        /*
+          The Schools and Flights switch after the menu's button, with the gap before it: the
+          update line keeps right of it (src/modes/ModeSwitch.svelte sets the same width).
+        */
+        --switch-room: calc(var(--menu-gap) + 188px);
         --bar-font: 15px;
         --brand-font: 17px;
         --brand-line: 24px;
@@ -320,7 +325,8 @@
       /*
         The top strip, edge to edge: the wordmark at the left edge with the
         search field just after it (the owner's call), and the update time at
-        the right edge. The field narrows before the update time's room does.
+        the right edge, just under the strip where the mode switch takes its
+        room (ui/UpdateTime.svelte). The field narrows before that room does.
       */
       .bar {
         position: absolute;
@@ -362,8 +368,11 @@
         pointer-events: auto;
       }
 
-      /* Open, its results list goes over the controls at the foot of the screen. */
-      .bar:has(.results) {
+      /*
+        Open, its results list goes over the controls at the foot of the screen; the account's
+        menu and its offer of notifications go over a school's sheet.
+      */
+      .bar:has(.results, .account-menu, .offer) {
         z-index: 3;
       }
 
@@ -424,6 +433,18 @@
       .wordmark:has(.home:focus-visible) {
         outline: 1px solid var(--text-2);
         outline-offset: 2px;
+      }
+
+      /*
+        A phone's page zoomed in (150% lays it out about 260px wide): the name
+        and the mode switch do not both fit on the name's line, so the name is
+        not drawn, still there for a screen reader, and shows while the
+        keyboard is on it.
+      */
+      @media (max-width: 299px) {
+        .bar:has(.mode-switch) .wordmark:not(:has(.home:focus-visible)) {
+          clip-path: inset(50%);
+        }
       }
 
       .search {
@@ -1103,6 +1124,21 @@
         box-shadow:
           inset 0 0 0 1.5px var(--status-early-dismissal),
           0 0 6px color-mix(in srgb, var(--status-early-dismissal) 45%, transparent);
+      }
+
+      /*
+        A contrast theme (Windows) takes every fill and shadow away: the marks keep their own, as
+        the map's lights do, and the menu button's lines take the theme's ink.
+      */
+      @media (forced-colors: active) {
+        .glyph {
+          forced-color-adjust: none;
+        }
+
+        .menu-lines::before,
+        .menu-lines::after {
+          background: ButtonText;
+        }
       }
 
       /* Heard by screen readers, never seen. */
@@ -2357,8 +2393,11 @@
           var mode = new URLSearchParams(location.search).get('mode');
           if (mode === null && location.search.length < 2)
             mode = localStorage.getItem('snowlight:mode');
-          if (mode && mode !== 'schools' && /^[a-z]{1,20}$/.test(mode))
+          if (mode && mode !== 'schools' && /^[a-z]{1,20}$/.test(mode)) {
             document.documentElement.setAttribute('data-mode', mode);
+            // No panel opens in another mode: nothing waits for its opener (src/main.ts).
+            delete window.snowlightOpener;
+          }
         } catch (e) {}
       })();
     </script>

@@ -167,6 +167,8 @@ export interface BasemapStyleOptions extends BasemapLook {
    * the page never copies the parsed lines over to them.
    */
   usLinesUrls?: { readonly lines: string; readonly names: string } | null;
+  /** The two sources start empty: the map opens closer in than they are drawn (index.ts). */
+  linesLater?: boolean;
   /**
    * The school tiles' archive (schools.pmtiles) this build ships, as an
    * absolute URL, or null when it ships none: then no school is drawn.
@@ -1219,6 +1221,7 @@ export function reachLayers({ hairline, colors }: BasemapLook, url: string): Rea
 export function buildBasemapStyle({
   usLines,
   usLinesUrls = null,
+  linesLater = false,
   hairline,
   colors,
   schools = null,
@@ -1848,7 +1851,7 @@ export function buildBasemapStyle({
       ...(schools === null ? {} : { [BASEMAP_IDS.schoolsSource]: schoolSource(schools) }),
       [BASEMAP_IDS.usSource]: {
         type: 'geojson',
-        data: usLinesUrls?.lines ?? geometry,
+        data: linesLater ? noStateAreas() : (usLinesUrls?.lines ?? geometry),
         // The land and lines alone: the file at a URL has the names too.
         filter: ['match', KIND, NAME_KINDS, false, true],
         // The bundled lines are only drawn below the handover, so deeper tiles are never cut.
@@ -1858,7 +1861,7 @@ export function buildBasemapStyle({
       [BASEMAP_IDS.usStateAreaSource]: { type: 'geojson', data: noStateAreas() },
       [BASEMAP_IDS.usCitySource]: {
         type: 'geojson',
-        data: usLinesUrls?.names ?? cities,
+        data: linesLater ? noStateAreas() : (usLinesUrls?.names ?? cities),
         // The names alone, whatever the data holds.
         filter: ['match', KIND, NAME_KINDS, true, false],
         // One tile holds every city, so MapLibre places the names strictly in rank order: names

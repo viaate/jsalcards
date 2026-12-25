@@ -44,10 +44,6 @@ export async function summary(env: Env, request: Request, now: number): Promise<
   });
 }
 
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
-
 export async function users(env: Env, request: Request, now: number): Promise<Response> {
   await requireAdmin(env, request, now);
   const url = new URL(request.url);
@@ -56,14 +52,14 @@ export async function users(env: Env, request: Request, now: number): Promise<Re
     1,
     Math.min(10_000, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1),
   );
-  const pattern = `%${escapeLike(q)}%`;
+  // instr, not LIKE: D1 takes a LIKE pattern of 50 bytes at most, and a long email is more.
   const where =
-    "(?1 = '' OR lower(name) LIKE ?2 ESCAPE '\\' OR login LIKE ?2 ESCAPE '\\' OR username LIKE ?2 ESCAPE '\\')";
+    "(?1 = '' OR instr(lower(name), ?1) > 0 OR instr(login, ?1) > 0 OR instr(username, ?1) > 0)";
   const [rows, total] = await env.DB.batch<UserRow & { n?: number }>([
     env.DB.prepare(
-      `SELECT * FROM users WHERE ${where} ORDER BY created_at DESC LIMIT ?3 OFFSET ?4`,
-    ).bind(q, pattern, PAGE_SIZE, (page - 1) * PAGE_SIZE),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${where}`).bind(q, pattern),
+      `SELECT * FROM users WHERE ${where} ORDER BY created_at DESC LIMIT ?2 OFFSET ?3`,
+    ).bind(q, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${where}`).bind(q),
   ]);
   return json(200, {
     users: rows!.results.map((u) => ({

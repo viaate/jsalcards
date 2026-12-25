@@ -65,10 +65,11 @@ LOOP_FILES = {
 LOOPS = {"live-read.yml": "read", "flights-live.yml": "live"}
 QUIET = {"live-read.yml": 240, "flights-live.yml": 540}
 # sha256 of live-ingest.yml's canonical JSON before LIVE-INGEST-FREE (e91c726): its jobs, and
-# the whole workflow but its concurrency group; since then only notify's `if` changed (it runs
-# after a check that failed too: WF-1)
-INGEST_JOBS = "7b87e02241bef24e73c4b4210f47baf76be5dae0fdda9e305be3f92dafa65f45"
-INGEST_REST = "b391690fe1ae8b022b6d6c2bf79e98a420cbe45ad00ba6543782622da41d3f9a"
+# the whole workflow but its concurrency group; since then only the notify job changed: its `if`
+# (it runs after a check that failed too: WF-1) and its first step (it asks for one browser
+# instead of counting them all, test_live_workflows.py)
+INGEST_JOBS = "133751ce098e2328006fede5ff8239fd362ef0e29d9c0a6d03a1df857a654e6e"
+INGEST_REST = "5757c8eebf16bef953795e16a05a4a9f87e2744250fdf06767b241b1420792a5"
 
 
 @pytest.fixture

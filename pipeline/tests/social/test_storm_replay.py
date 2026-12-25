@@ -46,7 +46,14 @@ class Posted:
         day = story.day.isoformat()
         if story.part != "m":
             return None
-        return self.kept.get(story.slot.replace(f"storm-{day}-m-", f"storm-{day}-e-", 1))
+        place = story.slot.removeprefix(f"storm-{day}-m-{story.kind}")
+        kinds = ("s", "w") if story.kind in {"s", "w"} else (story.kind,)
+        slots = [f"storm-{day}-e-{kind}{place}" for kind in kinds]
+        return max(
+            (self.kept[slot] for slot in slots if slot in self.kept),
+            key=lambda one: (one.lead == story.lead, one.at, one.count),
+            default=None,
+        )
 
     def post(self, story: Story, now: datetime) -> bool:
         """The post job's rules on a story: its slot once, the part rules, the gap, the cap,

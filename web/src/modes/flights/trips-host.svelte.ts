@@ -4,7 +4,7 @@
  * One per Flights start; it stops with the mode. Nothing is read until a panel asks (load), so
  * opening Flights asks the API for nothing.
  */
-import { untrack } from 'svelte';
+import { tick, untrack } from 'svelte';
 
 import { watchAccount, type SharedAccount } from '../../account/shared';
 import { tripsCopy } from '../../copy-trips';
@@ -36,6 +36,8 @@ export class TripsHost {
   googleState = $state<GoogleState | null>(null);
   /** A short line after a change ("Added to your trips"), or a failure's words. */
   note = $state<string | null>(null);
+  /** Whose trips these are: the account's id, or null. */
+  person = $state<string | null>(null);
   #account: SharedAccount | null = null;
   #client: TripsClient | null = null;
   #user: string | null = null;
@@ -79,6 +81,7 @@ export class TripsHost {
     if (account === null) {
       this.#client = null;
       this.#user = null;
+      this.person = null;
       this.#reading = null;
       this.status = 'none';
       this.trips = [];
@@ -90,6 +93,7 @@ export class TripsHost {
       if (!state.ready) return;
       if (user === this.#user && this.status !== 'none') return;
       this.#user = user;
+      this.person = user;
       this.#reading = null;
       this.trips = [];
       this.googleState = null;
@@ -224,15 +228,24 @@ export class TripsHost {
     );
   }
 
+  // An answer that comes once the account has left the page changes nothing the page shows. A
+  // refusal can be what signed it out: that is still said, but never to another account.
+  #another(user: string | null): boolean {
+    return this.#user !== null && this.#user !== user;
+  }
+
   async save(trip: NewTrip): Promise<Trip | null> {
     const client = this.#client;
+    const user = this.#user;
     if (client === null) return null;
     try {
       const saved = await client.add(trip);
+      if (user !== this.#user) return null;
       this.trips = withTrip(this.trips, saved);
       this.note = tripsCopy.added;
       return saved;
     } catch (error) {
+      if (this.#another(user)) return null;
       this.note =
         error instanceof ApiError && error.code === 'too_many_trips'
           ? tripsCopy.full
@@ -243,23 +256,29 @@ export class TripsHost {
 
   async change(id: string, change: TripChange): Promise<void> {
     const client = this.#client;
+    const user = this.#user;
     if (client === null) return;
     try {
       const saved = await client.change(id, change);
+      if (user !== this.#user) return;
       this.trips = replaceTrip(this.trips, saved);
     } catch {
+      if (this.#another(user)) return;
       this.note = tripsCopy.saveFailed;
     }
   }
 
   async remove(id: string): Promise<void> {
     const client = this.#client;
+    const user = this.#user;
     if (client === null) return;
     try {
       await client.remove(id);
+      if (user !== this.#user) return;
       this.trips = withoutTrip(this.trips, id);
       this.note = tripsCopy.removed;
     } catch {
+      if (this.#another(user)) return;
       this.note = tripsCopy.saveFailed;
     }
   }
@@ -286,4 +305,12 @@ function withoutTrip(trips: readonly Trip[], id: string): readonly Trip[] {
 /** The trips with this one's new copy in its place. */
 function replaceTrip(trips: readonly Trip[], saved: Trip): readonly Trip[] {
   return trips.map((t) => (t.id === saved.id ? saved : t));
+}
+
+/** Removes a saved trip from its panel, and keeps the keyboard's place there as its button goes. */
+export async function removeTrip(host: TripsHost, id: string): Promise<void> {
+  await host.remove(id);
+  await tick();
+  if (document.activeElement === document.body)
+    document.querySelector<HTMLElement>('.mode-ui .detail')?.focus({ preventScroll: true });
 }

@@ -432,12 +432,14 @@ enum ChanceDetailLines {
             if let seven = atWall(day, 7 * 60, zones.school) {
                 turns.append(seven - dayMs + 1)
             }
-            if let late = detail.why?.alertFrom {
+            let reasons = detail.why?.reasons ?? []
+            if let late = detail.why?.alertFrom, !reasons.contains(where: { $0.reason.kind == "said_open" }) {
+                // (Where the district said school is on, the page says that and not the alert's start.)
                 // "Starts at 10 AM on Tuesday": the weekday goes at the midnight its day begins and
                 // comes back at the one it ends, and from its own minute the alert "started".
                 turns += [atWall(day, 0, zones.school), late.at, atWall(day, 24 * 60, zones.school)].compactMap { $0 }
             }
-            for part in detail.why?.reasons ?? [] {
+            for part in reasons {
                 switch part.reason {
                 case .timing(_, let end), .snowHours(_, let end):
                     turns.append(end - dayMs + 1)

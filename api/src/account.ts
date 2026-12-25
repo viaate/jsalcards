@@ -17,11 +17,14 @@ import {
   refund,
   requireSession,
   revokeSessions,
+  schoolsOf,
   sweep,
   tokenHash,
+  type SavedSchool,
+  type Session,
   type UserRow,
 } from './auth';
-import { HttpError, clientIp, json, networkOf, readBody, type Env } from './http';
+import { HttpError, clientIp, clientOf, json, networkOf, readBody, type Env } from './http';
 import { RELEASED_HOLD, holdUsername, legacySalt, usableUsername } from './names';
 import { eraseGoogle, revokeAt } from './google';
 import { eraseNotify } from './notify';
@@ -33,6 +36,9 @@ const LOGIN_WINDOW = 15 * 60 * 1000;
 const LOGIN_LIMIT = 10;
 const SIGNUP_WINDOW = 60 * 60 * 1000;
 const SIGNUP_LIMIT = 5;
+/** Email changes one account may ask for a day: each answer says whether an email has an account. */
+const EMAIL_WINDOW = DAY_MS;
+const EMAIL_LIMIT = 5;
 /** Sign-ups per network (an IPv4 /24 or IPv6 /64) per day, so that one host with many addresses cannot use up the join numbers. */
 const SIGNUP_NETWORK_WINDOW = DAY_MS;
 export const SIGNUP_NETWORK_LIMIT = 20;
@@ -248,7 +254,7 @@ export async function signup(env: Env, request: Request, now: number): Promise<R
     const again = await env.DB.prepare('SELECT 1 FROM users WHERE login = ?1').bind(email).first();
     throw new HttpError(409, again !== null ? 'email_taken' : 'username_taken');
   }
-  const token = await createSession(env, id, now);
+  const token = await createSession(env, id, keys.key_hash, now);
   const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(id).first<UserRow>();
   return json(201, { token, user: publicUser(row!) });
 }
@@ -293,7 +299,7 @@ export async function login(env: Env, request: Request, now: number): Promise<Re
   const key = v.key(body.key);
   if (raw.length === 0 || raw.length > 254 || key === null) throw new HttpError(400, 'bad_login');
   const ip = clientIp(request);
-  const ipBucket = await bucket('login-ip', ip);
+  const ipBucket = await bucket('login-ip', clientOf(ip));
   const isAdmin = raw === adminLogin(env);
   // The login is an email (it has an @), the admin's name, or a username.
   const byEmail = raw.includes('@');
@@ -363,7 +369,7 @@ export async function login(env: Env, request: Request, now: number): Promise<Re
     .bind(user.id, now)
     .run();
   const join_number = await giveJoinNumber(env, user);
-  const token = await createSession(env, user.id, now);
+  const token = await createSession(env, user.id, user.key_hash, now);
   if (user.role === 'admin') await audit(env, now, user, 'admin_login', null);
   if (Math.random() < 0.05) await sweep(env, now);
   return json(200, { token, user: publicUser({ ...user, last_login_at: now, join_number }) });
@@ -378,6 +384,27 @@ export async function logout(env: Env, request: Request, now: number): Promise<R
 export async function me(env: Env, request: Request, now: number): Promise<Response> {
   const { user } = await requireSession(env, request, now);
   return json(200, { user: publicUser(user) });
+}
+
+/**
+ * The current password (its email key), held to log in's limit so that an open
+ * session cannot be used to guess it. The count is the session's own: one kept
+ * per account would let the holder of a copied session use it up and so stop
+ * the owner from changing the password, which is what ends that session.
+ */
+async function checkPassword(
+  env: Env,
+  session: Session,
+  sent: unknown,
+  now: number,
+): Promise<void> {
+  const key = v.key(sent);
+  if (key === null) throw new HttpError(403, 'wrong_password');
+  const tries = await bucket('password', session.tokenHash);
+  const [count] = await hits(env, [hit(env, tries, LOGIN_WINDOW, now)]);
+  if (count! > LOGIN_LIMIT) throw new HttpError(429, 'too_many');
+  if (!(await keyMatches(session.user, key))) throw new HttpError(403, 'wrong_password');
+  await refund(env, [tries]);
 }
 
 /**
@@ -403,17 +430,22 @@ export async function updateMe(env: Env, request: Request, now: number): Promise
   }
   const wantsEmail = body.email !== undefined;
   const wantsKey = body.new_key !== undefined;
+  /** The new email key's hash, when the keys change. */
+  let keyHash: string | null = null;
   if (wantsEmail || wantsKey) {
     if (user.role === 'admin') throw new HttpError(400, 'admin_managed');
-    const current = v.key(body.current_key);
-    if (current === null || !(await keyMatches(user, current)))
-      throw new HttpError(403, 'wrong_password');
+    await checkPassword(env, session, body.current_key, now);
     // A new email always comes with a new key (an email key is salted by the email).
     const email = wantsEmail ? v.email(body.email) : user.email;
     if (email === null || email === adminLogin(env)) throw new HttpError(400, 'bad_email');
     const keys = await keyColumns(body, 'new_key', email);
+    keyHash = keys.key_hash;
     if (wantsEmail) {
       if (email !== user.email) {
+        const [asked] = await hits(env, [
+          hit(env, await bucket('email-change', user.id), EMAIL_WINDOW, now),
+        ]);
+        if (asked! > EMAIL_LIMIT) throw new HttpError(429, 'too_many_emails');
         const taken = await env.DB.prepare('SELECT id FROM users WHERE login = ?1')
           .bind(email)
           .first();
@@ -436,14 +468,19 @@ export async function updateMe(env: Env, request: Request, now: number): Promise
   }
   if (sets.length === 0) throw new HttpError(400, 'nothing_to_change');
   const assignments = sets.map((column, i) => `${column} = ?${i + 2}`).join(', ');
-  await env.DB.prepare(`UPDATE users SET ${assignments} WHERE id = ?1`)
-    .bind(user.id, ...values)
+  // New keys are written only over the key just checked: of two changes sent at once with the
+  // same password one goes through, and the other's password is no longer right.
+  const written = await env.DB.prepare(
+    `UPDATE users SET ${assignments} WHERE id = ?1${keyHash === null ? '' : ` AND key_hash = ?${sets.length + 2}`}`,
+  )
+    .bind(user.id, ...values, ...(keyHash === null ? [] : [user.key_hash]))
     .run();
   let token: string | undefined;
-  if (wantsEmail || wantsKey) {
+  if (keyHash !== null) {
+    if (written.meta.changes === 0) throw new HttpError(403, 'wrong_password');
     // Every other sign-in ends, and with it every other browser's notifications; this
     // browser's carry over to the new token.
-    token = await createSession(env, user.id, now);
+    token = await createSession(env, user.id, keyHash, now);
     const fresh = await tokenHash(token);
     await env.DB.prepare('UPDATE push_subscriptions SET session_hash = ?2 WHERE session_hash = ?1')
       .bind(session.tokenHash, fresh)
@@ -462,18 +499,19 @@ export async function updateMe(env: Env, request: Request, now: number): Promise
 /**
  * Removes an account and everything that names it: its row (name, email,
  * schools, keys), its sessions, its push subscriptions, notification settings
- * and sent log, its login rate counts, and every admin log
+ * and sent log, its login and email change counts, and every admin log
  * entry's mention of its email (v1 entries named accounts by email; they now
  * name its id). The admin log keeps only the id, join number and username.
  * The username it picked is held for 30 days (by a hash of its skeleton,
  * linked to nothing), so that nobody can take it at once and pass for it.
  */
 export async function eraseAccount(env: Env, user: UserRow, now: number): Promise<void> {
-  const buckets = await Promise.all(
-    [user.id, user.email, user.username, user.login]
+  const buckets = await Promise.all([
+    bucket('email-change', user.id),
+    ...[user.id, user.email, user.username, user.login]
       .filter((value): value is string => value !== null)
       .flatMap((value) => [bucket('login-account', value), bucket('login-name', value)]),
-  );
+  ]);
   // Google is asked to revoke first: its token is gone with the account's rows below.
   await revokeAt(env, user.id);
   await env.DB.batch([
@@ -496,32 +534,81 @@ export async function eraseAccount(env: Env, user: UserRow, now: number): Promis
 }
 
 export async function deleteMe(env: Env, request: Request, now: number): Promise<Response> {
-  const { user } = await requireSession(env, request, now);
+  const session = await requireSession(env, request, now);
+  const { user } = session;
   const body = await readBody(request);
   if (user.role === 'admin') throw new HttpError(400, 'admin_managed');
-  const key = v.key(body.key);
-  if (key === null || !(await keyMatches(user, key))) throw new HttpError(403, 'wrong_password');
+  await checkPassword(env, session, body.key, now);
   await eraseAccount(env, user, now);
   return json(200, { ok: true });
 }
 
+function schoolOf(item: unknown): SavedSchool {
+  const id = v.isRecord(item) ? v.schoolId(item.id) : null;
+  const name = v.isRecord(item) ? v.plain(item.name, 1, 120) : null;
+  if (id === null || name === null) throw new HttpError(400, 'bad_schools');
+  return { id, name };
+}
+
+/**
+ * Saves schools. The page sends one change, { add: { id, name } } or { remove: id }, so that a
+ * page opened earlier never undoes what another saved since. { schools } replaces the whole
+ * list: pages from before single changes send it.
+ */
 export async function putSchools(env: Env, request: Request, now: number): Promise<Response> {
   const { user } = await requireSession(env, request, now);
   const body = await readBody(request);
+  if (body.add !== undefined || body.remove !== undefined) return changeSchools(env, user, body);
   if (!Array.isArray(body.schools) || body.schools.length > v.MAX_SCHOOLS)
     throw new HttpError(400, 'bad_schools');
-  const schools: { id: string; name: string }[] = [];
+  const schools: SavedSchool[] = [];
   for (const item of body.schools as unknown[]) {
-    if (!v.isRecord(item)) throw new HttpError(400, 'bad_schools');
-    const id = v.schoolId(item.id);
-    const name = v.plain(item.name, 1, 120);
-    if (id === null || name === null) throw new HttpError(400, 'bad_schools');
-    if (!schools.some((s) => s.id === id)) schools.push({ id, name });
+    const school = schoolOf(item);
+    if (!schools.some((s) => s.id === school.id)) schools.push(school);
   }
   await env.DB.prepare('UPDATE users SET schools = ?2 WHERE id = ?1')
     .bind(user.id, JSON.stringify(schools))
     .run();
   return json(200, { user: publicUser({ ...user, schools: JSON.stringify(schools) }) });
+}
+
+/** Times a change is tried again when another one was written first. */
+const SCHOOLS_TRIES = 8;
+
+/** Applies one change to the list as it is now: it is written only over the list it was made from. */
+async function changeSchools(
+  env: Env,
+  user: UserRow,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const add = body.add === undefined ? null : schoolOf(body.add);
+  const remove = add === null ? v.schoolId(body.remove) : null;
+  if (add === null && remove === null) throw new HttpError(400, 'bad_schools');
+  let held = user.schools;
+  for (let tries = 0; tries < SCHOOLS_TRIES; tries++) {
+    const before = schoolsOf({ schools: held });
+    let after = before.filter((s) => s.id !== remove);
+    if (add !== null && !before.some((s) => s.id === add.id)) {
+      if (before.length >= v.MAX_SCHOOLS) throw new HttpError(409, 'schools_full');
+      after = [add, ...before];
+    }
+    if (after.length === before.length)
+      return json(200, { user: publicUser({ ...user, schools: held }) });
+    const next = JSON.stringify(after);
+    const written = await env.DB.prepare(
+      'UPDATE users SET schools = ?3 WHERE id = ?1 AND schools = ?2',
+    )
+      .bind(user.id, held, next)
+      .run();
+    if ((written.meta.changes ?? 0) > 0)
+      return json(200, { user: publicUser({ ...user, schools: next }) });
+    const row = await env.DB.prepare('SELECT schools FROM users WHERE id = ?1')
+      .bind(user.id)
+      .first<Pick<UserRow, 'schools'>>();
+    if (row === null) throw new HttpError(401, 'signed_out');
+    held = row.schools;
+  }
+  throw new HttpError(503, 'server');
 }
 
 export { DAY_MS };

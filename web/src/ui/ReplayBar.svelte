@@ -45,8 +45,8 @@
 <!--
   In the update time's place while a past day is on the map: the day, with
   its weekday and year, and the way back to live. No dot, no box: words over
-  the map, as the update time is. On a phone, where the wordmark's line has
-  no room for both, it sits under the search field instead, on one line.
+  the map, as the update time is. Where the strip has no room for it, it sits
+  under the search field instead, on one line.
 -->
 {#key drawn}
   <p class="updated replay" role="status" aria-live="polite">
@@ -60,7 +60,8 @@
   .replay {
     position: absolute;
     top: calc(var(--inset-top) + var(--edge));
-    right: calc(var(--inset-right) + var(--edge));
+    /* Left of the account control's room, in a build that has one (index.html). */
+    right: calc(var(--inset-right) + var(--edge) + var(--account-room, 0px));
     z-index: 1;
     display: flex;
     flex-wrap: wrap;
@@ -128,25 +129,40 @@
     }
   }
 
-  /* Beside the field and the menu's button, in the room the update time keeps right of them. */
-  @media (min-width: 720px) {
+  /* Beside the field, the menu's button and the mode switch, in the update time's room. */
+  @media (min-width: 1160px) {
     .replay {
-      max-width: max(
-        var(--side-width),
+      max-width: calc(
         100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge) - var(--brand-width) - 2 *
-          var(--brand-gap) - var(--field-width) - var(--menu-room)
+          var(--brand-gap) - var(--field-width) - var(--menu-room) - var(--switch-room) -
+          var(--account-room, 0px)
       );
     }
   }
 
-  /* On a phone: one line under the field, at its right end, clear of the wordmark and the button. */
-  @media (max-width: 719px) {
+  /* Narrower: one line under the strip, at its right end, as the update time is. */
+  @media (max-width: 1159px) {
     .replay {
       top: calc(var(--inset-top) + var(--edge) + var(--brand-stack) + var(--bar-height) + 6px);
-      left: calc(var(--inset-left) + var(--edge));
+      right: calc(var(--inset-right) + var(--edge));
       height: auto;
       min-height: 20px;
       padding: 0 2px 0 0;
+    }
+  }
+
+  @media (max-width: 719px) {
+    .replay {
+      left: calc(var(--inset-left) + var(--edge));
+    }
+  }
+
+  /*
+    Whole out of sight under what opens over it on a phone, as the update time is.
+  */
+  @media (max-width: 719px) {
+    :global(.stage:has(.grip[aria-expanded='true'], .menu, .results)) .replay {
+      visibility: hidden;
     }
   }
 

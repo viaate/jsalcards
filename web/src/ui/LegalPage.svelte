@@ -15,13 +15,29 @@
 
   const doc = $derived(page === 'how' ? howCopy : legalCopy.pages[page]);
   let heading = $state<HTMLElement>();
+  let element = $state<HTMLElement>();
 
+  /**
+   * Open, it takes the focus, and everything beside it in the page is inert: Tab never goes to
+   * the app hidden behind it. Escape is heard on the window, before anything under the page hears
+   * it, wherever the focus is. The app is no longer inert once the page is out (app/legal.ts then
+   * gives the focus back to what opened it).
+   */
   onMount(() => {
+    const behind = [...(element?.parentElement?.children ?? [])].filter(
+      (other) => other !== element && !other.hasAttribute('inert'),
+    );
+    for (const other of behind) other.setAttribute('inert', '');
+    window.addEventListener('keydown', onKeydown, true);
     heading?.focus();
+    return () => {
+      for (const other of behind) other.removeAttribute('inert');
+      window.removeEventListener('keydown', onKeydown, true);
+    };
   });
 
   function onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && !event.defaultPrevented) {
+    if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
       event.preventDefault();
       onclose();
     }
@@ -39,7 +55,7 @@
   aria-modal="true"
   aria-labelledby="legal-title"
   tabindex="-1"
-  onkeydown={onKeydown}
+  bind:this={element}
 >
   <button class="close" type="button" aria-label={copy.detail.close} onclick={onclose}>
     <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">

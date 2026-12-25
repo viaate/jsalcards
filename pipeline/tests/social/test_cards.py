@@ -50,7 +50,7 @@ from snowlight.social.cards import (
 )
 from snowlight.social.content import ContentError, load
 from snowlight.social.picture import Box, Chance, Counts, Seen, Taken
-from snowlight.social.report import write
+from snowlight.social.report import check_alt, write
 from snowlight.social.rules import (
     Facts,
     mentions_chance,
@@ -1443,6 +1443,22 @@ def test_a_storm_card_keeps_the_storys_schools_clear_of_its_words(
         storm_card(browser, _marked(under), one, lit(under), tmp_path, facts=SHOWN, say=print)
     with pytest.raises(CardError, match="not the story's"):
         storm_card(browser, _marked([]), one, lit([]), tmp_path, facts=SHOWN, say=print)
+
+
+def test_a_storm_cards_alt_names_as_glowing_only_what_the_picture_shows(
+    browser: Browser, tmp_path: Path
+) -> None:
+    """The picture may leave far schools out: here the story's 9 remote ones. The count on the
+    card stays (it is true); the alt text does not say that they glow."""
+    one = _storm_story()
+    path = tmp_path / "map.png"
+    path.write_bytes(png(canvas()))
+    seen = [(x, y, status) for x, y, status in MARKS if status != 2]
+    card = storm_card(browser, _marked(seen), one, path, tmp_path, facts=SHOWN, say=print)
+    assert card.alt.endswith(" The closed and delayed schools glow.")
+    assert check_alt(card.alt, one) == []
+    card = storm_card(browser, _marked(MARKS), one, path, tmp_path, facts=SHOWN, say=print)
+    assert card.alt.endswith(" The closed, delayed and remote schools glow.")
 
 
 def test_a_small_storys_card_shows_and_dims_none_of_its_schools(

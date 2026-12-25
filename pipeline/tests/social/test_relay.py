@@ -151,6 +151,23 @@ def test_a_picture_note_over_its_size_is_said_and_never_a_bundle_on_its_own(
     ]
 
 
+def test_a_picture_note_over_its_size_fails_the_hand_over_step(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without the note no card posts, so a storm's report must not go missing in silence."""
+    from snowlight.cli import main  # noqa: PLC0415
+
+    folder = tmp_path / "render"
+    folder.mkdir()
+    (folder / "storm.png").write_bytes(PNG)
+    (folder / "picture.json").write_text("x" * 70_000)
+    assert main(["social", "relay-out", "--dir", str(folder)]) == 1
+    log = capsys.readouterr().out
+    assert "::warning::social: picture.json is not handed over: 70,000 bytes" in log
+    assert "::warning::social: the cards were not handed over" in log
+    assert "social-relay" not in log
+
+
 def test_a_chance_renders_three_stories_and_cards_travel_without_a_picture_note(
     tmp_path: Path,
 ) -> None:

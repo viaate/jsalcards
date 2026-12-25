@@ -53,6 +53,7 @@ import {
   PUSH_FILE,
   SW_FILE,
 } from '../src/pwa/config';
+import { openFiles } from '../tools/open-files';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const ZONE = 'America/Chicago';
@@ -496,6 +497,8 @@ async function buildSite(base: string): Promise<void> {
     // The app's base, so the harness's data reads are kept for the worker that serves it.
     base,
     logLevel: 'warn',
+    // The worker's code names the version of the small files a link opens from (pwa/data.ts).
+    plugins: [openFiles('data/', { ship: false })],
     build: {
       outDir: harnessOut,
       emptyOutDir: true,

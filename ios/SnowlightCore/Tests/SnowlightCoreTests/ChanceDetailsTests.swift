@@ -13,6 +13,8 @@ final class ChanceDetailsTests: XCTestCase {
         var raw: [String: JSONValue] = [:]
         var answers: [Int: GoldenValue] = [:]
         var cases: [[GoldenValue]] = []
+        /// The readers' zones, which a case names by their place in the list.
+        var viewers: [String] = []
     }
 
     private func family() throws -> Family {
@@ -27,6 +29,8 @@ final class ChanceDetailsTests: XCTestCase {
             switch found.kind {
             case "directory":
                 read.directory = parseStamp(element(entries, 1)?.json)
+            case "viewers":
+                read.viewers = try entries.dropFirst().map { try XCTUnwrap($0.text) }
             case "file":
                 let key = try XCTUnwrap(entries[1].text)
                 var json: JSONValue?
@@ -66,7 +70,7 @@ final class ChanceDetailsTests: XCTestCase {
         let school = entries[3].numeric.flatMap { Int(exactly: $0) }
         let now = try XCTUnwrap(inputInstant(entries[4]))
         let decided = try XCTUnwrap(entries[5].flag)
-        let viewer = try XCTUnwrap(entries[6].text)
+        let viewer = try XCTUnwrap(entries[6].numeric.flatMap { Int(exactly: $0) }.flatMap { element(family.viewers, $0) })
         let directory = try XCTUnwrap(family.directory)
         guard let outlook = schoolOutlook(district: district, school: school, directory: directory, shipped: true, predictions: file, now: now),
               let headline = ChanceLines.headline(outlook, decidedToday: decided, decidedTomorrow: false, now: now) else {

@@ -14,6 +14,7 @@ import {
   lateModuleFiles,
   maplibreUrl,
   preloadsFor,
+  unpreloadedImports,
   urlStoreUrl,
 } from './tools/chunk-url.ts';
 import { accounts } from './tools/accounts.ts';
@@ -26,6 +27,8 @@ import { pageComments } from './tools/page-comments.ts';
 import { waitlist, waitlistPost, waitlistSettings } from './tools/waitlist.ts';
 import { legalPages } from './tools/legal-pages.ts';
 import { flightsSwitch } from './tools/flights-switch.ts';
+import { openFiles } from './tools/open-files.ts';
+import { opener } from './tools/opener.ts';
 import { schoolPages } from './tools/school-pages.ts';
 
 const isVitest = process.env.VITEST !== undefined;
@@ -97,6 +100,10 @@ export default defineConfig(({ mode }) => {
       legalPages(waitlistOn === null),
       // Lists the data files staged in public/data/, so the page asks only for files that exist.
       dataFiles(DATA_DIR, { ship: shipData }),
+      // The small files a link to one school or district opens from (tools/open-files.ts), and the
+      // line in the page's head that asks for them first (tools/opener.ts).
+      openFiles(DATA_DIR, { ship: shipData }),
+      opener(waitlistOn === null),
       // Names the staged directory says to show another way: cut off by NCES, or only generic words.
       schoolNames(DATA_DIR, { ship: shipData }),
       // On the open site, a page for each school, district and state, with the sitemaps,
@@ -118,6 +125,15 @@ export default defineConfig(({ mode }) => {
       // The files of the app's code and each panel's, fetched before each is imported, again after
       // a failed download (src/app/late-code.ts).
       lateModuleFiles(),
+      // Names of files that are no part of every visitor's first script: those of the admin's own
+      // view, and those the map's own code asks for before these two (src/map/basemap/load.ts).
+      isVitest
+        ? []
+        : unpreloadedImports(
+            'src/admin/AdminView.svelte',
+            'src/map/basemap/street-tiles.ts',
+            'src/map/basemap/maplibre.ts',
+          ),
       // The US mask under a name that never changes too, for a page from an older build, and the
       // tiles wholly inside the US, which need no mask.
       usMask(),
@@ -137,7 +153,7 @@ export default defineConfig(({ mode }) => {
       // Every browser the app supports preloads modules itself; the polyfill would watch every
       // change to the page for as long as it is open. A module whose files the page fetches before
       // it imports it (src/app/late-code.ts) keeps its preloads, so its chunks are asked for at once
-      // rather than one level of imports at a time; the app's own code has none (preloadsFor).
+      // rather than one level of imports at a time; a few have none (preloadsFor).
       modulePreload: { polyfill: false, resolveDependencies: preloadsFor },
       rollupOptions: {
         output: {

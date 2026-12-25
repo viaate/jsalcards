@@ -212,6 +212,15 @@
   background: var(--border-2);
 }
 
+/* A contrast theme (Windows) takes the fill away: the chip chosen is in the theme's own pick. */
+@media (forced-colors: active) {
+  .fl-chip[aria-pressed='true'] {
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
 .fl-chip:focus-visible,
 .fl-link:focus-visible,
 .fl-cell:focus-visible,

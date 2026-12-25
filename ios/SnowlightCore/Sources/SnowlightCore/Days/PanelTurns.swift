@@ -7,8 +7,8 @@ import Foundation
 //
 // The app reads the predictions file always (it ships no build without one), and reads no
 // directory on the route to the owner's phone (route-to-phone LR-18): the site's "no file
-// shipped" (its null) never arises, and a nearby school's district is never known, so no
-// nearby school's clock is told by a file.
+// shipped" (its null) never arises, and a nearby school's district is known only where it is
+// the school's own, so the file tells no other nearby school's clock.
 
 /// The zones a school of `directory` has its day told by (data/live.ts `toldZones`,
 /// :739-754, with the panel's own read as `own`): the file's, where it was read against that
@@ -23,7 +23,7 @@ func toldZones(_ predictions: PredictionsFile?, _ directory: DirectoryStamp) -> 
     return ToldZones.unread
 }
 
-/// The clock the panel tells a school's day by (school.ts `watchSchool`, :1124-1132): its
+/// The clock the panel tells a school's day by (school.ts `watchSchool`, :1230-1240): its
 /// zone from the file (nil where the file gives it none), else, while none can be had, the
 /// unread mark of its state (`unreadZoneOf`: `unreadZone` in the contiguous US,
 /// `unknownZone` outside it).
@@ -173,24 +173,32 @@ func earlier(_ one: Int64?, _ other: Int64?) -> Int64? {
 
 /// The next instant a light the panel shows can change by the clock alone (school.ts
 /// `nearbyTurn`, with no directory read): the next map turn of the school's own clock and of
-/// each nearby school's that can be told, which is a nearby school's only while no zones are
-/// had (its unread mark by where it is), since its district is never known.
+/// each nearby school's.
 func nearbyTurn(_ record: SchoolRecord, zone: String?, told: ToldZones, now: Int64) -> Int64? {
-    var clocks: [String?] = [zone]
-    for near in record.nearby {
-        switch told {
-        case .zones:
-            // Its district is not read: its clock cannot be told (the site's undefined).
-            continue
-        case .noFile, .unread:
-            clocks.append(schoolZone(told, school: near.index, district: -1, lon: near.lon, lat: near.lat))
-        }
+    return nextTurnOf(now, [zone] + record.nearby.map { nearbyZone($0, record, told) })
+}
+
+/// The clock a nearby school's light is told by (school.ts `nearbyZone`, with no directory read):
+/// its district's from the file where that is the school's own; any other's, and each one's while
+/// no zones are had, by where it is (the unread mark).
+private func nearbyZone(_ near: RecordNearby, _ record: SchoolRecord, _ told: ToldZones) -> String? {
+    func tell(_ zones: ToldZones, _ district: Int) -> String? {
+        return schoolZone(zones, school: near.index, district: district, lon: near.lon, lat: near.lat)
     }
-    return nextTurnOf(now, clocks)
+    switch told {
+    case .noFile, .unread:
+        return tell(told, -1)
+    case .zones:
+        // A public school's id begins with its district's.
+        if let own = record.district, near.id.utf8.starts(with: own.id.utf8) {
+            return tell(told, own.index)
+        }
+        return tell(.unread, -1)
+    }
 }
 
 /// The next instant the school panel shows again by the clock alone (school.ts
-/// `watchSchool`, :1179-1183): the earlier of the chance's turn (7:30 AM on the clock the
+/// `watchSchool`, :1297-1298): the earlier of the chance's turn (7:30 AM on the clock the
 /// outlook gives, else the latest of the school's state, or the buses) and the map's turn of
 /// each light the panel shows.
 func panelTurn(_ outlook: Outlook?, record: SchoolRecord, zone: String?, predictions: PredictionsFile?, now: Int64) -> Int64? {

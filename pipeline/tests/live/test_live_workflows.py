@@ -40,10 +40,11 @@ FAST_SLEEP = {"BASH_FUNC_sleep%%": "() { SECONDS=$((SECONDS + $1)); SLEPT=$((${S
 bash's clock on by the time slept and returns at once, so a watch runs at its real numbers with
 minutes to spare for its checks, however slow the machine."""
 UNCHANGED = {
-    # sha256 of each job's canonical JSON at 71d6ed9 (check stays byte-identical; notify but
-    # for its `if`: it runs after a check that failed too, WF-1)
+    # sha256 of each job's canonical JSON: check as at 71d6ed9, notify since it runs after a
+    # check that failed too (WF-1) and its first step asks for one browser instead of counting
+    # them all (docs/notify.md, Free plan use)
     "check": "1753fef393791ee636e8a3dde0d09520e6b2c4c20061a32002066c6b8a50bab3",
-    "notify": "77410a78ebc7ebe55386b61a1a3e6e6bba7fc26d6ffc7eac7599855e0bee5620",
+    "notify": "6958b4bee6ecba149ad689ebba3bc5490e5346138c5623eb1588c2f199133628",
 }
 
 

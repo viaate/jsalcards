@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { IndexInfo, SearchClient, SearchHit, SearchResults } from '../../search';
 import { SearchUnavailableError } from '../../search';
@@ -7,6 +7,7 @@ import {
   NEAR_FROM_ZOOM,
   NEAR_MAX_KM,
   NEAR_MIN_KM,
+  RETRY_TIMES,
   createSearchController,
   nameParts,
   nearView,
@@ -63,6 +64,10 @@ function fakeClient(ready: Promise<IndexInfo> = Promise.resolve(INFO)) {
   };
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 async function settle(): Promise<void> {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 }
@@ -115,37 +120,117 @@ describe('with an index', () => {
     expect(onResults).toHaveBeenLastCalledWith(null);
   });
 
-  it('goes quiet for good when the index cannot load', async () => {
-    const failure = new SearchUnavailableError('no index');
-    const ready = Promise.reject(failure);
+  /** A client whose index does not load. */
+  function brokenClient() {
+    const ready = Promise.reject(new SearchUnavailableError('no index'));
     ready.catch(() => undefined);
-    const { client } = fakeClient(ready);
+    return fakeClient(ready);
+  }
+  const queries = (onResults: ReturnType<typeof vi.fn>): (string | null)[] =>
+    onResults.mock.calls.map(([results]) => (results as SearchResults | null)?.query ?? null);
+
+  it.each([
+    ['the index', (): Promise<SearchClient> => Promise.resolve(brokenClient().client)],
+    ['the search code', (): Promise<SearchClient> => Promise.reject(new Error('chunk failed'))],
+  ])('searches the text typed once %s loads, after one lost request', async (_what, lost) => {
+    vi.useFakeTimers();
+    const good = fakeClient();
+    const createClient = vi.fn(() => Promise.resolve(good.client));
+    createClient.mockImplementationOnce(lost);
     const onResults = vi.fn();
-    const search = createSearchController({
-      indexUrl: INDEX,
-      onResults,
-      createClient: () => Promise.resolve(client),
-    });
-    search.query('kansas');
+    const search = createSearchController({ indexUrl: INDEX, onResults, createClient });
+    const near = { lat: 39.1, lon: -94.58, km: 60 };
+    search.query('kansas', near);
     await settle();
-    expect(onResults).toHaveBeenLastCalledWith(null);
-    onResults.mockClear();
-    search.query('kansas city');
-    expect(onResults).toHaveBeenLastCalledWith(null);
-    expect(await search.lookup('64113')).toBeNull();
+    expect(queries(onResults)).toEqual([null]);
+    // A key pressed does not ask at once; what is typed by then is what is searched.
+    search.query('kansas city', near);
+    await settle();
+    expect(createClient).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(RETRY_TIMES.wait);
+    expect(createClient).toHaveBeenCalledTimes(2);
+    expect(good.search.mock.calls).toEqual([['kansas city', expect.objectContaining({ near })]]);
+    good.answer('kansas city');
+    await settle();
+    expect(queries(onResults)).toEqual([null, 'kansas city']);
+    search.destroy();
   });
 
-  it('goes quiet when the search code cannot load', async () => {
+  it('asks again at the next focus, and for a lookup', async () => {
+    vi.useFakeTimers();
+    const good = fakeClient();
+    const first = brokenClient();
+    const createClient = vi
+      .fn(() => Promise.resolve(good.client))
+      .mockResolvedValueOnce(first.client)
+      .mockResolvedValueOnce(brokenClient().client);
     const onResults = vi.fn();
-    const search = createSearchController({
-      indexUrl: INDEX,
-      onResults,
-      createClient: () => Promise.reject(new Error('chunk failed')),
-    });
+    const search = createSearchController({ indexUrl: INDEX, onResults, createClient });
+    expect(await search.lookup('64113')).toBeNull();
+    // The client that failed is gone, and nothing asks by itself while there is nothing to search.
+    expect(first.destroy).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(createClient).toHaveBeenCalledTimes(1);
+    search.query('kansas');
+    await settle();
+    expect(createClient).toHaveBeenCalledTimes(2);
     search.warm();
     await settle();
+    expect(createClient).toHaveBeenCalledTimes(3);
+    good.answer('kansas');
+    await settle();
+    expect(queries(onResults)).toEqual([null, 'kansas']);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(createClient).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks less and less often for an index that never loads, and not for text gone', async () => {
+    vi.useFakeTimers();
+    const createClient = vi.fn(() => Promise.resolve(brokenClient().client));
+    const search = createSearchController({ indexUrl: INDEX, onResults: vi.fn(), createClient });
     search.query('kansas');
-    expect(onResults).toHaveBeenLastCalledWith(null);
+    for (const wait of [1, 2, 4, 8, 16, 30, 30]) {
+      await vi.advanceTimersByTimeAsync(wait * 1000 - 1);
+      const asked = createClient.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(1);
+      expect(createClient).toHaveBeenCalledTimes(asked + 1);
+    }
+    search.forget();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(createClient).toHaveBeenCalledTimes(8);
+  });
+
+  it('shows no results for text a pick has taken out of the field', async () => {
+    const { client, answer } = fakeClient();
+    const onResults = vi.fn();
+    const createClient = () => Promise.resolve(client);
+    const search = createSearchController({ indexUrl: INDEX, onResults, createClient });
+    search.query('kansas');
+    await settle();
+    search.forget();
+    answer('kansas');
+    await settle();
+    expect(onResults).not.toHaveBeenCalled();
+  });
+
+  it('asks for its code again at each ask while that is on its way', async () => {
+    const code = vi.fn(() => new Promise<never>(() => undefined));
+    let asked: () => boolean = () => false;
+    const search = createSearchController({
+      indexUrl: INDEX,
+      onResults: vi.fn(),
+      code: (waits) => {
+        asked = waits;
+        return code;
+      },
+    });
+    search.warm();
+    expect(asked()).toBe(false);
+    search.query('kansas');
+    expect(code).toHaveBeenCalledTimes(2);
+    void search.lookup('64113');
+    expect(asked()).toBe(true);
+    await settle();
   });
 
   it('stops the worker when destroyed', async () => {

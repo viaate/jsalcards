@@ -261,10 +261,12 @@ final class LateAlertTests: XCTestCase {
 
     /// The model changes by itself at each turn of the words, to the millisecond, and no word changes
     /// between two of its changes: from the evening before the day to an hour into the day after, read
-    /// each ten minutes, on every file that names a late alert.
+    /// each ten minutes, on every file that names a late alert. Where the district said school is on,
+    /// the page says that alone, so there the alert's times turn nothing.
     func testTheModelTurnsWithTheWords() throws {
         let family = try family()
         var seen: Set<String> = []
+        var on = 0
         for entries in family.cases {
             let key = "\(try XCTUnwrap(entries[1].text)) \(entries[2]) \(entries[3]) \(try XCTUnwrap(entries[4].text))"
             let one = try read(entries, family)
@@ -277,7 +279,14 @@ final class LateAlertTests: XCTestCase {
             func said(_ now: Int64) -> String? {
                 return one.model(now).why?.sentence?.drawnString
             }
-            for turn in [midnight, start, next] {
+            let open = one.detail.why?.reasons.contains { $0.reason.kind == "said_open" } ?? false
+            on += open ? 1 : 0
+            for turn in [midnight, start, next] where open {
+                XCTAssertNotEqual(one.model(turn - 1).nextChange, turn, "\(key): shown again at \(turn)")
+                XCTAssertEqual(said(turn - 1), "Synthetic District said school is on, so the chance is low.", key)
+                XCTAssertEqual(said(turn), said(turn - 1), key)
+            }
+            for turn in [midnight, start, next] where !open {
                 XCTAssertEqual(one.model(turn - 1).nextChange, turn, "\(key): shown again at \(turn)")
                 XCTAssertNotEqual(said(turn - 1), said(turn), "\(key): the words turn at \(turn)")
             }
@@ -294,6 +303,7 @@ final class LateAlertTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(seen.count, 70)
+        XCTAssertGreaterThan(on, 0)
     }
 
     // My School -----------------------------------------------------------------------------------

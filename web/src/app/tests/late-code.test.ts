@@ -162,18 +162,33 @@ describe('downloads', () => {
     await expect(third).resolves.toBeUndefined();
   });
 
-  it('fails a try the server answers with an error or a wait it asks for, and takes a 404 as come', async () => {
+  it('fails a try the server answers with an error or a wait it asks for, or with a 404', async () => {
     const statuses = [503, 429, 404];
     const get = downloads(() =>
       Promise.resolve(new Response('', { status: statuses.shift() ?? 200 })),
     );
     await expect(get(A, 0)).rejects.toThrow('HTTP 503');
     await expect(get(A, 1)).rejects.toThrow('HTTP 429');
-    await expect(get(A, 2)).resolves.toBeUndefined();
+    await expect(get(A, 2)).rejects.toThrow(A);
   });
 });
 
 describe('lateCode', () => {
+  it.each([true, false])(
+    'is lost at once when a newer build has taken a file away, for an open panel alone (%s)',
+    async (open) => {
+      vi.stubGlobal('fetch', () => Promise.resolve(new Response('', { status: 404 })));
+      const lost = vi.fn();
+      const load = vi.fn(() => Promise.resolve(null));
+      const stop = new AbortController();
+      void lateCode([A], load, { lost, wanted: () => open, signal: stop.signal })();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lost).toHaveBeenCalledTimes(open ? 1 : 0);
+      expect(load).not.toHaveBeenCalled();
+      stop.abort();
+    },
+  );
+
   it('imports the module only once its files have come, and once for every call', async () => {
     const steps: string[] = [];
     let fail = 1;

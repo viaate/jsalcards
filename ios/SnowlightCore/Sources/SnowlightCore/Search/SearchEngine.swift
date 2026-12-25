@@ -92,6 +92,9 @@ public final class SearchEngine {
     private static let townChoices = 3
     private static let townCache = 64
     private static let townJoiners: Set<SearchWord> = [SearchText.word("in"), SearchText.word("near"), SearchText.word("at")]
+    /// `SCHOOL_WORDS`: words a name may be typed with that its record leaves out.
+    private static let schoolWords: Set<SearchWord> = [SearchText.word("school"), SearchText.word("schools")]
+    private static let nearMe = SearchText.words("near me")
     private static let the = SearchText.word("the")
 
     /// The engine over an index's bytes, already inflated (`gzipBody`); nil for bytes that are
@@ -181,9 +184,52 @@ public final class SearchEngine {
 
     // The search -----------------------------------------------------------------------
 
-    /// What was typed, answered (`search`), `limit` results a group at most.
+    /// What was typed, answered (`search`), `limit` results a group at most. Where that finds no
+    /// school, it is read again with a word or two less (`looser`), and the schools found so are
+    /// added to the places the text found as typed.
     func search(_ typed: String, limit: Int, near: NearView? = nil) -> SearchResults {
         let raw = Array(typed.utf16)
+        let first = searchText(raw, limit: limit, near: near)
+        if !first.schools.isEmpty || ParsedQuery(raw).numeric || namesPlace(raw) {
+            return first
+        }
+        for text in SearchEngine.looser(raw) {
+            let results = searchText(text, limit: limit, near: near)
+            if results.schools.isEmpty {
+                continue
+            }
+            if first.cities.isEmpty && first.zips.isEmpty {
+                return results
+            }
+            return SearchResults(schools: results.schools, cities: first.cities, zips: first.zips, order: first.order)
+        }
+        return first
+    }
+
+    /// The text without the last word that joins a name to its town, then without the last
+    /// "school" after a name as well (`looser`); none for "near me", whose "me" is never Maine.
+    private static func looser(_ raw: [UInt16]) -> [[UInt16]] {
+        var out: [[UInt16]] = []
+        if Array(SearchText.tokenize(raw).suffix(2)) == nearMe {
+            return out
+        }
+        for (drop, mayEnd) in [(townJoiners, false), (schoolWords, true)] {
+            let text = out.last ?? raw
+            var spans: [[Int]]? = []
+            let words = SearchText.tokenize(text, spans: &spans)
+            // A joining word stands between a name and a town; "school" may end the text.
+            let end = mayEnd ? words.count : words.count - 1
+            guard let at = words.indices.last(where: { $0 > 0 && $0 < end && drop.contains(words[$0]) }),
+                  let span = spans?[at], let start = span.first, let stop = span.last else {
+                continue
+            }
+            out.append(Array(text[..<start]) + Array(text[stop...]))
+        }
+        return out
+    }
+
+    /// One text, answered: as it stands, then as a name and the town it ends with (`searchText`).
+    private func searchText(_ raw: [UInt16], limit: Int, near: NearView?) -> SearchResults {
         let first = searchOnce(raw, limit: limit, near: near)
         if !first.schools.isEmpty || ParsedQuery(raw).numeric || namesPlace(raw) {
             return first

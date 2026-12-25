@@ -115,7 +115,8 @@
       from the words would move the buttons when a theme goes on, a layout shift
       (e2e/app.spec.ts). The outline is drawn inside this width (border-box), and the buttons
       share what is left; the words inside them are drawn anew in a new face (drawn). Each mode's word fits in --mode-width in either face
-      (e2e/flights.spec.ts holds every registered label to it).
+      (e2e/flights.spec.ts holds every registered label to it). The update line keeps clear of
+      the whole of it (index.html --switch-room).
     */
     --mode-width: 89px;
     width: calc(var(--modes) * var(--mode-width) + (var(--modes) - 1) * 2px + 2 * 3px + 2px);
@@ -253,6 +254,15 @@
   @media (prefers-reduced-motion: reduce) {
     .mode {
       transition: none;
+    }
+  }
+
+  /* A contrast theme (Windows) takes the fill away: the mode shown is in the theme's own pick. */
+  @media (forced-colors: active) {
+    .mode.is-on {
+      color: HighlightText;
+      background: Highlight;
+      forced-color-adjust: none;
     }
   }
 </style>

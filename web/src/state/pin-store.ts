@@ -8,7 +8,8 @@ import { isSchoolId } from './ids';
 import { PIN_KEY, encodePin, readPin, storageOf } from './pin';
 import type { PinHost } from './pin';
 
-export type PinListener = (school: SchoolId | null) => void;
+/** `elsewhere`: another tab made the change. */
+export type PinListener = (school: SchoolId | null, elsewhere: boolean) => void;
 
 export interface PinStoreOptions {
   /** Defaults to `window`. */
@@ -46,17 +47,17 @@ export function createPinStore(options: PinStoreOptions = {}): PinStore {
   let school = readPin(storage);
   let saved = storage !== null;
 
-  const set = (next: SchoolId | null): void => {
+  const set = (next: SchoolId | null, elsewhere: boolean): void => {
     if (next === school) return;
     school = next;
-    for (const listener of [...listeners]) listener(school);
+    for (const listener of [...listeners]) listener(school, elsewhere);
   };
 
   const onStorage = (event: Event): void => {
     const { key, storageArea } = event as StorageEvent;
     // key is null when another tab cleared all of storage.
     if ((key === PIN_KEY || key === null) && (storageArea === storage || storageArea === null)) {
-      set(readPin(storage));
+      set(readPin(storage), true);
     }
   };
   host.addEventListener('storage', onStorage);
@@ -70,7 +71,7 @@ export function createPinStore(options: PinStoreOptions = {}): PinStore {
     },
     subscribe(listener) {
       listeners.add(listener);
-      listener(school);
+      listener(school, false);
       return () => {
         listeners.delete(listener);
       };
@@ -78,11 +79,11 @@ export function createPinStore(options: PinStoreOptions = {}): PinStore {
     pin(next) {
       if (!isSchoolId(next)) throw new RangeError(`pin: "${String(next)}" is not a school id`);
       saved = writePin(storage, next);
-      set(next);
+      set(next, false);
     },
     unpin() {
       saved = writePin(storage, null);
-      set(null);
+      set(null, false);
     },
     destroy() {
       listeners.clear();

@@ -85,6 +85,44 @@
     };
   };
 
+  /** How far an arrow key scrolls, and the part of what shows that a page's keys do, as a browser's. */
+  const LINE_PX = 40;
+  const PAGE_PART = 0.875;
+
+  /**
+   * The panel itself has the focus after a pick, but what scrolls is its body, inside it, which a
+   * browser's own keys never reach from there: they scroll it here. Only from the panel itself (a
+   * control in the body scrolls it already), and never while a phone's sheet is short of its full
+   * height, where its body does not scroll.
+   */
+  const scrollKeys: Attachment<HTMLElement> = (node) => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.target !== node || event.defaultPrevented || event.isComposing) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (detent !== null && detent !== 'full') return;
+      const body = node.querySelector<HTMLElement>('.body');
+      if (body === null) return;
+      const page = body.clientHeight * PAGE_PART;
+      const steps: Partial<Record<string, number>> = {
+        ArrowDown: LINE_PX,
+        ArrowUp: -LINE_PX,
+        PageDown: page,
+        PageUp: -page,
+        ' ': event.shiftKey ? -page : page,
+        End: body.scrollHeight,
+        Home: -body.scrollHeight,
+      };
+      const by = steps[event.key];
+      if (by === undefined) return;
+      event.preventDefault();
+      body.scrollTop += by;
+    };
+    node.addEventListener('keydown', onKey);
+    return () => {
+      node.removeEventListener('keydown', onKey);
+    };
+  };
+
   // Something else in the same sheet (a nearby school picked): it opens afresh, at its opening height.
   let shown = untrack(() => shows);
   $effect(() => {
@@ -115,6 +153,7 @@
   tabindex="-1"
   bind:this={element}
   {@attach asSheet}
+  {@attach scrollKeys}
 >
   <!-- The sheet's grip, on a phone: a drag moves the sheet, a press takes it up or back. -->
   <button
@@ -206,6 +245,16 @@
     }
   }
 
+  /* While the day line is over the key (MapDay.svelte), the panel ends clear above it. */
+  @media (min-width: 720px) {
+    :global(:root:not([data-mode]) .stage:has(> .map-day)) .detail {
+      max-height: calc(
+        100dvh - var(--inset-top) - var(--inset-bottom) - 2 * var(--edge) - var(--bar-height) -
+          16px - var(--control-height) - 16px - 14px
+      );
+    }
+  }
+
   /* What the panel says, in one column; what does not fit scrolls inside it. */
   .body {
     display: flex;
@@ -279,7 +328,7 @@
     detent asks, moved down by a transform alone: open, half the screen, with
     what it shows in the middle of the map above it; full, up to just under
     the field; or its head alone. It covers the key and the locate button; the
-    search results, when open, go over it. Solid, like the search field:
+    search results and the account menu, when open, go over it. Solid, like the search field:
     nothing over the moving map is blurred.
   */
   @media (max-width: 719px) {

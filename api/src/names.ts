@@ -14,7 +14,7 @@
 
 import { adminLogin, audit, giveJoinNumber } from './account';
 import { bucket, hit, hits, publicUser, requireAdmin, requireSession, type UserRow } from './auth';
-import { HttpError, clientIp, json, readBody, type Env } from './http';
+import { HttpError, clientIp, clientOf, json, readBody, type Env } from './http';
 import {
   MAX_ADMIN_TERMS,
   MAX_USERNAME,
@@ -36,9 +36,13 @@ export { SCAN_PAGE };
 const KINDS = ['substring', 'token', 'allow', 'raw'] as const;
 type Kind = (typeof KINDS)[number];
 
-/** Per-address limits on the two lookups anyone can make: login salts and the live username check. */
+/**
+ * Per-address limits (http.ts clientOf) on the two lookups anyone can make: login salts and the
+ * live username check. A login by username asks for its salt first and gets no try back when it is
+ * right, so the salts leave room for a school's whole network.
+ */
 const LOOKUP_WINDOW = 15 * 60 * 1000;
-export const SALT_LIMIT = 30;
+export const SALT_LIMIT = 120;
 export const CHECK_LIMIT = 120;
 
 async function limitLookups(
@@ -49,7 +53,7 @@ async function limitLookups(
   now: number,
 ): Promise<void> {
   const [count] = await hits(env, [
-    hit(env, await bucket(kind, clientIp(request)), LOOKUP_WINDOW, now),
+    hit(env, await bucket(kind, clientOf(clientIp(request))), LOOKUP_WINDOW, now),
   ]);
   if (count! > limit) throw new HttpError(429, 'too_many');
 }

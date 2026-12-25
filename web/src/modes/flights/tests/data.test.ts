@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   LIVE_FRESH_MINUTES,
@@ -14,6 +14,7 @@ import {
   createFlightsFiles,
   faaLive,
   isStale,
+  newerLive,
   readAirports,
   readLive,
   readWaivers,
@@ -23,9 +24,10 @@ import {
   testYearReadBefore,
   trackRecordFits,
 } from '../data';
+import { READ_TIMEOUT_MS } from '../../../data/files';
 import { rootedFetch } from '../../../data/live-roots';
 import type { FlightsAirportLive, FlightsTrackRecord } from '../../../types/generated';
-import { airportLive, liveFile } from './fixtures';
+import { MCI, airportLive, liveFile } from './fixtures';
 
 const MADE = '2026-01-05T12:00:00Z';
 const MADE_MS = Date.parse(MADE);
@@ -57,6 +59,20 @@ describe('the live file', () => {
   it('is old when its stamp is not the one latest.json names (a cached slot)', () => {
     const older = { ...latest, stamp: '20260105T1220Z' };
     expect(isStale(readLive(older, file), MADE_MS)).toBe(true);
+  });
+
+  it('never steps back to an older read that lands late, nor to a failed one', () => {
+    const older = readLive(latest, file);
+    const madeLater = new Date(MADE_MS + 20 * 60_000).toISOString();
+    const newer = readLive(latest, { ...file, generated_at: madeLater });
+    expect(newerLive(null, older)).toBe(older);
+    expect(newerLive(older, newer)).toBe(newer);
+    // Asked for before the phone slept, in only after the read made as it woke.
+    expect(newerLive(newer, older)).toBe(newer);
+    expect(newerLive(newer, null)).toBe(newer);
+    // The same pass read again is the later read: whether latest.json still names it may differ.
+    const again = readLive({ ...latest, stamp: '20260105T1220Z' }, file);
+    expect(newerLive(older, again)).toBe(again);
   });
 
   it('refuses a file of another version and drops an airport that does not read', () => {
@@ -167,6 +183,50 @@ describe('the live file', () => {
     );
     expect((await files.airports())?.map((a) => a.code)).toEqual(['MCI']);
     expect(await files.record('MCI')).toBeNull();
+  });
+});
+
+describe('a read that never ends', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const SITE = 'https://site.invalid/flights/airports.json';
+  const table = { schema_version: 1, airports: [{ ...MCI, per_day: 1 }] };
+
+  it('is given up after a while, and the airports are asked for again', async () => {
+    vi.useFakeTimers();
+    let asked = 0;
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const files = createFlightsFiles(
+      (_url, init) => {
+        asked += 1;
+        signals.push(init?.signal);
+        return asked === 1 ? new Promise(() => undefined) : Promise.resolve(Response.json(table));
+      },
+      'https://live.invalid/v1/',
+      SITE,
+    );
+    const first = files.airports();
+    // Asked for meanwhile, it is the same read.
+    expect(files.airports()).toBe(first);
+    await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
+    expect(await first).toBeNull();
+    expect(signals[0]?.aborted).toBe(true);
+    expect((await files.airports())?.map((row) => row.code)).toEqual(['MCI']);
+    expect(asked).toBe(2);
+  });
+
+  it('is given up too when its headers came and its body stops', async () => {
+    vi.useFakeTimers();
+    const files = createFlightsFiles(
+      () => Promise.resolve(new Response(new ReadableStream())),
+      'https://live.invalid/v1/',
+      SITE,
+    );
+    const read = files.live();
+    await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
+    expect(await read).toBeNull();
   });
 });
 

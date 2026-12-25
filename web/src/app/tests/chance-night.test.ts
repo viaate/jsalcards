@@ -317,6 +317,77 @@ describe('the snow reason beside a night chart', () => {
     ]);
   });
 
+  /** A day with no alert that counts, raised by the forecast's snow: a line with no comparison. */
+  const raised = (base: object, more: object = {}, points = 30): WhyDetail =>
+    ({
+      base: { borrowed: false, live: false, ...base },
+      reasons: [
+        {
+          kind: 'snow_total',
+          points,
+          low: 4,
+          high: 6,
+          overnight: false,
+          against: 'none',
+          at: at('2026-01-13T01:19:00Z'),
+        },
+      ],
+      ...more,
+    }) as unknown as WhyDetail;
+  const RAISES = 'The snow or ice in the forecast does raise it.';
+  const LATE = {
+    alertOut: true,
+    alertFrom: { alert: 'winter_storm_warning', at: at('2026-01-13T17:00:00Z') },
+  };
+
+  it.each([
+    [
+      'no alert',
+      raised({ kind: 'similar_days', points: 34 }),
+      'No winter warning or advisory is out. The forecast has snow or ice, so the chance goes up.',
+    ],
+    [
+      'an alert that starts too late',
+      raised({ kind: 'similar_days', points: 34 }, LATE),
+      `A winter storm warning starts at 11${NBSP}AM on Tuesday. Most schools decide before then, so it does not raise this chance. ${RAISES}`,
+    ],
+    [
+      'the day after a day off',
+      raised({ kind: 'day_after', points: 34 }),
+      'School was off the day before. No winter warning or advisory is out now. The forecast has snow or ice, so the chance goes up.',
+    ],
+    [
+      'the day after in Missouri',
+      raised({ kind: 'state_record', points: 34, state: 'MO' }),
+      'School was closed or remote for winter weather the day before. In Missouri, more than 1 in 3 districts have no school the next day too.',
+    ],
+  ])('keeps the reason of a day the snow raised: %s', (_, why, headline) => {
+    const view = chanceView(input({}, detail({ why })));
+    expect(view?.chart?.night).toBe(true);
+    expect(view?.why?.headline).toBe(headline);
+    // The chart gives the amount, so the line gives none (O6).
+    expect(view?.why?.rows.slice(1).map((row) => [row.number, row.text])).toEqual([
+      ['+30', 'The forecast has snow by noon. So the chance goes up.'],
+    ]);
+    expect(view?.why?.total.number).toBe('64%');
+    // The same day with no chart gives the amount.
+    expect(view?.bare?.why?.headline).toBe(headline);
+    expect(view?.bare?.why?.rows[1]?.text).toContain('4 to 6 inches');
+  });
+
+  it('says a line with no comparison that lowers the chance, with no amount', () => {
+    const why = raised(
+      { kind: 'alert', points: 70, alert: 'winter_storm_warning', borrowed: false },
+      {},
+      -6,
+    );
+    const view = chanceView(input({}, detail({ why })));
+    expect(view?.chart?.night).toBe(true);
+    expect(view?.why?.rows[1]?.text).toBe(
+      'We count how much snow the forecast has by noon. So the chance goes down.',
+    );
+  });
+
   it('states its amount when there is no night chart', () => {
     const view = chanceView(input({}, detail({ night: null })));
     expect(view?.chart).toBeNull();

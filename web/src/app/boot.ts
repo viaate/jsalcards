@@ -28,7 +28,8 @@
  *
  * Each panel's code loads through late-code.ts: its files are fetched before
  * it is imported, again after a failed download, so one lost request never
- * keeps a panel out for as long as the page is open.
+ * keeps a panel out for as long as the page is open. Search's client and its
+ * results list, and the account sheet, load the same way.
  *
  * A build that ships no data requests nothing under data/: the glow stays
  * dark, search shows nothing and no selection moves the map.
@@ -36,9 +37,14 @@
 
 import AREA_FILES from 'virtual:snowlight/files/area';
 import AREA_PANEL_FILES from 'virtual:snowlight/files/area-panel';
+import MODE_HOST_FILES from 'virtual:snowlight/files/mode-host';
+import SCHOOL_TAPS_FILES from 'virtual:snowlight/files/school-taps';
 import DETAIL_PANEL_FILES from 'virtual:snowlight/files/detail-panel';
 import DISTRICT_FILES from 'virtual:snowlight/files/district';
 import DISTRICT_HOST_FILES from 'virtual:snowlight/files/district-host';
+import ACCOUNT_SHEET_FILES from 'virtual:snowlight/files/account-sheet';
+import SEARCH_FILES from 'virtual:snowlight/files/search';
+import SEARCH_RESULTS_FILES from 'virtual:snowlight/files/search-results';
 import SCHOOL_FILES from 'virtual:snowlight/files/school';
 
 import type { Basemap, MapView } from '../map/basemap';
@@ -57,8 +63,10 @@ import { PUBLISHED_PATHS } from '../types/generated';
 import type { DistrictId, LocalDate, SchoolId, UtcInstant } from '../types/generated';
 import type { StatusCounts } from '../data/closings';
 import type { LaterRows, MapDays } from '../data/live';
+import type AccountSheet from '../ui/account/AccountSheet.svelte';
 import type AreaPanel from '../ui/AreaPanel.svelte';
 import type DetailPanel from '../ui/DetailPanel.svelte';
+import type SearchResultsList from '../ui/SearchResults.svelte';
 import type { DistrictPanelHost } from '../ui/district-host';
 import type { LaterHost } from '../ui/later-host';
 import type { DayLine } from '../ui/map-day-host';
@@ -75,13 +83,14 @@ import { createSearchController, nearView, searchOptions } from './search';
 import type { SearchController, SearchOption } from './search';
 import type { MenuView } from './menu';
 import type { Menu } from '../ui/menu-host';
-import type { SchoolHint, SchoolView, WatchOptions } from './school';
+import type { EarlySchool, SchoolHint, SchoolView, WatchOptions } from './school';
 import type { AreaHint, AreaView, WatchAreaOptions } from './area';
 import type { AreaRecord } from '../data/areas';
-import type { WatchDistrictOptions } from './district';
+import type { EarlyDistrict, WatchDistrictOptions } from './district';
 import type { Active, Controller, ReplayBar } from './replay';
 import { startDiagnostics } from './diagnostics';
 import { startLegal } from './legal';
+import type { Aim, Opening } from './opening';
 import { startServiceWorker } from './service-worker';
 import { ZOOM, selectionForHit, startupSelection, viewForHit, zipHit } from './startup';
 import { THEME_RETRY, THEME_STORAGE_KEY } from '../theme/event';
@@ -112,6 +121,11 @@ export interface BootOptions {
    * they are in already.
    */
   readonly formats?: Promise<unknown>;
+  /**
+   * The school or district the page opened on, whose answer and map come before everything else
+   * (app/opening.ts). None by default, and nothing waits.
+   */
+  readonly opening?: Opening | undefined;
   /** The map once its first frame is up; undefined when it cannot start. */
   readonly map: Promise<Basemap | undefined>;
   /**
@@ -161,6 +175,8 @@ export interface BootOptions {
    * the page opens it as a pick of it would. Without it, a click opens nothing.
    */
   readonly onSchool?: (school: SchoolHit) => void;
+  /** Whether the account sheet is open, or waits on its code (accountSheet); never by default. */
+  readonly sheetOpen?: () => boolean;
   /** Data files to read, for tests; defaults to the ones this build ships. */
   readonly data?: AppData;
 }
@@ -221,6 +237,10 @@ export interface Services {
   schoolPanel(): Promise<typeof DetailPanel>;
   /** The area panel's component (ui/AreaPanel.svelte), loaded with the first ZIP code, as that is. */
   areaPanel(): Promise<typeof AreaPanel>;
+  /** The search results list's component (ui/SearchResults.svelte), loaded with the first focus, as those are. */
+  searchResults(): Promise<typeof SearchResultsList>;
+  /** The account sheet's component (ui/account/AccountSheet.svelte), loaded as it first opens, as those are. */
+  accountSheet(): Promise<typeof AccountSheet>;
   /** A typed ZIP code's search result, once the index is in; null where search has no such ZIP code. */
   findZip(zip: string): Promise<SearchOption | null>;
   /** Searches `text` and hands back what it finds (the admin view's search): null without an index. */
@@ -273,7 +293,9 @@ function kindsShown(filter: MapFilter): (flags: number) => boolean {
 type Frame = (view: MapView, selection: Selection | null) => MapView;
 
 export function boot(options: BootOptions): Services {
-  const { links, signal, screen, formats = Promise.resolve() } = options;
+  const { links, signal, screen, opening, formats = Promise.resolve() } = options;
+  /** What a link's answer and the map around it do not need waits for them. */
+  const later = opening?.near ?? Promise.resolve();
   const data = options.data ?? createAppData();
   /** Whether this build ships the schools around each ZIP code: a ZIP code opens a panel then. */
   const areas = data.files.has(AREAS_INDEX_PATH);
@@ -319,8 +341,16 @@ export function boot(options: BootOptions): Services {
   void (options.mapCreated ?? options.map).then((map) => {
     created = map;
   });
+  /** Whether the person is at the search field: what it needs is tried for only while they are. */
+  const searching = (): boolean => (document.activeElement?.closest('.search') ?? null) !== null;
   const search: SearchController = createSearchController({
     indexUrl: data.files.url(DATA_PATHS.searchIndex),
+    // Its files fetched first, each again after a failed download (late-code.ts).
+    code: (asked) =>
+      lateCode(SEARCH_FILES, () => import('../search'), {
+        signal,
+        wanted: () => searching() || asked(),
+      }),
     onResults: (results) => {
       const shown = results === null ? null : searchOptions(results, options.listId);
       // What the streets a pick of the first place shown flies to need comes while they choose.
@@ -341,6 +371,13 @@ export function boot(options: BootOptions): Services {
     signal,
     wanted: () => kinds.some((kind) => links.state.selection?.kind === kind),
   });
+  /**
+   * A module a link's page asks for once the near map is drawn, seconds later than any other visit
+   * does: a connection lost just then never keeps it out, its files fetched, again until they come,
+   * before the first import (late-code.ts: a sheet or a module lost to an import may stay lost).
+   */
+  const lateForLink = <T>(files: readonly string[], load: () => Promise<T>): Promise<T> =>
+    opening === undefined ? load() : lateCode(files, load, { signal, lost: () => undefined })();
   const schoolModule = lateCode(
     SCHOOL_FILES,
     () => import('./school'),
@@ -353,6 +390,15 @@ export function boot(options: BootOptions): Services {
   );
   const areaModule = lateCode(AREA_FILES, () => import('./area'), late('zip'));
   const areaPanel = lateCode(AREA_PANEL_FILES, () => import('../ui/AreaPanel.svelte'), late('zip'));
+  const searchResults = lateCode(SEARCH_RESULTS_FILES, () => import('../ui/SearchResults.svelte'), {
+    signal,
+    wanted: searching,
+  });
+  const accountSheet = lateCode(
+    ACCOUNT_SHEET_FILES,
+    () => import('../ui/account/AccountSheet.svelte'),
+    { signal, wanted: options.sheetOpen ?? (() => false) },
+  );
   const districtModule = lateCode(DISTRICT_FILES, () => import('./district'), late('district'));
   const districtHostModule = lateCode(
     DISTRICT_HOST_FILES,
@@ -398,16 +444,57 @@ export function boot(options: BootOptions): Services {
     options.show({ view: flight, open: true });
   };
 
+  /**
+   * What the link's own small files say (data/open.ts), read once, for the first panel that opens
+   * on it; and where its place is, for the map to open there. Null for any other, and from then on.
+   */
+  let early =
+    opening === undefined
+      ? null
+      : readOpening(opening, frame, fitDistrict, links.state.view === null);
+  const earlyFor = (id: string): typeof early => {
+    const found = early;
+    early = null;
+    return opening?.id === id && linkedDay === null ? found : null;
+  };
+  /** The panel shows the answer: the map may come, once the page has drawn it. */
+  const onAnswer = (): void => {
+    requestAnimationFrame(() => setTimeout(() => opening?.answer(), 0));
+  };
+  if (opening !== undefined) {
+    void options.map.then((map) => {
+      if (map === undefined) opening.arrive();
+    });
+    // Closed, or on to something else: nothing is waited for any more.
+    signal.addEventListener(
+      'abort',
+      links.subscribe(({ selection }, origin) => {
+        if (origin !== 'initial' && selection?.id !== opening.id) opening.arrive();
+      }),
+    );
+  }
+
   // A link opens as sent; a plain visit opens the pinned school, without a history entry.
   const open = (): void => {
-    const opening = startupSelection(links.state, pins.school);
-    if (opening !== null && links.state.selection === null) {
-      links.select(opening, { replace: true });
+    const first = startupSelection(links.state, pins.school);
+    if (first !== null && links.state.selection === null) {
+      links.select(first, { replace: true });
     }
     const selection = links.state.selection;
     if (selection === null || links.state.view !== null) return;
-    if (selection.kind === 'zip' && areas && fit !== undefined) void goToArea(selection.id);
-    else void goToSelection(data, selection, search, options, frame, fitDistrict);
+    const go = (): Promise<void> =>
+      goToSelection(data, selection, search, options, frame, fitDistrict);
+    // The map is made at the place already, where the link's own file said where that is and the
+    // address was read, both in time. Else it goes there from the country; nowhere to go to, and
+    // nothing waits for it any more.
+    if (opening?.id === selection.id) {
+      void opening.aim.then(async (aim) => {
+        if (aim !== null && (await options.map)?.national !== true) return;
+        await go().catch(() => undefined);
+        if ((await options.map)?.national !== false) opening.arrive();
+      });
+    } else if (selection.kind === 'zip' && areas && fit !== undefined) void goToArea(selection.id);
+    else void go();
   };
   if (options.addressOpens === undefined) open();
   else {
@@ -562,7 +649,7 @@ export function boot(options: BootOptions): Services {
     },
     { signal },
   );
-  void glow.then(async (layer) => {
+  void Promise.all([glow, later]).then(async ([layer]) => {
     if (layer === null || aborted()) return;
     // Every school as dust further out, read from the directory once the map shows it, of the
     // kinds the menu shows.
@@ -613,7 +700,7 @@ export function boot(options: BootOptions): Services {
   });
 
   // Once the map is on screen: installing the worker would otherwise run alongside its start.
-  void startServiceWorker(options.map);
+  void startServiceWorker(Promise.all([options.map, later]));
   // The screen check, where the address asks for it (?diag=1).
   startDiagnostics();
   // The privacy policy or the terms of use, where the address asks for one (?privacy, ?terms).
@@ -689,8 +776,8 @@ export function boot(options: BootOptions): Services {
       .then(async (map) => {
         if (map === undefined || aborted()) return;
         const kept = keepClicks(map.map);
-        const code = Promise.race([options.map, kept.heard]).then(
-          () => import('../map/school-taps'),
+        const code = Promise.race([options.map.then(() => later), kept.heard]).then(() =>
+          lateForLink(SCHOOL_TAPS_FILES, () => import('../map/school-taps')),
         );
         // Kept no longer once the code is in, or cannot be had.
         const clicks = await code.then(
@@ -830,6 +917,9 @@ export function boot(options: BootOptions): Services {
           },
           // The day shown as it opens, if any: it opens again as that changes.
           replay: replayOn,
+          early: earlyFor(id),
+          later,
+          onAnswer,
         });
       },
       () => undefined,
@@ -921,6 +1011,8 @@ export function boot(options: BootOptions): Services {
     },
     schoolPanel: () => formats.then(schoolPanel).then((module) => module.default),
     areaPanel: () => formats.then(areaPanel).then((module) => module.default),
+    searchResults: () => searchResults().then((module) => module.default),
+    accountSheet: () => accountSheet().then((module) => module.default),
     watchArea(zip, hint, onView) {
       let stop: (() => void) | null = null;
       let stopped = false;
@@ -995,6 +1087,9 @@ export function boot(options: BootOptions): Services {
             directory: async (stamp) => (await (await data.directories())?.read(stamp)) ?? null,
             // The school's days this school year, from the season file.
             seasons: true,
+            early: earlyFor(id),
+            later,
+            onAnswer: () => void formats.then(schoolPanel).then(onAnswer, onAnswer),
           });
         },
         () => {
@@ -1007,6 +1102,7 @@ export function boot(options: BootOptions): Services {
       };
     },
     home() {
+      search.forget();
       void menuHost?.then((menu) => {
         menu?.close();
       });
@@ -1036,6 +1132,8 @@ export function boot(options: BootOptions): Services {
       search.query(text, near());
     },
     pick(hit) {
+      // The field names the pick now, and its list is closed.
+      search.forget();
       // Every pick is a step of its own, a city too: Back returns to the place before.
       const selection = selectionForHit(hit);
       // A district picked: its panel takes the focus as it shows.
@@ -1092,8 +1190,9 @@ export function boot(options: BootOptions): Services {
   }, unmarkMode);
   void (options.mapCreated ?? options.map)
     .then(async (map) => {
+      await later;
       if (map === undefined || aborted()) return;
-      const { startModes } = await import('../modes/host');
+      const { startModes } = await lateForLink(MODE_HOST_FILES, () => import('../modes/host'));
       if (aborted()) return;
       startModes({
         map,
@@ -1127,6 +1226,52 @@ function unmarkMode(): void {
   } catch {
     // The address could not change (Safari's write limit): Schools still shows.
   }
+}
+
+/**
+ * Reads the linked school's or district's own files, which the page's head has asked for, and
+ * tells the map where to open: its place clear of its panel, or null where its file does not say.
+ * With `there`, the map does open there, and not at a view of the link's own: the street tiles
+ * around the place are asked for ahead.
+ */
+function readOpening(
+  opening: Pick<Opening, 'kind' | 'id' | 'file' | 'part' | 'aimAt' | 'take' | 'coded'>,
+  frame: Frame | undefined,
+  fitDistrict: ((box: readonly [number, number, number, number]) => MapView) | undefined,
+  there: boolean,
+): EarlySchool & EarlyDistrict {
+  const { kind, id, file, part } = opening;
+  const code = import('../data/open');
+  const tiles = import('./near-tiles');
+  tiles.catch(() => undefined);
+  const aimAt = (aim: Aim | null): void => {
+    opening.aimAt(aim);
+    const view = there ? aim?.() : null;
+    // Its street tiles are asked for as the map's code comes; without them the map asks.
+    if (view) tiles.then((m) => m.askNearTiles(view, opening)).catch(() => undefined);
+  };
+  /** Null where the code did not come, or the build names no such file. */
+  const read = <T>(
+    url: string | null,
+    how: (module: Awaited<typeof code>, url: string) => Promise<T | null>,
+  ): Promise<T | null> =>
+    url === null ? Promise.resolve(null) : code.then((m) => how(m, url)).catch(() => null);
+  const school = read(kind === 'school' ? file : null, (m, url) => m.readOpenSchool(url, id));
+  const district = read(kind === 'district' ? file : null, (m, url) => m.readOpenDistrict(url, id));
+  void Promise.all([school, district]).then(([one, all]) => {
+    if (one !== null) {
+      const view = { lat: one.lat, lon: one.lon, zoom: ZOOM.school };
+      aimAt(() => frame?.(view, { kind, id }) ?? view);
+      return;
+    }
+    const box = all?.bounds ?? null;
+    aimAt(box === null || fitDistrict === undefined ? null : () => fitDistrict(box));
+  });
+  return {
+    record: school.then((found) => found?.record ?? null),
+    district,
+    part: read(part, (m, url) => m.readPart(url)),
+  };
 }
 
 /**

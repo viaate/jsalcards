@@ -7,7 +7,7 @@
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { BASEMAP_IDS } from '../basemap/ids';
+import { BASEMAP_IDS, SCHOOL_LATER_STATE } from '../basemap/ids';
 import { LATER_RING_LAYERS, LATER_SOURCE, startLaterRings } from '../later-rings';
 import type { LaterMark } from '../../data/later-days';
 
@@ -16,7 +16,9 @@ function fakeMap() {
   const layers = new Map<string, { visibility: string }>([
     [BASEMAP_IDS.glowSlotFlat, { visibility: 'visible' }],
   ]);
-  const sources = new Map<string, { setData: (data: unknown) => Promise<void> }>();
+  const sources = new Map<string, { data: unknown; setData: (data: unknown) => Promise<void> }>();
+  /** The state on the style now, by school. */
+  const states = new Map<number, unknown>();
   const listeners = new Map<string, Set<() => void>>();
   const pending: (() => void)[] = [];
   let loaded = true;
@@ -31,16 +33,19 @@ function fakeMap() {
       if (layer !== undefined && name === 'visibility') layer.visibility = value;
     },
     getSource: (id: string) => sources.get(id),
-    addSource: (id: string) => {
+    addSource: (id: string, source?: { data: unknown }) => {
       sources.set(id, {
+        data: source?.data,
         // The worker takes the data in, and its tiles are made again after.
-        setData: () =>
-          new Promise<void>((resolve) => {
+        setData(data) {
+          this.data = data;
+          return new Promise<void>((resolve) => {
             pending.push(() => {
               loaded = false;
               resolve();
             });
-          }),
+          });
+        },
       });
     },
     removeSource: (id: string) => sources.delete(id),
@@ -54,11 +59,46 @@ function fakeMap() {
     hasImage: () => false,
     addImage: () => undefined,
     updateImage: () => undefined,
-    setFeatureState: () => undefined,
-    removeFeatureState: () => undefined,
+    setFeatureState: ({ id }: { id: number }, state: Record<string, unknown>) =>
+      states.set(id, state[SCHOOL_LATER_STATE]),
+    removeFeatureState: ({ id }: { id: number }) => {
+      // MapLibre throws at every frame from then on for a school with no state on the style.
+      if (!states.delete(id)) throw new Error(`no state to take off ${String(id)}`);
+    },
+  };
+  const fire = (type: string): void => {
+    for (const listener of [...(listeners.get(type) ?? [])]) listener();
   };
   return {
     map,
+    states,
+    /** The map with its school tiles. */
+    withSchools(): void {
+      map.addSource(BASEMAP_IDS.schoolsSource);
+    },
+    /** The ids of the schools in the rings' source. */
+    rings: () =>
+      (
+        sources.get(LATER_SOURCE)?.data as { features: { properties: { id: string } }[] }
+      ).features.map((feature) => feature.properties.id),
+    /**
+     * The browser takes the WebGL context, `meanwhile`, and gives it back: MapLibre puts the
+     * style on as it was at the loss, with no state on it, and what the old one's worker had
+     * under way never ends.
+     */
+    contextLost(meanwhile: () => void = () => undefined): void {
+      const kept = [new Map(layers), new Map(sources)] as const;
+      layers.clear();
+      sources.clear();
+      states.clear();
+      pending.length = 0;
+      fire('webglcontextlost');
+      meanwhile();
+      for (const [id, layer] of kept[0]) layers.set(id, layer);
+      for (const [id, source] of kept[1]) sources.set(id, source);
+      loaded = false;
+      fire('styledata');
+    },
     /** Each ring layer's visibility. */
     visibility: () => LATER_RING_LAYERS.map((id) => layers.get(id)?.visibility),
     /** The worker done with the data handed it, and a turn for what waits on it. */
@@ -143,6 +183,37 @@ describe('the later-day rings, as the lights are lit again', () => {
     expect(fake.visibility()).toEqual(['none', 'none', 'none']);
     // The map draws a frame, finds the hidden source loaded, and sends no source event.
     fake.drawn();
+    expect(fake.visibility()).toEqual(['visible', 'visible', 'visible']);
+  });
+
+  it('mark their schools again, and show a later file’s, when the browser gives back a WebGL context it took', async () => {
+    const fake = fakeMap();
+    fake.withSchools();
+    const rings = startLaterRings(fake.map as never);
+    rings.show(TWO, DIRECTORY);
+    await fake.workerDone();
+    fake.tilesIn();
+    const marked = new Map(fake.states);
+    expect([...marked.keys()]).toEqual([0, 1]);
+
+    fake.contextLost();
+    expect(fake.states).toEqual(marked);
+    await fake.workerDone();
+    fake.tilesIn();
+    expect(fake.rings()).toEqual(['a', 'b']);
+    expect(fake.visibility()).toEqual(['visible', 'visible', 'visible']);
+    // The next file takes off only what is on.
+    rings.show(ONE, DIRECTORY);
+    expect([...fake.states.keys()]).toEqual([0]);
+
+    // Lost with that file's rings still on their way, hidden, and another file in meanwhile.
+    fake.contextLost(() => {
+      rings.show(TWO, DIRECTORY);
+    });
+    expect([...fake.states.keys()]).toEqual([0, 1]);
+    expect(fake.rings()).toEqual(['a', 'b']);
+    await fake.workerDone();
+    fake.tilesIn();
     expect(fake.visibility()).toEqual(['visible', 'visible', 'visible']);
   });
 });
