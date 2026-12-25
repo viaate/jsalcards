@@ -396,6 +396,9 @@ const SEARCH_TEXTS = [
   ['escuela'], ['penasco'], ['Peñasco'], ['canada brack'], ['Cañada'], ['CAÑADA BRACK'], ['ohollin'], ["o'hollin"], ['O’Hollin montessori'],
   ['citizens of the tarn'], ['citizens tarn elementary'], ['elementary school'], ['quillmarsh public schools'], ['quillmarsh pub sch'], ['quillmarsh el'], ['quillmarsh elementary'], ['quilmarsh'],
   ['beth el'], ['beth elementary'], ['hollin middle'], ['hollin voc tech'], ['hollin vocational'], ['hollin technology center'], ['hollin'], ['hollin', 50], ['hollin', 2], ['s', 50], ['school', 3], ['high', 50],
+  // Read again without the word before the town, then without "school" (engine.ts looser).
+  ['quillmarsh middle in prairie hollin'], ['st ann school in prairie hollin'], ['st ann school At prairie hollin ks'], ['tarnby central high school'], ['tarnby central high school in tarnby'], ['brackenfell middle schools near tarnby, mo'], ['wrenwood sd school'], ['old foxmere in zzzz'],
+  ['schools near me'], ['High School Near Me'], ['wrenwood high school near me'], ['wrenwood high school in me'], ['school in tarnby'], ['in tarnby'],
   ['wrenwood high school wrenwood high school one two three four'], ['zzzz'], ['wrenwood zzzz'], ['zzzz wrenwood'], ['a b c d e f g h i j'], ['e'], ['éa'], ['ﬁne'], ['½'], ['名'],
 ];
 

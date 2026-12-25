@@ -430,7 +430,7 @@ export class SamePlaceCovers {
     this.tasks = builders.tasks ?? taskLoop();
   }
 
-  /** The schools covered now, by their places in the directory (for tests and the bench). */
+  /** The schools covered now, by their places in the directory. */
   get covered(): Int32Array {
     return this.onList.slice(0, this.onCount);
   }

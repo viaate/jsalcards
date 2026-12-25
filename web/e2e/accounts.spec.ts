@@ -6,10 +6,20 @@ import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { devices, expect, test, type Browser, type Page, type Route } from '@playwright/test';
+import {
+  devices,
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test';
 import { build, preview, type PreviewServer } from 'vite';
 
 import { oldNames } from '../src/admin/tests/names';
+import { copy } from '../src/copy';
 import { adminCopy } from '../src/copy-account';
 import { format } from '../src/copy-format';
 import { legalCopy } from '../src/copy-legal';
@@ -223,6 +233,11 @@ class StubApi {
       return reply(200, { ok: true });
     }
     if (path === '/v1/me' && request.method() === 'PATCH') {
+      // A new name alone needs no key.
+      if (typeof body.name === 'string') {
+        me.name = body.name;
+        return reply(200, { user: this.publicUser(me) });
+      }
       // Fresh keys: a v1 account's first login, or a new password or email.
       const emailSalt = loginSalt(typeof body.email === 'string' ? body.email : (me.email ?? ''));
       if (body.email_salt !== emailSalt) return reply(400, { error: 'bad_key' });
@@ -245,7 +260,9 @@ class StubApi {
       return reply(200, { user: this.publicUser(me) });
     }
     if (path === '/v1/me/schools') {
-      me.schools = body.schools as StubUser['schools'];
+      const { add, remove } = body as { add?: StubUser['schools'][number]; remove?: string };
+      me.schools = me.schools.filter((school) => school.id !== remove);
+      if (add !== undefined) me.schools = [add, ...me.schools];
       return reply(200, { user: this.publicUser(me) });
     }
     if (me.role !== 'admin') return reply(403, { error: 'forbidden' });
@@ -420,6 +437,32 @@ test.describe('accounts', () => {
     expect(asked).toEqual(['/v1/health']);
     await expect(page.locator('.account')).toHaveCount(0);
   });
+
+  // A phone on a poor connection loses a request as the sheet first opens: it opens all the same,
+  // drawn as it should be, a while later (src/app/late-code.ts).
+  // Its js twice: the preload takes the first refusal, and the import asks again by itself.
+  for (const [kind, times, often] of [
+    ['js', 2, 'twice'],
+    ['css', 1, 'once'],
+  ] as const) {
+    test(`the sheet opens when its ${kind} file is refused ${often}`, async ({ page }) => {
+      const refused: string[] = [];
+      await page.route(
+        new RegExp(`/assets/AccountSheet-[\\w-]{7}\\.${kind}(?:\\?|$)`, 'u'),
+        (route) => {
+          if (refused.length >= times) return route.fallback();
+          refused.push(route.request().url());
+          return route.abort('failed');
+        },
+      );
+      await openPage(page, new StubApi());
+      await page.getByRole('button', { name: 'Sign up or log in' }).click();
+      const sheet = page.getByRole('dialog');
+      await expect(sheet).toBeVisible({ timeout: 15_000 });
+      expect(refused).toHaveLength(times);
+      expect(await sheet.evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
+    });
+  }
 
   test('sign up, see the name, open the menu and log out', async ({ page }) => {
     const api = new StubApi();
@@ -1063,7 +1106,9 @@ test.describe('accounts', () => {
   }) => {
     test.skip(test.info().project.name !== 'phone', 'a phone’s width');
     test.setTimeout(120_000);
-    for (const width of [320, 360, 373, 375, 390, 402, 412, 414, 430, 439, 440]) {
+    for (const width of [
+      196, 262, 280, 299, 300, 320, 360, 373, 375, 390, 402, 412, 414, 430, 439, 440,
+    ]) {
       const context = await browser.newContext({
         viewport: { width, height: 800 },
         hasTouch: true,
@@ -1086,9 +1131,19 @@ test.describe('accounts', () => {
         );
         expect(wordmark && switcher && account, `${String(width)} px`).toBeTruthy();
         if (wordmark && switcher && account) {
-          expect(wordmark.right + 8, `${String(width)} px ${address}`).toBeLessThanOrEqual(
-            switcher.left,
-          );
+          // Under 300 px (a phone's page zoomed to 150%) the name steps aside, still there for a
+          // screen reader and drawn while the keyboard is on it; from 300 it shows, in the clear.
+          const name = page.locator('h1.wordmark');
+          await expect(name).toHaveCSS('clip-path', width < 300 ? 'inset(50%)' : 'none');
+          await expect(page.getByRole('heading', { name: /^Snowlight/ })).toHaveCount(1);
+          if (width < 300) {
+            await page.keyboard.press('Tab');
+            await name.locator('.home').focus();
+            await expect(name).toHaveCSS('clip-path', 'none');
+          } else
+            expect(wordmark.right + 8, `${String(width)} px ${address}`).toBeLessThanOrEqual(
+              switcher.left,
+            );
           expect(switcher.right).toBeLessThanOrEqual(account.left);
         }
         // Up to 439 px the other mode keeps its glyph alone, its word for a screen reader; at 440
@@ -1099,6 +1154,43 @@ test.describe('accounts', () => {
       }
       await context.close();
     }
+  });
+
+  test('keep Flights’ update line at its longest clear of the switch and the account button', async ({
+    browser,
+  }) => {
+    test.skip(test.info().project.name !== 'desktop', 'it sets its own widths');
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const api = new StubApi();
+    await api.attach(page);
+    // No file of chances: the line says so, in the most words it ever has.
+    await page.route('**/data/flights/**', (route) => route.fulfill({ status: 404, body: '' }));
+    await page.goto(`${ACCOUNTS_URL}/?mode=flights`);
+    await expect(page.getByRole('button', { name: 'Sign up or log in' })).toBeVisible();
+    await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible();
+    await expect(page.locator('.fl-updated')).toBeVisible({ timeout: 60_000 });
+    for (const width of [390, 719, 720, 768, 844, 1024, 1100, 1180, 1279, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 700 });
+      const under = await page.evaluate(() => {
+        const line = document.querySelector('.fl-updated')?.getBoundingClientRect();
+        if (line === undefined) throw new Error('no update line');
+        return ['.wordmark', '.fl-head > .search', '.mode-switch', '.account-button'].filter(
+          (selector) => {
+            const box = document.querySelector(selector)?.getBoundingClientRect();
+            if (box === undefined) throw new Error(`no ${selector}`);
+            return (
+              box.left < line.right + 8 &&
+              box.right > line.left - 8 &&
+              box.top < line.bottom &&
+              box.bottom > line.top
+            );
+          },
+        );
+      });
+      expect(under, `${String(width)} px`).toEqual([]);
+    }
+    await context.close();
   });
 
   test('the account button stays on the screen and clear of its safe areas, signed in or out, on an unfolded iPhone or a phone, upright or on its side', async ({
@@ -1236,6 +1328,43 @@ function directoryFiles(data: string): void {
     points.writeUInt32LE(0, 16 + 13 * i + 8);
   }
   writeFileSync(path.join(data, 'schools/points.bin'), points);
+  // Each school's own facts (src/data/details-format.ts): one shard and its index.
+  mkdirSync(path.join(data, 'schools/details'), { recursive: true });
+  const school = (id: string, name: string): unknown[] => [
+    ...[id, name, 0, 0, '4100001', 'Made-up School District'],
+    ...['1 Made-up St', 'Portland', 'OR', '97201', 'Multnomah County'],
+    ...['KG', '12', 300, '5035550100', []],
+  ];
+  writeFileSync(
+    path.join(data, 'schools/details/index.json'),
+    JSON.stringify({
+      schema_version: 1,
+      directory: STAMP,
+      shards: 1,
+      first_ids: ['410000100001'],
+      files: ['0.json'],
+    }),
+  );
+  writeFileSync(
+    path.join(data, 'schools/details/0.json'),
+    JSON.stringify({
+      schema_version: 1,
+      directory: STAMP,
+      first: 0,
+      rows: [school('410000100001', 'Made-up Elementary'), school('410000100002', 'Made-up High')],
+    }),
+  );
+  // A closings file with no school in it: the update time shows.
+  mkdirSync(path.join(data, 'live'), { recursive: true });
+  writeFileSync(
+    path.join(data, 'live/closings.json'),
+    JSON.stringify({
+      schema_version: 1,
+      generated_at: new Date().toISOString().replace(/\.\d+Z$/u, 'Z'),
+      directory: STAMP,
+      days: [],
+    }),
+  );
   mkdirSync(path.join(data, 'predictions'), { recursive: true });
   writeFileSync(
     path.join(data, 'predictions/latest.json'),
@@ -1270,7 +1399,7 @@ async function freePort(): Promise<number> {
   });
 }
 
-test.describe('the admin view with a directory', () => {
+test.describe('a build with a directory', () => {
   test.describe.configure({ mode: 'default' });
   let root = '';
   let server: PreviewServer | undefined;
@@ -1314,6 +1443,407 @@ test.describe('the admin view with a directory', () => {
     await server?.close();
     if (root !== '') rmSync(root, { recursive: true, force: true });
   });
+
+  /** A made-up person signed in on a page of the site with a made-up school's panel open. */
+  async function schoolBehind(
+    browser: Browser,
+    options: Parameters<Browser['newContext']>[0] = {},
+    before: (context: BrowserContext) => Promise<void> = () => Promise.resolve(),
+  ): Promise<Page> {
+    test.skip(test.info().project.name !== 'desktop', 'sets its own screens; runs once');
+    const api = new StubApi();
+    const jo = await stubUser({
+      id: 'u9',
+      name: 'Jo',
+      email: 'jo@example.com',
+      username: 'jo_snow',
+      schools: [{ id: '410000100002', name: 'Made-up High' }],
+    });
+    api.users.push(jo);
+    const token = jo.id.padEnd(43, 'x');
+    api.sessions.set(token, jo.id);
+    const context = await browser.newContext({ serviceWorkers: 'block', ...options });
+    await context.addInitScript((held) => {
+      localStorage.setItem('snowlight:session', held);
+    }, token);
+    await before(context);
+    const page = await context.newPage();
+    await api.attach(page);
+    await page.goto(`${site}?school=410000100001`);
+    await expect(page.locator('aside.detail h2')).toHaveText('Made-up Elementary', {
+      timeout: 20_000,
+    });
+    await expect(page.getByRole('button', { name: 'Account menu for Jo' })).toBeVisible({
+      timeout: 20_000,
+    });
+    return page;
+  }
+
+  const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+
+  /** Takes a phone's sheet up to its full height, and waits for it to rest there. */
+  async function sheetUp(page: Page): Promise<void> {
+    await page.locator('aside.detail .grip').click();
+    await expect
+      .poll(async () => (await page.locator('aside.detail').boundingBox())?.y ?? 999)
+      .toBeLessThan(140);
+  }
+
+  test('on a phone the account menu opens over a school’s sheet at its full height', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser, PHONE);
+    await sheetUp(page);
+    await page.getByRole('button', { name: 'Account menu for Jo' }).tap();
+    for (const item of await page.getByRole('menuitem').all()) {
+      await item.tap({ trial: true, timeout: 5_000 });
+    }
+    await page.getByRole('menuitem', { name: 'Settings' }).tap({ timeout: 5_000 });
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    await page.context().close();
+  });
+
+  test('on a phone the notifications offer after a pin opens over the school’s sheet', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser, PHONE, (context) =>
+      context.addInitScript(() => {
+        // Headless Chromium answers "denied" without asking; one never asked says "default".
+        Object.defineProperty(Notification, 'permission', {
+          configurable: true,
+          get: () => 'default',
+        });
+      }),
+    );
+    await sheetUp(page);
+    await page.locator('aside.detail').getByRole('button', { name: copy.actions.pin }).tap();
+    await page.getByRole('button', { name: 'Turn on notifications' }).tap({
+      trial: true,
+      timeout: 10_000,
+    });
+    await page.getByRole('button', { name: 'Not now' }).tap({ timeout: 5_000 });
+    await expect(page.getByRole('button', { name: 'Turn on notifications' })).toHaveCount(0);
+    await page.context().close();
+  });
+
+  /** Notifications as in a browser that was never asked: headless Chromium answers "denied". */
+  const neverAsked = (context: BrowserContext): Promise<void> =>
+    context.addInitScript(() => {
+      Object.defineProperty(Notification, 'permission', {
+        configurable: true,
+        get: () => 'default',
+      });
+    });
+
+  test('on a phone no cut piece of the update time shows beside the account menu or the offer', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser, PHONE, neverAsked);
+    const time = page.locator('.updated');
+    const account = page.getByRole('button', { name: 'Account menu for Jo' });
+    await expect(time).toHaveCSS('opacity', '1', { timeout: 20_000 });
+    await account.tap();
+    await expect(page.getByRole('menuitem').first()).toBeVisible();
+    await expect(time).toHaveCSS('opacity', '0');
+    await account.tap();
+    await expect(time).toHaveCSS('opacity', '1');
+    await page.locator('aside.detail').getByRole('button', { name: copy.actions.pin }).tap();
+    await expect(page.getByTestId('notify-offer')).toBeVisible({ timeout: 10_000 });
+    await expect(time).toHaveCSS('opacity', '0');
+    await page.context().close();
+  });
+
+  for (const width of [320, 260]) {
+    test(`at ${String(width)} px wide the offer and the panel's buttons keep all their words`, async ({
+      browser,
+    }) => {
+      const page = await schoolBehind(
+        browser,
+        { ...PHONE, viewport: { width, height: 640 } },
+        async (context) => {
+          await neverAsked(context);
+          // The words before the site's own font is in: a little wider.
+          await context.route('**/*.woff2', (route) => route.abort());
+        },
+      );
+      const pin = page.locator('aside.detail').getByRole('button', { name: copy.actions.pin });
+      const inside = await pin.evaluate((node) => {
+        const words = document.createRange();
+        words.selectNodeContents(node);
+        const [ink, pill] = [words.getBoundingClientRect(), node.getBoundingClientRect()];
+        return ink.left >= pill.left && ink.right <= pill.right;
+      });
+      expect(inside).toBe(true);
+      await pin.press('Enter');
+      const offer = page.getByTestId('notify-offer');
+      await expect(offer).toBeVisible({ timeout: 10_000 });
+      const box = await offer.boundingBox();
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+      await page.context().close();
+    });
+  }
+
+  test('Settings opens on its choices, with no field that brings a phone’s keyboard up', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser, PHONE);
+    await page.getByRole('button', { name: 'Account menu for Jo' }).tap();
+    await page.getByRole('menuitem', { name: 'Settings' }).tap();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await expect(settings).toBeVisible();
+    await expect.poll(() => focusInSheet(page)).toBe(true);
+    await expect(settings.getByLabel('Name', { exact: true })).not.toBeFocused();
+    await page.context().close();
+  });
+
+  test('Escape on a school gives the keyboard to the map', async ({ browser }) => {
+    const page = await schoolBehind(browser);
+    // The map takes no focus until it has drawn: the still picture stands in for it till then.
+    await expect(page.locator('svg.still')).toHaveCount(0, { timeout: 30_000 });
+    await page.locator('aside.detail').getByRole('button', { name: copy.actions.pin }).focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('aside.detail')).toHaveCount(0);
+    await expect(page.locator('.maplibregl-canvas')).toBeFocused();
+    await page.context().close();
+  });
+
+  /** Escape closes the account sheet alone: the school behind it stays, the focus on `back`. */
+  async function escapeClosesSheet(page: Page, back: Locator): Promise<void> {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('aside.detail')).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('school')).toBe('410000100001');
+    await expect(back).toBeFocused();
+  }
+
+  /** Whether the focus is on the open account sheet or on something in it. */
+  const focusInSheet = (page: Page): Promise<boolean> =>
+    page.evaluate(
+      () => document.querySelector('.sheet')?.contains(document.activeElement) === true,
+    );
+
+  test('My schools and Settings keep the keyboard, and Escape closes them alone', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser);
+    const account = page.getByRole('button', { name: 'Account menu for Jo' });
+    const sheet = page.getByRole('dialog');
+
+    await account.click();
+    await page.getByRole('menuitem', { name: 'My schools' }).click();
+    await expect(sheet).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => focusInSheet(page)).toBe(true);
+    for (const key of ['Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) {
+      await page.keyboard.press(key);
+      expect(await focusInSheet(page)).toBe(true);
+    }
+    await escapeClosesSheet(page, account);
+
+    // A school removed takes its button with it: the focus stays in the sheet.
+    await account.click();
+    await page.getByRole('menuitem', { name: 'My schools' }).click();
+    await sheet.getByRole('button', { name: 'Remove' }).click();
+    await expect(sheet.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+    await expect.poll(() => focusInSheet(page)).toBe(true);
+    await escapeClosesSheet(page, account);
+
+    // A name saved takes its Save button with it, and a screen reader is told.
+    await account.click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
+    await sheet.getByLabel('Name', { exact: true }).fill('Jo Snow');
+    await sheet.getByRole('button', { name: 'Save' }).click();
+    await expect(sheet.getByRole('status').filter({ hasText: 'Saved' })).toHaveCount(1);
+    await expect.poll(() => focusInSheet(page)).toBe(true);
+    await escapeClosesSheet(page, page.getByRole('button', { name: 'Account menu for Jo Snow' }));
+    await page.context().close();
+  });
+
+  test('log in and sign up keep the keyboard, and Escape closes them alone', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser);
+    await page.getByRole('button', { name: 'Account menu for Jo' }).click();
+    await page.getByRole('menuitem', { name: 'Log out' }).click();
+    const control = page.getByRole('button', { name: 'Sign up or log in' });
+    const sheet = page.getByRole('dialog');
+
+    // A password refused after a press on Log in, which cannot be pressed while it waits.
+    await control.click();
+    await sheet.getByLabel('Username or email').fill('jo_snow');
+    await sheet.getByLabel('Password').fill('not the password');
+    await sheet.getByRole('button', { name: 'Log in' }).click();
+    await expect(sheet.getByRole('alert')).toBeVisible();
+    await expect.poll(() => focusInSheet(page)).toBe(true);
+    await escapeClosesSheet(page, control);
+
+    // The other form takes the place of the link pressed.
+    await control.click();
+    await sheet.getByRole('button', { name: 'New here? Sign up' }).click();
+    await expect(sheet.getByLabel('Name', { exact: true })).toBeFocused();
+    await escapeClosesSheet(page, control);
+    await page.context().close();
+  });
+
+  test('a page opened from Settings or the menu keeps the keyboard, and Escape closes it alone', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser);
+    const legal = page.locator('div.legal');
+    const behind = (): Promise<boolean> =>
+      page.evaluate(
+        () => document.querySelector('main.stage')?.contains(document.activeElement) === true,
+      );
+
+    // From the menu, over the school.
+    const menu = page.getByRole('button', { name: copy.menu.label, exact: true });
+    await menu.click();
+    await page.locator('aside.menu').getByRole('button', { name: copy.nav.about }).click();
+    await page.locator('aside.menu').getByRole('link', { name: 'Privacy policy' }).click();
+    await expect(legal.getByRole('heading', { level: 1 })).toBeFocused();
+    for (let press = 0; press < 3; press += 1) {
+      await page.keyboard.press('Tab');
+      expect(await behind()).toBe(false);
+    }
+    await page.keyboard.press('Escape');
+    await expect(legal).toHaveCount(0);
+    await expect(page.locator('aside.detail')).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('school')).toBe('410000100001');
+    await expect(menu).toBeFocused();
+
+    // From Settings, over Settings: one Escape for each, the top one first.
+    const account = page.getByRole('button', { name: 'Account menu for Jo' });
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await account.click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
+    for (const name of ['Privacy policy', 'Terms of use']) {
+      const link = settings.getByRole('link', { name });
+      await link.click();
+      await expect(legal.getByRole('heading', { level: 1 })).toBeFocused();
+      for (let press = 0; press < 3; press += 1) {
+        await page.keyboard.press('Tab');
+        expect(await behind()).toBe(false);
+      }
+      await page.keyboard.press('Escape');
+      await expect(legal).toHaveCount(0);
+      await expect(settings).toBeVisible();
+      await expect(link).toBeFocused();
+    }
+    await escapeClosesSheet(page, account);
+    await page.context().close();
+  });
+
+  test('the keys that scroll a page scroll a panel that has just taken the focus', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser, { viewport: { width: 1280, height: 420 } });
+    const panel = page.locator('aside.detail');
+    const top = (): Promise<number> => panel.locator('.body').evaluate((body) => body.scrollTop);
+    // As the page gives it the focus after a pick (this build has no search to pick in).
+    await panel.focus();
+    for (const [down, up] of [
+      ['ArrowDown', 'ArrowUp'],
+      ['PageDown', 'PageUp'],
+      ['Space', 'Shift+Space'],
+      ['End', 'Home'],
+    ] as const) {
+      await page.keyboard.press(down);
+      await expect.poll(top, down).toBeGreaterThan(0);
+      await page.keyboard.press(up);
+      await expect.poll(top, up).toBe(0);
+    }
+    await page.context().close();
+
+    // On a phone a sheet half up scrolls nothing; at its full height it does.
+    const phone = await schoolBehind(browser, { ...PHONE, viewport: { width: 390, height: 500 } });
+    const sheet = phone.locator('aside.detail');
+    const scrolled = (): Promise<number> =>
+      sheet.locator('.body').evaluate((body) => body.scrollTop);
+    await sheet.focus();
+    await phone.keyboard.press('PageDown');
+    await phone.waitForTimeout(300);
+    expect(await scrolled()).toBe(0);
+    await sheetUp(phone);
+    await sheet.focus();
+    await phone.keyboard.press('PageDown');
+    await expect.poll(scrolled).toBeGreaterThan(0);
+    await phone.context().close();
+  });
+
+  for (const colorScheme of ['dark', 'light'] as const) {
+    test(`a ${colorScheme} contrast theme still shows the marks, the switches and what is chosen`, async ({
+      browser,
+    }) => {
+      const page = await schoolBehind(browser, { forcedColors: 'active', colorScheme }, (context) =>
+        context.addInitScript(() => {
+          Object.defineProperty(Notification, 'permission', {
+            configurable: true,
+            get: () => 'default',
+          });
+        }),
+      );
+      /** Whether `selector`'s fill, or its `pseudo`'s, stands out from the theme's page color. */
+      const drawn = (selector: string, pseudo?: string): Promise<boolean> =>
+        page
+          .locator(selector)
+          .first()
+          .evaluate((node, part) => {
+            const probe = document.createElement('i');
+            probe.style.backgroundColor = 'Canvas';
+            document.body.append(probe);
+            const canvas = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            const own = getComputedStyle(node, part);
+            const opaque = !/^rgba\(.*, 0\)$/u.test(own.backgroundColor);
+            return (opaque && own.backgroundColor !== canvas) || own.backgroundImage !== 'none';
+          }, pseudo);
+      // The key's marks, each drawn as its light is; Delayed is a ring.
+      for (const status of ['closed', 'remote', 'early-dismissal']) {
+        expect(await drawn(`.legend .glyph.is-${status}`), status).toBe(true);
+      }
+      expect(
+        await page
+          .locator('.legend .glyph.is-delayed')
+          .evaluate((node) => getComputedStyle(node).boxShadow),
+      ).not.toBe('none');
+      // The menu button's lines, and the mode shown.
+      expect(await drawn('.menu-lines', '::before')).toBe(true);
+      expect(await drawn('.mode[aria-checked="true"]')).toBe(true);
+      expect(await drawn('.mode[aria-checked="false"]')).toBe(false);
+      // The menu's pick.
+      await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
+      const outline = (picked: boolean): Promise<string> =>
+        page
+          .locator(
+            picked
+              ? 'aside.menu label.item:has(input[type="radio"]:checked)'
+              : 'aside.menu label.item:has(input[type="radio"]:not(:checked))',
+          )
+          .first()
+          .evaluate((node) => getComputedStyle(node).outlineStyle);
+      expect(await outline(true)).toBe('solid');
+      expect(await outline(false)).toBe('none');
+      // The ticks beside Public and Private, in the theme's ink.
+      expect(
+        await page
+          .locator('aside.menu .tick')
+          .first()
+          .evaluate(
+            (node) => getComputedStyle(node).stroke === getComputedStyle(document.body).color,
+          ),
+      ).toBe(true);
+      await page.keyboard.press('Escape');
+      // A switch's track, by its border, and its knob; on, its track is filled.
+      await page.getByRole('button', { name: 'Account menu for Jo' }).click();
+      await page.getByRole('menuitem', { name: 'Settings' }).click();
+      const toggle = page.getByRole('switch', { name: 'Notifications on this device' });
+      await expect(toggle).toBeVisible();
+      expect(await toggle.evaluate((node) => getComputedStyle(node).borderTopStyle)).toBe('solid');
+      expect(await drawn('.sheet .switch', '::after')).toBe(true);
+      expect(await drawn('.sheet .switch')).toBe(false);
+      await page.context().close();
+    });
+  }
 
   /** Logs the admin in on the site at `at` (its clock runs on from there) and opens Statuses. */
   async function openStatuses(page: Page, api: StubApi, at: string): Promise<void> {

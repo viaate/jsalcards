@@ -114,6 +114,14 @@
     };
   });
 
+  // Another person, or none: what was found and said was the last one's.
+  let shownFor: string | null = null;
+  $effect(() => {
+    if (host.person === shownFor) return;
+    shownFor = host.person;
+    found = googleNote = null;
+  });
+
   /** The button goes as the trips are read again, so the keyboard's place moves to the panel. */
   function retry(): void {
     panel?.focus({ preventScroll: true });
@@ -157,7 +165,8 @@
     }
   }
 
-  async function matchAll(flights: readonly FoundFlight[]): Promise<void> {
+  /** Shows the flights found for `person`, unless someone else is signed in by now. */
+  async function matchAll(flights: readonly FoundFlight[], person: string | null): Promise<void> {
     const rows = await Promise.all(
       flights.map(async (flight) => ({
         found: flight,
@@ -165,7 +174,7 @@
         added: null,
       })),
     );
-    found = rows;
+    if (host.person === person) found = rows;
   }
 
   async function fromCalendarEvents(): Promise<void> {
@@ -173,15 +182,17 @@
     if (client === null || looking) return;
     looking = true;
     googleNote = null;
+    const { person } = host;
     try {
       const events = await client.calendar();
       const flights = events
         .map((event) => fromCalendar(event, byCode))
         .filter((flight): flight is FoundFlight => flight !== null);
+      if (host.person !== person) return;
       if (flights.length === 0) googleNote = tripsCopy.google.noneFound;
-      await matchAll(flights);
+      await matchAll(flights, person);
     } catch {
-      googleNote = tripsCopy.google.calendarFailed;
+      if (host.person === person) googleNote = tripsCopy.google.calendarFailed;
     } finally {
       looking = false;
     }
@@ -193,13 +204,15 @@
     if (id === null || looking) return;
     looking = true;
     googleNote = null;
+    const { person } = host;
     try {
       const { readGmail } = await import('./gmail-read');
       const flights = await readGmail(id, byCode);
+      if (host.person !== person) return;
       if (flights.length === 0) googleNote = tripsCopy.google.gmailNone;
-      await matchAll(flights);
+      await matchAll(flights, person);
     } catch {
-      googleNote = tripsCopy.google.gmailFailed;
+      if (host.person === person) googleNote = tripsCopy.google.gmailFailed;
     } finally {
       looking = false;
     }

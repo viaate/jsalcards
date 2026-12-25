@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readUntil } from '../../app/tries';
   import {
     fallbackLine,
     flightsCopy,
@@ -31,9 +32,12 @@
 
   let record = $state<FlightsTrackRecord | null | undefined>(undefined);
 
-  $effect(() => {
-    void files.trackRecord().then((read) => (record = read));
-  });
+  $effect(() =>
+    readUntil(
+      () => files.trackRecord(),
+      (read) => (record = read),
+    ),
+  );
 
   /**
    * Whether the record's scores are for the chances on the map (LR-SF2): a record of other

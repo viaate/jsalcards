@@ -190,7 +190,11 @@ describe('createPinStore', () => {
     storage.data.clear();
     host.otherTab(null, null);
     expect(pins.school).toBeNull();
-    expect(listener.mock.calls).toEqual([[null], [SCHOOL], [null]]);
+    expect(listener.mock.calls).toEqual([
+      [null, false],
+      [SCHOOL, true],
+      [null, true],
+    ]);
 
     pins.destroy();
     storage.data.set(PIN_KEY, encodePin(PRIVATE));

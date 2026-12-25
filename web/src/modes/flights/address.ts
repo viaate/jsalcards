@@ -1,7 +1,8 @@
 /**
  * What Flights mode shows, and its address, so every screen has a link of its own (flights spec
  * D2): `?mode=flights&airport=MCI`, `&route=MCI-LAX`, `&flight=WN1234-MCI` (the flight and the
- * airport it leaves from), `&day=1` (tomorrow, for a route or a flight), `&storm=MCI-2025-01-05`
+ * airport it leaves from; `WN1234-MCI-LAX-600` names where it lands too, and the minute of the day
+ * it leaves, each only when it was picked by them), `&day=1` (tomorrow, for a route or a flight), `&storm=MCI-2025-01-05`
  * and `&page=storms`, `&page=record` or `&page=trips` (with `&trip=<id>` for one saved trip). Parameters other modes own are kept as they are.
  */
 
@@ -14,6 +15,10 @@ export type FlightsView =
       readonly carrier: string;
       readonly number: number;
       readonly from: string;
+      /** Where it lands, when picked on a route or by its chip: its number can fly elsewhere too. */
+      readonly to?: string;
+      /** The minute it leaves (local, 0 to 1439), with `to`: its number can leave at two times. */
+      readonly leaves?: number;
       readonly day: number;
     }
   | { readonly kind: 'storms' }
@@ -34,7 +39,7 @@ export const FLIGHTS_PARAMS = [
 
 const CODE = /^[A-Z0-9]{3}$/;
 const ROUTE = /^([A-Z0-9]{3})-([A-Z0-9]{3})$/;
-const FLIGHT = /^([A-Z0-9]{2})(\d{1,4})-([A-Z0-9]{3})$/;
+const FLIGHT = /^([A-Z0-9]{2})(\d{1,4})-([A-Z0-9]{3})(?:-([A-Z0-9]{3})(?:-(\d{1,4}))?)?$/;
 const STORM = /^[A-Z0-9]{3}-\d{4}-\d{2}-\d{2}$/;
 const TRIP = /^[0-9a-f]{32}$/;
 
@@ -57,6 +62,8 @@ export function viewOfSearch(search: string): FlightsView {
       carrier: flight[1] ?? '',
       number: Number(flight[2]),
       from: flight[3] ?? '',
+      ...(flight[4] === undefined ? {} : { to: flight[4] }),
+      ...(flight[5] === undefined || Number(flight[5]) > 1439 ? {} : { leaves: Number(flight[5]) }),
       day: dayOf(params),
     };
   if (route !== null && route[1] !== route[2])
@@ -85,7 +92,15 @@ export function hrefOfView(href: string, view: FlightsView): string {
       if (view.day > 0) url.searchParams.set('day', String(view.day));
       break;
     case 'flight':
-      url.searchParams.set('flight', `${view.carrier}${String(view.number)}-${view.from}`);
+      url.searchParams.set(
+        'flight',
+        [
+          `${view.carrier}${String(view.number)}`,
+          view.from,
+          ...(view.to === undefined ? [] : [view.to]),
+          ...(view.to === undefined || view.leaves === undefined ? [] : [String(view.leaves)]),
+        ].join('-'),
+      );
       if (view.day > 0) url.searchParams.set('day', String(view.day));
       break;
     case 'storm':

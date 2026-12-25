@@ -256,4 +256,13 @@
       transition: none;
     }
   }
+
+  /* A contrast theme (Windows) takes the fill away: the mode shown is in the theme's own pick. */
+  @media (forced-colors: active) {
+    .mode.is-on {
+      color: HighlightText;
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
 </style>

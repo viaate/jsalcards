@@ -65,6 +65,16 @@
     box-shadow: 0 12px 32px rgb(var(--shadow) / 0.5);
   }
 
+  /* On a phone it ends at the account button, not at the screen's edge: whole at any width. */
+  @media (max-width: 719px) {
+    .offer {
+      width: min(
+        300px,
+        100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge) - var(--menu-size) - 8px
+      );
+    }
+  }
+
   p {
     margin: 0;
     font-size: 14px;

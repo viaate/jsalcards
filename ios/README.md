@@ -2751,7 +2751,7 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,429,454 bytes in 38 files (the
+both together. The golden folder is 4,432,634 bytes in 38 files (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
@@ -2761,7 +2761,7 @@ came to load the school calendar, one more file named in it), `school-chance` 40
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (26 today, raised by the reason of a day school is said to be on, by the
+the app's rules version (27 today, raised by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
 snow line beside a night chart and by the clocks of the schools nearby) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must

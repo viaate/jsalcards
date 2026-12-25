@@ -7,7 +7,7 @@ import { CACHE_NAMES } from '../../pwa/config';
 import { keepsWritten } from '../../pwa/keep';
 import { FakeCaches } from '../../pwa/tests/fakes';
 import { encodeIndex } from '../encode';
-import { fetchIndex, serve } from '../server';
+import { INDEX_QUIET_MS, fetchIndex, serve } from '../server';
 import type { IndexFetcher, LoadedBytes } from '../server';
 import type { WorkerResponse } from '../types';
 import { SYNTHETIC_RECORDS } from './synthetic-fixture';
@@ -268,6 +268,50 @@ describe('fetchIndex', () => {
   it('fails on an HTTP error', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('nope', { status: 404 })));
     await expect(fetchIndex('test://index')).rejects.toThrow('HTTP 404');
+  });
+
+  it('gives up a download that stalls, never a slow one that keeps coming', async () => {
+    vi.useFakeTimers();
+    const gz = gzipSync(INDEX);
+    /** A body whose first bytes come at once, then a piece every `ms`, for `pieces` pieces. */
+    const slow = (ms: number, pieces: number) => (_url: string, init?: RequestInit) => {
+      const size = Math.ceil(gz.length / 4);
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => {
+            controller.error(init.signal?.reason);
+          });
+          for (let i = 0; i < pieces; i++) {
+            setTimeout(() => {
+              controller.enqueue(gz.subarray(i * size, (i + 1) * size));
+              if (i === 3) controller.close();
+            }, i * ms);
+          }
+        },
+      });
+      return Promise.resolve(new Response(body));
+    };
+    try {
+      vi.stubGlobal('fetch', slow(INDEX_QUIET_MS - 1, 4));
+      const whole = fetchIndex('test://index');
+      await vi.advanceTimersByTimeAsync(3 * INDEX_QUIET_MS);
+      vi.useRealTimers();
+      expect((await whole).bytes).toEqual(INDEX);
+
+      vi.useFakeTimers();
+      vi.stubGlobal('fetch', slow(1, 2));
+      const outcome = vi.fn();
+      void fetchIndex('test://index').then(outcome, outcome);
+      await vi.advanceTimersByTimeAsync(INDEX_QUIET_MS - 1);
+      expect(outcome).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10);
+      vi.useRealTimers();
+      await vi.waitFor(() => {
+        expect(outcome).toHaveBeenCalledWith(expect.any(Error));
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('fails on a damaged download', async () => {

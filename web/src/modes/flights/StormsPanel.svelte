@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import { readUntil } from '../../app/tries';
   import {
     BLOCK_KEYS,
     cancelledOf,
@@ -40,17 +41,21 @@
   let index = $state<FlightsReplayIndex | null | undefined>(undefined);
   let replay = $state<FlightsReplay | null | undefined>(undefined);
 
-  $effect(() => {
-    void files.replays().then((read) => (index = read));
-  });
+  $effect(() =>
+    readUntil(
+      () => files.replays(),
+      (read) => (index = read),
+    ),
+  );
 
   $effect(() => {
     const asked = id;
     replay = undefined;
     if (asked === null) return;
-    void files.replay(asked).then((read) => {
-      if (asked === id) replay = read;
-    });
+    return readUntil(
+      () => files.replay(asked),
+      (read) => (replay = read),
+    );
   });
 </script>
 

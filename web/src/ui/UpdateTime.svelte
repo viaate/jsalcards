@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
+  import { MODES } from '../modes/registry';
   import {
     LIVE_FRESH_MS,
     createConnectivity,
@@ -112,7 +113,7 @@
 -->
 {#if line !== null}
   {#key drawn}
-    <p class="updated" class:is-live={line.live}>
+    <p class="updated" class:is-live={line.live} class:has-switch={MODES.length > 1}>
       {#if line.live}<span class="dot" aria-hidden="true"></span>{/if}
       <time datetime={generatedAt}>{line.text}</time>
     </p>
@@ -171,19 +172,23 @@
   }
 
   /*
-    Beside the search field, the menu's button and the mode switch after it, the line keeps to
-    the room right of them. Longer than that room (offline, a file from another day), it wraps
-    to two balanced lines, both inside the strip, rather than run under the switch.
+    Beside the search field and the menu's button after it (from 1280px, or in
+    a build with no mode switch, below), the line keeps to the room right of
+    them (the strip's width less the wordmark, the gaps, the widest field and
+    the button), and never less than the room the strip keeps for it. Longer
+    than that room (a narrow window, offline, a file from another day), it
+    wraps to two balanced lines, both inside the strip, rather than run under
+    the field or the button.
   */
-  @media (min-width: 1160px) {
+  @media (min-width: 720px) {
     .updated {
-      max-width: calc(
+      max-width: max(
+        var(--side-width),
         100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge) - var(--brand-width) - 2 *
-          var(--brand-gap) - var(--field-width) - var(--menu-room) - var(--switch-room) -
-          var(--account-room, 0px)
+          var(--brand-gap) - var(--field-width) - var(--menu-room) - var(--account-room, 0px)
       );
-      text-align: right;
       white-space: normal;
+      text-align: right;
     }
 
     time {
@@ -192,24 +197,80 @@
   }
 
   /*
-    Narrower, the switch and the account control take that room: the line sits under the strip
-    instead, at its right end, where the replay bar sits on a phone.
+    On a phone, in a build with no mode switch (below), the line sits across
+    from the wordmark, just before the menu's button at the right end of that
+    line, its words 12px clear of it. Longer than the room between the two
+    (offline, a file from another day), it wraps to two balanced lines there
+    rather than run into the wordmark.
   */
-  @media (max-width: 1159px) {
+  @media (max-width: 719px) {
     .updated {
-      top: calc(var(--inset-top) + var(--edge) + var(--brand-stack) + var(--bar-height) + 6px);
-      right: calc(var(--inset-right) + var(--edge));
-      height: 20px;
+      right: calc(
+        var(--inset-right) + var(--edge) + var(--menu-size) + 8px + var(--account-room, 0px)
+      );
+      max-width: calc(
+        100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge) - var(--menu-size) - 8px -
+          var(--account-room, 0px) - var(--phone-brand-room)
+      );
+      height: var(--brand-line);
+      padding: 0 4px 0 0;
+      white-space: normal;
+      text-align: right;
+      /* The wordmark as a phone sets it, and the gap kept after it. */
+      --phone-brand-room: 124px;
+    }
+
+    time {
+      text-wrap: balance;
     }
   }
 
   /*
-    On a phone what opens over the line starts a few pixels under its top: it hides whole, so no
-    sliver of its words shows above a panel's sheet at full height, the menu or the search list.
+    With the mode switch in the strip (modes/ModeSwitch.svelte), its place there
+    is the switch's until both fit: at 1280px the longest line of any mode
+    clears the switch, the account's room kept. Narrower, the line runs just
+    under the strip, at its right end. By the build, not by the switch's
+    coming in (modes/host.ts), so the line never moves once it shows.
+    Flights' own line takes the same place (FlightsMode.svelte).
+  */
+  @media (max-width: 1279px) {
+    .updated.has-switch {
+      top: calc(var(--inset-top) + var(--edge) + var(--brand-stack) + var(--bar-height) + 8px);
+      right: calc(var(--inset-right) + var(--edge));
+      max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge));
+      height: auto;
+      padding: 0 2px;
+    }
+
+    /* The account menu and the notifications offer open over part of it: no strip of it beside them. */
+    :global(body:has(.account-menu, .offer)) .updated.has-switch {
+      opacity: 0;
+    }
+  }
+
+  /* From there on it keeps to the room right of the switch: longer than that, it wraps as above. */
+  @media (min-width: 1280px) {
+    .updated.has-switch {
+      max-width: calc(
+        100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge) - var(--brand-width) - 2 *
+          var(--brand-gap) - var(--field-width) - var(--menu-room) - var(--switch-room) -
+          var(--account-room, 0px)
+      );
+    }
+  }
+
+  /*
+    On a phone it is in from the field's end, and not drawn while a sheet at full height, the
+    results or the menu covers its place: their tops start under the field a little lower than the
+    line does, so a strip of it would show over them. Its words stay for a screen reader.
   */
   @media (max-width: 719px) {
-    :global(.stage:has(.grip[aria-expanded='true'], .menu, .results)) .updated {
-      visibility: hidden;
+    .updated.has-switch {
+      right: calc(var(--inset-right) + var(--edge) + 8px);
+    }
+
+    :global(body:has(aside.detail[data-detent='full'], .results, aside.menu)) .updated.has-switch {
+      opacity: 0;
     }
   }
 

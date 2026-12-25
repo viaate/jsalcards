@@ -340,7 +340,8 @@ export function bloomLevels(
   for (let level = 1; ; level++) {
     const scale = 2 ** level / targetPxPerCss;
     size = Math.ceil(size / 2);
-    if ((scale / 2 >= MAX_BLOOM_SCALE_PX * 0.99 && level > 1) || size < 2) break;
+    // `!(size >= 2)`: no size at all (a lost WebGL context's canvas) ends here too.
+    if ((scale / 2 >= MAX_BLOOM_SCALE_PX * 0.99 && level > 1) || !(size >= 2)) break;
     scales.push(scale);
   }
   const first = scales[0];

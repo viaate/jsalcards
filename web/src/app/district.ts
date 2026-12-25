@@ -62,7 +62,13 @@ import { STATES } from '../search/states';
 import { parseInstant } from '../state/instant';
 import { stateOfId } from '../text/school-names';
 import { PUBLISHED_PATHS } from '../types/generated';
-import type { DirectoryStamp, DistrictId, SchoolId, Status } from '../types/generated';
+import type {
+  ClosingsFile,
+  DirectoryStamp,
+  DistrictId,
+  SchoolId,
+  Status,
+} from '../types/generated';
 import { tallyDay } from './area';
 import type { AreaCountView } from './area';
 import { chanceView, latestZone, nextTurn, waitLine, waitsForNextDay } from './chance';
@@ -77,7 +83,6 @@ import {
   ownDistrict,
   partInUse,
   partStands,
-  readAgain,
   readLiveFiles,
   schoolLines,
   shownName,
@@ -88,7 +93,7 @@ import {
 } from './school';
 import type { LiveFiles, LiveRead, LiveSides, StatusLineView } from './school';
 import type { StepsSource } from './steps';
-import { tries } from './tries';
+import { readAgain, tries } from './tries';
 import type { Tries } from './tries';
 
 const DOT = ' · ';
@@ -523,6 +528,10 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
   let directory: Directory | null = null;
   /** Whether `directory` holds this district alone (data/open.ts): the whole one is on its way. */
   let alone = false;
+  /** The directory, once read: the panel's (`directory`) from when it settles. */
+  let read: Directory | null = null;
+  /** A linked district's own small file, once in: shown where the closings point into its directory. */
+  let ownFile: Awaited<EarlyDistrict['district']> = null;
   let settled = false;
   const later = options.later ?? Promise.resolve();
   /** The district's part of the chances, until the whole file is read (school.ts partInUse). */
@@ -555,28 +564,31 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     };
   };
 
-  const show = (): void => {
-    if (stopped) return;
-    const at = now();
+  const inputOf = (found: Directory | null, at: Date): DistrictInput => {
     if (part !== null && !partInUse(part, live.predictions)) part = null;
     const predictions = part ?? live.predictions;
-    const shipped = files.has(PUBLISHED_PATHS.predictions);
-    const told = directory === null ? null : toldZones(files, stampOf(directory), predictions);
-    const steps = directory === null ? null : stepsOf(directory);
-    const input: DistrictInput = {
+    return {
       id,
-      directory,
+      directory: found,
       settled,
       records,
-      ...(alone ? { names: null } : {}),
+      ...(found !== null && found === ownFile?.directory ? { names: null } : {}),
       live: { ...live, predictions: unheard(live, reader) ? null : predictions },
-      shipped,
-      told,
-      steps,
+      shipped: files.has(PUBLISHED_PATHS.predictions),
+      told: found === null ? null : toldZones(files, stampOf(found), predictions),
+      steps: found === null ? null : stepsOf(found),
       now: at,
       timeZone: timeZone(),
       replay,
     };
+  };
+
+  const show = (): void => {
+    if (stopped) return;
+    const at = now();
+    const input = inputOf(directory, at);
+    const steps = input.steps ?? null;
+    const predictions = part ?? live.predictions;
     onView(districtView(input));
     if (replay !== null || directory === null) return;
     // A day's why: the standing file its predictions file names, read once.
@@ -602,6 +614,54 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
   // Covered and predictions are read as often as the school panel reads them.
   const sidesDue = dueEvery(LIVE_SIDE_POLL_MS);
   let readOnce = false;
+  let heardAnswer = false;
+  /** Says once that the panel shows all its first read of the day brought. */
+  const answer = (): void => {
+    if (heardAnswer || stopped) return;
+    heardAnswer = true;
+    options.onAnswer?.();
+  };
+  /**
+   * Shows what is read: the directory, and its schools' records after it. `own`: it is the
+   * district's own small file's, whose records came with it.
+   */
+  const settle = (found: Directory | null, own: boolean): void => {
+    const fresh = found !== null && directory !== found;
+    directory = found;
+    alone = own;
+    settled = true;
+    show();
+    if (fresh && !own) {
+      void readRecords(found).then(() => {
+        if (!stopped) show();
+      });
+    }
+  };
+  /** The own small file's directory, its records kept, where the closings point into it. */
+  const ownDirectory = (): Directory | null => {
+    if (ownFile === null || live.closings === null) return null;
+    if (!sameStamp(live.closings.directory, stampOf(ownFile.directory))) return null;
+    for (const [school, record] of ownFile.records) records.set(school, record);
+    return ownFile.directory;
+  };
+  /**
+   * Shows the panel before its chance is in, once the directory and the closings are, where they
+   * post a status for a school of the district, as a school's panel does.
+   */
+  const showPosted = (): void => {
+    if (stopped || settled || live.closings === null) return;
+    const found = read ?? ownDirectory();
+    if (found === null) return;
+    const view = districtView(inputOf(found, now()));
+    if (view === null) return;
+    if (
+      view.status.length > 0 ||
+      view.counts.length > 0 ||
+      view.schools.some((each) => each.lines.length > 0)
+    ) {
+      settle(found, read === null);
+    }
+  };
   /** What a read brought: a read that fails keeps what was read before. */
   const take = (read: LiveFiles): void => {
     // What was read before is still true as of its own time.
@@ -609,12 +669,18 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     live.covered = read.covered ?? live.covered;
     live.predictions = newerPredictions(live.predictions, read.predictions);
   };
+  /** The closings, as soon as a read has them: they name the directory to read. */
+  const heard = (file: ClosingsFile): void => {
+    live.closings = newerClosings(live.closings, file);
+    void readOnceNamed();
+    showPosted();
+  };
   const readLive = async (): Promise<LiveRead> => {
     const due = sidesDue();
     // The first read of a panel just opened reads its chance afresh; later ones share the page's.
     const predictions = due && !readOnce ? 'fresh' : due;
     readOnce = true;
-    const read = await readLiveFiles(files, pollMs, { covered: due, predictions });
+    const read = await readLiveFiles(files, pollMs, { covered: due, predictions }, heard);
     take(read);
     return read;
   };
@@ -705,7 +771,11 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     // The panel's polls leave the chances to the reads below until their next turn.
     sidesDue();
     readOnce = true;
-    const file = soon(early.district);
+    const file = soon(early.district).then((found) => {
+      ownFile = found;
+      showPosted();
+      return found;
+    });
     const ownPart = soon(early.part);
     /** The part, where it stands; else the whole file, read beside the closings and not after. */
     const chances = async (): Promise<PredictionsPart | LiveRead> => {
@@ -725,7 +795,10 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
       });
     };
     const [read, opened, rest] = await Promise.all([
-      readLiveFiles(files, pollMs, { covered: true, predictions: false }),
+      readLiveFiles(files, pollMs, { covered: true, predictions: false }, (closings) => {
+        live.closings = newerClosings(live.closings, closings);
+        showPosted();
+      }),
       file,
       chances(),
     ]);
@@ -747,13 +820,20 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     } else await readWhole();
     if (missing !== null) retry(missing);
     if (stopped || opened === null || !agrees) return false;
-    directory = opened.directory;
-    alone = true;
     for (const [school, record] of opened.records) records.set(school, record);
-    settled = true;
-    show();
-    options.onAnswer?.();
+    settle(opened.directory, true);
+    answer();
     return true;
+  };
+
+  /** The directory, read once: as soon as the closings name it, else after the first read. */
+  let naming: Promise<void> | null = null;
+  const readOnceNamed = (): Promise<void> => {
+    naming ??= tried(readDirectory).then((found) => {
+      read = found;
+      showPosted();
+    });
+    return naming;
   };
 
   show();
@@ -767,27 +847,17 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
       if (shown) return later;
       return replay === null && early === null ? readFirst().catch(() => undefined) : undefined;
     })
-    .then(() => tried(readDirectory))
-    .then((found) => {
+    .then(readOnceNamed)
+    .then(() => {
       // The server has no directory: what the district's own file says stands.
-      if (found === null && alone) return;
-      directory = found;
-      alone = false;
-      const answers = !settled;
-      settled = true;
-      show();
-      if (answers) options.onAnswer?.();
-      if (found !== null) {
-        // The records as any panel reads them, those its own file gave too: the page's worker keeps
-        // them, so its schools open offline as they did.
-        if (early !== null) {
-          for (const school of records.keys()) {
-            void options.details?.get(school).catch(() => undefined);
-          }
+      if (read !== null || !alone) settle(read, false);
+      answer();
+      // The records as any panel reads them, those its own file gave too: the page's worker keeps
+      // them, so its schools open offline as they did.
+      if (early !== null && read !== null) {
+        for (const school of records.keys()) {
+          void options.details?.get(school).catch(() => undefined);
         }
-        void readRecords(found).then(() => {
-          if (!stopped) show();
-        });
       }
     });
   // Live, read again while the page is seen, and as soon as it is seen again.
@@ -810,6 +880,7 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
       : reader.subscribe((file) => {
           live.closings = newerClosings(live.closings, file);
           if (settled) show();
+          else showPosted();
         });
 
   return () => {

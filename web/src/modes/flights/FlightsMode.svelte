@@ -3,7 +3,10 @@
   import type { Attachment } from 'svelte/attachments';
 
   import { flightsCopy, flightName, routeName, sectionName, updated } from '../../copy-flights';
+  import { readAgain, tries } from '../../app/tries';
+  import { pollWhileVisible } from '../../data/live';
   import type { Basemap, MapView } from '../../map/basemap';
+  import { followKeyboard } from '../../ui/account/keyboard';
   import AirportPanel from './AirportPanel.svelte';
   import FlightPanel from './FlightPanel.svelte';
   import RecordPanel from './RecordPanel.svelte';
@@ -18,7 +21,7 @@
   import { backOf, backState, hrefOfView, sameView, viewOfSearch } from './address';
   import type { FlightsView } from './address';
   import { dotStates, dotStatesInTurns } from './layer';
-  import { POLL_MS, isStale, trackRecordFits } from './data';
+  import { POLL_MS, isStale, newerLive, trackRecordFits } from './data';
   import type { Airport, FlightsFiles, LiveRead, WaiversRead } from './data';
   import type { FlightsTrackRecord } from '../../types/generated';
   import { mountFlightsLayer } from './layer';
@@ -247,9 +250,16 @@
 
   /**
    * A usual flight picked in Best time to fly: its own panel, on the day picked, with the focus in
-   * it as after a search pick (TRAV-R12-S1). `back`: the route's cell and row it was picked from.
+   * it as after a search pick (TRAV-R12-S1). `leaves`: the minute the row picked leaves. `back`:
+   * the route's cell and row it was picked from.
    */
-  function openFlight(carrier: string, number: number, day: number, back?: RouteBack): void {
+  function openFlight(
+    carrier: string,
+    number: number,
+    day: number,
+    leaves?: number,
+    back?: RouteBack,
+  ): void {
     if (view.kind !== 'route' && view.kind !== 'flight') return;
     const route = view.kind === 'route' ? view : null;
     const kept = route !== null && back !== undefined ? back : null;
@@ -261,7 +271,15 @@
         // Not kept: Close still comes back to them.
       }
     go(
-      { kind: 'flight', carrier, number, from: view.from, day },
+      {
+        kind: 'flight',
+        carrier,
+        number,
+        from: view.from,
+        ...(route === null ? {} : { to: route.to }),
+        ...(route === null || leaves === undefined ? {} : { leaves }),
+        day,
+      },
       true,
       kept === null ? null : backState(null, kept),
     );
@@ -271,6 +289,20 @@
 
   function setDay(day: number): void {
     if (view.kind === 'flight') go({ ...view, day }, false);
+  }
+
+  /** The last leg left by its button that was opened at a minute of its own, and that minute. */
+  let timed: { readonly leg: string; readonly leaves: number } | null = null;
+
+  function setLeg(to: string): void {
+    if (view.kind !== 'flight') return;
+    // The minute it leaves is the leg's own: kept for a press that comes back to that leg.
+    const { kind, carrier, number, from, day } = view;
+    const flight = `${carrier}${String(number)}-${from}`;
+    if (view.to !== undefined && view.leaves !== undefined)
+      timed = { leg: `${flight}-${view.to}`, leaves: view.leaves };
+    const leaves = timed?.leg === `${flight}-${to}` ? { leaves: timed.leaves } : {};
+    go({ kind, carrier, number, from, to, ...leaves, day }, false);
   }
 
   /** Where the open flight lands, once its panel has found it: its arc and both ends in view. */
@@ -458,6 +490,13 @@
     document.querySelector<HTMLElement>('.mode-ui .detail')?.focus({ preventScroll: true });
   }
 
+  /** Opens what a menu item names, as a pick does. */
+  function fromMenu(next: FlightsView): void {
+    menuOpen = false;
+    go(next);
+    void focusPanel();
+  }
+
   function pick(option: FlightsOption): void {
     const hit = option.hit;
     if (hit.kind === 'flight' && hit.from === null) {
@@ -506,6 +545,12 @@
    * (App's onShortcut), and gives a keyboard its focus back as Close does; the menu first.
    */
   function onShortcut(event: KeyboardEvent): void {
+    // App holds "/" back for a search, away from text fields: here it is this mode's.
+    if (event.key === '/' && event.defaultPrevented) {
+      inputElement?.focus();
+      inputElement?.select();
+      return;
+    }
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
     if (event.target instanceof Element && event.target.closest('.search') !== null) return;
     if (menuOpen) {
@@ -731,7 +776,7 @@
       if (stopped()) return;
       tried = true;
       // A failed read keeps what was shown, which turns gray with its age; never a blank map.
-      if (next !== null) live = next;
+      live = newerLive(live, next);
       now = Date.now();
       // The waivers file only once a panel shows a waiver line (W8), never at the first view.
       if (view.kind !== 'airport' && view.kind !== 'flight' && view.kind !== 'trips') return;
@@ -739,9 +784,32 @@
       if (stopped()) return;
       waivers = read;
     };
-    const firstRead = poll();
-    void files.airports().then((rows) => {
-      if (stopped() || rows === null) return;
+    let stopReadingAgain = (): void => undefined;
+    // A read that brought nothing, with none or only an old one to show (the first read, or the one
+    // as a phone wakes), is made again a few times soon after, not a whole poll on.
+    const pollSoon = async (): Promise<void> => {
+      stopReadingAgain();
+      const before = live;
+      await poll();
+      const old = (): boolean => isStale(live, Date.now());
+      if (stopped() || live !== before || !old()) return;
+      stopReadingAgain();
+      stopReadingAgain = readAgain(async () => {
+        const had = live;
+        await poll();
+        return stopped() || live !== had || !old();
+      });
+    };
+    const firstRead = pollSoon();
+    // The airports' list, asked for again until it is in: without it there is no airport on the
+    // map and no panel, however well the live file is read.
+    const listTries = tries(async () => {
+      const rows = await files.airports();
+      if (rows === null) throw new Error('The airports could not be read.');
+      return rows;
+    });
+    void listTries.won.then((rows) => {
+      if (stopped()) return;
       airports = rows;
       // The mode starting off the whole country (where Schools left the map, or a view link's
       // place), an airport of theirs on screen puts their land on before its code is drawn, never
@@ -802,7 +870,11 @@
         });
       });
     });
-    const timer = window.setInterval(() => void poll(), POLL_MS);
+    // Seen again after a sleep, the page's words follow the clock at once, before the read is in.
+    const stopPolling = pollWhileVisible(() => {
+      now = Date.now();
+      void pollSoon();
+    }, POLL_MS);
     const clock = window.setInterval(() => (now = Date.now()), 30_000);
     // A flight's entry come back to by a reload: Close still goes back to its route's entry.
     const reloaded = backOf(entryState());
@@ -821,7 +893,9 @@
     window.addEventListener('popstate', onPop);
     return () => {
       alive.abort();
-      window.clearInterval(timer);
+      listTries.stop();
+      stopReadingAgain();
+      stopPolling();
       window.clearInterval(clock);
       window.removeEventListener('popstate', onPop);
       layer?.remove();
@@ -897,7 +971,7 @@
         </button>
       {/if}
       {#if listed}
-        <div class="fl-results mode-results">
+        <div class="fl-results mode-results" {@attach followKeyboard}>
           {#if options.length > 0}
             <div
               class="fl-results-list"
@@ -964,24 +1038,21 @@
       <button
         type="button"
         onclick={() => {
-          menuOpen = false;
-          go({ kind: 'storms' });
+          fromMenu({ kind: 'storms' });
         }}>{flightsCopy.menu.storms}</button
       >
       {#if trackShown}
         <button
           type="button"
           onclick={() => {
-            menuOpen = false;
-            go({ kind: 'record' });
+            fromMenu({ kind: 'record' });
           }}>{flightsCopy.menu.record}</button
         >
       {/if}
       <button
         type="button"
         onclick={() => {
-          menuOpen = false;
-          go({ kind: 'trips', trip: null });
+          fromMenu({ kind: 'trips', trip: null });
         }}>{tripsCopy.menu}</button
       >
     </nav>
@@ -1005,13 +1076,18 @@
     <li><span class="fl-key is-usual" aria-hidden="true"></span>{flightsCopy.legend.usual}</li>
   </ul>
 
+  <!-- Its words change every minute, so it is no live region, as Schools' own is not. -->
   {#if live !== null && age !== null}
-    <p class="fl-updated mode-updated mode-own" class:is-old={liveStale} role="status">
+    <p class="fl-updated mode-updated mode-own" class:is-old={liveStale}>
       <time datetime={live.file.generated_at}>{updated(age, liveStale)}</time>
     </p>
   {:else if tried}
     <p class="fl-updated mode-updated mode-own is-old" role="status">{flightsCopy.live.notRead}</p>
   {/if}
+  <!-- A search that finds nothing, said as Schools says it. -->
+  <p class="sr-only" role="status">
+    {listed && options.length === 0 ? flightsCopy.search.none : ''}
+  </p>
 
   {#if view.kind === 'airport'}
     <AirportPanel
@@ -1049,6 +1125,8 @@
       carrier={view.carrier}
       number={view.number}
       from={byCode.get(view.from) ?? null}
+      toward={view.to ?? null}
+      leaving={view.leaves ?? null}
       day={view.day}
       {byCode}
       {live}
@@ -1058,6 +1136,7 @@
       {now}
       onday={setDay}
       onroute={showRoute}
+      onleg={setLeg}
       onflight={openFlight}
       onclose={close}
       onsettle={() => {
@@ -1078,13 +1157,17 @@
       {files}
       {now}
       onday={(day: number) => {
+        if (day === tripDay) return;
         go({
           kind: 'flight',
           carrier: openTrip.carrier,
           number: openTrip.number,
           from: openTrip.from,
+          to: openTrip.to,
+          leaves: openTrip.leaves,
           day,
         });
+        void focusPanel();
       }}
       onroute={() => undefined}
       onflight={() => undefined}
@@ -1095,7 +1178,7 @@
         map.controlsChanged();
       }}
       host={trips}
-      tripTo={openTrip.to}
+      trip={openTrip}
     />
   {:else if view.kind === 'trips'}
     <TripsPanel
@@ -1145,9 +1228,13 @@
     right: 0;
     left: 0;
     z-index: 3;
-    max-height: calc(
-      100dvh - var(--inset-top, 0px) - var(--inset-bottom, 0px) - 2 * var(--edge, 20px) -
-        var(--brand-stack, 0px) - var(--bar-height, 44px) - 8px
+    /* As Schools' list (ui/SearchResults.svelte): above a phone's keyboard, one row at least. */
+    max-height: max(
+      60px,
+      calc(
+        var(--visible-height, 100dvh) - var(--inset-top, 0px) - var(--inset-bottom, 0px) - 2 *
+          var(--edge, 20px) - var(--brand-stack, 0px) - var(--bar-height, 44px) - 8px
+      )
     );
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -1339,7 +1426,7 @@
   }
 
   /* Beside the mode switch, in the room Schools' own update line keeps to, on two lines at most. */
-  @media (min-width: 1160px) {
+  @media (min-width: 1280px) {
     .fl-updated {
       max-width: calc(
         100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge) - var(--brand-width) - 2 *
@@ -1353,24 +1440,37 @@
     }
   }
 
-  /* Narrower, the strip has no room beside the switch: the line sits under it, as Schools' does. */
-  @media (max-width: 1159px) {
+  /*
+    Up to 1279px the mode switch and the account button leave it no room in the strip: it runs
+    just under the strip, at its right end, as Schools' own does (UpdateTime.svelte).
+  */
+  @media (max-width: 1279px) {
     .fl-updated {
-      top: calc(var(--inset-top) + var(--edge) + var(--brand-stack) + var(--bar-height) + 6px);
+      top: calc(var(--inset-top) + var(--edge) + var(--bar-height) + 8px);
       right: calc(var(--inset-right) + var(--edge));
-      height: 20px;
+      height: auto;
+      line-height: 16px;
     }
   }
 
-  /* On a phone the line sits over the key, at the foot. */
+  /* What opens from the strip there covers part of it: no edge of it shows beside that. */
+  @media (min-width: 720px) and (max-width: 1279px) {
+    :global(body:has(.account-menu, .offer, .fl-menu)) .fl-updated {
+      opacity: 0;
+    }
+  }
+
+  /* On a phone the strip has no room: the line sits over the key, at the foot. */
   @media (max-width: 719px) {
     .fl-updated {
       top: auto;
       right: auto;
       bottom: calc(var(--inset-bottom) + var(--edge) + var(--control-height) + 8px);
       left: calc(var(--inset-left) + var(--edge));
-      height: auto;
+      max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge));
       font-size: 12px;
+      line-height: normal;
+      white-space: normal;
     }
   }
 
@@ -1394,6 +1494,18 @@
         var(--inset-bottom) + var(--edge) + (var(--control-height) - 16px) / 2 + 2 * 16px + 8px +
           8px
       );
+    }
+  }
+
+  /* A contrast theme (Windows) takes every fill away: the key's marks keep theirs, as the map does. */
+  @media (forced-colors: active) {
+    .fl-key {
+      forced-color-adjust: none;
+    }
+
+    .fl-option.is-target {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
     }
   }
 </style>

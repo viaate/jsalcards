@@ -64,13 +64,30 @@
   /** Google, when the owner has set it up: email is offered only while it is connected. */
   let google = $state<GoogleState | null>(null);
 
-  async function saveFlights(change: Partial<FlightsNotify>): Promise<void> {
+  /** Shows what is saved on the control just used: after a refused save it still shows the press. */
+  function showSaved(input: HTMLInputElement | HTMLSelectElement, saved: unknown): void {
+    if (input.type === 'checkbox') input.checked = saved === true;
+    else if (input.type === 'radio')
+      for (const radio of input.closest('.segments')?.querySelectorAll('input') ?? [])
+        radio.checked = radio.value === String(saved);
+    else input.value = String(saved);
+  }
+
+  /** A Flights choice: saved as it changes, then it shows what was saved. */
+  async function saveFlights<K extends keyof FlightsNotify>(
+    event: Event,
+    key: K,
+    value: FlightsNotify[K],
+  ): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement | HTMLSelectElement;
     if (trips === null) return;
+    failed = null;
     try {
-      flights = await trips.setNotify(change);
+      flights = await trips.setNotify({ [key]: value });
     } catch {
       failed = 'failed';
     }
+    if (flights !== null) showSaved(input, flights[key]);
   }
 
   onMount(() => {
@@ -163,7 +180,9 @@
       deviceOn = false;
       current = await client.read().catch(() => current);
     } catch {
-      failed = 'failed';
+      // The browser stops getting them even when the API does not answer: show what is so.
+      deviceOn = await client.isOn().catch(() => deviceOn);
+      if (deviceOn) failed = 'failed';
     } finally {
       busy = false;
     }
@@ -213,6 +232,17 @@
     const input = event.currentTarget as HTMLInputElement;
     await save(change(input.checked));
     input.checked = shown();
+  }
+
+  /** A threshold or a time: saved as it is picked, then it shows what was saved. */
+  async function pick<K extends keyof NotifySettings>(
+    event: Event,
+    key: K,
+    value: NotifySettings[K],
+  ): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement | HTMLSelectElement;
+    await save({ [key]: value });
+    if (current !== null) showSaved(input, current.settings[key]);
   }
 
   function chosen(event: Event): string {
@@ -324,7 +354,7 @@
                   name="notify-threshold"
                   value={String(value)}
                   checked={current.settings.threshold === value}
-                  onchange={() => void save({ threshold: value })}
+                  onchange={(event) => void pick(event, 'threshold', value)}
                 />
                 <span>{notifyFormat.threshold(value)}</span>
               </label>
@@ -357,7 +387,7 @@
             >
             <select
               value={current.settings.night_time}
-              onchange={(event) => void save({ night_time: chosen(event) })}
+              onchange={(event) => void pick(event, 'night_time', chosen(event))}
             >
               {#each NIGHT_TIMES as value (value)}
                 <option {value}>{notifyFormat.hour(value)}</option>
@@ -393,7 +423,7 @@
               <select
                 aria-label={notifyCopy.settings.quietFrom}
                 value={current.settings.quiet_from}
-                onchange={(event) => void save({ quiet_from: chosen(event) })}
+                onchange={(event) => void pick(event, 'quiet_from', chosen(event))}
               >
                 {#each HOURS as value (value)}
                   <option {value}>{notifyFormat.hour(value)}</option>
@@ -408,7 +438,7 @@
               <select
                 aria-label={notifyCopy.settings.quietTo}
                 value={current.settings.quiet_to}
-                onchange={(event) => void save({ quiet_to: chosen(event) })}
+                onchange={(event) => void pick(event, 'quiet_to', chosen(event))}
               >
                 {#each HOURS as value (value)}
                   <option {value}>{notifyFormat.hour(value)}</option>
@@ -433,7 +463,7 @@
           type="checkbox"
           role="switch"
           checked={flights.alerts}
-          onchange={(event) => void saveFlights({ alerts: event.currentTarget.checked })}
+          onchange={(event) => void saveFlights(event, 'alerts', event.currentTarget.checked)}
         />
       </label>
       {#if flights.alerts}
@@ -465,7 +495,7 @@
                   name="flights-threshold"
                   value={String(value)}
                   checked={flights.threshold === value}
-                  onchange={() => void saveFlights({ threshold: value })}
+                  onchange={(event) => void saveFlights(event, 'threshold', value)}
                 />
                 <span>{thresholdName(value)}</span>
               </label>
@@ -480,7 +510,8 @@
             type="checkbox"
             role="switch"
             checked={flights.night_before}
-            onchange={(event) => void saveFlights({ night_before: event.currentTarget.checked })}
+            onchange={(event) =>
+              void saveFlights(event, 'night_before', event.currentTarget.checked)}
           />
         </label>
         {#if flights.night_before}
@@ -490,7 +521,7 @@
               <span class="shown" aria-hidden="true">{settingTime(flights.night_time)}</span>
               <select
                 value={flights.night_time}
-                onchange={(event) => void saveFlights({ night_time: chosen(event) })}
+                onchange={(event) => void saveFlights(event, 'night_time', chosen(event))}
                 data-testid="flights-night-time"
               >
                 {#each NIGHT_TIMES as value (value)}
@@ -518,7 +549,7 @@
               type="checkbox"
               role="switch"
               checked={flights.email}
-              onchange={(event) => void saveFlights({ email: event.currentTarget.checked })}
+              onchange={(event) => void saveFlights(event, 'email', event.currentTarget.checked)}
             />
           </label>
           <div class="row sub"><span class="label dim">{tripsCopy.notify.emailHint}</span></div>
@@ -805,5 +836,35 @@
   .action:focus-visible {
     background: color-mix(in srgb, var(--text-1) 4%, transparent);
     outline: none;
+  }
+
+  /*
+    A contrast theme (Windows) takes every fill away: the switch is an outlined track with a knob,
+    filled when on, and the value chosen is filled, all in the theme's own colors.
+  */
+  @media (forced-colors: active) {
+    .switch {
+      border: 1px solid ButtonText;
+    }
+
+    .switch::after {
+      top: 1px;
+      left: 1px;
+      background: ButtonText;
+    }
+
+    .switch:checked {
+      background: Highlight;
+    }
+
+    .switch:checked::after {
+      background: HighlightText;
+    }
+
+    .segment.on {
+      color: HighlightText;
+      background: Highlight;
+      forced-color-adjust: none;
+    }
   }
 </style>

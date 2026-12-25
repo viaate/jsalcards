@@ -365,6 +365,13 @@ const BEFORE_BLEND = [
   ],
 ] as const;
 
+describe('a canvas with no size, as when the browser takes the WebGL context away', () => {
+  it('has no bloom to work out, and never goes on for ever', () => {
+    expect(bloomLevels(glowStyleAtZoom(5), NaN, NaN)).toEqual([]);
+    expect(bloomLevels(glowStyleAtZoom(5), NaN, 0)).toEqual([]);
+  });
+});
+
 describe('national blend', () => {
   it('shows no lone core up to zoom 4.5 and every core from zoom 8, more of them at each step between', () => {
     for (let zoom = 2; zoom <= 4.5; zoom += 0.25) {

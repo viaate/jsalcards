@@ -12,13 +12,26 @@ export class ApiError extends Error {
 
 export interface Api {
   readonly root: string;
-  call<T>(method: string, path: string, body?: unknown, token?: string | null): Promise<T>;
+  /** `signal`: calls the request off, which then fails as one with no connection does. */
+  call<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    token?: string | null,
+    signal?: AbortSignal,
+  ): Promise<T>;
 }
 
 export function createApi(root: string, fetcher: typeof fetch = (...args) => fetch(...args)): Api {
   return {
     root,
-    async call<T>(method: string, path: string, body?: unknown, token?: string | null): Promise<T> {
+    async call<T>(
+      method: string,
+      path: string,
+      body?: unknown,
+      token?: string | null,
+      signal?: AbortSignal,
+    ): Promise<T> {
       const headers: Record<string, string> = {};
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       if (token) headers.Authorization = `Bearer ${token}`;
@@ -32,6 +45,7 @@ export function createApi(root: string, fetcher: typeof fetch = (...args) => fet
           cache: 'no-store',
           credentials: 'omit',
           mode: 'cors',
+          signal: signal ?? null,
         });
       } catch {
         throw new ApiError('network', 0);
@@ -40,6 +54,7 @@ export function createApi(root: string, fetcher: typeof fetch = (...args) => fet
       try {
         parsed = await response.json();
       } catch {
+        if (signal?.aborted === true) throw new ApiError('network', 0);
         parsed = null;
       }
       if (!response.ok) {

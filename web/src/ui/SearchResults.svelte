@@ -2,6 +2,7 @@
   import { searchSections } from '../app/search';
   import type { SearchOption } from '../app/search';
   import { copy } from '../copy';
+  import { followKeyboard } from './account/keyboard';
 
   interface Props {
     /** The list's element id, which the search field names in aria-controls. */
@@ -28,7 +29,7 @@
   kind of result is a group under its heading; the list is one run of options
   for the arrow keys, in the order shown.
 -->
-<div class="results">
+<div class="results" {@attach followKeyboard}>
   {#if options.length > 0}
     <div class="list" {id} role="listbox" aria-label={copy.search.results}>
       {#each sections as section (section.kind)}
@@ -105,7 +106,9 @@
   /*
     Under the search field; the shell sets where it starts and ends
     (--results-left, --results-right), as wide as the strip on a phone. It
-    never runs past the bottom of the screen: what does not fit scrolls.
+    never runs past the bottom of the screen, or the top of a phone's keyboard
+    (--visible-height, keyboard.ts): what does not fit scrolls. It keeps one
+    row's height where a phone held sideways leaves less than that.
   */
   .results {
     position: absolute;
@@ -113,9 +116,12 @@
     right: var(--results-right, 0);
     left: var(--results-left, 0);
     z-index: 3;
-    max-height: calc(
-      100dvh - var(--inset-top, 0px) - var(--inset-bottom, 0px) - 2 * var(--edge, 20px) -
-        var(--brand-stack, 0px) - var(--bar-height, 44px) - 8px
+    max-height: max(
+      60px,
+      calc(
+        var(--visible-height, 100dvh) - var(--inset-top, 0px) - var(--inset-bottom, 0px) - 2 *
+          var(--edge, 20px) - var(--brand-stack, 0px) - var(--bar-height, 44px) - 8px
+      )
     );
     overflow-y: auto;
     overscroll-behavior: contain;

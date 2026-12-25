@@ -2052,9 +2052,11 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   rather than fails, and is for the page's first script or for a chunk the app's code shares with
   the address store or the map's code, which ask for it first (those built as `bounds`,
   `data-files`, `files`, `url` and the two `school-names`): nothing loads the page again for
-  those. A stalled first read of `predictions/latest.json` holds a panel back for about a minute,
-  until that read is given up at 60 s: a district panel shows nothing until then, a school panel
-  no chance (one opened by a link or a pin, only where its own part did not come within 6 s). A read gets no answer when its request fails, the server answers with an error of
+  those. A school, district or area panel shows a posted status as soon as the closings file and
+  its own records (or the directory) are in, and its chance when `predictions/latest.json` comes;
+  with none posted it says it is reading until every file is in, so a stalled first read of the
+  predictions file holds it back for about a minute, until that read is given up at 60 s (one opened
+  by a link or a pin, only where its own part did not come within 6 s). A read gets no answer when its request fails, the server answers with an error of
   its own or asks to be asked again later (a 5xx, a 408 or a 429, as a host does while it is
   overloaded or a deploy is in flight), its body stops coming, or it has not all come within 20 s
   (60 s for the predictions file); any other answer, a 404 among them, is the server's word on
@@ -2086,6 +2088,11 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   its chunks at once, from its cache, rather than one level of imports at a time, each level
   waiting on a turn of a main thread that a map in flight gives up a frame at a time (a ZIP code's
   panel picked as the map flies came about a fifth later without them).
+  Search's code, its results list and the account sheet load the same way, tried for while the
+  person is at the search field or has asked for the sheet. The search index is asked for again
+  after a failed request, a server's error or 20 s with nothing of it: 1 s later, each wait
+  doubling up to 30 s, while there is text to search, and at the next focus of the field; the
+  text typed by then is searched once it comes (`web/src/app/search.ts`).
   The app's own code (`web/src/app/boot.ts`) is fetched first too, each file again after a failed
   or stalled download, but for the chunks it shares with the address store and the map's code,
   which ask for them before it. Some browsers keep a module that failed to download failed, with
@@ -2105,7 +2112,8 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   it answered), a chunk the app's code shares with code the page asks for first, the address
   store, the map's code or the data reader's cache keeper, whose first request, theirs, failed
   (those built as `files`, `bounds`, `url`, `data-files`, `keep` and the two `school-names`), and
-  the page's first script failing. The page then loads again at the same address (`snowlightLost`
+  the page's first script failing, or a file of a panel's, the account sheet's or search's code
+  that the server no longer has while someone waits for it, as in a tab left open over a new version. The page then loads again at the same address (`snowlightLost`
   in `web/index.html`), for a panel's code only while a panel that needs it is open, never by
   itself for one the person has closed, and not twice in a row: lost again within ten minutes of
   that load, the module keeps failing, and the page stays as it is; lost later, in a tab kept

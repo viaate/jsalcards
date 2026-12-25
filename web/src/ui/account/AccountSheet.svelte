@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
 
   import { ApiError } from '../../account/api';
   import { normalizeLogin } from '../../account/key';
-  import { withoutSchool } from '../../account/pins';
   import type { AccountState, AccountStore, SheetView } from '../../account/session';
   import { accountCopy, accountFormat, type AccountErrorCode } from '../../copy-account';
   import LegalLinks from '../LegalLinks.svelte';
@@ -50,6 +49,32 @@
   let passwordOpen = $state(false);
   let deleteOpen = $state(false);
 
+  /** What had the focus as the sheet opened, to have it back as it closes. */
+  const opener = document.activeElement;
+
+  /** A page opened from Settings (app/legal.ts) is over the sheet: the keys are its own. */
+  const pageOver = (): boolean => document.querySelector('div.legal') !== null;
+
+  /**
+   * Brings the focus into the sheet where it is anywhere else: as a view opens, on its first
+   * field with `field`, and after a button that had it went or could not be pressed for a while.
+   * Never moved within the sheet: a field in use keeps it, and a phone's keyboard stays as it is.
+   */
+  async function holdFocus(field: boolean): Promise<void> {
+    await tick();
+    // Closed meanwhile, as after the account is deleted.
+    if (dialog?.isConnected !== true || pageOver()) return;
+    if (dialog.contains(document.activeElement)) return;
+    const first = field ? dialog.querySelector<HTMLElement>('input, button.primary') : null;
+    (first ?? dialog).focus();
+  }
+
+  // Each view as it opens, the first one too. My schools has no field, and
+  // Settings opens on its choices: a field would bring a phone's keyboard up over them.
+  $effect(() => {
+    void holdFocus(view !== 'schools' && view !== 'settings');
+  });
+
   onMount(() => {
     const stop = store.subscribe((next) => {
       account = next;
@@ -57,12 +82,22 @@
     const user = store.state.user;
     newName = user?.name ?? '';
     newEmail = user?.email ?? '';
-    queueMicrotask(() => dialog?.querySelector<HTMLElement>('input, button.primary')?.focus());
     // The sheet and the focused field stay above an on-screen keyboard (keyboard.ts).
     const unfollow = dialog === undefined ? () => undefined : followKeyboard(dialog);
+    // On the window, before anything under the sheet hears a key: the focus can be out of the
+    // sheet, and Escape would then close the school behind it.
+    window.addEventListener('keydown', onKeydown, true);
+    const sheet = dialog;
     return () => {
       stop();
       unfollow();
+      window.removeEventListener('keydown', onKeydown, true);
+      // Back to what opened the sheet, unless the focus has gone on elsewhere (a school opened).
+      const focus = document.activeElement;
+      const held = focus === null || focus === document.body || sheet?.contains(focus) === true;
+      if (held && opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
     };
   });
 
@@ -108,12 +143,15 @@
       return false;
     } finally {
       busy = false;
+      void holdFocus(false);
     }
   }
 
   async function submitSignup(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (await run(() => store.signup(name, email, username, password, over13))) onclose();
+    // Its wait is an hour or a day, not log in's 15 minutes.
+    else if (error === 'too_many') error = 'too_many_signups';
     password = '';
   }
 
@@ -142,8 +180,10 @@
 
   async function savePassword(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (await run(() => store.update({ currentPassword, newPassword }), 'password'))
+    await run(async () => {
+      await store.update({ currentPassword, newPassword });
       passwordOpen = false;
+    }, 'password');
     currentPassword = '';
     newPassword = '';
   }
@@ -155,9 +195,7 @@
   }
 
   function remove(id: string): void {
-    const current = account.user;
-    if (current === null) return;
-    void run(() => store.setSchools(withoutSchool(current.schools, id)));
+    void run(() => store.removeSchool(id));
   }
 
   /** Opens or leaves the privacy text, and puts focus where the person goes next. */
@@ -169,6 +207,7 @@
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.isComposing || pageOver()) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       if (privacyOpen) showPrivacy(false);
@@ -185,10 +224,12 @@
     const first = focusable[0];
     const last = focusable.at(-1);
     if (first === undefined || last === undefined) return;
-    if (event.shiftKey && document.activeElement === first) {
+    const focus = document.activeElement;
+    const outside = !dialog.contains(focus);
+    if (event.shiftKey && (outside || focus === first || focus === dialog)) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && (outside || focus === last)) {
       event.preventDefault();
       first.focus();
     }
@@ -221,7 +262,6 @@
   aria-labelledby="account-title"
   tabindex="-1"
   bind:this={dialog}
-  onkeydown={onKeydown}
 >
   <header>
     <div class="title">
@@ -249,6 +289,9 @@
       </button>
     {/if}
   </header>
+
+  <!-- What was saved, said once: the word itself shows beside its field. -->
+  <p class="sr-only" role="status">{saved === null ? '' : accountCopy.settings.saved}</p>
 
   {#if view === 'signup'}
     <form onsubmit={submitSignup}>

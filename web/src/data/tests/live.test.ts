@@ -867,6 +867,53 @@ describe('the page\u2019s one reader of the closings file', () => {
     live.stop();
   });
 
+  it('lights the day the clock says at once after a sleep, before the read it makes answers', async () => {
+    const files = createDataFiles(['live/closings.json'], ROOT);
+    // First closed on Monday and Second on Tuesday; the next read hangs, on a network not back yet.
+    const file = testClosings('2026-01-12T17:59:00Z', META, [
+      testDay('2026-01-12', [[0, 0]]),
+      testDay('2026-01-13', [[1, 0]]),
+    ]);
+    const next = testClosings('2026-01-13T17:59:00Z', META, [testDay('2026-01-13', [[0, 0]])]);
+    const answers: (() => Promise<Response>)[] = [
+      () => Promise.resolve(jsonResponse(file)),
+      () => new Promise<Response>(() => undefined),
+    ];
+    const fetchImpl = vi.fn(() => answers.shift()?.() ?? Promise.resolve(jsonResponse(next)));
+    const lights: LitSchools[] = [];
+    const days: string[][] = [];
+    const host = fakeHost();
+    let now = NOON;
+    const live = startLive({
+      files,
+      directory: () => Promise.resolve(DIRECTORY),
+      onLight: (lit) => lights.push(lit),
+      onDays: (shown) => days.push((shown?.days ?? []).map(({ day }) => day)),
+      fetch: fetchImpl,
+      now: () => now,
+      clock: () => 1000,
+      host,
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    expect([...(lights.at(-1)?.schools ?? [])]).toEqual([0]);
+    host.document.visibilityState = 'hidden';
+    host.document.dispatchEvent(new Event('visibilitychange'));
+    // Asleep until noon on Tuesday: the timer for the day's turn was held back.
+    now = new Date('2026-01-13T18:00:00Z');
+    vi.setSystemTime(Date.now() + 24 * 3_600_000);
+    host.document.visibilityState = 'visible';
+    host.document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(10);
+    // The read went out with it, once, and is not waited for.
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect([...(lights.at(-1)?.schools ?? [])]).toEqual([1]);
+    expect(days.at(-1)).toEqual(['2026-01-13']);
+    // Given up, the next poll's read lights the newer file.
+    await vi.advanceTimersByTimeAsync(LIVE_POLL_MS);
+    expect([...(lights.at(-1)?.schools ?? [])]).toEqual([0]);
+    live.stop();
+  });
+
   it('gives up a read that hangs once its limit passes, with no one asking again', async () => {
     const reader = closingsReader(createDataFiles(['live/closings.json'], ROOT));
     const signals: (AbortSignal | undefined)[] = [];

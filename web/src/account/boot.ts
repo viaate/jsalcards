@@ -31,12 +31,12 @@ export function asksForAdmin(search: string = location.search): boolean {
   }
 }
 
-/** A school's name as its panel shows it, read once; null after 10 s or when there is none. */
-export function nameVia(app: Services, id: SchoolId): Promise<string | null> {
+/** A school's name as its panel shows it, read once; null when there is none, undefined after 10 s. */
+export function nameVia(app: Services, id: SchoolId): Promise<string | null | undefined> {
   return new Promise((resolve) => {
     let stop: () => void = () => undefined;
     let done = false;
-    const finish = (name: string | null): void => {
+    const finish = (name: string | null | undefined): void => {
       if (done) return;
       done = true;
       clearTimeout(timer);
@@ -46,7 +46,7 @@ export function nameVia(app: Services, id: SchoolId): Promise<string | null> {
       resolve(name);
     };
     const timer = setTimeout(() => {
-      finish(null);
+      finish(undefined);
     }, 10_000);
     stop = app.watchSchool(id, null, (view) => {
       if (view === null) finish(null);

@@ -619,6 +619,44 @@ describe('watching an area', () => {
     expect(views.every((view) => (view?.chance ?? null) === null)).toBe(true);
   });
 
+  it('counts what its schools posted as soon as the closings and the schools are in, and gives the chance when its file comes', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
+      (url instanceof Request ? url.url : url.toString()).includes('predictions')
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve(new Response(JSON.stringify(CLOSINGS))),
+    );
+    const get = vi.fn((id: string) => Promise.resolve(RECORDS.get(id) ?? null));
+    const views: ReturnType<typeof areaView>[] = [];
+    const stop = watchArea({
+      files: createDataFiles(
+        ['predictions/latest.json', 'live/closings.json'],
+        'https://slow.snow.test/data/',
+      ),
+      areas: { shipped: true, get: () => Promise.resolve(AREA) },
+      details: { get },
+      zip: '64111',
+      hint: null,
+      onView: (view) => views.push(view),
+      // 4 AM in Kansas City: every US clock is on Tuesday, so no school waits for its zone.
+      now: () => new Date('2026-01-13T10:00:00Z'),
+      timeZone: () => ZONE,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(views.at(-1)).toMatchObject({ loading: false, chance: null });
+    expect(views.at(-1)?.counts.map(({ status }) => status)).toContain('closed');
+    answer(new Response(JSON.stringify({ ...PREDICTIONS, generated_at: '2026-01-13T09:55:00Z' })));
+    await vi.waitFor(() => {
+      expect(views.at(-1)?.chance?.number).toBe('58');
+    });
+    stop();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(7);
+    fetchSpy.mockRestore();
+  });
+
   it('shows the next day at 7:30 AM on the schools’ clock without waiting for its next read', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
@@ -1205,6 +1243,38 @@ describe('an area with its closings at a live root', () => {
       await vi.advanceTimersByTimeAsync(5000);
       expect(closingsReads(fetchSpy)).toBe(3);
     });
+    it('shows the day the clock says at once after a sleep, before any read answers', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+      answer(NEWER);
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+      const views: ReturnType<typeof areaView>[] = [];
+      const stop = watchArea({
+        files: withLiveRoot(createDataFiles(['predictions/latest.json'], ROOT), LIVE),
+        areas,
+        details,
+        zip: '64111',
+        hint: null,
+        onView: (view) => views.push(view),
+        timeZone: () => ZONE,
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      // Monday evening: Tuesday's chance, and Delta closed.
+      expect(views.at(-1)?.chance?.day).toBe('2026-01-13');
+      expect(delta(views.at(-1))).toBe('closed');
+      visibility.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      // Asleep until 4 PM on Tuesday, its timers held back, and woken on a network that hangs.
+      vi.setSystemTime(new Date('2026-01-13T22:00:00Z'));
+      vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => undefined));
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(views.at(-1)?.chance).toBeNull();
+      expect(delta(views.at(-1))).not.toBe('closed');
+      stop();
+    });
+
     it('reads nothing while hidden, whatever wakes the page: a gap in the clock, focus, pageshow or resume', async () => {
       vi.useFakeTimers();
       vi.setSystemTime(NOW);

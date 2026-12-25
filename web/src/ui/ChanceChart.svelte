@@ -366,4 +366,16 @@
     background: var(--text-1);
     border-radius: 2px 2px 0 0;
   }
+
+  /* A contrast theme (Windows) takes every fill away: the bars take the theme's own inks. */
+  @media (forced-colors: active) {
+    .col {
+      background: GrayText;
+    }
+
+    .col.is-lit,
+    .sample.is-bar {
+      background: CanvasText;
+    }
+  }
 </style>

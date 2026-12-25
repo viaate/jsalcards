@@ -132,13 +132,27 @@ export async function tokenHash(token: string): Promise<string> {
   return b64url(await sha256(token));
 }
 
-export async function createSession(env: Env, userId: string, now: number): Promise<string> {
+/**
+ * Opens a session, only while the account still holds the key it was opened
+ * with (`keyHash`, its stored hash) and is not disabled. The check and the
+ * write are one statement, so a password change, a reset or a disable that ran
+ * after the key was compared leaves no session behind: it deletes one written
+ * before it, and none is written after it.
+ */
+export async function createSession(
+  env: Env,
+  userId: string,
+  keyHash: string | null,
+  now: number,
+): Promise<string> {
   const token = b64url(randomBytes(32));
-  await env.DB.prepare(
-    'INSERT INTO sessions (token_hash, user_id, created_at, expires_at, refreshed_at) VALUES (?1, ?2, ?3, ?4, ?3)',
+  const made = await env.DB.prepare(
+    `INSERT INTO sessions (token_hash, user_id, created_at, expires_at, refreshed_at)
+     SELECT ?1, id, ?4, ?5, ?4 FROM users WHERE id = ?2 AND key_hash IS ?3 AND disabled = 0`,
   )
-    .bind(await tokenHash(token), userId, now, now + SESSION_MS)
+    .bind(await tokenHash(token), userId, keyHash, now, now + SESSION_MS)
     .run();
+  if (made.meta.changes === 0) throw new HttpError(401, 'bad_login');
   return token;
 }
 

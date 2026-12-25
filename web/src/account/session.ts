@@ -17,10 +17,28 @@ import {
 
 export const TOKEN_KEY = 'snowlight:session';
 export const MAX_SCHOOLS = 5;
+/** Waits before the account is read again after a failed read as the page opens, ms. */
+const START_RETRIES_MS = [1_000, 3_000, 8_000] as const;
+
+/**
+ * How long a request that changes the saved schools may take, ms: past it the request is called
+ * off and fails, so one that never gets an answer does not hold the changes after it.
+ */
+export const SCHOOLS_LIMIT_MS = 20_000;
 
 export interface SavedSchool {
   readonly id: string;
   readonly name: string;
+}
+
+/** The saved schools with `school` added first, or null when it is there already or there is no room. */
+export function withSchool(
+  schools: readonly SavedSchool[],
+  school: SavedSchool,
+): SavedSchool[] | null {
+  if (schools.some((s) => s.id === school.id)) return null;
+  if (schools.length >= MAX_SCHOOLS) return null;
+  return [school, ...schools];
 }
 
 export interface User {
@@ -48,7 +66,7 @@ export type UsernameCheck =
   | { readonly ok: false; readonly problem: string };
 
 export interface AccountState {
-  /** The API answered its health check: the account controls show. */
+  /** The API answers (its health check, and the stored session's read): the account controls show. */
   readonly available: boolean;
   /** Settled: the stored session, if any, has been checked. */
   readonly ready: boolean;
@@ -73,7 +91,7 @@ export interface AccountStore {
   /** The session token, for admin calls. */
   token(): string | null;
   subscribe(listener: AccountListener): () => void;
-  /** Checks the API and the stored session. */
+  /** Checks the API and the stored session, whose read is asked for again when it fails. */
   start(): Promise<void>;
   signup(
     name: string,
@@ -91,11 +109,16 @@ export interface AccountStore {
   logout(): Promise<void>;
   update(change: ProfileChange): Promise<void>;
   deleteAccount(password: string): Promise<void>;
-  setSchools(schools: readonly SavedSchool[]): Promise<void>;
+  /** Saves one school beside the others, whatever another device saved since this page opened. */
+  addSchool(school: SavedSchool): Promise<void>;
+  /** Removes one saved school and leaves the others. */
+  removeSchool(id: string): Promise<void>;
+  /** Reads the saved schools again: another tab changed them. A failed read changes nothing. */
+  refresh(): Promise<void>;
   /** Hears each school the account saves (not ones it had), after it is saved. */
   onSchoolAdded(listener: (school: SavedSchool) => void): () => void;
-  /** A call came back signed out: the session is gone. */
-  signedOut(): void;
+  /** A call sent with this session came back signed out: it is gone. */
+  signedOut(refused: string | null): void;
 }
 
 interface Storage_ {
@@ -170,10 +193,32 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
     for (const listener of [...listeners]) listener(state);
   };
 
+  /** The log ins and sign ups pressed so far, and the latest of them that opened a session. */
+  let turns = 0;
+  let lastIn = 0;
+
   const signIn = (next: { token: string; user: User }): void => {
     token = next.token;
     writeToken(token);
     set({ user: next.user });
+  };
+
+  /**
+   * Asks for a new session (`ask`), pressed as the `turn`-th log in or sign up of the page. An
+   * answer that comes once a later press has signed the page in is dropped, and its session
+   * ended: a slow log in never takes the page over from the next person.
+   */
+  const opened = async <T extends { token: string }>(
+    turn: number,
+    ask: () => Promise<T>,
+  ): Promise<T> => {
+    const result = await ask();
+    if (turn > lastIn) {
+      lastIn = turn;
+      return result;
+    }
+    void api.call('POST', '/v1/logout', undefined, result.token).catch(() => undefined);
+    throw new ApiError('signed_out', 401);
   };
 
   const clear = (): void => {
@@ -182,14 +227,38 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
     set({ user: null });
   };
 
-  /** A call with the session; a 401 signs the page out. */
-  const authed = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+  /**
+   * The API refused this page's session: the page signs out. A newer session that another tab
+   * has stored since stays stored; only a person's own log out forgets that one too. An
+   * old session's late refusal changes nothing here.
+   */
+  const ended = (refused: string | null): void => {
+    if (refused !== token) return;
+    if (readToken() === refused) writeToken(null);
+    token = null;
+    set({ user: null });
+  };
+
+  /**
+   * A call with the session; a 401 signs the page out. An answer that comes once the page has
+   * logged out, or has another session, is dropped: it never shows the account it was for.
+   */
+  const authed = async <T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> => {
+    const sent = token;
+    let answer: T;
     try {
-      return await api.call<T>(method, path, body, token);
+      answer = await api.call<T>(method, path, body, sent, signal);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) clear();
+      if (error instanceof ApiError && error.status === 401) ended(sent);
       throw error;
     }
+    if (token !== sent) throw new ApiError('signed_out', 401);
+    return answer;
   };
 
   /**
@@ -239,6 +308,50 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
     set({ user: result.user });
   };
 
+  /** A call with the session that is called off, and fails, after SCHOOLS_LIMIT_MS. */
+  const limited = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, SCHOOLS_LIMIT_MS);
+    try {
+      return await authed<T>(method, path, body, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  /** The page's changes to the saved schools go one after another. */
+  let lastChange: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Sends one change to the saved schools. A Worker from before single changes refuses it: then
+   * the list is read fresh and sent back whole with the change made (`apply`; null for no change).
+   */
+  const changeSchools = (
+    change: { readonly add: SavedSchool } | { readonly remove: string },
+    apply: (schools: readonly SavedSchool[]) => SavedSchool[] | null,
+  ): Promise<void> => {
+    const id = state.user?.id;
+    const send = async (): Promise<void> => {
+      if (id === undefined || state.user?.id !== id) throw new ApiError('signed_out', 401);
+      const path = '/v1/me/schools';
+      let answer: { user: User };
+      try {
+        answer = await limited('PUT', path, change);
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === 'bad_schools')) throw error;
+        answer = await limited('GET', '/v1/me');
+        const schools = apply(answer.user.schools);
+        if (schools !== null) answer = await limited('PUT', path, { schools });
+      }
+      set({ user: answer.user });
+    };
+    const sent = lastChange.then(send);
+    lastChange = sent.catch(() => undefined);
+    return sent;
+  };
+
   const store: AccountStore = {
     get state() {
       return state;
@@ -261,37 +374,57 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
         set({ available: true, ready: true });
         return;
       }
-      try {
-        const { user } = await api.call<{ user: User }>('GET', '/v1/me', undefined, token);
-        set({ available: true, ready: true, user });
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 401) clear();
-        set({ available: true, ready: true });
+      // Until the stored session is settled no controls show: a failed read is not a sign-out.
+      for (let failures = 0; ; failures += 1) {
+        const sent = token;
+        try {
+          const { user } = await api.call<{ user: User }>('GET', '/v1/me', undefined, sent);
+          set({ available: true, ready: true, user });
+          return;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            ended(sent);
+            set({ available: true, ready: true });
+            return;
+          }
+        }
+        const wait = START_RETRIES_MS[failures];
+        if (wait === undefined) {
+          set({ available: false, ready: true });
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, wait));
       }
     },
     async signup(name, email, username, password, over13) {
       const problem = passwordProblem(password);
       if (problem !== null) throw new ApiError(problem, 400);
       if (!over13) throw new ApiError('over13_required', 400);
+      const turn = ++turns;
       const keys = await freshKeys(password, email);
       signIn(
-        await api.call('POST', '/v1/signup', {
-          name: name.trim(),
-          email: normalizeLogin(email),
-          username: normalizeLogin(username),
-          ...keys,
-          over13: true,
-        }),
+        await opened(turn, () =>
+          api.call<{ token: string; user: User }>('POST', '/v1/signup', {
+            name: name.trim(),
+            email: normalizeLogin(email),
+            username: normalizeLogin(username),
+            ...keys,
+            over13: true,
+          }),
+        ),
       );
     },
     async login(login, password) {
       if (password.length === 0 || characters(password) > 128) throw new ApiError('bad_login', 401);
+      const turn = ++turns;
       const salt = await saltFor(login);
       const key = await derive(salt, password);
-      const result = await api.call<{ token: string; user: User }>('POST', '/v1/login', {
-        login: normalizeLogin(login),
-        key,
-      });
+      const result = await opened(turn, () =>
+        api.call<{ token: string; user: User }>('POST', '/v1/login', {
+          login: normalizeLogin(login),
+          key,
+        }),
+      );
       // A v1 account gets its fresh keys now, while the password is at hand, before the page
       // shows it signed in. If this fails, the username view asks for the password again.
       if (result.user.needs_rekey && result.user.role === 'user') {
@@ -301,7 +434,8 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
           await rekey(key, password, result.user.email ?? '');
           return;
         } catch {
-          // Signed in either way.
+          // Signed in either way, unless the page has another session by now, or none.
+          if (token !== result.token) throw new ApiError('signed_out', 401);
         }
       }
       signIn(result);
@@ -373,21 +507,30 @@ export function createAccountStore(api: Api, options: AccountOptions = {}): Acco
       clear();
       await options.onDeleted?.().catch(() => undefined);
     },
-    async setSchools(schools) {
-      if (state.user === null) return;
-      const before = new Set(state.user.schools.map((school) => school.id));
-      const { user } = await authed<{ user: User }>('PUT', '/v1/me/schools', {
-        schools: schools.slice(0, MAX_SCHOOLS),
+    async addSchool(school) {
+      const had = state.user?.schools.some((s) => s.id === school.id) === true;
+      await changeSchools({ add: school }, (schools) => withSchool(schools, school));
+      const saved = state.user?.schools.find((s) => s.id === school.id);
+      if (!had && saved !== undefined) for (const listener of [...added]) listener(saved);
+    },
+    removeSchool(id) {
+      return changeSchools({ remove: id }, (schools) => schools.filter((s) => s.id !== id));
+    },
+    refresh() {
+      const id = state.user?.id;
+      // After the page's own changes, so that an older list never takes the place of theirs.
+      const read = lastChange.then(async () => {
+        if (id === undefined || state.user?.id !== id) return;
+        set({ user: (await limited<{ user: User }>('GET', '/v1/me')).user });
       });
-      set({ user });
-      for (const school of user.schools)
-        if (!before.has(school.id)) for (const listener of [...added]) listener(school);
+      lastChange = read.catch(() => undefined);
+      return read.catch(() => undefined);
     },
     onSchoolAdded(listener) {
       added.add(listener);
       return () => added.delete(listener);
     },
-    signedOut: clear,
+    signedOut: ended,
   };
   return store;
 }
