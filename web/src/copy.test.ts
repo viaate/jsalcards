@@ -28,6 +28,7 @@ import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
 import { mapLocale } from './map/basemap/locale';
 import { howCopy } from './copy-how';
+import { supportCopy } from './copy-support';
 import { legalLinksCopy } from './copy-legal-links';
 import { waitlistCopy } from './copy-waitlist';
 import { oldNames } from './admin/tests/names';
@@ -4610,7 +4611,7 @@ ${aliases}
     // (src/copy-share.ts), the getsnowlight landing's (src/copy-get.ts), the later days'
     // key line's (src/copy-later.ts), the privacy policy's and terms' (src/copy-legal.ts) and
     // the links to them (src/copy-legal-links.ts), and the page How Snowlight guesses
-    // (src/copy-how.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
+    // (src/copy-how.ts), the Support page's (src/copy-support.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
     // and Flights trips' (src/copy-trips.ts), the school pages' (src/copy-pages.ts), and the
     // owner's post page's (src/copy-post.ts).
     expect(scanned.strings).toBe(
@@ -4630,6 +4631,7 @@ ${aliases}
         copyLeaves(legalCopy).length +
         copyLeaves(legalLinksCopy).length +
         copyLeaves(howCopy).length +
+        copyLeaves(supportCopy).length +
         copyLeaves(modesCopy).length +
         copyLeaves(flightsCopy).length +
         copyLeaves(tripsCopy).length +

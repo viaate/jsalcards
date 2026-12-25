@@ -228,6 +228,10 @@ enum AppWords {
     /// Approved: lead R38: in the name's place where none was kept.
     static let one = ShownText("one")
 
+    // Who makes the app, at the foot of Settings (the App Store version).
+    /// PENDING OWNER: for the App Store: whose app this is, and that it can be wrong.
+    static let madeByOnePerson = ShownText("Made by one person, not by a school or government. It can be late or wrong, so check with your school.")
+
     // When this copy of the app stops opening (lead R39), joined by Words/InstallLines.swift.
     /// Approved: lead R39: before the day this copy stops opening.
     static let thisCopyWorksUntil = ShownText("This copy works until")

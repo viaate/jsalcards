@@ -4,6 +4,7 @@
   import { copy } from '../copy';
   import { howCopy } from '../copy-how';
   import { legalCopy, type LegalPageName } from '../copy-legal';
+  import { supportCopy } from '../copy-support';
   import LegalBlocks from './LegalBlocks.svelte';
 
   interface Props {
@@ -13,7 +14,8 @@
 
   let { page, onclose }: Props = $props();
 
-  const doc = $derived(page === 'how' ? howCopy : legalCopy.pages[page]);
+  const docs = { ...legalCopy.pages, how: howCopy, support: supportCopy };
+  const doc = $derived(docs[page]);
   let heading = $state<HTMLElement>();
 
   onMount(() => {
@@ -30,7 +32,7 @@
 
 <!--
   The privacy policy or the terms of use (app/legal.ts, at ?privacy or ?terms): the owner's
-  approved words (copy-legal.ts); or "How Snowlight guesses" (?how, copy-how.ts); full screen over the app in the theme's own colors, its code
+  approved words (copy-legal.ts); or "How Snowlight guesses" (?how, copy-how.ts), or Support (?support, copy-support.ts); full screen over the app in the theme's own colors, its code
   loaded only when the address asks for it.
 -->
 <div

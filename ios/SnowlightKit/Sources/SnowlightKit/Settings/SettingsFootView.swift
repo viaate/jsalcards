@@ -1,7 +1,8 @@
-// The foot of Settings (SnowlightCore's SettingsFoot): the line that says when this copy of the app
-// stops opening, with its button (lead R39; no drawing has them, so they are the page's own grey line
-// and row), and approved draft 3's last row (settings-light.html): the app's icon and name over its
-// links to two pages of the site.
+// The foot of Settings (SnowlightCore's SettingsFoot): the line that says whose app this is, with the
+// link to Support under it, and the line that says when this copy of the app stops opening, with its
+// button (lead R39); no drawing has these, so they are the page's own grey line, link and row. Then
+// approved draft 3's last row (settings-light.html): the app's icon and name over its links to two pages
+// of the site. That row stays the last, where the drawing has it.
 //
 // The drawing's links read "How the chance works" and "Privacy"; here each is its page's own title on
 // the site. iOS opens them in the browser.
@@ -17,6 +18,12 @@ struct SettingsFootView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            ShownLabel(install.foot.maker)
+                .typeStyle(.sub)
+                .foregroundStyle(Color.token(.ink2))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 8)
+            link(install.foot.support)
             if let copy = install.foot.install {
                 ends(copy)
                     .padding(.top, 24)

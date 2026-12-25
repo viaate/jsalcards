@@ -6,7 +6,7 @@
 //                          days on
 //
 // Every other launch of the tour has no end, as the simulator's own app holds no profile. The bytes
-// are made up and hold the one key SnowlightCore looks for. Neither the phone's clock nor its notices
+// are made up and hold the two keys SnowlightCore looks for, with no phone in the list. Neither the phone's clock nor its notices
 // are read, and the button does nothing.
 
 #if DEBUG
@@ -23,7 +23,7 @@ enum TourInstall {
             Tour.note("there is no tour install state named " + state)
             return nil
         }
-        return InstallEnd(profile: Data("<key>ExpirationDate</key>\n\t<date>2026-12-29T05:19:00Z</date>".utf8))
+        return InstallEnd(profile: Data("<key>ProvisionedDevices</key><array/><key>ExpirationDate</key>\n\t<date>2026-12-29T05:19:00Z</date>".utf8))
     }()
 
     /// Saturday, December 26 at noon in Chicago.

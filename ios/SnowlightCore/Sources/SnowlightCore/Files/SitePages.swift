@@ -1,7 +1,8 @@
 import Foundation
 
-// The two pages of the site that Settings links to (lead R39): "How Snowlight guesses" (?how) and
-// the privacy policy (?privacy), each by the address the site's own link to it has
+// The three pages of the site that Settings links to: "How Snowlight guesses" (?how) and the privacy
+// policy (?privacy) (lead R39), and Support (?support), where a person finds how to reach the maker of
+// the app, as the App Store asks. Each has the address the site's own link to it has
 // (web/src/app/legal.ts `legalHref`). iOS opens them in the browser; the app reads nothing from them
 // and says nothing to them: the address is the same for everyone.
 //
@@ -17,6 +18,8 @@ public enum SitePage: Equatable, Hashable, Sendable, CaseIterable {
     case how
     /// The privacy policy.
     case privacy
+    /// Help, and the address to write to.
+    case support
 
     /// The page's address; nil only where Foundation made none of the text.
     public var address: URL? {
@@ -30,6 +33,8 @@ public enum SitePage: Equatable, Hashable, Sendable, CaseIterable {
             return "how"
         case .privacy:
             return "privacy"
+        case .support:
+            return "support"
         }
     }
 }

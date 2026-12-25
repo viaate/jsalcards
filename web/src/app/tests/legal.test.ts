@@ -22,6 +22,7 @@ describe('legalPageOf', () => {
     ['?terms', 'terms'],
     ['privacy', 'privacy'],
     ['?privacy=', 'privacy'],
+    ['?support', 'support'],
     ['?school=0100005&terms', 'terms'],
     ['?v=40.1,-75.2,5&privacy&x=1', 'privacy'],
     ['?%70rivacy', 'privacy'],

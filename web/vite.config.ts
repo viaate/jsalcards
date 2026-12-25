@@ -92,7 +92,7 @@ export default defineConfig(({ mode }) => {
       // waiting for the owner's approval, unless VITE_THEMES_PREVIEW names it.
       themes(themesPreview),
       waitlistPost(waitlistOn, import.meta.dirname),
-      // Without the waitlist (the site since go-live): privacy.html and terms.html, each sending
+      // Without the waitlist (the site since go-live): privacy.html, terms.html and support.html, each sending
       // to the map's own page for it, so an older link still answers (tools/legal-pages.ts).
       legalPages(waitlistOn === null),
       // Lists the data files staged in public/data/, so the page asks only for files that exist.

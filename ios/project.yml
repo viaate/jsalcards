@@ -5,6 +5,10 @@
 # Local.xcconfig where it exists (tools/phone.sh writes it on the Mac that puts the app on
 # the owner's phone): there it gives the owner's team and a separate identifier. In CI there
 # is no Local.xcconfig, so the identifier is com.snowlightmap.app and there is no team.
+#
+# The version people see is written here, MARKETING_VERSION: raise it for each version that goes to the
+# App Store. The build number is not: tools/store.sh gives each upload its own, always a larger one, and
+# every other build has 1.
 name: Snowlight
 options:
   bundleIdPrefix: com.snowlightmap
@@ -14,7 +18,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   SnowlightCore:
@@ -44,6 +48,8 @@ targets:
         # What iOS asks with after a tap on "Use my location" (Pick/PhoneLocation.swift): the
         # one location key, held word for word by tools/check-ios.mjs (rule map.location).
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your phone. Your location is never sent."
+        # The app uses only the encryption iOS makes for https, so the App Store asks nothing of a build.
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         # Upright alone: an iPhone and the closed iPhone Duo hold to it, and the Duo's inner screen
