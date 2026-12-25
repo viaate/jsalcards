@@ -1,5 +1,5 @@
 /**
- * The words of an "In this town" video: a story's own "town" block (stories.json), what it may say,
+ * The words of an "In this town" video: a story's own "inThisTown" block (stories.json), what it may say,
  * its captions of one to three words, and the text that goes under the post. Pure.
  *
  * In a line, `*word*` stands in warm yellow, " / " ends a caption where it should end, and

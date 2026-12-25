@@ -374,3 +374,107 @@ was told a second time over an empty map: so the jump to the country, and only t
 headline. For
 `ready` three of four picked this one (6, 7, 7, and 6.5 from the fourth), and those three asked for the same
 repair: no number may count through chances that are no one's. They are not real viewers.
+
+# The "In this town" videos
+
+```sh
+npm run video -- --kind town --story KEY --times --silent       # her lines on the bars, and every cut
+npm run video -- --kind town --story KEY --silent --stills 0,90 # pictures, before a letter is paid for
+npm run video -- --kind town --story KEY --speak                # she says it, once
+npm run video -- --kind town --story KEY --song SONG.m4a        # the video, and one with the song under her
+```
+
+The same stories told dry over a song, 10 or 12 bars of it: 25.60 or 30.70 s, 768 or 921 frames. It
+starts at the song's own start, so where an app plays that song under the plain video, the cuts lie
+on its beats. The song is nobody's in this repository: its path is given, and nothing of it is kept.
+`NAME.mp4` has her voice alone, `NAME-with-song.mp4` the song under it. Beside them stand
+`NAME.jpg` (a frame of every caption), `NAME.json` (what was measured), `NAME-caption.txt` and
+`NAME-thumbnail.png`.
+
+| Option                                   | What it does                                                                                         |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--times`                                | Only prints the bars, the cuts, when each line is said and its captions. With `--silent` it is free. |
+| `--silent`, `--speak`                    | As for the other spoken videos.                                                                      |
+| `--song FILE`                            | Also makes `NAME-with-song.mp4`.                                                                     |
+| `--mix VIDEO.mp4`                        | Only that, for a video that is there: with `--song`.                                                 |
+| `--thumbnail "a / *b*"`, `--at SECONDS`  | Only the thumbnail, from the picture of that second.                                                 |
+| `--block FILE.json`                      | The words of this file instead of the story's own, to try some.                                      |
+| `--voices`, `--out`, `--stills` and more | As above. A rehearsal's name must say `SILENT`.                                                      |
+
+## Its words
+
+A story's block is `inThisTown` in `web/video/stories.json` (`web/video/town-words.ts`):
+
+```json
+{
+  "bars": 12,
+  "lines": [
+    {
+      "bar": 0,
+      "say": "In this town, the *chickens* go to school.",
+      "shot": "what is seen",
+      "fact": "deadpan, no claim"
+    }
+  ],
+  "caption": "In this town, the chickens go to school. Would you go to class with them?",
+  "thumbnail": { "words": "School closed by / *85* / *chickens*", "at": 11.7 }
+}
+```
+
+- `bar` is where the line's shot is cut, from 0; a quarter is a beat. With `"stay": true` the line
+  goes on in the shot before it.
+- `fact` is one of the story's facts or a part of one, word for word, or a list of them. A line that
+  claims nothing says `deadpan` first.
+- `*word*` is yellow, `/` ends a caption, and `{85|eighty-five}` shows the first and says the second.
+- The first line stands on the town, "This one is real" on the real place, the last on the ending;
+  the others are the story's own. `"scene"` (`town`, `real`, `end`, `play`) says so where that is wrong.
+- `caption` may leave the hashtags out: they are added.
+
+It is refused unless its first words are "In this town,", one line says that the town is real, she
+names the town and the year, the last sentence and no other names Snowlight, and it has at most
+480 letters. She never says the address or the school's name. The caption asks something. The
+thumbnail has at most five words.
+
+## Her lines on the bars
+
+She says the whole text in one take (`web/video/town-voice.ts`). It is cut only in the silences between
+two lines, never in a word, and each line is put on its bar. If a line would run into the next shot,
+the whole take is read faster, evenly, by at most 8%. A pause over 0.8 s stops the video, and so do a
+last word more than 0.6 s before the end and lines that do not fit at all: the text or the bars change
+then, not she. In these she reads more evenly than in the others, so a text is never the same purchase
+as one of theirs. She says about 2.6 words a second: 12 bars hold 62 to 72 words.
+
+## Its picture
+
+`web/video/looks/town-look.ts` gives every story the same frame:
+
+- **The opening**: the real town at night from above, its own streets and houses with lit windows,
+  cars on the roads and a sign of light with its name. It is whole in the first frame.
+- **The cuts**: hard, on a beat, with a push of a few pixels that is over in three frames.
+- **"This one is real"**: a drop from the region onto the real school, in 1.3 s.
+- **The ending**: the country, the name, what it is, and the schools that closed on one real day.
+- **The captions**: one to three words, 105 to 130 px, in the middle at 46% of the height, from their own
+  first letter to the next one's. The address stands at one place at the top, the map's credit at the
+  bottom wherever the street map is seen.
+
+The school is lit in a warm light, never in blue: these schools did not close for snow. Its name stands
+nowhere. The map's data knows few houses in some towns, and sometimes not the school's building. There
+`town-ground.ts` puts plain toy houses along the small streets and one plain block at the school's
+point. They are a stand-in for a town, not a picture of these streets: say nothing about them.
+
+**A play** is what the story itself draws (`town-play.ts` has its types). It is named by the story's
+key in `town-plays.ts`, and has a shot for every line with the scene `play`, by the line's number from 0. A
+shot stands either on the real map (`seat`) or on a dark floor measured in meters (`stage`), and draws
+from the frame and from `now` alone: seconds since the cut and to the next, the share that is over, beats, and
+`pulse`, which is 1 on each beat of the song. `clock.said("twelve")` is the moment she says a word.
+A shot may lift the captions (`captions`), and draw over our name at the end (`over`; `name` says where it
+stands). Figures for the `why` stories fit in as they are: both draw in the same room. `town-chickens.ts`
+is a small one to start from; its words are the test's (`tests/fixtures/video/town-chickens.json`).
+
+Keep y 270 to 330 px free for the address, and y 810 to 950 for the captions: no face and nothing the line is about stands there.
+
+**The people** are of blocks (`block.ts`), our own shapes, and one model from every side. They
+stand, walk, run, sit, turn the head, point, throw the arms up, shrug and carry a thing; there are
+grown-ups and children of any size, told apart by hat, scarf, bag, vest and hair. `someone(7, 'child')` is
+always the same child, `pose(t, from)` moves into a pose and out of it, and `strideOf` keeps the feet
+from sliding.

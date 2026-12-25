@@ -32,6 +32,8 @@ const W = 1080;
 const H = 1920;
 /** The whole country, under the captions. */
 const COUNTRY = { lon: -95.9, lat: 38.4, zoom: 2.06, x: 180, y: 448 };
+/** How far its northern border is above that place, in CSS pixels. */
+const NORTH = 94;
 /** Where the street tiles end, and with them the credit. */
 const STREETS = 6.9;
 /** Seconds of the drop onto the real place. */
@@ -178,9 +180,11 @@ export const look: Look<TownJob> = async (job, { g }) => {
   };
   /** The whole country; in its last moment the camera sets off again, for the video starts over. */
   const away = ({ since, left }: Now): Seat => {
-    const back = smooth((0.5 - left) / 0.5) * 0.35;
-    const zoom = COUNTRY.zoom + 0.03 * since + back;
-    return { on: country, x: COUNTRY.x, y: COUNTRY.y, zoom, pitch: 0, bearing: 0 };
+    const back = smooth((0.5 - left) / 0.5) * 0.25;
+    const near = 0.03 * since + back;
+    // It grows downwards: the line over the land keeps its place on nothing.
+    const y = COUNTRY.y + NORTH * (2 ** near - 1);
+    return { on: country, x: COUNTRY.x, y, zoom: COUNTRY.zoom + near, pitch: 0, bearing: 0 };
   };
 
   const pad = ({ x, y }: { x: number; y: number }): void => {
@@ -284,10 +288,10 @@ export const look: Look<TownJob> = async (job, { g }) => {
           ? '127 212 255'
           : `${String(Math.round(127 + 110 * fresh))} ${String(Math.round(212 + 34 * fresh))} 255`;
         const light = g.createRadialGradient(px, py, 0, px, py, r);
-        light.addColorStop(0, `rgb(${color} / ${wide ? (0.1 + 0.4 * fresh).toFixed(3) : '1'})`);
+        light.addColorStop(0, `rgb(${color} / ${wide ? (0.05 + 0.16 * fresh).toFixed(3) : '1'})`);
         light.addColorStop(
           wide ? 0.4 : 0.6,
-          `rgb(${color} / ${wide ? (0.03 + 0.14 * fresh).toFixed(3) : '1'})`,
+          `rgb(${color} / ${wide ? (0.02 + 0.05 * fresh).toFixed(3) : '1'})`,
         );
         light.addColorStop(1, `rgb(${color} / 0)`);
         g.fillStyle = light;
@@ -301,7 +305,14 @@ export const look: Look<TownJob> = async (job, { g }) => {
       const [a, b, c] = [(i * 0.7548777) % 1, (i * 0.5698403) % 1, (i * 0.618034) % 1];
       const y = ((b + since * (0.075 + 0.085 * c)) % 1) * (H - 980) + 980;
       const x = a * W + 26 * Math.sin(since * (0.7 + c) + i);
-      g.globalAlpha = (0.2 + 0.5 * c) * smooth((y - 990) / 160) * smooth(since / 0.5);
+      // Fainter over the land, where a white speck would look like one more school.
+      const inland =
+        smooth((x - 20) / 120) *
+        smooth((1060 - x) / 120) *
+        smooth((y - 960) / 60) *
+        smooth((1680 - y) / 100);
+      g.globalAlpha =
+        (0.2 + 0.5 * c) * smooth((y - 990) / 160) * smooth(since / 0.5) * (1 - 0.88 * inland);
       g.beginPath();
       g.arc(x, y, 1.6 + 3.2 * c * c, 0, 7);
       g.fill();
