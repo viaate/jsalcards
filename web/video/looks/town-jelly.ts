@@ -19,6 +19,7 @@ import {
   drawFrost,
   drawJar,
   drawPack,
+  drawPlume,
   drawToaster,
   gel,
   glint,
@@ -327,9 +328,10 @@ export const jelly = ({ hub, heart, axis, places, meter, clock, name }: TownSet)
     2: {
       stage: ({ since }) =>
         stage({
-          x: 166,
+          // Far enough off that the whole word stands in the picture.
+          x: 160,
           y: 488,
-          scale: 46 * near(since, 1.4),
+          scale: 43 * near(since, 1.4),
           pitch: 74,
           bearing: 40 - 2.4 * since,
         }),
@@ -360,19 +362,15 @@ export const jelly = ({ hub, heart, axis, places, meter, clock, name }: TownSet)
     // The real town. Frost comes in from the edges, and the day hangs under its sign.
     4: {
       lights: [Math.max(0.9, at.trumbull - (clock.shots[4]?.from ?? 0) - 0.06), 0.16],
-      written: ({ t }) => t < at.trumbull - 0.08 || t >= at.year - 1e-6,
+      // The sign says the town and the state, and the plate under it the day with its year.
+      written: ({ t }) => t < at.trumbull - 0.08,
       plate: ({ t }) => ({
         text: DAY,
         down: spring((t - at.year + 0.1) / 0.34, 1.6) * smooth((t - at.year + 0.1) / 0.02),
       }),
-      draw: (frame, { t, since }) => {
+      // No snow falls from here until the country at the end: that day it was only cold.
+      draw: (frame, { since }) => {
         const landed = clamp((since - 1.15) / 2.4);
-        drawSnowfall(frame.g, t, {
-          count: 120,
-          much: 0.8 * smooth((since - 0.9) / 0.5),
-          wind: 60,
-          boards: [[250, 420, 830, 760]],
-        });
         drawFrost(frame.g, landed);
       },
     },
@@ -485,6 +483,12 @@ export const jelly = ({ hub, heart, axis, places, meter, clock, name }: TownSet)
             }
           }
         });
+        // In that cold a running engine has a white cloud behind it, and one that stands still has none.
+        for (const { on, i, helps } of buses) {
+          if (i === 0) continue;
+          const halt = helps ? Infinity : (stands[i]?.halt ?? 0);
+          drawPlume(g, on, [-long / 2 - 0.2, helps ? -1.3 : 0.7, 0.7], { t, until: halt, i });
+        }
         // One puff behind the last of them.
         const last = buses[3]?.on;
         const age = (t - at.stuck - 0.16) / 0.55;
@@ -504,7 +508,6 @@ export const jelly = ({ hub, heart, axis, places, meter, clock, name }: TownSet)
             g.fill();
           }
         }
-        drawSnowfall(g, t, { count: 90, much: 0.75 });
       },
     },
 
@@ -548,7 +551,6 @@ export const jelly = ({ hub, heart, axis, places, meter, clock, name }: TownSet)
               closed: share,
             });
           });
-        drawSnowfall(g, t, { count: 120, much: 0.7 });
       },
     },
 
@@ -584,7 +586,8 @@ export const jelly = ({ hub, heart, axis, places, meter, clock, name }: TownSet)
           if (fly < 1) {
             const [x, y] = [
               mix(-120, 1220, fly),
-              800 - 230 * Math.sin(Math.PI * mix(0.2, 0.95, fly)),
+              // Under her words, and behind the toast.
+              905 - 150 * Math.sin(Math.PI * mix(0.2, 0.95, fly)),
             ];
             drawPack(ink, [x, y], 84, -0.6 + 5.2 * fly, [255, 138, 160], line);
           }
@@ -597,7 +600,6 @@ export const jelly = ({ hub, heart, axis, places, meter, clock, name }: TownSet)
             frost: 1,
           });
         });
-        drawSnowfall(g, t * 0.6, { count: 110, much: 0.8, wind: 12 });
       },
     },
 

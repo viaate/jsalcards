@@ -3,8 +3,9 @@
  * hose, the toaster and its two slices, backpacks in the air, and frost on the glass we look through.
  */
 import { mix, rgb, soft } from './blob.ts';
-import type { Ink, Pen, V2 } from './blob.ts';
+import type { Ink, Pen, V2, V3 } from './blob.ts';
 import { chance, draft, gleam, shape } from './light.ts';
+import type { Stage } from './light.ts';
 import { clamp, smooth } from './look.ts';
 import type { Put } from './jelly-bus.ts';
 
@@ -885,6 +886,37 @@ const NEEDLES: readonly Needle[] = Array.from({ length: 96 }, (_, i) => {
     starts: 0.5 * chance(i, 105),
   };
 });
+
+/**
+ * The cloud behind a running engine in deep cold: one puff after another out of `from` (meters on the
+ * stage), each wider, higher and fainter than the one before. None starts after `until`.
+ */
+export function drawPlume(
+  g: Pen,
+  on: Stage,
+  [x, y, up]: V3,
+  { t, until, i }: { readonly t: number; readonly until: number; readonly i: number },
+): void {
+  const [long, count] = [1.1, 10];
+  const last = Math.floor((t * count) / long);
+  for (let k = last - count; k <= last; k++) {
+    const born = (k * long) / count;
+    const age = (t - born) / long;
+    if (age <= 0 || age >= 1 || born > until) continue;
+    const [px, py] = on.p(
+      x - 3.4 * age ** 0.8,
+      y + 0.9 * (chance(k, i + 41) - 0.5) * age,
+      up + 2.1 * age ** 1.2,
+    );
+    const r = on.wide * mix(0.42, 1.75, age ** 0.7) * (0.82 + 0.36 * chance(k, i + 43));
+    const much = 0.46 * smooth(age / 0.12) * (1 - age) ** 1.1;
+    const cloud = g.createRadialGradient(px, py, r * 0.2, px, py, r);
+    cloud.addColorStop(0, `rgb(238 234 226 / ${much.toFixed(3)})`);
+    cloud.addColorStop(1, 'rgb(238 234 226 / 0)');
+    g.fillStyle = cloud;
+    g.fillRect(px - r, py - r, r * 2, r * 2);
+  }
+}
 
 /** Frost that grows in from the edges of the picture, as on a cold window: `much` from 0 to 1. */
 export function drawFrost(g: CanvasRenderingContext2D, much: number, light = 1): void {

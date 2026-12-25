@@ -6,11 +6,10 @@
 import { mix, rgb, soft } from './blob.ts';
 import type { Ink, Pen, V2 } from './blob.ts';
 import { kidIn } from './jelly-bus.ts';
-import { blend, gel, glint, ribbon } from './jelly-things.ts';
+import { blend, drawFrost, gel, glint, ribbon } from './jelly-things.ts';
 import type { Lit } from './jelly-rooms.ts';
 import { LAMP, chance, draft, gleam, shape } from './light.ts';
 import { clamp, smooth } from './look.ts';
-import { drawSnowfall } from './snowfall.ts';
 
 export const FUEL: Ink = [255, 170, 52];
 const NIGHT: Ink = [26, 16, 14];
@@ -130,7 +129,8 @@ export function cutaway(
     ink.restore();
     thermometer(ink, chilled, t);
   });
-  drawSnowfall(g, t, { count: 90, much: 0.75, wind: 26 });
+  // It was the cold alone that day: no snow falls, the frost creeps in from the edges.
+  drawFrost(g, 0.12 + 0.4 * chilled);
 }
 
 /** The yellow side, its windows with kids behind them, its hood and its wheels on the snow. */
@@ -170,16 +170,20 @@ function body(g: Pen, t: number, beats: number): void {
   shape(g, outline, side);
   g.strokeStyle = rgb(EDGE);
   draft(g, outline, 7, { closed: true });
-  // Snow on its roof and on its hood.
+  // Old snow on its roof, round the corner of it, and on its hood.
   for (const line of [
     [
-      [1180, 604],
-      [420, 602],
-      [384, 612],
-      [420, 578],
+      [1240, 612],
+      [820, 608],
+      [430, 610],
+      [378, 626],
+      [352, 672],
+      [338, 664],
+      [350, 612],
+      [398, 578],
       [560, 566],
       [800, 574],
-      [1180, 560],
+      [1240, 560],
     ],
     [
       [332, 938],

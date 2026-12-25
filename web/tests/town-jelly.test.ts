@@ -9,7 +9,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { mercator } from '../video/camera.ts';
 import type * as BusLook from '../video/looks/jelly-bus.ts';
 import { DROPS, FAN, GAP, STOPS, fanAt, lumpAt } from '../video/looks/jelly-engine.ts';
+import { drawPlume } from '../video/looks/jelly-things.ts';
 import type * as Things from '../video/looks/jelly-things.ts';
+import { stageAt } from '../video/looks/light.ts';
+import type * as Snowfall from '../video/looks/snowfall.ts';
 import { DAY, closes, jelly, momentsOf, onRoad } from '../video/looks/town-jelly.ts';
 import { sightOf } from '../video/looks/town-ground.ts';
 import type { TownPlay, TownSet } from '../video/looks/town-play.ts';
@@ -29,7 +32,18 @@ const seen = vi.hoisted(() => ({
   buses: [] as { at: (readonly [number, number])[]; full: number }[],
   slices: [] as (readonly [number, number])[],
   packs: 0,
+  snows: 0,
 }));
+vi.mock('../video/looks/snowfall.ts', async (original) => {
+  const all = await original<typeof Snowfall>();
+  return {
+    ...all,
+    drawSnowfall: (...args: Parameters<typeof all.drawSnowfall>): void => {
+      seen.snows += 1;
+      all.drawSnowfall(...args);
+    },
+  };
+});
 vi.mock('../video/looks/jelly-things.ts', async (original) => {
   const all = await original<typeof Things>();
   return {
@@ -340,6 +354,31 @@ describe('the school bus that runs on jelly', () => {
       );
     expect(moved(1)).toBeLessThan(25);
     expect(moved(3)).toBeGreaterThan(60);
+  });
+
+  it('lets the cloud behind a bus end with its engine', () => {
+    const until = 3;
+    const clouds = (t: number): number => {
+      colors.clear();
+      const sight = sightOf({ on: HUB, x: 180, y: 400, size: 40, scale: 40, pitch: 57, bearing: 0 }); // prettier-ignore
+      const frame = { ...sight, t, g: pen(), floor: () => pen() as unknown as Path2D };
+      drawPlume(pen(), stageAt(frame, HUB, 0, 1), [0, 0, 0.3], { t, until, i: 0 });
+      return colors.size;
+    };
+    expect(clouds(until - 0.5)).toBeGreaterThan(0);
+    expect(clouds(until + 1.5)).toBe(0);
+  });
+
+  it('snows in the joke and at the end, and not over the real day', () => {
+    // It was the cold that day, not snow.
+    for (let t = cut(lineOf('is *real*')); t < cut(lineOf('The *toast*')); t += 0.2) {
+      seen.snows = 0;
+      draw(t);
+      expect(seen.snows, t.toFixed(2)).toBe(0);
+    }
+    seen.snows = 0;
+    draw(0);
+    expect(seen.snows).toBeGreaterThan(0);
   });
 
   it('throws the backpacks up as she says everybody cheered, and not before', () => {

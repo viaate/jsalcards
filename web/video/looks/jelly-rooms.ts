@@ -764,7 +764,6 @@ export function cheering(
       );
     }
   });
-  drawSnowfall(g, t, { count: 60, much: 0.6, wind: 20 });
 }
 
 /** A loudspeaker on the wall: its cone comes out with every ring it sends. */
