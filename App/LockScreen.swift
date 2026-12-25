@@ -26,9 +26,11 @@ struct LockScreen: View {
                 default: EmptyView()
                 }
             }
-            .position(x: 201, y: 257)
-            button("flashlight.off.fill").position(x: 72, y: 800)
-            button("camera.fill").position(x: 330, y: 800)
+            // The row the system has under the clock: from 30 to 372 across, its middle at 297.
+            .padding(.horizontal, 7).frame(width: 342, alignment: Args.left ? .leading : .center)
+            .position(x: 201, y: 297)
+            button("flashlight.off.fill").position(x: 75, y: 795)
+            button("camera.fill").position(x: 327, y: 795)
         }
     }
     private func button(_ name: String) -> some View {

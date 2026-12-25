@@ -31,7 +31,7 @@ for f in sorted(glob.glob(os.path.join(folder, "measure-*.png"))):
         stray[Y:Y2, X:X2] = False
         ii, rr = ink[Y:Y2, X:X2], ring[Y:Y2, X:X2]
         yy, xx = np.nonzero(ii); px, py = (xx + .5) / K, (yy + .5) / K
-        parts = [(0, w)] if way != "3" else [(0, 58), (72, w)]
+        parts = [(0, w)] if way != "3" else [(0, 58), (90, w)]
         out = []
         for p, (lo, hi) in enumerate(parts):
             m = (px >= lo) & (px < hi); qx, qy, W = px[m] - lo, py[m], hi - lo

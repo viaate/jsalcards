@@ -12,5 +12,7 @@ for m in (0, 1):
             rows.append((f"{'measure' if m else 'cells'}-{way}-{fam}-{page}", "9:41", f"-scene cells -way {way} -family {fam} -page {page} -look light" + (" -measure 1" if m else "")))
 rows.append(("cells-4-small-0-dark", "9:41", "-scene cells -way 4 -family small -page 0 -look dark"))
 rows.append(("cells-4-wide-0-dark", "9:41", "-scene cells -way 4 -family wide -page 0 -look dark"))
+for n, t, r in [x for x in rows if x[0][:8] in ("phone-1-", "phone-2-", "phone-3-")]:
+    rows.append((n + "-left", t, r + " -side left"))
 open("tools/shots.txt", "w").write("".join(" ".join(r) + "\n" for r in rows))
 print(len(rows))

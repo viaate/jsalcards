@@ -3,8 +3,9 @@ import SwiftUI
 import WidgetKit
 
 /// The sizes the system itself gives on this phone (iPhone 17 Pro, iOS 26.5), written down by our widget.
+/// The system keeps 7 points free around each: its own editor has places of 72 and 162 by 72, 18 apart.
 enum Lock {
-    static let circle: CGFloat = 58, wide = CGSize(width: 148, height: 58), gap: CGFloat = 14
+    static let circle: CGFloat = 58, wide = CGSize(width: 148, height: 58), gap: CGFloat = 32
 }
 
 /// The system's own closed gauge, filled to the edge of the circle a widget has.
@@ -83,7 +84,7 @@ struct RoundLock: View {
             T(w, size, .semibold, Ink.lock, narrow: true)
             T(face.tag, 11, .semibold, Ink.lockQuiet)
         }
-        .offset(y: 2)
+        .offset(y: 3)
     }
 }
 

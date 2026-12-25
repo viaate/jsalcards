@@ -67,20 +67,18 @@ final class Probe: XCTestCase {
                     shot("lock-list")
                     if let m {
                         m.tap(); sleep(4); shot("lock-ours"); tree("lock-ours")
-                        // Both of ours: the round one on the first page, the wide one on the next.
-                        let mid = board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
-                        mid.tap(); sleep(2); shot("lock-one"); tree("lock-one")
-                        board.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.72)).press(forDuration: 0.05, thenDragTo: board.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.72)))
-                        sleep(2); shot("lock-page"); mid.tap(); sleep(2); shot("lock-two"); tree("lock-two")
+                        sleep(12); shot("lock-ours-later")
+                        // The round one alone, to see where the system puts a single widget.
+                        let round = board.buttons.matching(NSPredicate(format: "value CONTAINS 'Circular'")).firstMatch
+                        if round.exists { round.tap() } else { print("PROBE no round one") }
+                        sleep(6); shot("lock-one"); tree("lock-one")
                     } else { tree("lock-list"); print("PROBE no Mock in the list") }
-                    for _ in 0..<2 {
-                        if let x = board.buttons.matching(NSPredicate(format: "label ==[c] 'Close'")).allElementsBoundByIndex.last(where: { $0.isHittable }) { x.tap(); sleep(2) }
-                    }
-                    shot("lock-closed-sheet")
+                    if let x = board.buttons.matching(NSPredicate(format: "label ==[c] 'Close'")).allElementsBoundByIndex.last(where: { $0.isHittable }) { x.tap(); sleep(2) }
+                    board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap(); sleep(3); shot("lock-closed-sheet")
                     let done = board.buttons["editing-done"].firstMatch
-                    if done.exists && done.isHittable { done.tap(); sleep(4); shot("lock-done"); tree("lock-done") }
-                    if tap("Set as Wallpaper Pair") || tap("Wallpaper Pair") { sleep(3) }
-                    board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap(); sleep(3); shot("lock-real"); tree("lock-real")
+                    if done.exists { done.tap(); sleep(4); shot("lock-done"); tree("lock-done") }
+                    if tap("Wallpaper Pair") { sleep(3) }
+                    board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap(); sleep(8); shot("lock-real"); tree("lock-real")
                 } else { print("PROBE no place for widgets") }
             }
         } else { print("PROBE no pressLockButton") }

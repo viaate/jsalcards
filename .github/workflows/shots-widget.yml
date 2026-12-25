@@ -8,7 +8,7 @@ concurrency:
 jobs:
   shots:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 32
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_DEVICE: iPhone 17 Pro
@@ -24,7 +24,7 @@ jobs:
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Build and take the pictures
         run: bash tools/shoot.sh
-        timeout-minutes: 15
+        timeout-minutes: 20
       - name: The simulator's own screens
         if: success()
         continue-on-error: true

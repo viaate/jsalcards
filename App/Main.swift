@@ -7,7 +7,7 @@ enum Args {
     static func s(_ k: String, _ or: String) -> String { d.string(forKey: k) ?? or }
     static let scene = s("scene", "phone"), way = Int(s("way", "1")) ?? 1, face = Face.named(s("state", "s41"))
     static let wide = s("family", "small") == "wide", page = Int(s("page", "0")) ?? 0
-    static let dark = s("look", "light") == "dark", name = s("name", "shot"), glass = s("glass", "0") == "1"
+    static let dark = s("look", "light") == "dark", name = s("name", "shot"), left = s("side", "middle") == "left"
 }
 
 @main

@@ -1,3 +1,48 @@
+phone-1-s41-dark 8:41 -scene phone -way 1 -state s41 -look dark
+phone-1-closed-today-light 6:12 -scene phone -way 1 -state closed-today -look light
+phone-2-s41-light 8:41 -scene phone -way 2 -state s41 -look light
+phone-2-closed-today-dark 6:12 -scene phone -way 2 -state closed-today -look dark
+phone-3-s41-dark 8:41 -scene phone -way 3 -state s41 -look dark
+phone-3-closed-today-light 6:12 -scene phone -way 3 -state closed-today -look light
+phone-7-s41-dark 8:41 -scene phone -way 7 -state s41 -look dark
+phone-7-closed-today-light 6:12 -scene phone -way 7 -state closed-today -look light
+phone-4-s41-light 8:41 -scene phone -way 4 -state s41 -look light
+phone-4-closed-today-dark 6:12 -scene phone -way 4 -state closed-today -look dark
+phone-5-s41-dark 8:41 -scene phone -way 5 -state s41 -look dark
+phone-5-closed-today-light 6:12 -scene phone -way 5 -state closed-today -look light
+phone-6-s41-light 8:41 -scene phone -way 6 -state s41 -look light
+phone-6-closed-today-dark 6:12 -scene phone -way 6 -state closed-today -look dark
 cells-1-small-0 9:41 -scene cells -way 1 -family small -page 0 -look light
+cells-2-small-0 9:41 -scene cells -way 2 -family small -page 0 -look light
+cells-3-small-0 9:41 -scene cells -way 3 -family small -page 0 -look light
+cells-7-small-0 9:41 -scene cells -way 7 -family small -page 0 -look light
+cells-4-small-0 9:41 -scene cells -way 4 -family small -page 0 -look light
+cells-4-wide-0 9:41 -scene cells -way 4 -family wide -page 0 -look light
+cells-4-wide-1 9:41 -scene cells -way 4 -family wide -page 1 -look light
+cells-5-small-0 9:41 -scene cells -way 5 -family small -page 0 -look light
+cells-5-wide-0 9:41 -scene cells -way 5 -family wide -page 0 -look light
+cells-5-wide-1 9:41 -scene cells -way 5 -family wide -page 1 -look light
+cells-6-small-0 9:41 -scene cells -way 6 -family small -page 0 -look light
+cells-6-wide-0 9:41 -scene cells -way 6 -family wide -page 0 -look light
+cells-6-wide-1 9:41 -scene cells -way 6 -family wide -page 1 -look light
 measure-1-small-0 9:41 -scene cells -way 1 -family small -page 0 -look light -measure 1
+measure-2-small-0 9:41 -scene cells -way 2 -family small -page 0 -look light -measure 1
 measure-3-small-0 9:41 -scene cells -way 3 -family small -page 0 -look light -measure 1
+measure-7-small-0 9:41 -scene cells -way 7 -family small -page 0 -look light -measure 1
+measure-4-small-0 9:41 -scene cells -way 4 -family small -page 0 -look light -measure 1
+measure-4-wide-0 9:41 -scene cells -way 4 -family wide -page 0 -look light -measure 1
+measure-4-wide-1 9:41 -scene cells -way 4 -family wide -page 1 -look light -measure 1
+measure-5-small-0 9:41 -scene cells -way 5 -family small -page 0 -look light -measure 1
+measure-5-wide-0 9:41 -scene cells -way 5 -family wide -page 0 -look light -measure 1
+measure-5-wide-1 9:41 -scene cells -way 5 -family wide -page 1 -look light -measure 1
+measure-6-small-0 9:41 -scene cells -way 6 -family small -page 0 -look light -measure 1
+measure-6-wide-0 9:41 -scene cells -way 6 -family wide -page 0 -look light -measure 1
+measure-6-wide-1 9:41 -scene cells -way 6 -family wide -page 1 -look light -measure 1
+cells-4-small-0-dark 9:41 -scene cells -way 4 -family small -page 0 -look dark
+cells-4-wide-0-dark 9:41 -scene cells -way 4 -family wide -page 0 -look dark
+phone-1-s41-dark-left 8:41 -scene phone -way 1 -state s41 -look dark -side left
+phone-1-closed-today-light-left 6:12 -scene phone -way 1 -state closed-today -look light -side left
+phone-2-s41-light-left 8:41 -scene phone -way 2 -state s41 -look light -side left
+phone-2-closed-today-dark-left 6:12 -scene phone -way 2 -state closed-today -look dark -side left
+phone-3-s41-dark-left 8:41 -scene phone -way 3 -state s41 -look dark -side left
+phone-3-closed-today-light-left 6:12 -scene phone -way 3 -state closed-today -look light -side left
