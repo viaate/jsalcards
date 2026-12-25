@@ -488,8 +488,13 @@ export function drawLion(g: Pen, room: Room, lion: Lion): void {
     return [0.02 + dx * c + dz * n, y, -0.05 + dz * c - dx * n];
   };
   const chin = jawed([0.158, 0, -0.112]);
+  /**
+   * How far it is seen from above. Its long skull would then stand up as a dome with the ears low on its
+   * sides: it is drawn shorter, and the ears further back, so they stay on top as on every cat.
+   */
+  const high = smooth((dot(top, toEye(pose.head)) - 0.42) / 0.36);
   const skull = [
-    lump([-0.04, 0, 0.012], [0.176, 0.186, 0.152]),
+    lump([-0.04 + 0.045 * high, 0, 0.012], [0.176 - 0.05 * high, 0.186, 0.152 - 0.012 * high]),
     lump([0.02, 0.092, -0.048], [0.12, 0.116, 0.1]),
     lump([0.02, -0.092, -0.048], [0.12, 0.116, 0.1]),
     lump([0.116, 0, 0.0], [0.112, 0.074, 0.072]),
@@ -506,7 +511,7 @@ export function drawLion(g: Pen, room: Room, lion: Lion): void {
       const lean = 0.42 + 0.75 * back;
       const [c, n] = [Math.cos(lean), Math.sin(lean)];
       const [y, z] = [0.146 + u * c * 0.08 + v * n * 0.09, 0.128 - u * n * 0.08 + v * c * 0.09];
-      return [-0.03 - 0.05 * back + w * 0.036 - 0.03 * v * back, left * y, z];
+      return [-0.03 - 0.05 * back + w * 0.036 - 0.03 * v * back - (0.09 + 0.07 * v) * high, left * y, z]; // prettier-ignore
     };
   const earPieces = [1, -1].map((left) => {
     const at = earAt(left);
@@ -918,9 +923,9 @@ export function drawLion(g: Pen, room: Room, lion: Lion): void {
     patch(
       L([
         [0.118, 0.05, 0.078],
-        [0.1, 0.086, 0.094],
-        [0.082, 0.118, 0.074],
-        [0.108, 0.086, 0.068],
+        [0.1, 0.086, 0.094 - 0.012 * high],
+        [0.082, 0.118, 0.074 - 0.03 * high],
+        [0.108, 0.086, 0.068 - 0.012 * high],
       ]),
       [0.8, left * 0.3, 0.4],
       INK.pale,
@@ -1028,7 +1033,8 @@ export function drawLion(g: Pen, room: Room, lion: Lion): void {
       fill(g, [soft(tongue, true, 5)]);
       g.restore();
       if (jaw > 0.35) {
-        const big = smooth((jaw - 0.35) / 0.3);
+        // A cub's teeth: small, and no threat.
+        const big = 0.55 * smooth((jaw - 0.35) / 0.3);
         g.fillStyle = rgb([255, 250, 236], muzzle * light);
         for (const left of [1, -1]) {
           fill(g, [

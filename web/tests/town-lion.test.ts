@@ -223,6 +223,33 @@ describe('the lion that takes English', () => {
     expect(seen.gates.at(-1)?.open).toBe(0);
   });
 
+  it('comes back into the room of its first picture, with nothing written over it', () => {
+    const first = draw(0);
+    const last = draw(seconds - 1e-6);
+    expect(last.people).toBe(first.people);
+    expect(last.people).toBeGreaterThan(0);
+    expect(last.texts).toEqual(first.texts);
+    expect(at(seconds - 0.1).written?.(clock.now(seconds - 0.1))).toBe(false);
+  });
+
+  it('leaves the name of the town to its sign, which lights up when she says it', () => {
+    const line = TOWN.lines.findIndex(({ say }) => say.startsWith('Pescadero'));
+    const says = clock.said('Pescadero', line);
+    const shot = at(says);
+    const written = (t: number): boolean | undefined => shot.written?.(clock.now(t));
+    expect(written(says + 0.1)).toBe(false);
+    expect(written(clock.said('2022', line) + 0.1)).toBe(true);
+    const [from = 0, over = 0] = shot.lights ?? [];
+    expect(Math.abs(cut(line) + from + over - says)).toBeLessThan(0.1);
+  });
+
+  it('writes no word of the line before over the desert', () => {
+    const line = TOWN.lines.findIndex(({ say }) => say.includes('still owes'));
+    const written = (t: number): boolean | undefined => at(t).written?.(clock.now(t));
+    expect(written(cut(line))).toBe(false);
+    expect(written(clock.said('still', line))).toBe(true);
+  });
+
   it('opens that door on "who walks" and not before, and writes our name once', () => {
     draw(clock.said('who walks') - 0.05);
     expect(seen.gates.at(-1)?.open).toBe(0);
