@@ -2156,7 +2156,8 @@ sells them stand at different heights, so a second tap in the same place does no
 it lies the panel's own ground, into which the page fades over the bar's first 16 pt, so no button and no number is half read there. With
 the last result's card still over the question the flakes card would end under the bar. So a tap on a tile, and one on an amount, which makes the card
 longer, take the page up until all of it stands over the bar (`pageShows`, `KeepsScroll`; at once with less motion), and do nothing where it
-does already, as on all the pictures.
+does already, as on all the pictures. Opened, the page stands at its top: on a small phone, with a result's card and flakes on at once, the button
+that sells is then a scroll away.
 
 **At the largest text sizes** the chips go under the title, the result's mark over its words, its two buttons one
 under the other (at any size where they do not fit side by side), the bar's two shares and the tiles over each other, the amounts two in a row where they do not fit in one, and what a past pick brought under its day (My School's own rows do the same).
