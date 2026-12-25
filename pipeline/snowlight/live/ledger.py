@@ -113,6 +113,9 @@ LONGEST: Final = timedelta(hours=36)
 CHURN_SHARE: Final = 0.5
 CHURN_MIN_ROWS: Final = 5
 PARTIAL_SHARE: Final = 0.5
+NOT_KNOWN: Final = datetime(9999, 12, 31, tzinfo=UTC)
+"""What :attr:`LedgerRow.back_from` holds for a row that code from before the column wrote: that
+code did not say whether the words were on the list before."""
 SCHEMA_VERSION: Final = 4
 US_ZONES: Final = (
     "America/New_York",
@@ -339,7 +342,8 @@ class LedgerRow(NamedTuple):
     dated so."""
     back_from: datetime | None = None
     """For a key back as a new appearance (after 3 hours or more, gone or not), the last time
-    it was on the list before; ``None`` for a key the ledger does not hold from before."""
+    it was on the list before; ``None`` for a key the ledger does not hold from before, and
+    :data:`NOT_KNOWN` for a row that code from before the column wrote."""
 
 
 class SourceState(NamedTuple):
@@ -377,13 +381,16 @@ class Observed:
     counts: Mapping[str, int] = field(default_factory=dict)
 
 
-_SCHEMA: Final = """
+_BACK_FROM: Final = f"TEXT DEFAULT '{NOT_KNOWN.isoformat()}'"
+"""The column's type and default: what a row holds when its writer does not name the column. This
+code always does, so an empty one says that the words were not on the list before."""
+_SCHEMA: Final = f"""
 CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS rows (
     key BLOB PRIMARY KEY, source_id TEXT NOT NULL, hi TEXT NOT NULL, lo TEXT,
     start TEXT NOT NULL, row_stamp TEXT, last_seen TEXT NOT NULL, absent_since TEXT,
     gone INTEGER NOT NULL DEFAULT 0, ident BLOB NOT NULL, pred BLOB,
-    lapsed INTEGER NOT NULL DEFAULT 0, earliest TEXT, back_from TEXT
+    lapsed INTEGER NOT NULL DEFAULT 0, earliest TEXT, back_from {_BACK_FROM}
 );
 CREATE INDEX IF NOT EXISTS rows_source ON rows (source_id);
 CREATE INDEX IF NOT EXISTS rows_ident ON rows (ident);
@@ -413,10 +420,11 @@ _INSERT_ROW: Final = (
 )
 _IN_CHUNK: Final = 500
 """Keys per ``IN (...)`` lookup: under SQLite's bound-parameter limit."""
-_ADDED_COLUMNS: Final = (("rows", "earliest", "TEXT"), ("rows", "back_from", "TEXT"))
+_ADDED_COLUMNS: Final = (("rows", "earliest", "TEXT"), ("rows", "back_from", _BACK_FROM))
 """Columns added after a schema version was in use, each nullable: a ledger written before
-gets them on open (its rows read ``None``), and code from before reads a ledger with them
-unchanged, so neither needs a new schema version (which starts a new, cold ledger)."""
+gets them on open (its rows read ``None``, or the column's default), and code from before reads
+a ledger with them unchanged, so neither needs a new schema version (which starts a new, cold
+ledger). Such code writes its rows without them too, after a hand-over back to it."""
 
 
 def _iso(moment: datetime | None) -> str | None:

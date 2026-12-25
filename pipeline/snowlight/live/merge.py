@@ -584,7 +584,8 @@ def _own_later_words(group: list[Item]) -> list[Item]:
     The status must be the listing's last word and first seen after them. One whose own words
     were on the list less than :data:`~snowlight.live.ledger.LONGEST` before that
     (:attr:`~snowlight.live.ledger.LedgerRow.back_from`) counts for nothing here: "Closed",
-    then "Open", then "Closed" again may be an old copy of the page.
+    then "Open", then "Closed" again may be an old copy of the page. So may words that code from
+    before the column first read (:data:`~snowlight.live.ledger.NOT_KNOWN`, later than any read).
     """
     since: dict[bytes, datetime] = {}
     for item in group:

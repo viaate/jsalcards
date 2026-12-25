@@ -5,7 +5,9 @@ school, station and status here is SYNTHETIC: one school in the Eastern zone, it
 list of 12 others, from Monday, Dec 14 to Wednesday, Dec 16, 2026."""
 
 import random
+import sqlite3
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import closing
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -16,7 +18,7 @@ import pytest
 from live.test_publish import Host, equal
 from live.world import EASTERN, NEW_YORK, World, lit, row, station
 from snowlight.live.history import ChangeLog, Shown, school_past, timeline
-from snowlight.live.ledger import FLAP, Outcome, SeenRow, Start
+from snowlight.live.ledger import FLAP, Ledger, Outcome, SeenRow, Start
 from snowlight.live.publish import CLOSINGS, Exit, LivePublisher
 from snowlight.live.resolve import CachedReader, DayClaim, Derived, Resolved, RowResult, f5_reader
 from snowlight.live.season import edition_ids, final_statuses
@@ -304,6 +306,48 @@ def test_an_old_copy_from_the_day_before_does_not_light_over_an_open(between: st
     lists.say(t(MON, "5:10"), "Closed")
     lists.say(t(MON, "18:00"), between)
     lists.say(t(TUE, "5:30"), "Closed")
+    assert lists.rest_of(TUE) == {None}
+
+
+def _hand_over(lists: Lists, path: Path, *, again: bool) -> None:
+    """Every row of the ledger as code from before the column ``back_from`` leaves it: in a file
+    without the column or, after a second hand-over (``again``), in one that has it, where that
+    code writes its rows without naming it."""
+    lists.world.ledger.close()
+    with closing(sqlite3.connect(path)) as db, db:
+        if again:
+            db.execute("CREATE TEMP TABLE old AS SELECT * FROM rows")
+            db.execute("ALTER TABLE old DROP COLUMN back_from")
+            db.execute("DELETE FROM rows")
+            db.execute(
+                "INSERT INTO rows (key, source_id, hi, lo, start, row_stamp, last_seen,"
+                " absent_since, gone, ident, pred, lapsed, earliest) SELECT * FROM old"
+            )
+        else:
+            db.execute("ALTER TABLE rows DROP COLUMN back_from")
+    lists.world.ledger = Ledger(path)
+
+
+@pytest.mark.parametrize("again", [False, True])
+@pytest.mark.parametrize(
+    ("first", "between", "back"),
+    [((MON, "5:10"), (MON, "18:00"), (TUE, "5:30")), ((TUE, "5:10"), (TUE, "5:40"), (TUE, "9:15"))],
+)
+def test_an_old_copy_read_by_code_from_before_does_not_light_after_the_hand_over(
+    first: tuple[date, str],
+    between: tuple[date, str],
+    back: tuple[date, str],
+    again: bool,
+    tmp_path: Path,
+) -> None:
+    # whether its words were on the list before is not known: that code did not say
+    path = tmp_path / "ledger.sqlite"
+    lists = Lists(world=World(reader=F5, ledger=Ledger(path)), start=t(MON, "4:00"))
+    lists.say(t(*first), "Closed")
+    lists.say(t(*between), "Open")
+    lists.say(t(*back), "Closed")
+    _hand_over(lists, path, again=again)
+    lists._read(lists.now + timedelta(minutes=5), MAIN)
     assert lists.rest_of(TUE) == {None}
 
 

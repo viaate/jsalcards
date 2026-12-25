@@ -9,7 +9,16 @@ from pathlib import Path
 import pytest
 
 from live.world import ALPHA_DISTRICT, ALPHA_SCHOOL, World, at, lit, reasons, row
-from snowlight.live.ledger import Ledger, Outcome, SeenRow, Start, norm, row_key, seen_row
+from snowlight.live.ledger import (
+    NOT_KNOWN,
+    Ledger,
+    Outcome,
+    SeenRow,
+    Start,
+    norm,
+    row_key,
+    seen_row,
+)
 from snowlight.sources.stations.model import RawRow
 
 SECRET = b"synthetic-secret"
@@ -379,5 +388,5 @@ def test_a_ledger_from_before_the_last_time_was_kept_opens_with_its_rows(tmp_pat
         db.execute("ALTER TABLE rows DROP COLUMN back_from")
     reopened = Ledger(path)
     (entry,) = reopened.rows("s")
-    assert (entry.hi, entry.back_from) == (at("2026-11-17 11:00"), None)
+    assert (entry.hi, entry.back_from) == (at("2026-11-17 11:00"), NOT_KNOWN)
     reopened.close()
