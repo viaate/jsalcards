@@ -85,7 +85,8 @@ async function openView(page: Page, lat: number, lon: number, zoom: number): Pro
           return;
         }
         map.once('idle', () => {
-          resolve();
+          // Told in a turn of its own, after the page's work (docs/checks.md).
+          setTimeout(resolve);
         });
         map.triggerRepaint();
       }),
@@ -342,6 +343,8 @@ async function framesOver(
         map.triggerRepaint();
       });
       map.off('render', read);
+      // Told in a turn of its own, after the page's work (docs/checks.md).
+      await new Promise((resolve) => setTimeout(resolve));
       return frames;
     },
     { boxes, zooms, ...(seconds === undefined ? {} : { seconds }) },

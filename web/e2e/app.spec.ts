@@ -60,6 +60,7 @@ import { OPEN_SETTLE_ZOOM } from '../src/map/basemap/flight';
 import { COPIED_MS } from '../src/ui/share';
 
 import { smallFields } from './fields';
+import { fontsReady } from './waits';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';
@@ -3425,7 +3426,7 @@ test.describe('with data staged', () => {
           schools: new Map<string, Look | null>(),
         };
         const read = async (side: 'flights' | 'schools', only?: string): Promise<void> => {
-          await page.evaluate(() => document.fonts.ready);
+          await fontsReady(page);
           for (const pair of PAIRS)
             if (only === undefined || pair.name === only)
               seen[side].set(pair.name, await lookOf(page, pair[side], pair.pseudo));
@@ -3985,7 +3986,7 @@ test.describe('with data staged', () => {
       await waitForMap(page);
       await expect(page.locator('ul.legend .count')).toHaveCount(2, { timeout: 30_000 });
       await expect(page.locator('p.updated')).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
+      await fontsReady(page);
       await page.waitForTimeout(1500);
       const moved = (): Promise<string[]> =>
         page.evaluate(() => (window as unknown as { moved: string[] }).moved);
@@ -9431,7 +9432,7 @@ test.describe('with data staged', () => {
             await expect
               .poll(() => page.evaluate(() => document.documentElement.dataset.theme))
               .toBe('snowball');
-            await page.evaluate(() => document.fonts.ready);
+            await fontsReady(page);
             await page.waitForTimeout(1000);
           }
           await expect(chart.locator('.note'), label).toHaveCount(0);
@@ -9591,7 +9592,7 @@ test.describe('with data staged', () => {
             await expect
               .poll(() => page.evaluate(() => document.documentElement.dataset.theme))
               .toBe('snowball');
-            await page.evaluate(() => document.fonts.ready);
+            await fontsReady(page);
             await expect
               .poll(() => chart.evaluate((node) => getComputedStyle(node).fontFamily))
               .toMatch(/Fredoka/u);

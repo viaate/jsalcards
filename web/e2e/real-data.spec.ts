@@ -801,6 +801,8 @@ function contextLost(page: Page, lost: boolean): Promise<void> {
     if (lost) kept.loss_?.loseContext();
     else kept.loss_?.restoreContext();
     await heard;
+    // Told in a turn of its own, after the page's work (docs/checks.md).
+    await new Promise((resolve) => setTimeout(resolve));
   }, lost);
 }
 

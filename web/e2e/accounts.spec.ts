@@ -30,6 +30,7 @@ import { ACCOUNTS_API, ACCOUNTS_URL } from './accounts-server';
 import { contrastOf } from './contrast';
 import { smallFields } from './fields';
 import { offScreen } from './screen';
+import { fontsReady } from './waits';
 
 // The accounts build (VITE_API_ROOT set to a made-up root), with no service worker in the way of
 // the routes that answer for the API.
@@ -1307,7 +1308,7 @@ test.describe('accounts', () => {
         await page.goto(address);
         await expect(page.getByRole('button', { name: 'Sign up or log in' })).toBeVisible();
         await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible();
-        await page.evaluate(() => document.fonts.ready);
+        await fontsReady(page);
         const [wordmark, switcher, account] = await page.evaluate(() =>
           ['.wordmark', '.mode-switch', '.account-button'].map((selector) => {
             const box = document.querySelector(selector)?.getBoundingClientRect();

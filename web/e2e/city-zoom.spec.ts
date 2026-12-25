@@ -153,7 +153,8 @@ async function atRest(page: Page, zoom: number): Promise<void> {
           return;
         }
         map.once('idle', () => {
-          resolve();
+          // Told in a turn of its own, after the page's work (docs/checks.md).
+          setTimeout(resolve);
         });
         map.triggerRepaint();
       }),

@@ -19,6 +19,7 @@ import { flightsCopy } from '../src/copy-flights';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { OFFSHORE_OPEN_ZOOM } from '../src/modes/flights/us-offshore';
 import { contrastOf } from './contrast';
+import { fontsReady } from './waits';
 
 /** Schools' layers on the shared map (src/modes/schools-layers.ts SCHOOL_LAYER_IDS). */
 const SCHOOL_LAYER_IDS = [
@@ -1947,7 +1948,7 @@ test('draws the switch as a sibling of the search under Snowball, its words whol
   for (const address of ['/', '/?mode=flights']) {
     await page.goto(address);
     await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible({ timeout: 60_000 });
-    await page.evaluate(() => document.fonts.ready);
+    await fontsReady(page);
     await expect.poll(async () => (await look()).theme, { timeout: 30_000 }).toBe('snowball');
     const seen = await look();
     // Snowball's ink outline and hard offset, and its face, as the search box and wordmark have.
@@ -2014,7 +2015,7 @@ test('fits each mode’s word whole in its button in the page’s own face, the 
   await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
   await page.goto('/');
   await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible({ timeout: 60_000 });
-  await page.evaluate(() => document.fonts.ready);
+  await fontsReady(page);
   const widths = await page.evaluate(() =>
     [...document.querySelectorAll('.mode-switch .mode')].map((button) => {
       const box = button.getBoundingClientRect();
@@ -2208,7 +2209,7 @@ test.describe('the key on a phone', () => {
       await expect(key).toBeVisible({ timeout: 60_000 });
       await expect(button).toBeVisible({ timeout: 60_000 });
       await expect(page.locator('.fl-updated')).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
+      await fontsReady(page);
       const at = await page.evaluate(() => {
         const box = (selector: string): DOMRect | undefined =>
           document.querySelector(selector)?.getBoundingClientRect();
@@ -3756,7 +3757,8 @@ async function tagsAt(page: Page, center: [number, number], zoom: number): Promi
       map.jumpTo({ center: at, zoom: z });
       await new Promise<void>((resolve) => {
         map.once('idle', () => {
-          resolve();
+          // Told in a turn of its own, after the page's work (docs/checks.md).
+          setTimeout(resolve);
         });
       });
     },
@@ -4227,7 +4229,10 @@ async function offshoreView(
               ],
               { layers: ['reach-land-line'] },
             ).length;
-      return { lon: center.lng, lat: center.lat, zoom: map.getZoom(), points, inRoom };
+      const seen = { lon: center.lng, lat: center.lat, zoom: map.getZoom(), points, inRoom };
+      // Told in a turn of its own, after the page's work (docs/checks.md).
+      await new Promise((resolve) => setTimeout(resolve));
+      return seen;
     },
     [places, room] as const,
   );
