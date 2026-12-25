@@ -258,6 +258,7 @@ struct SearchTab: View {
 
     /// Its title is the system's large one, since only the system can keep it over a field that iOS 26 has at the
     /// window's foot and iOS 27 at the top of the page. It goes while the field is in use, and as the page is scrolled.
+    /// Over a field that always shows, iOS 27 draws it small and centred, also when it is asked for the large one.
     private var system: some View {
         NavigationStack {
             ScrollView(.vertical) {
@@ -279,8 +280,6 @@ struct SearchTab: View {
                     .ignoresSafeArea()
             }
             .navigationTitle(start.title.text)
-            // Said, not left to the system: beside a field that always shows, iOS 27 makes it small and centred.
-            .navigationBarTitleDisplayMode(.large)
             .searchable(text: $query.typed, placement: place, prompt: model.prompt.text)
             .searchFocused($typing)
             // A school's name is no word of the dictionary's: it is searched as typed, as on Pick.
