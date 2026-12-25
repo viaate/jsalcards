@@ -159,11 +159,11 @@ final class AppFormatTests: XCTestCase {
         XCTAssertEqual(try AppFormat.seasonSince("2026-10-27").drawnString, "since Oct 27")
     }
 
-    /// The form the card draws under the accessibility text sizes: a line breaks at a dot or before "since".
+    /// The form the card draws under the accessibility text sizes: a line breaks after a dot or before "since".
     func testTheSeasonLineBreaksBetweenItsParts() {
         XCTAssertEqual(
             ShownText("12 closed · 2 dismissed early ").tight.drawnString,
-            "12\u{00A0}closed · 2\u{00A0}dismissed\u{00A0}early "
+            "12\u{00A0}closed\u{00A0}· 2\u{00A0}dismissed\u{00A0}early "
         )
         XCTAssertEqual(ShownText("since Oct 27").tight.drawnString, "since\u{00A0}Oct\u{00A0}27")
         XCTAssertEqual(ShownText("2 closed").tight.loose, ShownText("2 closed"))

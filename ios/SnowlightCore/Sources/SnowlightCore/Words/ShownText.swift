@@ -35,17 +35,17 @@ public struct ShownText: Equatable, Hashable, Sendable {
         return ShownText(String(drawnString.map { String($0) == SiteFormat.noBreakSpace ? " " : $0 }))
     }
 
-    /// The same text with every space a no-break one, but beside the site's dot and at either end: a line of
-    /// parts ("2 closed · 1 delayed · 1 remote ") then breaks between its parts and never inside one.
+    /// The same text with every space a no-break one, but after the site's dot and at either end: a line of
+    /// parts ("2 closed · 1 delayed · 1 remote ") then breaks between its parts, never inside one, and
+    /// never starts with a dot.
     public var tight: ShownText {
         let characters: [Character] = Array(drawnString)
         let mark: String = SiteFormat.dot.filter { $0 != " " }
         var held = ""
         for (index, character) in characters.enumerated() {
             let isEnd: Bool = index == 0 || index == characters.count - 1
-            let isByDot: Bool = isEnd == false
-                && (String(characters[index - 1]) == mark || String(characters[index + 1]) == mark)
-            if character == " ", isEnd == false, isByDot == false {
+            let isAfterDot: Bool = index > 0 && String(characters[index - 1]) == mark
+            if character == " ", isEnd == false, isAfterDot == false {
                 held += SiteFormat.noBreakSpace
             } else {
                 held.append(character)

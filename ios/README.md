@@ -2806,8 +2806,8 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   OpenStreetMap's guidelines ask that a map's credit is seen without one, and OpenMapTiles' licence and
   OpenFreeMap's page ask for these two names. It moves with the panel, takes no touch and is read by
   VoiceOver; the links stay behind the Map tab's "i". On the open Duo it stands at the window's foot, and gives way
-  to a school's card. Over the plain ground there is none; the country behind
-  Pick and Search has its own ("The country behind Pick and Search").
+  to a school's card, over the country too, before the school's place is known. Over the plain ground there is none;
+  the country behind Pick and Search has its own ("The country behind Pick and Search").
 - *A tap on the map behind My School* opens the Map tab, as the card of the schools around does (not on the
   open Duo, where a tap there is a tap on a school). A drag is still the page's.
 - My School and Call it, and on the open Duo Settings, Pick and Search, draw over the same one map
