@@ -38,9 +38,8 @@ export const notifyCopy = /* @__PURE__ */ deepFreeze({
     night: 'Evening check',
     nightTime: 'Send at',
     quiet: 'Quiet hours',
-    /** Beside the quiet hours: only chance alerts wait, closings still come through. On a narrow
-     * phone it breaks after "No": a line that reads "No chance" says something else. */
-    quietHolds: 'No chance\u00a0alerts',
+    /** Beside the quiet hours: only chance alerts wait, closings still come through. */
+    quietHolds: 'No chance alerts',
     quietFrom: 'Quiet hours start',
     quietTo: 'Quiet hours end',
     turnOffAll: 'Turn off everywhere',

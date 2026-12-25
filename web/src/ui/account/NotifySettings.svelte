@@ -383,7 +383,7 @@
         />
       </label>
       {#if quietOn}
-        <div class="row sub">
+        <div class="row sub quiet">
           <span class="label dim">{notifyCopy.settings.quietHolds}</span>
           <span class="range">
             <span class="pick">
@@ -730,6 +730,22 @@
     .range {
       gap: 2px;
     }
+  }
+
+  /* Where both do not fit, the times go under the words. The words never break: a line that reads
+     "No chance" says something else. */
+  .notify .row.quiet {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-block: 8px;
+  }
+
+  .notify .row.quiet .label {
+    flex: 1 0 auto;
+  }
+
+  .quiet .range {
+    margin-left: auto;
   }
 
   /* A row that opens what is under it: its value muted, then a chevron that turns down. */

@@ -1039,14 +1039,11 @@ test.describe('accounts', () => {
     await context.close();
   });
 
-  test('the quiet hours’ row stands on one line at 375 px, and at 320 px its words wrap clear of the times', async ({
+  test('the quiet hours’ row stands on one line at 375 px, and at 320 px its times go under its words', async ({
     browser,
   }) => {
     test.skip(test.info().project.name !== 'phone', 'a phone’s width');
-    for (const [width, lines] of [
-      [375, 1],
-      [320, 2],
-    ] as const) {
+    for (const width of [375, 320]) {
       const api = new StubApi();
       const jo = await stubUser({
         id: 'u7',
@@ -1072,32 +1069,27 @@ test.describe('accounts', () => {
         if (label === null || range === null) throw new Error('no label or times');
         const text = document.createRange();
         text.selectNodeContents(label);
-        const said = label.firstChild;
-        if (said === null) throw new Error('no words');
-        const last = document.createRange();
-        last.setStart(said, (said.textContent ?? '').indexOf('chance'));
-        last.setEnd(said, (said.textContent ?? '').length);
         const box = node.getBoundingClientRect();
         const words = text.getBoundingClientRect();
         const times = range.getBoundingClientRect();
         return {
           lines: text.getClientRects().length,
-          together: last.getClientRects().length,
-          gap: times.left - words.right,
+          beside: times.left - words.right,
+          under: times.top - words.bottom,
           room: Math.min(
             words.left - box.left,
             words.top - box.top,
             box.bottom - words.bottom,
+            box.bottom - times.bottom,
             box.right - times.right,
           ),
           wide: document.documentElement.scrollWidth,
         };
       });
-      // At most: a font a little narrower may need fewer.
-      expect(read.lines, `${String(width)} px`).toBeLessThanOrEqual(lines);
-      // Never a line that reads "No chance": the last two words stay on one.
-      expect(read.together, `${String(width)} px: "chance alerts"`).toBe(1);
-      expect(read.gap, `${String(width)} px: words to times`).toBeGreaterThanOrEqual(4);
+      // Never a line that reads "No chance": the three words stay on one.
+      expect(read.lines, `${String(width)} px`).toBe(1);
+      const clear = width === 375 ? read.beside : Math.max(read.beside, read.under);
+      expect(clear, `${String(width)} px: words to times`).toBeGreaterThanOrEqual(4);
       expect(read.room, `${String(width)} px: inside the row`).toBeGreaterThanOrEqual(0);
       expect(read.wide).toBeLessThanOrEqual(width);
       await page.context().close();
