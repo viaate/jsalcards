@@ -1267,7 +1267,8 @@ for (const { name, query, pick, straight } of OFF_SCREEN) {
     const closest = straight ? zoom : zoom - FLIGHT_LEAD;
     expect(Math.min(...there.map((frame) => frame.zoom))).toBeGreaterThan(closest - 0.01);
     if (!straight) expect(Math.min(...there.map((frame) => frame.zoom))).toBeLessThan(zoom - 1);
-    expect(await page.locator(`canvas.${HELD_FRAME_CLASS}`).count()).toBe(0);
+    // The map can be at rest under the last of the fade (HELD_FRAME_FADE_MS).
+    await expect(page.locator(`canvas.${HELD_FRAME_CLASS}`)).toHaveCount(0);
     expect(blankFrames(frames)).toEqual([]);
     // Past the handover every frame not under the held view draws street tiles.
     const bare = frames.filter(
