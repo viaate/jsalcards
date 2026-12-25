@@ -2084,7 +2084,8 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   it answered), a chunk the app's code shares with code the page asks for first, the address
   store, the map's code or the data reader's cache keeper, whose first request, theirs, failed
   (those built as `files`, `bounds`, `url`, `data-files`, `keep` and the two `school-names`), and
-  the page's first script failing. The page then loads again at the same address (`snowlightLost`
+  the page's first script failing, or a file of a panel's or the account sheet's code that the
+  server no longer has, as in a tab left open over a new version. The page then loads again at the same address (`snowlightLost`
   in `web/index.html`), for a panel's code only while a panel that needs it is open, never by
   itself for one the person has closed, and not twice in a row: lost again within ten minutes of
   that load, the module keeps failing, and the page stays as it is; lost later, in a tab kept
