@@ -78,8 +78,8 @@ TAGS: Final = (3, 5)
 
 
 class Prev(BaseModel):
-    """Our report of the same place the evening before (the same story day), as the store
-    keeps it: its lead status, that status's count, the area's schools and its closings'
+    """Our newest report of the same place the evening before (the same story day), as the
+    store keeps it: its lead status, that status's count, the area's schools and its closings'
     time."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)

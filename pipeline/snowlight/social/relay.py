@@ -33,9 +33,15 @@ FILES: Final[Mapping[str, int]] = {
     "waitlist.json": 64 * 1024,
     "dev-log.png": 5 * 1024 * 1024,
     "waitlist.png": 5 * 1024 * 1024,
-    "story.json": 64 * 1024,
-    "storm.json": 64 * 1024,
-    "storm.png": 5 * 1024 * 1024,
+    "story-1.json": 64 * 1024,
+    "story-2.json": 64 * 1024,
+    "story-3.json": 64 * 1024,
+    "storm-1.json": 64 * 1024,
+    "storm-2.json": 64 * 1024,
+    "storm-3.json": 64 * 1024,
+    "storm-1.png": 5 * 1024 * 1024,
+    "storm-2.png": 5 * 1024 * 1024,
+    "storm-3.png": 5 * 1024 * 1024,
     "chance-1.json": 64 * 1024,
     "chance-2.json": 64 * 1024,
     "chance-3.json": 64 * 1024,
@@ -47,9 +53,12 @@ FILES: Final[Mapping[str, int]] = {
     "snow-chance-3.png": 5 * 1024 * 1024,
 }
 """The files the post job takes, each with its largest size (a card is under X's 5 MB): a
-storm render's story and storm card beside its picture, or a chance render's up to three
-stories, each with its card and the picture's note inside it."""
-NEEDED: Final = ("picture.json", "chance-1.json", "chance-2.json", "chance-3.json")
+storm or chance render's up to three stories, each with its card and the picture's note inside
+it."""
+NEEDED: Final = (
+    "picture.json",
+    *(f"{kind}-{number}.json" for kind in ("story", "chance") for number in (1, 2, 3)),
+)
 """A bundle holds one of these at least: what a card was made over."""
 MAX_BUNDLE: Final = 14 * 1024 * 1024
 """The largest bundle, in base64 characters."""
@@ -96,7 +105,9 @@ def send(folder: Path, write: Callable[[str], None], output: Path | None) -> str
     """
     files = _within(folder, write)
     if not any(name in files for name in NEEDED):
-        raise RelayError("the render left no picture.json and no chance story to hand over")
+        raise RelayError(
+            "the render left no picture.json, no storm story and no chance story to hand over"
+        )
     data = base64.b64encode(bundle(files)).decode("ascii")
     if len(data) > MAX_BUNDLE:
         raise RelayError("the cards are too big to hand over")
