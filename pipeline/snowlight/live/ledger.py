@@ -54,9 +54,11 @@ Rules (spec 7.2):
   the list has shown since the spell ended, from the last empty read, when the listing comes
   within ``SAME_STORM`` (6 hours) of that read. While every listing is known the rows stay
   held, as after one quiet night. So they do, for good, when the read that ends the spell is
-  the last list before it (at least ``OLD_LIST``, 3 keys, all of them and no other known
-  listing) with fewer listings never seen than that: an old list put back, with a new row
-  on it or not. Failed reads neither count nor end a spell;
+  an old list put back, with a new row on it or not (:func:`_put_back`): the last list before
+  the spell (at least ``OLD_LIST``, 3 keys, all of them and no other known listing) with fewer
+  listings never seen than that, or nearly the last list or the fullest of its last days. A
+  storm that brings nearly the same list back at one read cannot be told from that and stays
+  held too. Failed reads neither count nor end a spell;
 * a digest of the last list of at least ``OLD_LIST`` keys before a quiet spell is kept until
   the next one, past the 14 days the keys are: when the read that ends a spell is exactly that
   list, it is an old copy, and the keys the ledger no longer holds have ``lo`` unknown and no
@@ -90,7 +92,9 @@ Rules (spec 7.2):
   any list. The ledger keeps a digest of the address under its secret, never the address (some
   carry a key); a source with none kept (a ledger from before the column) is taken as read at
   the address it had;
-* keys unseen for 14 days are pruned;
+* keys unseen for 14 days are pruned; those last seen within ``LAST_DAYS`` (3 days) before the
+  source's last list showed a row go with that list, so that while the ledger knows any of a
+  storm's rows, the rest of them are not taken for listings never seen;
 * ``good_reads`` keeps each source's first good read of every UTC hour for 14 days
   (:meth:`Ledger._note_good`), which is all the resolver asks of it.
 
@@ -128,6 +132,14 @@ SAME_STORM: Final = timedelta(hours=6)
 """How long after a quiet spell's last empty read a listing never seen still dates its rows."""
 OLD_LIST: Final = 3
 """Rows from which a whole list back at once is the old one put back, not chance."""
+NEAR_LIST: Final = 5
+"""Rows two lists must share for one to be nearly the other (:func:`_nearly`)."""
+NEAR_SHARE: Final = 0.8
+"""The least share of either list's rows that the two then have in common."""
+FEW_NEW: Final = 0.25
+"""The listings never seen beside nearly an old list are fewer than this share of its rows."""
+LAST_DAYS: Final = timedelta(days=3)
+"""How long before a list last showed a row what it held is still that storm's."""
 CHURN_SHARE: Final = 0.5
 CHURN_MIN_ROWS: Final = 5
 PARTIAL_SHARE: Final = 0.5
@@ -525,13 +537,42 @@ def _last_list(every: Sequence[LedgerRow]) -> set[bytes]:
     return {entry.key for entry in every if entry.last_seen == latest}
 
 
+def _fullest_list(every: Sequence[LedgerRow]) -> set[bytes]:
+    """The most keys a source held at once in the ``LAST_DAYS`` before its last row went: a
+    list often goes down row by row before it is cleared, and a copy of it may be older."""
+    latest = max((entry.last_seen for entry in every), default=None)
+    if latest is None:
+        return set()
+    moments = {entry.hi for entry in every} | {entry.last_seen for entry in every}
+    lists = (
+        {entry.key for entry in every if entry.hi <= moment <= entry.last_seen}
+        for moment in sorted(moments)
+        if moment >= latest - LAST_DAYS
+    )
+    return max(lists, key=len)
+
+
+def _nearly(rows: set[bytes], old: set[bytes]) -> bool:
+    """Whether two lists are one but for a few rows: the same listings in the same words."""
+    shared = len(rows & old)
+    return shared >= NEAR_LIST and shared >= NEAR_SHARE * max(len(rows), len(old))
+
+
 def _put_back(every: Sequence[LedgerRow], idents: Mapping[bytes, bytes], fresh: set[bytes]) -> bool:
-    """Whether a read is the source's last list put back: what it holds beside listings never
-    seen (``fresh``) is that list, key for key (at least ``OLD_LIST``), and those are fewer. A
-    storm that brings back other known listings too, or one in new words, is no such list."""
-    shown = _last_list(every)
+    """Whether a read is an old list of the source put back, by what it holds beside listings
+    never seen (``fresh``).
+
+    It is when that is the last list, key for key (at least ``OLD_LIST``), and the new listings
+    are fewer; or nearly the last list or the fullest of its last days (:func:`_nearly`), and
+    they are few (``FEW_NEW``). A storm that brings back a part of the list, other known
+    listings too, or the same ones in new words, is no such list."""
     returning = {key for key, ident in idents.items() if ident not in fresh}
-    return returning == shown and len(shown) >= OLD_LIST and len(fresh) < len(shown)
+    last = _last_list(every)
+    if returning == last and len(last) >= OLD_LIST and len(fresh) < len(last):
+        return True
+    if len(fresh) >= FEW_NEW * len(returning):
+        return False
+    return _nearly(returning, last) or _nearly(returning, _fullest_list(every))
 
 
 def _predecessor(replaced: Sequence[LedgerRow]) -> tuple[bytes | None, bool]:
@@ -1036,13 +1077,7 @@ class Ledger:
             if new:
                 self._db.execute("UPDATE rows SET lapsed = 1 WHERE key = ?", (key,))
         gone = self._age(source_id, fetched_at)
-        cutoff = _iso(fetched_at - PRUNE)
-        pruned = [
-            row[0]
-            for row in self._db.execute(
-                "SELECT key FROM rows WHERE source_id = ? AND last_seen < ?", (source_id, cutoff)
-            )
-        ]
+        pruned = self._outlived(source_id, fetched_at - PRUNE)
         for key in pruned:
             self._db.execute("DELETE FROM rows WHERE key = ?", (key,))
             self._db.execute("DELETE FROM derived WHERE key = ?", (key,))
@@ -1060,7 +1095,8 @@ class Ledger:
         )
         self._note_good(source_id, now)
         self._db.execute(
-            "DELETE FROM good_reads WHERE source_id = ? AND at < ?", (source_id, cutoff)
+            "DELETE FROM good_reads WHERE source_id = ? AND at < ?",
+            (source_id, _iso(fetched_at - PRUNE)),
         )
         return Observed(
             outcome=outcome,
@@ -1087,6 +1123,20 @@ class Ledger:
                 "pruned": len(pruned),
             },
         )
+
+    def _outlived(self, source_id: str, cutoff: datetime) -> list[bytes]:
+        """The keys last seen before ``cutoff``, but for those of the last list's days while the
+        ledger still holds that list: a storm's rows go together."""
+        (latest,) = self._db.execute(
+            "SELECT MAX(last_seen) FROM rows WHERE source_id = ?", (source_id,)
+        ).fetchone()
+        last = _when(None if latest is None else str(latest))
+        if last is not None and last >= cutoff:
+            cutoff = min(cutoff, last - LAST_DAYS)
+        found = self._db.execute(
+            "SELECT key FROM rows WHERE source_id = ? AND last_seen < ?", (source_id, _iso(cutoff))
+        )
+        return [row[0] for row in found]
 
     def _note_good(self, source_id: str, now: str | None) -> None:
         """Keep a good read in ``good_reads`` when it is the source's first in its UTC hour.

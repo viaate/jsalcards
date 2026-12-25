@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from live.onelist import CLOCK, OneList, closed, local
+from live.onelist import CLOCK, SOURCE, OneList, closed, local
 from live.test_ingest import A, _ingest, _published, _world
 from live.world import ALPHA_SCHOOL, at, row
 from snowlight.live.ingest import SourceRead
@@ -255,6 +255,105 @@ def test_half_a_list_moved_to_another_section_that_morning_shows_no_new_listing(
     assert one.lit() == set()
     one.world.read(local("2027-01-04 04:45"), [*rows, row("SYNTHETIC N0")])
     assert one.lit() == {"D0", "D1", "D2", "N0"}  # when the moved rows went up stays unknown
+
+
+TWELVE = tuple(f"D{number}" for number in range(12))
+EARLY = "2027-01-04 05:00"
+
+
+def _december(
+    *, text: str = "Closed", left: int = 12, back: str = EARLY, cleared: str = "2026-12-22 19:00"
+) -> OneList:
+    """Twelve districts on the list for two days, ``left`` of them for its last day and a half,
+    and an empty list from ``cleared`` until 5 minutes before ``back``."""
+    one = OneList()
+    gone = datetime.fromisoformat(cleared)
+    one.empties(_clock(gone - timedelta(days=6)), _clock(gone - timedelta(days=3, hours=13)))
+    whole, rest = closed(*TWELVE, text=text), closed(*TWELVE[:left], text=text)
+    fewer = gone - timedelta(hours=36)
+    one.stands(_clock(gone - timedelta(days=3, hours=12)), _clock(fewer), whole)
+    one.read(_clock(fewer + timedelta(minutes=5)), rest)
+    one.stands(_clock(fewer + timedelta(minutes=10)), _clock(gone - timedelta(hours=1)), rest)
+    one.read(cleared, {})
+    last = datetime.fromisoformat(back) - timedelta(minutes=5)
+    one.empties(_clock(gone + timedelta(minutes=5)), _clock(last))
+    return one
+
+
+@pytest.mark.parametrize("text", ["Closed", "Closed Tuesday", "2 Hour Delay"])
+@pytest.mark.parametrize("back", [EARLY, "2027-01-03 19:00"])
+@pytest.mark.parametrize(("known", "new"), [(12, 1), (11, 1), (11, 2), (10, 1), (10, 2)])
+def test_nearly_the_old_list_with_a_few_new_rows_is_not_dated_as_new(
+    text: str, back: str, known: int, new: int
+) -> None:
+    one = _december(text=text, back=back)
+    rows = closed(*TWELVE[:known], *(f"N{number}" for number in range(new)), text=text)
+    one.read(back, rows)
+    assert not one.lit() & set(TWELVE)
+    one.read(_clock(datetime.fromisoformat(back) + timedelta(hours=2)), {**rows, "N9": text})
+    assert not one.lit() & set(TWELVE)
+
+
+@pytest.mark.parametrize("known", [10, 11])
+def test_nearly_the_old_list_back_alone_is_not_dated_by_a_new_row_after_it(known: int) -> None:
+    one = _december()
+    one.read(EARLY, closed(*TWELVE[:known]))
+    assert one.lit() == set()
+    one.read("2027-01-04 07:00", closed(*TWELVE[:known], "N0"))
+    assert one.lit() == {"N0"}
+
+
+@pytest.mark.parametrize("known", [10, 12])
+@pytest.mark.parametrize("left", [4, 6, 9])
+def test_a_copy_from_before_the_list_went_down_is_not_dated_as_new(left: int, known: int) -> None:
+    one = _december(left=left)
+    one.read(EARLY, closed(*TWELVE[:known], "N0"))
+    assert one.lit() == {"N0"}
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        closed(*TWELVE[:9], "N0"),  # three of twelve are missing
+        closed(*TWELVE[:4], "N0"),
+        closed(*TWELVE[:11], "N0", "N1", "N2"),  # and here a quarter as many are new
+        {**closed(*TWELVE[:9], "N0"), **closed("D9", "D10", "D11", text="2 Hour Delay")},
+        closed(*TWELVE, "N0", text="Closed Monday"),
+    ],
+)
+def test_a_storm_unlike_the_old_list_is_new(rows: dict[str, str]) -> None:
+    one = _december()
+    one.read(EARLY, rows)
+    assert one.lit() == set(rows)
+
+
+def test_a_storm_that_fills_the_list_read_by_read_is_new_however_like_the_old_one() -> None:
+    one = _december()
+    one.read(EARLY, closed(*TWELVE[:3]))
+    one.read("2027-01-04 05:05", closed(*TWELVE[:10]))
+    assert one.lit() == set()
+    one.read("2027-01-04 05:10", closed(*TWELVE, "N0"))
+    assert one.lit() == {*TWELVE, "N0"}
+
+
+def test_a_storm_held_for_an_old_list_lights_the_districts_that_join_it() -> None:
+    """The price: eleven of the twelve closed again at one read, and only one new with them."""
+    one = _december()
+    one.read(EARLY, closed(*TWELVE[:11], "N0"))
+    one.read("2027-01-04 05:05", closed(*TWELVE, "N0", "N1"))
+    assert one.lit() == {"D11", "N0", "N1"}
+
+
+def test_the_rows_of_a_storm_are_forgotten_together() -> None:
+    """Six of the twelve went a day and a half before the list was cleared. Thirteen days after,
+    the ledger still knows them, so a copy of the twelve holds no listing never seen; after
+    fourteen it knows none of the storm."""
+    one = _december(left=6, back="2027-01-04 17:00")
+    assert len(one.ledger.rows(SOURCE)) == 12
+    one.read("2027-01-04 17:00", closed(*TWELVE))
+    assert one.lit() == set()
+    one = _december(left=6, back="2027-01-05 20:00")
+    assert one.ledger.rows(SOURCE) == []
 
 
 @pytest.mark.parametrize("days", [13, 15, 17, 60])

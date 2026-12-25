@@ -631,7 +631,8 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     11:08 AM, and WDEL's widget with its own at 12:46 PM. WIBX's sheet keeps its day for days.
   - A row for a day that is over is dropped at the read (`source_read` in
     `snowlight/live/reads.py`), and a read that holds no other counts as empty, judged from old
-    rows. A list left over from yesterday, or an old copy of one, lights nothing.
+    rows. Such a list left over from yesterday, or an old copy of it, lights nothing. (For lists
+    that say no day, see "A list back after a quiet spell".)
   - WDEL's widget (`eventdelay-wdel`, Delaware) is one since Dec 23, 2026. It shows the coming
     days with each closing under its own, and until then that day never reached the status reader:
     "Closed" put up on a Sunday evening for Tuesday lit Monday. A closing whose dates name two
@@ -1694,21 +1695,34 @@ held, and lights at 4:45 with the first district the list did not have before th
 stays held:
 
 - **A list of known listings alone**, however long the spell (up to the 14 days the ledger keeps
-  a key): it may be an old copy.
+  a key): it may be an old copy. The rows of the list's last three days (`LAST_DAYS`) are forgotten
+  together with its last one, so a copy from before the list went down does not pass its first rows
+  off as new.
 - **The last list before the spell, row for row, however long ago.** After 14 days without its keys
   the ledger knows no listing, and an old copy looks like a new storm. It keeps a digest of the last
   list of 3 rows or more (`sources.shown`, 16 bytes of its keys, which are made under the ledger's
-  secret), and the read that ends a spell is held when it is exactly that list. One row more, one
-  less or in other words, and it is a new storm; so is a list of one or two rows. A small list
-  whose same few districts close again, all put up between two reads and in the same words, stays
-  dark too, as it does within the 14 days.
+  secret), and the read that ends a spell is held when it is exactly that list. After those 14 days
+  one row more, one less or in other words is a new storm; so is a list of one or two rows. A small
+  list whose same few districts close again, all put up between two reads and in the same words,
+  stays dark too, as it does within the 14 days.
 - **Rows back after less than 36 hours**, new district or not: one night, or the next day's storm,
   reads as it always did.
-- **The whole old list with a few new rows on it.** When the read that ends the spell is the last
-  list before it, row for row (3 or more, `OLD_LIST`, still in the ledger), with fewer new listings
-  than that beside it, the list was hidden and put back, or its feed was down. Its rows stay held
-  for good, and the new ones light. The same districts among as many new ones, or with another
-  known district back, are a new storm.
+- **The old list, or nearly that, with a few new rows on it.** The list was hidden and put back, or
+  its feed was down. Its rows stay held for good, and the new ones light. While the ledger holds the
+  old list, the read that ends the spell is taken for it in two cases:
+  - it is the last list before the spell, row for row (3 or more, `OLD_LIST`), with fewer new
+    listings than that beside it;
+  - it is nearly the last list, or nearly the fullest one of its last three days (a list often goes
+    down row by row before it is cleared): at least 5 rows (`NEAR_LIST`) and 80% of either list
+    (`NEAR_SHARE`) are the same listing in the same words, and the new listings are fewer than a
+    quarter of the known ones (`FEW_NEW`).
+
+  So 11 of December's 12 rows with one new are held, and so are the 11 alone, whatever comes after
+  them. Nine of the 12 with one new, 11 with three, or the 12 in new words are a new storm, and so
+  is a list that fills up over several reads. The price is a real storm that brings nearly the same
+  list back between two reads, with hardly a new district: those rows stay dark on that list for
+  the day, and districts that join later light. That was chosen, because the other mistake shows
+  open schools as closed. A list of fewer than 5 rows is judged row for row only.
 - **Rows on a page that was never clean.** An empty read judged from old rows still on the page
   (`SourceRead.stale`) is no part of a spell, since one new row there makes all of them read as
   current again. Nor is a time with no good read for more than 36 hours, or one in which code from
