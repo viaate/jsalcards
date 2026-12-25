@@ -156,6 +156,22 @@ final class LiveSchool: ObservableObject {
         run.closingsHeld(at: LiveSchool.moment())
     }
 
+    /// Whether a try a person asked for is on its way, as at the last step.
+    var isTrying: Bool {
+        run.isTrying
+    }
+
+    /// A person asks for what is not had: it is read at once. False where that asks for nothing, as while the last
+    /// such try goes on.
+    @discardableResult
+    func again() -> Bool {
+        guard run.again(at: LiveSchool.moment()) else {
+            return false
+        }
+        look()
+        return true
+    }
+
     /// Reads copies the phone kept; what each brings is a step of its own.
     private func open(_ items: [KeptItem]) {
         run.opens(items, at: LiveSchool.moment())

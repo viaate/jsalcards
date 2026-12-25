@@ -38,6 +38,18 @@ public struct KeptPages: Equatable, Sendable {
         return [copies.predictions?.file].compactMap { $0 } + hold.clocksBefore
     }
 
+    /// When Snowlight last got through, as far as the phone's copy of the closings file says, where this launch's
+    /// reads have brought none: how old that copy is, in the update line's own words and never "Live". It stands
+    /// under a page that says its data cannot be reached, and says nothing of a school. From when the copy may
+    /// speak (`KeptRules`, rules 3 and 7).
+    func lastTime(viewerZone: String?, at now: LiveMoment) -> ShownText? {
+        guard hold.closings == nil, let copy = copies.saidClosings(at: now), let zone = viewerZone else {
+            return nil
+        }
+        let state = try? updateState(generatedAt: copy.generatedAt, online: hold.online, zone: zone, now: now.wall, heldMs: KeptRules.heldMs(0, isCopy: true))
+        return state?.text
+    }
+
     /// The page told from the copies of the closings and predictions files, where this launch's reads have
     /// brought none: by the very model of every page, with an age that is never "Live"; no page where they may
     /// say nothing, and then the school's page is as if there were none. `turn` is when the clock alone may

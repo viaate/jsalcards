@@ -96,6 +96,12 @@ public struct MySchoolModel: Equatable, Sendable {
     public let bands: [DayBand]
     /// The big status, or why it is not drawn.
     public let lead: Lead
+    /// What stands under the line that the data cannot be reached (Screens/WaitingModel.swift); nil under every other
+    /// lead.
+    public internal(set) var retry: Retry? = nil
+    /// "Still loading. This is taking longer than usual.": under the shapes of `Lead.loading` once they have stood for a
+    /// while; nil before then and under every other lead.
+    public internal(set) var slow: ShownText? = nil
     /// The site's chance of no school, for its day; nil exactly where the site's panel gives
     /// no chance section. Drawn where it leads (`Lead.chance`), and in a card beside a status
     /// (`chanceCard`), where it is another day's (a chance never stands beside a status posted
@@ -125,8 +131,9 @@ public struct MySchoolModel: Equatable, Sendable {
     /// freshness.ts:70-86: "Live · 6:55 AM", "Updated 6:42 AM", "Offline · Updated 6:42 AM"),
     /// drawn at the foot of the panel, where sheet D's D6 draws it, on every page that draws the
     /// school, but under the chance where that leads (`freshness`). Nil with no reads (a fixture as
-    /// it is), no closings file, no viewer's clock or a stamp the site's line refuses.
-    public let update: ShownText?
+    /// it is), no closings file, no viewer's clock or a stamp the site's line refuses. Where the data cannot be
+    /// reached it is of the closings file the phone keeps, if any: when Snowlight last got through.
+    public internal(set) var update: ShownText?
     /// What the share button at the page's top hands over (lead R39); nil where the lead draws no header.
     /// It is drawn nowhere on the page, so its words are none of the page's (Words/ShareLines.swift).
     public internal(set) var share: SchoolShare? = nil
@@ -147,6 +154,16 @@ public struct MySchoolModel: Equatable, Sendable {
     /// site's UpdateTime: twenty minutes after the file was made, or after the app took it,
     /// whichever is first, and one millisecond on). Wired to a clock in M5.
     let nextChange: Int64?
+
+    /// What a page whose data cannot be reached says next, and its button.
+    public struct Retry: Equatable, Sendable {
+        /// "It tries again by itself.", or that the phone is offline.
+        public let next: ShownText
+        /// "Try again"
+        public let again: ShownText
+        /// Whether the try the button asked for is on its way: the button then waits.
+        public let isTrying: Bool
+    }
 
     /// The site's chance of no school (app/chance.ts `chanceView`'s headline), in the order
     /// sheet D's D1 and D1b draw it.
@@ -172,6 +189,12 @@ public struct MySchoolModel: Equatable, Sendable {
         /// chance's own page where it leads; beside a status its card draws the link to the Why page
         /// alone (`why.link`), and what `ChanceCard` says of the rest.
         public internal(set) var details: ChanceDetails? = nil
+
+        /// "62% chance of no school Tuesday": read by VoiceOver for the big number, whose line is then
+        /// not read again. It is no field of the model: nothing draws it.
+        public var said: ShownText {
+            return SpokenWords.chance(spoken, day: day)
+        }
     }
 
     /// A fact of the school under its day, as the site has it under its panel.
@@ -198,6 +221,34 @@ public struct MySchoolModel: Equatable, Sendable {
         public let chip: ShownText?
         /// How the chip and the marker under it are drawn.
         public let form: CalloutForm
+        /// The day the chip is of; nil with no chip.
+        var day: CalloutDay? = nil
+
+        /// What VoiceOver reads for the chip: "Closed today", or "62% chance of no school Tuesday"; nil
+        /// with no chip. It is no field of the model: nothing draws it.
+        public var said: ShownText? {
+            guard let word = chip, let named = day else {
+                return chip
+            }
+            switch (form, named) {
+            case (.status(let status), .today):
+                return SpokenWords.status(status, isTomorrow: false)
+            case (.status(let status), .tomorrow):
+                return SpokenWords.status(status, isTomorrow: true)
+            case (.chance, .dated(let date)):
+                return SpokenWords.chance(word, day: date)
+            case (.status, .dated), (.chance, .today), (.chance, .tomorrow), (.unlit, _):
+                return word
+            }
+        }
+    }
+
+    /// The day of the callout's chip, as VoiceOver names it.
+    enum CalloutDay: Equatable, Sendable {
+        case today
+        case tomorrow
+        /// YYYY-MM-DD on the school's clock: named by its weekday, as the chance's line names it.
+        case dated(String)
     }
 
     /// The form of the callout's chip and of the school's marker.
@@ -377,12 +428,14 @@ public struct MySchoolModel: Equatable, Sendable {
         public let wait: ShownText?
     }
 
-    /// The season card: the draft's form, or the site's own line cut after its key.
-    public enum Season: Equatable, Sendable {
-        /// "This school year", "2 closed · 1 delayed ", "since Oct 27".
-        case drawn(key: ShownText, counts: ShownText, since: ShownText)
-        /// "This school year", then the rest of the site's line.
-        case site(key: ShownText, rest: ShownText)
+    /// The season card: how many of the school's days were posted, and since when they are counted.
+    public struct Season: Equatable, Sendable {
+        /// "This school year".
+        public let key: ShownText
+        /// "2 closed · 1 delayed · 1 remote ", with the space before `since`.
+        public let counts: ShownText
+        /// "since Oct 27"; nil where the days are counted from the school year's first.
+        public let since: ShownText?
     }
 
     /// Why nothing of the school's day is said: its page stands without a status (D3's, but for
@@ -554,6 +607,12 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     let lit = litStatus(input.closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
     if let name = named?.name, let light = lit {
         callout = MySchoolModel.Callout(name: name, chip: SiteWords.status(light), form: MySchoolModel.CalloutForm.status(statusKey(light)))
+        // The light is of the map's day, tomorrow from 3:30 PM.
+        var isTomorrow = false
+        if let shown = mapDay(input.now, zone), let today = schoolToday(input.now, zone) {
+            isTomorrow = shown > today
+        }
+        callout?.day = isTomorrow ? MySchoolModel.CalloutDay.tomorrow : MySchoolModel.CalloutDay.today
     }
 
     // The site's status rows and lines; with no closings file, none.
@@ -712,6 +771,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             callout = nil
             if let name = named?.name, lit == nil {
                 callout = MySchoolModel.Callout(name: name, chip: shown.spoken, form: MySchoolModel.CalloutForm.chance(shown.fraction))
+                callout?.day = MySchoolModel.CalloutDay.dated(shown.day)
             }
             if season != nil {
                 held.append(MySchoolModel.HeldPart.season)

@@ -1,8 +1,8 @@
-// A tab that shows its name and nothing else yet.
+// A tab that shows its name and nothing else.
 //
-// My School, Map and Call it are this until their screens are built: the page color and
-// the tab's name as a page title. No placeholder sentence: the app says nothing it has
-// not been given to say. The title keeps to the readable column
+// My School and Call it are this with a school picked, in a window with no room for their panel and
+// for the moment before their first page is made: the page color and the tab's name as a page title. With
+// no school picked a tab says what it will show (Shell/NoSchoolTab.swift). The title keeps to the readable column
 // (Layout/ReadableColumn.swift). The ground reads the Outside screen layout value
 // (Layout/SideControls.swift): on the closed iPhone Duo with Beside the map chosen it stops
 // where the system's side controls begin; everywhere else it runs under them. Under it, the

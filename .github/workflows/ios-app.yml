@@ -13,9 +13,11 @@ name: iOS app
 # There are five jobs. The first is the one that counts for the app's own screens: the
 # Xcode pinned by its path, on the settled image. The map job takes the map's pictures
 # (M3), from a Debug build alone, and reads their colors; in M3 part 1 its list starts
-# with the map engine's probe; then it builds the app's other form, with its two extensions in
-# it, the live card in Messages and the Lock Screen's widgets, unsigned (lead R39). The ui job runs the UI tests, in three groups (My School,
-# then the map, then taps and drags, on the map's simulator). The three jobs run side by side on
+# with the map engine's probe; then every screen once on an iPad; then it builds the app's
+# other form, with its two extensions in it, the live card in Messages and the Lock Screen's widgets,
+# unsigned (lead R39). The ui job runs the UI tests, in four groups (My School,
+# then the map, then taps and drags, on the map's simulator, then five screens on an iPad held
+# each way). The three jobs run side by side on
 # the settled image. The fourth does the app job's steps on the newer image with whatever Xcode
 # is its default, on an iOS 27 simulator, without the iPhone Duo's leg and the core tests; the
 # last takes the iPhone Duo's tour on that image, from a Debug build alone (M3 cut (3)), and then
@@ -122,9 +124,10 @@ jobs:
     name: map (macos-26, Xcode 26.6)
     # The map's pictures (M3), on the same image and Xcode as the app job: a Debug build
     # alone (no Release build, no Release check, no iPhone build), then the tour's map
-    # list alone. Also a standard runner, free for this public repository.
+    # list and the iPad's. Also a standard runner, free for this public repository.
+    # The limit was 30, of which run 51740269524 used 15; the iPad's step may take 12 more.
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 42
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_OS_PREFIX: "iOS 26."
@@ -162,6 +165,12 @@ jobs:
       - name: Picture tour, the map list
         run: |
           TOUR_SET=map bash ios/tools/tour.sh
+      - name: Picture tour, the iPad list
+        # A step of its own, after a map list that failed too: one run then tells of both.
+        if: ${{ success() || failure() }}
+        timeout-minutes: 12
+        run: |
+          TOUR_SET=ipad bash ios/tools/tour.sh
       - name: Colors at named points in the pictures
         if: always()
         run: |
@@ -193,13 +202,13 @@ jobs:
     name: ui (macos-26, Xcode 26.6)
     # The on-screen words, read by the UI tests (M1 6.3; M3 6.2), on the same image and
     # Xcode as the app job: the packages resolved once into a folder of this job's own,
-    # then three groups, the last two on one simulator, built for testing unsigned once by
+    # then four groups, the second and third on one simulator, built for testing unsigned once by
     # the first. The number of tests the groups ran together is held to
     # ios/tools/ui-test-count.txt. Also a standard runner, free for this public repository.
-    # The limit is the three groups' own, 48 minutes, and what comes before them, some 2, with room
+    # The limit is the four groups' own, 66 minutes, and what comes before them, some 2, with room
     # for a slow machine, so that a group that hangs is ended by its own limit and the log says which.
     runs-on: macos-26
-    timeout-minutes: 53
+    timeout-minutes: 71
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_OS_PREFIX: "iOS 26."
@@ -240,13 +249,26 @@ jobs:
         timeout-minutes: 18
         run: bash ios/tools/ui-test.sh my-school
       - name: The on-screen words of the map, read by a UI test
-        timeout-minutes: 15
+        # It took 13:05 in run 51741921312, before the test of a tab with no school.
+        timeout-minutes: 18
         run: bash ios/tools/ui-test.sh map
       - name: Taps on the map and drags of the panels, by UI tests
         # After a map group that failed too: one run then tells of every fault.
         if: ${{ success() || failure() }}
         timeout-minutes: 15
         run: bash ios/tools/ui-test.sh taps
+      - name: Five screens on an iPad held each way, by UI tests
+        # After a group that failed too, as the one before it.
+        if: ${{ success() || failure() }}
+        timeout-minutes: 15
+        run: bash ios/tools/ui-test.sh ipad
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-shots-ipad
+          path: ios/out/ui/ipad/
+          if-no-files-found: warn
+          retention-days: 14
 
   app-27:
     name: app (xcode-27, may fail)

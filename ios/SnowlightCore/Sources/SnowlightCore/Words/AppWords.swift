@@ -250,6 +250,8 @@ enum AppWords {
     static let dot = ShownText(" · ")
     /// Approved: lead ruling of Nov 14 on SPEC r3, RD-6 (a): "Grades" is approved.
     static let grades = ShownText("Grades")
+    // The season card's words. RD-10 had them for closed and delayed days alone; since December 2026 every
+    // count is said this way, remote and early dismissal days in the season line's own words (SeasonWords).
     /// Approved: lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100).
     static let closed = ShownText("closed")
     /// Approved: lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100).
@@ -284,6 +286,15 @@ enum AppWords {
     /// says when it cannot reach the live files and has nothing yet, with the site's apostrophe
     /// (U+2019, as web/src/copy-account.ts:118 types "can’t").
     static let cantReach = ShownText("Snowlight can’t reach its data right now.")
+    /// PENDING OWNER: under that line, what happens next with no tap: the reads go on by themselves.
+    static let triesByItself = ShownText("It tries again by itself.")
+    /// PENDING OWNER: in its place where iOS says that the phone is on no network.
+    static let phoneOffline = ShownText("You’re offline. This page comes back by itself.")
+    /// PENDING OWNER: the button under them, which reads at once; the site's own words on a button that does the same
+    /// (web/src/copy-trips.ts `retry`).
+    static let tryAgain = ShownText("Try again")
+    /// PENDING OWNER: under the shapes of what is coming, once they have stood for 8 s.
+    static let stillLoading = ShownText("Still loading. This is taking longer than usual.")
     // My School with nothing posted (route step 9, sheet D's D3).
     /// Approved: the owner, R28 ("all yes"), owner question 2c's recommended line: what the app
     /// says where the closings file has no row for the school's day and no chance leads. Never
@@ -296,6 +307,12 @@ enum AppWords {
 
     /// Approved: the drawing (onboarding-pick-light.html), its title.
     static let pickYourSchool = ShownText("Pick your school")
+    /// PENDING OWNER: under the tab's name while no school is picked: what My School shows.
+    static let mySchoolShows = ShownText("See if your school is closed, and the chance of no school.")
+    /// PENDING OWNER: the same on the Map tab.
+    static let mapShows = ShownText("See schools closing across the country, live.")
+    /// PENDING OWNER: the same on Call it.
+    static let callItShows = ShownText("Guess if your school will close, and see if you’re right.")
     /// Approved: the drawing, the line under its title.
     static let opensToItEveryTime = ShownText("Snowlight opens to it every time.")
     /// Approved: the drawing.
@@ -329,6 +346,16 @@ enum AppWords {
     static let addASchool = ShownText("Add a school")
     /// Approved: the drawing ("3 left"), after how many more can be saved.
     static let left = ShownText("left")
+
+    // Search with nothing typed, under the saved schools' own heading.
+    /// PENDING OWNER: that page's title.
+    static let search = ShownText("Search")
+    /// PENDING OWNER: over the schools last opened from what Search found.
+    static let recentlySearched = ShownText("Recently searched")
+    /// PENDING OWNER: the button beside that heading, and beside the next once its schools are listed.
+    static let clear = ShownText("Clear")
+    /// PENDING OWNER: the row that asks for the phone's place, and the heading over what it finds.
+    static let schoolsNearYou = ShownText("Schools near you")
 
     // Pick's "Use my location" where the phone does not let the app have it (lead R37).
     /// Approved: lead R37: the person said no, or location is off for the whole phone or not theirs

@@ -37,7 +37,10 @@
 //                                 closings file just taken (D6, its update line); or what the
 //                                 phone keeps (lead ruling R39): named, the first reads on
 //                                 their way with the school's record had, or kept, no network
-//                                 and the page told from the phone's copies. Without it
+//                                 and the page told from the phone's copies; or slow, the first
+//                                 reads on their way for longer than 8 seconds; or cut, no
+//                                 network and copies that say nothing of the day: the name, D5's
+//                                 line and when Snowlight last got through. Without it
 //                                 the fixture is handed as it is: settled, no update line
 //     -tour.pick <state>          the Pick screen over the tabs: found, a name typed and the
 //                                 first school found picked, over the made-up list of schools;
@@ -49,6 +52,7 @@
 //                                 storm, and Pick and Search over the made-up list
 //                                 (TourSchools.swift): the UI tests on them, one picture of Settings,
 //                                 and with storm the pictures of the Map tab's sheet (TourDays.swift)
+//     -tour.recent shown          with -tour.schools: schools were opened from Search before (TourSchools.swift)
 //     -tour.page <fixture>        the page of any school open over the screen named, from a My School
 //                                 fixture (TourDays.swift); over -tour.fixture, once the app is back
 //     -tour.find found            with -tour.screen search only: the same name typed in Search
@@ -91,7 +95,7 @@
 //
 // Only a launch with -tour.camera or -tour.thenTab map makes the Map tab's map view, and only one
 // with -tour.lights and no camera the one behind the panels (M3 MC-B15): every other
-// launch shows the Map tab as M0a's plain tab, with no map in it, and the panels over plain ground.
+// launch shows the Map tab with no map in it (Shell/NoSchoolTab.swift, or the plain tab with a school saved), and the panels over plain ground.
 //
 // On such a launch the app:
 //
@@ -289,6 +293,10 @@ struct TourPlan: Sendable {
                     read = TourRead.named
                 case "kept":
                     read = TourRead.kept
+                case "slow":
+                    read = TourRead.slow
+                case "cut":
+                    read = TourRead.cut
                 default:
                     Tour.note("there is no tour read named " + readName)
                     return nil
@@ -484,6 +492,10 @@ enum TourRead: Sendable {
     case named
     /// No network, the page told from the phone's copies (R39).
     case kept
+    /// The first reads on their way for longer than 8 seconds.
+    case slow
+    /// No network, and the phone's copies say nothing of the school's day.
+    case cut
 }
 
 /// A My School fixture a launch names, the viewer's zone the launch gives for it, and where
@@ -514,9 +526,9 @@ struct TourFixture: Sendable {
             return decoded.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
         case .some(.live):
             return decoded.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
-        case .some(.named):
+        case .some(.named), .some(.slow):
             return decoded.reading(LiveReads(settled: false, online: true, closingsHeldMs: 0))
-        case .some(.kept):
+        case .some(.kept), .some(.cut):
             return decoded.reading(LiveReads(settled: true, online: false, closingsHeldMs: 0))
         }
     }
@@ -526,10 +538,18 @@ struct TourFixture: Sendable {
         guard let input = self.input else {
             return nil
         }
-        if case .some(.named) = read {
+        switch read {
+        case .some(.named):
             return waitingModel(input, settled: false)
+        case .some(.unreached):
+            return waitingModel(input, named: false, settled: true)
+        case .some(.slow):
+            return waitingModel(input, named: false, settled: false, isSlow: true)
+        case .some(.cut):
+            return waitingModel(input, settled: true)
+        case .none, .some(.loading), .some(.live), .some(.kept):
+            return mySchoolModel(input)
         }
-        return mySchoolModel(input)
     }
 
     /// The words of a note that name the viewer's zone the launch gave, or none, and where
@@ -552,6 +572,10 @@ struct TourFixture: Sendable {
             note += ", its first reads on their way and its record kept"
         case .some(.kept):
             note += ", its files kept and no network"
+        case .some(.slow):
+            note += ", its first reads on their way for long"
+        case .some(.cut):
+            note += ", its files kept with nothing of the day to say, and no network"
         }
         return note
     }
@@ -819,7 +843,8 @@ enum Tour {
             let foot: SettingsFoot = MainActor.assumeIsolated { ThisInstall.shared.foot }
             texts += shownTexts(in: foot)
         }
-        Tour.write(texts.map { $0.drawnString }, for: plan)
+        let search: [String] = MainActor.assumeIsolated { Tour.searchLines }
+        Tour.write(texts.map { $0.drawnString } + search, for: plan)
     }
 
     /// The words of My School drawn from a fixture, on the main thread: the page's, those of its card of
@@ -1178,10 +1203,12 @@ enum Tour {
             shown += shownTexts(in: ShellModel(appearance: store.choice).screen(screen))
             shown += shownTexts(in: PickResults(Tour.findState))
         }
+        var lines: [String] = shown.map { $0.drawnString }
+        lines += MainActor.assumeIsolated { Tour.searchLines }
         if let live = Tour.mapLights {
-            shown += shownTexts(in: live)
+            lines += shownTexts(in: live).map { $0.drawnString }
         }
-        return shown.map { $0.drawnString }
+        return lines
     }
 
     /// A log level's name in the facts file.

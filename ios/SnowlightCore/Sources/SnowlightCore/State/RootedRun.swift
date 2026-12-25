@@ -195,6 +195,11 @@ public struct RootedRun {
         return run.chanceIsOver
     }
 
+    /// Whether a try asked for by hand is on its way (`LiveRun.isTrying`).
+    public var isTrying: Bool {
+        return run.isTrying
+    }
+
     /// Whether a file held is of before a long time away, its first read since not ended (`LiveRun.isFromBefore`).
     public var isFromBefore: Bool {
         return run.isFromBefore
@@ -328,6 +333,17 @@ public struct RootedRun {
             days.online()
             roots.online()
         }
+    }
+
+    /// A person asks for what is not had (`LiveRun.again`), of a second root left alone too. False where that
+    /// asks for nothing.
+    @discardableResult
+    public mutating func again(at now: LiveMoment) -> Bool {
+        guard run.again(at: now) else {
+            return false
+        }
+        roots.again()
+        return true
     }
 
     /// A host has begun to answer a request for a live file. True where a step is due at once: the

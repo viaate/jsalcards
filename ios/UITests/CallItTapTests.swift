@@ -11,6 +11,7 @@
 //   - The question where nothing was found for a day with flakes on it: "Yes" settles it, in the same place.
 //   - With Monday's card still there, the card with the flakes stands lower than drawn: an amount chosen, its button is
 //     seen whole over the tab bar.
+//   - The tab with no school picked: its button opens Pick.
 //   - Every button of the page at the largest text size: inside the window, a finger high, over none of the others.
 //
 // On the way they read where "Send to a friend" stands: under the fine print once a pick is made, and on a card until its
@@ -115,6 +116,29 @@ final class CallItTapTests: XCTestCase {
         XCTAssertEqual(sends.count, 1, "a pick that does not count is not sent: Tuesday's row alone")
         XCTAssertTrue(CallItTapTests.says("1,340 flakes", in: app), "the 100 flakes are back")
         XCTAssertTrue(isBack, "and Monday's row says so")
+        app.terminate()
+    }
+
+    @MainActor
+    func testWithNoSchoolTheButtonOpensPick() throws {
+        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        let app = XCUIApplication()
+        app.launchArguments = ["-tour.screen", "callit", "-tour.name", "light-callit"]
+        app.launch()
+
+        let pick = app.buttons["Pick your school"]
+        // Pick's own button and field, which no tab has.
+        let goOn = app.buttons["Continue"]
+        CallItTapTests.wait { pick.exists && pick.isHittable }
+        XCTAssertTrue(pick.exists, "the button is not on the screen")
+        XCTAssertTrue(CallItTapTests.says("Guess if your school will close, and see if you\u{2019}re right.", in: app), "over it, what the tab will show")
+        XCTAssertFalse(goOn.exists, "Pick is not open yet")
+
+        pick.tap()
+        CallItTapTests.wait { goOn.exists && app.textFields.count > 0 }
+        print("ui-read\tcallit no school\tPick open \(goOn.exists)")
+        XCTAssertTrue(goOn.exists, "the button opens Pick")
+        XCTAssertTrue(app.textFields.firstMatch.exists, "with its field")
         app.terminate()
     }
 

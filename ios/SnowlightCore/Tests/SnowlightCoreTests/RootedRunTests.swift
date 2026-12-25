@@ -287,6 +287,23 @@ final class RootedRunTests: XCTestCase {
         XCTAssertTrue(isClosed(world))
     }
 
+    /// A person's own tap does the same with no word of the system's: the second root, left alone for ten minutes
+    /// after its last failure, is asked right after the first one's.
+    func testATapAsksTheSecondRootAgain() throws {
+        let world = try self.world()
+        let second = world.second
+        block(world, Reply(says: .nothing))
+        world.second = [:]
+        world.run(until: 40_000)
+        XCTAssertTrue(isCantReach(world))
+        world.second = second
+        XCTAssertTrue(world.run.again(at: world.moment))
+        world.run(until: 41_000)
+        XCTAssertEqual(world.times("closings").last, 40_000)
+        XCTAssertEqual(world.times("second closings").last, 40_100)
+        XCTAssertTrue(isClosed(world))
+    }
+
     /// The app put away in the middle of its first reads, which the system cuts off: on a good
     /// network that sends nothing to the second root.
     func testReadsCutOffWhileAwayDoNotTurnToTheSecondRoot() throws {

@@ -104,6 +104,11 @@ public struct MapCardInput: Sendable {
         return kept?.said(of: record, viewerZone: viewerZone, at: LiveMoment(wall: now, monotonic: forward)) ?? (page: nil, turn: nil)
     }
 
+    /// When Snowlight last got through, as far as the phone's copy of the closings file says.
+    var lastTime: ShownText? {
+        return kept?.lastTime(viewerZone: viewerZone, at: LiveMoment(wall: now, monotonic: forward))
+    }
+
     /// A school's day, as a row or a card tells it.
     struct Told {
         let model: MySchoolModel

@@ -3,8 +3,9 @@
 // The system draws the bar, its glass and the search button; none of that is drawn here.
 // Only the four tab icons are ours: approved draft 3's glyphs (Shell/Names.swift). The My
 // School tab shows the school's panel over the map (MySchool/MySchoolScreen.swift) when it
-// is handed a model, and the plain tab otherwise; so does the Call it tab with the game
-// (CallIt/CallItPage.swift).
+// is handed a model; so does the Call it tab with the game (CallIt/CallItPage.swift). With no
+// school picked each of the three says what it will show, with a button that opens Pick
+// (Shell/NoSchoolTab.swift).
 //
 // The school is the home school the phone keeps (Shell/SchoolStore.swift), and its model the
 // live one (Net/LiveSchool.swift), made once here with the one reader of the site's files
@@ -92,6 +93,9 @@ public struct RootView: View {
     @State private var seesCountry = false
     /// Whether this launch was asked for a school's page by a live update in Messages.
     @State private var opensLink = false
+
+    /// Whether the button of a tab with no school has asked for Pick.
+    @State private var asksPick = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     #if DEBUG
@@ -276,6 +280,7 @@ public struct RootView: View {
     /// school and the map are told at once, so the first page drawn is the school's, over its own map.
     private func take(_ row: PickRow) {
         schools.choose(row)
+        asksPick = false
         // Also where it is the very same school, which is no change of the saved ones: the live
         // school then looks for it anew (LiveRun.show).
         showSchool()
@@ -332,8 +337,12 @@ public struct RootView: View {
     }
 
     /// True while no school is picked, or none of the saved is in the site's directory any more; on
-    /// a launch of the picture tour, only where it asks, or none of its own is saved.
+    /// a launch of the picture tour, only where it asks, or none of its own is saved. And once the button
+    /// of a tab with no school is tapped, until a school is taken.
     private var showsPick: Bool {
+        if asksPick {
+            return true
+        }
         #if DEBUG
         if TourPlan.ofThisLaunch != nil && TourSchools.store == nil {
             return Tour.showsPick
@@ -514,7 +523,18 @@ public struct RootView: View {
         ShellModel(appearance: appearance.choice, outsideScreen: outsideScreen, schools: listedSchools)
     }
 
-    /// The schools Settings lists: those picked on this phone, and none on a launch of the
+    /// The schools last opened from Search, for its page with nothing typed; none on a launch of the picture
+    /// tour that names no schools of its own.
+    private var recentSchools: RecentSchools {
+        #if DEBUG
+        if TourPlan.ofThisLaunch != nil && TourSchools.store == nil {
+            return RecentSchools()
+        }
+        #endif
+        return schools.recent
+    }
+
+    /// The schools Settings and Search list: those picked on this phone, and none on a launch of the
     /// picture tour, whose pictures are of a phone's first day, but where it names its own.
     private var listedSchools: ChosenSchools? {
         #if DEBUG
@@ -557,6 +577,8 @@ public struct RootView: View {
                         #if DEBUG
                         .modifier(TourFreeFoot())
                         #endif
+                } else if schools.chosen.home == nil {
+                    noSchool(model.mySchool, GlyphName.schoolLine)
                 } else {
                     EmptyTab(model: model.mySchool)
                 }
@@ -569,7 +591,11 @@ public struct RootView: View {
                 tabLabel(model.tabs.map, ScreenID.map, GlyphName.mapFill, GlyphName.mapLine)
             }
             Tab(value: ScreenID.callIt) {
-                CallItPage(game: callIt, plain: model.callIt, chosen: RootView.chosenAmount)
+                if callIt.model == nil && schools.chosen.home == nil {
+                    noSchool(model.callIt, GlyphName.pickLine)
+                } else {
+                    CallItPage(game: callIt, plain: model.callIt, chosen: RootView.chosenAmount)
+                }
             } label: {
                 tabLabel(model.tabs.callIt, ScreenID.callIt, GlyphName.pickFill, GlyphName.pickLine)
             }
@@ -594,11 +620,20 @@ public struct RootView: View {
                     model: model.search,
                     search: find,
                     query: firstFind,
-                    schools: schools.chosen,
+                    schools: listedSchools,
+                    recent: recentSchools,
+                    days: days,
                     country: countryMap,
                     live: countryLive,
                     open: { row in
+                        schools.note(row)
                         openPage(row.school, row: row)
+                    },
+                    reopen: { school in
+                        openPage(school, row: schools.recent.row(of: school))
+                    },
+                    clearRecent: {
+                        schools.clearRecent()
                     }
                 )
             }
@@ -622,6 +657,13 @@ public struct RootView: View {
             selection = ScreenID.mySchool
         } else {
             days.open(school, row: row)
+        }
+    }
+
+    /// A person asks for what is not had: the live files and the records, all in one try.
+    private func tryAgain() {
+        if live.again() {
+            maps.again()
         }
     }
 
@@ -703,6 +745,8 @@ public struct RootView: View {
         tabs
         .modifier(SchoolPageCover(days: days, pages: pagesOfSchools))
         .environment(\.schoolPages, pagesOfSchools)
+        // The button of a page whose data cannot be reached, on My School and on any school's page.
+        .environment(\.tryAgain, { tryAgain() })
         .tint(Color.token(.ink))
         // Every screen reads the Outside screen layout from here (Layout/SideControls.swift).
         .environment(\.outsideScreen, outsideScreen)
@@ -722,9 +766,9 @@ public struct RootView: View {
     }
 
     /// The Map tab's page: the live map (Map/MapScreen.swift), or its plain ground for the
-    /// moment before its first style can be made; the plain tab with no school chosen. On a
+    /// moment before its first style can be made; with no school chosen, the page that says so. On a
     /// launch of the picture tour that makes a map, the tour's own, with its own lights or bare;
-    /// on its other launches, the plain tab.
+    /// on its other launches, the page with no school, or the plain tab with one.
     @ViewBuilder private var mapPage: some View {
         #if DEBUG
         if let host = mapHost {
@@ -740,11 +784,20 @@ public struct RootView: View {
     @ViewBuilder private var liveMap: some View {
         if let host = maps.tab {
             mapScreen(host, live: maps.live)
-        } else if RootView.readsLive && schools.chosen.home != nil {
+        } else if schools.chosen.home == nil {
+            noSchool(model.map, GlyphName.mapLine)
+        } else if RootView.readsLive {
             Color.token(.mapBg)
                 .ignoresSafeArea()
         } else {
             EmptyTab(model: model.map)
+        }
+    }
+
+    /// A tab with no school picked; its button opens Pick.
+    private func noSchool(_ page: PlainScreenModel, _ glyph: GlyphName) -> NoSchoolTab {
+        NoSchoolTab(model: page, glyph: glyph) {
+            asksPick = true
         }
     }
 

@@ -172,6 +172,9 @@ final class KeptPagesTests: XCTestCase {
             return XCTFail("the page tells the day")
         }
         XCTAssertEqual(try page(world, record).header?.name?.drawnString, "Synthetic Elementary School A")
+        // When Snowlight last got through is no word of the school's day.
+        XCTAssertEqual(try page(world, record).update?.drawnString, "Updated 6:50\u{A0}AM")
+        XCTAssertEqual(try page(world, record).retry?.next, AppWords.triesByItself)
     }
 
     /// The chance from the phone's copy, with its age, until 90 minutes after its file was made and not a moment

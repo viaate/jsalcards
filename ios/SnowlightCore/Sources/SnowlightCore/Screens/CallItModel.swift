@@ -73,6 +73,8 @@ public struct CallItModel: Equatable, Sendable {
     /// In the question's place: when the next pick shows, or that the data cannot be reached.
     /// Nil while the first reads are on their way.
     public let line: ShownText?
+    /// Under the line that the data cannot be reached: "It tries again by itself."; nil under any other.
+    public let next: ShownText?
     /// Over the record and the rows; nil with neither.
     public let listTitle: ShownText?
     /// "Right this year: you 12 of 15, the forecast 13 of 15." and "Best streak 6", each where there is one.
@@ -226,7 +228,7 @@ public struct CallItModel: Equatable, Sendable {
             send: shown.send
         )
         return CallItModel(
-            tabs: tabs, callout: callout, title: title, flakes: self.flakes, streak: streak, asks: asks, result: result, school: school, question: chosen, line: line,
+            tabs: tabs, callout: callout, title: title, flakes: self.flakes, streak: streak, asks: asks, result: result, school: school, question: chosen, line: line, next: next,
             listTitle: listTitle, record: record, rows: rows, howItWorks: howItWorks, nextLook: nextLook
         )
     }
@@ -394,6 +396,7 @@ public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel
         school: nil,
         question: nil,
         line: reads.settled ? AppWords.cantReach : nil,
+        next: reads.settled ? AppWords.triesByItself : nil,
         listTitle: nil,
         record: [],
         rows: [],
@@ -488,6 +491,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
         school: CallItLines.school(name, day: question == nil ? nil : shownDay),
         question: question,
         line: line,
+        next: line == AppWords.cantReach ? AppWords.triesByItself : nil,
         listTitle: rows.isEmpty && lines.isEmpty ? nil : AppWords.callItList,
         record: lines,
         rows: rows,

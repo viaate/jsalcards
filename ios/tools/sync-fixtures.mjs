@@ -63,13 +63,17 @@ const WORDS_SOURCE = join(REPO, 'ios', 'tools', 'tour-words');
 const WORDS_TARGET = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'tour-words');
 /** Those word files, named from ios/tools/tour-words/. TourWordsTests.swift names each. */
 const TOUR_WORDS = [
+  'dark-myschool-cant-reach.txt',
   'dark-myschool-late.txt',
   'dark-pick-first.txt',
   'duo/light-myschool-pick-first.txt',
   'duo/light-myschool-why.txt',
+  'light-myschool-cant-reach-named.txt',
+  'light-myschool-cant-reach.txt',
   'light-myschool-closed-cold.txt',
   'light-myschool-late.txt',
   'light-myschool-open-town.txt',
+  'light-myschool-slow.txt',
   'light-myschool-why-late.txt',
   'light-pick-first.txt',
   'light-pick-town.txt',
@@ -91,6 +95,8 @@ const TOUR_WORDS = [
   'light-callit-asks.txt',
   'light-callit-first.txt',
   'light-callit-first-ax5.txt',
+  'light-search-saved.txt',
+  'light-search.txt',
 ];
 
 function say(line) {

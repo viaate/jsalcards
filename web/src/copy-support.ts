@@ -47,7 +47,7 @@ export const supportCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'Snowlight can be late or wrong. The chance is a guess, never a promise. In an emergency, call 911.',
     ]),
     section('What the iPhone app keeps', [
-      'The app has no accounts, no ads and no tracking. Your schools, your picks and your settings stay on your iPhone.',
+      'The app has no accounts, no ads and no tracking. Your schools, your recent searches, your picks and your settings stay on your iPhone.',
       'It asks where you are only after you tap to use your location. Your iPhone finds the schools near you, and your location is never sent.',
       'To remove what the app keeps, delete the app. A backup of your iPhone can still hold it.',
       'The app reads public files from the companies that host them. Like any website, they see the internet address you connect from.',

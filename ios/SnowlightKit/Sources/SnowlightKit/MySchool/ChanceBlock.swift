@@ -22,8 +22,8 @@
 // Why opens the Why page (WhyPage.swift): My School's screen shows it, over the whole screen or, on
 // the open iPhone Duo, inside the panel that floats over the map.
 //
-// VoiceOver reads the line under the chance as an element of its own, and the hero as one element, "62%" (the site's own reading of the number and its
-// sign, ui/ChanceSection.svelte:129-133) in place of the two; then the line, Why, the chart in
+// VoiceOver reads the line under the chance as an element of its own, and the hero as one element, "62% chance of no school Tuesday" (`Chance.said`)
+// in place of the number, its sign and the line under them, which stand apart when read one by one; then the line, Why, the chart in
 // the site's own sentence, and each row as one. Every word is the model's (MySchoolModel.Chance,
 // ChanceDetails), every length a band of SnowlightCore's Bands.swift and ChanceBands.swift.
 
@@ -93,6 +93,8 @@ struct ChanceBlock: View {
                 .foregroundStyle(Color.token(.ink))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, CGFloat(Bands.length(Band.chanceLineGap)))
+                // Read with the number.
+                .accessibilityHidden(true)
             if let delay = chance.delay {
                 ShownLabel(delay)
                     .typeStyle(.panelLine)
@@ -113,12 +115,12 @@ struct ChanceBlock: View {
                     .frame(minHeight: CGFloat(Bands.length(Band.chancePillRow)))
             }
             HStack(alignment: .top, spacing: 0) {
-                // Read as "62%", the number and its sign as one (the site's reading), as the
-                // status word is read as its line (StatusBlock); the sign itself is not read.
+                // Read with its sign and its line as one, "62% chance of no school Tuesday", as the
+                // status word is read as its line (StatusBlock); neither of the two is read again.
                 ShownLabel(chance.number)
                     .typeStyle(.chanceNumber)
                     .fixedSize()
-                    .accessibilityLabel(chance.spoken.text)
+                    .accessibilityLabel(chance.said.text)
                 ShownLabel(chance.percent)
                     .typeStyle(.chancePercent)
                     .fixedSize()
@@ -190,8 +192,10 @@ struct ChanceBlock: View {
     /// "Snow forecast in 4h 46m", its time in the chance's color, or what the chance was before.
     private func statusLine(_ details: ChanceDetails) -> Text? {
         if let countdown = details.countdown {
+            // "4h 46m" is read as "4 hours 46 minutes".
             return countdown.lead.text
                 + countdown.time.text.fontWeight(.bold).foregroundStyle(Color.token(.chanceInk))
+                .accessibilityLabel(countdown.time.aloud.text)
         }
         return details.moved?.text
     }
@@ -367,6 +371,7 @@ private struct ChanceRow: View {
             said.text
                 .fontWeight(.bold)
                 .typeStyle(.panelLine)
+                .accessibilityLabel(said.aloud.text)
                 .foregroundStyle(row.icon == ChanceDetails.Icon.alert ? Color.token(.alertInk) : Color.token(.chanceInk))
         }
     }

@@ -260,12 +260,17 @@ launch() {
   done
   return $got
 }
+# The look the simulator was last set to.
+LOOK=none
 launch_once() {
   local mode=$1 name=$2 screen=$3 i=0 halves=180
   shift 3
   LAUNCHES=$((LAUNCHES + 1))
   if [ $LAUNCHES -eq 1 ]; then halves=300; fi
   xcrun simctl ui "$UDID" appearance "$mode" || echo "the simulator's look could not be set to $mode"
+  # An app started while the look is changing can keep the one before it: in run 51765914996 the first
+  # dark picture was drawn light.
+  if [ "$mode" != "$LOOK" ]; then LOOK=$mode; sleep 3; fi
   if [ -n "$DATA" ]; then rm -f "$DATA/Documents/tour/$name.txt"; fi
   if ! limit 150 xcrun simctl launch --terminate-running-process \
       --stdout="$LOGS/$name.out" --stderr="$LOGS/$name.err" "$UDID" "$BUNDLE" \

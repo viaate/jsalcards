@@ -38,7 +38,7 @@ export const appPrivacyCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
   ],
   sections: [
     section('What stays on your iPhone', [
-      'Your schools, your picks and your settings are kept on your iPhone. The app never sends them to us.',
+      'Your schools, your recent searches, your picks and your settings are kept on your iPhone. The app never sends them to us.',
       'To remove them, delete the app. A backup of your iPhone can still hold them.',
     ]),
     section('Your location', [

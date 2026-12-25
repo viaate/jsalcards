@@ -76,6 +76,11 @@ enum PickLines {
         return joined([number(count), AppWords.of, number(SavedSchools.most)])
     }
 
+    /// "Clear Recently searched": what VoiceOver says of a button that is only "Clear" beside its heading.
+    static func clears(_ heading: ShownText) -> ShownText {
+        return joined([AppWords.clear, heading])
+    }
+
     /// "3 left": how many more schools can be saved.
     static func left(_ count: Int) -> ShownText {
         return joined([number(count), AppWords.left])

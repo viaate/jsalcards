@@ -46,6 +46,21 @@ const KINDS: readonly CardKind[] = ['story', 'post'];
 
 const SEGMENTER = new Intl.Segmenter('en-US', { granularity: 'grapheme' });
 
+/**
+ * Finding a text's letters is nearly all the time a layout takes here, and these tests lay the
+ * same cards out at every step. So each splitter (this file's, the card's own) splits a text
+ * once for the whole file, and its answer is kept. Every layout still runs in full.
+ */
+const splits = new WeakMap<Intl.Segmenter, Map<string, Intl.Segments>>();
+const split = Reflect.get(Intl.Segmenter.prototype, 'segment');
+Intl.Segmenter.prototype.segment = function (text) {
+  const texts = splits.get(this) ?? new Map<string, Intl.Segments>();
+  splits.set(this, texts);
+  const found = texts.get(text) ?? (Array.from(split.call(this, text)) as unknown as Intl.Segments);
+  texts.set(text, found);
+  return found;
+};
+
 function letters(text: string): string[] {
   return Array.from(SEGMENTER.segment(text), (part) => part.segment);
 }

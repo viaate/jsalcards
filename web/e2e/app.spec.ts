@@ -265,10 +265,17 @@ async function layoutShifts(page: Page): Promise<string[]> {
             list.getEntries().map((entry) => {
               const { value, sources } = entry as unknown as {
                 value: number;
-                sources: { node?: Node | null }[];
+                sources: { node?: Node | null; previousRect: DOMRect; currentRect: DOMRect }[];
               };
-              const moved = sources.map((source) => source.node?.textContent?.trim() ?? '?');
-              return `${String(value)} ${moved.join(' | ')}`;
+              const box = ({ x, y, width, height }: DOMRect): string =>
+                [x, y, width, height].join(',');
+              // What moved may be gone from the page by now: then where it was, and went, tells.
+              const moved = sources.map(
+                ({ node, previousRect, currentRect }) =>
+                  node?.textContent?.trim() ?? `? ${box(previousRect)} > ${box(currentRect)}`,
+              );
+              const at = Math.round(entry.startTime);
+              return `${String(value)} at ${String(at)} ms ${moved.join(' | ')}`;
             }),
           );
         });

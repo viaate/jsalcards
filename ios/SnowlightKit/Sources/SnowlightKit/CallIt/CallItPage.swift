@@ -22,14 +22,15 @@
 // than the room. Every word is the model's (SnowlightCore's CallItModel); the lengths are the
 // draft's, each beside its line.
 //
-// With no school the game has no model, and the tab is the plain one.
+// With no school the game has no model, and the root view shows the page that says so
+// (Shell/NoSchoolTab.swift) in this one's place.
 
 import SnowlightCore
 import SwiftUI
 
 struct CallItPage: View {
     @ObservedObject var game: CallItStore
-    /// The plain tab, shown with no school.
+    /// The plain tab, for the moment before the game has its model, and where its panel has no room.
     let plain: PlainScreenModel
     /// The amount of flakes chosen as the page opens: a picture of the tour's alone has one.
     let chosen: Int?
@@ -211,6 +212,9 @@ struct CallItScreen: View {
                     .foregroundStyle(Color.token(.ink))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, CallItLength.askGap)
+                if let next = model.next {
+                    under(next)
+                }
             }
             if let title = model.listTitle {
                 heading(title)
@@ -241,7 +245,8 @@ struct CallItScreen: View {
             .padding(.top, CallItLength.listGap)
     }
 
-    /// A line under a title: the record's, and How it works' six.
+    /// A line under a title, the record's and How it works' six, and under the one that says the data cannot be
+    /// reached.
     private func under(_ line: ShownText) -> some View {
         ShownLabel(line)
             .typeStyle(.panelLine)

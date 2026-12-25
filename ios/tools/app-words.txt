@@ -132,6 +132,10 @@ approved	lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100)	delayed
 approved	lead ruling of Nov 14 on SPEC r3, RD-10, as drawn (H:100)	since
 approved	LR-10 (route-to-phone, accepted in R26), through the drawing the owner approved (D1, R28): after the big number, as drawn (myschool-chance-light.html:54)	%
 approved	owner, R28 (all yes): owner question 14, the line when the app cannot reach its data and has nothing yet (sheet D, D5)	Snowlight can’t reach its data right now.
+pending	PENDING OWNER: under that line on My School, a school's page and Call it: what happens next with no tap	It tries again by itself.
+pending	PENDING OWNER: in its place on the two pages, where iOS says that the phone is on no network	You’re offline. This page comes back by itself.
+pending	PENDING OWNER: the button under them, which reads at once (the site has these words on such a button)	Try again
+pending	PENDING OWNER: under the grey shapes of a page, once they have stood for 8 seconds	Still loading. This is taking longer than usual.
 approved	owner, R28 (all yes): owner question 2c, the line when nothing is posted and there is no chance (sheet D, D3)	No closing or delay on file
 pending	PENDING OWNER: under the closed day's own snow, where the renders have a temperature	Snow forecast
 pending	PENDING OWNER: the same where the forecast is of ice	Ice forecast
@@ -140,6 +144,9 @@ approved	the owner's own render of the closed screen: the reason in the next sch
 pending	PENDING OWNER: the key of the card that counts the schools around	Nearby
 pending	PENDING OWNER: after those counts	within 10 miles
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Pick your school
+pending	PENDING OWNER: under the tab's name while no school is picked: My School	See if your school is closed, and the chance of no school.
+pending	PENDING OWNER: under the tab's name while no school is picked: the Map tab	See schools closing across the country, live.
+pending	PENDING OWNER: under the tab's name while no school is picked: Call it	Guess if your school will close, and see if you’re right.
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Snowlight opens to it every time.
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Use my location
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Never sent to us
@@ -156,6 +163,10 @@ approved	the owner-approved draft 3, settings-light.html (R36)	Home school, open
 approved	the lead, on the pictures of version 4's first Mac run: the button on a school's page and on its card	Make this my home school
 approved	the owner-approved draft 3, settings-light.html (R36)	Add a school
 approved	the owner-approved draft 3, settings-light.html (R36)	left
+pending	PENDING OWNER: the title of the Search tab with nothing typed	Search
+pending	PENDING OWNER: the same page, over the schools last opened from what Search found	Recently searched
+pending	PENDING OWNER: the same page, the button that empties that list, and the one that leaves the schools near you	Clear
+pending	PENDING OWNER: the same page, the row that asks where the phone is, and the heading over what it finds	Schools near you
 approved	lead R37, on Pick after a tap on Use my location where the phone gives the app none	Location is off for Snowlight.
 approved	lead R37, the button under it: the app's own page in iOS Settings	Open Settings
 approved	lead R36d, what VoiceOver says for My School's grey shapes	Loading

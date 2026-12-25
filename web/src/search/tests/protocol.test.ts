@@ -213,6 +213,24 @@ describe('worker protocol', () => {
   });
 });
 
+describe('the word school after a name', () => {
+  it('finds the school written without it, though another name has it', async () => {
+    // SYNTHETIC: a made-up district and school.
+    const place = { sub: 'Oxfell, OH', state: 'OH', lat: 40, lon: -82, weight: 100 } as const;
+    const { bytes } = encodeIndex([
+      { kind: 'district', id: 'SYND1', name: 'Quenby School District', ...place },
+      { kind: 'school', id: 'SYNQ1', name: 'Quenby Elementary', ...place },
+    ]);
+    const h = harness(() => Promise.resolve(loaded(bytes)));
+    h.send({ type: 'load', url: 'x' });
+    h.send({ type: 'query', id: 1, q: 'quenby school', limit: 16 });
+    const [, result] = await h.until(2);
+    if (result?.type !== 'result') throw new Error('expected result');
+    expect(result.results.schools.map((hit) => hit.id)).toEqual(['SYND1', 'SYNQ1']);
+    h.close();
+  });
+});
+
 describe('fetchIndex', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
