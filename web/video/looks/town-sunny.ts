@@ -525,7 +525,8 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
         const things: Thing[] = SHADES.map((one, i) =>
           shade(frame, one, 1 - smooth((t - TAKE.cloud - 0.95 - i * 0.13) / 0.3)),
         );
-        const fall = clamp((t - TAKE.and + 0.05) / 0.62);
+        const fall = clamp((t - TAKE.and + 0.1) / 0.72);
+        let out: V2 = [600, 600];
         const holds = pose(t, TAKE.and + 0.3, 0.25);
         const cheer = 1 - smooth((t - TAKE.cloud - 0.6) / 0.3);
         things.push({
@@ -543,12 +544,17 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
             });
             if (fall <= 0) return;
             const { mid, unit } = handsOf(frame.room, { ...who, carry: 1, cheer: 0, hop: 0 });
-            const drop = 1 - fall * fall;
+            // It falls out of the cloud, and grows on its way to us.
+            const down = fall ** 1.6;
+            const sway = Math.sin(Math.PI * fall);
             sheetOf(
               pen_,
-              [mid[0] + 90 * Math.sin(fall * 9) * drop, mid[1] - 40 - 1100 * drop],
-              unit,
-              { turn: 0.4 * Math.sin(fall * 9 + 1) * drop },
+              [
+                mix(out[0], mid[0], smooth(fall)) + 70 * Math.sin(fall * 9) * sway,
+                mix(out[1], mid[1] - 40, down),
+              ],
+              unit * mix(0.12, 1, smooth(fall / 0.9)),
+              { turn: 0.4 * Math.sin(fall * 9 + 1) * sway },
             );
           },
         });
@@ -559,6 +565,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
           things,
           ({ x, y, r }) => {
             const go = glide((t - TAKE.cloud + 0.3) / 1.1);
+            out = [x + mix(-760, 0, go), y + 60];
             // What is left of it: a pale disc, like a lamp that is off.
             frame.g.fillStyle = ink([112, 122, 136], 0.75 * gray);
             frame.g.beginPath();
@@ -799,7 +806,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
               if (i === 4 && go > 0) {
                 const { right } = handsOf(frame.room, who);
                 const fly = arrive(go / 0.9);
-                kite(pen_, [mix(right[0], 930, fly), mix(right[1], 800, fly)], 66 * fly, right, t, { out: fly });
+                kite(pen_, [mix(right[0], 930, fly), mix(right[1], 800, fly)], 66 * fly, right, t);
               }
             },
           }); // prettier-ignore
@@ -869,7 +876,7 @@ export const sunny = ({ heart, hub, meter, clock }: TownSet): TownPlay => {
           pen_.fill();
         }
         pen_.globalAlpha = 1 - smooth((u - 0.9) / 0.1);
-        sheetOf(pen_, p, hands.unit * mix(0.9, 0.16, u), {
+        sheetOf(pen_, p, hands.unit * mix(0.95, 0.32, u), {
           fold: 1,
           turn: Math.atan2(q[1] - p[1], q[0] - p[0]) + UP,
         });
@@ -973,7 +980,7 @@ function limb(
     drawBox(g, inside, { x: 0, y: 0, up, size: [wide, wide, high], turn: 0, wear: color }, like);
   };
   box(0, long * 0.76, size, wear);
-  box(long * 0.72, long * 0.28, size * 1.05, [255, 222, 180]);
+  box(long * 0.72, long * 0.28, size * 1.05, [255, 196, 138]);
 }
 
 /** One small cloud, `dark` from 0 white to 1 gray. */
