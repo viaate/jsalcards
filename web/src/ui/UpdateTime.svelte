@@ -241,6 +241,11 @@
       height: auto;
       padding: 0 2px;
     }
+
+    /* The account menu and the notifications offer open over part of it: no strip of it beside them. */
+    :global(body:has(.account-menu, .offer)) .updated.has-switch {
+      opacity: 0;
+    }
   }
 
   /*

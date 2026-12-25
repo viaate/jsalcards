@@ -948,6 +948,14 @@
     }
   }
 
+  /* A phone zoomed in: the words stay inside their button. */
+  @media (max-width: 319px) {
+    .action {
+      padding: 0 8px;
+      white-space: normal;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .back,
     .action,

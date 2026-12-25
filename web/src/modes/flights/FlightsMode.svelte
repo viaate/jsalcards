@@ -1431,6 +1431,13 @@
     }
   }
 
+  /* What opens from the strip there covers part of it: no edge of it shows beside that. */
+  @media (min-width: 720px) and (max-width: 1279px) {
+    :global(body:has(.account-menu, .offer, .fl-menu)) .fl-updated {
+      opacity: 0;
+    }
+  }
+
   /* On a phone the strip has no room: the line sits over the key, at the foot. */
   @media (max-width: 719px) {
     .fl-updated {
@@ -1438,8 +1445,10 @@
       right: auto;
       bottom: calc(var(--inset-bottom) + var(--edge) + var(--control-height) + 8px);
       left: calc(var(--inset-left) + var(--edge));
+      max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge));
       font-size: 12px;
       line-height: normal;
+      white-space: normal;
     }
   }
 

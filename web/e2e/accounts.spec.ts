@@ -1335,6 +1335,17 @@ function directoryFiles(data: string): void {
       rows: [school('410000100001', 'Made-up Elementary'), school('410000100002', 'Made-up High')],
     }),
   );
+  // A closings file with no school in it: the update time shows.
+  mkdirSync(path.join(data, 'live'), { recursive: true });
+  writeFileSync(
+    path.join(data, 'live/closings.json'),
+    JSON.stringify({
+      schema_version: 1,
+      generated_at: new Date().toISOString().replace(/\.\d+Z$/u, 'Z'),
+      directory: STAMP,
+      days: [],
+    }),
+  );
   mkdirSync(path.join(data, 'predictions'), { recursive: true });
   writeFileSync(
     path.join(data, 'predictions/latest.json'),
@@ -1495,6 +1506,60 @@ test.describe('a build with a directory', () => {
     await expect(page.getByRole('button', { name: 'Turn on notifications' })).toHaveCount(0);
     await page.context().close();
   });
+
+  /** Notifications as in a browser that was never asked: headless Chromium answers "denied". */
+  const neverAsked = (context: BrowserContext): Promise<void> =>
+    context.addInitScript(() => {
+      Object.defineProperty(Notification, 'permission', {
+        configurable: true,
+        get: () => 'default',
+      });
+    });
+
+  test('on a phone no cut piece of the update time shows beside the account menu or the offer', async ({
+    browser,
+  }) => {
+    const page = await schoolBehind(browser, PHONE, neverAsked);
+    const time = page.locator('.updated');
+    const account = page.getByRole('button', { name: 'Account menu for Jo' });
+    await expect(time).toHaveCSS('opacity', '1', { timeout: 20_000 });
+    await account.tap();
+    await expect(page.getByRole('menuitem').first()).toBeVisible();
+    await expect(time).toHaveCSS('opacity', '0');
+    await account.tap();
+    await expect(time).toHaveCSS('opacity', '1');
+    await page.locator('aside.detail').getByRole('button', { name: copy.actions.pin }).tap();
+    await expect(page.getByTestId('notify-offer')).toBeVisible({ timeout: 10_000 });
+    await expect(time).toHaveCSS('opacity', '0');
+    await page.context().close();
+  });
+
+  for (const width of [320, 260]) {
+    test(`at ${String(width)} px wide the offer and the panel's buttons keep all their words`, async ({
+      browser,
+    }) => {
+      const page = await schoolBehind(
+        browser,
+        { ...PHONE, viewport: { width, height: 640 } },
+        neverAsked,
+      );
+      const pin = page.locator('aside.detail').getByRole('button', { name: copy.actions.pin });
+      const inside = await pin.evaluate((node) => {
+        const words = document.createRange();
+        words.selectNodeContents(node);
+        const [ink, pill] = [words.getBoundingClientRect(), node.getBoundingClientRect()];
+        return ink.left >= pill.left && ink.right <= pill.right;
+      });
+      expect(inside).toBe(true);
+      await pin.press('Enter');
+      const offer = page.getByTestId('notify-offer');
+      await expect(offer).toBeVisible({ timeout: 10_000 });
+      const box = await offer.boundingBox();
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+      await page.context().close();
+    });
+  }
 
   /** Escape closes the account sheet alone: the school behind it stays, the focus on `back`. */
   async function escapeClosesSheet(page: Page, back: Locator): Promise<void> {

@@ -2613,6 +2613,25 @@ test('"/" goes to the search, whose pick shows in a contrast theme', async ({ pa
   expect(await outline(':not(.is-target)')).toBe('none');
 });
 
+test('shows no cut piece of the update time beside its menu, and all its words at 260 px wide', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 26 * 3_600_000) });
+  await page.goto('/?mode=flights');
+  const line = page.locator('.fl-updated');
+  await expect(line).toHaveCSS('opacity', '1', { timeout: 60_000 });
+  await page.locator('.fl-head .menu-button').click();
+  await expect(page.locator('.fl-menu')).toBeVisible();
+  await expect(line).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Escape');
+  await expect(line).toHaveCSS('opacity', '1');
+  await page.setViewportSize({ width: 260, height: 640 });
+  const box = await line.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(260);
+});
+
 test('grays an old storm file on Best time to fly: no level, no safest time, gray rows', async ({
   page,
 }) => {
