@@ -209,6 +209,27 @@ describe('her words and the picture', () => {
   });
 });
 
+describe('the words that stand there already', () => {
+  const written = (line: number, t: number): boolean =>
+    shotOf(line).written?.(clock.now(t)) !== false;
+
+  it('leaves the town, the state and the day to the sign, and "detention" to the board', () => {
+    const sign = clock.said('Bridger', 5);
+    expect(written(4, sign - 0.1)).toBe(true);
+    expect(written(4, sign + 0.1)).toBe(false);
+    const board = clock.said('detention', 10);
+    expect(written(10, board - 0.1)).toBe(true);
+    expect(written(10, board + 0.1)).toBe(false);
+    expect(drawn(board + 0.1).texts).toContain('DETENTION');
+  });
+
+  it('keeps no caption over a cut into the office', () => {
+    const { from } = clock.shots.find(({ lines }) => lines.includes(2)) ?? { from: 0 };
+    expect(written(2, from)).toBe(false);
+    expect(written(2, clock.said("You can't call", 2) + 0.02)).toBe(true);
+  });
+});
+
 describe('the ending', () => {
   const { from, to } = clock.shots.at(-1) ?? { from: 0, to: 0 };
 

@@ -156,7 +156,7 @@ export function drawSmallChair(
   part: 'behind' | 'under' | 'all' = 'all',
 ): void {
   const up = seatOf(gives);
-  const [w, d] = [0.36, 0.24];
+  const [w, d] = [0.44, 0.24];
   const fat = wide * 0.032;
   const skew = 0.05 * Math.sin(gives * 9) * (1 - gives);
   const line = (points: readonly V2[], width = fat): void => {
@@ -169,8 +169,8 @@ export function drawSmallChair(
   const post = (s: number, h: number): V2 =>
     p(x + s * w + skew - 0.24 * gives * h, y - d - Math.sin(lean) * h, up + Math.cos(lean) * h);
   if (part !== 'under') {
-    for (const s of [-1, 1]) line([post(s, 0), post(s, 0.5)]);
-    for (const h of [0.26, 0.47]) {
+    for (const s of [-1, 1]) line([post(s, 0), post(s, 0.8)]);
+    for (const h of [0.3, 0.52, 0.74]) {
       shape(g, [post(-1, h - 0.05), post(1, h - 0.05), post(1, h + 0.05), post(-1, h + 0.05)], 'rgb(112 62 32)'); // prettier-ignore
       g.strokeStyle = rgb(WOOD);
       draft(g, [post(-1, h - 0.05), post(1, h - 0.05), post(1, h + 0.05), post(-1, h + 0.05)], fat * 0.5, { closed: true }); // prettier-ignore
@@ -193,8 +193,11 @@ export function drawSmallChair(
       continue;
     }
     const spread = 0.3 * gives;
+    // It bends before it breaks.
+    const bows = 0.13 * Math.sin(Math.PI * Math.min(1, gives * 1.25));
     line([
       p(x + s * w * 0.9 + skew, y + k * d, up),
+      p(x + s * (w * 0.95 + spread / 2 + bows), y + k * (d + 0.2 * spread), up / 2),
       p(x + s * (w + spread), y + k * (d + 0.4 * spread), 0.01),
     ]);
   }
@@ -247,6 +250,25 @@ export function drawWordBoard(
   draft(g, [p(x - long / 2, y + 0.04, up - 0.05), p(x + long / 2, y + 0.04, up - 0.05)], wide * 0.022); // prettier-ignore
   g.strokeStyle = rgb(PLAIN);
   draft(g, [p(x + long * 0.24, y + 0.05, up - 0.025), p(x + long * 0.33, y + 0.05, up - 0.025)], wide * 0.02); // prettier-ignore
+}
+
+/** Where a bear went over the floor: a pad and its toes, one print after the other, on their way out. */
+export function drawPrints(g: Pen, { p }: Stage, [x, y]: V2, count: number): void {
+  for (let i = 0; i < count; i++) {
+    const [cx, cy] = [x + i * 0.25, y + i * 0.03 + (i % 2 === 0 ? 0.075 : -0.075)];
+    const pad = (dx: number, dy: number, rx: number, ry: number): void => {
+      shape(
+        g,
+        Array.from({ length: 14 }, (_, k): V2 => {
+          const w = (k / 14) * Math.PI * 2;
+          return p(cx + dx + Math.cos(w) * rx, cy + dy + Math.sin(w) * ry, 0.002);
+        }),
+        rgb([214, 150, 96], 0.85),
+      );
+    };
+    pad(0, 0, 0.065, 0.09);
+    for (const k of [-1.5, -0.5, 0.5, 1.5]) pad(0.105 - 0.01 * k * k, k * 0.055, 0.026, 0.024);
+  }
 }
 
 /** A round clock of which only the hand of the seconds is to be seen: it ticks, and tells no time. */

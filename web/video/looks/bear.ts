@@ -57,6 +57,8 @@ export interface BearPose {
   readonly wide?: number;
   /** Which way its knees bend: 1 ahead, as it walks. */
   readonly knees?: number;
+  /** How much of its round belly lies in its lap: nothing is seen through between its legs then. */
+  readonly lap?: number;
 }
 
 export interface Bear {
@@ -123,6 +125,7 @@ const SIT: BearPose = {
     [0.12, 0, 1.17],
   ],
   wide: 1.22,
+  lap: 1,
   head: [0.24, 0, 1.38],
   paws: [
     [0.5, 0.27, 0.42],
@@ -137,14 +140,14 @@ const SIT: BearPose = {
   splay: [0.7, 0.9],
 };
 
-/** On a branch or a chair: the same, its hind legs hanging down before what it sits on. */
+/** On a branch or a chair: the same, its front paws on its knees and its hind legs hanging down. */
 const PERCH: BearPose = {
   ...SIT,
   paws: [
-    [0.52, 0.15, 0.2],
-    [0.52, -0.15, 0.2],
-    [0.62, 0.44, -0.2],
-    [0.62, -0.44, -0.2],
+    [0.5, 0.3, 0.34],
+    [0.5, -0.3, 0.34],
+    [0.6, 0.4, -0.2],
+    [0.6, -0.4, -0.2],
   ],
   toes: [
     [1, 0, -0.35],
@@ -222,6 +225,7 @@ export function bearToward(a: BearPose, b: BearPose, t: number): BearPose {
     splay: [mix(a.splay[0], b.splay[0], f), mix(a.splay[1], b.splay[1], f)],
     knees: mix(a.knees ?? 1, b.knees ?? 1, f),
     wide: mix(a.wide ?? 1, b.wide ?? 1, f),
+    lap: mix(a.lap ?? 0, b.lap ?? 0, f),
   };
 }
 
@@ -387,7 +391,7 @@ export function drawBear(g: Pen, room: Room, bear: Bear): void {
   const fat = Math.min(9, Math.max(1.6, tall * 0.021));
 
   // ---- The bones, and their round pieces in the picture.
-  const { spine, paws, toes, splay, knees = 1, wide: sack = 1 } = pose;
+  const { spine, paws, toes, splay, knees = 1, wide: sack = 1, lap = 0 } = pose;
   const last = spine.length - 1;
   const axesAt = (s: number): { at: V3; on: V3; side: V3; over: V3 } => {
     const [a, b] = [along(spine, Math.max(0, s - 0.2)), along(spine, Math.min(last, s + 0.2))];
@@ -432,6 +436,8 @@ export function drawBear(g: Pen, room: Room, bear: Bear): void {
     const [high, wide] = girth(s);
     trunk.push(round(at, times(side, wide), times(over, high), times(on, 0.1 + 0.1 * smooth(Math.min(s, last - s))))); // prettier-ignore
   }
+  const belly = round([0.12 * lap, 0, 0.3], [0.32 * lap, 0, 0], [0, 0.34 * lap, 0], [0, 0, 0.27 * lap]); // prettier-ignore
+  if (lap > 0) trunk.push(belly);
   // The stub of its tail.
   const { at: rump, on: ahead, over: back } = axesAt(0);
   const tail = [bone(add(add(rump, ahead, -0.1), back, 0.06), 0.085, add(add(rump, ahead, -0.2), back, 0.05), 0.06)]; // prettier-ignore
@@ -737,6 +743,8 @@ export function drawBear(g: Pen, room: Room, bear: Bear): void {
     const onBody = upon(body);
     const over = nearLegs.slice(n + 1).map((k) => before(legFields[k]));
     if (!headAway) over.push(before(skullField));
+    // No line of its thighs runs over its belly: seen small it would be a mark there.
+    if (i > 1 && lap > 0.5) over.push(before(field([belly])));
     g.fillStyle = bright;
     around(lines(one), fat * 0.85, (p) =>
       over.some((hides) => hides(p))
@@ -812,7 +820,9 @@ export function drawBear(g: Pen, room: Room, bear: Bear): void {
   // Its eyes: round, dark and calm, with a light in each.
   for (const left of [1, -1] as const) {
     const at: V3 = [0.185, left * 0.108, 0.052];
-    const seen = smooth((faces(at, [0.9, left * 0.42, 0.12]) - 0.16) / 0.2) * light;
+    // The one on the far side is gone before it is a sliver on the bridge of its nose.
+    const far = dot(lft, toEye(pose.head)) * left < 0;
+    const seen = smooth((faces(at, [0.9, left * 0.42, 0.12]) - (far ? 0.36 : 0.16)) / (far ? 0.1 : 0.2)) * light; // prettier-ignore
     if (seen <= 0.01) continue;
     const across = unit(add(times(lft, 1), fwd, -0.4 * left));
     const open = mix(0.1, 1, clamp(eyes));

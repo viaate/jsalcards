@@ -10,7 +10,7 @@ import type { Stage } from './light.ts';
 
 /** Right and up, in the tree's meters: it is about ten high. */
 type P = readonly [right: number, up: number];
-interface Bough {
+export interface Bough {
   readonly line: readonly P[];
   readonly thick: readonly [from: number, to: number];
   /** The share of it that is still inside the trunk. */
@@ -129,12 +129,12 @@ export function drawClump(
 }
 
 /** A piece of wood between two sides, dark, with the light on its lower edge and bark along it. */
-function drawBough(
+export function drawBough(
   g: Pen,
   on: Stage,
   { line, thick, bare = 0 }: Bough,
   light: number,
-  tone: CanvasGradient,
+  tone: string | CanvasGradient,
 ): void {
   // prettier-ignore
   const { p, wide } = on;
@@ -227,10 +227,10 @@ export function drawLeaf(g: Pen, [x, y]: V2, size: number, turn: number, tip = 1
   g.moveTo(-size / 2, 0);
   g.quadraticCurveTo(-size * 0.05, -size * 0.42, size / 2, 0);
   g.quadraticCurveTo(-size * 0.05, size * 0.42, -size / 2, 0);
-  g.fillStyle = rgb([122, 122, 48]);
+  g.fillStyle = rgb([92, 196, 62]);
   g.fill();
-  g.strokeStyle = rgb([240, 236, 150]);
-  g.lineWidth = Math.max(2, size * 0.06);
+  g.strokeStyle = rgb([14, 34, 10]);
+  g.lineWidth = Math.max(2, size * 0.07);
   g.stroke();
   g.beginPath();
   g.moveTo(-size * 0.72, 0);
