@@ -106,41 +106,25 @@ struct HillScene {
         let end: CGFloat = CGFloat(plan.width) + 4
         let edges: [CGPoint] = [start, end].map { CGPoint(x: $0, y: CGFloat(plan.hill(at: Double($0)))) }
         // One bow to each side of the snowflake, both flat at its foot.
-        func hill(up: CGFloat, closedAt floor: CGFloat) -> Path {
-            let top = CGPoint(x: CGFloat(plan.middle), y: CGFloat(plan.crest) - up)
-            var path = Path()
-            path.move(to: CGPoint(x: start, y: edges[0].y - up))
-            path.addQuadCurve(to: top, control: CGPoint(x: (start + top.x) / 2, y: top.y))
-            path.addQuadCurve(to: CGPoint(x: end, y: edges[1].y - up), control: CGPoint(x: (end + top.x) / 2, y: top.y))
-            path.addLine(to: CGPoint(x: end, y: floor))
-            path.addLine(to: CGPoint(x: start, y: floor))
-            path.closeSubpath()
-            return path
-        }
+        let top = CGPoint(x: plan.middle, y: plan.crest)
+        let floor: CGFloat = CGFloat(plan.height) + 4
+        var ground = Path()
+        ground.move(to: edges[0])
+        ground.addQuadCurve(to: top, control: CGPoint(x: (start + top.x) / 2, y: top.y))
+        ground.addQuadCurve(to: edges[1], control: CGPoint(x: (end + top.x) / 2, y: top.y))
+        ground.addLine(to: CGPoint(x: end, y: floor))
+        ground.addLine(to: CGPoint(x: start, y: floor))
+        ground.closeSubpath()
         let zoom = CGAffineTransform(scaleX: unit, y: unit)
         self.plan = plan
         self.unit = unit
         self.side = side
-        snow = hill(up: 0, closedAt: CGFloat(plan.height) + 4).applying(zoom)
-        // The snowflake's foot is cut along the hill, with the icon's own gap.
-        flake = HillScene.crystal(CGPoint(x: plan.middle, y: plan.foot - HillPlan.below * plan.scale), CGFloat(plan.scale))
-            .intersection(hill(up: CGFloat(plan.crest - plan.foot), closedAt: -4)).applying(zoom)
+        snow = ground.applying(zoom)
+        var whole = Path()
+        whole.addLines(plan.flake.map { CGPoint(x: $0.x, y: $0.y) })
+        whole.closeSubpath()
+        flake = whole.applying(zoom)
         level = CGFloat(plan.level(share)) * unit
-    }
-
-    /// Three long arms up, three short ones under them for its foot.
-    private static func crystal(_ center: CGPoint, _ scale: CGFloat) -> Path {
-        let arms: [(points: [Double], turn: CGFloat)] = [
-            (points: HillPlan.long, turn: 0), (points: HillPlan.long, turn: 60), (points: HillPlan.long, turn: -60),
-            (points: HillPlan.short, turn: 120), (points: HillPlan.short, turn: -120), (points: HillPlan.short, turn: 180),
-        ]
-        return arms.reduce(Path()) { whole, arm in
-            var one = Path()
-            one.addLines(stride(from: 0, to: arm.points.count, by: 2).map { CGPoint(x: arm.points[$0], y: arm.points[$0 + 1]) })
-            one.closeSubpath()
-            let place = CGAffineTransform(translationX: center.x, y: center.y).scaledBy(x: scale, y: scale).rotated(by: arm.turn * CGFloat.pi / 180)
-            return whole.union(one.applying(place))
-        }
     }
 
     var isLit: Bool {

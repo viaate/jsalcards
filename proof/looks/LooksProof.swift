@@ -67,6 +67,8 @@ final class LooksProof: XCTestCase {
     /// The widget itself: its icon has its name under it, and a little room around it.
     private func tile(_ icon: XCUIElement) -> CGRect {
         let whole = icon.frame, wide = whole.width - 4
+        // A frame that is not on the screen is no number at all, which no file can hold.
+        guard whole.width.isFinite, whole.minX.isFinite, whole.minY.isFinite else { return .zero }
         return CGRect(x: whole.minX + 2, y: whole.minY + 2, width: wide, height: whole.height - 26.7)
     }
 
@@ -77,23 +79,32 @@ final class LooksProof: XCTestCase {
         return numbers.count > 1 ? (page: numbers[0], of: numbers[1]) : (page: 0, of: 0)
     }
 
+    /// The first page. Home alone does not always lead there: from the App Library it leads to the last page.
     private func first() {
         XCUIDevice.shared.press(.home)
         sleep(1)
-        XCUIDevice.shared.press(.home)
-        sleep(1)
-    }
-
-    private func go(_ page: Int) {
-        first()
-        for _ in 1..<max(page, 2) where page > 1 {
-            board.swipeLeft(velocity: .fast)
+        for _ in 0..<12 {
+            let page = here().page
+            if page == 1 { return }
+            if page == 0 { XCUIDevice.shared.press(.home) } else { board.swipeRight() }
             sleep(1)
         }
+        print("PROOF not on the first page: \(here())")
     }
 
-    private var isLibrary: Bool {
-        board.searchFields["App Library"].exists || board.otherElements["App Library"].firstMatch.isHittable
+    /// That page, or the last one where there are not so many.
+    private func go(_ page: Int) {
+        first()
+        turn(to: page)
+    }
+
+    private func turn(to page: Int) {
+        for _ in 0..<12 {
+            let now = here()
+            if now.page == min(page, now.of) || now.page == 0 { return }
+            if now.page < page { board.swipeLeft() } else { board.swipeRight() }
+            sleep(1)
+        }
     }
 
     /// Every page with one of ours on it, as it is now, once the widgets say this; and which look stands where.
@@ -101,15 +112,10 @@ final class LooksProof: XCTestCase {
         first()
         let said = any("label CONTAINS[c] %@", words)
         var count = 0
-        for page in 1...7 {
-            if page > 1 {
-                board.swipeLeft(velocity: .fast)
-                sleep(1)
-            }
-            guard !ours().isEmpty else {
-                if page > 2, isLibrary { break }
-                continue
-            }
+        for page in 1...max(here().of, 1) {
+            turn(to: page)
+            sleep(1)
+            guard !ours().isEmpty else { continue }
             count += 1
             let says = said.firstMatch.waitForExistence(timeout: count == 1 ? 25 : 8)
             sleep(1)
@@ -127,7 +133,7 @@ final class LooksProof: XCTestCase {
             print("PROOF not found: any widget, \(name)")
             shot("fail-\(name)")
         }
-        try? JSONSerialization.data(withJSONObject: frames, options: [.prettyPrinted, .sortedKeys]).write(to: out.appendingPathComponent("frames.json"))
+        try? JSONSerialization.data(withJSONObject: frames, options: [.prettyPrinted, .sortedKeys]).write(to: out.appendingPathComponent("frames-\(ProcessInfo.processInfo.environment["PART"] ?? "all").json"))
     }
 
     /// The Home Screen's own Edit menu, from an icon or a widget: a full page has no empty place to hold.
@@ -188,16 +194,19 @@ final class LooksProof: XCTestCase {
         let dots = board.pageIndicators.allElementsBoundByIndex.last { $0.isHittable } ?? board.pageIndicators.firstMatch
         func now() -> Int { ((dots.value as? String) ?? "").split { !$0.isNumber }.compactMap { Int($0) }.first ?? 0 }
         print("PROOF gallery: \(dots.value ?? "says no page"), wants \(want)")
-        for step in 1...9 {
+        for step in 1...14 {
             if now() == want { break }
             if take {
                 shot("gallery-\(step)")
             }
             let before = now()
-            at(0.8, 0.45).press(forDuration: 0.02, thenDragTo: at(0.1, 0.45), withVelocity: .fast, thenHoldForDuration: 0)
+            // On the iPad the gallery is a narrow sheet: half the way there is one page too.
+            let wide = board.frame.width > 700, from = wide ? 0.6 : 0.8, to = wide ? 0.4 : 0.1
+            let (one, other) = before < want ? (from, to) : (to, from)
+            at(one, 0.45).press(forDuration: 0.02, thenDragTo: at(other, 0.45), withVelocity: wide ? .default : .fast, thenHoldForDuration: 0)
             sleep(1)
             if now() == before {
-                dots.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+                dots.coordinate(withNormalizedOffset: CGVector(dx: before < want ? 0.9 : 0.1, dy: 0.5)).tap()
                 sleep(1)
             }
         }
@@ -294,49 +303,33 @@ final class LooksProof: XCTestCase {
 
     // The proofs ------------------------------------------------------------------------------------
 
+    private let all = [LooksProof.town, LooksProof.city, LooksProof.sea]
+
+    /// The second page has room. A widget goes to the top of its page: the last is the first.
+    private func putAll(_ widgets: [(look: String, size: String, page: Int)], take: Bool = false) {
+        var there: [Bool] = []
+        for one in widgets {
+            there.append(add(one.look, one.size, on: one.page, take: take && there.isEmpty))
+        }
+        XCTAssertFalse(there.contains(false), "all are on the Home Screen")
+    }
+
+    /// Every state, in color.
     func testTheLooks() throws {
-        let all = [LooksProof.town, LooksProof.city, LooksProof.sea]
         // No school picked, and widgets nobody ever told anything.
         ask("say/up=true/posted=null/chance=0.41/points=false")
         open([], 6)
-        // The second page has room. A widget goes to the top of its page: the last is the first.
-        var there: [Bool] = []
-        for (look, size, page) in [("beams", "Medium", 2), ("hill", "Medium", 2), ("night", "Medium", 2), ("hill", "Large", 3), ("beams", "Small", 3), ("hill", "Small", 3), ("beams", "Large", 4), ("night", "Small", 4)] {
-            there.append(add(look, size, on: page, take: there.isEmpty))
-        }
-        XCTAssertFalse(there.contains(false), "all are on the Home Screen")
-        guard there.contains(true) else { return }
+        putAll([("beams", "Medium", 2), ("hill", "Medium", 2), ("night", "Medium", 2), ("hill", "Large", 3), ("beams", "Small", 3), ("hill", "Small", 3), ("beams", "Large", 4), ("night", "Small", 4)], take: true)
         show("01-pick", "Pick a school")
-        tree("01-pick")
         // A school picked, before the app could draw its map.
         open(all)
         show("02-no-map", "41 percent")
         ask("say/points=true")
         open(all, 75)
         show("03-chance-41", "41 percent")
-        ask("ui/appearance/dark")
-        sleep(3)
-        show("04-chance-41-dark", "41 percent")
-        ask("ui/appearance/light")
-        // The tap opens the school in the app.
-        for look in ["hill", "beams"] {
-            guard let one = widget(look, on: 2, wide: true) else {
-                print("PROOF not found: the one to tap, \(look)")
-                continue
-            }
-            one.tap()
-            sleep(6)
-            shot("05-tapped-\(look)")
-            print("PROOF tap \(look): the app is in front: \(XCUIApplication().state == .runningForeground)")
-        }
         ask("say/chance=0.82")
         open(all)
         show("06-chance-82", "82 percent")
-        for which in ["Tinted", "Clear"] {
-            dress(which)
-            show("07-chance-82-" + which.lowercased(), "82 percent")
-        }
-        dress("Default")
         // An hour and three quarters later, with no network since, and the app never opened.
         ask("say/up=false")
         ask("clock/01112225")
@@ -347,11 +340,6 @@ final class LooksProof: XCTestCase {
         ask("clock/01120550")
         open(all)
         show("09-closed-today", "Closed today")
-        for which in ["Tinted", "Clear"] {
-            dress(which)
-            show("10-closed-today-" + which.lowercased(), "Closed today")
-        }
-        dress("Default")
         ask("say/posted=[1+0+3]/around=4")
         ask("clock/01120620")
         open(all)
@@ -371,34 +359,81 @@ final class LooksProof: XCTestCase {
         ask("clock/01122010")
         open(all)
         show("15-chance-2", "percent")
-        // The school with the long name in a city, then in the largest type.
-        ask("say/chance=0.97")
-        open([LooksProof.city, LooksProof.town, LooksProof.sea], 20)
-        show("16-long-name-97", "Northwest")
-        ask("ui/content_size/accessibility-extra-extra-extra-large")
-        open([LooksProof.city, LooksProof.town, LooksProof.sea])
-        show("17-long-name-97-largest", "Northwest")
-        ask("say/posted=[1+1+20]/around=5")
-        ask("clock/01122035")
-        open([LooksProof.city, LooksProof.town, LooksProof.sea])
-        show("18-long-name-delayed-largest", "Delayed")
-        ask("ui/content_size/large")
         // Closed the next day, said the evening before.
         ask("say/posted=[0+1+20]/around=8")
         ask("clock/01122115")
         open(all)
         show("19-closed-tomorrow", "Closed tomorrow")
+        // A Saturday.
+        ask("say/posted=null/chance=null/around=0")
+        ask("clock/01161000")
+        open(all)
+        show("22-saturday", "No school")
+    }
+
+    /// Dark, tinted and clear, the tap, the editor, the long name and the largest text.
+    func testThePicking() throws {
+        ask("say/up=true/posted=null/chance=0.82/points=true")
+        open(all, 40)
+        putAll([("beams", "Medium", 2), ("hill", "Medium", 2), ("night", "Medium", 2), ("hill", "Large", 3), ("beams", "Small", 3), ("hill", "Small", 3), ("beams", "Large", 4)])
+        open(all, 60)
+        // The tap opens the school in the app.
+        for look in ["hill", "beams"] {
+            guard let one = widget(look, on: 2, wide: true) else {
+                print("PROOF not found: the one to tap, \(look)")
+                continue
+            }
+            one.tap()
+            sleep(6)
+            shot("05-tapped-\(look)")
+            print("PROOF tap \(look): the app is in front: \(XCUIApplication().state == .runningForeground)")
+        }
         // The editor: each opens with the look it was added with; another school, then another look, which keeps it.
         edit(widget("night", on: 2, wide: true), "night", [("School", "Home school", "Lakeside"), ("Look", "Night map", "Snow hill")])
         edit(widget("beams", on: 2, wide: true), "beams", [("Look", "Light beams", "Light beams")])
         show("20-look-changed", "Lakeside")
         edit(widget("beams", on: 2, wide: true), "beams-to-night", [("Look", "Light beams", "Night map")])
         show("21-look-changed-again", "Lakeside")
-        // A Saturday.
-        ask("say/posted=null/chance=null/around=0")
-        ask("clock/01161000")
+        edit(widget("night", on: 2, wide: true), "and-back", [("Look", "Night map", "Light beams")])
+        open(all, 40)
+        ask("ui/appearance/dark")
+        sleep(3)
+        show("04-chance-82-dark", "82 percent")
+        ask("ui/appearance/light")
+        dress("Tinted")
+        show("07-chance-82-tinted", "82 percent")
+        ask("say/posted=[0+0+8]/around=7")
+        ask("clock/01120550")
         open(all)
-        show("22-saturday", "No school")
+        show("10-closed-today-tinted", "Closed today")
+        ask("say/posted=[1+0+3]/around=4")
+        ask("clock/01120620")
+        open(all)
+        show("11-delayed-tinted", "Delayed")
+        dress("Clear")
+        show("11-delayed-clear", "Delayed")
+        ask("say/posted=null/around=0/chance=0.41")
+        ask("clock/01122010")
+        open(all)
+        show("15-chance-41-clear", "41 percent")
+        ask("say/posted=[0+1+20]/around=8")
+        ask("clock/01122035")
+        open(all)
+        show("19-closed-tomorrow-clear", "Closed tomorrow")
+        dress("Default")
+        // The school with the long name in a city, then in the largest type.
+        ask("say/posted=null/around=0/chance=0.97")
+        ask("clock/01132010")
+        open([LooksProof.city, LooksProof.town, LooksProof.sea], 20)
+        show("16-long-name-97", "Northwest")
+        ask("ui/content_size/accessibility-extra-extra-extra-large")
+        open([LooksProof.city, LooksProof.town, LooksProof.sea])
+        show("17-long-name-97-largest", "Northwest")
+        ask("say/posted=[1+1+20]/around=5")
+        ask("clock/01132035")
+        open([LooksProof.city, LooksProof.town, LooksProof.sea])
+        show("18-long-name-delayed-largest", "Delayed")
+        ask("ui/content_size/large")
     }
 
     /// On the iPad, the app as it was before there were looks: its night map, of the school by the sea.
@@ -422,10 +457,10 @@ final class LooksProof: XCTestCase {
         open([LooksProof.town, LooksProof.sea], 60)
         show("after", "Lakeside")
         edit(widget("night", on: 2, wide: true), "after", [("Look", "Night map", "Night map")])
-        for (look, size) in [("hill", "Large"), ("beams", "Large"), ("beams", "Medium"), ("hill", "Medium"), ("beams", "Small"), ("hill", "Small")] {
-            print("PROOF iPad \(look) \(size): \(add(look, size, on: 2))")
+        for (look, size, page) in [("hill", "Large", 2), ("beams", "Large", 3), ("beams", "Medium", 3), ("hill", "Medium", 3), ("beams", "Small", 4), ("hill", "Small", 4)] {
+            print("PROOF iPad \(look) \(size): \(add(look, size, on: page))")
         }
-        open([LooksProof.town, LooksProof.sea], 60)
+        open([LooksProof.town, LooksProof.sea], 110)
         show("ipad-chance-41", "41 percent")
         ask("say/posted=[0+0+8]/around=7")
         ask("clock/01120550")

@@ -4,12 +4,12 @@ import glob, json, os, sys
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = sys.argv[1]
-FRAMES = json.load(open(os.path.join(OUT, "frames.json"))) if os.path.exists(os.path.join(OUT, "frames.json")) else {}
+FRAMES = {name: frames for path in glob.glob(os.path.join(OUT, "frames-*.json")) for name, frames in json.load(open(path)).items()}
 WORDS = {"hill": "Snow hill", "beams": "Light beams", "night": "Night map"}
 
 
 def font(size, heavy=False):
-    for path in ("/System/Library/Fonts/SFNS.ttf", "/usr/share/fonts/truetype/inter/Inter.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf" % ("-Bold" if heavy else "")):
+    for path in ("/System/Library/Fonts/SFNS.ttf", *glob.glob("/usr/share/fonts/**/Inter%s.?tf" % ("-Bold" if heavy else "-Medium"), recursive=True), "/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf" % ("-Bold" if heavy else "")):
         if os.path.exists(path):
             made = ImageFont.truetype(path, size)
             try:
@@ -37,7 +37,7 @@ def states():
         shown = page(name)
         if shown is None or state.startswith("ipad") or state.startswith("after"):
             continue
-        dots = shown.width / 402
+        dots = 3
         for frame in frames:
             box = [round(value * dots) for value in (frame["x"] - 8, frame["y"] - 8, frame["x"] + frame["w"] + 8, frame["y"] + frame["h"] + 8)]
             all_states.setdefault(state, {})[(frame["look"], kind(frame))] = shown.crop(box)
@@ -46,7 +46,7 @@ def states():
 
 def every(all_states):
     wide = {"small": 180, "medium": 380, "large": 380}
-    names = [name for name in all_states if not name.startswith("2") or "saturday" in name]
+    names = [name for name in all_states if "changed" not in name]
     gap, head = 18, 40
     columns = [(look, size) for look in ("hill", "beams") for size in ("small", "medium", "large")]
     width = sum(wide[size] + gap for _, size in columns) + gap

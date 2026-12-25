@@ -121,6 +121,28 @@ final class LookTests: XCTestCase {
         }
     }
 
+    /// The snowflake is the icon's: as wide and as high as its arms, not the sky around it; its foot is along the hill.
+    func testTheSnowflakeIsTheIcons() {
+        for size in NightSize.allCases {
+            for width in [size.width * 0.92, size.width, size.width * 1.1] {
+                let plan = HillPlan(size, width: width, side: 16)
+                let flake = plan.flake
+                func area(_ spots: [NightSpot]) -> Double {
+                    return zip(spots, spots.dropFirst() + spots.prefix(1)).map { $0.x * $1.y - $1.x * $0.y }.reduce(0, +) / 2
+                }
+                XCTAssertEqual(flake.map { $0.y }.min() ?? 0, plan.top, accuracy: 0.01)
+                XCTAssertEqual((flake.map { $0.x }.max() ?? 0) - plan.middle, 410.2 * plan.scale, accuracy: 0.5)
+                XCTAssertEqual(plan.middle - (flake.map { $0.x }.min() ?? 0), 410.2 * plan.scale, accuracy: 0.5)
+                XCTAssertTrue(flake.allSatisfy { $0.y <= plan.hill(at: $0.x) - (plan.crest - plan.foot) + 0.01 })
+                XCTAssertGreaterThan(flake.filter { abs($0.y - plan.hill(at: $0.x) + (plan.crest - plan.foot)) < 0.01 }.count, 10)
+                // A third of the room it stands in, and one outline that never turns back.
+                let box = 820.4 * 518 * plan.scale * plan.scale
+                XCTAssertGreaterThan(area(flake), box * 0.28)
+                XCTAssertLessThan(area(flake), box * 0.5)
+            }
+        }
+    }
+
     /// A child reads it at a glance, and so does one who sees badly: words on what they stand on, 4.5 to 1.
     func testTheWordsCanBeRead() {
         func bright(_ color: TokenColor) -> Double {
@@ -200,7 +222,10 @@ final class LookTests: XCTestCase {
                 XCTAssertGreaterThan(dot.y, view.far)
                 XCTAssertGreaterThan(hypot(dot.x - view.home.x, (dot.y - view.home.y) * 1.6), 14.8)
                 XCTAssertFalse(place.dots[..<at].contains { hypot($0.x - dot.x, $0.y - dot.y) < 2.4 })
-                // No light goes into the words.
+                // No school stands at the name, and no light goes into the words.
+                if let name = view.name {
+                    XCTAssertFalse(dot.x < name.x && dot.y > name.y)
+                }
                 if dot.x < view.wordsEnd {
                     XCTAssertGreaterThanOrEqual(dot.y - view.rise(dot.x, dot.y), min(view.words, dot.y))
                 }
