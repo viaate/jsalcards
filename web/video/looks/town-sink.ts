@@ -142,12 +142,23 @@ export const sink = ({ hub, heart, axis, places, meter, clock, name }: TownSet):
     return sightOf({ ...seat, size, scale: meter * size });
   };
   let post: Post | null = null;
+  /** The water in the street: long, and its edge goes up and down in small waves that move on. */
+  const stream = (on: Place, x: number, y: number, a: number, b: number, t: number): V2[] =>
+    Array.from({ length: 128 }, (_, i): V2 => {
+      const w = (i / 128) * Math.PI * 2;
+      const along = x + a * Math.cos(w);
+      const wave = 2.6 * Math.sin(along / 11 - t * 1.6) + 1.7 * Math.sin(along / 5.2 + t * 2.1);
+      return on.p(along, y + b * Math.sin(w) + wave * Math.min(1, b / 14));
+    });
   const flood = ({ g }: Frame, on: Place, t: number): void => {
     const grows = smooth((t - 1.25) / 0.95);
     if (grows <= 0) return;
     const runs = smooth((t - 2.02) / 1.2);
-    const lines = [poolLine(on, 4, 70, mix(66, 128, grows), mix(4, 66, grows), t, 1.3)];
-    if (runs > 0) lines.push(poolLine(on, 14 + 30 * runs, mix(126, 135, runs), mix(60, 260, runs), mix(4, 16, runs), t, 4)); // prettier-ignore
+    // It reaches as far along the street as the stream does, or a dry notch stands between them.
+    const wide = 60 * runs;
+    const lines = [poolLine(on, 4 + wide, 70, mix(66, 128, grows) + wide, mix(4, 66, grows), t, 1.3)]; // prettier-ignore
+    // It starts well inside the round one: no thin tip of it comes out of the side.
+    if (runs > 0) lines.push(stream(on, 14 + 30 * runs, mix(126, 124, runs), mix(20, 260, runs), mix(4, 30, runs), t)); // prettier-ignore
     g.save();
     g.beginPath();
     for (const [x, y] of [[-600, 63], ...EDGE, [600, 60], [600, 300], [-600, 300]] as const)
@@ -268,19 +279,31 @@ export const sink = ({ hub, heart, axis, places, meter, clock, name }: TownSet):
           }
           drawBank(ink, on, y + 0.12, snow * (0.72 + 0.14 * r), r * 2.1 + 0.6, tone);
         });
-        // What it pours out: thick under it, thinner to the sides, and more when it pushes.
-        for (let i = 0; i < 260; i++) {
+        // What it pours out: thick under it, thinner to the sides. On its word the wind comes, and
+        // it is a blizzard: all of it flies across the picture, and stays so.
+        const gale = smooth((since - heave + 0.12) / 0.4);
+        ink.lineCap = 'round';
+        for (let i = 0; i < 760; i++) {
           const [a, b, c] = [chance(i, 51), chance(i, 52), chance(i, 53)];
-          const age = (since * (0.46 + 0.3 * c) + b + 0.05) % 1;
-          const wide = 260 + 300 * age;
-          const x = 500 + (a * 2 - 1) * wide + 24 * Math.sin(since * 5 + i);
-          const y = mix(885, 1640, age ** 1.15);
-          const much = smooth(age / 0.08) * smooth((1 - age) / 0.15) * (i < 150 ? 1 : push);
+          const speed = 0.46 + 0.3 * c;
+          const age = (since * speed + b + 0.05) % 1;
+          const wide = 260 + 300 * age + 420 * gale;
+          const drift = gale * (mix(-150, 560, age) - 160);
+          const x = 500 + (a * 2 - 1) * wide + drift + 24 * Math.sin(since * 5 + i);
+          // The far ones come down behind, the near ones before us.
+          const y = mix(885, mix(1330, 1700, c), age ** 1.15);
+          const much = smooth(age / 0.08) * smooth((1 - age) / 0.15) * (i < 170 ? 1 : Math.max(0.8 * push, gale)); // prettier-ignore
           if (much <= 0.02) continue;
+          const r = (3.4 + 7.6 * c * c) * (0.8 + 0.4 * age);
+          // Fast enough, a flake is a thin line the way it goes. The nearest stay round: they are snow.
+          const line = gale * (i % 4 === 0 ? 0.18 : 1);
+          const long = line * (30 + 62 * c);
           ink.beginPath();
-          ink.arc(x, y, (4 + 8 * c * c) * (0.8 + 0.4 * age), 0, 7);
-          ink.fillStyle = rgb([252, 250, 246], 0.92 * much);
-          ink.fill();
+          ink.moveTo(x - long, y - long * 0.62);
+          ink.lineTo(x + 0.1, y);
+          ink.lineWidth = r * (2 - 1.36 * line);
+          ink.strokeStyle = rgb([252, 250, 246], 0.92 * much * (1 - 0.3 * line));
+          ink.stroke();
         }
         const shake = push > 0.5 ? 5 * Math.sin(since * 42) * push : 0;
         drawCloud(ink, [500 + shake, 778 + 16 * push + 7 * Math.sin(since * 2.4)], 205, push, since, 0.4 * Math.sin(since * 1.3)); // prettier-ignore
@@ -654,7 +677,8 @@ export const sink = ({ hub, heart, axis, places, meter, clock, name }: TownSet):
         const gone = after('all gone', 8);
         const ends = since + left - 0.42;
         // The water comes up from below, over one row of lights after another.
-        const deep = mix(-0.55, 0.52, 0.62 * clamp((since - 0.05) / 1.5) + 0.38 * smooth((since - 0.9) / 1.5)); // prettier-ignore
+        const lasts = (since + left) / 2.56;
+        const deep = mix(-0.55, 0.52, 0.62 * clamp((since - 0.05) / (1.5 * lasts)) + 0.38 * smooth((since - 0.9 * lasts) / (1.6 * lasts))); // prettier-ignore
         const high = 1.62;
         NEAR.forEach((x, i) => {
           const at = mix(gone + 0.08, ends, i / (NEAR.length - 1));
@@ -778,12 +802,13 @@ export const sink = ({ hub, heart, axis, places, meter, clock, name }: TownSet):
         const basin: Sink = { x: 0.55, y: 0, size: 0.44, turn: -6 * deg, t: since, level: 0.86, run: 0 }; // prettier-ignore
         drawSink(ink, on, basin);
         drip(on, basin, (since / 0.62 + 0.42) % 1, 0.59);
-        const leaves = Math.max(0, since - (since + left - 0.8));
-        const turns = smooth((leaves + 0.06) / 0.3);
-        const far = 1.85 * clamp((leaves - 0.12) / 0.8) ** 1.15;
+        // It has looked at us for long enough. It turns, and goes at its own pace: the cut comes first.
+        const leaves = Math.max(0, 1.06 - left);
+        const turns = smooth(leaves / 0.4);
+        const far = 1.42 * Math.max(0, leaves - 0.22) ** 1.2;
         const size = 1.2;
         const us = after('goose', 10);
-        const walk = smooth((leaves - 0.05) / 0.12);
+        const walk = smooth((leaves - 0.14) / 0.16);
         drawGoose(ink, frame.room, {
           ...on.at(-0.42 - far, 0.12),
           size: size * on.scale,
