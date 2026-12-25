@@ -1,6 +1,6 @@
-# The app with its two parts for other places in it: the Lock Screen's widgets (Widget/) and the live card in Messages
+# The app with its two parts for other places in it: the widgets of the Lock Screen and the Home Screen (Widget/) and the live card in Messages
 # (Card/, project-card.yml). It is project.yml whole, and what the two need on top of it: two extensions, one app group
-# in which the app leaves the home school for the widgets, and the app's own address (Card/Opens.plist), by which a tap
+# in which the app leaves the saved schools and their maps for the widgets, and the app's own address (Card/Opens.plist), by which a tap
 # on a card or a widget opens a school in it. XcodeGen makes ios/SnowlightWithWidget.xcodeproj of it, beside
 # project.yml's own ios/Snowlight.xcodeproj, which it does not touch.
 #
@@ -38,11 +38,13 @@ targets:
       - path: SnowlightKit/Sources/SnowlightKit/Net/KeptFiles.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/LiveFetcher.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/LiveSchool.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Net/NightFiles.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/PhoneOnline.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/SharedPlace.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/SiteFetcher.swift
       - path: SnowlightKit/Sources/SnowlightKit/Shell/Names.swift
       - path: SnowlightKit/Sources/SnowlightKit/Shell/Shown.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Tokens/Colors.swift
     dependencies:
       - package: SnowlightCore
     configFiles:

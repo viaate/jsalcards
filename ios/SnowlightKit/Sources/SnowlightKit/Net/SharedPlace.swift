@@ -1,6 +1,7 @@
 // The folder the app shares with its widgets: the app group's (ios/Widget/AppGroup.entitlements). In it stand the home
-// school's id, which the app writes (Shell/LockWidgets.swift), and the copies a widget keeps of the public files it
-// read (Net/KeptFiles.swift), and nothing else.
+// school's id and the list of the saved schools, which the app writes (Shell/LockWidgets.swift), the night map's pictures,
+// which it draws (Net/NightFiles.swift), and the copies a widget keeps of the public files it read (Net/KeptFiles.swift),
+// and nothing else.
 //
 // The group's name is in the Info.plist of the app and of the widgets alike, made from the app's own identifier, which
 // is another one on a phone with a free Apple account. An app built without the widgets has no such line there, and so
@@ -43,5 +44,25 @@ enum SharedPlace {
             try? FileManager.default.removeItem(at: file)
         }
         return true
+    }
+
+    /// The saved schools, for the editor of the Home Screen's widget.
+    static func schools() -> [SharedSchool] {
+        guard let folder = SharedPlace.folder() else {
+            return []
+        }
+        return SharedSchools.read(try? Data(contentsOf: SharedSchools.file(in: folder)))
+    }
+
+    /// Writes them, where they are others than those there.
+    static func put(_ chosen: ChosenSchools) {
+        guard let folder = SharedPlace.folder() else {
+            return
+        }
+        let file: URL = SharedSchools.file(in: folder)
+        let next: Data = SharedSchools.bytes(of: chosen)
+        if (try? Data(contentsOf: file)) != next {
+            try? next.write(to: file, options: .atomic)
+        }
     }
 }

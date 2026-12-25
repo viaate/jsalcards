@@ -1,6 +1,6 @@
 // The Lock Screen's widgets: the round one and the wide one, two sizes of one widget, both in the picker. What they
 // say is SnowlightCore's (Screens/Glance.swift), each face with the moment it is from; this folder reads the files for
-// it (WidgetReads.swift) and draws it (LockViews.swift). A larger one for the Home Screen takes the same faces.
+// it (WidgetReads.swift) and draws it (LockViews.swift). The Home Screen's takes the same faces (HomeWidget.swift).
 //
 // iOS is handed every face until long after it will have asked again, so nothing on the Lock Screen outlives what was
 // read, and is asked to come back at the moment SnowlightCore names: often in the hours when schools decide, seldom in
@@ -15,6 +15,7 @@ import WidgetKit
 @main
 struct SnowlightWidgets: WidgetBundle {
     var body: some Widget {
+        HomeWidget()
         LockWidget()
     }
 }

@@ -150,6 +150,12 @@ public struct ChosenSchools: Equatable, Sendable {
         return saved.ids.map { HomeSchool(id: $0) }
     }
 
+    /// The saved schools as the widgets have them: home first, and none that is no longer listed.
+    public var listed: [HomeSchool] {
+        let rest = all.filter { !isLost($0) && $0 != home }
+        return allLost ? [] : [home].compactMap { $0 } + rest
+    }
+
     /// Whether five schools are saved.
     public var isFull: Bool {
         return saved.ids.count >= SavedSchools.most

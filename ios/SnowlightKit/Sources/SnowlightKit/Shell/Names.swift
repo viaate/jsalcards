@@ -12,6 +12,7 @@
 // itself (AppearanceChoice.kept, keep and forget), so its stored word never crosses into
 // this package.
 
+import SnowlightCore
 import SwiftUI
 
 /// One of Apple's system symbols. It gives its image and nothing else.
@@ -79,6 +80,26 @@ struct SymbolName {
     static let house = SymbolName(name: "house")
     /// What was read is too old, or nothing was.
     static let noCloud = SymbolName(name: "icloud.slash")
+}
+
+/// The map under the Home Screen's widget before it is a school's own (ios/Widget/Night.xcassets): the gallery's.
+struct MadeUpNight {
+    fileprivate let name: String
+
+    var picture: UIImage? {
+        UIImage(named: name)
+    }
+
+    static func map(_ size: NightSize) -> MadeUpNight {
+        switch size {
+        case .small:
+            return MadeUpNight(name: "night.small")
+        case .medium:
+            return MadeUpNight(name: "night.medium")
+        case .large:
+            return MadeUpNight(name: "night.large")
+        }
+    }
 }
 
 /// One of the app's own glyphs: approved draft 3's drawings, each one flat filled path in

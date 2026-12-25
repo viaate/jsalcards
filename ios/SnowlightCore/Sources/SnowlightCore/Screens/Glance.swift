@@ -15,8 +15,8 @@
 //     its own day, but with the time it was last known and no ring;
 //   - that nothing is posted is said with the time it is of, always.
 //
-// The faces are values with no size: the two of the Lock Screen draw `round` and `lines`, and a larger widget for the
-// Home Screen, when there is one, has the day, the school and the number by themselves.
+// The faces are values with no size: the two of the Lock Screen draw `round` and `lines`, and the
+// Home Screen's draws `night` (Screens/Night.swift).
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
@@ -34,6 +34,8 @@ struct GlanceInput {
     let postedAlone: Bool
     /// Whether the phone was online at the reads.
     let online: Bool
+    /// The schools around it, for the Home Screen's widget; nil where the app has not said them.
+    var ground: NightGround? = nil
 }
 
 /// One face.
@@ -83,6 +85,8 @@ public struct Glance: Equatable, Sendable {
     public let made: Int64?
     /// What a tap opens: the school in the app; nil for the app as it opens.
     public let opens: HomeSchool?
+    /// The Home Screen's own part (Screens/Night.swift).
+    public internal(set) var night: Night
 
     /// The address a tap opens.
     public var page: URL? {
@@ -96,6 +100,15 @@ public struct Glance: Equatable, Sendable {
 
     public static var about: ShownText {
         return AppWords.widgetAbout
+    }
+
+    /// The Home Screen's, in the same place.
+    public static var nightName: ShownText {
+        return AppWords.yourSchool
+    }
+
+    public static var nightAbout: ShownText {
+        return NightLines.about
     }
 
     /// The face before anything is known: shapes, which the system draws in the place of the words.
@@ -142,8 +155,9 @@ private let glanceMoments = 60
 func glancePlan(_ input: GlanceInput, now: Int64) -> GlancePlan {
     var entries: [GlanceEntry] = []
     var at = now
+    let around = nightPosted(input.ground, input.page?.closings)
     while true {
-        let face = GlanceTeller(input: input, now: at, isFirst: at == now)
+        let face = GlanceTeller(input: input, now: at, isFirst: at == now, around: around)
         let glance = face.glance()
         if entries.last?.glance != glance {
             entries.append(GlanceEntry(from: at, glance: glance))
@@ -165,7 +179,7 @@ func glancePlan(_ input: GlanceInput, now: Int64) -> GlancePlan {
 
 /// The face of one moment that is not the reads' own.
 func glanceFace(_ input: GlanceInput, now: Int64) -> Glance {
-    return GlanceTeller(input: input, now: now, isFirst: false).glance()
+    return GlanceTeller(input: input, now: now, isFirst: false, around: nightPosted(input.ground, input.page?.closings)).glance()
 }
 
 /// Says one face.
@@ -174,6 +188,8 @@ private struct GlanceTeller {
     let now: Int64
     /// Whether it is the face of the moment of the reads.
     let isFirst: Bool
+    /// What is posted for the schools around.
+    let around: [NightPosted]
 
     func glance() -> Glance {
         guard let school = input.school, !input.isGone else {
@@ -186,20 +202,35 @@ private struct GlanceTeller {
         let model = mySchoolModel(page)
         if let row = posted(model.lead, page), let said = GlanceLines.posted(
             row.row, day: row.day, which: row.which, school: school, name: name, made: page.closings?.generatedAtMs, isOld: !isFresh(page.closings?.generatedAtMs),
-            viewer: page.viewerZone, now: now
+            viewer: page.viewerZone, now: now, around: posted(around: row.day)
         ) {
-            return said
+            return lit(said, on: row.day)
         }
         if !input.postedAlone, let today = schoolToday(now, page.schoolZone) {
             if case .chance = model.lead, let chance = model.chance, let made = chanceMade(page),
                let said = GlanceLines.chance(chance, today: today, school: school, name: name, made: made) {
-                return said
+                return lit(said, on: chance.day)
             }
             if let said = quiet(page, today: today, school: school, name: name) {
-                return said
+                return lit(said, on: mapDay(now, page.schoolZone))
             }
         }
         return GlanceLines.old(school: school, name: name, since: since(page), viewer: page.viewerZone, now: now, isOffline: isOffline)
+    }
+
+    /// The schools around that are posted for the day the face is about, by a file as young as a chance needs.
+    private func lit(_ glance: Glance, on day: String?) -> Glance {
+        guard let found = day.flatMap({ posted(around: $0) }) else {
+            return glance
+        }
+        var face = glance
+        face.night.closed = found.closed
+        face.night.delayed = found.delayed
+        return face
+    }
+
+    private func posted(around day: String) -> NightPosted? {
+        return isFresh(input.page?.closings?.generatedAtMs) ? around.first { $0.day == day } : nil
     }
 
     /// The face after the last: that there is no update since then, by its date, which is right on any day.

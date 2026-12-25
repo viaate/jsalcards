@@ -18,13 +18,15 @@ enum GlanceLines {
             round: Glance.Round(ring: min(chance.fraction, mostOfAChance), word: number, tag: tag),
             lines: Glance.Lines(first: [spaced(number, when)], second: [SiteWords.chanceNoSchool], third: third(name, chance.day)),
             spoken: spoken([spaced(percent(chance.number), lowered(chance.meaning)), name]),
-            school: name, day: day, made: made, opens: school
+            school: name, day: day, made: made, opens: school,
+            night: NightLines.chance(chance, fraction: min(chance.fraction, mostOfAChance), when: when)
         )
     }
 
     /// "Closed today", "Posted 5:42 AM", the school; the other statuses in the same way.
     static func posted(
-        _ row: StatusRow, day: String, which: PostedDay, school: HomeSchool, name: ShownText?, made: Int64?, isOld: Bool, viewer: String?, now: Int64
+        _ row: StatusRow, day: String, which: PostedDay, school: HomeSchool, name: ShownText?, made: Int64?, isOld: Bool, viewer: String?, now: Int64,
+        around: NightPosted? = nil
     ) -> Glance? {
         guard let tag = tag(day), let dayLine = try? AppFormat.dayLine(day) else {
             return nil
@@ -54,7 +56,12 @@ enum GlanceLines {
             round: Glance.Round(ring: isClosed && !isOld ? 1 : nil, word: short, tag: tag),
             lines: Glance.Lines(first: firsts, second: second, third: third(name, day)),
             spoken: spoken([firsts.first, second.first, name]),
-            school: name, day: dayLine, made: made, opens: school
+            school: name, day: dayLine, made: made, opens: school,
+            night: NightLines.posted(
+                key, word: short, when: which == .today ? AppWords.today : AppWords.tomorrow, time: nightTime(row),
+                posted: isOld ? made.flatMap { stamped(SiteWords.liveUpdated, $0, viewer: viewer, now: now).first } : row.announcedAt.flatMap { stamped(SiteWords.detailPosted, $0, viewer: viewer, now: now).first },
+                isOld: isOld, count: isClosed && !isOld ? NightLines.count(around) : nil
+            )
         )
     }
 
@@ -76,7 +83,8 @@ enum GlanceLines {
         return Glance(
             kind: .nothing, round: Glance.Round(ring: nil, word: nil, tag: tag),
             lines: Glance.Lines(first: [line, spaced(AppWords.nothingPostedShort, dayName(tag))], second: updated, third: third(name, day)),
-            spoken: spoken([line, updated.first, name]), school: name, day: dayLine, made: made, opens: school
+            spoken: spoken([line, updated.first, name]), school: name, day: dayLine, made: made, opens: school,
+            night: NightLines.nothing(when)
         )
     }
 
@@ -95,10 +103,13 @@ enum GlanceLines {
         if let coming = next, let when = coming.after == nil && isWeekend ? try? SiteFormat.weekday(coming.shows) : try? SiteFormat.day(coming.shows) {
             second = [spaced(AppWords.nextChance, when)]
         }
+        guard let night = NightLines.off(day: day, isWeekend: isWeekend) else {
+            return nil
+        }
         return Glance(
             kind: .off, round: Glance.Round(ring: nil, word: nil, tag: tag),
             lines: Glance.Lines(first: [line], second: second, third: third(name, day)),
-            spoken: spoken([line, second.first, name]), school: name, day: dayLine, made: nil, opens: school
+            spoken: spoken([line, second.first, name]), school: name, day: dayLine, made: nil, opens: school, night: night
         )
     }
 
@@ -110,7 +121,8 @@ enum GlanceLines {
         return Glance(
             kind: .old, round: Glance.Round(ring: nil, word: nil, tag: AppWords.noData),
             lines: Glance.Lines(first: [line], second: second, third: [name].compactMap { $0 } + [AppWords.yourSchool]),
-            spoken: spoken([line, second.first, name]), school: name, day: nil, made: since, opens: school
+            spoken: spoken([line, second.first, name]), school: name, day: nil, made: since, opens: school,
+            night: NightLines.old(since: times.first, isOffline: isOffline)
         )
     }
 
@@ -119,7 +131,7 @@ enum GlanceLines {
         return Glance(
             kind: .pick, round: Glance.Round(ring: nil, word: nil, tag: AppWords.pick),
             lines: Glance.Lines(first: [AppWords.pickASchool], second: [AppWords.inSnowlight], third: []),
-            spoken: spaced(AppWords.pickASchool, AppWords.inSnowlight), school: nil, day: nil, made: nil, opens: nil
+            spoken: spaced(AppWords.pickASchool, AppWords.inSnowlight), school: nil, day: nil, made: nil, opens: nil, night: NightLines.pick
         )
     }
 
@@ -127,7 +139,7 @@ enum GlanceLines {
         return Glance(
             kind: .loading, round: Glance.Round(ring: nil, word: nil, tag: AppWords.loading),
             lines: Glance.Lines(first: [SiteWords.appName], second: [SiteWords.chanceNoSchool], third: [AppWords.yourSchool]),
-            spoken: AppWords.loading, school: nil, day: nil, made: nil, opens: nil
+            spoken: AppWords.loading, school: nil, day: nil, made: nil, opens: nil, night: NightLines.loading
         )
     }
 
@@ -186,6 +198,20 @@ enum GlanceLines {
         }
         let shift = row.shiftMinutes.map { Double($0) }
         return row.status == .delayed ? (try? SiteFormat.delay(shift: shift, clock: nil)) ?? nil : (try? SiteFormat.dismissal(shift: shift, clock: nil)) ?? nil
+    }
+
+    /// "Starts at 10:00 AM", "Dismissal at 12:30 PM", else by how much, in the site's words; nil where the row says neither.
+    private static func nightTime(_ row: StatusRow) -> ShownText? {
+        let clock = row.clockMinute.map { Double($0) }
+        let shift = clock == nil ? row.shiftMinutes.map { Double($0) } : nil
+        switch row.status {
+        case .delayed:
+            return (try? SiteFormat.delay(shift: shift, clock: clock)) ?? nil
+        case .earlyDismissal:
+            return (try? SiteFormat.dismissal(shift: shift, clock: clock)) ?? nil
+        case .closed, .remote:
+            return nil
+        }
     }
 
     /// A word and a time on the viewer's clock: "Posted 5:42 AM"; of another day, that day's short name in it, "Posted Mon

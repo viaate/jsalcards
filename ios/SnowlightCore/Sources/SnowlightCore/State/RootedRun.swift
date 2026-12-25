@@ -219,18 +219,18 @@ public struct RootedRun {
 
     /// What a widget shows now and until it is asked again (Screens/Glance.swift), by what is had: `online` is the
     /// system's word of the network, and `school` the home school; nil for none.
-    public func glances(of school: HomeSchool?, online: Bool, at now: LiveMoment, zone: Data) -> GlancePlan {
+    public func glances(of school: HomeSchool?, on ground: NightGround? = nil, online: Bool, at now: LiveMoment, zone: Data) -> GlancePlan {
         let told = run.told(at: now, zone: zone)
         return glancePlan(GlanceInput(
-            school: school, isGone: run.schoolGone, page: told?.page, postedAlone: told?.postedAlone ?? false, online: online
+            school: school, isGone: run.schoolGone, page: told?.page, postedAlone: told?.postedAlone ?? false, online: online, ground: ground
         ), now: now.wall)
     }
 
     /// What it would show now alone: the app has the widgets drawn anew where this changes.
-    public func glance(of school: HomeSchool?, online: Bool, at now: LiveMoment, zone: Data) -> Glance {
+    public func glance(of school: HomeSchool?, on ground: NightGround? = nil, online: Bool, at now: LiveMoment, zone: Data) -> Glance {
         let told = run.told(at: now, zone: zone)
         return glanceFace(GlanceInput(
-            school: school, isGone: run.schoolGone, page: told?.page, postedAlone: told?.postedAlone ?? false, online: online
+            school: school, isGone: run.schoolGone, page: told?.page, postedAlone: told?.postedAlone ?? false, online: online, ground: ground
         ), now: now.wall)
     }
 

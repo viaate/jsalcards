@@ -1,8 +1,9 @@
-// What the app tells its Lock Screen widgets (ios/Widget): which school is home, and that there is something new. It
+// What the app tells its widgets (ios/Widget): which school is home, which are saved, and that there is something new. It
 // hands them no number and no word: a widget reads the small files it needs by itself, so it is right on days the app
 // is not opened too. iOS is asked to have them drawn anew
 //
 //   - at once when another school is home, or none;
+//   - when a map has been drawn for the Home Screen's (Map/NightPictures.swift);
 //   - each time the app comes to the front;
 //   - while it is there, whenever what a widget would say changes (`LiveSchool.glance`), or the files it says it by. The
 //     app's files come one after another, so this waits a few seconds for the last of them, and longer than a widget
@@ -27,6 +28,18 @@ enum LockWidgets {
         if isThere, SharedPlace.put(home) {
             drawAnew()
         }
+    }
+
+    /// The saved schools, for the editor of the Home Screen's.
+    static func list(_ chosen: ChosenSchools) {
+        if isThere {
+            SharedPlace.put(chosen)
+        }
+    }
+
+    /// There is a new picture for the Home Screen's.
+    static func drawnTheMap() {
+        drawAnew()
     }
 
     static func front(_ inFront: Bool) {

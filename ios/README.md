@@ -17,7 +17,7 @@ below).
 | `App/` | The app's entry point, five lines. |
 | `project.yml` | The XcodeGen spec. The `.xcodeproj` is made from it on the Mac runner and never committed. |
 | `Card/` | The app's part in Messages: the live card, an extension that draws a texted school's day in the chat and keeps it up to date ("The live card in Messages" below). |
-| `Widget/`, `project-widget.yml` | The Lock Screen's two widgets, and the spec that builds the app with both extensions, for a phone and for the App Store. `project.yml` names none of it ("The Lock Screen's widgets" below). |
+| `Widget/`, `project-widget.yml` | The widgets of the Lock Screen and of the Home Screen, and the spec that builds the app with both extensions, for a phone and for the App Store. `project.yml` names none of it ("The Lock Screen's widgets" and "The Home Screen's widget" below). |
 | `project-card.yml` | The live card's own part of that spec, taken in by one line of it. Without that line the app has no card and no button for one. |
 | `App.xcconfig` | The app target's settings file (M6): the real identifier where signing is off, and the git-ignored `Local.xcconfig` where it exists. |
 | `open.command`, `ON-YOUR-IPHONE.md` | M6: on the Mac, make the project and open it in Xcode; the owner's one-page guide. |
@@ -2341,7 +2341,7 @@ window, a finger high and over no other. None opens the share sheet, whose parts
 
 `.github/workflows/ios-store.yml` builds the app on one of GitHub's Macs, signs it for the App Store and
 sends it to Apple. From there it goes to TestFlight, which puts it on the owner's phone, and the same build
-can be sent in for the App Store. What goes is `project-widget.yml`'s app: with the Lock Screen's widgets and the
+can be sent in for the App Store. What goes is `project-widget.yml`'s app: with the widgets and the
 live card in Messages. **The switch for the card** is one line of `ios-store.yml`, `STORE_CARD: with`: with `without`
 there, the build has no card and no button for one, and nothing else of it changes. `tools/store.sh` then builds from a
 copy of that file without the line `- project-card.yml`; the project itself, and so the app on the owner's phone, keeps
@@ -2696,8 +2696,8 @@ three has a drawing: they are the page's own grey line, link and row. The pictur
 
 Two sizes of one widget, both in the picker (`Widget/`). The round one is a closed ring filled to the chance, with
 "41%" and "TUE" in it. The wide one has three lines: "41% tomorrow", "Chance of no school" and the school. When a
-closing is posted the ring is whole and says "Closed", and the lines say "Closed today" and "Posted 5:42 AM". A
-Home Screen size waits for its drawing; it can take the same faces, with no change to how the files are read.
+closing is posted the ring is whole and says "Closed", and the lines say "Closed today" and "Posted 5:42 AM". The
+Home Screen's takes the same faces from the same reads (below).
 
 **What they say** is SnowlightCore's (`Screens/Glance.swift`), read off the model of My School at that moment, so it
 is the app's own number and the app's own day. iOS is handed the faces of the next 30 hours at once, each with the
@@ -2736,8 +2736,8 @@ its true time, for the next time, and a file that has not changed is not sent ag
 minutes from 5 to 11 PM before a school day and every 15 from 4:30 to 8 AM on one, on the school's clock, once an hour
 in between, and every four hours where no school day is near: about 50 on a school day.
 
-**What the app tells them.** One thing: the home school's id, in a file of the shared folder
-(`Net/SharedPlace.swift`). It has them drawn anew when that changes, each time it comes to the front, and while it is
+**What the app tells them.** The home school's id, in a file of the shared folder (`Net/SharedPlace.swift`), and for the Home
+Screen's the list of the saved schools and their maps. It has them drawn anew when the home school changes, when a map has been drawn, each time it comes to the front, and while it is
 there, a few seconds after what they say would change (`Shell/LockWidgets.swift`). A tap on one opens that school in the app.
 Before a phone just started is unlocked, that file cannot be read: they then say that there is no update, and not that
 no school is picked.
@@ -2753,6 +2753,39 @@ that Info.plist line there is no shared folder, and nothing of this is done.
 **A free Apple Account.** Whether one signs an extension and an app group on the owner's phone is not known until
 it is tried. Apple's table "Supported capabilities (iOS)" ticks App Groups for a free account, and an
 extension is no capability.
+
+### The Home Screen's widget
+
+The night map, small, medium and large (`Widget/HomeWidget.swift`, `HomeViews.swift`): the roads and the water around the
+school on black, a light on the school, a dot for each school around, and big words. The words stand in the widget, never in the
+picture. What each says is `Night`, a part of the same `Glance` the Lock Screen shows, so the two never differ.
+
+| What is so | The light on the school | The words |
+|---|---|---|
+| a chance | a teal ring, as full as the chance and never whole | 41% / Chance of no school / Tomorrow |
+| closed, delayed, remote, let out early | that status's own color | Closed / 66 of 96 nearby schools / Today · Posted 5:42 AM |
+| the same, not said again for 90 minutes | its outline, on a dimmer map | Closed, and Updated 5:52 AM |
+| a school day, nothing posted | white | Not posted / Today |
+| a weekend or a break | white | No school / Saturday / Back Monday |
+| too old, or never read | out | No update / Since 6:12 PM, or No data / Tap to open |
+| no school picked | a white plus | Pick a school / Tap to pick |
+
+**The other lights are real schools.** Each dot is a school of `points.bin`, where it stands. It is lit blue or amber only
+where a closings file of the last 90 minutes, of the same edition of the directory, says it is closed or delayed on the very day the words are
+about. "Nearby" is 15 miles around, on every size.
+
+**The map.** A widget cannot run a map engine in its memory. The app draws one picture for each size of each saved school
+(`Map/NightPictures.swift`, by the style `Map/Styles/night.json`, drawn from the same street tiles as the app's own map), while it is in
+front and online, and leaves them in the shared folder with the dots' places (`NightGround`, `Net/NightFiles.swift`). A picture is drawn once, and
+again only for another edition of the directory. Until it is there, the widget is black with faint rings around the school's light, and says the same words.
+
+**Whose school.** The widget's own editor lists "Home school" and each saved school. One taken out of the app's list stays the widget's school until
+another is chosen. The Lock Screen's have no such choice: they show the home school.
+
+**In the gallery** it shows a made-up school's map (`Widget/Night.xcassets`) and says whose map it is, © OpenStreetMap contributors.
+
+**What it reads** is what the Lock Screen's read, once for both: a reading of a school that is under way, or just made, is
+handed to every widget of that school (`WidgetReads.swift`).
 
 **`tools/phone.sh` tries it and does without it.** It builds the form with the two extensions first, in a build
 folder of its own, reads back from what was signed that both the app and the extension have the group, and

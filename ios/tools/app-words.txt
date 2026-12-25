@@ -225,3 +225,17 @@ pending	the Lock Screen's widgets: the widgets' name in the picker	Snow day
 pending	the Lock Screen's widgets: what the picker says of them	The chance of no school, and the closing once it is posted.
 pending	PENDING LEAD: lane app-one, on Call it	Your pick at another school is waiting for your answer.
 pending	PENDING LEAD: lane app-one, in the map's key	No closings on the map now.
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: after the snow's amount	of snow
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: between the two numbers of "66 of 96"	of
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: after them	nearby schools
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: a school day with nothing posted	Not posted
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: the same, in the small one	No closing on file
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: the same, in the wide ones	No closing or delay on file
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: before the day school is back	Back
+approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: what the gallery says of it, before "Map" and the map's own credit	The chance of no school, and the closing when it is posted.
+pending	PENDING OWNER: the Home Screen widget: a day of a break	Winter break
+pending	PENDING OWNER: the Home Screen widget: a day of a break	Summer break
+pending	PENDING OWNER: the Home Screen widget: a day of a break	Thanksgiving
+pending	PENDING OWNER: the Home Screen widget: no school is picked	Tap to pick
+pending	PENDING OWNER: the Home Screen widget: its own editor: what it asks for	School
+pending	PENDING OWNER: the Home Screen widget: its own editor: the school that follows the app	Home school

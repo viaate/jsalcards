@@ -494,4 +494,28 @@ enum AppWords {
     /// Pending: the widgets' name and what they show, where a person adds one.
     static let widgetName = ShownText("Snow day")
     static let widgetAbout = ShownText("The chance of no school, and the closing once it is posted.")
+
+    // The Home Screen's widget (Screens/Night.swift, Words/NightLines.swift).
+    /// Approved: lead, Dec 25 2026, the design's own, the first eight: after the snow's amount, "5 to 8 in of snow".
+    static let ofSnow = ShownText("of snow")
+    /// "66 of 96 nearby schools".
+    static let outOf = ShownText("of")
+    static let nearbySchools = ShownText("nearby schools")
+    /// A school day with nothing posted, and the line that says so.
+    static let notPosted = ShownText("Not posted")
+    static let noClosingOnFile = ShownText("No closing on file")
+    static let noClosingOrDelay = ShownText("No closing or delay on file")
+    /// Before the day school is back.
+    static let back = ShownText("Back")
+    /// What the gallery says of it, before whose map it is.
+    static let nightAbout = ShownText("The chance of no school, and the closing when it is posted.")
+    /// Pending: the days off that are no weekend.
+    static let winterBreak = ShownText("Winter break")
+    static let summerBreak = ShownText("Summer break")
+    static let thanksgiving = ShownText("Thanksgiving")
+    /// Pending: no school is picked: the line under it.
+    static let tapToPick = ShownText("Tap to pick")
+    /// Pending: the widget's own editor: the school it is of, and the one that follows the app.
+    static let nightSchool = ShownText("School")
+    static let homeSchool = ShownText("Home school")
 }

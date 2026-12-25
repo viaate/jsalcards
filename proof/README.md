@@ -9,3 +9,8 @@ GitHub's Macs, on a push to that branch.
 - `card/`: the live card's own proof, from side/shots-card, with the few lines it changes in `change.py`.
 - `store/`: `store.sh archive`, then an export of it with a made-up team and no account, which must fail: it shows whether
   Xcode refuses the archive itself, or only misses the account.
+
+For the branch side/app-home alone, by `.github/workflows/home-proof.yml`:
+
+- `home/`: the same for the Home Screen's widget, small, medium and large, on an iPhone and an iPad. `sheet.py` puts every
+  state on one sheet, `home-screen-sheet.png`.

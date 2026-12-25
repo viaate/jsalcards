@@ -65,6 +65,10 @@ final class MapFeed: ObservableObject {
     let days = SchoolDays()
     /// The records of the schools besides the home school.
     private let records = SchoolRecords()
+    /// The pictures under the Home Screen's widget, and the saved schools they are of, home first.
+    private let pictures = NightPictures()
+    private var saved: [HomeSchool] = []
+    private var dots = 3
 
     private var site: SiteFetcher?
     private var school: LiveSchool?
@@ -133,6 +137,7 @@ final class MapFeed: ObservableObject {
         serveDays()
         records.start(site: site)
         records.front(inFront)
+        pictures.front(inFront)
         if inFront {
             sayLater()
         }
@@ -159,6 +164,21 @@ final class MapFeed: ObservableObject {
         panel.expect(spot)
     }
 
+    /// The saved schools, whose maps the Home Screen's widget may show, on a phone with this many dots a point.
+    func saved(_ chosen: ChosenSchools, scale: CGFloat) {
+        saved = chosen.listed
+        dots = max(2, min(3, Int(scale.rounded())))
+        picture()
+    }
+
+    /// Hands the pictures what they are drawn by.
+    private func picture() {
+        guard hasStarted else {
+            return
+        }
+        pictures.see(saved.compactMap { records.run.record(of: $0) }, of: saved, points: points, scale: dots, online: online)
+    }
+
     /// The app is on the open iPhone Duo, or is not: there the map behind the panels fills the display and
     /// has every school's dot. Folded, it keeps what it has read.
     func opened(_ now: Bool) {
@@ -180,6 +200,7 @@ final class MapFeed: ObservableObject {
             return
         }
         records.front(now)
+        pictures.front(now)
         cards.front(now)
         saying?.cancel()
         saying = nil
@@ -251,6 +272,7 @@ final class MapFeed: ObservableObject {
             season = school.season
             before.hold(closings: closings, predictions: predictions)
             records.hear(closings: closings, predictions: predictions, home: record)
+            picture()
         }
         if isNew || inFront {
             // At every step, as My School is made at every one: a wait for a time of day counts on the clock
@@ -349,6 +371,7 @@ final class MapFeed: ObservableObject {
             return false
         }
         points = read
+        picture()
         make()
         return !wantsPlaces
     }
@@ -438,6 +461,7 @@ final class MapFeed: ObservableObject {
         }
         records.changed = { [weak self] in
             self?.days.renew()
+            self?.picture()
         }
         // The saved schools' records are kept on the phone by the live school's one keeper.
         records.openCopy = { [weak self] one in

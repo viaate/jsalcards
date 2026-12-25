@@ -1,13 +1,14 @@
 // The one place that turns a ShownText into drawn text.
 //
-// Every string the app draws, says or shares goes through one of the eight things in this file. It is the
+// Every string the app draws, says or shares goes through one of the things in this file. It is the
 // only file in SnowlightKit or the app that makes a text view, and the only one that
 // reads a ShownText's characters, so no other view can draw words of its own or hand
 // characters to a control that takes a plain string: controls are given the text view
 // below, or a label built from ShownLabel, and a UIKit view is given its VoiceOver label
 // by a function (the map view's, M3 2.4). One more says one aloud (sayAloud), one hands one to the
-// system's share sheet (ShareSheetButton), one gives the app's one notice its words (Shell/ThisInstall.swift), and the last
-// gives a live update's message the words under its picture (Text/CardMessage.swift).
+// system's share sheet (ShareSheetButton), one gives the app's one notice its words (Shell/ThisInstall.swift), one gives a live
+// update's message the words under its picture (Text/CardMessage.swift), and one lists the saved schools in the
+// Home Screen widget's editor.
 
 import Messages
 import SnowlightCore
@@ -33,6 +34,18 @@ extension ShownText {
     /// a tab's label, an accessibility label, value or hint.
     var text: Text {
         Text(verbatim: drawnString)
+    }
+}
+
+extension ShownText {
+    /// How wide one line of it is, for the one view that sets its words by their width (ios/Widget/HomeViews.swift).
+    func width(in font: UIFont, tracking: CGFloat) -> CGFloat {
+        NSAttributedString(string: drawnString, attributes: [.font: font, .kern: tracking]).size().width
+    }
+
+    /// For the system's own editor of a widget, which draws a list of schools by itself (ios/Widget/HomeWidget.swift).
+    var resource: LocalizedStringResource {
+        LocalizedStringResource(stringLiteral: drawnString)
     }
 }
 

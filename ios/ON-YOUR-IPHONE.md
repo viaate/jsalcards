@@ -106,8 +106,10 @@ moved. The same line says why and what to do. Most often you sign in to Xcode ag
 ### Good to know
 
 - The script first tries the app with two extra parts: the live card for Messages ("Text a live update" on a
-  school's page) and two Lock Screen widgets, a round one and a wide one, with your school's chance of no school.
+  school's page) and its widgets. Two are for the Lock Screen, a round one and a wide one, with your school's chance of no school.
   To add one: pick your school in Snowlight, hold the Lock Screen, tap Customize, tap under the clock and choose Snowlight.
+  For the Home Screen there is the night map, small, medium and large: hold the Home Screen, tap Edit, Add Widget, and choose Snowlight.
+  Open the app once for half a minute first: it draws the map for the widget.
   If Apple does not sign them for a free account, the script puts the app on the phone without them, and
   then the button "Text a live update" and the widgets are not there. The script says which of the two happened. If the app with
   them does not open even after you tapped Trust, tell the lead: a run without them puts

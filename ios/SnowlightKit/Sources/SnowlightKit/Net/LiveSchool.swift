@@ -100,9 +100,9 @@ final class LiveSchool: ObservableObject {
         phone = KeptFiles(in: reader == LiveReader.widget ? KeptFiles.Place.shared : KeptFiles.Place.own)
     }
 
-    /// A widget's faces from now on, by what is had.
-    func glances() -> GlancePlan {
-        run.glances(of: shown, online: online, at: LiveSchool.moment(), zone: DeviceClock.zone())
+    /// A widget's faces from now on, by what is had, over the schools around it.
+    func glances(on ground: NightGround?) -> GlancePlan {
+        run.glances(of: shown, on: ground, online: online, at: LiveSchool.moment(), zone: DeviceClock.zone())
     }
 
     /// Waits until the copies of what was read are kept.

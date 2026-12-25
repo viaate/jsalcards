@@ -1,0 +1,34 @@
+# The Home Screen's widget on a simulator, for the branch that builds it (proof/README.md).
+name: Home Screen proof
+on:
+  push:
+    branches: [side/app-home]
+permissions:
+  contents: read
+concurrency:
+  group: home-proof
+  cancel-in-progress: true
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [iphone, ipad]
+    name: ${{ matrix.what }}
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      XCODEGEN_VERSION: "2.46.0"
+      XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash proof/home/run.sh ${{ matrix.what }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.what == 'iphone' && 'home-screen' || 'home-screen-ipad' }}
+          path: out
+          retention-days: 7

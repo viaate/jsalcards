@@ -1,5 +1,5 @@
 #!/bin/bash
-# The app with its two extensions in it, the live card in Messages and the Lock Screen's widgets (project-widget.yml), built as tools/phone.sh builds it but
+# The app with its two extensions in it, the live card in Messages and the widgets (project-widget.yml), built as tools/phone.sh builds it but
 # unsigned: Release, for a generic iPhone, with no certificate, no team, no profile and no phone. Nothing
 # runs it. The map job runs this after tools/build.sh, whose resolved packages it uses, so CI builds both
 # forms of the app on every push: project.yml's everywhere, and this one here.
@@ -7,8 +7,8 @@
 # What it looks for in what was built: the app's own identifier, each extension inside it with an
 # identifier that begins with the app's, and the point of iOS it is for; that the live card was built with
 # its icon for Messages, and the app with the address a tap on a card opens; that neither asks for a permission; that all three have
-# their privacy file, and the app and the widgets the name of the folder they share; and that the widgets hold nothing of
-# the map. That nothing else of
+# their privacy file, and the app and the widgets the name of the folder they share; that the widgets hold nothing of
+# the map's engine, and that iOS can read what the Home Screen's editor asks for. That nothing else of
 # the app differs is held without a build, by tools/check-ios.mjs (rules widget.lock and card.extension):
 # project-widget.yml may add to the app's own target the two extensions, the widgets' app group and that address alone.
 set -euo pipefail
@@ -88,6 +88,13 @@ for PART in "$APP" "${PARTS[@]}"; do
     FAILED=1
   fi
 done
+# Without this file iOS shows no school to choose in the Home Screen widget's editor.
+if grep -q NightChoice "$WIDGET/Metadata.appintents/extract.actionsdata" 2>/dev/null; then
+  echo "the widget's editor: there"
+else
+  echo "::error::iOS is not told what the Home Screen widget's editor asks for."
+  FAILED=1
+fi
 # The map's engine and the kit's drawings are not the widgets' to load: iOS gives them about 30 MB of memory.
 if [ -d "$WIDGET/Frameworks" ] || otool -L "$WIDGET/SnowlightWidget" | grep -i maplibre; then
   echo "::error::The widgets hold the map's engine."

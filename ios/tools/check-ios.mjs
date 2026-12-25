@@ -430,6 +430,7 @@ const NET_IMPORTS = new Map([
   [LIVE_FETCHER, new Set(['Foundation', 'SnowlightCore'])],
   [KEPT_FILES, new Set(['Foundation', 'SnowlightCore'])],
   [`${NET_DIR}SharedPlace.swift`, new Set(['Foundation', 'SnowlightCore'])],
+  [`${NET_DIR}NightFiles.swift`, new Set(['Foundation', 'SnowlightCore'])],
   [SITE_FETCHER, new Set(['Foundation', 'SnowlightCore'])],
   [LIVE_SCHOOL, new Set(['Combine', 'Foundation', 'SnowlightCore'])],
   [SCHOOL_RECORDS, new Set(['Foundation', 'SnowlightCore'])],
@@ -1205,10 +1206,11 @@ const CARD_OPENS_HOLDS = 'CFBundleURLTypes CFBundleTypeRole Viewer CFBundleURLNa
 const CARD_PLIST_HOLDS = 'NSExtension NSExtensionPointIdentifier com.apple.message-payload-provider NSExtensionPrincipalClass CardViewController';
 
 /**
- * (i) The Lock Screen's widgets (rule widget.lock). Their folder holds five kinds of file and no other, and its code is
+ * (i) The widgets of the Lock Screen and the Home Screen (rule widget.lock). Their folder holds the files named here and no other, and its code is
  * held to every rule of a view: no words of its own, no clock, no store, no request. It reads through the kit's own
  * Net/ in one form, once for both sizes, and in the small form that never asks for a file of the whole country. The app
- * leaves one thing for them in the folder of the one app group: the home school's id (Net/SharedPlace.swift); and one
+ * leaves three things for them in the folder of the one app group: the home school's id and the list of those saved
+ * (Net/SharedPlace.swift), and the night map's pictures, which it alone draws (Net/NightFiles.swift, Map/NightPictures.swift); and one
  * file of the kit has them drawn anew (Shell/LockWidgets.swift). project-widget.yml is project.yml whole, with this
  * extension, and the live card's (j) by one line that can be taken out; to the app's own target it adds
  * WIDGET_APP_LINES and nothing else. project.yml names none of it.
@@ -1220,17 +1222,31 @@ const WIDGET_READS = `${WIDGET_DIR}WidgetReads.swift`;
 const WIDGET_GROUP = `${WIDGET_DIR}AppGroup.entitlements`;
 const WIDGET_PLIST = `${WIDGET_DIR}Info.plist`;
 const WIDGET_PRIVACY = `${WIDGET_DIR}PrivacyInfo.xcprivacy`;
-const WIDGET_FILES = new Set([WIDGET_LOCK, WIDGET_VIEWS, WIDGET_READS, WIDGET_GROUP, WIDGET_PLIST, WIDGET_PRIVACY]);
+const WIDGET_HOME = `${WIDGET_DIR}HomeWidget.swift`;
+const WIDGET_NIGHT = `${WIDGET_DIR}HomeViews.swift`;
+/** The gallery's made-up map, one picture a size. */
+const WIDGET_PICTURES = ['small', 'medium', 'large'].flatMap((size) => ['Contents.json', `night.${size}@3x.png`].map((one) => `${WIDGET_DIR}Night.xcassets/night.${size}.imageset/${one}`));
+const WIDGET_FILES = new Set([WIDGET_LOCK, WIDGET_VIEWS, WIDGET_HOME, WIDGET_NIGHT, WIDGET_READS, WIDGET_GROUP, WIDGET_PLIST, WIDGET_PRIVACY, `${WIDGET_DIR}Night.xcassets/Contents.json`, ...WIDGET_PICTURES]);
 const WIDGET_PROJECT = 'ios/project-widget.yml';
 const CARD_PROJECT = 'ios/project-card.yml';
 const SHARED_PLACE = `${NET_DIR}SharedPlace.swift`;
 const LOCK_WIDGETS = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/LockWidgets.swift';
+const NIGHT_FILES = `${NET_DIR}NightFiles.swift`;
+const NIGHT_PICTURES = 'ios/SnowlightKit/Sources/SnowlightKit/Map/NightPictures.swift';
 const WIDGET_KIND = 'snowlight.lock';
+/**
+ * The Home Screen's own name in iOS, and what its editor asks for: iOS reads that word from the source as the app is
+ * built, so it cannot come from SnowlightCore. It has to be a word of the app's list all the same.
+ */
+const WIDGET_HOME_KIND = 'snowlight.home';
+const WIDGET_HOME_WORD = 'School';
+/** A form as it is written, whatever the spaces. */
+const asWritten = (text) => new RegExp(text.trim().split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'));
 const WIDGET_GROUP_KEY = 'SnowlightGroup';
 const WIDGET_GROUP_NAME = 'group.$(SNOWLIGHT_APP_ID)';
 /** The forms of each file, each there exactly once: [the file, the form, what it is, a change to the clean sample that breaks it]. */
 const WIDGET_FORMS = [
-  [WIDGET_LOCK, /\.supportedFamilies\(\[\.accessoryCircular, \.accessoryRectangular\]\)/, "the Lock Screen's two sizes and no other (.supportedFamilies([.accessoryCircular, .accessoryRectangular])): a Home Screen size waits for its drawing", ['.accessoryRectangular]', '.accessoryRectangular, .systemSmall]']],
+  [WIDGET_LOCK, /\.supportedFamilies\(\[\.accessoryCircular, \.accessoryRectangular\]\)/, "the Lock Screen's two sizes and no other (.supportedFamilies([.accessoryCircular, .accessoryRectangular])): the Home Screen's are HomeWidget.swift's", ['.accessoryRectangular]', '.accessoryRectangular, .systemSmall]']],
   [WIDGET_LOCK, /\.configurationDisplayName\(Glance\.name\.text\)\s*\.description\(Glance\.about\.text\)/, "the widgets' name and what they show, SnowlightCore's (.configurationDisplayName(Glance.name.text), .description(Glance.about.text))", ['Glance.about.text', 'other']],
   [WIDGET_LOCK, /private func moment\(_ milliseconds: Int64\) -> Date \{\s*Date\(timeIntervalSince1970: Double\(milliseconds\) \* 0\.001\)\s*\}/, "a moment SnowlightCore names, as iOS wants it (Date(timeIntervalSince1970: Double(milliseconds) * 0.001))", ['Date(timeIntervalSince1970: Double(milliseconds) * 0.001)', 'Date()']],
   [WIDGET_LOCK, /completion\(Timeline\(entries: plan\.entries\.map \{ LockEntry\(\$0\) \}, policy: again\.map \{ TimelineReloadPolicy\.after\(\$0\) \} \?\? TimelineReloadPolicy\.never\)\)/, "every face SnowlightCore made, each with its moment, and its word of when to ask again (Timeline(entries: plan.entries.map { LockEntry($0) }, policy: ...))", ['plan.entries.map', 'plan.entries.prefix(1).map']],
@@ -1238,8 +1254,8 @@ const WIDGET_FORMS = [
   [WIDGET_VIEWS, /\.accessibilityElement\(children: \.ignore\)\s*\.accessibilityLabel\(glance\.spoken\.text\)/, 'what VoiceOver says, whole (.accessibilityLabel(glance.spoken.text))', ['glance.spoken.text', 'glance.lines.first[0].text']],
   [WIDGET_VIEWS, /\.widgetURL\(glance\.page\)/, 'a tap opens its school in the app (.widgetURL(glance.page))', ['glance.page', 'other']],
   [WIDGET_READS, /private let live = LiveSchool\(site: SiteFetcher\(\), for: LiveReader\.widget\)/, "its one reader, in the small form (LiveSchool(site: SiteFetcher(), for: LiveReader.widget))", ['LiveReader.widget', 'LiveReader.app']],
-  [WIDGET_READS, /live\.saved\(\[school\]\)\s*live\.show\(school\)\s*live\.front\(true\)/, 'its start, for the home school alone (live.saved([school]), live.show(school), live.front(true))', ['live.saved([school])\n', '']],
-  [WIDGET_READS, /let plan: GlancePlan = live\.glances\(\)\s*live\.front\(false\)\s*await live\.finished\(\)\s*return plan/, 'its end, with what was read kept (live.front(false), await live.finished())', ['await live.finished()\n', '']],
+  [WIDGET_READS, /live\.saved\(SharedPlace\.schools\(\)\.map \{ \$0\.school \} \+ \[school\]\)\s*live\.show\(school\)\s*live\.front\(true\)/, 'its start, for one school, with the copies of the saved ones kept (live.saved(SharedPlace.schools().map { $0.school } + [school]), live.show(school), live.front(true))', ['live.saved(SharedPlace.schools().map { $0.school } + [school])\n', '']],
+  [WIDGET_READS, /let plan: GlancePlan = live\.glances\(on: NightFiles\.ground\(of: school\)\)\s*live\.front\(false\)\s*await live\.finished\(\)\s*return plan/, 'its end, with what was read kept (live.front(false), await live.finished())', ['await live.finished()\n', '']],
   [SHARED_PLACE, new RegExp(String.raw`static func folder\(\) -> URL\? \{\s*guard let group = Bundle\.main\.object\(forInfoDictionaryKey: "${WIDGET_GROUP_KEY}"\) as\? String else \{\s*return nil\s*\}\s*return FileManager\.default\.containerURL\(forSecurityApplicationGroupIdentifier: group\)\s*\}`), "the app group's folder, by the name in the Info.plist", [`"${WIDGET_GROUP_KEY}"`, '"CFBundleIdentifier"']],
   [SHARED_PLACE, /let file: URL = SharedHome\.file\(in: folder\)\s*return SharedHome\(try\? Data\(contentsOf: file\), isThere: FileManager\.default\.fileExists\(atPath: file\.path\)\)/, 'the home school read, or that its file is there and does not read', ['isThere: FileManager.default.fileExists(atPath: file.path)', 'isThere: false']],
   [SHARED_PLACE, /let file: URL = SharedHome\.file\(in: folder\)\s*if let school = home \{\s*try\? SharedHome\.bytes\(of: school\)\.write\(to: file, options: \.atomic\)\s*\} else \{\s*try\? FileManager\.default\.removeItem\(at: file\)\s*\}/, 'the home school written there, and nothing else, or taken away', ['SharedHome.bytes(of: school)', 'names']],
@@ -1247,6 +1263,36 @@ const WIDGET_FORMS = [
   [LOCK_WIDGETS, /if isThere, SharedPlace\.put\(home\) \{\s*drawAnew\(\)\s*\}/, 'the home school told, and the widgets drawn anew where it is another', ['drawAnew()\n', '']],
   [LOCK_WIDGETS, /private static func drawAnew\(\) \{\s*if isThere \{\s*WidgetCenter\.shared\.reloadAllTimelines\(\)\s*\}\s*\}/, 'and the one place that asks iOS to (WidgetCenter.shared.reloadAllTimelines())', ['if isThere {', 'if true {']],
 ];
+/** The same for the Home Screen's widget, the night map, and what the app leaves for it: [the file, the form as written, what it is, a change that breaks it]. */
+const NIGHT_FORMS = [
+  [SHARED_PLACE, "    static func schools() -> [SharedSchool] {\n        guard let folder = SharedPlace.folder() else {\n            return []\n        }\n        return SharedSchools.read(try? Data(contentsOf: SharedSchools.file(in: folder)))\n    }\n", "the saved schools read, for the editor of the Home Screen's widget", ["SharedSchools.file(in: folder)", "folder"]],
+  [SHARED_PLACE, "    static func put(_ chosen: ChosenSchools) {\n        guard let folder = SharedPlace.folder() else {\n            return\n        }\n        let file: URL = SharedSchools.file(in: folder)\n        let next: Data = SharedSchools.bytes(of: chosen)\n        if (try? Data(contentsOf: file)) != next {\n            try? next.write(to: file, options: .atomic)\n        }\n    }\n", "the saved schools written, as SnowlightCore has them, and nothing else", ["SharedSchools.bytes(of: chosen)", "Data(names)"]],
+  [NIGHT_FILES, "    private static func folder() -> URL? {\n        SharedPlace.folder().map { NightGround.folder(in: $0) }\n    }\n", "SnowlightCore's one folder, in the shared one", ["NightGround.folder(in: $0)", "$0"]],
+  [NIGHT_FILES, "    static func ground(of school: HomeSchool) -> NightGround? {\n        guard let folder = NightFiles.folder(),\n              let ground = NightGround.decode(try? Data(contentsOf: NightGround.file(of: school, in: folder))), ground.isOf(school) else {\n            return nil\n        }\n        return ground\n    }\n", "a school's ground read, and never another school's", ["ground.isOf(school)", "true"]],
+  [NIGHT_FILES, "    static func picture(_ place: NightGround.Place, of ground: NightGround) -> Data? {\n        guard let folder = NightFiles.folder() else {\n            return nil\n        }\n        for scale in [3, 2] {\n            if let data = try? Data(contentsOf: ground.picture(place, scale: scale, in: folder)) {\n                return data\n            }\n        }\n        return nil\n    }\n", "a picture read, by the name SnowlightCore gives it", ["ground.picture(place, scale: scale, in: folder)", "folder"]],
+  [NIGHT_FILES, "    static func has(_ place: NightGround.Place, of ground: NightGround, scale: Int) -> Bool {\n        guard let folder = NightFiles.folder() else {\n            return false\n        }\n        return FileManager.default.fileExists(atPath: ground.picture(place, scale: scale, in: folder).path)\n    }\n", "whether a picture is there", ["ground.picture(place, scale: scale, in: folder).path", "folder.path"]],
+  [NIGHT_FILES, "    static func keep(_ ground: NightGround, of school: HomeSchool) {\n        guard let folder = NightFiles.folder(), let bytes = ground.bytes() else {\n            return\n        }\n        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)\n        try? bytes.write(to: NightGround.file(of: school, in: folder), options: .atomic)\n    }\n", "a school's ground written, by the name SnowlightCore gives it", ["bytes.write(to: NightGround.file(of: school, in: folder)", "bytes.write(to: folder"]],
+  [NIGHT_FILES, "    static func keep(_ picture: Data, _ place: NightGround.Place, of ground: NightGround, scale: Int) {\n        if let folder = NightFiles.folder() {\n            try? picture.write(to: ground.picture(place, scale: scale, in: folder), options: .atomic)\n        }\n    }\n", "a picture written, by the name SnowlightCore gives it", ["picture.write(to: ground.picture(place, scale: scale, in: folder), options: .atomic)", "picture.write(to: ground.picture(place, scale: scale, in: folder), options: [])"]],
+  [NIGHT_FILES, "    static func keepOnly(_ grounds: [NightGround], of schools: [HomeSchool], scale: Int) {\n        guard let folder = NightFiles.folder(),\n              let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {\n            return\n        }\n        let pictures: [URL] = grounds.flatMap { ground in NightSize.allCases.compactMap { ground.place($0) }.map { ground.picture($0, scale: scale, in: folder) } }\n        let kept = Set((pictures + schools.map { NightGround.file(of: $0, in: folder) }).map { $0.lastPathComponent })\n        for file in files where !kept.contains(file.lastPathComponent) {\n            try? FileManager.default.removeItem(at: file)\n        }\n    }\n", "every other file of that folder deleted, and nothing outside it", ["contentsOfDirectory(at: folder,", "contentsOfDirectory(at: folder.deletingLastPathComponent(),"]],
+  [NIGHT_FILES, "    static func style(_ text: String) -> URL? {\n        let file: URL = NightGround.style(in: FileManager.default.temporaryDirectory)\n        return (try? Data(text.utf8).write(to: file, options: .atomic)).map { file }\n    }\n", "the map's style written where the phone keeps what is thrown away", ["FileManager.default.temporaryDirectory", "URL.documentsDirectory"]],
+  [NIGHT_PICTURES, "        guard let style = MapStyles.night().flatMap({ NightFiles.style($0) }) else {\n            return nil\n        }\n", "the kit's own night style (MapStyles.night()), and no other", ["MapStyles.night()", "MapStyles.other()"]],
+  [NIGHT_PICTURES, "        let options = MLNMapSnapshotOptions(\n            styleURL: style,\n", "the picture maker, which takes the style as a file alone, given that one (MLNMapSnapshotOptions(styleURL: style, ...))", ["styleURL: style,", "styleURL: nil,"]],
+  [NIGHT_PICTURES, "        guard LockWidgets.isThere, inFront, online, !isDone, work == nil, points != nil, !records.isEmpty else {\n", "nothing drawn in an app without the widgets, or while it is not in front", ["LockWidgets.isThere, ", ""]],
+  [LOCK_WIDGETS, "    static func drawnTheMap() {\n        drawAnew()\n    }\n", "the widgets drawn anew over a new map", ["static func drawnTheMap() {\n        drawAnew()", "static func drawnTheMap() {\n        _ = 0"]],
+  [SHOWN, "    var resource: LocalizedStringResource {\n        LocalizedStringResource(stringLiteral: drawnString)\n    }\n", "a school's name for the widget's editor, which iOS draws", ["LocalizedStringResource(stringLiteral: drawnString)", "LocalizedStringResource(stringLiteral: other)"]],
+  [WIDGET_HOME, "AppIntentConfiguration(kind: \"snowlight.home\", intent: NightChoice.self, provider: HomeProvider())", "the Home Screen's one widget, with a school to choose", ["NightChoice.self", "Other.self"]],
+  [WIDGET_HOME, "        .configurationDisplayName(Glance.nightName.text)\n        .description(Glance.nightAbout.text)\n        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])\n        .contentMarginsDisabled()", "its name, what it shows and whose map it is, SnowlightCore's, and its three sizes", ["Glance.nightAbout.text", "Glance.about.text"]],
+  [WIDGET_HOME, "    static let title: LocalizedStringResource = \"School\"\n", "what its editor asks for", ["title: LocalizedStringResource", "title: String"]],
+  [WIDGET_HOME, "        guard !context.isPreview else {\n            return HomeEntry(date: homeMoment(DeviceClock.wall()), glance: Glance.example, scene: NightScene(example: size(context), hasSchools: true))\n", "made-up data in the gallery, and there alone", ["!context.isPreview", "context.isPreview"]],
+  [WIDGET_HOME, "        return Timeline(entries: await entries(plan, choice, context), policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never)\n", "every face SnowlightCore made, and its word of when to ask again", ["entries(plan, choice, context)", "[]"]],
+  [WIDGET_HOME, "        return plan.entries.map { entry in\n            HomeEntry(date: homeMoment(entry.from), glance: entry.glance, scene: entry.glance.night.light == Night.Light.pick ? none : own)\n        }\n", "each face with its own moment", ["homeMoment(entry.from)", "homeMoment(0)"]],
+  [WIDGET_HOME, "private func homeMoment(_ milliseconds: Int64) -> Date {\n    Date(timeIntervalSince1970: Double(milliseconds) * 0.001)\n}\n", "a moment SnowlightCore names, as iOS wants it", ["Date(timeIntervalSince1970: Double(milliseconds) * 0.001)", "Date()"]],
+  [WIDGET_NIGHT, "        .accessibilityElement(children: .ignore)\n        .accessibilityLabel(entry.glance.spoken.text)\n        .widgetURL(entry.glance.page)\n", "what VoiceOver says, whole, and a tap that opens its school in the app", ["entry.glance.page", "other"]],
+  [WIDGET_NIGHT, "            if night.closed.contains(dot.school) {\n                lit.append((at: at, colors: NightColors.of(StatusKey.closed)))\n            } else if night.delayed.contains(dot.school) {\n                lit.append((at: at, colors: NightColors.of(StatusKey.delayed)))\n            } else {\n", "a school lit where SnowlightCore says it is posted, and nowhere else", ["night.closed.contains(dot.school)", "true"]],
+];
+WIDGET_FORMS.push(...NIGHT_FORMS.map(([path, text, what, breaks]) => [path, asWritten(text), what, breaks]));
+/** The clean samples hold them all, each file's in one. */
+const nightForms = (path) => NIGHT_FORMS.filter(([file]) => file === path).map(([, text]) => text).join('\n');
 /** What the group's file and the widget's Info.plist hold between their tags, whole. */
 const WIDGET_GROUP_HOLDS = `com.apple.security.application-groups ${WIDGET_GROUP_NAME}`;
 const WIDGET_PLIST_HOLDS = `NSExtension NSExtensionPointIdentifier com.apple.widgetkit-extension ${WIDGET_GROUP_KEY} ${WIDGET_GROUP_NAME}`;
@@ -1945,6 +1991,7 @@ function checkTree(files, banned) {
         if (path === THIS_APP && !literal.interpolated && literal.value === CARD_BUNDLE) continue;
         // (i) The widgets' own name in iOS, and the line of the Info.plist that names the shared folder.
         if (path === WIDGET_LOCK && !literal.interpolated && literal.value === WIDGET_KIND) continue;
+        if (path === WIDGET_HOME && !literal.interpolated && [WIDGET_HOME_KIND, WIDGET_HOME_WORD].includes(literal.value)) continue;
         if (path === SHARED_PLACE && !literal.interpolated && literal.value === WIDGET_GROUP_KEY) continue;
         // (c) The live fetcher: its headers alone, no address, nothing put in.
         if (path === LIVE_FETCHER) {
@@ -1997,8 +2044,11 @@ function checkTree(files, banned) {
           hit('words.drawn', path, found.line, 'drawnString outside Shell/Shown.swift');
         }
       }
+      const sharedForms = formSpans(swift.uncommented, WIDGET_FORMS.filter(([file]) => file === path).map((one) => one[1]));
       for (const [pattern, what] of VIEW_SYSTEM_WORDS) {
         for (const found of matches(swift.code, pattern)) {
+          // (i) The two words the editor of the Home Screen's widget takes from iOS's own kind of text.
+          if (sharedForms.some(([from, to]) => found.match.index >= from && found.match.index < to)) continue;
           // (g) Map/MapResources.swift turns a file into text in one form, and no other file does.
           if (what === STRING_MAKER) {
             // (c) Nor any other text than the tag the phone kept, inside the fetcher's own tag (net.fetch, FORM_TAG_TYPE).
@@ -2014,7 +2064,6 @@ function checkTree(files, banned) {
           hit('words.system', path, found.line, `${what}: ${found.text}`);
         }
       }
-      const sharedForms = formSpans(swift.uncommented, WIDGET_FORMS.filter(([file]) => file === path).map((one) => one[1]));
       for (const [pattern, what] of VIEW_VALUE_WORDS) {
         for (const found of matches(swift.code, pattern)) if (!sharedForms.some(([from, to]) => found.match.index >= from && found.match.index < to)) hit('words.value', path, found.line, `${what} turns a value into words`);
       }
@@ -2328,10 +2377,17 @@ function checkWidget(files, hit) {
         if (path === LOCK_WIDGETS && /import\s+$/.test(swift.code.slice(0, found.match.index))) continue;
         hit('widget.lock', path, found.line, `${found.text}: named outside Shell/LockWidgets.swift, which alone has the widgets drawn anew, and Net/SharedPlace.swift, which alone finds the shared folder`);
       }
-      if (path !== SHARED_PLACE && path !== KEPT_FILES && path !== LOCK_WIDGETS) {
+      if (path !== NIGHT_FILES && path !== NIGHT_PICTURES) {
+        for (const found of matches(swift.code, /(?<![A-Za-z0-9_])NightFiles(?![A-Za-z0-9_])/)) hit('widget.lock', path, found.line, "the Home Screen's pictures, used outside Net/NightFiles.swift and Map/NightPictures.swift");
+      }
+      if (path !== SHARED_PLACE && path !== KEPT_FILES && path !== LOCK_WIDGETS && path !== NIGHT_FILES) {
         for (const found of matches(swift.code, /(?<![A-Za-z0-9_])SharedPlace(?![A-Za-z0-9_])/)) hit('widget.lock', path, found.line, 'the folder shared with the widgets, used outside Net/KeptFiles.swift and Shell/LockWidgets.swift');
       }
     }
+  }
+  const editor = /static let nightSchool = ShownText\("([^"]*)"\)/.exec(files.get(APP_WORDS_SWIFT) ?? '');
+  if (editor !== null && editor[1] !== WIDGET_HOME_WORD) {
+    hit('widget.lock', APP_WORDS_SWIFT, 0, `"${editor[1]}": the editor of the Home Screen's widget says "${WIDGET_HOME_WORD}" (${WIDGET_HOME}), which iOS takes from the source`);
   }
   for (const [path, form, what] of WIDGET_FORMS) {
     const text = files.get(path);
@@ -2915,7 +2971,10 @@ function checkMapView(path, swift, hit) {
       }
     }
   }
+  // (i) The maker of the Home Screen's pictures takes a file, in its one form (NIGHT_FORMS).
+  const night = path === NIGHT_PICTURES ? formSpans(swift.uncommented, WIDGET_FORMS.filter(([file]) => file === path).map((one) => one[1])) : [];
   for (const found of matches(swift.code, /(?<![A-Za-z0-9_])(?:styleURL|reloadStyle)(?![A-Za-z0-9_])/)) {
+    if (night.some(([from, to]) => found.match.index >= from && found.match.index < to)) continue;
     hit('map.view', path, found.line, `${found.text}: a style loaded by address`);
   }
 }
@@ -3986,7 +4045,7 @@ const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/clo
 
 const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
 /** Shell/Shown.swift, with the one share sheet and the one notice's words. */
-const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\n';
+const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\nextension ShownText {\n' + nightForms(SHOWN) + '}\n';
 /** The clean files of the widgets' project. */
 /** (j) The live card's files: the least that holds each form once. */
 const CARD_LINK_CLEAN = [
@@ -4048,9 +4107,13 @@ const THIS_APP_CLEAN = `import Foundation\n\nenum ThisApp {\n    static let hasC
 const WIDGET_CLEAN = new Map([
   [WIDGET_LOCK, 'import SnowlightCore\nimport SwiftUI\nimport WidgetKit\n\nstruct LockWidget: Widget {\n    var body: some WidgetConfiguration {\n        StaticConfiguration(kind: "snowlight.lock", provider: LockProvider()) { entry in\n            LockFace(glance: entry.glance)\n        }\n        .configurationDisplayName(Glance.name.text)\n        .description(Glance.about.text)\n        .supportedFamilies([.accessoryCircular, .accessoryRectangular])\n    }\n}\nfunc hand(_ plan: GlancePlan, _ again: Date?, _ completion: @escaping (Timeline<LockEntry>) -> Void) {\n    completion(Timeline(entries: plan.entries.map { LockEntry($0) }, policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never))\n}\nprivate func moment(_ milliseconds: Int64) -> Date {\n    Date(timeIntervalSince1970: Double(milliseconds) * 0.001)\n}\n'],
   [WIDGET_VIEWS, 'import SnowlightCore\nimport SwiftUI\nimport WidgetKit\n\nstruct LockFace: View {\n    let glance: Glance\n\n    var body: some View {\n        ZStack {\n            if let part = glance.round.ring {\n                LockRing(part: part)\n            }\n        }\n        .accessibilityElement(children: .ignore)\n        .accessibilityLabel(glance.spoken.text)\n        .widgetURL(glance.page)\n    }\n}\n'],
-  [WIDGET_READS, 'import Foundation\nimport SnowlightCore\n\n@MainActor\nfinal class WidgetReads {\n    private let live = LiveSchool(site: SiteFetcher(), for: LiveReader.widget)\n\n    func read(_ school: HomeSchool) async -> GlancePlan {\n        live.saved([school])\n        live.show(school)\n        live.front(true)\n        let plan: GlancePlan = live.glances()\n        live.front(false)\n        await live.finished()\n        return plan\n    }\n}\n'],
-  [SHARED_PLACE, 'import Foundation\nimport SnowlightCore\n\nenum SharedPlace {\n    static func folder() -> URL? {\n        guard let group = Bundle.main.object(forInfoDictionaryKey: "SnowlightGroup") as? String else {\n            return nil\n        }\n        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)\n    }\n    static func home(_ folder: Folder) -> SharedHome {\n        let file: URL = SharedHome.file(in: folder)\n        return SharedHome(try? Data(contentsOf: file), isThere: FileManager.default.fileExists(atPath: file.path))\n    }\n    static func put(_ home: HomeSchool?, _ folder: Folder) {\n        let file: URL = SharedHome.file(in: folder)\n        if let school = home {\n            try? SharedHome.bytes(of: school).write(to: file, options: .atomic)\n        } else {\n            try? FileManager.default.removeItem(at: file)\n        }\n    }\n}\n'],
-  [LOCK_WIDGETS, 'import SnowlightCore\nimport WidgetKit\n\n@MainActor\nenum LockWidgets {\n    static let isThere: Bool = SharedPlace.folder() != nil\n\n    static func choose(_ home: HomeSchool?) {\n        if isThere, SharedPlace.put(home) {\n            drawAnew()\n        }\n    }\n    private static func drawAnew() {\n        if isThere {\n            WidgetCenter.shared.reloadAllTimelines()\n        }\n    }\n}\n'],
+  [WIDGET_READS, 'import Foundation\nimport SnowlightCore\n\n@MainActor\nfinal class WidgetReads {\n    private let live = LiveSchool(site: SiteFetcher(), for: LiveReader.widget)\n\n    func read(_ school: HomeSchool) async -> GlancePlan {\n        live.saved(SharedPlace.schools().map { $0.school } + [school])\n        live.show(school)\n        live.front(true)\n        let plan: GlancePlan = live.glances(on: NightFiles.ground(of: school))\n        live.front(false)\n        await live.finished()\n        return plan\n    }\n}\n'],
+  [SHARED_PLACE, 'import Foundation\nimport SnowlightCore\n\nenum SharedPlace {\n    static func folder() -> URL? {\n        guard let group = Bundle.main.object(forInfoDictionaryKey: "SnowlightGroup") as? String else {\n            return nil\n        }\n        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)\n    }\n    static func home(_ folder: Folder) -> SharedHome {\n        let file: URL = SharedHome.file(in: folder)\n        return SharedHome(try? Data(contentsOf: file), isThere: FileManager.default.fileExists(atPath: file.path))\n    }\n    static func put(_ home: HomeSchool?, _ folder: Folder) {\n        let file: URL = SharedHome.file(in: folder)\n        if let school = home {\n            try? SharedHome.bytes(of: school).write(to: file, options: .atomic)\n        } else {\n            try? FileManager.default.removeItem(at: file)\n        }\n    }\n' + nightForms(SHARED_PLACE) + '}\n'],
+  [NIGHT_FILES, `import Foundation\nimport SnowlightCore\n\nenum NightFiles {\n${nightForms(NIGHT_FILES)}}\n`],
+  [NIGHT_PICTURES, `import MapLibre\nimport SnowlightCore\nimport UIKit\n\n${nightForms(NIGHT_PICTURES)}`],
+  [WIDGET_HOME, `import AppIntents\nimport SnowlightCore\nimport SwiftUI\nimport WidgetKit\n\n${nightForms(WIDGET_HOME)}`],
+  [WIDGET_NIGHT, `import SnowlightCore\nimport SwiftUI\nimport WidgetKit\n\n${nightForms(WIDGET_NIGHT)}`],
+  [LOCK_WIDGETS, 'import SnowlightCore\nimport WidgetKit\n\n@MainActor\nenum LockWidgets {\n    static let isThere: Bool = SharedPlace.folder() != nil\n\n    static func choose(_ home: HomeSchool?) {\n        if isThere, SharedPlace.put(home) {\n            drawAnew()\n        }\n    }\n    private static func drawAnew() {\n        if isThere {\n            WidgetCenter.shared.reloadAllTimelines()\n        }\n    }\n' + nightForms(LOCK_WIDGETS) + '}\n'],
 ]);
 const WIDGET_PLIST_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>NSExtension</key>\n\t<dict>\n\t\t<key>NSExtensionPointIdentifier</key>\n\t\t<string>com.apple.widgetkit-extension</string>\n\t</dict>\n\t<key>SnowlightGroup</key>\n\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n</dict>\n</plist>\n';
 const PRIVACY_CLEAN = `<plist version="1.0">${PRIVACY_FILES[2][1].split(' ').map((word) => `<string>${word}</string>`).join('')}</plist>\n`;
@@ -4720,6 +4783,11 @@ SAMPLES.push(
   { name: 'the clock read by the widgets', rules: ['view.device'], files: [[WIDGET_LOCK, `${WIDGET_CLEAN.get(WIDGET_LOCK)}let now = Date.now\n`]] },
   { name: 'a store kept by the widgets', rules: ['view.device'], files: [[WIDGET_READS, `${WIDGET_CLEAN.get(WIDGET_READS)}let kept = UserDefaults.standard\n`]] },
   { name: 'a second reader in the widgets', rules: ['net.caller'], files: [[WIDGET_READS, `${WIDGET_CLEAN.get(WIDGET_READS)}@MainActor let other = LiveSchool(site: SiteFetcher())\n`]] },
+  { name: "the Home Screen's pictures used by a view", rules: ['widget.lock'], files: [[VIEW, view('let picture = NightFiles.folder')]] },
+  { name: 'another style by address in the picture maker', rules: ['map.view'], files: [[NIGHT_PICTURES, `${WIDGET_CLEAN.get(NIGHT_PICTURES)}let other = MLNMapSnapshotOptions(styleURL: address, camera: camera, size: size)\n`]] },
+  { name: "another word in the app's list than the widget's editor says", rules: ['widget.lock'], files: [[APP_WORDS_SWIFT, `${appWords('My School', 'Call it')}enum Other {\n    static let nightSchool = ShownText("Building")\n}\n`]] },
+  { name: "a word of the Home Screen widget's own", rules: ['words.literal'], files: [[WIDGET_HOME, `${WIDGET_CLEAN.get(WIDGET_HOME)}let line = "Closed today"\n`]] },
+  { name: "another file read beside the night map's", rules: ['view.device'], files: [[NIGHT_FILES, `${WIDGET_CLEAN.get(NIGHT_FILES)}let home = FileManager.default.homeDirectoryForCurrentUser\n`]] },
   { name: 'the shared folder used by a view', rules: ['widget.lock'], files: [[VIEW, view('let folder = SharedPlace.home()')]] },
   { name: 'the live card with another target after it', rules: ['card.extension'], files: [[CARD_PROJECT, `${CARD_PROJECT_CLEAN}  Other:\n    type: app-extension\n`]] },
   { name: 'the widget told to draw again by a view', rules: ['widget.lock'], files: [[VIEW, 'import SwiftUI\nimport WidgetKit\nfunc again() {\n    WidgetCenter.shared.reloadAllTimelines()\n}\n']] },
@@ -4993,7 +5061,7 @@ for (const entry of CARD_LINK_FORMS) {
   }
 }
 for (const [path, , what, [old, made]] of WIDGET_FORMS) {
-  SAMPLES.push({ name: `in ${path}, ${made === '' ? `no ${old.trim()}` : made}`, rules: ['widget.lock'], says: what, files: [[path, altered(WIDGET_CLEAN.get(path), old, made)]] });
+  SAMPLES.push({ name: `in ${path}, ${made === '' ? `no ${old.trim()}` : made}`, rules: ['widget.lock'], says: what, files: [[path, altered(WIDGET_CLEAN.get(path) ?? SHOWN_CLEAN, old, made)]] });
 }
 for (const [path, , what, [old, made]] of CARD_FORMS) {
   SAMPLES.push({ name: `in ${path}, ${made === '' ? `no ${old.trim()}` : made}`, rules: ['card.extension'], says: what, files: [[path, altered(CARD_CLEAN.get(path), old, made)]] });

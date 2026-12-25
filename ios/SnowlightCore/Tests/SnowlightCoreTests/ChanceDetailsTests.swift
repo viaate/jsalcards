@@ -213,6 +213,28 @@ final class ChanceDetailsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(whys, 300)
     }
 
+    /// The Home Screen's widget says the night's snow by the same row, without its hour.
+    func testTheWidgetsSnowOfEveryCase() throws {
+        let family = try family()
+        var said = 0
+        for entries in family.cases {
+            guard let one = try read(entries, family) else {
+                continue
+            }
+            let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
+            let value = model.rows.first { $0.icon == ChanceDetails.Icon.snow && $0.value != nil }?.value?.drawnString
+            guard let snow = NightLines.snow(model)?.drawnString else {
+                XCTAssertNil(value, "\(entries)")
+                continue
+            }
+            said += 1
+            let words = snow.replacingOccurrences(of: "\u{a0}", with: " ")
+            XCTAssertNotNil(words.range(of: #"^[0-9.]+( to [0-9.]+)? in of snow$"#, options: .regularExpression), words)
+            XCTAssertEqual(value?.hasPrefix(String(snow.dropLast(" of snow".count))), true, words)
+        }
+        XCTAssertGreaterThan(said, 0)
+    }
+
     /// The approved drawing's storm night in the app's words, from the family's own file: the
     /// countdown, the rows, the page and its timeline.
     func testAStormNight() throws {

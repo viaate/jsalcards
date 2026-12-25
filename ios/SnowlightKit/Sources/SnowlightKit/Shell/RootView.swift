@@ -97,6 +97,7 @@ public struct RootView: View {
     /// Whether the button of a tab with no school has asked for Pick.
     @State private var asksPick = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var sizeClass
     #if DEBUG
     /// The debug tour's own map, on a launch of it that asks for one; nil on every other launch.
@@ -475,6 +476,8 @@ public struct RootView: View {
         live.show(RootView.readsLive ? schools.chosen.home : nil)
         if RootView.readsLive {
             live.saved(schools.chosen.all)
+            LockWidgets.list(schools.chosen)
+            maps.saved(schools.chosen, scale: displayScale)
             LockWidgets.choose(schools.chosen.allLost ? nil : schools.chosen.home)
         }
         showCountry()
