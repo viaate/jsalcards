@@ -138,6 +138,8 @@ struct SettingsFootView: View {
                     // 6 under the links' words, on the empty part of their places, which still take the finger.
                     .padding(.top, 6 - max(0, SettingsFootView.linkPlace - lineBox))
                     .allowsHitTesting(false)
+                    // Clear of the tab bar.
+                    .padding(.bottom, 12)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -1716,8 +1716,8 @@ struct ShadeBox {
 }
 
 /// The boxes at the foot of Settings, whose last row stands at the same place in every iPhone picture of it but
-/// -install (worked out from iOS app run 52003496403, whose sentence under the links stood 20 lower: the ring's straight part
-/// 689 to 706 down, the links' ink from 703 to 716). On -install the page is longer than the screen, so its row stands
+/// -install (worked out from iOS app run 52003496403, whose sentence under the links stood 20 lower and ended 12 lower, at the
+/// tab bar: the ring's straight part 677 to 694 down, the links' ink from 691 to 704). On -install the page is longer than the screen, so its row stands
 /// lower, the ring from 726 to 743 and the links' ink from 740 to 753, as measured there:
 ///   - the ring round the mark, left of it: the drawing's half point in `line`, 25 from the dark page, where
 ///     the mark's own night sky is 9 from it;
@@ -1731,8 +1731,8 @@ func settingsFootBoxes(for picture: String) -> [ShadeBox] {
     }
     let isLong = picture == "light-settings-install"
     var boxes = [
-        ShadeBox(what: "the ring round the app's mark, at least 16 from the page", top: isLong ? 728 : 691, bottom: isLong ? 742 : 705, left: 19, right: 20, from: page, least: 16),
-        ShadeBox(what: "the last row's links, no stronger than ink2: at most 170 from the page", top: isLong ? 739 : 702, bottom: isLong ? 754 : 717, left: 66, right: 330, from: page, most: 170),
+        ShadeBox(what: "the ring round the app's mark, at least 16 from the page", top: isLong ? 728 : 679, bottom: isLong ? 742 : 693, left: 19, right: 20, from: page, least: 16),
+        ShadeBox(what: "the last row's links, no stronger than ink2: at most 170 from the page", top: isLong ? 739 : 690, bottom: isLong ? 754 : 705, left: 66, right: 330, from: page, most: 170),
     ]
     if isLong {
         boxes += [
