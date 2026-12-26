@@ -180,7 +180,11 @@ final class LooksProof: XCTestCase {
             shot("fail-search")
             return false
         }
-        search.tap()
+        // A slow Mac needs a while to bring the keyboard, and a first tap can be lost while the gallery still slides in.
+        for _ in 1...4 {
+            search.tap()
+            if board.keyboards.firstMatch.waitForExistence(timeout: 15) { break }
+        }
         search.typeText("Snowlight")
         sleep(2)
         let mine = board.cells["Snowlight"].firstMatch
