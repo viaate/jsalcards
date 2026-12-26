@@ -152,20 +152,21 @@ const BEAT_MS = 50;
 interface OwnTime {
   /** The page's own time now. */
   readonly ran: () => number;
+  /** How much of it, from one such time to another, a frame the page waited for was late. */
+  readonly late: (from: number, to: number) => number;
   /** The page's own time when each thing watched for was first there. */
   readonly seen: Partial<Record<string, number>>;
 }
 
 /**
  * Keeps the page's own time: the milliseconds it had to itself, told on every BEAT_MS by its real
- * timers. A frame counts as two beats at most, however long it holds the page and however late the
- * browser gives it: without a graphics card the map's first frame over streets holds the page for
- * 7 s and more on a busy machine (e2e/app.spec.ts FIRST_FLIGHT_MS), and every timer of the page's
- * with it, or keeps the next frame from it as long, which no phone does. A wait of the page's own
- * counts in full, but for the part of it that falls in such a frame. It notes when each of `marks`
- * (a selector, and the whole text it must have) is first there. Only for a page whose date is fixed
- * by fixDate below, never by page.clock, which can make a wait of the page's longer than the page
- * asked for.
+ * timers. A frame that holds the page counts as two beats at most, however long the hold: without
+ * a graphics card the map's first frame over streets holds it for 7 s and more on a busy machine
+ * (e2e/app.spec.ts FIRST_FLIGHT_MS), and every timer of the page's with it, which no phone does. A
+ * wait of the page's own counts in full. It notes when each of `marks` (a selector, and the whole
+ * text it must have) is first there, and each frame that came late (lateFrames below). Only for a
+ * page whose date is fixed by fixDate below, never by page.clock, which can make a wait of the
+ * page's longer than the page asked for.
  */
 async function keepOwnTime(
   page: Page,
@@ -177,37 +178,34 @@ async function keepOwnTime(
       const now = performance.now.bind(performance);
       let last = now();
       let told = 0;
-      /** When each frame the page waits for was asked for, the longest wait first. */
-      const frames = new Map<number, number>();
-      const ran = (): number => {
-        const [asked = Infinity] = frames.values();
-        return told + Math.max(0, Math.min(now(), last + 2 * beat, asked + 2 * beat) - last);
-      };
-      const tell = (): void => {
+      const ran = (): number => told + Math.min(now() - last, 2 * beat);
+      const tick = (): void => {
         told = ran();
         last = now();
-      };
-      const tick = (): void => {
-        tell();
         wait(tick, beat);
       };
       wait(tick, beat);
+      /** The frames that came late: when each was due, two beats after its ask, and came. */
+      const frames: [due: number, came: number][] = [];
       const ask = window.requestAnimationFrame.bind(window);
-      const cancel = window.cancelAnimationFrame.bind(window);
       window.requestAnimationFrame = (draw) => {
-        tell();
-        const id = ask((time) => {
-          tell();
-          frames.delete(id);
+        const due = ran() + 2 * beat;
+        return ask((time) => {
+          if (ran() > due) frames.push([due, ran()]);
           draw(time);
         });
-        frames.set(id, now());
-        return id;
       };
-      window.cancelAnimationFrame = (id) => {
-        tell();
-        frames.delete(id);
-        cancel(id);
+      const late = (from: number, to: number): number => {
+        let sum = 0;
+        let counted = from;
+        for (const [due, came] of frames) {
+          const start = Math.max(due, counted);
+          const end = Math.min(came, to);
+          if (end <= start) continue;
+          sum += end - start;
+          counted = end;
+        }
+        return sum;
       };
       const seen: Partial<Record<string, number>> = {};
       new MutationObserver(() => {
@@ -218,7 +216,7 @@ async function keepOwnTime(
           if (text === undefined || element.textContent.trim() === text) seen[name] = ran();
         }
       }).observe(document, { childList: true, characterData: true, subtree: true });
-      Object.assign(window, { __own: { ran, seen } satisfies OwnTime });
+      Object.assign(window, { __own: { ran, late, seen } satisfies OwnTime });
     },
     { beat: BEAT_MS, wanted: marks },
   );
@@ -237,6 +235,19 @@ async function cameAt(page: Page, name: string, timeout?: number): Promise<numbe
     { polling: 100, timeout: timeout ?? 30_000 },
   );
   return (await at.jsonValue()) ?? Infinity;
+}
+
+/**
+ * How much of the page's own time (keepOwnTime) from `from` to `to` a frame it had asked for was
+ * late, past two beats. Without a graphics card the browser can keep the next frame from a page for
+ * 8 s while the page's timers run on. Only for what the map draws, and only from the end of the
+ * page's own waits, which always count: a page that asks again too late fails under such a frame too.
+ */
+async function lateFrames(page: Page, from: number, to: number): Promise<number> {
+  return page.evaluate(
+    ([start, end]) => (window as unknown as { __own: OwnTime }).__own.late(start, end),
+    [from, to] as const,
+  );
 }
 
 /**
@@ -2213,15 +2224,23 @@ test('draws the airports soon after one failed read of their list, with no reloa
   await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let asked = 0;
+  let askedAgainAt = Infinity;
   await page.route('**/flights/airports.json', async (route) => {
     asked += 1;
-    if (asked === 1) await route.abort();
-    else await route.continue();
+    if (asked === 1) {
+      await route.abort();
+      return;
+    }
+    askedAgainAt = await ownTime(page);
+    await route.continue();
   });
   await page.goto('/?mode=flights&airport=MCI');
   // The live file is in, and the list is not: the page asks for the list again by itself.
   const readAt = await cameAt(page, 'read', 60_000);
-  expect((await cameAt(page, 'airports')) - readAt).toBeLessThan(10_000);
+  const drawnAt = await cameAt(page, 'airports');
+  // The wait for the new ask counts in full; after it, a frame the browser gives late does not.
+  const late = await lateFrames(page, Math.max(readAt, askedAgainAt), drawnAt);
+  expect(drawnAt - readAt - late).toBeLessThan(10_000);
   await expect(page.locator('canvas.flights-airport-tags')).toHaveCount(1);
   await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toHaveText('20%');
   expect(asked).toBe(2);
