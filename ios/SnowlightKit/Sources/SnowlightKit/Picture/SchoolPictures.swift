@@ -50,7 +50,7 @@ final class SchoolPictures: ObservableObject {
     }
 
     #if DEBUG
-    /// A made-up picture for the tour, which keeps none on the phone (Tour/TourPicture.swift).
+    /// A made-up picture for the tour, which keeps none on the phone (Tour/TourShare.swift).
     func show(_ picture: Data, of school: HomeSchool) {
         read[school] = .some(picture)
         canKeep = true
