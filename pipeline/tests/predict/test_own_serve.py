@@ -391,6 +391,19 @@ def test_a_forecast_check_that_fails_with_the_part_takes_it_out(
 # --- the morning after its own day without school ---------------------------------------------
 
 
+def test_a_day_with_no_alert_is_held_under_the_levels_without_the_part(
+    world: World, moved: tuple[own_part.Parts, ServeModel]
+) -> None:
+    """A no-alert day's forecast stops at the advisory level: at the one without the part, also in
+    a run whose model at the earlier levels could not be made."""
+    _, model = moved
+    assert model.earlier_model is None
+    change = model.p[:, ADVISORY] != world.plain.p[:, ADVISORY]
+    for i in np.flatnonzero(change).tolist()[:20]:
+        assert serve._calm_model(model, i, MORNING) is model.plain
+        assert serve._calm_model(world.plain, i, MORNING) is world.plain
+
+
 def test_a_district_that_has_just_closed_is_never_lowered_by_other_years(
     world: World, moved: tuple[own_part.Parts, ServeModel]
 ) -> None:
