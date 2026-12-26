@@ -50,16 +50,64 @@ async function applyMigration(db: D1Database, file: string): Promise<void> {
   await db.batch(statements.map((s) => db.prepare(s)));
 }
 
+/** The real routes with a test's own time, and D1's own count of the rows of each request. */
+const CLOCKED = `
+import worker, { daily, handle } from './src/index';
+function counted(db, tally) {
+  const add = (r) => {
+    tally.read += r.meta.rows_read;
+    tally.written += r.meta.rows_written;
+    return r;
+  };
+  const wrap = (s) => ({
+    real: s,
+    bind: (...values) => wrap(s.bind(...values)),
+    run: async () => (tally.calls++, add(await s.run())),
+    all: async () => (tally.calls++, add(await s.all())),
+    first: async () => (tally.calls++, add(await s.all()).results[0] ?? null),
+  });
+  return {
+    prepare: (sql) => wrap(db.prepare(sql)),
+    batch: async (list) => {
+      tally.calls += list.length;
+      return (await db.batch(list.map((s) => s.real))).map(add);
+    },
+  };
+}
+export default {
+  async fetch(request, env) {
+    const now = Number(request.headers.get('X-Test-Now') ?? Date.now());
+    const tally = { read: 0, written: 0, calls: 0 };
+    const seen = { ...env, DB: counted(env.DB, tally) };
+    let answer;
+    if (new URL(request.url).pathname === '/test/daily') {
+      await daily(seen, now);
+      answer = new Response(null, { status: 200 });
+    } else answer = await handle(request, seen, now);
+    answer.headers.set('X-Test-Rows', tally.read + ',' + tally.written);
+    answer.headers.set('X-Test-Calls', String(tally.calls));
+    return answer;
+  },
+  scheduled: worker.scheduled,
+};`;
+
 export async function startApi(
   bindings: Record<string, string> = {},
   options: {
     skipMigrations?: (file: string) => boolean;
     /** Answers the Worker's own fetches (a local mock of an outside service such as Google). */
     outbound?: (request: Request) => Response | Promise<Response>;
+    /**
+     * The Worker takes its time from each request's X-Test-Now (Unix ms) instead of its clock, and
+     * answers with the rows D1 says it read and wrote (X-Test-Rows) and its statements (X-Test-Calls).
+     */
+    clock?: boolean;
   } = {},
 ): Promise<Api> {
   const bundle = await build({
-    entryPoints: [join(root, 'src/index.ts')],
+    ...(options.clock === true
+      ? { stdin: { contents: CLOCKED, resolveDir: root, loader: 'ts' as const } }
+      : { entryPoints: [join(root, 'src/index.ts')] }),
     bundle: true,
     format: 'esm',
     target: 'es2022',
