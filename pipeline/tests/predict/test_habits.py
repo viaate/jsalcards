@@ -1,236 +1,78 @@
-"""How easily a school closes: the tiers, the files, their stamp and the switch.
+"""How easily a school closes: the ready made rows, the files, their stamp and the switch.
 
-Every district, school, day and closing here is SYNTHETIC."""
+Every district, school, count and closing here is SYNTHETIC."""
 
+import gzip
+import hashlib
 import json
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
-import numpy as np
 import pytest
 from pydantic import ValidationError
 
 from predict import world
 from predict.test_publish import NOW, MemoryHost, feed, make_pass
-from snowlight.directory import points as points_file
 from snowlight.live.publishers import PublishError
-from snowlight.predict import cli, habit_files, habit_own, habit_tiers
-from snowlight.predict.calendar import is_school_day
-from snowlight.predict.config import PredictConfig
+from snowlight.predict import cli, habit_files, own_part
+from snowlight.predict.config import OwnPartSettings, PredictConfig
+from snowlight.predict.geography import state_of_leaid
 from snowlight.predict.habit_files import NAMES
-from snowlight.predict.habit_tiers import LabelRow, OwnPart, Place, Tag, settle
 from snowlight.predict.publish import State
 from snowlight.schemas.habits import HabitFile
 from snowlight.schemas.predictions import PredictionsFile, PredictionsPart
 
-TOWN = [f"99000{i:02d}" for i in range(12)]
-"""Twelve made-up districts a mile or two apart."""
-PLACES: dict[str, Place] = {
-    unit: Place(-94.0 + 0.01 * i, 39.0 + 0.01 * i) for i, unit in enumerate(TOWN)
+KEY: Final = "v1/predictions/latest.json"
+FOLDER: Final = "v1/predictions/"
+MADE: Final = date(2026, 1, 7)
+TOWN: Final = world.DISTRICTS[:4]
+"""Four districts of the made-up directory."""
+
+
+def _state(leaid: str) -> str:
+    return (state_of_leaid(leaid) or "xx").lower()
+
+
+def _line(leaid: str, tier: int, counts: str, flags: int = 3) -> str:
+    return f"{leaid},{_state(leaid)},0.40,0.30,16,-0.10,{flags},{tier},{counts}"
+
+
+ROWS: Final = {
+    TOWN[0]: (5, "16,16,0,7,16,2,0"),
+    TOWN[1]: (3, "16,8,1,8,16,2,0"),
+    TOWN[2]: (2, "16,4,0,8,16,2,0"),
+    TOWN[3]: (0, ",,,,,,"),
 }
-KEY = "v1/predictions/latest.json"
-FOLDER = "v1/predictions/"
-MADE = date(2026, 1, 7)
-SNOW = [date(2025, 1, 6) + timedelta(days=7 * k) for k in range(8)] + [
-    date(2026, 1, 5) + timedelta(days=7 * k) for k in range(8)
-]
-"""Sixteen Mondays of two winters, each a storm of its own but the holidays among them."""
-
-type Did = Callable[[int, int], str]
+"""One tier of each kind, and a district nothing is said of."""
 
 
-def _half(i: int, k: int) -> str:
-    """The districts 1 to 10 take turns: about half have no school on each storm."""
-    return "closed" if (i + k) % 2 else "open"
+def _pack(lines: Sequence[str]) -> tuple[bytes, str]:
+    raw = ("\n".join((",".join(own_part.COLUMNS), *lines)) + "\n").encode()
+    return gzip.compress(raw, mtime=0), hashlib.sha256(raw).hexdigest()
 
 
-def _town(i: int, k: int) -> str:
-    """Like :func:`_half`, but the first never has no school and the last always."""
-    return "open" if i == 0 else "closed" if i == 11 else _half(i, k)
+def _lend(root: Path, monkeypatch: pytest.MonkeyPatch, lines: Sequence[str] | None = None) -> str:
+    """A made-up file stands in for the repository's; its pin."""
+    if lines is None:
+        lines = [_line(leaid, tier, counts) for leaid, (tier, counts) in sorted(ROWS.items())]
+    data, sha256 = _pack(lines)
+    own_part.path_of(1, root).write_bytes(data)
+    monkeypatch.setattr(own_part, "FOLDER", root)
+    return sha256
 
 
-def _rows(did: Did, units: Sequence[str] = TOWN, days: Sequence[date] = SNOW) -> list[LabelRow]:
-    return [
-        LabelRow(unit, day, "warning", did(i, k))
-        for i, unit in enumerate(units)
-        for k, day in enumerate(days)
-    ]
-
-
-def _tags(rows: Sequence[LabelRow], places: Mapping[str, Place] = PLACES) -> dict[str, Tag]:
-    found = habit_tiers.compare(rows, places)
-    if not found.unit.size:
-        return {}
-    return {tag.unit: tag for tag in habit_tiers.tags(found, habit_own.OWN_PART(found, "mo"))}
-
-
-# --- the rule -----------------------------------------------------------------------------------
-
-
-def test_the_easy_the_strict_and_the_like_the_rest() -> None:
-    found = _tags(_rows(_town))
-    assert found[TOWN[0]].tier == 1
-    assert found[TOWN[11]].tier == 5
-    assert {found[unit].tier for unit in TOWN[1:11]} == {3}
-    last = found[TOWN[11]]
-    assert (last.days, last.none, last.home, last.storms, last.winters) == (16, 16, 0, 16, 2)
-    assert last.near == habit_tiers._half_up(sum(_share(k) for k in range(16)))
-
-
-def _share(k: int) -> float:
-    """The share of the eleven others with no school on storm ``k``, for the last district."""
-    return sum(_town(i, k) == "closed" for i in range(11)) / 11
-
-
-def test_more_snow_is_not_a_school_that_closes_more_easily() -> None:
-    """A town with twice the storms and one with half of them: the same habit, the same tier."""
-    for days in (SNOW, SNOW[:8]):
-        assert [_tags(_rows(_half, days=days))[unit].tier for unit in TOWN[:4]] == [3] * 4
-
-
-def test_school_at_home_is_no_school_and_a_late_start_is_a_day_with_school() -> None:
-    def did(i: int, k: int) -> str:
-        said = _town(i, k)
-        return {"closed": "remote", "open": "delayed"}[said] if i in {0, 11} else said
-
-    found, plain = _tags(_rows(did)), _tags(_rows(_town))
-    assert found[TOWN[11]] == replace(plain[TOWN[11]], home=16)
-    assert found[TOWN[0]] == plain[TOWN[0]]
-
-
-def test_a_cold_day_and_a_day_with_no_known_outcome_do_not_count() -> None:
-    more = [LabelRow(unit, date(2025, 3, 3), "cold", "closed") for unit in TOWN]
-    more += [LabelRow(unit, date(2025, 3, 4), "warning", "unknown") for unit in TOWN]
-    assert _tags(_rows(_town) + more) == _tags(_rows(_town))
-
-
-def test_days_in_a_row_are_one_storm_and_a_weekend_does_not_end_it() -> None:
-    days = [date(2025, 1, 9), date(2025, 1, 10), date(2025, 1, 13), date(2025, 1, 15)]
-    assert all(is_school_day(day) for day in days)
-    found = habit_tiers.compare(_rows(_half, days=days), PLACES)
-    assert found.storms(np.ones(found.unit.size, dtype=np.bool_)).tolist() == [2] * 12
-
-
-def test_too_few_storms_too_few_toss_ups_or_too_few_around_say_nothing() -> None:
-    assert {tag.tier for tag in _tags(_rows(_town, days=SNOW[:5])).values()} == {0}
-    # where all have no school, or all but one, nobody shows a habit
-    assert {tag.tier for tag in _tags(_rows(lambda _i, _k: "closed")).values()} == {0}
-    assert _tags(_rows(_town, units=TOWN[:5])) == {}
-
-
-def test_a_gap_luck_could_explain_is_no_tier_and_never_like_the_rest() -> None:
-    found = habit_tiers.compare(_rows(_town), PLACES)
-    unsure = OwnPart.normal(dict.fromkeys(TOWN, 0.1), dict.fromkeys(TOWN, 1.0))
-    tiers = {tag.unit: tag.tier for tag in habit_tiers.tags(found, unsure)}
-    assert (tiers[TOWN[0]], tiers[TOWN[11]]) == (0, 0)
-    assert tiers[TOWN[5]] == 3
-
-
-def test_the_own_part_is_an_input_and_one_not_known_says_nothing() -> None:
-    found = habit_tiers.compare(_rows(_town), PLACES)
-    own = habit_own.OWN_PART(found, "mo")
-    assert habit_own.OWN_PART is habit_own.grid_part
-    assert min(own.theta, key=own.theta.__getitem__) == TOWN[0]
-    assert max(own.theta, key=own.theta.__getitem__) == TOWN[11]
-    assert own.above[TOWN[11]] > 0.95
-    assert 0 < own.spread[TOWN[11]] < 1
-    known = {unit: value for unit, value in own.theta.items() if unit != TOWN[11]}
-    other = OwnPart.normal(known, own.spread)
-    tiers = {tag.unit: tag.tier for tag in habit_tiers.tags(found, other)}
-    assert tiers[TOWN[11]] == 0
-    assert tiers[TOWN[0]] == 1
-
-
-def test_the_radius_grows_until_eight_are_inside() -> None:
-    # about 5.9 miles from each to the next: four on a side within 25 miles, five within 35
-    far = {unit: Place(-94.0 + 0.11 * i, 39.0) for i, unit in enumerate(TOWN)}
-    found = habit_tiers.compare(_rows(_half), far)
-    assert found.radius.tolist() == [50.0] * 3 + [35.0] + [25.0] * 4 + [35.0] + [50.0] * 3
-    assert habit_tiers.compare(_rows(_half), PLACES).radius.tolist() == [25.0] * 12
-
-
-def test_the_filing_guard_takes_strict_away() -> None:
-    """School "held" while all around had none, more than once: a file nobody kept, no habit."""
-    more = [date(2025, 3, 3) + timedelta(days=7 * k) for k in range(3)]
-
-    def did(i: int, _k: int) -> str:
-        return "open" if i == 0 else "closed"
-
-    found = _tags(_rows(_town) + _rows(did, days=more))
-    assert (found[TOWN[0]].tier, found[TOWN[0]].strict) == (0, False)
-    assert found[TOWN[11]].tier == 5
-
-
-def test_a_charter_is_never_strict_and_nobody_is_compared_with_it() -> None:
-    places = dict(PLACES) | {
-        unit: replace(PLACES[unit], charter=True) for unit in (TOWN[0], TOWN[11])
-    }
-    found = _tags(_rows(_town), places)
-    assert (found[TOWN[0]].tier, found[TOWN[0]].charter) == (0, True)
-    assert (found[TOWN[11]].tier, found[TOWN[11]].charter) == (5, True)
-    others = [unit for unit in TOWN if unit not in {TOWN[0], TOWN[11]}]
-    alone = _tags([row for row in _rows(_town) if row.unit in others])
-    assert {unit: found[unit] for unit in others} == alone
-
-
-# --- West Virginia and New Mexico -----------------------------------------------------------------
-
-
-@pytest.mark.parametrize("fips", ["54", "35"])
-def test_no_row_of_a_sealed_state_and_nobody_is_compared_with_it(fips: str) -> None:
-    sealed = [f"{fips}999{i:02d}" for i in range(12)]
-    places = dict(zip(sealed, PLACES.values(), strict=True))
-    assert _tags(_rows(_town, units=sealed), places) == {}
-    assert _tags(_rows(_town) + _rows(_town, units=sealed), PLACES | places) == _tags(_rows(_town))
-    row = (sealed[0], 3, 16, 8, 0, 8, 16, 2, 0)
-    part = int(sealed[0]) % 127
-    with pytest.raises(ValidationError, match="sealed state"):
-        HabitFile.model_validate({**_empty(part), "districts": (row,)})
-
-
-@pytest.mark.parametrize(
-    ("state", "said"), [("WV", False), ("NM", False), (None, False), ("MO", True)]
-)
-def test_a_private_school_there_or_of_no_known_state_has_no_row(
-    state: str | None, said: bool
-) -> None:
-    mine = replace(PLACES[TOWN[11]], private=True, state=state)
-    places = {unit: place for unit, place in PLACES.items() if unit != TOWN[11]} | {
-        "Z9900001": mine
-    }
-    rows = [replace(row, unit="Z9900001") if row.unit == TOWN[11] else row for row in _rows(_town)]
-    found = _tags(rows, places)
-    assert ("Z9900001" in found) is said
-    # and no other is compared with it, wherever it is
-    assert {unit: found[unit] for unit in TOWN[:11]} == _tags(
-        [row for row in rows if row.unit in TOWN[:11]]
+def _config(sha256: str | None) -> PredictConfig:
+    """The pass's settings with the files on (``None``: off)."""
+    if sha256 is None:
+        return world.CONFIG
+    return world.CONFIG.model_copy(
+        update={
+            "serve": world.CONFIG.serve.model_copy(update={"habits": True}),
+            "own_part": world.CONFIG.own_part.model_copy(update={"sha256": sha256}),
+        }
     )
-
-
-# --- one step at a time ---------------------------------------------------------------------------
-
-EASY = Tag("9900001", 5, 20, 18, 0, 10, 12, 4)
-HARD = Tag("9900001", 1, 20, 4, 0, 10, 12, 4)
-
-
-def test_a_tier_moves_one_step_and_only_after_a_new_storm() -> None:
-    assert settle(EASY, {}).tier == 5  # nothing said before
-    assert settle(EASY, {"9900001": (3, 12)}).tier == 3  # no new storm
-    assert settle(EASY, {"9900001": (3, 11)}).tier == 4
-    assert settle(EASY, {"9900001": (5, 11)}) == EASY
-    # the same pass again says the same: the step is taken once
-    once = settle(EASY, {"9900001": (3, 11)})
-    assert settle(EASY, {"9900001": (once.tier, once.storms)}).tier == 4
-
-
-def test_a_tier_its_own_counts_do_not_bear_out_is_passed_over() -> None:
-    assert settle(EASY, {"9900001": (1, 12)}).tier == 3
-    assert settle(HARD, {"9900001": (5, 11)}).tier == 3
-    assert settle(replace(HARD, tier=3, strict=False), {"9900001": (1, 12)}).tier == 3
-    assert settle(replace(EASY, tier=0), {"9900001": (5, 11)}).tier == 0
 
 
 # --- the files ------------------------------------------------------------------------------------
@@ -243,44 +85,73 @@ def _empty(part: int) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def _made(rows: Sequence[LabelRow] | None = None, before: habit_tiers.Said | None = None) -> Any:
-    found = _tags(_rows(_town) if rows is None else rows)
-    return habit_files.files(list(found.values()), before or {}, MADE)
+def _made(
+    root: Path, monkeypatch: pytest.MonkeyPatch, deployed: Sequence[str] = world.DISTRICTS
+) -> habit_files.Habits:
+    settings = OwnPartSettings(sha256=_lend(root, monkeypatch))
+    found = habit_files.build(settings, deployed, MADE, root)
+    assert found is not None
+    return found
 
 
-def test_all_127_files_are_there_the_empty_ones_too() -> None:
-    made = _made()
+def test_all_127_files_are_there_the_empty_ones_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = _made(tmp_path, monkeypatch)
     assert tuple(made.files) == NAMES
     assert len(NAMES) == 127
-    seen: dict[str, int] = {}
+    seen: dict[str, tuple[object, ...]] = {}
     for k, name in enumerate(NAMES):
         found = HabitFile.from_json_bytes(made.files[name])
         assert (found.part, found.stamp, found.made_on) == (k, made.stamp, MADE)
+        assert found.rule == habit_files.RULE_VERSION
         assert found.schools == ()
         for row in found.districts:
             assert int(row[0]) % 127 == k
-            assert len(row) == 9
-            seen[row[0]] = row[1]
-    assert seen == {unit: tag.tier for unit, tag in _tags(_rows(_town)).items()}
+            seen[row[0]] = row[1:]
+    # Each row as it stands in the file, the district nothing is said of left out.
+    assert seen == {
+        leaid: (tier, *(int(cell) for cell in counts.split(",")))
+        for leaid, (tier, counts) in ROWS.items()
+        if tier
+    }
+    assert made.rows == 3
 
 
-def test_a_file_holds_no_place_no_own_part_and_no_sureness() -> None:
-    body = json.loads(_made().files[NAMES[int(TOWN[11]) % 127]])
+def test_a_file_holds_no_number_of_the_chance_and_no_sureness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    body = json.loads(_made(tmp_path, monkeypatch).files[NAMES[int(TOWN[0]) % 127]])
     assert set(body) == {
         "schema_version", "part", "parts", "stamp", "rule", "made_on", "districts", "schools",
     }  # fmt: skip
-    assert body["districts"] == [[TOWN[11], 5, 16, 16, 0, 7, 16, 2, 0]]
+    assert [TOWN[0], 5, 16, 16, 0, 7, 16, 2, 0] in body["districts"]
+
+
+def test_a_district_the_directory_does_not_have_has_no_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = _made(tmp_path, monkeypatch, deployed=TOWN[1:])
+    assert made.rows == 2
+    assert TOWN[0].encode() not in b"".join(made.files.values())
+    settings = OwnPartSettings(sha256=_lend(tmp_path, monkeypatch))
+    assert habit_files.build(settings, ["9999999"], MADE, tmp_path) is None
+    assert habit_files.build(OwnPartSettings(), TOWN, MADE, tmp_path) is None
 
 
 def test_the_stamp_is_the_rows_and_the_rule_and_not_the_day(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tags = list(_tags(_rows(_town)).values())
-    first = habit_files.files(tags, {}, MADE)
-    assert habit_files.files(tags[::-1], {}, MADE + timedelta(days=9)).stamp == first.stamp
-    assert habit_files.files(tags[1:], {}, MADE).stamp != first.stamp
-    monkeypatch.setattr(habit_files, "RULE_VERSION", 2)
-    assert habit_files.files(tags, {}, MADE).stamp != first.stamp
+    rows = [(leaid, tier, 16, 8 + tier - 3, 0, 8, 16, 2, 0) for leaid, tier in
+            (("9900001", 3), ("9900002", 4), ("9900003", 5))]  # fmt: skip
+    first = habit_files.files(rows, MADE)
+    assert habit_files.files(rows[::-1], MADE + timedelta(days=9)).stamp == first.stamp
+    assert habit_files.files(rows[1:], MADE).stamp != first.stamp
+    monkeypatch.setattr(habit_files, "RULE_VERSION", habit_files.RULE_VERSION + 1)
+    assert habit_files.files(rows, MADE).stamp != first.stamp
+    assert habit_files.stamp_on(first.files.get) == first.stamp
+    assert habit_files.stamp_on(lambda _name: None) is None
+    assert habit_files.stamp_on(lambda _name: b"not one of ours") is None
 
 
 @pytest.mark.parametrize(
@@ -300,56 +171,22 @@ def test_a_row_that_cannot_be_true_is_refused(row: tuple[Any, ...], why: str) ->
         HabitFile.model_validate({**_empty(113), "districts": (row,)})
 
 
-def test_the_places_are_the_middle_of_a_district_s_schools() -> None:
-    lon, lat = [-94_000_000, -94_200_000, -94_000_000, -94_100_000], [39_000_000] * 4
-    found = habit_files.places(
-        ["9900001", "9900002", "9900003"],
-        ["990000100001", "990000100002", "990000200001", "Z9900001"],
-        points_file.decode(
-            points_file.encode(lon, lat, [0, 0, 1, points_file.NO_DISTRICT], [0, 2, 2, 1], 3)
-        ),
-        {"Z9900001": "WV"},
-    )
-    assert found["9900001"] == Place((-94.0 + -94.2) / 2, 39.0)
-    assert found["9900002"] == Place(-94.0, 39.0, charter=True)
-    assert "9900003" not in found
-    assert found["Z9900001"] == Place(-94.1, 39.0, private=True, state="WV")
-
-
-def test_with_no_days_at_hand_a_state_says_nothing(tmp_path: Path) -> None:
-    said: list[str] = []
-    assert habit_files.label_rows("mo", tmp_path) == []
-    assert habit_files.build(tmp_path, PLACES, dict, MADE, said.append) is None
-    assert said == []
-
-
-def test_a_class_history_that_does_not_give_the_committed_record_is_refused(
-    tmp_path: Path,
+@pytest.mark.parametrize("fips", ["54", "35"])
+def test_no_row_of_a_sealed_state(
+    fips: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import polars as pl  # noqa: PLC0415
-
-    (tmp_path / "mo").mkdir()
-    for name in habit_files.HISTORY:
-        pl.DataFrame(
-            {"district": ["9900001"], "day": [date(2025, 1, 6)], "weather": [1]}
-        ).write_parquet(tmp_path / "mo" / name)
-    said: list[str] = []
-    assert habit_files.build(tmp_path, PLACES, dict, MADE, said.append) is None
-    assert said == ["mo: no days (the class history does not give the committed record)"]
+    sealed = f"{fips}99900"
+    with pytest.raises(ValidationError, match="sealed state"):
+        HabitFile.model_validate(
+            {**_empty(int(sealed) % 127), "districts": ((sealed, 3, 16, 8, 0, 8, 16, 2, 0),)}
+        )
+    lines = [_line(TOWN[0], *ROWS[TOWN[0]]), f"{sealed},xx,0.40,0.30,16,-0.10,3,3,16,8,0,8,16,2,0"]
+    sha256 = _lend(tmp_path, monkeypatch, sorted(lines))
+    with pytest.raises(own_part.OwnPartError, match="never read"):
+        habit_files.build(OwnPartSettings(sha256=sha256), [*TOWN, sealed], MADE, tmp_path)
 
 
 # --- the pass -------------------------------------------------------------------------------------
-
-
-def _config(on: bool) -> PredictConfig:
-    serve = world.CONFIG.serve.model_copy(update={"habits": on})
-    return world.CONFIG.model_copy(update={"serve": serve})
-
-
-def _lend(monkeypatch: pytest.MonkeyPatch, rows: Sequence[LabelRow]) -> None:
-    """The made-up town stands in for Missouri's days and the directory's places."""
-    monkeypatch.setattr(habit_files, "SOURCES", {"mo": lambda _folder: rows})
-    monkeypatch.setattr(habit_files, "places", lambda *_args: PLACES)
 
 
 def _habits(host: MemoryHost) -> dict[str, bytes]:
@@ -360,22 +197,31 @@ def _habits(host: MemoryHost) -> dict[str, bytes]:
     }
 
 
-def test_the_switch_is_off_in_the_committed_config() -> None:
-    assert PredictConfig.load().serve.habits is False
+def test_the_switch_is_off_in_the_committed_config_and_needs_the_file() -> None:
+    config = PredictConfig.load()
+    assert config.serve.habits is False
+    settings = config.model_dump()
+    settings["serve"]["habits"] = True
+    settings["own_part"]["sha256"] = "0" * 64
+    assert PredictConfig.model_validate(settings).serve.habits
+    settings["own_part"] = OwnPartSettings().model_dump()
+    with pytest.raises(ValidationError, match=r"serve\.habits needs own_part\.sha256"):
+        PredictConfig.model_validate(settings)
 
 
 def test_off_every_public_file_and_the_state_are_byte_for_byte_as_before(
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _lend(monkeypatch, _rows(_town))
+    sha256 = _lend(tmp_path, monkeypatch)
     off, on = MemoryHost(), MemoryHost()
-    quiet = make_pass(off, directory=world.directory(), config=_config(False))
-    loud = make_pass(on, directory=world.directory(), config=_config(True))
+    quiet = make_pass(off, directory=world.directory(), config=_config(None))
+    loud = make_pass(on, directory=world.directory(), config=_config(sha256))
     assert cli.one_pass(quiet) == 0
     assert cli.one_pass(loud) == 0
     assert _habits(off) == {}
     assert b"habits" not in b"".join(off.files.values())
-    assert "habits" not in quiet.state.as_json()
+    # the pass's private state keeps nothing of them (its digest is the public file's)
+    assert {**loud.state.as_json(), "digest": ""} == {**quiet.state.as_json(), "digest": ""}
     # on, the 127 files join and each file that names them holds one field more, and nothing else
     assert set(on.files) - set(off.files) == {FOLDER + name for name in NAMES}
     stamp = json.loads(on.files[KEY])["habits"]
@@ -385,16 +231,6 @@ def test_off_every_public_file_and_the_state_are_byte_for_byte_as_before(
         assert (field in on.files[key]) is (key != f"{FOLDER}stamp.json")
 
 
-def test_on_with_no_days_at_hand_is_the_same_as_off(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setattr(cli, "HABITS_ROOT", tmp_path)
-    off, on = MemoryHost(), MemoryHost()
-    assert cli.one_pass(make_pass(off, directory=world.directory(), config=_config(False))) == 0
-    assert cli.one_pass(make_pass(on, directory=world.directory(), config=_config(True))) == 0
-    assert on.files == off.files
-
-
 def _again(run: cli.Pass, minutes: int) -> None:
     at = NOW + timedelta(minutes=minutes)
     run.now = lambda: at
@@ -402,11 +238,11 @@ def _again(run: cli.Pass, minutes: int) -> None:
 
 
 def test_the_files_go_up_in_the_file_s_own_write_and_only_when_the_stamp_is_new(
-    monkeypatch: pytest.MonkeyPatch, capsys: Any
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _lend(monkeypatch, _rows(_town))
+    config = _config(_lend(tmp_path, monkeypatch))
     host = MemoryHost()
-    run = make_pass(host, directory=world.directory(), config=_config(True))
+    run = make_pass(host, directory=world.directory(), config=config)
     assert cli.one_pass(run) == 0
     assert host.writes == 1
     first = _habits(host)
@@ -422,9 +258,9 @@ def test_the_files_go_up_in_the_file_s_own_write_and_only_when_the_stamp_is_new(
     assert cli.one_pass(run) == 0
     assert host.writes == 2
     assert set(_habits(host).values()) == {b"untouched"}
-    # a new process, its state kept: the host holds this stamp
+    # a new process: the host holds this stamp
     host.files.update({FOLDER + name: body for name, body in first.items()})
-    fresh = make_pass(host, directory=world.directory(), config=_config(True))
+    fresh = make_pass(host, directory=world.directory(), config=config)
     fresh.state = State.from_json(json.loads(json.dumps(run.state.as_json())))
     _again(fresh, 62)
     capsys.readouterr()
@@ -433,48 +269,21 @@ def test_the_files_go_up_in_the_file_s_own_write_and_only_when_the_stamp_is_new(
     assert _habits(host) == first
 
 
-@pytest.mark.parametrize("kept", [True, False])
-def test_a_tier_on_the_page_moves_one_step_across_processes_even_with_the_state_lost(
-    kept: bool, monkeypatch: pytest.MonkeyPatch
+def test_a_new_edition_of_the_file_goes_up_as_it_stands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The last district had no school as often as the rest, then on every one of 8 storms."""
-    _lend(monkeypatch, _rows(_half, days=SNOW[:8]))
+    """From the easiest tier to none in one step: nothing of what was said is remembered."""
     host = MemoryHost()
-    run = make_pass(host, directory=world.directory(), config=_config(True))
+    config = _config(_lend(tmp_path, monkeypatch))
+    assert cli.one_pass(make_pass(host, directory=world.directory(), config=config)) == 0
+    name = NAMES[int(TOWN[0]) % 127]
+    assert TOWN[0].encode() in _habits(host)[name]
+    lines = [_line(leaid, *ROWS[leaid]) for leaid in sorted(TOWN[1:])]
+    config = _config(_lend(tmp_path, monkeypatch, lines))
+    run = make_pass(host, directory=world.directory(), config=config)
+    _again(run, 31)
     assert cli.one_pass(run) == 0
-    name = NAMES[int(TOWN[11]) % 127]
-    assert HabitFile.from_json_bytes(_habits(host)[name]).districts[0][1] == 3
-    found = _tags(_rows(_town))
-    assert found[TOWN[11]].tier == 5
-    _lend(monkeypatch, _rows(_town))
-    for turn in (1, 2):  # the second process finds no new storm: no second step
-        run = make_pass(host, directory=world.directory(), config=_config(True))
-        if kept:
-            run.state = State.from_json({"habits": _state_of(host)})
-        _again(run, 31 * turn)
-        assert cli.one_pass(run) == 0
-        assert HabitFile.from_json_bytes(_habits(host)[name]).districts[0][1] == 4
-
-
-def _state_of(host: MemoryHost) -> dict[str, object]:
-    said = habit_files.said_on(lambda name: host.files.get(FOLDER + name))
-    return habit_files.Habits("0123456789ab", {}, said).as_json()
-
-
-def test_what_another_version_of_the_rule_said_is_not_a_step(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    made = _made()
-    state = made.as_json()
-    assert habit_files.said_by({}) is None
-    assert habit_files.said_by(state) == made.said
-    assert habit_files.said_on(made.files.get) == made.said
-    assert habit_files.said_on(lambda _name: None) == {}
-    assert habit_files.said_on(lambda _name: b'{"schema_version":1}') == {}
-    assert habit_files.stamp_on(lambda _name: b"not one of ours") is None
-    monkeypatch.setattr(habit_files, "RULE_VERSION", 2)
-    assert habit_files.said_by(state) == {}
-    assert habit_files.said_on(made.files.get) == {}
+    assert TOWN[0].encode() not in _habits(host)[name]
 
 
 class SilentHost(MemoryHost):
@@ -486,30 +295,59 @@ class SilentHost(MemoryHost):
         return super().read(key)
 
 
-def test_a_host_that_does_not_say_is_asked_again_and_never_stops_a_pass(
-    monkeypatch: pytest.MonkeyPatch, capsys: Any
+def test_a_host_that_does_not_say_which_files_it_holds_gets_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _lend(monkeypatch, _rows(_town))
-    plain, host = MemoryHost(), SilentHost()
-    assert cli.one_pass(make_pass(plain, directory=world.directory(), config=_config(False))) == 0
-    run = make_pass(host, directory=world.directory(), config=_config(True))
-    assert cli.one_pass(run) == 0
-    assert host.files == plain.files
-    assert "habits: none this pass (the files on the host" in capsys.readouterr().err
-    assert run.habits_made == {}
+    config = _config(_lend(tmp_path, monkeypatch))
+    host = SilentHost()
+    assert cli.one_pass(make_pass(host, directory=world.directory(), config=config)) == 0
+    assert tuple(_habits(host)) == NAMES
 
 
-def test_a_rule_that_breaks_never_touches_the_pass(
-    monkeypatch: pytest.MonkeyPatch, capsys: Any
+def _gone(root: Path) -> None:
+    own_part.path_of(1, root).unlink()
+
+
+def _cut(root: Path) -> None:
+    path = own_part.path_of(1, root)
+    path.write_bytes(path.read_bytes()[:-12])
+
+
+def _other(root: Path) -> None:
+    own_part.path_of(1, root).write_bytes(_pack([_line(TOWN[0], *ROWS[TOWN[0]])])[0])
+
+
+@pytest.mark.parametrize(
+    ("spoil", "said"),
+    [(_gone, "FileNotFoundError"), (_cut, "cut off"), (_other, "not the pinned")],
+)
+def test_a_file_that_can_t_be_used_is_one_warning_and_the_pass_is_as_with_them_off(
+    spoil: Callable[[Path], None],
+    said: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _lend(monkeypatch, _rows(_town))
-
-    def broken(*_args: object) -> OwnPart:
-        raise ZeroDivisionError
-
-    monkeypatch.setattr(habit_own, "OWN_PART", broken)
+    config = _config(_lend(tmp_path, monkeypatch))
+    spoil(tmp_path)
     plain, host = MemoryHost(), MemoryHost()
-    assert cli.one_pass(make_pass(plain, directory=world.directory(), config=_config(False))) == 0
-    assert cli.one_pass(make_pass(host, directory=world.directory(), config=_config(True))) == 0
+    assert cli.one_pass(make_pass(plain, directory=world.directory(), config=_config(None))) == 0
+    capsys.readouterr()
+    assert cli.one_pass(make_pass(host, directory=world.directory(), config=config)) == 0
     assert host.files == plain.files
-    assert "habits: none this model (ZeroDivisionError)" in capsys.readouterr().err
+    told = [line for line in capsys.readouterr().err.splitlines() if "habits:" in line]
+    assert len(told) == 1
+    assert "habits: none this model" in told[0]
+    assert said in told[0]
+
+
+def test_a_row_that_can_t_be_true_never_touches_the_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = [_line(TOWN[0], 5, "16,4,0,7,16,2,0")]  # the easiest, and fewer days than around it
+    config = _config(_lend(tmp_path, monkeypatch, lines))
+    plain, host = MemoryHost(), MemoryHost()
+    assert cli.one_pass(make_pass(plain, directory=world.directory(), config=_config(None))) == 0
+    assert cli.one_pass(make_pass(host, directory=world.directory(), config=config)) == 0
+    assert host.files == plain.files
+    assert "habits: none this model (ValidationError)" in capsys.readouterr().err

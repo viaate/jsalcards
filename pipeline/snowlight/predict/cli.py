@@ -147,7 +147,6 @@ from snowlight.predict.config import (
 from snowlight.predict.forecast_high import HIGH_SECONDS, HighReader, ReadHighs
 from snowlight.predict.forecast_values import NO_FORECASTS, NO_HIGHS, Forecasts, Highs
 from snowlight.predict.frozen import EsArms
-from snowlight.predict.habit_tiers import Said
 from snowlight.predict.heights import (
     Loaded,
     PinnedTable,
@@ -286,8 +285,6 @@ HEIGHTS_RETRY_MINUTES: Final = 15
 """How long after a failed read of the pinned elevation table the loop reads it again."""
 DEFAULT_STATE: Final = PIPELINE_ROOT / "out" / "internal" / "predict" / "state.json"
 LIVE_INTERNAL: Final = PIPELINE_ROOT / "out" / "internal" / "live"
-HABITS_ROOT: Final = PIPELINE_ROOT / "out" / "internal" / "predict" / "habits"
-"""A private folder per state, for what of its days may not be committed."""
 """The live ingest's private folders (``state``, and ``store`` its state store keeps)."""
 LEDGER: Final = "ledger.sqlite"
 DEFAULT_SITE: Final = "https://snowlightmap.com"
@@ -2444,7 +2441,7 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
     run.state.alerts_digest = handled
     _sent_standing(run, made, standing)
     if habits:
-        _said_habits(run, made)
+        run.habits_sent = made.habits
     built.uploaded = True
     _trial_published(run, built)
     _out(f"predict: uploaded {key}")
@@ -2565,54 +2562,32 @@ def _sent_standing(run: Pass, made: PredictionsFile, standing: Mapping[str, byte
 def _habits(run: Pass, model: ServeModel, now: datetime) -> str | None:
     """The stamp of the habit files (``serve.habits``, :mod:`snowlight.predict.habit_files`),
     made once per model, or ``None``: the file then names none and no page says how easily a
-    school closes. Where the host does not say what its files said, the next pass asks again;
-    any other failure here is one warning. Neither touches the pass or its chances."""
+    school closes. A failure here is one warning; it touches neither the pass nor its chances."""
     if not run.config.serve.habits:
         return None
     key = id(model)
     if key not in run.habits_made:
         run.habits_made = {key: None}
         try:
-            run.habits_made[key] = _made_habits(run, model, now)
-        except PublishError as error:
-            _warn(f"predict: habits: none this pass (the files on the host: {error})")
-            run.habits_made = {}
+            made = habit_files.build(
+                run.config.own_part,
+                model.directory.district_ids,
+                now.astimezone(UTC).date(),
+                own_part.FOLDER,
+            )
+        except own_part.OwnPartError as error:
+            _warn(f"predict: habits: none this model ({error})")
         except Exception as error:  # the habit files only: never the pass
             _warn(f"predict: habits: none this model ({type(error).__name__})")
+        else:
+            run.habits_made[key] = made
+            if made is None:
+                _out("predict: habits: nothing to say")
+            else:
+                size = sum(len(data) for data in made.files.values())
+                _out(f"predict: habits {made.stamp}, {made.rows} rows, {size:,} bytes")
     found = run.habits_made.get(key)
     return None if found is None else found.stamp
-
-
-def _made_habits(run: Pass, model: ServeModel, now: datetime) -> habit_files.Habits | None:
-    """The habit files of the deployed directory's districts, each tier at most one step from
-    what the page last said (the pass's state, or the files on the host where it is lost)."""
-    directory = model.directory
-
-    def before() -> Said:
-        said = habit_files.said_by(run.state.habits)
-        host, key = run.host, run.mode.key
-        if said is None and host is not None and key is not None:
-            said = habit_files.said_on(lambda name: host.read(beside(key, name)))
-        return said or {}
-
-    found = habit_files.build(
-        HABITS_ROOT,
-        habit_files.places(
-            directory.district_ids,
-            directory.school_ids,
-            directory.points,
-            {ppin: school.state for ppin, school in model.artifact.private.items()},
-        ),
-        before,
-        now.astimezone(UTC).date(),
-        lambda text: _warn(f"predict: habits: {text}"),
-    )
-    if found is None:
-        _out("predict: habits: no state's days are at hand")
-        return None
-    size = sum(len(data) for data in found.files.values())
-    _out(f"predict: habits {found.stamp}, {len(found.said)} rows, {size:,} bytes")
-    return found
 
 
 def _habits_extra(run: Pass, key: str, made: PredictionsFile) -> dict[str, bytes]:
@@ -2632,18 +2607,10 @@ def _habits_extra(run: Pass, key: str, made: PredictionsFile) -> dict[str, bytes
     except PublishError:
         up = None
     if up == stamp:
-        _said_habits(run, made)
+        run.habits_sent = stamp
         _out(f"predict: habits {stamp} already up")
         return {}
     return {beside(key, name): data for name, data in found.files.items()}
-
-
-def _said_habits(run: Pass, made: PredictionsFile) -> None:
-    """The files ``made`` names are up: what they say is what the next tiers settle against."""
-    for found in run.habits_made.values():
-        if found is not None and found.stamp == made.habits:
-            run.habits_sent = found.stamp
-            run.state.habits = found.as_json()
 
 
 def _held_by_host(run: Pass, path: str) -> bool:

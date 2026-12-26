@@ -329,8 +329,9 @@ class ServeSettings(_Settings):
     """A closings file older than this says nothing of the districts next door."""
     habits: bool = False
     """How easily each district closes beside the districts around it
-    (:mod:`snowlight.predict.habit_files`). Off, the predictions file names no habit files and
-    none is made. It moves no chance."""
+    (:mod:`snowlight.predict.habit_files`), by the ready made rows of ``own_part``'s file: it
+    needs ``own_part.sha256``. Off, the predictions file names no habit files and none is made.
+    It moves no chance."""
     feels_7am: bool = False
     """How cold it feels at 7 AM on a district's day that a school of it is closed on
     (:mod:`snowlight.predict.feels`). Off, no day says it. It moves no chance."""
@@ -541,7 +542,6 @@ class OwnStrength(_Settings):
         return self.states.get(state, self.default)
 
 
-class OwnPartSettings(_Settings):
 type LevelClass = Literal["advisory", "warning"]
 type LevelDay = Literal["first", "later"]
 """A day the district had school before, or one right after a day without."""
@@ -550,6 +550,7 @@ type StateLevel = dict[
 ]
 
 
+class OwnPartSettings(_Settings):
     """The ``own_part:`` block (docs/predict.md, "Each district's own history"): how a district's
     own record of storm days moves its chance on a snow or ice alert day, and the switch of the
     state levels. It stands outside :data:`EACH_SCHOOL_SHA256` and :data:`LIVE_SCORE_SHA256`: it
@@ -659,6 +660,12 @@ class PredictConfig(_Settings):
     """The live scoring rules, pre-registered (advisory-sane L0): the class anchor
     (:mod:`snowlight.predict.anchor`) serves by them with ``serve.anchor`` on, and the live
     scorer scores by them; neither changes them."""
+
+    @model_validator(mode="after")
+    def _check_habits(self) -> "PredictConfig":
+        if self.serve.habits and self.own_part.sha256 is None:
+            raise ValueError("serve.habits needs own_part.sha256: their rows stand in that file")
+        return self
 
     @model_validator(mode="after")
     def _check_call_time(self) -> "PredictConfig":
