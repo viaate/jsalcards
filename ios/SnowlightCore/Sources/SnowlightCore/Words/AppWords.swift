@@ -301,6 +301,9 @@ enum AppWords {
     static let phoneOffline = ShownText("You’re offline. This page comes back by itself.")
     /// PENDING OWNER: what VoiceOver says of the map's globe with no school picked, when it goes back to the whole country.
     static let wholeCountry = ShownText("Show the whole country")
+    /// PENDING OWNER: what VoiceOver says of the round button on the map behind My School and Call it, there once a
+    /// hand has moved that map, which takes it back.
+    static let backToSchool = ShownText("Back to your school")
     /// PENDING OWNER: its first words alone, on the map, in the day's place, where nothing was ever read.
     static let youreOffline = ShownText("You’re offline")
     /// PENDING OWNER: the button under them, which reads at once; the site's own words on a button that does the same

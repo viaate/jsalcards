@@ -38,8 +38,9 @@
 //
 // That place is kept with the school (`ChosenSchools.spot`), so on every phone and at every launch the map
 // behind My School stands there from the start: it is the strip around one school, and waits neither for
-// the site's list of files nor for the places of all its schools. A tap on it opens the Map tab, as the
-// card of the schools around does; the whole map is made there, and not before.
+// the site's list of files nor for the places of all its schools. A hand moves it as it does the Map tab's. A tap
+// on it opens the school under the finger, or else the Map tab, at the same place, as the card of the schools
+// around opens it where it was; the whole map is made there, and not before.
 //
 // Until a school is picked on this phone (Shell/SchoolStore.swift), the Pick screen lies over
 // the whole window, tab bar included (Pick/PickScreen.swift); Continue makes the picked school
@@ -146,7 +147,8 @@ public struct RootView: View {
         #endif
         _selection = State(initialValue: RootView.firstScreen(saved.chosen))
         #if DEBUG
-        let host: MapHost? = Tour.makesTabMap ? MapHost(sources: Tour.mapSources) : nil
+        // Over the made-up town a tap goes on to the Map tab, whose map is made there and not before.
+        let host: MapHost? = Tour.makesTabMap || Tour.showsTown ? MapHost(sources: Tour.mapSources) : nil
         let behind: MapHost? = Tour.makesPanelMap ? MapHost(sources: Tour.mapSources, place: MapHost.Place.panel) : nil
         if let lights = Tour.mapLights {
             host?.show(lights)
@@ -196,9 +198,6 @@ public struct RootView: View {
             .onChange(of: scenePhase, initial: true) {
                 noteFront()
             }
-            .onChange(of: isOpen, initial: true) {
-                maps.opened(isOpen)
-            }
             // Where the home school stands is kept with it, for the next launch.
             .onChange(of: maps.live.school) {
                 if let found = maps.live.school {
@@ -209,8 +208,8 @@ public struct RootView: View {
             .onChange(of: live.glance) {
                 LockWidgets.hear(live.glance)
             }
-            // Another page: the map behind the panels stands where that one has it, not where a tap on the
-            // last one had zoomed it in to; and an open school's page is left with the tab.
+            // Another page: the country behind the panels stands where that one has it, not where a tap on the
+            // last one had zoomed it in to (a map that a hand has moved stays moved); and an open school's page is left with the tab.
             .onChange(of: selection, initial: true) {
                 days.show(selection)
             }

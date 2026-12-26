@@ -1,9 +1,9 @@
 import Foundation
 
-// The map behind a panel after a tap that could mean several schools has zoomed it in (Screens/
-// MapTap.swift, lead ruling R38), and where what is drawn over that map stands then. The home school's
-// marker behind My School, and the pins of the schools found on the country, are drawn by the page at
-// points of the window worked out for the camera the page asked for; this moves those points with the map.
+// The country behind a panel after a tap that could mean several schools has zoomed it in (Screens/
+// MapTap.swift, lead ruling R38), and where what is drawn over that map stands then. The pins of the schools
+// found are drawn by the page at points of the window worked out for the camera the page asked for; this moves
+// those points with the map. The map behind My School, which a hand moves too, has State/MapMoved.swift.
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 

@@ -322,6 +322,72 @@ struct MapButtons: View {
     }
 }
 
+/// Back to the school from where a hand has moved the map behind a panel (SnowlightCore's MapBack), there only once
+/// one has: over the credit at the map's trailing edge, and over the school's callout where that comes by. Laid out
+/// over the map, whose leading and top edges are its own; the one view that hears of the map's frames for it.
+struct MapBackButton: View {
+    let host: MapHost
+    @ObservedObject var track: MapTrack
+    let place: PanelPlace
+    /// Where the map's credit ends, from the window's top, and how wide it may be.
+    let creditFoot: CGFloat
+    /// The least room over the button: the safe area's top.
+    let top: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// How tall the credit is, which grows with the text.
+    @State private var creditTall: CGFloat = 0
+
+    init(host: MapHost, place: PanelPlace, creditFoot: CGFloat, top: CGFloat) {
+        self.host = host
+        self.track = host.track
+        self.place = place
+        self.creditFoot = creditFoot
+        self.top = top
+    }
+
+    var body: some View {
+        if track.isMoved {
+            let side = CGFloat(MapBands.length(MapBand.button))
+            let back: MapBack = stands(side: Double(side))
+            ZStack(alignment: .bottomTrailing) {
+                Color.clear
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                // The credit again, not seen, for its height.
+                MapCreditLines()
+                    .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { lines in
+                        lines.size.height
+                    } action: { tall in
+                        creditTall = tall
+                    }
+                    .hidden()
+                Button {
+                    host.goBack()
+                } label: {
+                    MapButtonFace(symbol: SymbolName.locate)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(MapControls.behind.locate.text)
+                .padding(.bottom, max(0, creditFoot - CGFloat(back.foot)))
+                .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.2), value: back.isAside)
+            }
+            .frame(width: CGFloat(place.calloutTo), height: max(0, creditFoot))
+        }
+    }
+
+    private func stands(side: Double) -> MapBack {
+        MapBack(
+            rest: Double(creditFoot - creditTall) - MapBands.length(MapBand.buttonGap),
+            top: Double(top),
+            leading: place.calloutTo - side,
+            marker: track.marker(from: place.calloutFrom, to: place.calloutTo)
+        )
+    }
+}
+
 /// Back to the whole country, on a map with no school. While all of it is in view there is nothing to go back
 /// to and no button. It stands under the credit's, so none is missed there and none moves, and its place stays. The one view that hears of
 /// it, so the map's page is not made again.
