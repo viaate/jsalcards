@@ -35,15 +35,20 @@
     if (ask.closedToday && (tier === 1 || tier === 2)) return habitCopy.closedToday[tier];
     return habitCopy.phrases[tier][ladder(part)] ?? '';
   });
-  const line = $derived(
-    habit === null ? '' : proof(whose, habit.none, habit.days, habit.home, habit.near),
+  /** Its two sentences, each on a line of its own, with its counts apart so the eye finds them. */
+  const lines = $derived(
+    habit === null
+      ? []
+      : proof(whose, habit.none, habit.days, habit.home, habit.near)
+          .split(/(?<=\.) /u)
+          .map((sentence) => sentence.split(/(\d+(?: of (?:the same )?\d+)?)/u)),
   );
 
   /* The scene, in units of a card 360 wide. */
   const W = 360;
   const DROP = 13;
   const look = $derived(LOOKS[habit?.tier ?? 3]);
-  const r = $derived(66 * look.size);
+  const r = $derived(58 * look.size);
   const x = $derived(W * look.at);
   /** The hill's top: as low as this snowflake needs, and never so high that the night is a strip. */
   const crest = $derived(Math.max(56, r * STANDS + 10 - DROP * (2 * look.at - 1) ** 2));
@@ -125,7 +130,14 @@
   >
     <div class="sky">
       <p class="phrase" class:is-short={phrase.length <= 16}>{phrase}</p>
-      <p class="proof">{line}</p>
+      <p class="proof">
+        {#each lines as parts, n (n)}
+          <span class="sentence"
+            >{#each parts as part, at (at)}{#if at % 2 === 1}<b>{part}</b
+                >{:else}{part}{/if}{/each}{n === 0 ? ' ' : ''}</span
+          >
+        {/each}
+      </p>
     </div>
     <svg
       class="scene"
@@ -228,7 +240,7 @@
   }
 
   .sky {
-    padding: 20px 20px 0;
+    padding: 20px 18px 0;
   }
 
   .phrase {
@@ -245,9 +257,25 @@
 
   .proof {
     margin-top: 10px;
-    font: 500 15px / 21px var(--font-sans);
-    color: #c3d0dc;
+    font: 500 14px / 20px var(--font-sans);
+    color: #a9b8c6;
     text-wrap: pretty;
+  }
+
+  .proof b {
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .sentence {
+    display: block;
+  }
+
+  @media (min-width: 720px) {
+    .proof {
+      font-size: 15px;
+      line-height: 22px;
+    }
   }
 
   .scene {
