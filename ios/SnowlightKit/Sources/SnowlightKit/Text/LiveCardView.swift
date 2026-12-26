@@ -59,9 +59,9 @@ struct LiveCardView: View {
             .padding(.top, 7 * share)
     }
 
-    /// The size it asks for in a room this wide, with text this much larger than usual.
+    /// The size it asks for in a room this wide, with text this much larger than usual; never none.
     static func size(in width: CGFloat, grown: CGFloat, hasRows: Bool = false) -> CGSize {
-        let own: Double = min(CardPlan.width(grown: Double(grown)), Double(width))
+        let own: Double = CardPlan.width(in: Double(width), grown: Double(grown))
         return CGSize(width: CGFloat(own), height: CGFloat(CardPlan.height(width: own, grown: Double(grown), hasRows: hasRows)).rounded(.up))
     }
 }

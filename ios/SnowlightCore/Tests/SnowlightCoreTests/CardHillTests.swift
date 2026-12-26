@@ -218,6 +218,57 @@ final class CardHillTests: XCTestCase {
         XCTAssertEqual(says(LiveCard.unreadable.hill), ["Update Snowlight to see this."])
     }
 
+    /// Every card that nobody has told anything has words on its face, at every text size and with two rows too: which iOS
+    /// names no message for, whose address cannot be read, with no file, no network, nothing kept, or no school that is known.
+    func testNoCardIsWithoutWords() throws {
+        func holds(_ card: LiveCard, _ says: [String], _ line: UInt = #line) {
+            let big = [card.hill.sentence, card.hill.word].compactMap { $0 }.map(plain)
+            for lines in [[card.hill.line], card.hill.rows] {
+                XCTAssertEqual(big + lines.compactMap { $0.first.map(plain) }, says, line: line)
+            }
+            XCTAssertFalse(says.contains(""), line: line)
+            XCTAssertEqual(card.hill.name.drawnString, "Snowlight", line: line)
+            XCTAssertTrue(plain(card.spoken).hasPrefix("Snowlight. ") && card.spoken.drawnString.count > 12, line: line)
+            // Drawn first, it is there whole at once.
+            let first = CardMove(still: card.hill).frame(at: 0)
+            XCTAssertEqual([first.next, first.shown], [1, 1], line: line)
+        }
+        func told(_ now: String, settled: Bool, online: Bool, viewer: String? = "America/New_York", isMissing: Bool = false) throws -> LiveCard {
+            let link = try XCTUnwrap(CardLink(school: HomeSchool(id: "000000000002"), day: tuesday))
+            let files = MapCardInput(closings: nil, predictions: nil, viewerZone: viewer, now: try at(now), settled: settled)
+            return liveCard(link, record: nil, isMissing: isMissing, memory: nil, SchoolPageInput(files: files, season: nil, online: online, heldMs: 0))
+        }
+        holds(LiveCard.untold, ["Tap to see this."])
+        holds(LiveCard.unreadable, ["Update Snowlight to see this."])
+        for online in [true, false] {
+            for viewer in [eastern, nil] {
+                // The reader has not answered, then it could not.
+                holds(try told("2027-01-11T22:03:00Z", settled: false, online: online, viewer: viewer), ["Loading"])
+                holds(try told("2027-01-11T22:03:00Z", settled: true, online: online, viewer: viewer), ["No data", "Tap to open"])
+                // Opened for the first time once the day is over.
+                holds(try told("2027-01-14T14:00:00Z", settled: false, online: online, viewer: viewer), ["Over", "Tue, Jan 12"])
+            }
+        }
+        holds(try told("2027-01-11T22:03:00Z", settled: true, online: true, isMissing: true), ["Your school is no longer listed."])
+    }
+
+    /// What is sent has its words whether or not its picture is shown, also of a school with no name.
+    func testWhatIsSentHasWordsWithoutItsPicture() throws {
+        for name in ["Maple Street School", nil] {
+            let now = try teller("2027-01-11T22:03:00Z", name: name)
+            for kind in [CardWord.Kind.chance(0.41), try row(.closed), try row(.delayed, posted: nil), try row(.remote), try row(.earlyDismissal, posted: nil), .nothing, .waiting] {
+                let card = now.still(try word(kind, "2027-01-11T22:02:00Z"), when: nil, isPosted: false)
+                XCTAssertFalse(try XCTUnwrap(card.hill.word).drawnString.isEmpty)
+                XCTAssertFalse(try XCTUnwrap(card.hill.rows.first?.first).drawnString.isEmpty)
+                XCTAssertEqual(card.hill.name.drawnString, name ?? "Snowlight")
+                let line = CardLines.titled(name.map { ShownText($0) }, CardLines.said(kind, on: tuesday))
+                XCTAssertFalse(line.drawnString.isEmpty || line.drawnString.hasPrefix(":") || line.drawnString.hasSuffix(": "), line.drawnString)
+                XCTAssertEqual(CardLines.sentences([nil, AppWords.latestAt]).drawnString, "Latest at snowlightmap.com")
+                XCTAssertEqual(CardLines.sentences([line, nil], isClosed: true).drawnString, line.drawnString + ".")
+            }
+        }
+    }
+
     func testTheDayIsOver() throws {
         let after = try teller("2027-01-14T14:00:00Z")
         func over(_ kind: CardWord.Kind?) throws -> CardHill {
@@ -432,6 +483,25 @@ final class CardHillTests: XCTestCase {
         }
         XCTAssertEqual(CardPlan.width(grown: 0.8), 240)
         XCTAssertEqual(CardPlan.width(grown: 3), 324)
+    }
+
+    /// Asked for its size, or laid out, before there is a room, a card is the usual one: it never asks for nothing.
+    func testACardWithNoRoomYetIsTheUsualOne() {
+        for room in [0, -48, 20, Double.nan] {
+            XCTAssertEqual(CardPlan.width(in: room, grown: 1), 240)
+            XCTAssertEqual(CardPlan.width(in: room, grown: 3), 324)
+        }
+        XCTAssertEqual(CardPlan.width(in: Double.greatestFiniteMagnitude, grown: 1), 240)
+        XCTAssertEqual(CardPlan.width(in: 200, grown: 1), 200)
+        XCTAssertEqual(CardPlan.width(in: 280, grown: 3), 280)
+        for (wide, high) in [(0, 0), (240, 0), (0, 262), (-1, 100), (Double.nan, Double.nan)] {
+            for hasRows in [false, true] {
+                let plan = CardPlan(width: wide, height: high, grown: 3, hasRows: hasRows)
+                XCTAssertEqual(plan.height, CardPlan.height(width: 240, grown: 1, hasRows: hasRows))
+                XCTAssertEqual(plan.wordSize, 59.9)
+                XCTAssertEqual(plan.hill.width * plan.unit, 240, accuracy: 1e-9)
+            }
+        }
     }
 
     /// The letters in the snow and in the sky can be read: at least 4.5 to 1 on what is behind them.

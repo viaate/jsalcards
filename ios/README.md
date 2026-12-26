@@ -222,7 +222,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 961 today: 960 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 964 today: 963 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 48 today, since they run on the `ui` job only). A test asks
@@ -2904,7 +2904,10 @@ button and the page is as it was.
 
 **A bubble iOS says nothing about.** iOS is to hand a bubble's part the message it stands for. Until it does, the
 card says "Tap to see this.", from the first moment the bubble is there and on both sides of the chat: it once waited three
-seconds before it said so, and stood gray and empty for as long on the phone that got it. The tap asks iOS
+seconds before it said so, and stood gray and empty for as long on the phone that got it. It says so with its view, with its first
+layout and with every call of iOS that names no message, whichever comes first, also where iOS calls it a bubble only later. Asked for its
+size before the chat has a breadth, it gives the usual one (`CardPlan.width(in:grown:)`), never none. A message with no address
+keeps those words in the bubble, and over the chat says "Update Snowlight to see this." The tap asks iOS
 for the card over the chat (`requestPresentationStyle`), where it does name the message, and the card tells the tapped
 bubble, which is live from then on until the chat is left. Messages lays the app's icon and name on the bubble itself,
 so the card leaves them out there and draws them only over the chat and in the still picture.
