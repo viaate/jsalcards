@@ -8,7 +8,7 @@ import inspect
 import json
 import math
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
 
@@ -24,7 +24,7 @@ from snowlight.predict.own_part import Parts
 from snowlight.predict.serve import SITUATION_POSITION, ServeModel
 from snowlight.predict.situations import Situation, WeatherClass
 from snowlight.predict.state_levels import Counted, StateLevelError, level_of, level_on, read
-from snowlight.schemas.predictions import StateRecordBase
+from snowlight.schemas.predictions import Forecast, PredictionsFile, StateRecordBase
 
 HEADER: Final = "state,class,day,closed,days,storms,missing"
 OHIO: Final = (
@@ -303,6 +303,46 @@ def test_the_warnings_are_one_class(world: own.World) -> None:
         for weather in WARNING_KINDS
     }
     assert len(chances) == 1
+
+
+@pytest.mark.parametrize("way", ["on", "off"])
+def test_a_level_switched_on_or_off_is_no_change_in_the_weather(world: own.World, way: str) -> None:
+    """The first file with a state's own level says of no day that it was another chance before,
+    and of no other state that its class level moved: their days still say so on more snow."""
+    of_level = built(world, OHIO_FIRST)
+    one, two = (world.plain, of_level) if way == "on" else (of_level, world.plain)
+    size = len(world.state)
+    classes = np.full((size, 1), int(WeatherClass.ADVISORY), dtype=np.int64)
+
+    def made(of: ServeModel, last: PredictionsFile | None, hour: int) -> PredictionsFile:
+        return serve.forecast_file(
+            of,
+            classes,
+            [WEEKDAY],
+            datetime(2027, 1, 12, hour, tzinfo=UTC),
+            closed_on=lambda _day: frozenset(),
+            last=last,
+            standing=("a" if of is one else "b") * 12,
+        )
+
+    first = made(one, None, 21)
+    second = made(two, first, 22)
+    changed = 0
+    for i, (then, now) in enumerate(zip(first.districts, second.districts, strict=True)):
+        a, b = then.days[0], now.days[0]
+        assert isinstance(a, Forecast)
+        assert isinstance(b, Forecast)
+        assert (a.p_no_school != b.p_no_school) == (world.state[i] == "oh")
+        changed += a.p_no_school != b.p_no_school
+        assert b.previous is None
+    assert changed == world.mine("oh").sum() > 0
+    _, bases = serve._previous(first)
+    assert bases
+    none = {WEEKDAY: frozenset[int]()}
+    assert serve._moved_classes(two, classes, [WEEKDAY], none, bases) == frozenset()
+    index, day = next(key for key in bases if world.state[key[0]] == "nd")
+    other = {**bases, (index, day): ("advisory", bases[index, day][1] + 1)}
+    assert serve._moved_classes(two, classes, [WEEKDAY], none, other) == {"advisory"}
 
 
 def served_level(model: ServeModel, i: int, weather: WeatherClass, *, after: bool) -> float:
