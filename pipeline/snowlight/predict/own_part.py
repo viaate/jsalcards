@@ -490,7 +490,8 @@ def moved(
     would be by the balance alone has no part; and a move the ``limit`` refuses is cut short, at
     worst to nothing."""
     push = pushes(parts, settings, kinds)
-    group = np.array(parts.state, dtype=np.str_)
+    # A district with no part takes no balance either: its chance is what it was.
+    group = np.where(np.isfinite(parts.t), np.array(parts.state, dtype=np.str_), "")
     # A state none of whose strengths is on has no part at all: not even a balance.
     for state in np.unique(group[group != ""]).tolist():
         if not any(any(strengths(settings, state, kind)) for kind in kinds):

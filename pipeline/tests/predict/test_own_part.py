@@ -325,12 +325,14 @@ def test_the_balance_is_worked_out_after_the_strengths() -> None:
     assert tilted.p[:, 0].mean() == pytest.approx(0.25, abs=1e-9)
 
 
-def test_a_district_without_a_part_keeps_its_chance_to_the_bit() -> None:
+@pytest.mark.parametrize("state", ["", "oh"])
+def test_a_district_without_a_part_keeps_its_chance_to_the_bit(state: str) -> None:
     level = levels(4)
     level[3] = np.nan
-    found = own_part.moved(
-        level, parts([1.0, np.nan, -1.0, 1.0], ["oh", "", "oh", "oh"]), settings(), KINDS
-    )
+    # Its state's name beside it or not: with no part it takes no balance either.
+    given = parts([1.0, np.nan, -1.0, 1.0], ["oh", state, "oh", "oh"])
+    found = own_part.moved(level, given, settings(up=1.0, down=0.5), KINDS)
+    assert found.shift["oh"][0] != 0
     assert found.p[1].tolist() == list(LEVELS)
     assert not found.touched[1].any()
     assert np.isnan(found.p[3]).all()
@@ -414,17 +416,20 @@ def test_the_log_says_what_moved() -> None:
 
 
 def test_the_settings_refuse_what_cannot_be_served() -> None:
+    day = date(2027, 1, 20)
     with pytest.raises(ValueError, match="sha256"):
         OwnPartSettings(serve=0.5)
     with pytest.raises(ValueError, match="a_changed"):
         OwnPartSettings(serve=0.5, sha256="0" * 64)
+    with pytest.raises(ValueError, match="a_changed"):
+        OwnPartSettings(state_level=("oh",), levels_sha256="0" * 64)
     with pytest.raises(ValueError, match="levels_sha256"):
-        OwnPartSettings(state_level=("oh",))
+        OwnPartSettings(state_level=("oh",), a_changed=day)
     with pytest.raises(ValueError, match="never read"):
-        OwnPartSettings(state_level=("wv",), levels_sha256="0" * 64)
+        OwnPartSettings(state_level=("wv",), levels_sha256="0" * 64, a_changed=day)
     with pytest.raises(ValueError, match="never read"):
         OwnStrength(states={"nm": 0.5})
     with pytest.raises(ValueError, match="Missouri has its own"):
-        OwnPartSettings(state_level=("mo",), levels_sha256="0" * 64)
+        OwnPartSettings(state_level=("mo",), levels_sha256="0" * 64, a_changed=day)
     with pytest.raises(ValueError, match="less than or equal to 1"):
         OwnStrength(default=1.2)
