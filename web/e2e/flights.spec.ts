@@ -152,6 +152,8 @@ const BEAT_MS = 50;
 interface OwnTime {
   /** The page's own time now. */
   readonly ran: () => number;
+  /** How much of it, from one such time to another, a frame the page waited for was late. */
+  readonly late: (from: number, to: number) => number;
   /** The page's own time when each thing watched for was first there. */
   readonly seen: Partial<Record<string, number>>;
 }
@@ -162,8 +164,9 @@ interface OwnTime {
  * a graphics card the map's first frame over streets holds it for 7 s and more on a busy machine
  * (e2e/app.spec.ts FIRST_FLIGHT_MS), and every timer of the page's with it, which no phone does. A
  * wait of the page's own counts in full. It notes when each of `marks` (a selector, and the whole
- * text it must have) is first there. Called before anything sets the page's clock, so its timers
- * are the browser's own.
+ * text it must have) is first there, and each frame that came late (lateFrames below). Only for a
+ * page whose date is fixed by fixDate below, never by page.clock, which can make a wait of the
+ * page's longer than the page asked for.
  */
 async function keepOwnTime(
   page: Page,
@@ -182,6 +185,28 @@ async function keepOwnTime(
         wait(tick, beat);
       };
       wait(tick, beat);
+      /** The frames that came late: when each was due, two beats after its ask, and came. */
+      const frames: [due: number, came: number][] = [];
+      const ask = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (draw) => {
+        const due = ran() + 2 * beat;
+        return ask((time) => {
+          if (ran() > due) frames.push([due, ran()]);
+          draw(time);
+        });
+      };
+      const late = (from: number, to: number): number => {
+        let sum = 0;
+        let counted = from;
+        for (const [due, came] of frames) {
+          const start = Math.max(due, counted);
+          const end = Math.min(came, to);
+          if (end <= start) continue;
+          sum += end - start;
+          counted = end;
+        }
+        return sum;
+      };
       const seen: Partial<Record<string, number>> = {};
       new MutationObserver(() => {
         for (const [name, [selector, text]] of Object.entries(wanted)) {
@@ -191,7 +216,7 @@ async function keepOwnTime(
           if (text === undefined || element.textContent.trim() === text) seen[name] = ran();
         }
       }).observe(document, { childList: true, characterData: true, subtree: true });
-      Object.assign(window, { __own: { ran, seen } satisfies OwnTime });
+      Object.assign(window, { __own: { ran, late, seen } satisfies OwnTime });
     },
     { beat: BEAT_MS, wanted: marks },
   );
@@ -210,6 +235,44 @@ async function cameAt(page: Page, name: string, timeout?: number): Promise<numbe
     { polling: 100, timeout: timeout ?? 30_000 },
   );
   return (await at.jsonValue()) ?? Infinity;
+}
+
+/**
+ * How much of the page's own time (keepOwnTime) from `from` to `to` a frame it had asked for was
+ * late, past two beats. Without a graphics card the browser can keep the next frame from a page for
+ * 8 s while the page's timers run on. Only for what the map draws, and only from the end of the
+ * page's own waits, which always count: a page that asks again too late fails under such a frame too.
+ */
+async function lateFrames(page: Page, from: number, to: number): Promise<number> {
+  return page.evaluate(
+    ([start, end]) => (window as unknown as { __own: OwnTime }).__own.late(start, end),
+    [from, to] as const,
+  );
+}
+
+/**
+ * Stops the page's calendar at `now`, before it opens or while it is open, and nothing else (as
+ * app.spec.ts fixDate): its timers and frames stay the browser's own. For a check that holds the
+ * page to seconds. page.clock runs both itself, and where a frame has held the page it sets its
+ * own time back by as long as that hold lasted: a timer the page set just as the hold ended then
+ * runs that much late. So the page's 2 s wait after a failed read took 10 s where the map had held
+ * the page for 8, and all 10 counted as the page's own (CI run 51986053723).
+ */
+async function fixDate(page: Page, now: Date): Promise<void> {
+  const fix = (time: number): void => {
+    class FixedDate extends Date {
+      constructor(...args: unknown[]) {
+        super(...((args.length === 0 ? [time] : args) as [number]));
+      }
+
+      static override now(): number {
+        return time;
+      }
+    }
+    globalThis.Date = FixedDate as unknown as DateConstructor;
+  };
+  await page.addInitScript(fix, now.getTime());
+  await page.evaluate(fix, now.getTime());
 }
 
 /** The tags the map's overlay shows now, each with its look (layer.ts writes them on it). */
@@ -2062,7 +2125,7 @@ test('reads the flight chances again within seconds of a first read that failed'
     failed: ['.fl-updated', 'We could not read the flight chances just now.'],
     read: ['.fl-updated', 'Updated 5 min ago'],
   });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let asked = 0;
   await page.route('**/data/flights/latest.json', async (route) => {
@@ -2093,7 +2156,7 @@ test('asks for the flight chances again within seconds while the waivers file ne
     failed: ['.fl-updated', 'We could not read the flight chances just now.'],
     read: ['.fl-updated', 'Updated 5 min ago'],
   });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let waivers = 0;
   await page.route('**/data/flights/waivers.json', () => {
@@ -2158,18 +2221,26 @@ test('draws the airports soon after one failed read of their list, with no reloa
     read: ['.fl-updated', 'Updated 5 min ago'],
     airports: ['canvas.flights-airport-tags'],
   });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let asked = 0;
+  let askedAgainAt = Infinity;
   await page.route('**/flights/airports.json', async (route) => {
     asked += 1;
-    if (asked === 1) await route.abort();
-    else await route.continue();
+    if (asked === 1) {
+      await route.abort();
+      return;
+    }
+    askedAgainAt = await ownTime(page);
+    await route.continue();
   });
   await page.goto('/?mode=flights&airport=MCI');
   // The live file is in, and the list is not: the page asks for the list again by itself.
   const readAt = await cameAt(page, 'read', 60_000);
-  expect((await cameAt(page, 'airports')) - readAt).toBeLessThan(10_000);
+  const drawnAt = await cameAt(page, 'airports');
+  // The wait for the new ask counts in full; after it, a frame the browser gives late does not.
+  const late = await lateFrames(page, Math.max(readAt, askedAgainAt), drawnAt);
+  expect(drawnAt - readAt - late).toBeLessThan(10_000);
   await expect(page.locator('canvas.flights-airport-tags')).toHaveCount(1);
   await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toHaveText('20%');
   expect(asked).toBe(2);
@@ -2747,7 +2818,7 @@ test('reads again at once when a phone wakes the next day, never yesterday’s c
 
 test('reads again within seconds when the read as a phone wakes fails', async ({ page }) => {
   await keepOwnTime(page, { today: ['[data-testid="flights-answer"] .fl-hero-number', '2%'] });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000), mciCancel: 300 });
   await page.goto('/?mode=flights&airport=MCI');
   const number = page.getByTestId('flights-answer').locator('.fl-hero-number');
@@ -2763,7 +2834,7 @@ test('reads again within seconds when the read as a phone wakes fails', async ({
     if (reads === 1) await route.fulfill({ status: 503, body: '' });
     else await route.fallback();
   });
-  await page.clock.setFixedTime(nextDay);
+  await fixDate(page, nextDay);
   const wokeAt = await ownTime(page);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   expect((await cameAt(page, 'today')) - wokeAt).toBeLessThan(15_000);
