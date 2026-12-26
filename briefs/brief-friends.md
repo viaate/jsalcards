@@ -1,15 +1,15 @@
-# Brief: friends in Call it, the invite page and every word about data
-Branch `side/real-friends`, from the last commit of `side/real-shared` (another session makes it; if it is not there yet, wait for the lead). Lane 6 of 6.
+# Brief: friends in Call it (the app)
+Branch `side/real-friends`, from the last commit of `side/real-shared` (another session makes it; if it is not there yet, wait for the lead). Lane 6 of 7.
 
-You are one of six cloud sessions that make every sentence of www.getsnowlight.com true before the iPhone app goes to the App Store. Snowlight is a US map of school closings with a chance of no school. Repo: github.com/viaate/jsalcards (PUBLIC). Live branch: claude/keen-faraday-oy7yqw; a push to it deploys, so never push to it, never open a pull request, never start, rerun or cancel a workflow by hand. Push only the branches named here.
+You are one of seven cloud sessions that make every sentence of www.getsnowlight.com true before the iPhone app goes to the App Store. Snowlight is a US map of school closings with a chance of no school. Repo: github.com/viaate/jsalcards (PUBLIC). Live branch: claude/keen-faraday-oy7yqw; a push to it deploys, so never push to it, never open a pull request, never start, rerun or cancel a workflow by hand. Push only the branches named here.
 **Rules.** Free only: no paid service, no sign-up. Never touch secrets, DNS, hosting settings or the live database. Never put into code, tests, docs or commits: anything about the owner, a real school with an invented event, a real school's logo or name from the pictures in web/get/img, a team id, a model id; write "the competitor" for the other calculator. Test schools are the made-up ones already in the repo. Do not touch .github/workflows/live-read.yml or flights-live.yml.
 **Tests.** Never skip, loosen or repeat a test until it passes; find the cause. Public words are short and plain (a 12 year old reads them), no em dash, and pass the copy lint, which nobody loosens. A document in docs/ or ios/README.md that your change makes wrong is changed in the same commit.
 **Commits.** Often, each pushed with `[skip ci]` in the message unless you want the machines. The message is one plain sentence on what is now true, then the attribution lines your session gives you.
 **At the end** push REPORT-<lane>.md on `<your branch>-report`: the commit, its runs, what is proven and how, what is not, questions, how to take it back. The contract below is fixed: other sessions build against it now. If it can't work, write to the lead in the report or stop and ask; do not change it alone.
 
 ## The job
-Call it is the app's game: the evening before a school day you pick closed or open. Today it is for one person and sends nothing. The page promises "beat your friends", with a list of names, picks, flakes and streaks and "3 of 4 picked Closed". Build that against the API of C7, which lane 1 builds now. Also yours: the invite page and all words on the site and in the store that say what the app sends.
-**Yours:** State/FriendsBook.swift, Words/FriendsLines.swift, CallIt/ and CallIt.swift's new `looked`, `FriendsPart`, `FriendsSection`, `JoinLink`; web/join.html with its own build like /post (vite.post.config.ts); web/src/copy-app-privacy.ts, copy-support.ts, copy-legal.ts; the store texts. **Not yours:** the files C9 names (use, do not change), ios/Alerts/, map tab, weather, api/, web/index.html (12 bytes are left in it) and the page web/get/.
+Call it is the app's game: the evening before a school day you pick closed or open. Today it is for one person and sends nothing. The page promises "beat your friends", with a list of names, picks, flakes and streaks and "3 of 4 picked Closed". Build that against the API of C7, which lane 1 builds now. The invite page, the site's privacy, support and terms words and the store texts are another session's (side/real-words); the app only opens the link of C8 and points to those pages.
+**Yours:** State/FriendsBook.swift, Words/FriendsLines.swift, CallIt/ and CallIt.swift's new `looked`, `FriendsPart`, `FriendsSection`, `JoinLink`. **Not yours:** everything in web/ and the store texts, the files C9 names (use, do not change), ios/Alerts/, map tab, weather, api/, web/index.html (12 bytes are left in it) and the page web/get/.
 
 ## The game's rules
 1. One group on a phone, 2 to 10 people, for the maker's home school. The school travels in the link and stays on the phones. Joining is by link only: no contacts, no search, no strangers.
@@ -26,16 +26,10 @@ Call it is the app's game: the evening before a school day you pick closed or op
 - Hold a row: "Name only you see", "Report" (a mail to hello@snowlightmap.com with the `ref`), and for the keeper "Remove from group". Foot: "Invite a friend", "Leave the group" ("This deletes your picks, streak and flakes from our server. Your own game stays."), also in Settings.
 - No network: "Your friends can't see this pick yet." The last rows stay, with their time. Full: "Friends is full right now." The game alone never waits for any of it.
 
-## The invite page and the words
-- /join/ : "A friend wants you to play Call it on Snowlight." / "Open in Snowlight" (the `snowlight://` link of C8) / "No app yet? Get it, then tap the link again." It reads only what stands after #, shows no school, asks no server, and works without the store link.
-- ?app-privacy, ?support, ?privacy, ?terms: say exactly what C2 and C7 keep, for how long, who carries it (Cloudflare, GitHub, Apple) and how to end it. Deleting the app does not end a place in a group at once: say so. `?privacy` today speaks of Call it "leaderboards" that do not exist: repair it. The site's own alerts stay as they are described.
-- Store texts, the reviewer's note, privacy and age answers: write them into the report, not the repo. Age: Contests Frequent, Age Assurance Yes, Simulated Gambling Infrequent, still 13+. Privacy: Device ID, User ID, Gameplay Content, Other Data; app functionality, linked, no tracking.
-
 ## Prove
 - SnowlightCore tests read a copy of api/test/friends-golden.json (from side/real-server; until it is there, C7's examples). Order, ties, count, gray streaks, a look in every state of a pick, an old saved game without the new keys, 9 PM in another time zone.
 - Tour pictures: no group, before a look, looked, after 9 PM, ten people, largest text, beside web/get/img/phone-call-it. Taps in CallItTapTests.
 - On the Mac machine: two simulators and the Worker run locally (`wrangler dev`, no Cloudflare account; take api/ from side/real-server into the job only): make, join by `simctl openurl`, pick, look, leave, and no row is left.
-- Web: tests of /join/, the copy lint, the budgets, one CI run; index.html's built bytes are the same as before.
 
 ## The contract with the other sessions
 **C1. Names and switches**

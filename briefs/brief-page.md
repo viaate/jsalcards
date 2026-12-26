@@ -1,7 +1,7 @@
 # Brief: the app grows into the page's pictures
-Branch `side/real-page`, from the last commit of `side/real-shared` (another session makes it; if it is not there yet, wait for the lead). Lane 5 of 6.
+Branch `side/real-page`, from the last commit of `side/real-shared` (another session makes it; if it is not there yet, wait for the lead). Lane 5 of 7.
 
-You are one of six cloud sessions that make every sentence of www.getsnowlight.com true before the iPhone app goes to the App Store. Snowlight is a US map of school closings with a chance of no school. Repo: github.com/viaate/jsalcards (PUBLIC). Live branch: claude/keen-faraday-oy7yqw; a push to it deploys, so never push to it, never open a pull request, never start, rerun or cancel a workflow by hand. Push only the branches named here.
+You are one of seven cloud sessions that make every sentence of www.getsnowlight.com true before the iPhone app goes to the App Store. Snowlight is a US map of school closings with a chance of no school. Repo: github.com/viaate/jsalcards (PUBLIC). Live branch: claude/keen-faraday-oy7yqw; a push to it deploys, so never push to it, never open a pull request, never start, rerun or cancel a workflow by hand. Push only the branches named here.
 **Rules.** Free only: no paid service, no sign-up. Never touch secrets, DNS, hosting settings or the live database. Never put into code, tests, docs or commits: anything about the owner, a real school with an invented event, a real school's logo or name from the pictures in web/get/img, a team id, a model id; write "the competitor" for the other calculator. Test schools are the made-up ones already in the repo. Do not touch .github/workflows/live-read.yml or flights-live.yml.
 **Tests.** Never skip, loosen or repeat a test until it passes; find the cause. Public words are short and plain (a 12 year old reads them), no em dash, and pass the copy lint, which nobody loosens. A document in docs/ or ios/README.md that your change makes wrong is changed in the same commit.
 **Commits.** Often, each pushed with `[skip ci]` in the message unless you want the machines. The message is one plain sentence on what is now true, then the attribution lines your session gives you.
@@ -23,7 +23,7 @@ Everything on the page that is not an alert, a storm card, weather or friends, a
 9. **Map names:** road number signs, lakes and counties when close, only if the tiles we already read hold them; same style as the site's map. Last, and only if small.
 
 ## Prove
-- Swift tests for every rule above: letters for 200 names of the made-up directory, both generated_at cases, a missing or broken picture file, a picture of 50 megapixels, a school with no count, the widget's three lines at each length.
+- Swift tests for every rule above: the look of a school with and without an own picture, both generated_at cases, a missing or broken picture file, a picture of 50 megapixels, a school with no count, the widget's three lines at each length.
 - Tour pictures of each piece in light, dark, the largest text size, a small iPhone and the open Duo, each beside the page's picture, in one sheet for the lead.
 - The share pictures against the site's for the same made-up school: same words, same day.
 - Nothing new is sent or read but `live/opens.json`: the network guard's list of the tour is the proof.
