@@ -206,6 +206,14 @@ def files(found: Sequence[Tag], before: Said, made_on: date) -> Habits:
     return Habits(stamp, made, {tag.unit: (tag.tier, tag.storms) for tag in said})
 
 
+def state_tags(state: str, root: Path, where: Mapping[str, Place]) -> list[Tag]:
+    """Every tag of a state: the one place that says where a state's rows come from. Here they are
+    counted from its days; a file of rows counted before comes in here instead, with the counts
+    and the ``strict`` flag of each as its own tag (none that ``habit_tiers.sealed`` refuses)."""
+    days = compare(label_rows(state, root), where)
+    return tags(days, habit_own.OWN_PART(days, state)) if days.unit.size else []
+
+
 def build(
     root: Path,
     where: Mapping[str, Place],
@@ -219,13 +227,9 @@ def build(
     found: list[Tag] = []
     for state in SOURCES:
         try:
-            rows = label_rows(state, root)
+            found += state_tags(state, root, where)
         except (ValueError, OSError) as error:  # StateRecordError and HabitError are ValueErrors
             warn(f"{state}: no days ({error})")
-            continue
-        days = compare(rows, where)
-        if days.unit.size:
-            found += tags(days, habit_own.OWN_PART(days, state))
     if not any(tag.tier for tag in found):
         return None
     return files(found, before(), made_on)

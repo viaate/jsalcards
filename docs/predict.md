@@ -3103,8 +3103,8 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   School was off again on more than 3 in 10 of them." (where a late alert is named: "No winter
   alert was out before school on those days.")
 * **A place's past days are not in the why.** The why holds only what the chance is made of. How
-  often a district had no school in past storms stands after it, in a block of its own ("How easy a
-  place gives a snow day", below); a school page's "Past winters" (docs/school-pages.md) shows the
+  often a district had no school in past storms stands after it, in a block of its own ("How easily a
+  school closes", below); a school page's "Past winters" (docs/school-pages.md) shows the
   plain counts of the standing file's `record` and `record_full`.
 * **The rows**: the start (`levels.now`, and `prior` where it moved); the place (standing,
   region and held parts summed, with "also" or "But" by the region part's sign against the
@@ -3295,8 +3295,8 @@ stamp is a hash of every row and the rule's version. The predictions file and it
 `habits`; the files go up in the same commit, and only when the host's are of another stamp. Any
 failure is one warning and no stamp, never a pass that does not publish.
 
-**Where the days come from.** `label_rows` in `habit_files.py` gives a state's days, one state at a
-time. Missouri's are the committed day file with the class history that
+**Where the rows come from.** `state_tags` in `habit_files.py` is the one way in, a state at a time:
+it counts them from the state's days, which `label_rows` gives. Missouri's are the committed day file with the class history that
 `predict state-history --state MO --out out/internal/predict/habits/mo` makes from public files and
 that is never committed. The history is used only where the two together give the committed complete
 record, count for count. With no history there, Missouri says nothing. The counts of real districts
