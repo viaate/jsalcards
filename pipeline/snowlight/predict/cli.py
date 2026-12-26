@@ -83,6 +83,7 @@ from snowlight.predict import (
     forecast_adjust_cli,
     forecast_history,
     frozen,
+    habit_files,
     host_files,
     inputs,
     learn,
@@ -143,6 +144,7 @@ from snowlight.predict.config import (
 from snowlight.predict.forecast_high import HIGH_SECONDS, HighReader, ReadHighs
 from snowlight.predict.forecast_values import NO_FORECASTS, NO_HIGHS, Forecasts, Highs
 from snowlight.predict.frozen import EsArms
+from snowlight.predict.habit_tiers import Said
 from snowlight.predict.heights import (
     Loaded,
     PinnedTable,
@@ -280,6 +282,8 @@ HEIGHTS_RETRY_MINUTES: Final = 15
 """How long after a failed read of the pinned elevation table the loop reads it again."""
 DEFAULT_STATE: Final = PIPELINE_ROOT / "out" / "internal" / "predict" / "state.json"
 LIVE_INTERNAL: Final = PIPELINE_ROOT / "out" / "internal" / "live"
+HABITS_ROOT: Final = PIPELINE_ROOT / "out" / "internal" / "predict" / "habits"
+"""A private folder per state, for what of its days may not be committed."""
 """The live ingest's private folders (``state``, and ``store`` its state store keeps)."""
 LEDGER: Final = "ledger.sqlite"
 DEFAULT_SITE: Final = "https://snowlightmap.com"
@@ -1422,15 +1426,19 @@ class Pass:
     """The forecast highs of the days right after a winter closing (``model.day_after_high``,
     :mod:`snowlight.predict.forecast_high`); ``None``: its switch is off, or a test's pass."""
     adjust_reads: dict[datetime, frozenset[tuple[int, date]]] = field(default_factory=dict)
+    """The district-days whose forecast this process's last pass read for the adjustment, by
+    the time its file was made (:func:`snowlight.predict.serve.forecast_file`'s
+    ``read_last``); empty after a restart, when it is not known."""
     standing_sent: str | None = None
     """The stamp of the standing file this process last put up (WHY-TRANSPARENT): a file
     names a stamp only once its file is up or goes up with it."""
     standing_checked: dict[int, tuple[str, bytes] | None] = field(default_factory=dict)
     """Per model built, its standing file's stamp and bytes once its guard passed, or
     ``None`` (refused: no file names a stamp)."""
-    """The district-days whose forecast this process's last pass read for the adjustment, by
-    the time its file was made (:func:`snowlight.predict.serve.forecast_file`'s
-    ``read_last``); empty after a restart, when it is not known."""
+    habits_made: dict[int, habit_files.Habits | None] = field(default_factory=dict)
+    """Per model built, its habit files (``serve.habits``), or ``None``: nothing to say."""
+    habits_sent: str | None = None
+    """The stamp of the habit files this process put up or found up."""
     night: Callable[[ServeModel, frozenset[date], datetime], NightValues] | None = None
     """The night chart's blend reads for the gate's days (:class:`NightReader`,
     :mod:`snowlight.predict.nbm`); ``None``: no chart (``serve.chart`` off reads nothing either
@@ -2372,10 +2380,12 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
         return 0
     try:
         standing = _standing_extra(run, key, made)
+        habits = _habits_extra(run, key, made)
         extra = {
             **(_shadow_summary(run, key, now) or {}),
             **_stamp(key, data),
             **standing,
+            **habits,
             **_trial_extra(run, built, key),
         }
         parts = _parts(key, data, directory.district_ids, directory.school_ids)
@@ -2388,6 +2398,8 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
     run.state.uploaded_at = now
     run.state.alerts_digest = handled
     _sent_standing(run, made, standing)
+    if habits:
+        _said_habits(run, made)
     built.uploaded = True
     _trial_published(run, built)
     _out(f"predict: uploaded {key}")
@@ -2503,6 +2515,90 @@ def _sent_standing(run: Pass, made: PredictionsFile, standing: Mapping[str, byte
         run.standing_sent = made.standing
     elif made.standing is not None and made.standing != run.standing_sent:
         _warn(f"predict: standing: {made.standing} named but its file is not in hand")
+
+
+def _habits(run: Pass, model: ServeModel, now: datetime) -> str | None:
+    """The stamp of the habit files (``serve.habits``, :mod:`snowlight.predict.habit_files`),
+    made once per model, or ``None``: the file then names none and no page says how easily a
+    school closes. Where the host does not say what its files said, the next pass asks again;
+    any other failure here is one warning. Neither touches the pass or its chances."""
+    if not run.config.serve.habits:
+        return None
+    key = id(model)
+    if key not in run.habits_made:
+        run.habits_made = {key: None}
+        try:
+            run.habits_made[key] = _made_habits(run, model, now)
+        except PublishError as error:
+            _warn(f"predict: habits: none this pass (the files on the host: {error})")
+            run.habits_made = {}
+        except Exception as error:  # the habit files only: never the pass
+            _warn(f"predict: habits: none this model ({type(error).__name__})")
+    found = run.habits_made.get(key)
+    return None if found is None else found.stamp
+
+
+def _made_habits(run: Pass, model: ServeModel, now: datetime) -> habit_files.Habits | None:
+    """The habit files of the deployed directory's districts, each tier at most one step from
+    what the page last said (the pass's state, or the files on the host where it is lost)."""
+    directory = model.directory
+
+    def before() -> Said:
+        said = habit_files.said_by(run.state.habits)
+        host, key = run.host, run.mode.key
+        if said is None and host is not None and key is not None:
+            said = habit_files.said_on(lambda name: host.read(beside(key, name)))
+        return said or {}
+
+    found = habit_files.build(
+        HABITS_ROOT,
+        habit_files.places(
+            directory.district_ids,
+            directory.school_ids,
+            directory.points,
+            {ppin: school.state for ppin, school in model.artifact.private.items()},
+        ),
+        before,
+        now.astimezone(UTC).date(),
+        lambda text: _warn(f"predict: habits: {text}"),
+    )
+    if found is None:
+        _out("predict: habits: no state's days are at hand")
+        return None
+    size = sum(len(data) for data in found.files.values())
+    _out(f"predict: habits {found.stamp}, {len(found.said)} rows, {size:,} bytes")
+    return found
+
+
+def _habits_extra(run: Pass, key: str, made: PredictionsFile) -> dict[str, bytes]:
+    """The habit files the pass's file names, all of them, to go up in the same commit where
+    this process has not put them up yet and the host's are of another stamp. Where the host
+    cannot be read, they go up."""
+    stamp = made.habits
+    if stamp is None or stamp == run.habits_sent or run.host is None:
+        return {}
+    host = run.host
+    found = next((one for one in run.habits_made.values() if one and one.stamp == stamp), None)
+    if found is None:
+        _warn(f"predict: habits: {stamp} named but its files are not in hand")
+        return {}
+    try:
+        up = habit_files.stamp_on(lambda name: host.read(beside(key, name)))
+    except PublishError:
+        up = None
+    if up == stamp:
+        _said_habits(run, made)
+        _out(f"predict: habits {stamp} already up")
+        return {}
+    return {beside(key, name): data for name, data in found.files.items()}
+
+
+def _said_habits(run: Pass, made: PredictionsFile) -> None:
+    """The files ``made`` names are up: what they say is what the next tiers settle against."""
+    for found in run.habits_made.values():
+        if found is not None and found.stamp == made.habits:
+            run.habits_sent = found.stamp
+            run.state.habits = found.as_json()
 
 
 def _held_by_host(run: Pass, path: str) -> bool:
@@ -3033,6 +3129,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
                 read_last=run.adjust_reads.get(last.generated_at) if last is not None else None,
                 noted=noted_here,
                 standing=_standing(run, model, now),
+                habits=_habits(run, model, now),
                 trial=plan,
                 trial_last=trial_run.last if trial_run is not None else None,
                 trial_out=out if plan is not None else None,

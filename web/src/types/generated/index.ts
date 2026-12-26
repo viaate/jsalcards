@@ -17,6 +17,7 @@ export const PUBLISHED_PATHS = {
   flightsReplay: 'flights/replays/{id}.json',
   flightsRoutes: 'flights/routes/{id}.json',
   flightsTrackRecord: 'flights/track-record.json',
+  habits: 'predictions/habits/{id}.json',
   liveDay: 'live/days/{id}.json',
   liveDays: 'live/days/index.json',
   liveSeason: 'live/season.json',
@@ -46,6 +47,7 @@ export interface PublishedDocuments {
   readonly flightsReplay: FlightsReplay;
   readonly flightsRoutes: FlightsRoutes;
   readonly flightsTrackRecord: FlightsTrackRecord;
+  readonly habits: HabitFile;
   readonly liveDay: DayTimeline;
   readonly liveDays: DayIndex;
   readonly liveSeason: SeasonFile;
@@ -1362,6 +1364,63 @@ export interface FlightsTargetTest {
   readonly fallback_bands: readonly FlightsWhy[];
 }
 
+// habits -------------------------------------------------------------------------
+
+/** predictions/habits/<k>.json (see the module docstring). */
+export interface HabitFile {
+  readonly schema_version: SchemaVersion;
+  /** Which file this is. */
+  readonly part: number;
+  readonly parts: 127;
+  readonly stamp: HabitStamp;
+  /** The version of the rule the tiers are by. */
+  readonly rule: number;
+  readonly made_on: LocalDate;
+  readonly districts: readonly DistrictHabit[];
+  readonly schools: readonly SchoolHabit[];
+}
+
+/**
+ * @minItems 9
+ * @maxItems 9
+ */
+export type DistrictHabit = readonly [
+  id: string,
+  tier: number,
+  days: HabitDays,
+  none: HabitDays,
+  home: HabitDays,
+  near: HabitDays,
+  storms: HabitDays,
+  winters: HabitDays,
+  all: number,
+];
+
+/**
+ * @minimum 0
+ * @maximum 9999
+ */
+export type HabitDays = number;
+
+/** @pattern ^[0-9a-f]{12}$ */
+export type HabitStamp = string;
+
+/**
+ * @minItems 9
+ * @maxItems 9
+ */
+export type SchoolHabit = readonly [
+  id: string,
+  tier: number,
+  days: HabitDays,
+  none: HabitDays,
+  home: HabitDays,
+  near: HabitDays,
+  storms: HabitDays,
+  winters: HabitDays,
+  all: number,
+];
+
 // live-day -----------------------------------------------------------------------
 
 /**
@@ -1546,6 +1605,12 @@ export interface PredictionsFile {
   readonly forecast_at?: UtcInstant | null;
   /** With fc 5: the plausibility clauses the forecast broke. */
   readonly forecast_check?: readonly PlausibilityClause[];
+  /**
+   * The stamp of the habit files (predictions/habits/<k>.json, k from 0 to 126): how easily each
+   * district closes beside the districts around it; absent: there are none, so no page asks for
+   * one.
+   */
+  readonly habits?: string | null;
   /**
    * The NBM cycle (its hour) every night chart of the file is from; given with any night, and at
    * most 150 minutes before generated_at.

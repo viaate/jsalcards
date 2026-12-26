@@ -327,6 +327,10 @@ class ServeSettings(_Settings):
     sits outside ``live_score``, so the scoring rules' sha256 does not move."""
     neighbors_max_age_minutes: int = Field(default=60, ge=1)
     """A closings file older than this says nothing of the districts next door."""
+    habits: bool = False
+    """How easily each district closes beside the districts around it
+    (:mod:`snowlight.predict.habit_files`). Off, the predictions file names no habit files and
+    none is made. It moves no chance."""
     feels_7am: bool = False
     """How cold it feels at 7 AM on a district's day that a school of it is closed on
     (:mod:`snowlight.predict.feels`). Off, no day says it. It moves no chance."""
