@@ -2926,8 +2926,8 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 - **The light.** From one number to another and to a closing it moved at the screen's own pace, 60 pictures a second.
 - **The address.** The app opened by a card's own address shows that school with its live number, over another home school and
   with no school picked. A tap on the opened card does it too: the app came to the front at the card's school.
-- **Both sides.** The bubble not tapped yet says "Tap to see this." on the sender's side and on the side that got it, at once
-  and later. Tapped there, it showed 41% and kept it in the chat.
+- **Both sides.** The bubble not tapped yet says "Tap to see this." on the sender's side and on the side that got it. For a moment
+  before that the receiving chat can hold Messages' own small empty bubble. Tapped there, the card showed 41% and kept it in the chat.
 - **Room and memory.** Every face fits the card's height at four text sizes, up to the largest, and in a bubble whose height is
   from the standard one. The smallest words are a very long school name's, just under 10 points at the standard size. The first
   picture of a card took 0.6 s in an app just started and 0.05 s after that. In Messages itself the card's part stood at
