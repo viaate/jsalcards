@@ -222,7 +222,10 @@ final class CallItTapTests: XCTestCase {
         let sure = app.buttons.matching(NSPredicate(format: "label == %@", "Leave the group"))
         CallItTapTests.wait { sure.count > 1 }
         XCTAssertEqual(CallItTapTests.starting("This deletes your picks, streak and flakes from our server.", in: app).count, 1, "what leaving does is said")
-        sure.element(boundBy: sure.count - 1).tap()
+        // The page's own button has the same name and stands under the question.
+        let answer = sure.allElementsBoundByIndex.last { button in button.isHittable }
+        XCTAssertNotNil(answer, "the question has no button that can be tapped")
+        answer?.tap()
         CallItTapTests.wait { play.exists }
         print("ui-read\tcallit friends\tleft, the first row back \(play.exists)")
         XCTAssertTrue(play.exists, "out of the group the row is back")
@@ -237,14 +240,14 @@ final class CallItTapTests: XCTestCase {
         CallItTapTests.wait { see.exists }
         XCTAssertTrue(see.exists, "the button is not on the screen")
         XCTAssertTrue(CallItTapTests.tile("Open", in: app).exists, "until then the pick can change")
-        XCTAssertEqual(CallItTapTests.starting("1, Snowy Llama, Picked, ", in: app).count, 1, "that they picked, and not what")
+        XCTAssertEqual(CallItTapTests.starting("1. Snowy Llama. Picked. ", in: app).count, 1, "that they picked, and not what")
 
         CallItTapTests.bring(see, in: app)
         see.tap()
         CallItTapTests.wait { !see.exists }
         XCTAssertFalse(see.exists, "looked at once")
-        XCTAssertEqual(CallItTapTests.starting("1, Snowy Llama, Picked Closed, ", in: app).count, 1)
-        XCTAssertEqual(CallItTapTests.starting("3, Lucky Owl, Picked Open, ", in: app).count, 1)
+        XCTAssertEqual(CallItTapTests.starting("1. Snowy Llama. Picked Closed. ", in: app).count, 1)
+        XCTAssertEqual(CallItTapTests.starting("3. Lucky Owl. Picked Open. ", in: app).count, 1)
         XCTAssertTrue(CallItTapTests.says("You saw their picks, so yours stays.", in: app))
         let canChange = CallItTapTests.tile("Open", in: app).exists
         print("ui-read\tcallit friends\tlooked, the other tile is a button \(canChange)")
@@ -256,7 +259,7 @@ final class CallItTapTests: XCTestCase {
     @MainActor
     func testAFriendsRowIsHeld() throws {
         let app = CallItTapTests.start("sure", ["-tour.friends", "looked"])
-        let owl = CallItTapTests.starting("3, Lucky Owl", in: app).firstMatch
+        let owl = CallItTapTests.starting("3. Lucky Owl", in: app).firstMatch
         CallItTapTests.wait { owl.exists }
         XCTAssertTrue(owl.exists, "the friend's row is not on the screen")
         CallItTapTests.bring(owl, in: app)
@@ -271,7 +274,7 @@ final class CallItTapTests: XCTestCase {
         field.tap()
         field.typeText("Rio")
         app.alerts.buttons["Save"].tap()
-        let named = CallItTapTests.starting("3, Rio, Picked Open", in: app)
+        let named = CallItTapTests.starting("3. Rio. Picked Open", in: app)
         CallItTapTests.wait { named.count == 1 }
         print("ui-read\tcallit friends\tnamed \(named.count)")
         XCTAssertEqual(named.count, 1, "the row has the person's own name for them")

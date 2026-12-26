@@ -817,7 +817,7 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
 ///   - on -waits, the panel's ground in its margin, at 3%, 86% (12, 751.6 pt): its rows go on under the bar since the
 ///     row that starts a group of friends stands over them;
 ///   - on the friends' pictures (-friends-<state>, Tour/TourFriends.swift) the map's points and the bar's, and the tiles as the
-///     pick has them: `fill` twice on -unpicked, both on -before, and on -looked, -ten and -told the picked one's alone, since the
+///     pick has them: `fill` twice on -unpicked, at 72% under the card with how Monday went, both on -before, and on -looked, -ten and -told the picked one's alone, since the
 ///     other can't be picked after a look or 9 PM; and on the three sheets (-make, -ready, -join) the sheet's
 ///     own `page` in its margin at 4%, 75%, printed until it was seen once;
 ///   - on -first-ax5 and -chosen-ax5, the largest text size, the map's ground and the dot alone, as on
@@ -857,9 +857,13 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         drawn(93, 58, fill, "the other tile, fill")
     case "closed", "friends-looked", "friends-ten", "friends-told":
         drawn(6, 58, solid, "the picked tile, solid")
-    case "free", "first", "friends-unpicked":
+    case "free", "first":
         drawn(6, 58, fill, "the Closed tile, fill")
         drawn(93, 58, fill, "the Open tile, fill")
+    case "friends-unpicked":
+        drawn(93, 45, fill, "the card over the question, fill")
+        drawn(6, 72, fill, "the Closed tile, fill")
+        drawn(93, 72, fill, "the Open tile, fill")
     case "told", "asks", "won":
         drawn(93, 45, fill, "the card over the question, fill")
     case "waits":

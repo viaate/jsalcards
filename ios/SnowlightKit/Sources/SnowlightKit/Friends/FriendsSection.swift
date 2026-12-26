@@ -32,9 +32,9 @@ struct FriendsSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .modifier(AsksToLeave(isAsking: $asksLeave))
             }
             .padding(.horizontal, 20)
-            .modifier(AsksToLeave(isAsking: $asksLeave))
         }
     }
 }

@@ -148,11 +148,29 @@ import SnowlightCore
             case .get, .put:
                 break
             }
-            guard let now = group else {
+            guard let now = group.flatMap({ kept in StandIn.told(kept) }) else {
                 return ServerAnswer.unreachable
             }
             let code = #"{"code":"K7QM2XWD9FTR","until":"2027-01-19","group":"#
             return ServerAnswer.ok(Data(code.utf8) + now + Data("}".utf8))
+        }
+
+        /// A fixture as the server tells of a group: it has the word for the side picked where the phone keeps a yes or no.
+        private static func told(_ kept: Data) -> Data? {
+            guard var group = (try? JSONSerialization.jsonObject(with: kept)) as? [String: Any], let me = group["me"] as? [String: Any],
+                  let others = group["others"] as? [[String: Any]] else {
+                return nil
+            }
+            func sided(_ friend: [String: Any]) -> [String: Any] {
+                var one = friend
+                if let closed = one.removeValue(forKey: "closed") as? Bool {
+                    one["side"] = closed ? "closed" : "open"
+                }
+                return one
+            }
+            group["me"] = sided(me)
+            group["others"] = others.map { friend in sided(friend) }
+            return try? JSONSerialization.data(withJSONObject: group)
         }
     }
 }

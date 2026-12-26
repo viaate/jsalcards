@@ -114,7 +114,7 @@ final class FriendsProof: XCTestCase {
                 settle()
                 picture(name + "-" + game + "-" + friends + "-foot")
                 if friends == "looked" {
-                    starting("1, Snowy Llama", in: app).press(forDuration: 1.5)
+                    starting("1. Snowy Llama", in: app).press(forDuration: 1.5)
                     XCTAssertTrue(app.buttons["Report"].waitForExistence(timeout: 20))
                     settle()
                     picture(name + "-held")
@@ -170,7 +170,9 @@ final class FriendsProof: XCTestCase {
         XCTAssertTrue(starting("This deletes your picks", in: app).waitForExistence(timeout: 30))
         settle()
         picture(name)
-        leave.element(boundBy: leave.count - 1).tap()
+        let answer = leave.allElementsBoundByIndex.last { button in button.isHittable }
+        XCTAssertNotNil(answer, "the question has no button that can be tapped")
+        answer?.tap()
         for _ in 0..<30 where leave.count > 0 {
             Thread.sleep(forTimeInterval: 1)
         }

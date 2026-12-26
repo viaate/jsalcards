@@ -78,7 +78,6 @@ private struct FriendsList: View {
         .sheet(item: $sheet) { make in
             FriendsMakeSheet(make: make)
         }
-        .modifier(AsksToLeave(isAsking: $asksLeave))
         .alert(asks.rename.text, isPresented: $renamed.isThere, presenting: renamed) { friend in
             TextField(text: $typed.typed) {
                 ShownLabel(asks.rename)
@@ -93,7 +92,7 @@ private struct FriendsList: View {
                 ShownLabel(asks.notNow)
             }
         }
-        .confirmationDialog(asks.remove.text, isPresented: $removed.isThere, titleVisibility: .visible, presenting: removed) { friend in
+        .alert(asks.remove.text, isPresented: $removed.isThere, presenting: removed) { friend in
             Button(role: .destructive) {
                 act {
                     await friends.remove(friend, at: DeviceClock.wall())
@@ -276,6 +275,8 @@ private struct FriendsList: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // On the button itself: iOS stands the question beside what it is on.
+            .modifier(AsksToLeave(isAsking: $asksLeave))
         }
     }
 
@@ -568,11 +569,11 @@ enum FriendLength {
     static let edge: CGFloat = 2
     static let onMap: CGFloat = 34
     /// The seats round the school, from its marker, in the order they are taken: left and right in turn, clear of the
-    /// marker, of the words over it and of each other. Never where anybody is.
+    /// marker, of the words over it, of the window's edge and of each other. Never where anybody is.
     static let seats: [CGSize] = [
-        CGSize(width: -64, height: 62), CGSize(width: 64, height: 62), CGSize(width: -104, height: 10), CGSize(width: 104, height: 10),
-        CGSize(width: 0, height: 88), CGSize(width: -126, height: -44), CGSize(width: 126, height: -44), CGSize(width: -118, height: 70),
-        CGSize(width: 118, height: 70), CGSize(width: -154, height: 20),
+        CGSize(width: -57, height: 13), CGSize(width: 57, height: 13), CGSize(width: -35, height: 61), CGSize(width: 35, height: 61),
+        CGSize(width: -101, height: 36), CGSize(width: 101, height: 36), CGSize(width: -80, height: 82), CGSize(width: 80, height: 82),
+        CGSize(width: 0, height: 98), CGSize(width: 146, height: 14),
     ]
 }
 

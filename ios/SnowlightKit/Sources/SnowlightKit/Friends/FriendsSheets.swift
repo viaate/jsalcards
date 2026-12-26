@@ -260,11 +260,12 @@ struct FriendsFormView: View {
     }
 
     private func note(_ words: ShownText) -> some View {
-        ShownLabel(words)
-            .typeStyle(.panelLine)
-            .foregroundStyle(Color.token(.ink2))
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
+        EvenLines {
+            ShownLabel(words)
+                .typeStyle(.panelLine)
+                .foregroundStyle(Color.token(.ink2))
+                .multilineTextAlignment(.center)
+        }
     }
 }
 
@@ -290,12 +291,13 @@ struct FriendsReadyView: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
             .padding(.top, 16)
-        ShownLabel(ready.text)
-            .typeStyle(.panelLine)
-            .foregroundStyle(Color.token(.ink2))
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 8)
+        EvenLines {
+            ShownLabel(ready.text)
+                .typeStyle(.panelLine)
+                .foregroundStyle(Color.token(.ink2))
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 8)
         ShareSheetButton(ready.link) {
             CardButtonLabel(words: ready.link.button)
         }
