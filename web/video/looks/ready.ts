@@ -704,10 +704,10 @@ export const look: Look<ReadyJob> = async (job, { g, words }) => {
     const where = line(root, {
       position: 'static',
       marginTop: '1px',
-      fontSize: '14px',
       color: WHITE,
     });
-    where.textContent = name.replace(/ area$/, '');
+    // A long name of a district is a little smaller, so that its tag stays clear of the edge.
+    where.style.fontSize = px(sizeIn(where, name.replace(/ area$/, ''), WIDE_BELOW, 14));
     const { width, height } = root.getBoundingClientRect();
     return { root, number, width, height };
   });

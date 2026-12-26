@@ -487,25 +487,30 @@ class HighRule:
     settings: DayAfterHigh
     share: float
     """The record's flat share (``model.day_after``), where a high not read starts from."""
-    full: tuple[bool, ...]
-    """By deployed district index: its state is at the record's level (``settings.full``)."""
+    less: tuple[float | None, ...]
+    """By deployed district index: how much less its state's log odds are than the record's
+    (``settings.less``; 0: at the record's level), or ``None``: its days take the flat record, not
+    the high's chance (``settings.mo_ky`` ``"flat"``)."""
     q_rate: tuple[float, ...]
     """By deployed district index: its ``none_after`` late-start rate."""
     floor: float
     ceiling: float
 
-    def start(self, index: int, high: int | None, q_rate: float | None = None) -> HighStart:
+    def start(self, index: int, high: int | None, q_rate: float | None = None) -> HighStart | None:
         """The day's start at ``high``, published as the chain's chances are
-        (:func:`publish_rates`); ``q_rate``: the day's own late-start rate, for an alert day."""
-        full = self.full[index]
+        (:func:`publish_rates`); ``q_rate``: the day's own late-start rate, for an alert day.
+        ``None`` where the district's state takes the flat record."""
+        less = self.less[index]
+        if less is None:
+            return None
         level = (
-            after_high.unread_level(self.settings, self.share, full=full)
+            after_high.unread_less(self.share, less)
             if high is None
-            else after_high.level(self.settings, high, full=full)
+            else after_high.level_less(self.settings, high, less)
         )
         late = self.q_rate[index] if q_rate is None else q_rate
         p, q = publish_rates(np.array([level]), np.array([late]), self.floor, self.ceiling)
-        return HighStart(level, float(p[0]), float(q[0]), late, high, lower=not full)
+        return HighStart(level, float(p[0]), float(q[0]), late, high, lower=less > 0)
 
 
 RECORD_CLASSES: Final = frozenset(
@@ -741,6 +746,9 @@ def after_records(
     it for both kinds of day (the lead's ruling of Dec 15, 2026), ``"alert_days"`` as the floor
     under a day with an alert class alone (``floor_only``): docs/predict.md, "The day after a
     winter closing in every state", says which is served and why. Off, neither has a record here.
+    A state whose days are back at the flat number while the others follow the forecast high
+    (``model.day_after_high.mo_ky`` ``"flat"``: Kentucky) takes it for both kinds of day, whatever
+    that setting.
 
     Raises:
         ServeError: a record's share as the website says it is not true of its days.
@@ -750,12 +758,14 @@ def after_records(
     if not levels:
         return found
     lent = config.model.day_after_lent
-    lender = levels.get(day_after.STATE) if lent != "off" else None
+    lender = levels.get(day_after.STATE)
     lent_by = day_after.STATE.upper()
+    by_high = config.model.day_after_high
     for index, leaid in enumerate(deployed):
         state = state_of_leaid(leaid)
         own = levels.get(state.lower()) if state is not None else None
-        record = own if own is not None else lender
+        flat = by_high is not None and by_high.serve == "on" and by_high.less(state) is None
+        record = own if own is not None else lender if flat or lent != "off" else None
         if record is None:
             continue
         p, q = publish_rates(
@@ -771,7 +781,7 @@ def after_records(
             closed=record.closed,
             days=record.days,
             borrowed=own is None,
-            floor_only=own is None and lent == "alert_days",
+            floor_only=own is None and lent == "alert_days" and not flat,
         )
     if found:
         cells = list(found.values())
@@ -795,15 +805,14 @@ def high_rule(
     """The day after a winter closing by its forecast high (``model.day_after_high``) for the
     deployed districts (``q_rate``: each one's ``none_after`` late-start rate), or ``None`` where
     its switch is off. A district whose LEAID names no state (a Bureau of Indian Education LEA)
-    is in no state at the record's level."""
+    has the other states' level."""
     by_high = config.model.day_after_high
     if by_high is None or by_high.serve != "on":
         return None
-    states = [state_of_leaid(leaid) for leaid in deployed]
     return HighRule(
         settings=by_high,
         share=config.model.day_after[day_after.STATE].level,
-        full=tuple(state is not None and state.lower() in by_high.full for state in states),
+        less=tuple(by_high.less(state_of_leaid(leaid)) for leaid in deployed),
         q_rate=tuple(q_rate.tolist()),
         floor=settings.floor,
         ceiling=settings.ceiling,
@@ -2989,7 +2998,8 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     ``highs``: the forecast high of each day right after such a closing
     (:mod:`snowlight.predict.forecast_high`). Where the model holds the rule (``model.after_high``:
     its switch is on), every district's day with no alert class right after a closing starts from
-    it instead (base ``after_high``), in every state, and an alert day held up by the record starts
+    it instead (base ``after_high``), in every state but one put back at the flat record
+    (``mo_ky``), and an alert day held up by the record starts
     no lower than it either. A high this pass did not read is the last file's for the same day, and
     with none there, the base says it was not read. A new high is a change in the weather, with a
     previous chance; a high read for the first time or lost, or a start that moved under the same
@@ -4388,7 +4398,8 @@ def _high_floor(  # noqa: PLR0913, PLR0917 - as _after_floor, and the day's high
     """An alert class day's floor right after a winter closing by its forecast ``high``
     (``model.after_high``), with the day's own late-start share, where it says more than the day's
     own chance and than the flat record that holds the day up (:func:`_after_floor`; whole
-    percent); else ``None``, as where the district has no such record or the high was not read."""
+    percent); else ``None``, as where the district has no such record, its state takes the flat
+    number alone or the high was not read."""
     rule, record = model.after_high, model.after_record.get(index)
     if rule is None or record is None or high is None:
         return None
@@ -4401,7 +4412,9 @@ def _high_floor(  # noqa: PLR0913, PLR0917 - as _after_floor, and the day's high
     )
     q_rate = float(model.q_rate[index, k]) if model.q_rate.size else record.q_rate
     start = rule.start(index, high, q_rate)
-    return start if percent(start.p) > percent(max(shown, record.p)) else None
+    if start is None or percent(start.p) <= percent(max(shown, record.p)):
+        return None
+    return start
 
 
 def _high_cell(start: HighStart, situation: Situation) -> _Cell:

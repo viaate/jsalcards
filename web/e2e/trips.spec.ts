@@ -4,7 +4,7 @@
  * up, calendar flights confirmed before they are saved, and the demo-only Gmail button. The API
  * and the flights files are made up (e2e/trips-stub.ts): nothing leaves the machine.
  */
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 
 import { flightsCopy } from '../src/copy-flights';
 import { notifyCopy } from '../src/copy-notify';
@@ -632,4 +632,20 @@ test('Settings for a Flights-only account says whether trip alerts reach this de
   await expect
     .poll(() => api.sent.find((s) => s.method === 'PATCH' && s.path === '/v1/me/flights/notify'))
     .toMatchObject({ body: { night_time: '19:00' } });
+});
+
+test.describe('on an iPhone browser 320 px wide', () => {
+  test.use({ userAgent: devices['iPhone 15'].userAgent, viewport: { width: 320, height: 640 } });
+
+  test('Settings says whole, by This device, what to do before trip alerts can come', async ({
+    page,
+  }) => {
+    await open(page, new TripsApi(), '?mode=flights');
+    await page.getByRole('button', { name: 'Account menu for Pat' }).click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
+    const value = page.getByTestId('flights-device').locator('.value');
+    await expect(value).toHaveText(notifyCopy.ios.title);
+    const cut = await value.evaluate((node) => node.scrollWidth - node.clientWidth);
+    expect(cut).toBeLessThanOrEqual(0);
+  });
 });

@@ -405,9 +405,11 @@ what usually flies, never a claim that a flight is on sale.
 1. reads the two newest 00Z NBS runs out (the only runs the test scored), the FAA status, the
    NWS alerts, the weather reports and the hourly reports of the 49 hours before the runs, each
    on its own: any failure of one (a refused request, a body that does not read) leaves that one
-   not read and the pass goes on. Each request waits 20 s at most per step and never runs past
-   the pass's end, and the pass asks for nothing more after 6 minutes (what was read by then is
-   written, the rest is not read);
+   not read and the pass goes on. Each request waits 20 s at most per step, one address with its
+   two tries and all of its answer takes 75 s at most (so a slow host leaves time for the
+   others), and nothing runs past the pass's end, whatever a host does (`snowlight/bounded.py`).
+   The pass asks for nothing more after 6 minutes (what was read by then is written, the rest is
+   not read);
 2. computes every airport's chances for today and the next two days: each day from the newest
    run that covers it at lead 1 to 3, every block of the day from that one run (`runs` names it
    per day); a newer run never mixes its partial rows into a day; a block that is over, or that

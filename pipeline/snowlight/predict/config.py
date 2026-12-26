@@ -139,20 +139,26 @@ class DayAfterHigh(_Settings):
     (``model.day_after_high``; the ruling of 2026-12-25), behind a switch of its own
     (``serve``). The chance's log odds are ``at_warm`` at ``warm`` degrees or more, ``cooling``
     more at ``cold`` or less, and in a straight line between; in every state not in ``full`` they
-    are ``lower`` less. ``predict day-after-high`` counts ``at_warm`` and ``cooling`` from
-    Missouri's committed record, the committed forecast highs (``highs_sha256``, of the file's
-    uncompressed bytes) and the class history (``weather_sha256``); ``full`` and ``lower`` are
-    rulings."""
+    are ``lower`` less, and in Missouri and Kentucky ``mo_ky`` less (:meth:`less`). ``predict
+    day-after-high`` counts ``at_warm`` and ``cooling`` from Missouri's committed record, the
+    committed forecast highs (``highs_sha256``, of the file's uncompressed bytes) and the class
+    history (``weather_sha256``); ``full``, ``lower`` and ``mo_ky`` are rulings."""
 
     serve: Literal["off", "on"]
     warm: int = Field(ge=33, le=60)
     cold: int = Field(ge=0, le=40)
     at_warm: float = Field(ge=-10, le=0)
     cooling: float = Field(ge=0, le=10)
-    lower: float = Field(ge=0, le=10)
-    full: tuple[Literal["mo", "ky"], ...]
-    """The states (postal codes, small letters) at the level Missouri's record gives: Missouri, and
-    Kentucky by the ruling of 2026-12-25."""
+    lower: float = Field(gt=0, le=10, strict=True)
+    full: tuple[Literal["mo", "ky", "wv", "nm"], ...]
+    """The states (postal codes, small letters) at the level Missouri's record gives: Missouri,
+    Kentucky by the ruling of 2026-12-25, and West Virginia and New Mexico once the state test's
+    question ``high_full`` passes for them (docs/predict.md)."""
+    mo_ky: Annotated[float, Field(ge=0, strict=True)] | Literal["flat"]
+    """What January's judging may change in Missouri and Kentucky, which it judges as one: how much
+    less their log odds are (0: the record's own level; never more than ``lower``), or ``"flat"``:
+    their days start at ``model.day_after``'s flat share again, whatever the high. Only those of the
+    two in ``full``: a Kentucky that is not goes with the other states."""
     highs_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     weather_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -162,7 +168,19 @@ class DayAfterHigh(_Settings):
             raise ValueError("model.day_after_high: cold is under warm")
         if len(set(self.full)) != len(self.full) or "mo" not in self.full:
             raise ValueError("model.day_after_high: full names Missouri, and each state once")
+        if self.mo_ky != "flat" and self.mo_ky > self.lower:
+            raise ValueError("model.day_after_high: mo_ky is at most lower, the other states'")
         return self
+
+    def less(self, state: str | None) -> float | None:
+        """How much less the log odds are in ``state`` (its postal code; ``None``: a district in no
+        state), or ``None`` where its days take the flat share and not the high's chance."""
+        name = "" if state is None else state.lower()
+        if name not in self.full:
+            return self.lower
+        if name not in {"mo", "ky"}:
+            return 0.0
+        return None if self.mo_ky == "flat" else self.mo_ky
 
 
 class ModelSettings(_Settings):
@@ -197,7 +215,8 @@ class ModelSettings(_Settings):
     """The chance of a school day right after a winter closing by that day's forecast high, in
     every state (:mod:`snowlight.predict.after_high`). With its switch on it takes the place of
     ``day_after``'s flat share on a day with no alert class, and is the floor of a day with one
-    where it says more; ``None`` or off: ``day_after`` and ``day_after_lent`` alone."""
+    where it says more (its ``mo_ky`` can give Missouri and Kentucky the flat share back); ``None``
+    or off: ``day_after`` and ``day_after_lent`` alone."""
 
     alert_levels: dict[str, AlertLevels] = Field(default_factory=dict)
     """By state (``mo``): the record a district of that state takes on a day of a served alert

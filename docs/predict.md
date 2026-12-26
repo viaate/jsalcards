@@ -787,12 +787,10 @@ at the same snow is higher than these tables say.
 **The reader's limits** (B1). The adjustment reads through the outlook's bounded reader
 (`outlook_live.settled_reader` over `forecast_reader`): 10 s per request (5 s to connect), 2
 tries, the day listings once a pass (`Listings(again=False)`), and every request inside the
-pass's 60 s (`ADJUST_SECONDS`, a `Budget` started each pass), each answer read as it arrives
-and stopped once the 60 s are up, so a host that drips an answer's body holds a pass no longer
-than its 60 s and one 10 s gap (S-R2-4). **Known limit:** the time is checked between requests and
-as a body arrives, not while connecting or while the headers arrive. A host that drips its headers
-holds a pass without end, and one whose addresses never connect holds it 5 s an address on each try.
-The forecast high's read has no such gap ("The day after a winter closing, by the forecast high"). A day is read at each zone's fixed 9 PM snapshot, so a run's
+pass's 60 s (`ADJUST_SECONDS`, a `Budget` started each pass). Every lookup, connect, read, redirect
+and wait ends by then (`nbm.bounded_client`, since Dec 25, 2026), so whatever the host does it holds
+a pass 60 s at most: "A slow host never holds a pass", below, has the proof and the other readers.
+A day is read at each zone's fixed 9 PM snapshot, so a run's
 values are kept until the day they were read for has passed everywhere (`prune_days`), not
 4 hours as the outlook keeps them: round 2 dropped them after 4 hours and re-read every zone's
 run on every pass from about 1 to 4 AM local on, the passes that matter most (S-R2-2, on the
@@ -820,9 +818,8 @@ district code 13, no line), so on the real feed a 4 s budget swung all 18,227 ad
 district-days to their class level with "Down from N%" until the day was over. The outlook
 (S7-F) reads through the same function, so a partly read run is a skipped sample there, never
 one recorded as unknown. A host that takes requests and never answers costs a pass at most its 60 s
-and one request under way (a test with a stalled fake host: under 72 s simulated, then the
-class levels with no previous chance), never the 14 minutes the history's reader (30 s limits,
-6 tries, listings again on every read) would take, so the chances never fall behind the
+(then the class levels with no previous chance), never the 14 minutes the history's reader (30 s
+limits, 6 tries, listings again on every read) would take, so the chances never fall behind the
 alerts.
 
 **A failed read keeps the last lines** (PHYS-S7). A read that fails gives the last file's chance
@@ -4729,6 +4726,44 @@ closings reader's own reads.
 reads them "exactly or not at all" by design, and the site build and the closings reader
 share it.
 
+### A slow host never holds a pass
+
+A timeout of 30 s in an HTTP client is the wait for the next bytes, not for the whole answer. A host
+that sends one byte every few seconds never meets it. Until Dec 25, 2026 one such host could hold a
+pass for hours, and no chance was published while it did. This was tried with made-up hosts on one
+machine. When the headers or a redirect came one byte at a time, the live snow forecast's reader was
+still held after 45 s with its time cut to 8 s. The alerts' readers and every plain request were
+still held too, and by a body that came so as well. Now each ends in its time against those three,
+half a body and then nothing, and no answer at all.
+
+`snowlight/bounded.py` holds the rule: a request gets one time for its whole answer (the lookup, every
+connect, the headers, the body and every redirect), and a set of requests can share one. A read that
+runs out of time fails as one from a dead host does.
+
+| What a pass reads or sends | One answer | All of it, retries too | When it fails |
+|---|---|---|---|
+| Snow forecast (`cli._adjust_reader`) | 10 s a step | 60 s | the last file's lines stand, a warning, the pass publishes |
+| Forecast high of the day after | 10 s a step | 15 s | the last good high stands |
+| Night chart (the blend) | 10 s a step | 15 s | no chart that pass |
+| Outlook's forecast; the newest run between passes | 10 s a step | 90 s; 15 s | a skipped sample; no extra pass |
+| Active alerts | 30 s | one try | the pass is dark, the next check tries again in 5 minutes |
+| Alert history, up to 40 pages | 30 s a page | 120 s | as in item 8 above |
+| The deployed directory | 60 s | 150 s of asking, 60 s of it kept for the site itself; the waits for a deploy (4 minutes at most) and for a new copy on the site (2 minutes) apart | GitHub's small artifact, then its whole one, then the site's own files; dark when none reads |
+| Zone and county map, at a run's start | 60 s | 120 s | the saved copy |
+| The live host (reads, the upload) | 60 s | 3 tries at an upload | as before; the upload is tried at the next pass |
+| Notifications, the evidence, the heights | 30 s; 60 s; 60 s | as before | as before |
+
+The limits come from real sizes. The active alerts were 0.3 MB in 0.5 s and a page of 500 alerts 2.1 s
+on Dec 25, 2026; the chances' commit is 18 MB at its widest, which 60 s carry at 0.3 MB/s. A whole
+pass took 16 to 42 s that day, and 84 s at a run's start. No answer is kept past 64 MB as sent (512 MB for
+the site's whole artifact, 140 MB now, which is read only when the small one does not read).
+
+**What is left.** GitHub is asked several times a pass, and each of those may take its own 60 s: a
+slow GitHub can still make a pass minutes late, but never without end. Jobs that read years of archives
+(`forecast-history`, `state-highs`, the alert archives) have no limit on a whole answer
+(`inputs.patient_client`); no loop runs them. The tests are `tests/predict/test_bounded.py` and
+`tests/predict/test_slow_hosts.py`.
+
 ### Stated causes read as dark (ALL-CLOSINGS lane T)
 
 The closings file, the day timelines and the change log may hold a status whose reason code
@@ -7236,8 +7271,8 @@ evening before.
 
 - `c` is `(45 - H) / 13`, held between 0 and 1: 0 at 45 F or more, 1 at 32 F or less.
 - The chance is `1 / (1 + exp(2.436 - 2.397 c + L))`, in whole percent.
-- `L` is 0 at the level of Missouri's record, which Missouri and Kentucky have (`full: [mo, ky]`), and
-  1.75 in every other state.
+- `L` is 0 at the level of Missouri's record, which Missouri and Kentucky have (`full: [mo, ky]`, with
+  `mo_ky: 0`), and 1.75 in every other state (`lower`).
 
 | Forecast high | 45+ | 43 | 41 | 40 | 39 | 38 | 37 | 36 | 35 | 34 | 33 | 32 or less | not read |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -7267,8 +7302,8 @@ where the day is warmer or its high was not read. In a state that starts lower t
 **One line takes it back.** `serve: "off"` in that block. The days with no alert then go by
 `day_after` and `day_after_lent` alone: 32% in Missouri and, with `day_after_lent` at `"alert_days"`,
 the chain's 1% in other states, Kentucky with them ("The day after a winter closing in every state"
-has every pair of settings). To take back Kentucky alone: `full: [mo]`, and the page How Snowlight
-guesses then has to stop naming it (`nextDayCopy.by_high`; a test holds the two together). No such turn
+has every pair of settings). To take back Kentucky alone: `full: [mo]`; the page How Snowlight guesses
+then stops naming it. "Turning what January decides", below, has the other settings. No such turn
 makes an "Up from" line: a new rule is not a change in the weather.
 
 **The reading** (`snowlight/predict/forecast_high.py`).
@@ -7396,10 +7431,50 @@ Tried on made-up winters with Missouri's spread between dates, at 8 dates: a tru
 that almost never close 88%. A state's own record, counted and checked, also replaces the level, for that
 state.
 
-The two changes for the other states are one number in the config, `lower`. The two for Missouri and
-Kentucky need a change of code: `L` is 0 there with no number of its own, and `serve: "off"` takes the
-rule from every state. No line of the table raises Missouri and Kentucky, though Kentucky's thaws are most
-likely too low.
+No line of the table raises Missouri and Kentucky, though Kentucky's thaws are most likely too low.
+
+**Turning what January decides.** Every line of the table, and what the test of West Virginia's and New
+Mexico's records may allow ("No alert, right after a storm"), is a line under `day_after_high` in
+`config/predict.yaml`. No code changes. As shipped: `lower: 1.75`, `full: [mo, ky]`, `mo_ky: 0`.
+
+| Outcome | The line | A day with no alert then says, 45 F or more to 32 F or less (no high read) |
+|---|---|---|
+| Other states are lower | `lower: 3` | 1% to 5% (2%) in every state not in `full` |
+| Other states are higher | `lower: 0.9` | 3% to 28% (16%) in every state not in `full` |
+| Missouri and Kentucky are lower | `mo_ky: 0.9` | 3% to 28% (16%) in those two alone |
+| Missouri and Kentucky go back | `mo_ky: "flat"` | 32% in those two alone, whatever the high |
+| `high_full` passes for both states | `full: [mo, ky, wv, nm]` | 8% to 49% (32%) in those two as well; one alone can be added |
+
+- *They go together.* The three lines are free of each other, but `mo_ky` is never more than `lower`: no
+  ruling puts Missouri and Kentucky under the other states. So with `lower: 0.9` it is at most 0.9.
+- *`mo_ky` is for the two of them, as they are judged as one.* A Kentucky taken out of `full` goes with the
+  other states and `mo_ky` is then Missouri's alone. West Virginia and New Mexico never take it.
+- *An alert day* still starts at 32% or more in every state while `day_after_lent` is not `"off"`. At 0.9 the
+  high says 28% at most, so it holds no alert day up. At `"flat"` nothing but the 32% does, and Kentucky has
+  it on both kinds of day whatever `day_after_lent` says, as before Dec 25.
+- *What is refused.* `lower: 0` (put the state in `full`), a number under 0 or in quotes, `mo_ky` over `lower`,
+  a word but `flat`, a state that is not `mo`, `ky`, `wv` or `nm`, one twice, and a `full` without `mo`. The
+  pass and the site's build both stop. `flat` is the same word to both with its quotes or without.
+- *The words follow.* A file says what each day started from, so the panel and the school pages are right with
+  any setting, and an open page with a file from before or after the turn. A day back at 32% is a day from
+  Missouri's record again and says so ("In Missouri, more than 3 in 10 districts have no school the next day
+  too.", and in Kentucky "We use Missouri's number here."). A Missouri or Kentucky that starts lower says "We
+  start lower here than that list says.", never that fewer schools stay closed in other states. How Snowlight
+  guesses reads the three lines when the site is built (`byHigh` in `web/src/copy-how.ts`). With
+  `mo_ky` turned it gives what the table asks for as the reason: that fewer schools there stayed closed this
+  winter, or that one number was closer. With `wv` or `nm` in `full` it says that their school lists show the
+  same. So turn a line only for its outcome in the table, and take "This winter" out of `byHigh` when the
+  winter is over.
+- *A page older than this code.* A page open since before Dec 26, 2026 says of a lowered Missouri day that
+  fewer schools stay closed in most other states "so we start lower": the number is right, the reason is not.
+  Loading the page again ends it.
+- *Tests that hold the shipped setting*, to change in the same commit:
+  `test_the_shipped_rule_gives_the_chances_of_its_ruling` (`test_after_high.py`: all three lines) and, for a
+  turn of `mo_ky` or a Kentucky out of `full`, the rows near the top of this page with `test_closed_parts.py`,
+  which reads them. `test_january_s_changes_are_lines_of_the_config` holds the numbers above for every
+  setting, and `copy-chance.test.ts` the words, so no other test moves.
+- *Rows after a turn.* The frozen record keeps each day's own chance (`pr`), so a day after the turn is scored
+  with the number it was told.
 
 **The why.** The base is a kind of its own, `after_high`: `points`, `high` (left out where it was not
 read), `lower` (the state starts lower) and, on an alert day it holds up, that day's `alert` or
@@ -7432,10 +7507,11 @@ floors, and each of them before a late alert or a watch. There "the next day" is
 The start row is "Right after a day with no school" and says that the chance comes from Missouri's list,
 that the chance is highest when the day's high is 32 degrees or less and lowest at 45 degrees or more
 and, where a state starts lower, that in most other states fewer
-schools stay closed a second day. An alert day it holds up adds "With no alert, this day starts at 49%. With a
+schools stay closed a second day (in Missouri or Kentucky: "We start lower here than that list says."). An
+alert day it holds up adds "With no alert, this day starts at 49%. With a
 winter advisory, the chance starts at least that high." In Kentucky, which has Missouri's level but not its list, it adds "We use
 Missouri's list in other states too." How Snowlight guesses tells the same rule
-(`nextDayCopy.by_high`), and that Kentucky's own school calendars show much the same on cold days, when
+(`byHigh`), and that Kentucky's own school calendars show much the same on cold days, when
 the site is built with the switch on (`web/tools/day-after-switch.ts`).
 
 **The frozen record** keeps the chance before rounding as `pr`, the situation as it was (`none_after`, or
@@ -7488,7 +7564,8 @@ near the top of this page and the tests that hold a setting have to say the new 
 |---|---|---|
 | The rule by the high, to the one before it | Both lines: `day_after_high.serve: "off"` and `day_after_lent: "on"` | 32% in every state |
 | The rule by the high alone | `day_after_high.serve: "off"` | 32% in Missouri, about 1% in every other state, Kentucky too |
-| Kentucky's level alone | `full: [mo]`, and take the two sentences on Kentucky out of `nextDayCopy.by_high` (`web/src/copy-how.ts`) | Kentucky: 1% to 14% |
+| Kentucky's level alone | `full: [mo]` | Kentucky: 1% to 14% |
+| The rule in Missouri and Kentucky alone | `mo_ky: "flat"` | 32% in those two, the high's number in every other state |
 | A storm over the days off, once it is on | `days_off.mo.serve: "off"` | as today |
 | The trial | `serve: off` in `config/trial.yaml`, read at the branch head on each pass | the chance without it, from the next pass |
 | The code | First the lines of the first row, and `feels_7am: false`. Wait until a file with no `after_high` and no `feels_7am` is up. Then the older code | as the first row |

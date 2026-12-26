@@ -380,7 +380,7 @@ enum ChanceSum {
     /// What a warning would do to a day with a watch out, at the forecast it has (`riseOf`). Nil, and
     /// nothing is said of it, where the district said that school is on, and where a cold warning
     /// would mostly not raise it: a day the forecast's snow or ice raised already, or one that starts
-    /// at another state's number, or as high as Missouri's by its forecast high.
+    /// at another state's number, or as high as that number by its forecast high.
     private static func rise(_ why: ChanceWhy, _ watch: WatchOut, snowy: Bool) -> ChanceWords.Rise? {
         if why.reasons.contains(where: { $0.reason.kind == "said_open" }) {
             return nil
@@ -389,8 +389,8 @@ enum ChanceSum {
         switch why.base.kind {
         case .stateRecord:
             lent = why.base.borrowed
-        case .afterHigh(_, let lower):
-            lent = !lower && why.base.points >= 32
+        case .afterHigh:
+            lent = why.base.points >= 32
         case .alert, .dayAfter, .similarDays, .pooled, .daysOff, .stormClass:
             lent = false
         }
@@ -473,7 +473,8 @@ enum ChanceSum {
             afterDay = true
             // The list is Missouri's, so another state at its level says that it is lent; one that
             // starts lower says why it does.
-            let start = try ChanceWords.highStart(points, high, lower: lower, late: late != nil, watch: watch != nil)
+            let ownList = context.state == "MO" || context.state == "KY"
+            let start = try ChanceWords.highStart(points, high, lower: lower, ownList: ownList, late: late != nil, watch: watch != nil)
             let lent = lower || context.state == "MO" ? "" : " " + ChanceWords.recordLent
             if let alert = named {
                 guard let most = high else {

@@ -78,7 +78,7 @@ def test_the_rows_on_the_day_after_a_closing_say_what_the_config_serves() -> Non
     assert by_high is not None
     assert ROWS["The day after a closing by its forecast high, in every state"] == by_high.serve
     kentucky = "Kentucky's days at Missouri's level by the forecast high"
-    assert ROWS[kentucky] == ("on" if "ky" in by_high.full else "off")
+    assert ROWS[kentucky] == ("on" if by_high.less("ky") == 0 else "off")
     number = (
         "Missouri's number for the day after a closing, in other states, on a day with no alert"
     )

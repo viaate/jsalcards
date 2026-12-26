@@ -6,7 +6,7 @@ import time
 from collections.abc import Collection, Mapping
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import pytest
@@ -472,16 +472,20 @@ def test_a_pass_says_how_its_day_after_was_counted(capsys: pytest.CaptureFixture
 
 
 def _after_a_closing(
-    host: MemoryHost, highs: ReadHighs | None, config: PredictConfig | None = None
+    host: MemoryHost,
+    highs: ReadHighs | None,
+    config: PredictConfig | None = None,
+    classes: str = "00010",
 ) -> cli.Pass:
     """SYNTHETIC: a pass whose host says districts 1 and 3 closed on Tuesday Jan 6, 3 alone under
-    a winter alert (1 names a reason, but no alert covered it); no alert is out now."""
+    a winter alert (1 names a reason, but no alert covered it, unless ``classes``, a digit for each
+    district, says so); no alert is out now."""
     host.files["v1/live/days/2026-01-06.json"] = world.timeline().to_json_bytes()
     run = make_pass(host, directory=world.directory(), config=config, alerts=feed(alerts=0))
     built = run.serve_model(world.directory())
     run.state.snapshots = {
         "2026-01-06": {
-            "content": learn.content_key(built.directory), "classes": "00010",
+            "content": learn.content_key(built.directory), "classes": classes,
             "taken": dict.fromkeys(set(built.time_zone), "2026-01-06T04:30:00+00:00"),
         },
     }  # fmt: skip
@@ -541,6 +545,43 @@ def test_a_pass_asks_for_the_highs_of_the_districts_right_after_a_winter_closing
     off = _after_a_closing(MemoryHost(), read, world.day_after_lent(world.CONFIG, "alert_days"))
     assert cli.one_pass(off) == 0
     assert asked == []
+
+
+@pytest.mark.parametrize(
+    ("leaid", "flat_asks"),
+    [
+        ("2900001", None),
+        ("2100004", None),
+        ("5400004", frozenset({1})),
+        ("3900004", frozenset({1})),
+    ],
+    ids=["missouri", "kentucky", "west virginia", "ohio"],
+)
+def test_no_high_is_asked_for_a_state_at_the_flat_number(
+    monkeypatch: pytest.MonkeyPatch, leaid: str, flat_asks: frozenset[int] | None
+) -> None:
+    """SYNTHETIC: districts 1 (of ``leaid``) and 3 (Missouri) both closed under a winter alert.
+    Both are asked for as shipped; with ``mo_ky`` flat, no district of Missouri or Kentucky is, so
+    a pass with no other such day asks for nothing."""
+    monkeypatch.setattr(world, "DISTRICTS", (world.DISTRICTS[0], leaid, *world.DISTRICTS[2:]))
+    monkeypatch.setitem(world.ZONES, leaid, world.ZONES["2900001"])
+    asked: list[frozenset[int]] = []
+
+    def read(_model: ServeModel, wanted: Mapping[date, Collection[int]], _now: datetime) -> Highs:
+        asked.extend(frozenset(rows) for rows in wanted.values())
+        return Highs({day: dict.fromkeys(rows, 25) for day, rows in wanted.items()})
+
+    def asks(mo_ky: float | Literal["flat"]) -> list[frozenset[int]]:
+        asked.clear()
+        config = world.day_after_high(world.CONFIG, "mo", "ky", mo_ky=mo_ky)
+        host = MemoryHost()
+        assert cli.one_pass(_after_a_closing(host, read, config, classes="01010")) == 0
+        kind = "state_record" if mo_ky == "flat" else "after_high"
+        assert _day_after_base(host, 3).kind == kind
+        return list(asked)
+
+    assert asks(0) == asks(0.9) == [frozenset({1, 3})]
+    assert asks("flat") == ([] if flat_asks is None else [flat_asks])
 
 
 def test_a_high_that_does_not_read_never_holds_up_a_pass(

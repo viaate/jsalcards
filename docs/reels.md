@@ -452,9 +452,9 @@ refused (`duplicate_content`).
 ## Tests
 
 ```sh
-cd social/zernio && npm test
+cd social/zernio && npm ci && npm test
 ```
 
-They use the official SDK with a fake Zernio in memory, and never the network. No GitHub check runs
-them: run them after any change here. The evening's run, the words and the pictures have theirs in
+They use the official SDK with a fake Zernio in memory, and never the network or a key. They make
+small videos, so they need `ffmpeg`. The `social` job of `ci.yml` runs them on every push. The evening's run, the words and the pictures have theirs in
 `web/tests/storm-*.test.ts`, which every push runs.

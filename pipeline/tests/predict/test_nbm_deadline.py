@@ -23,6 +23,7 @@ import httpx
 import pytest
 
 from predict import world
+from snowlight import bounded
 from snowlight.predict import cli, nbm, ndfd, outlook_live
 from snowlight.predict.serve import build_model
 
@@ -175,7 +176,7 @@ def test_every_socket_call_is_cut_to_the_time_left() -> None:
             return self
 
     left = [0.5]
-    plain = nbm._DeadlineStream(Inner(), lambda: left[0])
+    plain = bounded.DeadlineStream(Inner(), lambda: left[0])
     secure = plain.start_tls(ssl.create_default_context(), None, 4.0)
     assert limits == [0.5]
     for stream in (plain, secure):
@@ -201,7 +202,7 @@ def test_a_lookup_that_hangs_ends_at_the_budget(monkeypatch: pytest.MonkeyPatch)
     join = threading.Thread.join
 
     def recorded(thread: threading.Thread, timeout: float | None = None) -> None:
-        if thread.name == "nbm-lookup":
+        if thread.name == "bounded-lookup":
             joined.append(timeout)
             now[0] += timeout or 0.0
         join(thread, timeout)

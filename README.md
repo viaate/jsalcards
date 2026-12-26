@@ -15,7 +15,7 @@ Live preview of the work in progress: https://viaate.github.io/jsalcards/ (rebui
 ├── pipeline/             Python 3.12 package "snowlight" (uv) that writes the site's static data
 │   ├── snowlight/        Package source
 │   └── tests/            pytest and Hypothesis tests, plus contract tests for ci.yml
-└── .github/workflows/    CI (web checks, e2e, Lighthouse gates, pipeline checks), the Pages preview, and the archive capture reader
+└── .github/workflows/    CI (web checks, e2e, Lighthouse gates, pipeline checks, the video poster's tests), the Pages preview, and the archive capture reader
 ```
 
 Which checks to run for a small fix, and how long each takes: [docs/checks.md](docs/checks.md).

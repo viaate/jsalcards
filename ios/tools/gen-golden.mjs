@@ -2804,6 +2804,9 @@ const FAMILIES = [
         tuesday({ base: base('after_high', lower ? 8 : 32, { lower }) });
         tuesday({ base: base('after_high', lower ? 8 : 32, { lower }), reasons: [ice(4)] }, 'MO');
         tuesday({ base: high(14, 30, { lower }) });
+        // Kentucky's own calendars speak for it as Missouri's list does for Missouri; and a start as high as the list's one number.
+        for (const state of ['KY', 'MO']) tuesday({ base: high(14, 30, { lower }) }, state);
+        for (const alert of ['winter_storm_watch', 'extreme_cold_watch']) tuesday({ base: high(32, 30, { lower }), watch: watch(alert) });
         for (const degrees of [30, 40, 50]) tuesday({ base: high(14, degrees, { lower }), reasons: [snow(6, { against: 'none' })] });
         tuesday({ base: high(14, 30, { lower }), alert_out: true });
         tuesday({ base: high(14, 40, { lower }), ...late('2027-01-12T16:00:00Z') });

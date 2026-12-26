@@ -10,7 +10,9 @@
  * the closing lists are read around the clock (docs/live.md, "The reader"), and no video is made
  * while closings are not shown (ready.py). It promises no closing and no list of every school.
  */
-import { LONGEST } from './phrases.ts';
+import { SHORT_NAMES } from './district-names.ts';
+import { LONGEST, readScript } from './phrases.ts';
+import { wrongSize } from './spoken-voice.ts';
 import { ADDRESS, clockLetters } from './words.ts';
 
 export interface Told {
@@ -50,12 +52,37 @@ export function inOrder(ready: Ready): ReadyArea[] {
   return [...ready.places].sort((a, b) => b.chance - a.chance || (a.slot < b.slot ? -1 : 1));
 }
 
-/** "Fort Wayne area" and "Indiana"; a whole state is its name alone. */
+/**
+ * "Fort Wayne area" and "Indiana"; a whole state is its name alone, and a district with a name too
+ * long for a caption goes by its short one (district-names.ts).
+ */
 export function placeNames({ kind, place, state }: ReadyArea): { name: string; state: string } {
   if (kind === 's' || !place.includes(', ')) return { name: place, state: '' };
   // "Washington, D.C. area" holds its own comma.
   if (place.startsWith('Washington, D.C.')) return { name: place, state: '' };
-  return { name: place.slice(0, place.lastIndexOf(', ')), state };
+  const short = kind === 'd' ? SHORT_NAMES[place] : undefined;
+  return { name: short ?? place.slice(0, place.lastIndexOf(', ')), state };
+}
+
+/**
+ * Where a district's own words end and what kind it is begins: "for Chula Vista", "Elementary
+ * schools". Never before the name's first word: "for" alone is no caption.
+ */
+const KIND = /(?<=^\S+ .+) (?=(?:Special|Elementary|Union|High|Unified|Community|Public|School) )/;
+
+/**
+ * Words too long for one caption over two: a district's name is cut before its kind, any other
+ * between the words where the two come out most even.
+ */
+function captions(words: string): string {
+  if (words.length <= LONGEST) return words;
+  const longer = (cut: string): number => Math.max(...cut.split(' / ').map(({ length }) => length));
+  const own = words.replace(KIND, ' / ');
+  if (longer(own) <= LONGEST) return own;
+  const spaces = [...words.matchAll(/ /g)].map(({ index }) => index);
+  return spaces
+    .map((at) => `${words.slice(0, at)} / ${words.slice(at + 1)}`)
+    .reduce((best, cut) => (longer(cut) < longer(best) ? cut : best), words);
 }
 
 /** "around Fort Wayne, / Indiana", "in Indiana", "for Rockford schools, / Illinois". */
@@ -65,7 +92,7 @@ function spokenPlace(area: ReadyArea): string {
   const word = { m: 'around', s: 'in', d: 'for' }[area.kind];
   if (state === '') return `${word} ${bare}`;
   const whole = `${word} ${bare}, ${state}`;
-  return whole.length < LONGEST ? whole : `${word} ${bare}, / ${state}`;
+  return whole.length < LONGEST ? whole : `${captions(`${word} ${bare},`)} / ${state}`;
 }
 
 const hour = (h: number): string => `${String(h % 12 === 0 ? 12 : h % 12)} ${h < 12 ? 'AM' : 'PM'}`;
@@ -112,12 +139,45 @@ export interface ReadyScript {
   /** The line each area is told in, in the order of inOrder. */
   readonly areaLines: readonly number[];
   readonly weatherLine: number;
+  /** The hours the weather's line tells (Weather.heavy), or null when it tells none. */
+  readonly heavy: string | null;
   /** The last one, which names Snowlight. */
   readonly endLine: number;
 }
 
+const tooLong = ({ lines }: ReadyScript): boolean => wrongSize(readScript(lines).text).length > 0;
+
+/**
+ * The evening with as many areas as fit: with three of the longest names nothing else may be left
+ * to leave out, and then the last one told, the lowest chance, is not in the video at all.
+ */
+export function thatFit(ready: Ready): Ready {
+  const areas = inOrder(ready);
+  if (areas.length < 2 || !tooLong(readyScript(ready))) return ready;
+  return thatFit({ ...ready, places: areas.slice(0, -1) });
+}
+
+/** What is left out when the words are too long, one more each time. The warning never is. */
+const LEFT_OUT = ['fingers crossed', 'cold or alerts', 'for closings', 'heaviest hours'] as const;
+
+/**
+ * What she says of the evening: all there is to say if a video may be that long, else as little
+ * less as fits. Every area, its chance and who decides are always told.
+ */
 export function readyScript(ready: Ready): ReadyScript {
   const areas = inOrder(ready);
+  let script = scriptWithout(areas, new Set());
+  for (let left = 1; left <= LEFT_OUT.length; left += 1) {
+    if (!tooLong(script)) break;
+    script = scriptWithout(areas, new Set(LEFT_OUT.slice(0, left)));
+  }
+  return script;
+}
+
+function scriptWithout(
+  areas: readonly ReadyArea[],
+  out: ReadonlySet<(typeof LEFT_OUT)[number]>,
+): ReadyScript {
   const [first] = areas;
   if (first === undefined) throw new Error('there is no area to tell');
   const one = shared(areas, (area) => area.outcome);
@@ -140,7 +200,8 @@ export function readyScript(ready: Ready): ReadyScript {
     );
   }
   const weather = weatherOf(areas);
-  const hours = weather.heavy?.replace(/ [A-Z]+$/, '');
+  const heavy = out.has('heaviest hours') ? null : weather.heavy;
+  const hours = heavy?.replace(/ [A-Z]+$/, '');
   const weatherLine =
     lines.push(
       hours === undefined
@@ -152,19 +213,22 @@ export function readyScript(ready: Ready): ReadyScript {
   // One of these and no more: there is no time for two of them.
   if (weather.alert !== null) {
     lines.push(`There's ${/^[aeiou]/.test(weather.alert) ? 'an' : 'a'} / ${weather.alert} out.`);
-  } else if (weather.cold && areas.length < 3) {
-    lines.push('It may feel like zero or colder / around 7 AM.');
-  } else if (!full) lines.push('For alerts, check / the National Weather Service.');
-  if (areas.length < 3) {
+  } else if (!full && !out.has('cold or alerts')) {
+    lines.push(
+      weather.cold && areas.length < 3
+        ? 'It may feel like zero or colder / around 7 AM.'
+        : 'For alerts, check / the National Weather Service.',
+    );
+  }
+  if (areas.length < 3 && !out.has('fingers crossed')) {
     lines.push('Each district decides, / so keep your fingers crossed.');
     lines.push('Snowlight checks for closings / all night while you sleep.');
   } else {
-    lines.push(
-      `Each district decides, / and Snowlight checks ${full ? '' : 'for closings / '}all night.`,
-    );
+    const closings = full || out.has('for closings') ? '' : 'for closings / ';
+    lines.push(`Each district decides, / and Snowlight checks ${closings}all night.`);
   }
   const endLine = lines.length - 1;
-  return { lines, areaLines, weatherLine, endLine };
+  return { lines, areaLines, weatherLine, heavy, endLine };
 }
 
 /** The post's own words: the same numbers, whose they are, who decides, the address. */

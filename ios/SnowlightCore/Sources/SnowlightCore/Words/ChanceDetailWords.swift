@@ -866,8 +866,9 @@ enum ChanceWords {
     }
 
     /// The day after a winter closing by its forecast high (`ordHigh`). A high not read starts at the
-    /// share of all those days; `lower`: a state that starts lower.
-    static func highStart(_ points: Int, _ high: Int?, lower: Bool, late: Bool, watch: Bool) throws -> String {
+    /// share of all those days; `lower`: a state that starts lower, and `ownList` where Missouri's list or the
+    /// state's own calendars speak for it: they show no fewer second days there, so no such reason is given.
+    static func highStart(_ points: Int, _ high: Int?, lower: Bool, ownList: Bool, late: Bool, watch: Bool) throws -> String {
         var said = [recordAfterDays]
         if high != nil {
             said.append("The chance is highest when the day’s high is \(freezing) degrees or less. It is lowest at \(thaw) degrees or more.")
@@ -875,7 +876,11 @@ enum ChanceWords {
             said = try [recordAfter(late: late, watch: watch), recordShare(points, again: true)]
         }
         if lower {
-            said.append("In most other states, fewer schools stay closed a second day, so we start lower.")
+            said.append(
+                ownList
+                    ? "We start lower here than that list says."
+                    : "In most other states, fewer schools stay closed a second day, so we start lower."
+            )
         }
         return said.joined(separator: " ")
     }

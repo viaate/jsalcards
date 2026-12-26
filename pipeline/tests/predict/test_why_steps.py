@@ -805,19 +805,16 @@ NEXT_DAY_ELSEWHERE = (
 """... and, where a day with no alert does not take it, on every other state's."""
 NEXT_DAY_BY_HIGH = (
     "They stayed closed more often when it stayed cold.",
-    "So the chance follows the next day\u2019s forecast high.",
     "It is highest at {cold} degrees or less, and lowest at {warm} degrees or more.",
     "Kentucky\u2019s own school calendars show much the same on cold days.",
     "So a day like this starts at the same chance there.",
-    "In most other states, fewer schools stay closed a second day, so the chance starts lower"
-    " there.",
     "We use this when school was off under a winter alert and the next day has none.",
     "If the next day has an alert, it starts at least as high as it would with no alert.",
     "In every state, it also starts at about 1 in 3 or higher.",
     "If we have no forecast high for that day, the chance starts at a set number.",
 )
-"""The How page's words on that day while it follows its forecast high
-(``model.day_after_high.serve``)."""
+"""What the How page says of that day while it follows its forecast high
+(``model.day_after_high.serve``), but for the parts that name other states."""
 
 
 def test_the_how_page_says_where_missouri_s_next_day_number_is_used() -> None:
@@ -858,23 +855,25 @@ def test_the_how_page_says_where_missouri_s_next_day_number_is_used() -> None:
 
 def test_the_how_page_says_how_the_next_day_follows_its_forecast_high() -> None:
     """The words shown while the forecast high decides, each held to the committed rule: the two
-    highs it stops at, the two states at the record's level, the lower level of the others, and the
-    floor of a day with an alert."""
+    highs it stops at, the lower level of the other states, and the floor of a day with an alert.
+    Which states the page names follows the config's own lines (``full``, ``lower``, ``mo_ky``):
+    web/tools/day-after-switch.ts reads them, and web/src/tests/copy-chance.test.ts holds the whole
+    text of each setting."""
     words = (WEB / "copy-how.ts").read_text()
-    said = re.search(r"^  by_high:\s+'(.*)',$", words, re.MULTILINE)
+    built = (WEB.parent / "vite.config.ts").read_text()
+    assert "__DAY_AFTER_HIGH__: JSON.stringify(dayAfterHigh())" in built
+    assert "typeof __DAY_AFTER_HIGH__ === 'object' ? __DAY_AFTER_HIGH__ : RULED" in words
     rule = CONFIG.model.day_after_high
-    assert said is not None
     assert rule is not None
-    assert rule.full == ("mo", "ky")  # the states the page names
     cold, warm = int(rule.cold), int(rule.warm)
-    assert said[1] == " ".join(NEXT_DAY_BY_HIGH).format(cold=cold, warm=warm)
+    for sentence in NEXT_DAY_BY_HIGH:
+        assert sentence.format(cold=cold, warm=warm) in words, sentence
     full, lower = ([level(rule, high, full=at) for high in range(20, 56)] for at in (True, False))
     for chances in (full, lower):
         assert chances == sorted(chances, reverse=True)
         assert {chances[high - 20] for high in range(20, cold + 1)} == {max(chances)}
         assert {chances[high - 20] for high in range(warm, 56)} == {min(chances)}
     assert all(less < more for less, more in zip(lower, full, strict=True))
-    assert CONFIG.model.day_after_lent == "alert_days"  # the floor, in every state
     floor = CONFIG.model.day_after["mo"]
     assert abs(floor.closed / floor.days - 1 / 3) < 0.02  # "about 1 in 3"
     # The panel's own two highs: the row says the chance stops there, and the line under the chance

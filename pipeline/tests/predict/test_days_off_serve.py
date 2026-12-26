@@ -42,6 +42,9 @@ from snowlight.sources.nws.alerts import parse_active
 
 COMMITTED = PredictConfig.load()
 RECORD = COMMITTED.model.days_off["mo"]
+RULED = world.day_after_high(COMMITTED, "mo", "ky")
+"""The committed config with the day after a closing as ruled on Dec 25, 2026, whatever January
+makes of it (``model.day_after_high``): the tests that read such a day name its numbers here."""
 MISSOURI = (1, 2, 3)
 FRIDAY = date(2027, 1, 8)
 SATURDAY, SUNDAY, MONDAY = (FRIDAY + timedelta(days=n) for n in (1, 2, 3))
@@ -194,7 +197,8 @@ def test_a_district_closed_the_school_day_before_keeps_the_day_after_s_rule() ->
     """SYNTHETIC: Friday closed under a winter alert at district 1, and for weather with no alert
     at district 2. The first takes the forecast high's day after, the second the chain's day after,
     both as with the switch off; district 3 held school, so it takes the weekend's record."""
-    off, on = built(switched("off")), built(switched("on"))
+    config = world.day_after_high(world.CONFIG, "mo", "ky")
+    off, on = built(switched("off", config)), built(switched("on", config))
     closed = {"closed": lambda d: frozenset({1, 2}) if d == FRIDAY else frozenset(),
               "alerted": lambda d: frozenset({1}) if d == FRIDAY else frozenset()}  # fmt: skip
     before = made(off, everywhere(WeatherClass.SNOW_WARNING), **closed)  # type: ignore[arg-type]
@@ -229,7 +233,7 @@ def test_the_tuesday_after_a_holiday_monday_takes_it_and_the_holiday_never_does(
 def test_the_forecast_s_snow_raises_the_record_s_day_as_it_does_the_day_after() -> None:
     """With the forecast's adjustment on: no snow leaves the record's share, much snow raises it
     with its line, under the advisory day's cap, and never under what the day reads switched off."""
-    off, on = following(switched("off", COMMITTED)), following(switched("on", COMMITTED))
+    off, on = following(switched("off", RULED)), following(switched("on", RULED))
     seen: set[int] = set()
     for snow in (0.0, 3.0, 6.0, 10.0, 20.0):
         read = Forecasts({MONDAY: {i: forecast(snow) for i in range(len(world.DISTRICTS))}})

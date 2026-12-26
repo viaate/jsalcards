@@ -490,7 +490,7 @@ def test_a_failed_read_keeps_a_no_alert_raise_only_from_the_same_start() -> None
     """The last file's raise is kept where the day still starts where that file started it. Where
     the start moved since (the day after a closing starts at its record, 32% here, and any other at
     the floor), a kept raise would be another day's: this pass shows the new start."""
-    model = model_with(ON)
+    model = model_with(ON, world.day_after_high(world.CONFIG, "mo", "ky"))
     record = model.after_record[1].p
     snowy, none = Forecasts({DAYS[0]: {1: forecast(15.0)}}), Forecasts({})
     after, plain = frozenset({1}), frozenset[int]()

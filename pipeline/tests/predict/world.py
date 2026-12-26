@@ -57,14 +57,20 @@ def day_after_lent(config: PredictConfig, to: Lent) -> PredictConfig:
     )
 
 
-def day_after_high(config: PredictConfig, *full: Literal["mo", "ky"]) -> PredictConfig:
+def day_after_high(
+    config: PredictConfig,
+    *full: Literal["mo", "ky", "wv", "nm"],
+    lower: float = 1.75,
+    mo_ky: float | Literal["flat"] = 0,
+) -> PredictConfig:
     """``config`` with the day after a winter closing following its forecast high
     (``model.day_after_high``, its switch on) at the numbers of the ruling of Dec 25, 2026, with
     ``full`` (Missouri unless told) at the level of Missouri's record and Missouri's flat number
-    the floor of the other states' alert days."""
+    the floor of the other states' alert days; ``lower`` and ``mo_ky`` are the two numbers January's
+    judging may change."""
     by_high = DayAfterHigh(
-        serve="on", warm=45, cold=32, at_warm=-2.436, cooling=2.397, lower=1.75,
-        full=full or ("mo",), highs_sha256="0" * 64, weather_sha256="0" * 64,
+        serve="on", warm=45, cold=32, at_warm=-2.436, cooling=2.397, lower=lower,
+        full=full or ("mo",), mo_ky=mo_ky, highs_sha256="0" * 64, weather_sha256="0" * 64,
     )  # fmt: skip
     return config.model_copy(
         update={

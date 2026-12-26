@@ -8,7 +8,7 @@ import { bannedIn, measure, unnamedDenials, unscopedOrders } from '../app/tests/
 import { chanceCopy, chanceFormat, trialSaid } from '../copy-chance';
 import type { OutlookInput, ReasonInput, StepClass } from '../copy-chance';
 import { PREDICT_CONFIG } from '../../tools/days-off-switch';
-import { daysOffCopy, howCopy, nextDayCopy } from '../copy-how';
+import { byHigh, daysOffCopy, howCopy, nextDayCopy } from '../copy-how';
 
 // The house style lives in scripts/check-copy.mjs, a plain Node module (see src/copy.test.ts).
 const checkCopy = path.resolve(
@@ -189,6 +189,7 @@ function forms(AFTER: string): string[] {
         [false, true],
       ] as const) {
         out.push(row.ordHigh(p, high, lower, late, watch));
+        if (lower) out.push(row.ordHigh(p, high, 'here', late, watch));
       }
       if (high === null) continue;
       for (const named of FLOOR_NAMES) {
@@ -196,6 +197,7 @@ function forms(AFTER: string): string[] {
           headline.highFloor(AFTER, high, named),
           headline.highFloor(AFTER, high, named, 'Wednesday'),
           `${row.ordHigh(p, high, lower)} ${row.ordHighFloor(named, p)}`,
+          `${row.ordHigh(p, high, lower && 'here')} ${row.ordHighFloor(named, p)}`,
           `${row.ordHigh(p, high, lower)} ${row.ordHighFloor(named, p)} ${row.ordLent('MO')}`,
         );
       }
@@ -1772,6 +1774,114 @@ describe('the page How Snowlight guesses', () => {
         expect(problems(text, 'src/copy-how.ts')).toEqual([]);
       }
     }
+  });
+});
+
+describe('what the How page says of each setting January’s judging allows (copy-how.ts byHigh)', () => {
+  const COLD = 'They stayed closed more often when it stayed cold.';
+  const ENDS = 'It is highest at 32 degrees or less, and lowest at 45 degrees or more.';
+  const FOLLOWS = `${COLD} So the chance follows the next day’s forecast high. ${ENDS}`;
+  const MOST = `${COLD} So in most states, the chance follows the next day’s forecast high. ${ENDS}`;
+  const KENTUCKY = 'Kentucky’s own school calendars show much the same on cold days.';
+  const SAME = 'So a day like this starts at the same chance there.';
+  const FEWER =
+    'In most other states, fewer schools stay closed a second day, so the chance starts';
+  const EASED = (where: string): string =>
+    `This winter, fewer schools in ${where} stayed closed a second day. So the chance starts lower there than Missouri’s list says.`;
+  const FLAT = (are: string): string =>
+    `In most of them, fewer schools stay closed a second day, so the chance starts lower than Missouri’s list says. ${are} different. This winter, one number for every day was closer there. So a day with no alert starts at about 1 in 3 there, warm or cold.`;
+  const LISTS =
+    'West Virginia’s and New Mexico’s school lists show much the same as Missouri’s. So a day like this starts at the chance those lists give.';
+  const USE = 'We use this when school was off under a winter alert and the next day has none.';
+  const HELD =
+    'If the next day has an alert, it starts at least as high as it would with no alert. In every state, it also starts at about 1 in 3 or higher.';
+  const UNREAD = 'If we have no forecast high for that day, the chance starts at a set number.';
+  const all = ['KY', 'WV', 'NM'] as const;
+  const cases = [
+    [['KY'], 1.75, 0, `${FOLLOWS} ${KENTUCKY} ${SAME} ${FEWER} lower there.`],
+    [['KY'], 0.9, 0, `${FOLLOWS} ${KENTUCKY} ${SAME} ${FEWER} lower there.`],
+    [['KY'], 3, 0, `${FOLLOWS} ${KENTUCKY} ${SAME} ${FEWER} lower there.`],
+    [[], 1.75, 0, `${FOLLOWS} ${FEWER} lower there.`],
+    [
+      all,
+      1.75,
+      0,
+      `${FOLLOWS} ${KENTUCKY} So do West Virginia’s and New Mexico’s school lists. ${SAME} ${FEWER} lower there.`,
+    ],
+    [
+      ['WV'],
+      1.75,
+      0,
+      `${FOLLOWS} West Virginia’s school lists show much the same. ${SAME} ${FEWER} lower there.`,
+    ],
+    [['KY'], 1.75, 0.9, `${FOLLOWS} ${EASED('Missouri and Kentucky')} ${FEWER} even lower there.`],
+    [[], 1.75, 0.9, `${FOLLOWS} ${EASED('Missouri')} ${FEWER} even lower there.`],
+    [
+      ['KY'],
+      0.9,
+      0.9,
+      `${FOLLOWS} ${EASED('Missouri and Kentucky')} It starts just as low in all other states.`,
+    ],
+    [
+      all,
+      0.9,
+      0.9,
+      `${FOLLOWS} ${EASED('Missouri and Kentucky')} It starts just as low in most other states. ${LISTS}`,
+    ],
+    [
+      all,
+      1.75,
+      0.9,
+      `${FOLLOWS} ${EASED('Missouri and Kentucky')} ${FEWER} even lower there. ${LISTS}`,
+    ],
+    [['KY'], 1.75, 'flat', `${MOST} ${FLAT('Missouri and Kentucky are')}`],
+    [[], 1.75, 'flat', `${MOST} ${FLAT('Missouri is')}`],
+    [
+      all,
+      0.9,
+      'flat',
+      `${MOST} ${FLAT('Missouri and Kentucky are').replace(' Missouri and', ` ${LISTS} Missouri and`)}`,
+    ],
+  ] as const;
+
+  it('names the states that start higher, lower or at one number, and no other', () => {
+    for (const [full, lower, moKy, states] of cases) {
+      const said = byHigh({ full, lower, moKy, held: true });
+      expect(said).toBe(`${states} ${USE} ${HELD} ${UNREAD}`);
+      const { grade, longest } = measure(said, []);
+      expect([said, grade === null || grade <= 8.5, longest <= 20]).toEqual([said, true, true]);
+      // The house style knows the names Missouri and Rhode Island: only a name may keep its capital.
+      const named = said
+        .replace(/West Virginia|New Mexico/gu, 'Rhode Island')
+        .replaceAll('Kentucky', 'Missouri');
+      expect(problems(named, 'src/copy-how.ts')).toEqual([]);
+    }
+  });
+
+  it('says which day an alert holds up while other states take no floor (day_after_lent: "off")', () => {
+    for (const [moKy, where] of [
+      [0, 'Missouri'],
+      [0.9, 'Missouri'],
+      ['flat', 'Missouri and Kentucky'],
+    ] as const) {
+      const said = byHigh({ full: ['KY'], lower: 1.75, moKy, held: false });
+      expect(said).not.toContain('In every state');
+      expect(said).toContain(
+        `In ${where}, a next day with an alert starts at least as high as with none. It also starts at about 1 in 3 or higher there. In other states, the alert alone sets where that day starts. ${UNREAD}`,
+      );
+      expect(measure(said, []).longest).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it('is on the page as the build says it', async () => {
+    const set = { full: ['KY'], lower: 1.75, moKy: 'flat', held: true } as const;
+    vi.stubGlobal('__DAY_AFTER_LENT__', 'by_high');
+    vi.stubGlobal('__DAY_AFTER_HIGH__', set);
+    vi.resetModules();
+    const { howCopy: told } = await import('../copy-how');
+    vi.unstubAllGlobals();
+    expect(JSON.stringify(told)).toContain(byHigh(set));
+    expect(JSON.stringify(told)).not.toContain('Kentucky’s own school calendars');
   });
 });
 

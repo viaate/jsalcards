@@ -2224,14 +2224,15 @@ const row = {
   ordLent: (state: RecordState) => `We use ${recordName(state)}’s list in other states too.`,
   /** The day after a winter closing by its forecast high, from Missouri's own school records. A
    * high not read starts at the share of all those days, said as :func:`ordRecord` says it. `lower`:
-   * a state that starts lower. A state at Missouri's level but Missouri says :func:`ordLent` too. */
-  ordHigh: (p: number, high: number | null, lower: boolean, late = false, watch = false) =>
+   * a state that starts lower (`here`: one that Missouri's list or its own calendars speak for). A
+   * state at Missouri's level but Missouri says :func:`ordLent` too. */
+  ordHigh: (p: number, high: number | null, lower: boolean | 'here', late = false, watch = false) =>
     [
       high === null && !lower
         ? `${row.ordRecord('MO', late, watch)} ${row.ordRecordShare(p, true)}`
         : 'This chance comes from Missouri’s list of school days lost to weather. We look at the school day after a day off for winter weather.',
       ...(high === null ? [] : [row.ordHighEnds]),
-      ...(lower ? [row.ordHighLower] : []),
+      ...(lower ? [lower === 'here' ? row.ordHighHere : row.ordHighLower] : []),
     ].join(' '),
   /** The two highs the chance stops at: it moves only between them. */
   ordHighEnds: `The chance is highest when the day’s high is ${String(FREEZING)} degrees or less. It is lowest at ${String(THAW)} degrees or more.`,
@@ -2240,6 +2241,9 @@ const row = {
   ordHighFloor: (named: string, p: number) =>
     `With no alert, this day starts at ${startLabel(p)}. ${startsThatHigh(named)}`,
   ordHighLower: 'In most other states, fewer schools stay closed a second day, so we start lower.',
+  /** The same in Missouri or Kentucky: the record there shows no fewer, so it gives no such reason
+   * (pipeline `model.day_after_high`: `mo_ky` over 0, or a Kentucky not in `full`). */
+  ordHighHere: 'We start lower here than that list says.',
   /** The first school day after days off that a winter storm was out over, from a state's own
    * school records: where the chance comes from, and which days. The record counts the days after
    * any of the three storm warnings as one. `late` and `watch`: as :func:`ordRecord`'s. */
