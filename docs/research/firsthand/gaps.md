@@ -255,7 +255,7 @@ of its 7 counties keeps only district sources (nine: `apptegy-cassia-id`, `appte
 `district-pages-jerome-id`, `district-pages-shoshone-id`, `finalsite-blaine-id`), each covering only its own
 district's schools. Schools there closed on 2026-12-04 (by KMVT's story), and the only TV list read for the
 market that day was one the station had stopped writing: `gray-kmvt`, still active, read the Gray export,
-unwritten since 2025-08-23, while KMVT reported the closures in a news story, which no reader here reads. A
+unwritten since 2025-08-23, while KMVT reported the closures in a news story, which no reader here read until 2026-12-26. A
 retired source counts for no school in the coverage gate, so Idaho is measured without KMVT's proof from the
 next gate run (85.9% / 86.5% by the figures of "Idaho rests on KMVT" below, under the owner's 90% for Idaho)
 until a list for Twin Falls is read again. The Gray export was no list for Twin Falls any more: no page of the
@@ -500,6 +500,34 @@ What of KIFI's articles still lights nothing:
   headline, and the matcher places none of the 20 headlines. One of 2026-12-21, about an elementary, is not even read,
   for want of the word "school" in its title.
 
+## Closings articles for the last two states (2026-12-26, `station-articles-*`, new adapter)
+
+Idaho (Twin Falls) and Texas (the Rio Grande Valley, Corpus Christi) had markets with no whole-market list. No
+station of theirs that answers us keeps a closings page; three type each storm's closings into a news article:
+
+| source | counties (named by its own articles) | articles read | in the gate |
+|---|---|---|---|
+| `station-articles-kmvt` (KMVT, Twin Falls) | Twin Falls | the story of 2026-12-04, 2 rows | proven |
+| `station-articles-kris` (KRIS, Corpus Christi) | Aransas, Brooks, Duval, Jim Hogg, Jim Wells, Kleberg, Live Oak, Nueces, Refugio, San Patricio | January 2025 (16 and 4 rows), January 2026 (26) | proven |
+| `station-articles-krgv` (KRGV, Rio Grande Valley) | Cameron, Hidalgo, Starr, Willacy | February 2021 to June 2026, eight storms, 1 to 40 rows | **not proven** |
+
+The proofs are history fixtures of the stations' own articles, **masked**: address, times, days and kinds of the
+rows, with made-up names and none of the words (`station_articles.mask_body`). The rule for a past post is
+unchanged. KRGV's lists do not meet it: each went up days before the storm's warning day, and the site gives no
+time of a change. An archived capture of one of its two former addresses, or a read in a storm, would prove it.
+
+Shares, counting every active list as answering (the evidence of 2026-12-26, joined with the proofs this file and `read-sources.json.gz` record, as captures
+older than 90 days have left the runs' artifacts): Idaho 85.98% to **91.06%** (825 of 906), closure-weighted 86.5% to
+**89.66%**, which is still under the gate's 90%. Texas, by lists that carry a whole market: 86.3% to **88.5%** proven (9183
+of 10373), 90.2% with `tegna-kbmt` (Beaumont, read and never seen filled), 95.7% once KRGV is proven too. With the
+districts' own pages Texas was and stays above 90% (91.2% to 93.1%).
+
+Looked at and not taken: KVIA (El Paso: articles whose prose changes by the hour, with "as of now ... will not"
+beside the delays), KIII and KVEO (403, not worked around), KTLM (never seen filled), KEZJ (its last list is of
+2025-02-14, and none came for 2026-12-04). KMVT's closings stories from before its move answer 404.
+KIFI's lists of January 2022 and before name Lemhi County's districts; its entry credits only what was named since
+October 2022, so Lemhi stays out.
+
 ## Critics' second round (s4, 2026-10-13 evening)
 
 The second critic panel found the gate still failing (Wyoming short), and three faults in what it counted. Each is
@@ -565,7 +593,7 @@ temperatures"): read later, but dated by the article itself, so it shows the lis
 is not read as a closing current on the capture's day. Kept states that meet the gate's measure but not the market-checked one:
 GA 87.8% / 86.9%; MD 92.4% / 89.5%; MO 86.9% / 87.8%; MT 89.1% / 91.6%; NM 89.8% / 96.4%.
 
-**Idaho rests on KMVT, seen only with the pandemic's closings.** Twin Falls' Gray list (KMVT) is the only proven source
+**Idaho rests on KMVT, seen only with the pandemic's closings** (until 2026-12-26: see "Closings articles for the last two states"). Twin Falls' Gray list (KMVT) is the only proven source
 for 119 Idaho schools (Blaine, Cassia, Gooding, Jerome, Lincoln, Minidoka and Twin Falls counties). Every populated read
 of it is the pandemic's: 86 rows of March 2020 and one of 2022-01-27, "North Valley Academy | Closed Through Monday",
 its comment "Health Concerns" (`notices.pandemic_only_lists`: every read made in the first wave, March to June 2020,

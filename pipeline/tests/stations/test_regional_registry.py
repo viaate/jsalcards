@@ -37,6 +37,7 @@ PLATFORMS = (
     "santacruzcoe",
     "sinclair",
     "spectrum",
+    "station-articles",
     "townsquare",
     "weatherthreat",
     "whdh",
@@ -81,6 +82,7 @@ def test_station_counts() -> None:
         "santacruzcoe": 1,
         "sinclair": 37,
         "spectrum": 11,
+        "station-articles": 3,
         "townsquare": 1,
         "weatherthreat": 2,
         "whdh": 1,
@@ -112,6 +114,7 @@ def test_forbidding_platforms_are_the_ones_whose_terms_say_so() -> None:
         "blox",
         "eventdelay",
         "sinclair",
+        "station-articles",
         "townsquare",
         "weatherthreat",
         "whdh",
@@ -132,6 +135,10 @@ def test_active_stations_have_counties_and_robots_verdicts(station: object) -> N
         assert station.dma is not None
         assert station.dma in station.counties.source
         assert "Local News menu" in station.counties.source
+    elif station.platform == "station-articles":
+        # The counties whose districts its own articles named, and no others of its market.
+        assert station.counties.basis is CountyBasis.OBSERVED
+        assert "read 2026-12-26" in station.counties.source
     elif station.counties.basis is CountyBasis.DMA:
         assert station.dma is not None
         assert station.dma in station.counties.source

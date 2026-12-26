@@ -60,6 +60,7 @@ _BROADCASTERS: Final = (
     "scripps-typed",
     "sinclair",
     "spectrum",
+    "station-articles",
     "tegna",
     "townsquare",
     "whdh",
@@ -102,6 +103,7 @@ BOARD_ROW_DATES: Final[Mapping[str, str]] = {
     "eventdelay": "closure_date",
     "gohsep": "closure_date",
     "scdoe": "closure_date",
+    "station-articles": "closure_date",
     "wibx": "closure_date",
     "wveis": "closure_date",
 }
@@ -109,8 +111,9 @@ BOARD_ROW_DATES: Final[Mapping[str, str]] = {
 lights that day alone, and nothing when the field is empty or its words say another day. It is the
 row's date also where the row carries a stamp of its own (South Carolina's reports say both the
 day they are for and when they were made): the stamp then only says when it was posted. Most are
-boards; WDEL's widget is a TV and radio market's list that files each closing under its day, and
-WIBX's sheet a radio station's with one day at its top."""
+boards; WDEL's widget is a TV and radio market's list that files each closing under its day,
+WIBX's sheet a radio station's with one day at its top, and a closings article names the day in the
+sentence that closes the school."""
 
 BOARD_ROW_DISTRICTS: Final[Mapping[str, str]] = {
     "alsde": "leaid",
@@ -132,10 +135,12 @@ WHOLE_LISTS: Final = frozenset({"alsde", "gohsep", "scdoe"})
 nothing ages off such a list during its day, as rows do off a TV list, so a row gone from it was
 taken back or changed, and lights nothing from then on (:mod:`snowlight.live.merge`)."""
 
-DAY_LISTS: Final = frozenset({"wibx", "wveis"})
+DAY_LISTS: Final = frozenset({"station-articles", "wibx", "wveis"})
 """Platforms whose list holds the announcements of one day at a time, all of them until it moves
 to the next: a row gone from it while others of its day are still there was taken back, and
-lights nothing from then on. Where its whole day is gone, :data:`MORNING_LISTS` asks when."""
+lights nothing from then on. Where its whole day is gone, :data:`MORNING_LISTS` asks when. A
+closings article can hold two or three days, each whole, and is read the same way: a district no
+longer closed in it while others still are was taken back."""
 
 MORNING_LISTS: Final = frozenset({"eventdelay", "wibx", "wveis"})
 """Platforms whose list still shows a day's rows that morning, so one not seen there at

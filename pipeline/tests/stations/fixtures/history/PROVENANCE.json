@@ -160,5 +160,69 @@
       ]
     },
     "note": "KIFI's REST list of posts searched for 'school' (the wire's and the networks' categories left out, as the live poller reads it) on 2024-03-06, as read on 2026-10-13: the article 'School closures and delays for Wednesday, March 6' (post 1339519, published 2024-03-06 13:18:52 UTC, last changed 22:57:42 UTC, the time recorded as its capture: the list held these 19 entries then), Aberdeen School District 58 to 'Teton County School District 1 - 2 hour late start'. The answer's other post (a local story about a pool building) is sliced away."
+  },
+  {
+    "file": "station-articles/kmvt-20261204.html",
+    "source_id": "station-articles-kmvt",
+    "adapter": "station-articles",
+    "mode": "history",
+    "url": "https://www.kmvt.com/news/local-news/southern-idaho-snowstorm-prompts-friday-school-closures",
+    "captured_at": "2026-12-04T15:40:23Z",
+    "archive_url": null,
+    "retrieved_at": "2026-12-26T20:54:21Z",
+    "original_sha256": "dadf0ec6a09b08a8cb39c1d2f81a03e3b62279d72ce3d504bb789d38eb8c0f3f",
+    "original_bytes": 85139,
+    "slice": "station-articles-masked-v1",
+    "sha256": "1fef161146e53d5b8f643d0df99065964698fd6c46bfc2863dc24d64f1c558bd",
+    "bytes": 717,
+    "expected": {
+      "variant": "station-articles",
+      "state": "populated",
+      "rows": 2,
+      "names": [
+        "SYNTHETIC 1 School District",
+        "SYNTHETIC 2 School District"
+      ]
+    },
+    "note": "KMVT's story of 2026-12-04, last changed 08:40 MST, the time recorded as its capture: one sentence that names the schools closed that day. Masked: its rows have made-up names, and none of its words is kept. Read with a generic client name."
+  },
+  {
+    "file": "station-articles/kris-20250121.html",
+    "source_id": "station-articles-kris",
+    "adapter": "station-articles",
+    "mode": "history",
+    "url": "https://www.kristv.com/news/local-news/in-your-neighborhood/corpus-christi/list-school-districts-closed-tuesday-due-to-extreme-winter-weather",
+    "captured_at": "2025-01-21T19:48:51Z",
+    "archive_url": null,
+    "retrieved_at": "2026-12-26T21:24:38Z",
+    "original_sha256": "e5982bfe774283efaf44eaca007dd650ed81172f399d3a035f4ed5d71c8cbace",
+    "original_bytes": 118629,
+    "slice": "station-articles-masked-v1",
+    "sha256": "60b161ef263fa0ee5d363ed5e65141f7466d9e6c1e1e90b280a5bc28188c1c70",
+    "bytes": 2665,
+    "expected": {
+      "variant": "station-articles",
+      "state": "populated",
+      "rows": 16,
+      "names": [
+        "SYNTHETIC 1 School District",
+        "SYNTHETIC 2 School District",
+        "SYNTHETIC 3 School District",
+        "SYNTHETIC 4 School District",
+        "SYNTHETIC 5 School District",
+        "SYNTHETIC 6 School District",
+        "SYNTHETIC 6 School District",
+        "SYNTHETIC 7 School District",
+        "SYNTHETIC 8 School District",
+        "SYNTHETIC 8 School District",
+        "SYNTHETIC 9 School District",
+        "SYNTHETIC 9 School District",
+        "SYNTHETIC 10 School District",
+        "SYNTHETIC 11 School District",
+        "SYNTHETIC 12 School District",
+        "SYNTHETIC 13 School District"
+      ]
+    },
+    "note": "KRIS's list article of 2025-01-19, last changed 2025-01-21 13:48 CST, the time recorded as its capture. Masked: its rows have made-up names, and none of its words is kept. Read with a generic client name."
   }
 ]

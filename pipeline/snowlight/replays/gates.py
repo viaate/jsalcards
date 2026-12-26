@@ -208,6 +208,7 @@ UNCLASSIFIED: Final[frozenset[str]] = frozenset(
         "npg",
         "npg-articles",
         "riba",
+        "station-articles",
         "weatherthreat",
         "wibx",
     }

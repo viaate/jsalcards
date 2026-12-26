@@ -27,6 +27,12 @@ article: a moment the list held it; :func:`make_entry` checks it is the post's),
 posts are added, so the answer cannot be downloaded again as it was; the post can (its id is
 kept).
 
+The closings articles of :mod:`snowlight.sources.stations.station_articles` are kept masked
+(``station-articles-masked-v1``): the slice holds the article's address and times and one line for
+each row read from it, with its day and whether it closes or delays, and a made-up name for every
+district. It shows that the list was filled, when and by how many rows, and tells no one's closing;
+the original's SHA-256 and the article's address say what was read.
+
 A history read proves its source only by the stricter rule of
 :func:`snowlight.sources.stations.notices.history_row_proves`, which
 :func:`snowlight.sources.stations.notices.gate_proofs` applies to every proof of this mode,
@@ -57,7 +63,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from snowlight.output import write_bytes_atomic
-from snowlight.sources.stations import apptegy_feed, wp_closings
+from snowlight.sources.stations import apptegy_feed, station_articles, wp_closings
 from snowlight.sources.stations.fixtures import (
     PROVENANCE_FILE,
     README_FILE,
@@ -71,6 +77,7 @@ from snowlight.sources.stations.registry import PIPELINE_ROOT
 DEFAULT_FOLDER = PIPELINE_ROOT / "tests" / "stations" / "fixtures" / "history"
 SLICERS = {
     "apptegy-feed-closings-v2": apptegy_feed.slice_body,
+    "station-articles-masked-v1": station_articles.mask_body,
     "wp-closings-articles-v2": wp_closings.slice_body,
 }
 """Slicing methods by name. A method's output never changes once fixtures use it."""
@@ -106,6 +113,8 @@ def make_entry(
     if not listing.rows:
         raise ValueError(f"{file}: the {method} slice holds no row")
     times = {row.updated_text for row in listing.rows}
+    if times == {None} and listing.list_updated_at is not None:  # an article says its own time
+        times = {listing.list_updated_at.isoformat()}
     if len(times) != 1 or _instant(times.pop()) != _instant(origin.published_at):
         raise ValueError(f"{file}: the slice is not one post published at {origin.published_at}")
     expected = Expected(
@@ -157,8 +166,9 @@ def render_readme(entries: Sequence[FixtureEntry]) -> str:
         "or last changed for an article: a moment the list held it); `Retrieved` is when the",
         "answer was read. A feed moves on as",
         "posts are added, so the answer cannot be downloaded again as it was: its SHA-256",
-        "is the one read. See `snowlight.sources.stations.history` for the rule such a",
-        "post proves its source by.",
+        "is the one read. A station's closings article (`station-articles-masked-v1`) is kept",
+        "with made-up names and none of its words. See `snowlight.sources.stations.history`",
+        "for the rule such a post proves its source by.",
         "",
         "This file is generated from `PROVENANCE.json`; edit that, not this.",
         "",

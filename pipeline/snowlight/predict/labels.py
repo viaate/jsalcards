@@ -231,6 +231,9 @@ SILENT_LISTS: Final = frozenset(
         "gohsep-parish-schools",
         "kvrr-fargo",
         "scdoe-statewide",
+        "station-articles-kmvt",
+        "station-articles-kris",
+        "station-articles-krgv",
         "wibx-utica",
         "wveis-charter",
         "wveis-private",
@@ -251,7 +254,10 @@ known. KVRR's document, a TV station's: no filled one has been read, so whether 
 closing at all, or in a form the adapter reads, is not known
 (:mod:`snowlight.sources.stations.kvrr`). WIBX's sheet, a radio station's: typed by hand, it stays
 at its last day until the next storm, and whether it is filled for every one is not known
-(:mod:`snowlight.sources.stations.wibx`)."""
+(:mod:`snowlight.sources.stations.wibx`). The closings articles of KRGV, KRIS and KMVT: the adapter
+leaves out every sentence it does not know whole, a story names only the closings heard of "so
+far", and no article at all is no word either
+(:mod:`snowlight.sources.stations.station_articles`)."""
 
 
 def audiences(

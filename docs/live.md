@@ -681,6 +681,23 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
       list those words still hold the whole row back** (`partial_program`): "2 Hour Delay, No AM
       BOCES" lights nothing there, and stands against another list's delay for the district.
     - Its silence is no word that a school is open (`SILENT_LISTS`).
+  - Three stations' closings articles (`station-articles-krgv`, the Rio Grande Valley;
+    `station-articles-kris`, Corpus Christi; `station-articles-kmvt`, Twin Falls; since Dec 26, 2026)
+    are news articles typed for each storm, on sites with no closings page
+    (`snowlight/sources/stations/station_articles.py`):
+    - What is asked for is the station's index of new articles (KRGV's news page, the news
+      sitemaps of the other two). Without a closings article in it the read is empty, one request.
+      With one, by its title, the newest list is read too, or the newest story when there is no
+      list.
+    - A district's sentence is a row only when every word of it is one the adapter knows, it speaks
+      of the whole district's classes, says closed or delayed, and names its day by weekday and
+      date that agree. "May close", "some campuses", "tomorrow", a remote day, another district's
+      name, or a second word for the same day: no row. An article under such a title in which
+      nothing can be read is an error, so that a person reads it.
+    - Each row lights its own day alone. An article can hold two or three days; a district taken out
+      while others of its day stay goes dark (`DAY_LISTS`). An article gone from the index says
+      nothing.
+    - Their silence is no word that a school is open (`SILENT_LISTS`).
 - **A list only ever seen empty.** KVRR's (`kvrr-fargo`, Fargo and Grand Forks, since Dec 24,
   2026) is a Google document that the station's program writes again through the day. No document
   with a closing in it has been seen, and how one writes a school is not guessed:

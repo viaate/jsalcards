@@ -1,0 +1,211 @@
+# Station registry for one platform. Loaded with every other file in this folder
+# by snowlight.sources.stations.registry; see its docstring for the fields.
+# `snowlight stations robots --update` rewrites the robots blocks in place.
+platform:
+  id: station-articles
+  name: Stations' closings articles (KRGV, KRIS, KMVT)
+  operator: Mobile Video Tapes, Inc. (KRGV); The E.W. Scripps Company (KRIS, KMVT)
+  adapter: station-articles
+  poll_minutes: 10
+  terms:
+    automated_access: forbidden
+    summary: Scripps' Terms of Use (KRIS and KMVT, read 2026-12-26; the ones scripps.yaml records) forbid
+      automatic devices such as robots or spiders and give access for personal, non-commercial use. KRGV's
+      (read 2026-12-26) allow personal, non-commercial viewing, forbid copying the materials, and hold
+      no clause on robots, spiders, scraping or automated access. The project owner decided on 2026-09-25
+      to read closings lists anyway for this non-commercial project (owner_decision below); the terms
+      stay recorded here.
+    evidence:
+    - url: https://www.kristv.com/terms-of-use
+      read_at: '2026-12-26T21:28:40Z'
+      sha256: d03c0180070d37caf2e0d305dabd27ed10a75d0df9029d350656867ff0a857a6
+      excerpt:
+      - use an automatic device (such as a robot or spider) or manual process to copy or “scrape” the
+        Services or Service Content for any purpose without our express written permission
+      - Access to the Services including, without limitation, the Service Content is provided for your
+        information and personal, non-commercial use only.
+    - url: https://www.kmvt.com/terms-of-use
+      read_at: '2026-12-26T21:28:40Z'
+      sha256: 4f4447ab23a47eb4c5d21e740ee3dc9926ee95909959e8121f350f94e57e3966
+      excerpt:
+      - Access to the Services including, without limitation, the Service Content is provided for your
+        information and personal, non-commercial use only.
+    - url: https://www.krgv.com/pages/terms-of-use
+      read_at: '2026-12-26T21:28:39Z'
+      sha256: 8f52d24eb26acd837272212b6c534c1fce0d4734415e76a323ea9f018ad18107
+      excerpt:
+      - web site for personal, non-commercial transitory viewing only.
+      - (no clause on robots, spiders, scraping or automated access was found in the page's text)
+    permission: null
+    owner_decision:
+      decided_by: the project owner (Snowlight)
+      decided_on: '2026-09-25'
+      reference: 'The decision scripps.yaml records, for every station: "Terms of use that forbid automated
+        access do not exclude a station: the project owner decided on 2026-09-25 to read them for this
+        non-commercial project, so record each station''s terms internally in the registry and read it
+        anyway." To revoke it, remove this block and live polling of this platform stops.'
+      scope: 'Live reads of each station''s index of new articles and, when it lists one, its newest closings
+        article, for Snowlight, a non-commercial project, although Scripps'' terms forbid automated access.
+        robots.txt is read and its verdict recorded for every URL requested. Unchanged by it: the User-Agent
+        names the repository (never a browser string), nothing else of the site is requested (no crawling),
+        requests are paced per host with conditional requests and backoff on 429 and 5xx answers, and
+        a station that blocks the project (a 403, or a bot challenge) is not worked around.'
+  notes: 'Three newsrooms that keep no closings page and type each storm''s closings into one news article
+    (snowlight.sources.stations.station_articles has the form and what is read of it). The poller asks
+    the station''s index of its newest articles and follows it to the closings article only when there
+    is one, so a quiet read is one request and says nothing is listed. Each row names its own day and
+    lights that day alone (snowlight.live.provenance.BOARD_ROW_DATES). Their silence says nothing of a
+    district (snowlight.predict.labels.SILENT_LISTS): a newsroom may write no article, or name a district
+    in words the adapter does not believe.'
+  shared_paths: []
+stations:
+- id: station-articles-krgv
+  platform: station-articles
+  call_sign: KRGV
+  name: KRGV Channel 5 News closings articles (krgv.com)
+  market: Harlingen-Weslaco-Brownsville-McAllen
+  dma: Harlingen - Weslaco - Brownsville - McAllen, TX DMA
+  states: [TX]
+  counties:
+    basis: observed
+    source: 'The four counties of the market (Harlingen - Weslaco - Brownsville - McAllen, TX DMA), each
+      a heading of its own in the station''s closings articles (January 2022 to January 2026, read 2026-12-26):
+      Cameron, Hidalgo, Starr and Willacy, with districts named under every one.'
+    fips: ['48061', '48215', '48427', '48489']
+  page_url: https://www.krgv.com/news/
+  data_url: null
+  export_url: null
+  archive_urls:
+  - https://www.krgv.com/news/
+  - https://www.krgv.com/news/list-school-closures-and-delays-announced-due-to-cold-weather/
+  - https://www.krgv.com/news/valley-school-districts-announce-delays-due-to-cold-front-in-the-forecast/
+  former_urls:
+  - url: https://www.krgv.com/news/list-school-closures-and-delays-announced-due-to-cold-weather/
+    evidence: 'The station''s own list of an earlier storm. It writes a new article, at a new address,
+      for each storm: this one, published 2025-01-19, is in the form the adapter reads, and was read by
+      it on 2026-12-26 (40 rows). It is on the same site the index above lists.'
+  - url: https://www.krgv.com/news/valley-school-districts-announce-delays-due-to-cold-front-in-the-forecast/
+    evidence: 'The station''s own list of an earlier storm. It writes a new article, at a new address,
+      for each storm: this one, published 2026-01-22, is in the form the adapter reads, and was read by
+      it on 2026-12-26 (24 rows). It is on the same site the index above lists.'
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand checks of 2026-12-26. The station has no closings page. Its news page https://www.krgv.com/news/
+    (HTTP 200, 132,915 bytes) lists about three days of articles, newest first; none was a closings article,
+    so the read is empty. Its articles of February 2021, January 2022, January 2024, January 2025 and
+    January 2026 were read by hand and by the adapter: a heading for each county, a district''s name under
+    it, and sentences with a weekday and a date. What the adapter gave was compared with the text: no
+    row was wrong; sentences it does not know whole are left out. The market''s one closure event of the
+    last winters (2025-01-21) had its article. KVEO, the market''s other station, answers 403 (not worked
+    around). Not proven: each of its lists was published days before the storm''s warning day (2021-02-12,
+    2022-01-19, 2024-01-13, 2025-01-19, 2026-01-22; the site gives no time of a change), and the rule
+    for a past post asks for a warning on the post''s own school day (snowlight.sources.stations.notices.history_row_proves).
+    So it counts for no school in the gate until an archived capture or a read in a storm shows it filled.'
+  list_files: []
+  page_check: null
+  robots:
+  - url: https://www.krgv.com/news/
+    checked_at: '2026-12-26T21:29:54Z'
+    state: parsed
+    allowed: true
+    rule: 'Allow: /'
+    crawl_delay: null
+    disallowed_agents: []
+    sha256: 5568899461d13f992f3cacf429daa1ed7a830f86c077c6da872b1b68ef643e47
+- id: station-articles-kris
+  platform: station-articles
+  call_sign: KRIS
+  name: KRIS 6 News closings articles (kristv.com)
+  market: Corpus Christi
+  dma: Corpus Christi, TX DMA
+  states: [TX]
+  counties:
+    basis: observed
+    source: 'The counties of the market (Corpus Christi, TX DMA) whose districts the station''s closings
+      articles of January 2025 and January 2026 named (read 2026-12-26): Aransas, Brooks, Duval, Jim Hogg,
+      Jim Wells, Kleberg, Live Oak, Nueces, Refugio and San Patricio. Left out, as none of its articles
+      named a district there: Bee and Kenedy.'
+    fips: ['48007', '48047', '48131', '48247', '48249', '48273', '48297', '48355', '48391', '48409']
+  page_url: null
+  data_url: https://www.kristv.com/news-sitemap-content.xml
+  export_url: null
+  archive_urls:
+  - https://www.kristv.com/news-sitemap-content.xml
+  - https://www.kristv.com/news/local-news/in-your-neighborhood/corpus-christi/list-school-districts-closed-tuesday-due-to-extreme-winter-weather
+  - https://www.kristv.com/news/local-news/in-your-neighborhood/corpus-christi/extreme-winter-weather-latest-cancellations-and-closures
+  former_urls:
+  - url: https://www.kristv.com/news/local-news/in-your-neighborhood/corpus-christi/list-school-districts-closed-tuesday-due-to-extreme-winter-weather
+    evidence: 'The station''s own list of an earlier storm. It writes a new article, at a new address,
+      for each storm: this one, published 2025-01-19, is in the form the adapter reads, and was read by
+      it on 2026-12-26 (16 rows). It is on the same site the index above lists.'
+  - url: https://www.kristv.com/news/local-news/in-your-neighborhood/corpus-christi/extreme-winter-weather-latest-cancellations-and-closures
+    evidence: 'The station''s own list of an earlier storm. It writes a new article, at a new address,
+      for each storm: this one, published 2026-01-23, is in the form the adapter reads, and was read by
+      it on 2026-12-26 (26 rows). It is on the same site the index above lists.'
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand checks of 2026-12-26. The station has no closings page (scripps-kris in scripps.yaml
+    has the looks at it). Its news sitemap (HTTP 200, 8,488 bytes) lists two days of articles; none was
+    a closings article, so the read is empty. Its three articles of January 2025 and January 2026 were
+    read by hand and by the adapter: a district''s name, then sentences with a weekday and a date. What
+    the adapter gave was compared with the text: no row was wrong. KIII, the market''s other station,
+    answers 403 (not worked around).'
+  list_files: []
+  page_check: null
+  robots:
+  - url: https://www.kristv.com/news-sitemap-content.xml
+    checked_at: '2026-12-26T21:29:54Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - google-extended
+    - gptbot
+    sha256: 3be3ae6fc1eddec40fafe058e8b0d71122c504b6ce4c8be0f4614754e36ea7a4
+- id: station-articles-kmvt
+  platform: station-articles
+  call_sign: KMVT
+  name: KMVT closings stories (kmvt.com)
+  market: Twin Falls
+  dma: Twin Falls, ID DMA
+  states: [ID]
+  counties:
+    basis: observed
+    source: Twin Falls County (Twin Falls, ID DMA), where the schools are that the station's one weather
+      closings story on its new site named (2026-12-04, read 2026-12-26). The market's other counties
+      (Blaine, Gooding, Jerome, Lincoln, Minidoka, Cassia) are left out until a story of its names a school
+      there.
+    fips: ['16083']
+  page_url: null
+  data_url: https://www.kmvt.com/news-sitemap-content.xml
+  export_url: null
+  archive_urls:
+  - https://www.kmvt.com/news-sitemap-content.xml
+  - https://www.kmvt.com/news/local-news/southern-idaho-snowstorm-prompts-friday-school-closures
+  former_urls:
+  - url: https://www.kmvt.com/news/local-news/southern-idaho-snowstorm-prompts-friday-school-closures
+    evidence: 'The station''s own list of an earlier storm. It writes a new article, at a new address,
+      for each storm: this one, published 2026-12-04, is in the form the adapter reads, and was read by
+      it on 2026-12-26 (2 rows). It is on the same site the index above lists.'
+  poll_minutes: null
+  status: active
+  evidence: 'First-hand checks of 2026-12-26. The station has no closings page since its site left Gray''s
+    platform (gray-kmvt, scripps-kmvt). Its news sitemap (HTTP 200, 3,700 bytes) lists two days of articles;
+    none was a closings story, so the read is empty. Its story of the snow of 2026-12-04, the market''s
+    latest closure event, names the closed schools in one sentence with its weekday; the adapter reads
+    it. It is the only story in this form that has been seen, and it says ''so far'': others may have
+    closed that it did not name.'
+  list_files: []
+  page_check: null
+  robots:
+  - url: https://www.kmvt.com/news-sitemap-content.xml
+    checked_at: '2026-12-26T21:29:53Z'
+    state: parsed
+    allowed: true
+    rule: no rule matches
+    crawl_delay: null
+    disallowed_agents:
+    - google-extended
+    - gptbot
+    sha256: aea9e85f714377569f44612a0cc5880477e0e7e7e48ef61d6e6a1011db1e9bc8

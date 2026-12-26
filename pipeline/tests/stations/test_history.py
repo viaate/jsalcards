@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from snowlight.sources.stations import apptegy_feed, fetch, history, notices, wp_closings
+from snowlight.sources.stations.adapters import ADAPTERS
 from snowlight.sources.stations.fixtures import load_entries
 from snowlight.sources.stations.model import ListingState, ParsedRow, ReadMode, ShapeError
 from snowlight.sources.stations.proof import Proof
@@ -70,20 +71,20 @@ def _fixture_proof(file: str) -> _Proof:
 
 
 def test_provenance_and_readme_agree_with_the_files() -> None:
-    assert len(ENTRIES) == 6
+    assert len(ENTRIES) == 8
     for entry in ENTRIES.values():
         body = (FOLDER / entry.file).read_bytes()
         assert hashlib.sha256(body).hexdigest() == entry.sha256, entry.file
         assert entry.mode is ReadMode.HISTORY
         assert entry.archive_url is None
         assert entry.slice in history.SLICERS
-        listing = apptegy_feed.parse(body) if entry.adapter == "apptegy-feed" else None
-        if listing is None:
-            listing = wp_closings.parse(body)
+        listing = ADAPTERS[entry.adapter](body)
         assert listing.state is ListingState.POPULATED
         assert tuple(row.name for row in listing.rows) == entry.expected.names
-        # One post: every row carries the post's own time, the fixture's.
-        times = {row.updated_text for row in listing.rows}
+        # One post: every row carries the post's own time, the fixture's; or the article does.
+        times: set[object] = {row.updated_text for row in listing.rows}
+        if times == {None}:
+            times = {listing.list_updated_at}
         assert len(times) == 1
         stamp = datetime.fromisoformat(str(times.pop()).replace("Z", "+00:00"))
         assert stamp.astimezone(UTC).replace(microsecond=0) == entry.captured_at
