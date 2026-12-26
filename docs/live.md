@@ -2594,7 +2594,9 @@ After the `publish` job, the `notify` job sends status notifications from the pu
 (docs/notify.md): one line and nothing else while no browser gets notifications, and nothing
 from a file older than 20 minutes or for another directory. A status that only leaves the file
 (a held source, a blank) is never sent as lifted; only an open statement lifts one. The job
-never turns the run red.
+never turns the run red. The `phones` job runs beside it, for iPhone alerts and the storm card
+(docs/notify.md, "iPhones"): at most 4 minutes, one line while its switches are off, and no
+other job waits for it.
 
 Both `predict.yml` and `live-ingest.yml` commit to `viaate/snowlight-live`. A commit that loses
 the race (the other moved the branch first) is built again on the new head, keeping the other's

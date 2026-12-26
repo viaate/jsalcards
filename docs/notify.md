@@ -6,7 +6,8 @@ lets out early, when that changes or the school says it is open, when tomorrow's
 school gets high, and, if they want it, an evening check. It is free: web push
 through each browser's own push service, sent from GitHub Actions in this
 public repository, with the accounts database on Cloudflare's free plan. There
-is no email.
+is no email. The iPhone app's own alerts and its storm card need no account and
+go another way: [iPhones](#iphones), below, off until it is switched on.
 
 ## What a person gets
 
@@ -239,3 +240,140 @@ run read.
 So the free plan holds about 5,000 accounts with notifications on such a day, with
 a million rows left for sign-ins and saved schools; past that, the sender needs a
 table of who saved which school, so that it need not walk every account.
+
+## iPhones
+
+The app gets the same news as **alerts**, without an account, and a **storm
+card** on the Lock Screen on a snowy morning (a Live Activity). Both go through
+Apple's push service (APNs), from `live-ingest.yml`'s `phones` job. Both are off
+until the owner switches them on.
+
+### What a phone gets
+
+- **Alerts**: the same kinds by the same rules as above (`rules.py`, each phone
+  an account named `phone:<id>`): closings, tomorrow's chance, the evening check,
+  at most 4 statuses a school and day, quiet hours for chances. The words are
+  short (`words.py`): "2-hour delay today. Buses run snow routes. No breakfast.",
+  "Closed tomorrow, Wednesday.", "65% chance of no school tomorrow, Wednesday. It
+  went up.", with at most three plain details in the site's own sentences. A
+  status about today, or "Open today", is time-sensitive from 5 AM school time;
+  everything else is a usual alert. There is no number on the app's icon.
+- **The storm card** (`card.py`), for the home school only (the first one),
+  every time in the school's own clock:
+
+| When | What |
+|---|---|
+| First pass after 9 PM | keeps tomorrow's chance (the card's `evening`) |
+| First pass after midnight | keeps it again (`midnight`) |
+| From 4:30 AM | makes a channel for each district with a phone that wants the card, where the chance is 30% or more |
+| 5:00 to 7:00 AM | starts a card, once a day, never for a school that has made its call |
+| While it runs | an update when the chance, the number of districts next door that posted, or a call changes, and at least every 30 minutes |
+| A call | closed, remote, open or early dismissal: off 30 minutes later. A delay: off at the new start, at most 4 hours later |
+| 7:30 AM | nothing posted: the card says so, and goes at 7:45 |
+| 11:45 AM | whatever still runs ends |
+| Noon | the channels are deleted |
+
+A district's cards share one channel, so they end together, when the last of the
+schools they are about is done. A school with no district has a channel of its
+own. A call that only leaves the map stays on the card, as with notifications:
+only "open" takes it back. A delay that names no start is counted from 8 AM, one
+that names no length as two hours. The end of a card never rings.
+
+### The job
+
+`phones` runs after `publish` in every live-ingest run, beside `notify`; no job
+waits for it. It has 4 minutes and is `continue-on-error`. Its first step stops
+with one line, before any setup, when a secret of Apple's or Cloudflare's is
+missing, both switches are off, the tables are not there, or there is no phone
+and no channel left to delete. Then `python -m snowlight.notify.phones` makes one
+pass and always exits 0. It is not one of the `snowlight` commands, so nothing in
+it can stop the site's own notifications.
+
+1. It takes the turn: an end time in the `seen` row, 220 seconds ahead. A second
+   run that finds it does nothing. A run that died is waited for no longer than
+   that. A database that takes no writes stops the pass here, so nobody gets the
+   same alert at every run.
+2. It reads `live/closings.json`, `live/opens.json` and `predictions/latest.json`
+   through GitHub's API. An old file, or one for another directory, is not used
+   (live files: 20 minutes; the forecast: 90).
+3. It reads only the phones that saved a school with something new. It reads
+   every phone once for each new forecast file, at 9 PM, midnight, 4:30 and 5 AM
+   of a time zone while the card is on, and at least once an hour.
+4. It sends statuses, then cards, then chances, 200 at a time, and starts no batch
+   after 110, 130 and 145 seconds. What is left goes out at the next pass, in
+   another order.
+5. After each batch it writes what Apple took (`phones.sent`). A run that dies
+   sends at most one batch a second time.
+
+**What Apple answers** (`apns.py`):
+
+| Answer | What we do |
+|---|---|
+| 200 | sent, and written down |
+| 410, `BadDeviceToken`, `DeviceTokenNotForTopic` | the phone is gone: its row is deleted (a dead card token is only set to nothing). Not if the app was there on a later day than the one Apple names |
+| more than half of 20 or more phones gone | our mistake: nobody is deleted, one warning |
+| 429, 5xx, no answer | at the next pass |
+| 403 | our key is wrong: that host gets nothing more in this pass, one warning, nobody is deleted |
+| another 4xx | counted (`failures`), the phone stays |
+
+A line in the Actions log holds counts and Apple's own words for a problem, never
+a phone's token, a name or a key.
+
+**The card's channels**: Apple gives each app 10,000; we make at most 5,000. They
+are in the `card` row before a card starts, so a run that dies leaves none
+running. Once a day, from 20:00 UTC, the job compares Apple's own list with that
+row and deletes the rest. So nothing else may make channels for this app.
+
+### Tables
+
+`phones`, `phone_schools` and `phone_state` (migration `0007_phones.sql`). The
+Worker writes a phone's row; the sender deletes gone ones and writes `sent`,
+`failures`, `failing_since` and `start_token` (to nothing). `sent` holds
+`"<school>|<kind>|<day>": "<value>"` for five days. `phone_state` is the sender's
+memory: `card` (each unit's channel, what it last showed, the evening's and the
+midnight's chance) and `seen` (what the last pass saw on the map, the turn, and
+each card's calls). Neither names a phone. Either can be deleted at any time: the
+next pass reads every phone and starts it anew.
+
+### What the owner does
+
+1. In the Apple developer account: tick **Push Notifications** and, for the card,
+   **Broadcast** for the app's id, and make a key for Apple Push Notifications
+   service that works in production.
+2. In the repository's Actions secrets: `APNS_KEY_ID` (the key's id), `APNS_TEAM_ID`
+   and `APNS_KEY_P8` (the whole text of the `.p8` file).
+3. In `pipeline/config/phones.yaml`: `alerts: "on"`, later `card: "on"`. Anything
+   but `"on"` is off.
+4. **Actions** > **live-ingest** > `phones`: the last line says how many alerts were
+   due and sent.
+
+**To stop it**: set a switch back to `"off"`. With only the card off, the next pass
+ends every card and the one after deletes the channels. With both off nothing runs
+at all: cards that are up go stale after 90 minutes and Apple takes them down after
+8 hours, so in the middle of a morning switch the card off first. Deleting the
+`APNS_KEY_P8` secret stops everything too.
+
+### Free plan use
+
+Apple's service costs nothing. While both switches are off, or a key is missing, a
+run makes at most one call to GitHub's API. A pass with nothing new reads two rows and
+writes two. For 10,000 phones with two schools each, on a day with a first chance, a
+rise, the evening check, a delay, a closing and the card for everyone, the test
+(`tests/notify/test_phones_storm.py`) counts under 750,000 rows read and 65,000
+written. The free plan's 100,000 rows written a day are for the site's own
+notifications too, so on such a day about 10,000 phones and 3,500 accounts fit.
+
+### Apple's own pages
+
+- Sending: [requests to APNs](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns),
+  [the body](https://developer.apple.com/documentation/usernotifications/generating-a-remote-notification),
+  [the answers](https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns).
+- Signing in: [with a key](https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns).
+- The card: [starting and updating it by push](https://developer.apple.com/documentation/activitykit/starting-and-updating-live-activities-with-activitykit-push-notifications),
+  [setting up broadcasts](https://developer.apple.com/documentation/usernotifications/setting-up-broadcast-push-notifications),
+  [sending them](https://developer.apple.com/documentation/usernotifications/sending-broadcast-push-notification-requests-to-apns),
+  [channels](https://developer.apple.com/documentation/usernotifications/sending-channel-management-requests-to-apns).
+
+Two things there matter to the app: a card started with a channel needs iOS 18 or
+later, and Apple's pages name no sure way to start a card without a sound, only that
+the start must have an alert. It has to be heard on a real phone.

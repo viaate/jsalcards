@@ -1,0 +1,7 @@
+# iPhone alerts and the storm card (docs/notify.md, "iPhones"). Both are "off" until the owner
+# has the app, the tables and Apple's key in place. Anything but "on" is off.
+#
+# alerts: closings, tomorrow's chance and the evening check.
+# card:   the storm morning card on the Lock Screen.
+alerts: "off"
+card: "off"
