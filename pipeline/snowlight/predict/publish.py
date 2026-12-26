@@ -468,13 +468,14 @@ def beside(key: str, name: str) -> str:
     return f"{key.rsplit('/', 1)[0]}/{name}"
 
 
-def upload(
+def upload(  # noqa: PLR0913 - the file, and what goes up in its commit
     host: Host,
     key: str,
     data: bytes,
     *,
     extra: Mapping[str, bytes] | None = None,
     parts: Mapping[str, bytes] | None = None,
+    spare: Mapping[str, bytes] | None = None,
 ) -> bool:
     """Write the file, guarded by the hold (read in the very commit on GitHub), and read it
     back, up to 4 times over about 14 s while the host still gives other bytes
@@ -483,7 +484,9 @@ def upload(
     (the night chart's shadow summary, the stamp), never the predictions file itself.
     ``parts``: the file's parts, in the same commit too. They double what the commit carries, so
     where the host does not take it (:func:`_too_much`) the file goes up once more with each part
-    gone (:data:`snowlight.predict.parts.GONE`). Gives back whether they went up as given.
+    gone (:data:`snowlight.predict.parts.GONE`). ``spare``: files the chances owe nothing to (the
+    weather beside the school), in that first write only, so they never cost the file its place.
+    Gives back whether the first write was taken: the parts and the spare files as given.
 
     Raises:
         DarkError: the hold is set (nothing written), or no read-back gave the bytes sent or a
@@ -491,14 +494,14 @@ def upload(
             read's status and blob, or the read that failed).
         PublishError: the host failed writing (an answer lost after the commit leaves it up).
     """
-    beside_it, cut = dict(extra or {}), dict(parts or {})
+    beside_it, cut, more = dict(extra or {}), dict(parts or {}), dict(spare or {})
     guard = WriteGuard(hold_key(key), held)
     whole = True
     try:
         try:
-            guarded_write(host, {**beside_it, **cut, key: data}, guard)
+            guarded_write(host, {**more, **beside_it, **cut, key: data}, guard)
         except PublishError as error:
-            if not cut or not _too_much(error):
+            if not (cut or more) or not _too_much(error):
                 raise
             whole = False
             guarded_write(host, {**beside_it, **parts_module.gone(cut), key: data}, guard)

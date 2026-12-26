@@ -273,6 +273,7 @@ from snowlight.schemas.predictions import Forecast as ServedForecast
 from snowlight.sources.nws.alerts import NwsAlert
 
 if TYPE_CHECKING:
+    from snowlight.predict import weather_now
     from snowlight.sources.nws.boundaries import BoundaryCatalog, BoundarySet
 
 LOG: Final = logging.getLogger("snowlight.predict")
@@ -1504,6 +1505,9 @@ class Pass:
     """The directory content and LEAIDs the last pass's outlook record was of (a new content
     in the same run carries the record over by LEAID)."""
     _history: tuple[tuple[datetime, datetime], Sequence[NwsAlert]] | None = None
+    weather: "weather_now.WeatherReads | None" = None
+    """The weather beside the school (:mod:`snowlight.predict.weather_now`): two files of its own
+    in the same upload; ``None``: its switch is off. No chance reads it."""
     trial: trial_serve.TrialRun | None = None
     """C, the trial, on the passes (stage 2, :mod:`snowlight.predict.trial_serve`): its reads,
     held copies, latch and the last file's regime; ``None``: no trial code runs (tests, and
@@ -2020,6 +2024,7 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:  # noqa: PLR0915 - the pass's 
         check_collapse(winter_count(events), run.state, config.serve)
         days = pass_days(now, config)
         _trial_start(run, model, days, now, winter_count(events))
+        _weather_start(run, model, days, now)
         reach = memory_reach(days, model.time_zone, window)
         counted = remember(run, feed, events, now, reach)
         classes, private_classes, whole_zones, said_heights = _classes(
@@ -2112,6 +2117,41 @@ def _trial_start(
     trial_run.guarded("start", start, None)
 
 
+def _weather_start(run: Pass, model: ServeModel, days: tuple[date, date], now: datetime) -> None:
+    """Start the reads of the weather beside the school (:mod:`snowlight.predict.weather_now`), in
+    a process of their own, for a pass that may upload: on the directory the file's indexes are
+    of, as the trial's. Never raises, never waits."""
+    weather, directory = run.weather, model.directory
+    if weather is None or run.host is None or run.mode.key is None:
+        return
+    try:
+        from snowlight.predict.weather_now import Places  # noqa: PLC0415
+        from snowlight.predict.zips import school_arrays  # noqa: PLC0415
+
+        def places() -> Places:
+            arrays = school_arrays(directory.points)
+            return Places.of(arrays.lat, arrays.lon, _school_zones(arrays.district, model))
+
+        lit = tuple(day for day in days if is_school_day(day))
+        weather.start(learn.content_key(directory), places, directory.stamp, lit, now)
+    except Exception as error:  # the weather only: never the pass
+        _warn(f"predict: weather: not started ({type(error).__name__})")
+
+
+def _school_zones(district: npt.NDArray[np.int64], model: ServeModel) -> list[str | None]:
+    """Each school's time zone as the file gives it: its district's, a private school's own."""
+    zone: list[str | None] = [
+        model.time_zone[k] if 0 <= k < len(model.time_zone) else None for k in district.tolist()
+    ]
+    if model.private is not None:
+        for position, own in zip(
+            model.private.positions.tolist(), model.private.time_zone, strict=True
+        ):
+            if 0 <= position < len(zone):
+                zone[position] = own
+    return zone
+
+
 def _pass_directory(
     trial_run: trial_serve.TrialRun, directory: DeployedDirectory, model: ServeModel
 ) -> trial_read.PassDirectory:
@@ -2125,16 +2165,7 @@ def _pass_directory(
     from snowlight.predict.zips import school_arrays  # noqa: PLC0415
 
     arrays = school_arrays(directory.points)
-    zone: list[str | None] = [
-        model.time_zone[k] if 0 <= k < len(model.time_zone) else None
-        for k in arrays.district.tolist()
-    ]
-    if model.private is not None:
-        for position, own in zip(
-            model.private.positions.tolist(), model.private.time_zone, strict=True
-        ):
-            if 0 <= position < len(zone):
-                zone[position] = own
+    zone = _school_zones(arrays.district, model)
     found = trial_read.pass_directory(
         content,
         directory.district_ids,
@@ -2378,8 +2409,10 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
             **standing,
             **_trial_extra(run, built, key),
         }
+        spare = run.weather.ready(key, directory.stamp) if run.weather is not None else {}
         parts = _parts(key, data, directory.district_ids, directory.school_ids)
-        if not upload(run.host, key, data, extra=extra, parts=parts):
+        whole = upload(run.host, key, data, extra=extra, parts=parts, spare=spare)
+        if not whole:
             _warn("predict: the host did not take the parts: this file went up without them")
     except (DarkError, PublishError) as error:
         _err(f"predict: dark ({error})")
@@ -2389,6 +2422,8 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
     run.state.alerts_digest = handled
     _sent_standing(run, made, standing)
     built.uploaded = True
+    if run.weather is not None:
+        run.weather.sent(spare, now, taken=whole)
     _trial_published(run, built)
     _out(f"predict: uploaded {key}")
     _after_publish(run, made, directory, now)
@@ -4405,9 +4440,22 @@ def make_pass(  # pragma: no cover
     run.boundaries_pages = {str(kind): page for kind, page in catalog.held_pages.items()}
     if serving:
         run.trial = make_trial(env)
+        run.weather = make_weather()
     if serving and config.serve.live_reads and getattr(args, "live_view", False):
         run.live_reads = _make_live_reads(args, env, run, committed)
     return run
+
+
+def make_weather() -> "weather_now.WeatherReads | None":
+    """The run's reads of the weather beside the school (``config/weather-now.yaml``), or ``None``
+    with its switch off; a failure is one warning and none."""
+    try:
+        from snowlight.predict import weather_now  # noqa: PLC0415
+
+        return weather_now.make(_out, _warn)
+    except Exception as error:  # the weather only: never the run
+        _warn(f"predict: weather: off ({type(error).__name__})")
+        return None
 
 
 def make_trial(env: Mapping[str, str]) -> trial_serve.TrialRun:
@@ -5092,6 +5140,8 @@ def run_once(
             run.live_reads.close()
         if run.trial is not None:
             run.trial.close()
+        if run.weather is not None:
+            run.weather.close()
     return code
 
 
@@ -5429,6 +5479,8 @@ def run_loop(args: argparse.Namespace) -> int:  # pragma: no cover - the real wo
             run.live_reads.close()
         if run.trial is not None:
             run.trial.close()
+        if run.weather is not None:
+            run.weather.close()
     _out(f"predict run: done, {dark} dark passes")
     return 0
 

@@ -2303,7 +2303,8 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
 
 ## Where files go
 
-Public, on the live host. These hold school indexes, days, codes and times only.
+Public, on the live host. These hold school indexes, days, codes and times only; the two weather
+files hold a temperature and a snow bit for every school.
 
 - `v1/live/closings.json`.
 - `v1/live/opens.json`: explicit "school is open" statements, for the prediction model. A row whose own words also say closed, delayed, remote or early dismissal, or whose open words are about someone else ("Governors School on time"), never writes or sources one (withheld `carve_out`); it darkens a status as any open statement does.
@@ -2312,7 +2313,64 @@ Public, on the live host. These hold school indexes, days, codes and times only.
 - `v1/live/hold.json`: the hold, a flag and two times. The web never reads it.
 - `v1/live/season.json`: each school's closed, delayed, remote and early-dismissal days this school year ([The season counts](#the-season-counts)). Written by the reader only, when it changes.
 
+- `v1/weather/now.json` and `v1/weather/bus-hour.json`: the weather beside the school ([The weather files](#the-weather-files)). Written by the forecast pass, in the commit of the chances, never by the reader; only with their switch on.
+
 The files go up in this order: closings, opens, day timelines, season file, index.
+
+### The weather files
+
+For the iPhone app: the temperature outside now, where snow is falling, and the temperature at
+7 AM. One file for every phone, with a value for every school in the order of
+`live/closings.json`, so no phone says which school it asks about. **Off until
+`enabled: true` in `pipeline/config/weather-now.yaml`**, which a forecast run reads once at its
+start (a run lasts up to 320 minutes).
+
+- `weather/now.json`: `at` (the map's time), `temp` (base64, one byte a school: whole °F + 100,
+  255 for none), `snow_at` (the radar picture's time) and `snow` (base64, one bit a school, lowest
+  bit first). `snow_at` null: snow was not read, and `snow` is `""`. **A bit that is not set says
+  nothing: it never means that no snow falls.**
+- `weather/bus-hour.json`: `run_at` (when the forecast was issued) and `days`, at most two, each a
+  `day` and its `temp` at 7 AM on the school's own clock. Only days a chance is given for, and only
+  a 7 AM still to come: a school whose 7 AM is past, or whose clock is not known, has 255.
+- Both name the `directory` they were made for, and a file for another one is not used. The app
+  stops using `temp` 100 minutes after `at`, `snow` 60 minutes after `snow_at`, and a bus hour at
+  7 AM of its day or 6 hours after `run_at`. The model is `snowlight.schemas.weather`; it is not in
+  the registry, as the site reads neither file and base64 text cannot pass the scan for names.
+
+**Where the numbers come from** (`snowlight.predict.weather_now`), all free and public:
+
+| Part | Source | What is read |
+|---|---|---|
+| Temperature now | NOAA's 15 minute map, RTMA rapid update (`noaa-rtma-pds`) | one message by its byte range, 6.1 MB of an 85 MB file, at each school's own 2.5 km square |
+| Snow: the radar | MRMS precipitation type (`noaa-mrms-pds`), a picture every 2 minutes | 0.2 MB |
+| Snow: the stations | the newest report of every weather station (aviationweather.gov, as Flights) | 0.3 MB |
+| 7 AM | the National Weather Service's hourly forecast, NDFD (`noaa-ndfd-pds`) | the messages of the four or five hours that are 7 AM somewhere, about 1 MB each, at most once an hour |
+
+A school's snow bit is set only when all of this holds: the radar shows snow at the school, one of
+the 3 nearest stations with a report, at most 20 miles away, says snow is falling there (not snow
+in the wind, not rain mixed with snow), and the map is 39°F or colder at the school. A map more
+than 5 degrees off the stations at the middle one, or with no value for over 1% of the schools, is
+left out whole.
+
+**How right it is** (Dec 26, 2026). The map is 1 to 1.5 degrees off the stations at the middle one,
+and 10 degrees or more off at about 1 in 500: cold air in a valley, a wind off the mountains, the
+first hour of sun, or a station that reads wrong. NOAA draws the map from many of the same
+stations, so this flatters it. At eleven winter moments of 2026, five of them in one storm, each
+station was left out and judged by the others: where the rule says snow, the station itself said
+snow in 88% (674 of the 768 that name any weather), and the rule finds about a third of the
+stations where snow fell.
+
+**It cannot touch the chances.** The reads run in a process of their own beside the pass, with 10
+seconds for everything, the lowest claim on the processor and none of the run's secrets. The pass
+starts it once it has the directory, and when its own file goes up it takes what is ready, without
+waiting. What is late, broken or odd is left out, and the file already up stands until it is too
+old. If the host refuses the commit that carries them, the pass's file goes up in its second try
+without them, as it does without its parts, and the two rest for an hour. Nothing of it is in
+`predictions/latest.json`, its digest, or when a pass uploads. The pass's log says what each part
+came to (`predict: weather: ...`).
+
+**To take it back:** `enabled: false`. The two files stay on the host and get too old by
+themselves; the app then shows what it shows without them. `predict blank` leaves them too.
 
 ### When a network blocks the live host
 
@@ -2324,7 +2382,8 @@ first root is the owner's own, as it serves that one alone). It is a read-only p
 project (`status/shared/live-proxy.ts`, `status/page/functions/api/live/v1/[[path]].ts`, under
 `/api/` so the page's Function routes are as they were): GET or HEAD of `live/closings.json`,
 `predictions/latest.json`, one of its 127 parts (`predictions/parts/0.json` to `126.json`, and no
-other name there: docs/predict.md, "The parts"), `live/season.json` or
+other name there: docs/predict.md, "The parts"), `live/season.json`, `live/opens.json`,
+`weather/now.json`, `weather/bus-hour.json` (these three for the iPhone app) or
 `live/days/<YYYY-MM-DD>.json` (allowed, though nothing on the page reads
 a day file through it yet) answers with the live host's file, its
 status, type, ETag and Last-Modified, kept at the edge for a minute at most; the browser is told
