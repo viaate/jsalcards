@@ -906,8 +906,7 @@ function closingsAt(closings: ClosingsFile | null): Date | null {
 
 /** The folder of the habit files the predictions file names, or null where it names none. */
 export function habitsRoot(files: DataFiles, predictions: PredictionsFile | null): string | null {
-  // The field comes with the pipeline's part of this; until then the file's type has none.
-  const named = (predictions as { readonly habits?: unknown } | null)?.habits;
+  const named = predictions?.habits;
   const latest = files.url(PUBLISHED_PATHS.predictions);
   return typeof named !== 'string' || named === '' || latest === null
     ? null

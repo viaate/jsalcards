@@ -58,6 +58,18 @@ type SchoolHabit = tuple[
 """The same of a private school with days of its own, by its own id."""
 
 
+def borne_out(tier: int, days: int, none: int, near: int) -> bool:
+    """Whether a tier is carried by the counts its own sentence shows: 1 and 5 by 2 days or more,
+    2 and 4 by one, and 3 by no more than the rule's small step (a day, or 15% of the days) and
+    what rounding ``near`` can add. The rule never finds a tier these refuse; one the page said
+    before can be."""
+    more = none - near
+    if tier == MIDDLE:
+        return abs(more) < max(1.0, 0.15 * days) + 0.5
+    least = 2 if tier in {1, 5} else 1
+    return (more if tier > MIDDLE else -more) >= least
+
+
 def _check_row(row: DistrictHabit | SchoolHabit) -> None:
     """One row's counts add up and bear its tier out."""
     _id, tier, days, none, home, near, storms, winters, whole = row
@@ -65,7 +77,7 @@ def _check_row(row: DistrictHabit | SchoolHabit) -> None:
         raise ValueError("habits: a row that does not add up")
     if storms < MIN_STORMS or winters < 1:
         raise ValueError("habits: a row that rests on too little")
-    if (tier < MIDDLE and none >= near) or (tier > MIDDLE and none <= near):
+    if not borne_out(tier, days, none, near):
         raise ValueError("habits: a tier its own counts do not bear out")
     if whole and tier < MIDDLE:
         raise ValueError("habits: no charter district is called strict")

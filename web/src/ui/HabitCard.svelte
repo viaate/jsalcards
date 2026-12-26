@@ -96,12 +96,19 @@
       .catch(() => undefined);
   }
 
+  /** One share at a time: a second tap while the phone's sheet opens would save a file as well. */
+  let busy = false;
+
   async function share(kind: HabitKind): Promise<void> {
+    if (busy) return;
+    busy = true;
     let outcome: HabitOutcome = 'failed';
     try {
       outcome = (await (await made())?.share(kind)) ?? 'failed';
     } catch {
       // Said on the button.
+    } finally {
+      busy = false;
     }
     if (outcome === 'shared' || outcome === 'cancelled') return;
     said = { kind, outcome };

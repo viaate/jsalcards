@@ -224,6 +224,40 @@ describe('the habit block', () => {
     expect(createHabitSharer).toHaveBeenCalledTimes(1);
   });
 
+  it('opens one share at a time: a second tap while the sheet is up does nothing', async () => {
+    answers = () => fileOf('9900048', 1);
+    let put: (outcome: HabitOutcome) => void = () => undefined;
+    const share = vi.fn(
+      () =>
+        new Promise<HabitOutcome>((resolve) => {
+          put = resolve;
+        }),
+    );
+    const loadCards = (): Promise<typeof HabitCards> =>
+      Promise.resolve({
+        createHabitSharer: () => ({ prepare: () => undefined, share }),
+      } as unknown as typeof HabitCards);
+    show(askOf(), { loadCards });
+    await shown();
+    buttons()[0]?.click();
+    flushSync();
+    buttons()[0]?.click();
+    buttons()[1]?.click();
+    await vi.waitFor(() => {
+      expect(share).toHaveBeenCalledTimes(1);
+    });
+    buttons()[0]?.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(share).toHaveBeenCalledTimes(1);
+    // Put away: the next tap opens it again.
+    put('cancelled');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    buttons()[1]?.click();
+    await vi.waitFor(() => {
+      expect(share).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('says it failed where the picture’s code does not come', async () => {
     answers = () => fileOf('9900048', 1);
     show(askOf(), { loadCards: () => Promise.reject(new Error('offline')) });

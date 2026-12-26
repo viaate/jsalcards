@@ -44,7 +44,7 @@ import numpy as np
 import numpy.typing as npt
 
 from snowlight.predict.calendar import previous_school_day, season_of
-from snowlight.schemas.habits import SEALED_FIPS
+from snowlight.schemas.habits import SEALED_FIPS, borne_out
 
 type Floats = npt.NDArray[np.float64]
 type Ints = npt.NDArray[np.int64]
@@ -217,10 +217,10 @@ class Tag:
     """Whether it may be called strict at all: the filing guard, and never a charter."""
 
     def fits(self, tier: int) -> bool:
-        """Whether its own counts bear a tier out. The middle is always a place to stop."""
-        if tier < MIDDLE:
-            return self.strict and self.none < self.near
-        return tier == MIDDLE or self.none > self.near
+        """Whether its own counts bear a tier out (:func:`~snowlight.schemas.habits.borne_out`)."""
+        if tier < MIDDLE and not self.strict:
+            return False
+        return borne_out(tier, self.days, self.none, self.near)
 
 
 def _miles(points: Floats) -> Floats:

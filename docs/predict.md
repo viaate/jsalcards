@@ -3281,8 +3281,10 @@ row the page says nothing: a gap that luck could explain is never called "like t
 
 **A tier moves one step at a time, and only after a new storm.** What the page last said (tier and
 storms, by id) is kept in the pass's private state; where that is lost it is read back from the 127
-files on the host, once. A tier the row's own counts do not bear out is passed over, and a row that
-is no longer sure goes at once. A new version of the rule (`RULE_VERSION`) starts fresh.
+files on the host, once. A tier the row's own counts do not bear out is passed over at once: 1 and 5
+need a gap of 2 days or more in the two counts the page shows, 2 and 4 of one, and 3 no more than a
+day or 15% of the days, and the rounding (`borne_out` in the schema, which refuses such a row too).
+A row that is no longer sure goes at once. A new version of the rule (`RULE_VERSION`) starts fresh.
 
 **The files.** `k` is the district's id modulo 127, a private school's id read in base 36 modulo 127,
 as for the parts. All 127 are there, the empty ones too. A row is `[id, tier, days, none, home, near,

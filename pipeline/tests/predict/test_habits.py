@@ -218,7 +218,7 @@ HARD = Tag("9900001", 1, 20, 4, 0, 10, 12, 4)
 
 def test_a_tier_moves_one_step_and_only_after_a_new_storm() -> None:
     assert settle(EASY, {}).tier == 5  # nothing said before
-    assert settle(EASY, {"9900001": (3, 12)}).tier == 3  # no new storm
+    assert settle(EASY, {"9900001": (4, 12)}).tier == 4  # no new storm
     assert settle(EASY, {"9900001": (3, 11)}).tier == 4
     assert settle(EASY, {"9900001": (5, 11)}) == EASY
     # the same pass again says the same: the step is taken once
@@ -227,10 +227,29 @@ def test_a_tier_moves_one_step_and_only_after_a_new_storm() -> None:
 
 
 def test_a_tier_its_own_counts_do_not_bear_out_is_passed_over() -> None:
-    assert settle(EASY, {"9900001": (1, 12)}).tier == 3
-    assert settle(HARD, {"9900001": (5, 11)}).tier == 3
-    assert settle(replace(HARD, tier=3, strict=False), {"9900001": (1, 12)}).tier == 3
+    # 18 of 20 beside 10: "closes about as much" is as false as "closes less"
+    assert settle(EASY, {"9900001": (3, 12)}).tier == 4
+    assert settle(EASY, {"9900001": (1, 12)}).tier == 4
+    assert settle(HARD, {"9900001": (5, 11)}).tier == 2
+    like = replace(HARD, tier=3, none=9)
+    assert settle(replace(like, strict=False), {"9900001": (1, 12)}).tier == 3
+    # one day fewer carries "a bit less", never "clearly less"
+    assert settle(like, {"9900001": (1, 12)}).tier == 2
+    assert settle(like, {"9900001": (2, 11)}).tier == 3
     assert settle(replace(EASY, tier=0), {"9900001": (5, 11)}).tier == 0
+
+
+def test_the_rule_never_finds_a_tier_its_own_counts_do_not_bear_out() -> None:
+    draw = np.random.default_rng(7)
+    seen: set[int] = set()
+    for _ in range(60):
+        pull = draw.normal(0.5, 0.25, len(TOWN))
+        dice = draw.random((len(TOWN), len(SNOW)))
+        found = _tags(_rows(lambda i, k, p=pull, d=dice: "closed" if d[i, k] < p[i] else "open"))
+        for tag in found.values():
+            seen.add(tag.tier)
+            assert not tag.tier or tag.fits(tag.tier), tag
+    assert seen == {0, 1, 2, 3, 4, 5}
 
 
 # --- the files ------------------------------------------------------------------------------------
@@ -291,6 +310,9 @@ def test_the_stamp_is_the_rows_and_the_rule_and_not_the_day(
         (("9900017", 3, 16, 8, 0, 8, 5, 2, 0), "too little"),
         (("9900017", 4, 16, 8, 0, 8, 16, 2, 0), "bear out"),
         (("9900017", 2, 16, 8, 0, 8, 16, 2, 0), "bear out"),
+        (("9900017", 1, 16, 7, 0, 8, 16, 2, 0), "bear out"),
+        (("9900017", 5, 16, 9, 0, 8, 16, 2, 0), "bear out"),
+        (("9900017", 3, 16, 3, 0, 8, 16, 2, 0), "bear out"),
         (("9900017", 2, 16, 4, 0, 8, 16, 2, 1), "charter"),
         (("9900018", 3, 16, 8, 0, 8, 16, 2, 0), "another part"),
     ],
