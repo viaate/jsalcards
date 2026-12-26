@@ -365,7 +365,7 @@ async function audit(config, settings) {
     );
     const result = await Promise.race([running, lost.promise]);
     // Lighthouse closes a tab it opened itself; this one is ours to close. A navigation that was
-    // never answered fails as its tab closes, as it does in Lighthouse's own tab.
+    // never answered has failed before this: it ends as Lighthouse lets go of the tab.
     await Promise.race([page?.close(), lost.promise]);
     if (result === undefined) throw new Error('Lighthouse returned no result');
     lhr = result.lhr;
@@ -392,11 +392,11 @@ async function audit(config, settings) {
 }
 
 /**
- * Whether the run ended with its navigation unanswered and the tab closed. On GitHub's machines a new
- * browser's first page of the site stays unanswered about once in 2,000 runs (6 of some 11,700 up to
- * December 26, 2026, on any build and preset). Lighthouse then runs out its own timeouts one after the
- * other before the tab is closed: after 632 s in CI run 46575537659 (the waitlist's desktop #1) and
- * 663 s in 51673088569 (the site's desktop #2).
+ * Whether the run ended with its navigation unanswered. On GitHub's machines that happened in 5 of
+ * some 11,700 runs up to December 26, 2026, on the site and on the waitlist, mobile and desktop; what
+ * held them is not known. Lighthouse then runs out its own timeouts one after the other and lets go
+ * of the tab, which ends the navigation: after 632 s in CI run 46575537659 (the waitlist's desktop
+ * #1) and 663 s in 51673088569 (the site's desktop #2).
  *
  * @param {unknown} error
  */
@@ -422,9 +422,9 @@ async function serverAnswers() {
 /**
  * A tab for Lighthouse in the browser at `port`, opened the way Lighthouse opens its own, with theme
  * `id` kept on the site as the page keeps it (src/theme/engine.ts). It is written as the page
- * arrives, before any script of the page runs, so no other tab has to open the site first: a run's
- * one navigation is Lighthouse's, and a silent tab is always the one navigationClosed knows. (Until
- * CI run 52014481586 a second tab wrote it from robots.txt, and that tab went silent.)
+ * arrives, before any script of the page runs, so a run opens the site once, in the tab Lighthouse
+ * watches, and a navigation never answered there is the one navigationClosed knows. (Until CI run
+ * 52014481586 a second tab wrote it from robots.txt, and there that tab did not load it in 30 s.)
  *
  * @param {number} port
  * @param {string} id
