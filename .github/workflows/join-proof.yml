@@ -20,7 +20,8 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - {part: tap, what: row}
+          - {part: tap, what: calm}
+          - {part: tap, what: busy}
     name: ${{ matrix.part }}, ${{ matrix.what }}
     runs-on: macos-26
     timeout-minutes: 110
