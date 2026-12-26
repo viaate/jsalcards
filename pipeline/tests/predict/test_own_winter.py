@@ -85,6 +85,13 @@ def test_nothing_this_winter_leaves_the_file_as_it_is() -> None:
         day_of(LearnStore.empty(), date(2026, 12, 15), [0, 1, 2]), date(2026, 12, 16), []
     )
     assert winter(before, known).known == known
+    # Nor do December's days count once January's do.
+    january = [(MON, [0, 1, 2], "advisory"), (TUE, [], "none")]
+    alone, both = LearnStore.empty(), before
+    for day, closed, situation in january:
+        alone = day_of(alone, day, closed, situation=situation)
+        both = day_of(both, day, closed, situation=situation)
+    assert winter(both, known).known == winter(alone, known).known != known
 
 
 def test_a_storm_still_running_is_not_counted() -> None:
