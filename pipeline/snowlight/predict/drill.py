@@ -2559,7 +2559,7 @@ class EsWorst:
     def lines(self, rows: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
         found: list[dict[str, object]] = []
         for row in rows:
-            p = row.get("pr")
+            p = row.get("prb", row.get("pr"))
             if row.get("s") != 1 or row.get("c") not in {"advisory", "warning"}:
                 continue
             if row.get("sa") or not isinstance(p, float):
