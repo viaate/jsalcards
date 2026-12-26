@@ -1,0 +1,26 @@
+# One look from a GitHub machine: do Apple's two push ports open? It opens a connection, says
+# what it got and closes it: no secret, no request. The next commit takes this file out again.
+name: apns-probe
+
+on:
+  push:
+    branches: [side/real-sender]
+    paths: [.github/workflows/apns-probe.yml]
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          for at in api.push.apple.com:443 api-manage-broadcast.push.apple.com:2196; do
+            if timeout 20 openssl s_client -connect "$at" -servername "${at%%:*}" -alpn h2 \
+              -verify_return_error </dev/null >out.txt 2>&1; then
+              echo "$at: open, $(grep -m1 'ALPN protocol' out.txt), $(grep -m1 'Verify return code' out.txt | xargs)"
+            else
+              echo "$at: did not open"
+              tail -5 out.txt
+            fi
+          done

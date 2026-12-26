@@ -25,7 +25,7 @@ dependencies = [
     "shapely>=2.1.2",
 ]
 
-# HTTP/2 for Apple's push service: only live-ingest.yml's phones job installs it.
+# HTTP/2 for Apple's push service, for live-ingest.yml's phones job (and, in dev, its tests).
 [project.optional-dependencies]
 push = ["httpx[http2]>=0.28.1"]
 

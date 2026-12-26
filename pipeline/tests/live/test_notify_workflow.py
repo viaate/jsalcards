@@ -300,6 +300,7 @@ def test_only_the_sending_step_gets_apples_key() -> None:
     assert "APNS" not in json.dumps(rest[:-1])
     last = rest[-1]
     assert last["run"] == "uv run --no-sync python -m snowlight.notify.phones"
+    assert (last["timeout-minutes"], last["continue-on-error"]) == (3, True)
     for name in APNS:
         assert last["env"][name] == f"${{{{ secrets.{name} }}}}"
     assert [step["run"] for step in rest if "uv sync" in step.get("run", "")] == [

@@ -96,6 +96,17 @@ TURN: Final = 220
 FULL_EVERY: Final = timedelta(hours=1)
 GONE_FEW: Final = 20
 """From this many phones on, more than half of them "gone" is our mistake, not theirs."""
+HOPELESS_FROM: Final = 200
+"""From this many phones on, with 19 of 20 gone, the mistake is surely ours: no more is sent."""
+HOLD: Final = timedelta(minutes=29)
+"""After a wrong key, or phones that all look gone, no phone is read for this long: each try
+reads every phone that is due, and D1's free rows are the whole site's. The cards that run are
+still tried, and one push Apple takes ends the wait."""
+HOLD_DOWN: Final = timedelta(minutes=14)
+"""The same for a host that is down, from the second pass in a row on."""
+CARDS_OFF: Final = timedelta(hours=5)
+"""How long after noon a card may still be on a screen (Apple takes it off 12 hours after its
+start at the latest)."""
 SWEEP_FROM: Final = 20
 """The UTC hour from which it is past noon in every time zone we serve."""
 
@@ -371,6 +382,11 @@ class Gone:
         """More than half of 20 or more: the mistake is ours, so nobody is deleted."""
         return len(self.tried) >= GONE_FEW and len(self.gone) * 2 > len(self.tried)
 
+    def hopeless(self) -> bool:
+        """Nearly all of many are gone. (With half of them, old installs may just be old: the
+        others still get theirs.)"""
+        return len(self.tried) >= HOPELESS_FROM and len(self.gone) * 20 >= len(self.tried) * 19
+
 
 def _back_since(phone: Phone, answer: Answer) -> bool:
     """Whether the phone was seen on a later day than the one Apple gave its token up on."""
@@ -405,6 +421,8 @@ class Pass:
     """Took an alert after refusals."""
     left: set[str] = field(default_factory=set)
     """The schools with an alert still to send."""
+    held: bool = False
+    """Apple took nothing at the last passes: no phone is read yet."""
     cards_left: bool = False
     kept_card: str = ""
     """The ``card`` row as it is stored."""
@@ -476,7 +494,7 @@ class Pass:
         """Sends alerts in batches; what each batch sent is written before the next."""
         self.tally.due += len(pushes)
         for some in _batches(pushes, int(self.now.timestamp())):
-            if self.spent() > until or self.alerts_gone.odd():
+            if self.spent() > until or self.alerts_gone.hopeless():
                 self.tally.later += len(some)
                 self.left.update(push.school.id for push in some)
                 continue
@@ -585,6 +603,7 @@ class Pass:
     def _remember(self, places: Mapping[str, tuple[str, str]], homes: Collection[str]) -> None:
         """Keeps the evening's and the midnight's chance of the units that have a phone."""
         new: list[tuple[int, str, date]] = []
+        idle: list[tuple[int, str]] = []
         for name, (school, zone) in places.items():
             unit, day = self.units.get(name), card.day_of(self.now, zone)
             if day is None:
@@ -592,14 +611,17 @@ class Pass:
             chance = self.public.chance(school, day)
             if unit is not None and unit.day == day:
                 card.remember(unit, self.now, zone, chance)
+                if unit.channel is None:
+                    idle.append((chance or 0, name))
             elif name in homes and chance is not None:
                 new.append((-chance, name, day))
-        room = card.UNITS_MOST - len(self.units)
-        for _chance, name, day in sorted(new):
-            if name not in self.units:
-                if room <= 0:
-                    continue
-                room -= 1
+        idle.sort(reverse=True)
+        for minus, name, day in sorted(new):
+            if name not in self.units and len(self.units) >= card.UNITS_MOST:
+                # Full: the lowest chance without a channel makes room for a higher one.
+                if not idle or idle[-1][0] >= -minus:
+                    break
+                del self.units[idle.pop()[1]]
             unit = self.units[name] = card.Unit(day)
             self.seen.units.pop(name, None)
             school, zone = places[name]
@@ -623,7 +645,9 @@ class Pass:
             for phone in with_card.get(name, ()):
                 had = phone.had_card(unit.day)
                 if had is not None:
-                    memory.calls.setdefault(had, None)
+                    if self.public.unit_of(had) == name:  # else it has another unit's card
+                        memory.calls.setdefault(had, None)
+                        memory.cards.add(had)
                 elif phone.start_token is not None and phone.home is not None:
                     memory.calls.setdefault(phone.home.id, None)
             view = self._view(name, unit, school, zone)
@@ -650,6 +674,8 @@ class Pass:
             ]
             if some:
                 waiting[name] = some
+                if not views[name].current and card.may_start(self.now, unit, views[name].zone):
+                    self.cards_left = True  # the live files may be there at the next pass
         due = [
             name
             for name in sorted(waiting, key=lambda one: (-(views[one].chance or 0), one))
@@ -702,6 +728,8 @@ class Pass:
         going = []
         for name, view in views.items():
             step = card.decide(self.now, self.units[name], view, self.seen.units[name])
+            if step.left_out:
+                self.tally.said["NotShown"] += step.left_out
             if step.does in {"update", "end"}:
                 going.append((not step.loud, name, step, view.zone))
         going.sort(key=lambda one: one[:2])
@@ -728,6 +756,7 @@ class Pass:
             if not starting:
                 continue
             going += [(name, phone, step.content) for phone in starting]
+            memory.cards |= {phone.home.id for phone in starting if phone.home is not None}
             if unit.last is None:
                 unit.last = card.content_hash(step.content)
                 memory.told = card.calls_hash(step.content)
@@ -738,27 +767,37 @@ class Pass:
         self.save_card()
         self.save_seen(done=False)
         for at in range(0, len(going), BATCH):
-            if self.spent() > CARD_UNTIL or self.cards_gone.odd():
+            if self.spent() > CARD_UNTIL or self.cards_gone.hopeless():
                 self.cards_left = True
                 break
             some = going[at : at + BATCH]
             answers = await asyncio.gather(
                 *(self._start_one(views[name].zone, name, phone, now) for name, phone, now in some)
             )
-            changed = []
-            for (name, phone, _content), answer in zip(some, answers, strict=True):
-                self.cards_gone.note(phone, answer)
-                if answer.said is Said.SENT and phone.home is not None:
-                    self.tally.started += 1
-                    key = store.key_text(phone.home.id, store.CARD, self.units[name].day)
-                    phone.sent[key] = "started"
-                    changed.append(phone)
-                elif answer.said is Said.GONE:
-                    self.tally.said[answer.reason] += 1
-                else:
-                    self._card_failed(answer)
+            changed = [
+                phone
+                for (name, phone, _now), answer in zip(some, answers, strict=True)
+                if self._started(name, phone, answer)
+            ]
             if changed:
                 store.write_sent(self.db, changed, self.today)
+
+    def _started(self, name: str, phone: Phone, answer: Answer) -> bool:
+        """Notes one start's answer; whether the phone counts as having its card."""
+        self.cards_gone.note(phone, answer)
+        if answer.said is Said.GONE:
+            self.tally.said[answer.reason] += 1
+            return False
+        if answer.said not in {Said.SENT, Said.UNSURE} or phone.home is None:
+            self._card_failed(answer)
+            return False
+        # A start that got no answer counts too: no card is better than two.
+        if answer.said is Said.SENT:
+            self.tally.started += 1
+        else:
+            self.tally.said["NotSure"] += 1
+        phone.sent[store.key_text(phone.home.id, store.CARD, self.units[name].day)] = "started"
+        return True
 
     async def _start_one(
         self, zone: str, name: str, phone: Phone, content: Mapping[str, object]
@@ -795,7 +834,8 @@ class Pass:
                 gone.append(name)
                 continue
             running = unit.last is not None and not unit.ended
-            late = zone is None or card.over(self.now - timedelta(minutes=30), unit, zone)
+            # The end is tried until it is taken, or no card can still be on a screen.
+            late = zone is None or card.over(self.now - CARDS_OFF, unit, zone)
             if running and not late and zone is not None:
                 memory = self.seen.units.setdefault(name, card.Memory())
                 view = self._view(name, unit, places[name][0], zone)
@@ -845,15 +885,33 @@ class Pass:
 
     # --- the end of a pass ---
 
+    def look_back(self) -> None:
+        """Says when the phones are worth their rows again, after Apple took nothing."""
+        seen, unix = self.seen, int(self.now.timestamp())
+        refused = self.apple.refuses() or self.alerts_gone.hopeless()
+        if not refused and not self.apple.left_alone():
+            if self.apple.taken or not self.held:
+                seen.trouble = seen.hold = 0
+            return
+        seen.trouble += 1
+        if refused:
+            seen.hold = unix + int(HOLD.total_seconds())
+        elif seen.trouble > 1:
+            seen.hold = unix + int(HOLD_DOWN.total_seconds())
+
     def tidy(self) -> None:
         """Writes what Apple said of the phones themselves."""
+        if faults := self.apple.faults():
+            _warn(f"Apple finds our requests wrong ({', '.join(faults)}): it was left alone")
         if self.alerts_gone.odd() or self.cards_gone.odd():
             _warn(
                 "more than half of the phones look gone, which is our mistake and not theirs: "
                 "nobody is deleted"
             )
         if self.alerts_gone.gone and not self.alerts_gone.odd():
-            store.delete_gone(self.db, list(self.alerts_gone.gone.values()))
+            back = store.delete_gone(self.db, list(self.alerts_gone.gone.values()))
+            # One with a new token since it was read is told at the next pass.
+            self.seen.again |= {school.id for one in back for school in one.account.schools}
         if self.cards_gone.gone and not self.cards_gone.odd():
             store.drop_start_tokens(self.db, list(self.cards_gone.gone.values()))
         refused = [phone for key, phone in self.refused.items() if key not in self.better]
@@ -876,6 +934,8 @@ class Pass:
             parts.append(", ".join(f"{word} {count}" for word, count in sorted(one.said.items())))
         parts.append(f"{self.apple.requests} requests to Apple")
         parts.append(f"{self.db.rows_read} database rows read, {self.spent():.0f} s")
+        if self.held:
+            parts.insert(0, "Apple took nothing at the last passes, so no phone is read yet")
         return "; ".join(parts)
 
 
@@ -924,29 +984,48 @@ def _crossed(before: int, now: datetime, zones: Iterable[str | None]) -> bool:
     return False
 
 
-async def _work(run: Pass) -> None:
-    """The pass itself, from the files as read to the memory of the next one."""
-    seen, public, now = run.seen, run.public, run.now
-    unix = int(now.timestamp())
+@dataclass(frozen=True, slots=True)
+class _Look:
+    """What a pass looks at."""
+
+    phones: list[Phone]
+    full: bool
+    """Every phone was read."""
+    facts: frozenset[str] | None
+    schools: frozenset[str]
+    """The schools with something new, or with an alert still to send."""
+    file: str
+    """The forecast file (its time)."""
+
+
+def _look(run: Pass) -> _Look:
+    """Reads the phones this pass is about: all of them, those of some schools, or none."""
+    seen, public, unix = run.seen, run.public, int(run.now.timestamp())
     file = seen.file
     if public.forecast is not None:
         file = public.forecast.generated_at.isoformat()
     alerts, cards = run.switches.alerts, run.switches.card
     facts = run.facts() if alerts else None
-    full = (
+    full = not run.held and (
         (alerts and seen.facts is None and facts is not None)
         or file != seen.file
         or not 0 <= unix - seen.full_at < FULL_EVERY.total_seconds()
-        or (cards and (seen.cards_again or _crossed(seen.full_at, now, public.schools.zones)))
+        or (cards and (seen.cards_again or _crossed(seen.full_at, run.now, public.schools.zones)))
     )
     new = {fact.split(" ", 1)[0] for fact in (facts or frozenset()) - (seen.facts or frozenset())}
-    looking = new | seen.again
+    schools = seen.again | new
+    phones: list[Phone] = []
     if full:
         phones = store.read_all(run.db)
-    elif alerts and looking:
-        phones = store.read_of_schools(run.db, looking)
-    else:
-        phones = []
+    elif alerts and schools and not run.held:
+        phones = store.read_of_schools(run.db, schools)
+    return _Look(phones, full, facts, schools, file)
+
+
+async def _work(run: Pass) -> None:
+    """The pass itself, from the files as read to the memory of the next one."""
+    seen, look = run.seen, _look(run)
+    phones, alerts = look.phones, run.switches.alerts
     by_user = {phone.user: phone for phone in phones}
     if alerts:
         due = run.status_due(phones)
@@ -956,7 +1035,7 @@ async def _work(run: Pass) -> None:
             run.save_seen(done=False)
             await run.send_alerts(due, by_user, STATUS_UNTIL)
     try:
-        await run.cards(phones if full else ())
+        await run.cards(phones if look.full else ())
     except D1Error:
         raise
     except Exception as error:  # the card never holds an alert back
@@ -966,16 +1045,20 @@ async def _work(run: Pass) -> None:
     if alerts:
         await run.send_alerts(run.chance_due(phones), by_user, CHANCE_UNTIL)
         seen.again = frozenset(run.left)
-        if facts is not None:
-            seen.facts = facts
-        elif looking:  # not looked at: the files were not current
-            seen.again |= looking
-    if full:
-        seen.full_at, seen.file = unix, file
-    seen.cards_again = run.cards_left
+        if look.facts is not None:
+            seen.facts = look.facts
+        if look.facts is None or run.held:  # not looked at yet
+            seen.again |= look.schools
+    if look.full:
+        seen.full_at, seen.file = int(run.now.timestamp()), look.file
+    seen.cards_again = run.cards_left or (run.held and seen.cards_again)
+    run.look_back()
     run.save_card()
+    try:
+        run.tidy()
+    except D1Error as error:
+        _warn(f"what Apple said of the phones was not written: {error}")
     run.save_seen(done=True)
-    run.tidy()
 
 
 def run(world: World | None = None) -> int:
@@ -1077,6 +1160,7 @@ def _with_turn(  # noqa: PLR0913, PLR0917 - the pass's parts
                 lease=int(now.timestamp()) + TURN,
                 spent=lambda: world.monotonic() - began,
                 kept_card=kept or "",
+                held=0 < seen.hold - int(now.timestamp()) <= HOLD.total_seconds(),
             )
             await _work(one)
             return one

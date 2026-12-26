@@ -2596,7 +2596,8 @@ from a file older than 20 minutes or for another directory. A status that only l
 (a held source, a blank) is never sent as lifted; only an open statement lifts one. The job
 never turns the run red. The `phones` job runs beside it, for iPhone alerts and the storm card
 (docs/notify.md, "iPhones"): at most 4 minutes, one line while its switches are off, and no
-other job waits for it.
+other job waits for it. A run ends when its last job does, so a long pass of either one can
+hold the next run back to the reader's next check, 5 minutes on.
 
 Both `predict.yml` and `live-ingest.yml` commit to `viaate/snowlight-live`. A commit that loses
 the race (the other moved the branch first) is built again on the new head, keeping the other's

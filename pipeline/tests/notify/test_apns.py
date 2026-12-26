@@ -7,15 +7,40 @@ Every key, token and name here is SYNTHETIC.
 import asyncio
 import json
 import logging
+import ssl
+import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+from h2.errors import ErrorCodes
 
-from notify.apple import APNS_ENV, Asked, FakeApple, Reply, at_once, key, refuse, serve_apple
-from snowlight.notify.apns import DEAD, TOKEN_AGE, Answer, ApnsKeyError, Apple, Key, Said
+from notify.apple import (
+    APNS_ENV,
+    Asked,
+    FakeApple,
+    Reply,
+    _Line,
+    at_once,
+    certificate,
+    key,
+    refuse,
+    serve_apple,
+)
+from snowlight.notify.apns import (
+    DEAD,
+    FAULTS,
+    TOKEN_EVERY,
+    Answer,
+    ApnsKeyError,
+    Apple,
+    Hosts,
+    Key,
+    Said,
+)
 
 TOKEN = "ab" * 32
 NOW = 1_799_748_000
@@ -227,8 +252,6 @@ def test_a_busy_host_is_left_alone(fake: FakeApple) -> None:
 
 
 def test_no_connection_at_all() -> None:
-    from snowlight.notify.apns import Hosts  # noqa: PLC0415
-
     nowhere = "https://localhost:9"
     apple = Apple(key(), hosts=Hosts(nowhere, nowhere, nowhere), seconds=1)
     assert {answer.said for answer in alerts(apple, 50)} == {Said.LATER}
@@ -240,7 +263,7 @@ def test_the_sign_in_token_is_made_new_in_time(fake: FakeApple) -> None:
 
     async def work(apple: Apple) -> list[Answer]:
         answers = []
-        for later in (0, 19 * 60, TOKEN_AGE - 1, TOKEN_AGE + 1, 2 * TOKEN_AGE + 2):
+        for later in (0, 19 * 60, 29 * 60, 30 * 60 + 1, 61 * 60):
             now[0] = NOW + later
             answers.append(
                 await apple.alert(TOKEN, b"{}", env="production", expiration=1, collapse="a")
@@ -252,21 +275,173 @@ def test_the_sign_in_token_is_made_new_in_time(fake: FakeApple) -> None:
     tokens = [asked.headers["authorization"] for asked in fake.asked]
     assert tokens[0] == tokens[1] == tokens[2]
     assert len(set(tokens)) == 3
-    assert 20 * 60 < TOKEN_AGE < 55 * 60
+    assert 20 * 60 < TOKEN_EVERY < 55 * 60
 
 
-def test_a_token_apple_calls_old_is_made_new_once(fake: FakeApple) -> None:
-    left = [1]
+def test_every_run_of_a_half_hour_shows_apple_the_same_token(fake: FakeApple) -> None:
+    fake.now = lambda: NOW
+    for minute in (0, 5, 10, 29):
+        alerts(fake.apple(clock=lambda minute=minute: NOW - NOW % 1800 + minute * 60))
+    assert len(fake.asked) == 4
+    assert len({asked.headers["authorization"] for asked in fake.asked}) == 1
 
-    def answer(_asked: Asked) -> Reply | None:
-        if left[0]:
-            left[0] -= 1
-            return refuse(403, "ExpiredProviderToken")
-        return None
+
+def starts(apple: Apple, count: int) -> list[Answer]:
+    async def work(one: Apple) -> list[Answer]:
+        body = b'{"aps":{"event":"start","alert":{"title":"a","body":"b"},"input-push-channel":""}}'
+        return await asyncio.gather(
+            *(one.start_card(f"{n:064x}", body, expiration=NOW) for n in range(count))
+        )
+
+    return through(apple, work)
+
+
+def _goes(line: _Line, held: list[int]) -> None:
+    """Apple closes after request 30 of 60 and still answers those before it."""
+    line.goaway(held[29])
+    for stream in held[:30]:
+        line.say(stream)
+        line.fake.took.add(line.held[stream].token)
+    line.transport.write(line.h2.data_to_send())
+    line.transport.close()
+
+
+@pytest.mark.parametrize("ask", [alerts, starts])
+def test_a_goaway_sends_nothing_twice(
+    fake: FakeApple, ask: Callable[[Apple, int], list[Answer]]
+) -> None:
+    fake.hold, fake.script = 60, _goes
+    answers = ask(fake.apple(), 100)
+    assert {answer.said for answer in answers} == {Said.SENT}
+    again = [asked.token for asked in fake.asked if asked.connection == 2]
+    assert len(fake.took) == 30
+    assert not fake.took & set(again), "what Apple answered is not sent again"
+    assert len(set(again)) == 69, "and all the rest is, once: 100 less the first and the 30"
+    assert len(again) == 69
+
+
+def test_a_goaway_in_the_middle_of_an_answer(fake: FakeApple) -> None:
+    def script(line: _Line, held: list[int]) -> None:
+        line.say(held[0], data=False)
+        line.goaway(held[-1])
+        line.h2.send_data(held[0], b'{"reason":"BadDeviceToken"}', end_stream=True)
+        for stream in held[1:]:
+            line.say(stream)
+        fake.took |= {asked.token for asked in line.held.values()}
+
+    def answer(asked: Asked) -> Reply | None:
+        return refuse(400, "BadDeviceToken") if asked.token.endswith("01") else None
 
     fake.answer = answer
-    assert [a.said for a in alerts(fake.apple())] == [Said.SENT]
-    assert len(fake.asked) == 2
+    fake.hold, fake.script = 20, script
+    said = Counter(answer.said for answer in alerts(fake.apple(), 60))
+    assert said == {Said.SENT: 59, Said.GONE: 1}
+    assert len(fake.took) == 20
+    assert not fake.took & {asked.token for asked in fake.asked if asked.connection == 2}
+
+
+def test_apple_lowers_its_limit_while_many_are_under_way(fake: FakeApple) -> None:
+    def script(line: _Line, held: list[int]) -> None:
+        line.allow(5)
+        line.transport.write(line.h2.data_to_send())
+        for stream in held:
+            line.say(stream)
+        fake.most_at_once = 0
+
+    fake.hold, fake.script = 100, script
+    apple = fake.apple(seconds=3)
+    assert {answer.said for answer in alerts(apple, 300)} == {Said.SENT}
+    assert (len(fake.asked), apple.connections) == (300, 1)
+    assert fake.most_at_once <= 5
+    assert fake.faults == []
+
+
+def test_a_cut_line_repeats_alerts_and_never_a_card(fake: FakeApple) -> None:
+    def script(line: _Line, _held: list[int]) -> None:
+        line.transport.abort()
+
+    fake.hold, fake.script = 60, script
+    assert {answer.said for answer in alerts(fake.apple(), 100)} == {Said.SENT}
+    assert max(Counter(asked.token for asked in fake.asked).values()) == 2
+    fake.asked.clear()
+    fake.hold, fake.script = 60, script
+    said = Counter(answer.said for answer in starts(fake.apple(), 100))
+    twice = [token for token, n in Counter(a.token for a in fake.asked).items() if n > 1]
+    assert twice == []
+    assert 60 <= said[Said.UNSURE] <= 99
+    assert said[Said.UNSURE] + said[Said.SENT] == 100
+
+
+def test_a_card_with_no_answer_is_not_sent_again(fake: FakeApple) -> None:
+    fake.silent = lambda _asked: True
+    assert [answer.said for answer in starts(fake.apple(seconds=0.2), 1)] == [Said.UNSURE]
+    assert len(fake.asked) == 1
+
+
+def test_a_refused_stream_goes_out_once_more(fake: FakeApple) -> None:
+    def script(line: _Line, held: list[int]) -> None:
+        for stream in held:
+            line.h2.reset_stream(stream, ErrorCodes.REFUSED_STREAM)
+
+    fake.hold, fake.script = 20, script
+    apple = fake.apple()
+    assert {answer.said for answer in starts(apple, 21)} == {Said.SENT}
+    assert apple.connections == 1
+
+
+def test_a_slow_host_with_one_stream_is_not_called_dead(fake: FakeApple) -> None:
+    fake.streams = 1
+
+    def slowly(_asked: Asked) -> Reply | None:
+        time.sleep(0.02)
+        return None
+
+    fake.answer = slowly
+    apple = fake.apple(seconds=0.5)
+    said = Counter(answer.said for answer in alerts(apple, 100))
+    assert said[Said.SENT] >= 15
+    assert said[Said.SENT] == len(fake.asked), "what is said to wait was never sent"
+    assert apple.connections == 1
+    assert not apple.left_alone()
+
+
+def test_the_same_fault_for_everyone_stops_the_host(fake: FakeApple) -> None:
+    fake.answer = lambda _asked: refuse(400, "TopicDisallowed")
+    apple = fake.apple()
+    said = Counter(answer.said for answer in alerts(apple, 1000))
+    assert said[Said.REFUSED] + said[Said.LATER] == 1000
+    assert FAULTS <= len(fake.asked) <= FAULTS + 100
+    assert apple.faults() == ["TopicDisallowed"]
+    assert apple.left_alone()
+
+
+def test_what_apples_pages_do_not_name_waits_for_the_next_pass(fake: FakeApple) -> None:
+    for status, reason in ((302, ""), (404, ""), (408, "Slow"), (400, "IdleTimeout")):
+        reply = refuse(status, reason)
+        fake.answer = lambda _asked, reply=reply: reply  # type: ignore[misc]
+        assert [answer.said for answer in alerts(fake.apple())] == [Said.LATER]
+
+
+def test_big_bodies_wait_for_apples_window(fake: FakeApple) -> None:
+    body = b'{"aps":"' + b"x" * 4000 + b'"}'
+    assert {answer.said for answer in alerts(fake.apple(), 300, body)} == {Said.SENT}
+    assert {len(asked.body) for asked in fake.asked} == {len(body)}
+    assert fake.faults == []
+
+
+def test_a_server_that_speaks_no_http2_is_no_apple(tmp_path: Path) -> None:
+    async def run() -> set[Said]:
+        def talk(_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            writer.write(b"HTTP/1.1 200 OK\r\n\r\n" * 9)
+
+        context = certificate(tmp_path)
+        async with await asyncio.start_server(talk, "127.0.0.1", 0, ssl=context) as server:
+            base = f"https://localhost:{server.sockets[0].getsockname()[1]}"
+            verify = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
+            async with Apple(key(), Hosts(base, base, base), verify, 1) as apple:
+                return {(await apple.make_channel()).said for _ in range(5)}
+
+    assert asyncio.run(run()) == {Said.LATER}
 
 
 def test_a_body_past_apples_limit_is_never_sent(fake: FakeApple) -> None:

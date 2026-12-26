@@ -47,7 +47,7 @@ from notify.test_cli import ARGS, IDS, opened, world
 from snowlight.live.cli import DEFAULT_CONFIG
 from snowlight.notify import cli as web_cli
 from snowlight.notify import phones, phones_store
-from snowlight.notify.apns import Key
+from snowlight.notify.apns import CARD_TOPIC, Key
 from snowlight.schemas.vocab import Status
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -369,6 +369,88 @@ def test_more_than_half_gone_deletes_nobody(
     assert len(night.there()) == 10
 
 
+def test_many_dead_installs_never_keep_the_news_from_the_others(night: Night) -> None:
+    """The first storm of a season: over half of the phones that signed up are gone."""
+    night.switches = ALERTS
+    for n in range(500):
+        add_phone(night.fake, f"p{n:03}", LINCOLN, commit=False)
+    night.fake.db.commit()
+    night.run(ny(5, 55))
+    lost = {token_of(f"p{n:03}") for n in range(300)}
+    night.apple.answer = lambda asked: refuse(410, "Unregistered") if asked.token in lost else None
+    night.says = {LINCOLN: CLOSED}
+    told = {asked.token for asked in night.run(ny(6))} - lost
+    assert len(told) == 200, "all of them, in the first pass"
+    assert len(night.there()) == 500, "and nobody is deleted"
+    assert night.run(ny(6, 5)) == [], "the dead are not asked again five minutes later"
+
+
+def test_when_nearly_all_look_gone_the_sender_stops(night: Night) -> None:
+    night.switches = ALERTS
+    for n in range(1000):
+        add_phone(night.fake, f"p{n:03}", LINCOLN, commit=False)
+    night.fake.db.commit()
+    night.run(ny(5, 55))
+    night.apple.answer = lambda _asked: refuse(400, "BadDeviceToken")
+    night.says = {LINCOLN: CLOSED}
+    assert len(night.run(ny(6))) == 200
+    night.apple.answer = lambda _asked: None
+    assert night.until(ny(6, 5), ny(6, 25)) == []
+    assert len(set(to_whom(night.run(ny(6, 30))))) == 1000
+    assert len(night.there()) == 1000
+
+
+def test_a_phone_with_a_new_token_is_told_five_minutes_later(night: Night) -> None:
+    add_phone(night.fake, "p1", LINCOLN)
+    night.switches = ALERTS
+    night.run(ny(5, 55))
+
+    real = night.fake.handle
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if b"DELETE FROM phones" in request.content:
+            night.fake.db.execute("UPDATE phones SET token = ? WHERE id = 'p1'", (token_of("new"),))
+        return real(request)
+
+    night.fake.handle = handle  # type: ignore[method-assign]
+    old = token_of("p1")
+    night.apple.answer = lambda asked: refuse(410, "Unregistered") if asked.token == old else None
+    night.says = {LINCOLN: CLOSED}
+    night.run(ny(6))
+    assert [asked.token for asked in night.run(ny(6, 5))] == [token_of("new")]
+
+
+def test_the_turn_is_its_own_when_the_answer_was_lost(night: Night) -> None:
+    add_phone(night.fake, "p1", LINCOLN)
+    night.run(ny(5, 55))
+    night.says = {LINCOLN: CLOSED}
+    real, lost = night.fake.handle, [True]
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        answer = real(request)
+        if b"json_set(value, '$.lease', ?1" in request.content and lost:
+            lost.clear()
+            return httpx.Response(502, json={"success": False, "errors": []})
+        return answer
+
+    night.fake.handle = handle  # type: ignore[method-assign]
+    assert to_whom(night.run(ny(6))) == ["p1"]
+    assert not lost
+
+
+def test_a_card_apple_does_not_like_never_stops_the_alerts(night: Night) -> None:
+    for n in range(60):
+        add_phone(night.fake, f"p{n:02}", LINCOLN, card=True, commit=False)
+    night.fake.db.commit()
+    night.until(ny(4, 30), ny(4, 55))
+    night.apple.answer = lambda asked: (
+        refuse(413, "PayloadTooLarge") if asked.headers.get("apns-topic") == CARD_TOPIC else None
+    )
+    night.run(ny(5))
+    night.says = {LINCOLN: CLOSED}
+    assert len(set(to_whom(night.run(ny(5, 5))))) == 60
+
+
 def test_a_wrong_key_stops_with_one_warning_and_deletes_nobody(
     night: Night, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -385,7 +467,28 @@ def test_a_wrong_key_stops_with_one_warning_and_deletes_nobody(
     assert "InvalidProviderToken" in out
     assert len(night.there()) == 300
     night.apple.answer = lambda _asked: None
-    assert len(set(to_whom(night.run(ny(6, 5))))) == 300, "all of it goes out with a good key"
+    night.fake.statements.clear()
+    assert night.until(ny(6, 5), ny(6, 25)) == []
+    assert not [sql for sql in night.fake.statements if "FROM phones" in sql], "no phone is read"
+    assert len(set(to_whom(night.run(ny(6, 30))))) == 300, "all of it goes out with a good key"
+
+
+def test_with_apple_down_for_hours_few_phones_are_read(night: Night) -> None:
+    night.switches = ALERTS
+    for n in range(100):
+        add_phone(night.fake, f"p{n:03}", LINCOLN, commit=False)
+    night.fake.db.commit()
+    night.run(ny(5, 55))
+    night.apple.answer = lambda _asked: refuse(503, "ServiceUnavailable")
+    night.says = {LINCOLN: CLOSED}
+    night.fake.statements.clear()
+    assert night.until(ny(6), ny(7, 55))
+    reads = [sql for sql in night.fake.statements if "FROM phones" in sql]
+    assert len(reads) <= 9, "two passes, then one in three"
+    night.apple.answer = lambda _asked: None
+    back = to_whom(night.until(ny(8), ny(8, 15)))
+    assert Counter(back).most_common(1)[0][1] == 1
+    assert len(back) == 100, "within a quarter of an hour, each once"
 
 
 @pytest.mark.parametrize("reply", [refuse(429, "TooManyRequests"), refuse(503, "Shutdown")])
@@ -717,6 +820,77 @@ def test_a_start_apple_put_off_is_tried_at_the_next_pass(night: Night) -> None:
     busy.clear()
     assert to_whom(starts_in(night.run(ny(5, 5)))) == ["p1"]
     assert "start" not in kinds(night.until(ny(5, 10), ny(7)))
+
+
+def test_a_card_is_ended_before_its_channel_goes_however_late(night: Night) -> None:
+    add_phone(night.fake, "p1", LINCOLN, card=True)
+    night.until(ny(4, 30), ny(6))
+    asked = night.until(ny(12, 35), ny(12, 40))
+    assert [kind for kind in kinds(asked) if kind != "alert"][:1] == ["end"]
+    assert night.apple.channels == {}
+
+
+def test_a_school_without_a_card_never_keeps_another_ones_up(night: Night) -> None:
+    add_phone(night.fake, "p1", LINCOLN, card=True)
+    add_phone(night.fake, "p2", PINE, card=True)
+    night.says = {PINE: Says(Status.DELAYED)}
+    night.until(ny(4, 30), ny(5))
+    night.says |= {LINCOLN: CLOSED}
+    asked = night.until(ny(5, 10), ny(5, 35))
+    assert "end" not in kinds(asked)
+    assert "end" in kinds(night.run(ny(5, 40))), "half an hour after its own call"
+
+
+def test_a_phone_that_moves_leaves_its_old_school_out(night: Night) -> None:
+    add_phone(night.fake, "p1", LINCOLN, card=True)
+    add_phone(night.fake, "p2", OAK, card=True)
+    night.until(ny(4, 30), ny(5))
+    night.fake.db.execute(
+        "UPDATE phones SET schools = (SELECT schools FROM phones WHERE id = 'p1') WHERE id = 'p2'"
+    )
+    night.fake.db.commit()
+    night.run(ny(5, 30))
+    night.says = {LINCOLN: CLOSED}
+    night.until(ny(5, 35), ny(6))
+    unit = night.state("card")["units"]
+    assert [one["ended"] for one in unit.values()].count(True) == 0
+    night.run(ny(6, 5))
+    assert [one["ended"] for one in night.state("card")["units"].values()].count(True) == 1
+
+
+def test_a_morning_without_live_files_still_gets_its_card(night: Night) -> None:
+    add_phone(night.fake, "p1", LINCOLN, card=True)
+    night.forecast_every = 600
+    night.until(ny(4, 30), ny(4, 55))
+    old = night.files(ny(3))
+    night.how = {"files": lambda *_args: (*old[:2], night.files(ny(5))[2])}
+    assert night.run(ny(5)) == []
+    night.how = {}
+    assert to_whom(starts_in(night.run(ny(5, 5)))) == ["p1"], "at the next pass with good files"
+
+
+def test_a_full_house_keeps_the_highest_chances(
+    night: Night, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("snowlight.notify.card.UNITS_MOST", 1)
+    add_phone(night.fake, "p1", LINCOLN, card=True)
+    night.chances = {0: 3, 1: 95}
+    night.run(ny(21))
+    add_phone(night.fake, "p2", OAK, card=True)
+    night.run(ny(22))
+    assert [unit["evening"] for unit in night.state("card")["units"].values()] == [95]
+
+
+def test_a_start_with_no_answer_is_not_tried_again(night: Night) -> None:
+    add_phone(night.fake, "p1", LINCOLN, card=True)
+    night.until(ny(4, 30), ny(4, 55))
+    night.apple.silent = lambda asked: asked.headers.get("apns-topic") == CARD_TOPIC
+    night.how = {"apple": lambda one: night.apple.apple(one, clock=ny(5).timestamp, seconds=0.3)}
+    assert len(starts_in(night.run(ny(5)))) == 1
+    night.apple.silent = lambda _asked: False
+    night.how = {}
+    assert starts_in(night.until(ny(5, 5), ny(7))) == [], "Apple may have it: never a second card"
+    assert len(night.apple.channels) == 1, "and it is kept up to date like any other"
 
 
 def test_a_run_that_died_with_cards_on_leaves_none_running(night: Night) -> None:

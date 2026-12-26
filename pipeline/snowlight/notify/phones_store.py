@@ -11,6 +11,7 @@ in one statement. A run that finds another's time still to come does nothing.
 
 import base64
 import json
+import secrets
 import zlib
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -42,11 +43,13 @@ OF_SCHOOLS_SQL: Final = f"""{_PHONE} FROM phones p WHERE p.id IN (
 """Each phone once, found by the schools it saved."""
 
 TAKE_SQL: Final = """INSERT INTO phone_state (name, value)
-  VALUES ('seen', json_object('lease', ?1))
+  VALUES ('seen', json_object('lease', ?1, 'run', ?3))
   ON CONFLICT (name) DO UPDATE SET value = CASE WHEN json_valid(value)
-    THEN json_set(value, '$.lease', ?1) ELSE json_object('lease', ?1) END
+    THEN json_set(value, '$.lease', ?1, '$.run', ?3)
+    ELSE json_object('lease', ?1, 'run', ?3) END
   WHERE CASE WHEN json_valid(value)
-    THEN COALESCE(json_extract(value, '$.lease'), 0) <= ?2 ELSE 1 END
+    THEN COALESCE(json_extract(value, '$.lease'), 0) <= ?2
+      OR json_extract(value, '$.run') = ?3 ELSE 1 END
   RETURNING value"""
 
 SENT_SQL: Final = """UPDATE phones SET sent = w.sent FROM (
@@ -175,6 +178,10 @@ class Seen:
     cards_again: bool = False
     """A card is still to start: the next pass reads every phone."""
     units: dict[str, Memory] = field(default_factory=dict)
+    trouble: int = 0
+    """The passes in a row in which Apple took nothing from us."""
+    hold: int = 0
+    """No phone is read before this time (Unix seconds): Apple is down, or refuses our key."""
     swept: str = ""
     """The UTC day the channels were last compared with Apple's own list."""
 
@@ -188,9 +195,12 @@ class Seen:
             "file": self.file,
             "cards_again": self.cards_again,
             "swept": self.swept,
+            "trouble": self.trouble,
+            "hold": self.hold,
             "units": {
                 name: {
                     "calls": {school: _kept(kept) for school, kept in memory.calls.items()},
+                    "cards": sorted(memory.cards),
                     "told": memory.told,
                     "pushed": memory.pushed,
                 }
@@ -201,8 +211,10 @@ class Seen:
             facts = zlib.compress("\n".join(sorted(self.facts)).encode(), 9)
             value["facts"] = base64.b64encode(facts).decode("ascii")
         text = _json(value)
-        if len(text) > STATE_MOST:  # without its memory the next pass reads every phone
-            text = _json({"v": 1, "lease": lease, "swept": self.swept})
+        if len(text) > STATE_MOST:  # without this the next pass reads every phone
+            text = _json({**value, "facts": None, "again": [], "full_at": 0})
+        if len(text) > STATE_MOST:
+            text = _json({"v": 1, "lease": lease, "swept": self.swept, "hold": self.hold})
         return text
 
     @classmethod
@@ -225,6 +237,8 @@ class Seen:
                 cards_again=value.get("cards_again") is True,
                 units={name: _memory(kept) for name, kept in value.get("units", {}).items()},
                 swept=str(value.get("swept", "")),
+                trouble=int(value.get("trouble", 0)),
+                hold=int(value.get("hold", 0)),
             )
         except (ValueError, KeyError, TypeError, AttributeError, IndexError, zlib.error):
             return cls()
@@ -247,7 +261,12 @@ def _memory(value: Mapping[str, Any]) -> Memory:
         if call not in CALLS:
             raise ValueError("no such call")
         calls[school] = (Call(call, posted, shift, clock), int(since))
-    return Memory(calls=calls, told=str(value["told"]), pushed=int(value["pushed"]))
+    return Memory(
+        calls=calls,
+        cards={str(school) for school in value["cards"]},
+        told=str(value["told"]),
+        pushed=int(value["pushed"]),
+    )
 
 
 def take(db: D1, now: int, until: int) -> Seen | None:
@@ -257,7 +276,8 @@ def take(db: D1, now: int, until: int) -> Seen | None:
     Raises:
         D1Error: the row cannot be written.
     """
-    rows = db.query(TAKE_SQL, (until, now))
+    # The run's own name: asked again after a lost answer, the turn is still its own.
+    rows = db.query(TAKE_SQL, (until, now, secrets.token_hex(8)))
     return Seen.unpack(str(rows[0].get("value"))) if rows else None
 
 
@@ -293,14 +313,18 @@ def write_sent(db: D1, phones: Sequence[Phone], today: date) -> None:
         db.query(SENT_SQL, (_json(rows),))
 
 
-def delete_gone(db: D1, phones: Sequence[Phone]) -> None:
-    """Deletes phones Apple says are gone, unless they have a new token by now."""
+def delete_gone(db: D1, phones: Sequence[Phone]) -> list[Phone]:
+    """Deletes phones Apple says are gone, and gives those that have a new token by now."""
+    deleted: set[str] = set()
     for some in _chunks(phones):
-        db.query(
+        rows = db.query(
             "DELETE FROM phones WHERE id IN (SELECT json_extract(value, '$[0]') FROM json_each(?1))"
-            " AND token IN (SELECT json_extract(value, '$[1]') FROM json_each(?1))",
+            " AND token IN (SELECT json_extract(value, '$[1]') FROM json_each(?1))"
+            " RETURNING id",
             (_json([[phone.id, phone.token] for phone in some]),),
         )
+        deleted |= {str(row.get("id")) for row in rows}
+    return [phone for phone in phones if phone.id not in deleted]
 
 
 def drop_start_tokens(db: D1, phones: Sequence[Phone]) -> None:

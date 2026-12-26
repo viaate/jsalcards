@@ -31,7 +31,7 @@ class Morning:
 
     def __init__(self, *schools: str, chance: int | None = 88, day: date = DAY) -> None:
         self.unit = Unit(day, channel="chan", evening=64, midnight=79)
-        self.memory = Memory(calls=dict.fromkeys(schools or (HOME,)))
+        self.memory = Memory(calls=dict.fromkeys(schools or (HOME,)), cards=set(schools or (HOME,)))
         self.view = View(ZONE, chance, near=3)
         self.steps: list[tuple[str, Step]] = []
 
@@ -63,7 +63,7 @@ def test_a_start_an_update_and_an_end_to_the_byte() -> None:
     """The bodies docs/notify.md and the app have."""
     now = datetime.fromtimestamp(1_799_748_000, UTC)
     unit = Unit(DAY, channel="chan", evening=64, midnight=79)
-    memory = Memory(calls={HOME: None})
+    memory = Memory(calls={HOME: None}, cards={HOME})
     view = View(ZONE, 88, near=3)
     step = card.decide(now, unit, view, memory)
     assert step.does == "start"
@@ -86,6 +86,7 @@ def test_a_start_an_update_and_an_end_to_the_byte() -> None:
     later = datetime.fromtimestamp(1_799_750_820, UTC)
     others = {f"13000000001{n}": None for n in range(3)}
     memory.calls |= {OTHER: None, **others}
+    memory.cards |= {OTHER, *others}
     view = replace(view, calls={OTHER: CLOSED})
     card.take_in(memory, view, later)
     step = card.decide(later, unit, view, memory)
@@ -247,7 +248,8 @@ def test_a_dead_night_leaves_no_card_after_a_quarter_to_twelve() -> None:
 
 
 def shown(calls: dict[str, Call | None]) -> dict[str, Any]:
-    memory = Memory(calls={k: None if c is None else (c, 0) for k, c in calls.items()})
+    kept = {k: None if c is None else (c, 0) for k, c in calls.items()}
+    memory = Memory(calls=kept, cards=set(kept))
     value, _left = card.content(at(6), Unit(DAY, "c"), View(ZONE, 50), memory, none=False)
     return value
 
@@ -266,7 +268,7 @@ def test_the_unit_says_what_most_of_its_schools_say() -> None:
 
 def test_at_most_twelve_others_and_every_card_fits_apples_sizes() -> None:
     many = {f"13000000{n:04}": Call("closed", 1_799_750_400 + n, 120, n) for n in range(40)}
-    memory = Memory(calls={school: (call, 0) for school, call in many.items()})
+    memory = Memory(calls={school: (call, 0) for school, call in many.items()}, cards=set(many))
     unit = Unit(DAY, "c" * 64, evening=100, midnight=100)
     value, left = card.content(at(6), unit, View(ZONE, 100, near=99), memory, none=False)
     assert (len(value["others"]), left) == (12, 27)
@@ -336,7 +338,8 @@ def test_the_school_clock_holds_on_a_clock_change_day(day: date) -> None:
 
 def test_when_apple_stops_trying() -> None:
     unit = Unit(DAY, "c")
-    assert card.start_expires(at(5), unit, ZONE) == int(at(7).timestamp())
+    assert card.start_expires(at(5), unit, ZONE) == int(at(5, 30).timestamp())
+    assert card.start_expires(at(6, 45), unit, ZONE) == int(at(7).timestamp())
     assert card.start_expires(at(7), unit, ZONE) == int(at(7, 1).timestamp())
     eight = 8 * 3600
     assert card.change_expires(at(6), unit, ZONE, eight) == int(at(12).timestamp())

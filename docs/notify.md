@@ -238,7 +238,7 @@ least once an hour (the chance loop: every pass, which adds the 0.6 million by
 our own sums to the 3.3 million counted at 5,000 accounts). Each line in the Actions log ends with the rows its
 run read.
 So the free plan holds about 5,000 accounts with notifications on such a day, with
-a million rows left for sign-ins and saved schools; past that, the sender needs a
+a million rows left for sign-ins and saved schools (and fewer with [iPhones](#iphones) on); past that, the sender needs a
 table of who saved which school, so that it need not walk every account.
 
 ## iPhones
@@ -274,10 +274,13 @@ until the owner switches them on.
 | Noon | the channels are deleted |
 
 A district's cards share one channel, so they end together, when the last of the
-schools they are about is done. A school with no district has a channel of its
+schools with a card is done. A school with no district has a channel of its
 own. A call that only leaves the map stays on the card, as with notifications:
 only "open" takes it back. A delay that names no start is counted from 8 AM, one
 that names no length as two hours. The end of a card never rings.
+A card names up to 12 schools that say something else than most of their district; with
+more, those past the twelfth show the district's word, and the log counts them (`NotShown`).
+A phone that is off gets its card only if it comes back within half an hour.
 
 ### The job
 
@@ -303,7 +306,13 @@ it can stop the site's own notifications.
    after 110, 130 and 145 seconds. What is left goes out at the next pass, in
    another order.
 5. After each batch it writes what Apple took (`phones.sent`). A run that dies
-   sends at most one batch a second time.
+   sends at most one batch a second time. The same alert then takes the place of the
+   first one, but it may ring twice, and a phone may show two cards.
+
+The job talks to Apple over one connection of its own (`wire.py`). When Apple closes
+it, Apple names the last push it still answers: those answers are waited for, and
+only the rest goes out again. When a connection breaks with no word, its alerts go out
+once more (they may ring twice), and its card starts do not: no card is better than two.
 
 **What Apple answers** (`apns.py`):
 
@@ -311,10 +320,16 @@ it can stop the site's own notifications.
 |---|---|
 | 200 | sent, and written down |
 | 410, `BadDeviceToken`, `DeviceTokenNotForTopic` | the phone is gone: its row is deleted (a dead card token is only set to nothing). Not if the app was there on a later day than the one Apple names |
-| more than half of 20 or more phones gone | our mistake: nobody is deleted, one warning |
-| 429, 5xx, no answer | at the next pass |
+| more than half of 20 or more phones gone | maybe our mistake: nobody is deleted, one warning, the others still get theirs |
+| 19 of 20 or more of 200 phones gone | surely our mistake: nothing more is sent in this pass |
+| 429, 5xx, no answer, or an answer Apple's pages do not name | at the next pass; after 40 in a row, or 3 dead connections, that host gets nothing more in this pass |
 | 403 | our key is wrong: that host gets nothing more in this pass, one warning, nobody is deleted |
-| another 4xx | counted (`failures`), the phone stays |
+| another 4xx | counted (`failures`), the phone stays. The same one 20 times in a row: that kind of push stops for this pass, one warning |
+
+After a wrong key, or 19 of 20 phones gone, no phone is read for half an hour, and after
+a second pass in a row with Apple down, for a quarter of an hour: each try reads the
+phones that wait again. Cards that are up are still tried, and the first push Apple
+takes ends the wait. (To try at once with a new key, delete the `seen` row.)
 
 A line in the Actions log holds counts and Apple's own words for a problem, never
 a phone's token, a name or a key.
@@ -360,8 +375,12 @@ run makes at most one call to GitHub's API. A pass with nothing new reads two ro
 writes two. For 10,000 phones with two schools each, on a day with a first chance, a
 rise, the evening check, a delay, a closing and the card for everyone, the test
 (`tests/notify/test_phones_storm.py`) counts under 750,000 rows read and 65,000
-written. The free plan's 100,000 rows written a day are for the site's own
-notifications too, so on such a day about 10,000 phones and 3,500 accounts fit.
+written. The free plan's 100,000 rows written and 5 million read a day are for the
+whole site: the site's own notifications (49,000 written and 3.9 million read with
+5,000 accounts on such a day, above), sign-ins and saved schools too. When they are used
+up nobody gets anything until midnight UTC, on the site or on a phone. So 10,000 phones fit only while
+there are few accounts with notifications, about 1,000; before both grow past that, the
+free plan is too small.
 
 ### Apple's own pages
 

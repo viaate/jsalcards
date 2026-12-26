@@ -77,11 +77,16 @@ def refuse(status: int, reason: str, **more: Any) -> Reply:
 class FakeApple:
     """What it answers and what it got. ``answer`` may take over a request (``None``: the
     usual answer); ``silent`` requests get no answer at all; ``cut`` closes the connection
-    with a GOAWAY before this many answers on it."""
+    with a GOAWAY before this many answers on it.
+
+    ``script`` is for what Apple does in the middle of many requests: with ``hold`` requests in
+    on one connection, none answered yet, it runs with that connection and their numbers."""
 
     answer: Callable[[Asked], Reply | None] = lambda _asked: None
     silent: Callable[[Asked], bool] = lambda _asked: False
     cut: list[int] = field(default_factory=list)
+    hold: int = 0
+    script: Callable[["_Line", list[int]], None] | None = None
     streams: int = 1000
     now: Callable[[], float] | None = None
     """The clock the sign-in tokens are held to (``None``: they are not held to a time)."""
@@ -91,6 +96,7 @@ class FakeApple:
     connections: int = 0
     most_at_once: int = 0
     faults: list[str] = field(default_factory=list)
+    took: set[str] = field(default_factory=set)
     port: int = 0
     folder: Path = field(default_factory=Path)
 
@@ -239,6 +245,25 @@ class _Line(asyncio.Protocol):
         self.h2 = h2.connection.H2Connection(config)
         self.open: dict[int, tuple[dict[str, str], bytearray]] = {}
         self.answered = 0
+        self.held: dict[int, Asked] = {}
+
+    def say(self, stream: int, *, data: bool = True) -> None:
+        """The usual answer to a held request (``data`` false: its body is still to come)."""
+        status, value, more = self.fake.reply(self.held[stream])
+        body = json.dumps(value).encode() if value else b""
+        head = [(":status", str(status)), *more.items()]
+        self.h2.send_headers(stream, head, end_stream=not body)
+        if body and data:
+            self.h2.send_data(stream, body, end_stream=True)
+
+    def goaway(self, last: int) -> None:
+        """GOAWAY as bytes, as ``h2`` sends nothing after its own."""
+        self.transport.write(self.h2.data_to_send())
+        body = last.to_bytes(4) + (0).to_bytes(4)
+        self.transport.write(len(body).to_bytes(3) + bytes([7, 0]) + (0).to_bytes(4) + body)
+
+    def allow(self, streams: int) -> None:
+        self.h2.update_settings({h2.settings.SettingCodes.MAX_CONCURRENT_STREAMS: streams})
 
     def connection_made(self, transport: Any) -> None:
         self.transport = transport
@@ -290,6 +315,12 @@ class _Line(asyncio.Protocol):
         self.fake.asked.append(asked)
         if self.fake.silent(asked):
             return
+        if self.fake.script is not None and self.answered:
+            self.held[stream] = asked
+            if len(self.held) == self.fake.hold:
+                script, self.fake.script = self.fake.script, None
+                script(self, list(self.held))
+            return
         status, value, more = self.fake.reply(asked)
         data = json.dumps(value).encode() if value else b""
         self.h2.send_headers(stream, [(":status", str(status)), *more.items()], end_stream=not data)
@@ -302,7 +333,7 @@ class _Line(asyncio.Protocol):
         self.answered += 1
 
 
-def _certificate(folder: Path) -> ssl.SSLContext:
+def certificate(folder: Path) -> ssl.SSLContext:
     private = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
     now = datetime.now(UTC)
@@ -349,7 +380,7 @@ def serve_apple(folder: Path) -> Iterator[FakeApple]:
     """The server, on a thread of its own."""
     fake = FakeApple(folder=folder)
     loop = asyncio.new_event_loop()
-    context = _certificate(folder)
+    context = certificate(folder)
     lines: list[_Line] = []
 
     def line() -> _Line:

@@ -95,6 +95,9 @@ class Memory:
 
     calls: dict[str, tuple[Call, int] | None] = field(default_factory=dict)
     """The schools its cards are about: each one's call, and when a pass first saw it."""
+    cards: set[str] = field(default_factory=set)
+    """The schools a card was started for: only they decide what the cards say and when they
+    end."""
     told: str = ""
     """The hash of the calls its cards show."""
     pushed: int = 0
@@ -126,6 +129,8 @@ class Step:
     """A call or an end: Apple's priority 10, else 5."""
     starts: frozenset[str] = frozenset()
     """The schools a card may start for in this pass."""
+    left_out: int = 0
+    """The schools that differ and did not fit in ``others``."""
 
 
 NOTHING: Final = Step("nothing")
@@ -166,12 +171,10 @@ def remember(unit: Unit, now: datetime, zone: str, chance: int | None) -> None:
 
 def channel_due(now: datetime, unit: Unit, view: View) -> bool:
     """Whether a unit needs a channel now: from 4:30 to 7:00 AM on a storm morning."""
-    local = now.astimezone(ZoneInfo(view.zone))
     return (
         unit.channel is None
         and not unit.ended
-        and local.date() == unit.day
-        and MAKE_FROM <= local.time() < START_UNTIL
+        and may_start(now, unit, view.zone)
         and view.chance is not None
         and view.chance >= STORM
     )
@@ -196,10 +199,17 @@ def take_in(memory: Memory, view: View, now: datetime) -> None:
             memory.calls[school] = (call, int(now.timestamp()))
 
 
+def may_start(now: datetime, unit: Unit, zone: str) -> bool:
+    """Whether it is the time of the morning when channels are made and cards start."""
+    local = now.astimezone(ZoneInfo(zone))
+    return local.date() == unit.day and MAKE_FROM <= local.time() < START_UNTIL
+
+
 def ends_at(memory: Memory, unit: Unit, zone: ZoneInfo) -> datetime:
-    """When the last of a unit's schools is done."""
-    latest = _at(unit.day, NONE_OFF, zone) if not memory.calls else None
-    for kept in memory.calls.values():
+    """When the last of the schools with a card is done."""
+    calls = {school: kept for school, kept in memory.calls.items() if school in memory.cards}
+    latest = _at(unit.day, NONE_OFF, zone) if not calls else None
+    for kept in calls.values():
         if kept is None:
             end = _at(unit.day, NONE_OFF, zone)
         else:
@@ -215,9 +225,11 @@ def ends_at(memory: Memory, unit: Unit, zone: ZoneInfo) -> datetime:
 
 
 def _shown(memory: Memory, *, none: bool) -> dict[str, Call | None]:
+    """The schools with a card, and those one may still start for."""
     return {
         school: (NONE if none else None) if kept is None else kept[0]
         for school, kept in memory.calls.items()
+        if kept is None or school in memory.cards
     }
 
 
@@ -251,9 +263,10 @@ def content(
     """The changing part of the card, and how many schools did not fit in ``others``."""
     shown = _shown(memory, none=none)
     common = _common(shown.values())
+    # Those that said something first: they are the ones a wrong call would mislead.
     others = [
         {"s": school, **_fields(call)}
-        for school, call in sorted(shown.items())
+        for school, call in sorted(shown.items(), key=lambda one: (one[1] is None, one[0]))
         if _said(call) != _said(common)
     ]
     value = {
@@ -288,7 +301,7 @@ def decide(now: datetime, unit: Unit, view: View, memory: Memory) -> Step:
     clock = local.time() if local.date() == unit.day else time.max
     runs = unit.last is not None
     # "Nothing posted" is only said by a pass that could look.
-    value, _left_out = content(now, unit, view, memory, none=clock >= NONE_FROM and view.current)
+    value, left_out = content(now, unit, view, memory, none=clock >= NONE_FROM and view.current)
     if runs and now >= ends_at(memory, unit, zone):
         return Step("end", value, loud=True)
     starts: frozenset[str] = frozenset()
@@ -304,7 +317,7 @@ def decide(now: datetime, unit: Unit, view: View, memory: Memory) -> Step:
     called = calls_hash(value) != memory.told
     quiet = int(now.timestamp()) - memory.pushed >= AGAIN.total_seconds()
     if content_hash(value) != unit.last or quiet:
-        return Step("update", value, loud=called, starts=starts)
+        return Step("update", value, loud=called, starts=starts, left_out=left_out)
     return Step("nothing", value, starts=starts)
 
 
@@ -350,10 +363,11 @@ def change_body(now: datetime, step: Step) -> dict[str, Any]:
 
 
 def start_expires(now: datetime, unit: Unit, zone: str) -> int:
-    """A phone that is off gets no card once the starts are over."""
-    return max(
-        int(now.timestamp()) + 60, int(_at(unit.day, START_UNTIL, ZoneInfo(zone)).timestamp())
-    )
+    """A phone that is off gets no card half an hour later, nor once the starts are over: by
+    then its school may have posted, and a card never starts after that."""
+    unix = int(now.timestamp())
+    last = int(_at(unit.day, START_UNTIL, ZoneInfo(zone)).timestamp())
+    return max(unix + 60, min(unix + 1800, last))
 
 
 def change_expires(now: datetime, unit: Unit, zone: str, most: int) -> int:

@@ -643,6 +643,9 @@ jobs:
 
       - if: steps.count.outputs.send == 'true'
         name: Send the alerts and the storm card
+        # Under the job's own limit, so a pass that hangs is a failed step and not a cut job.
+        timeout-minutes: 3
+        continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

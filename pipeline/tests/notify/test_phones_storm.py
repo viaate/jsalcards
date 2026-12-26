@@ -32,7 +32,7 @@ from notify.phones_world import (
     ny,
 )
 from snowlight.notify import phones, phones_store
-from snowlight.notify.apns import Answer, Apple, Key, Said
+from snowlight.notify.apns import CARD_TOPIC, Answer, Apple, Key, Said
 from snowlight.schemas.vocab import Status
 
 COUNT = 10_000
@@ -53,9 +53,17 @@ class QuickApple(Apple):
     asked: list[Any] = field(default_factory=list)
 
     async def _ask(
-        self, base: str, method: str, path: str, headers: Mapping[str, str], body: bytes | None
+        self,
+        base: str,
+        call: tuple[str, str],
+        headers: Mapping[str, str],
+        body: bytes | None,
+        *,
+        once: bool = False,
     ) -> Answer:
         assert base
+        method, path = call
+        assert once == (headers.get("apns-topic") == CARD_TOPIC), "only a start goes out once"
         self.requests += 1
         self.watch.now += self.cost
         self.asked.append((method, path, headers, body))
