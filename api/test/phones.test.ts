@@ -235,16 +235,16 @@ describe('POST /v1/phones', () => {
     await add(body(), { at: midnight });
   });
 
-  it('holds 10,000 in all, also when the last places are asked for at once', async () => {
+  it('holds 5,000 in all, also when the last places are asked for at once', async () => {
     await add();
-    await api.sql("UPDATE counters SET value = 9998 WHERE name = 'phones'");
+    await api.sql("UPDATE counters SET value = 4998 WHERE name = 'phones'");
     const all = await Promise.all(
       Array.from({ length: 8 }, () => call('POST', '/v1/phones', body())),
     );
     assert.equal(all.filter((r) => r.status === 201).length, 2);
     for (const r of all.filter((x) => x.status !== 201))
       assert.deepEqual([r.status, r.body], [503, { error: 'full' }]);
-    assert.equal(await total(), 10_000);
+    assert.equal(await total(), 5000);
     assert.equal((await api.sql('SELECT 1 FROM phones')).length, 3);
   });
 });

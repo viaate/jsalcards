@@ -1,5 +1,5 @@
 /**
- * What each route of phones and friends costs in D1 rows with both full: 10,000 phones with two
+ * What each route of phones and friends costs in D1 rows with both full: 5,000 phones with two
  * schools each, and 3,000 people in groups of ten. The free plan gives the whole site 5 million
  * rows read and 100,000 written a day, so a route that starts to read a table shows here.
  * ROWS=show prints what each one read and wrote.
@@ -27,7 +27,7 @@ before(async () => {
      SELECT substr('pppppppppppppppppppppp' || i, -22), '${hash(key(1))}', printf('%064d', i), 'production',
        '[{"id":"130000000001","name":"Lincoln High"},{"id":"130000000002","name":"Maple Grove Middle"}]',
        1, 1, 50, 0, '20:00', '22:00', '05:00', 0, '2027-01-04', '2027-01-04' FROM n`,
-    9998,
+    4998,
   );
   await api.sql(
     `INSERT INTO phone_schools SELECT s.value, p.id FROM phones p, json_each('["130000000001","130000000002"]') s`,
@@ -48,11 +48,11 @@ before(async () => {
       hash(key(i)),
       `m${k}`,
     );
-  await api.sql("INSERT INTO counters (name, value) VALUES ('phones', 9999), ('friends', 2989)");
+  await api.sql("INSERT INTO counters (name, value) VALUES ('phones', 4999), ('friends', 2989)");
 });
 after(() => api.close());
 
-it('stays within a few rows a request with 10,000 phones and 3,000 friends', async () => {
+it('stays within a few rows a request with 5,000 phones and 3,000 friends', async () => {
   const table: Record<string, { read: number; written: number; queries: number }> = {};
   let ip = 0;
   async function cost(
@@ -142,7 +142,15 @@ it('stays within a few rows a request with 10,000 phones and 3,000 friends', asy
   const pick = { day: DAY, side: 'closed', streak: 2, right: 2, told: 2, flakes: 2 };
   await cost('GET friends, first of the day', [16, 1], 'GET', `${F}?day=${DAY}`, { token: a });
   await cost('GET friends', [15, 0], 'GET', `${F}?day=${DAY}`, { token: a });
-  await cost('PUT friends, a pick', [16, 1], 'PUT', `${F}/me`, { token: a, send: pick });
+  await cost('PUT friends, a pick, counted', [17, 3], 'PUT', `${F}/me`, {
+    token: a,
+    send: { ...pick, side: 'open' },
+  });
+  await cost('PUT friends, a pick', [17, 1], 'PUT', `${F}/me`, {
+    token: a,
+    send: pick,
+    at: NOW + 1,
+  });
   await cost('PUT friends, nothing new', [15, 0], 'PUT', `${F}/me`, { token: a, send: pick });
   await cost('POST look', [16, 1], 'POST', `${F}/look`, { token: a, send: { day: DAY } });
   const { code } = await cost('POST code', [20, 4], 'POST', `${F}/code`, { token: a });

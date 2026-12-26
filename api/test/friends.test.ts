@@ -440,6 +440,38 @@ describe('picking', () => {
   });
 });
 
+describe('changes from one address', () => {
+  const written = (r: { headers: Headers }) => Number(r.headers.get('X-Test-Rows')!.split(',')[1]);
+
+  it('are counted one in eight, and stop at the limit until the next UTC day', async () => {
+    const { key } = await make();
+    const ip = '203.0.113.7';
+    const change = (n: number, at: number, from = ip) =>
+      call('PUT', '/v1/friends/me', key, { ...COUNTS, flakes: n }, { ip: from, at });
+    const count = async () =>
+      (await api.sql("SELECT count FROM rate_limits WHERE bucket LIKE 'friend-changes:%'"))[0]
+        ?.count ?? 0;
+    for (let ms = 1; ms <= 24; ms++) assert.equal((await change(ms, NOW + ms)).status, 200);
+    assert.equal(await count(), 3);
+    // The same again is no change, so it is not counted.
+    assert.equal(written(await change(24, NOW + 32)), 0);
+    assert.equal(await count(), 3);
+
+    await api.sql("UPDATE rate_limits SET count = 300 WHERE bucket LIKE 'friend-changes:%'");
+    for (const at of [NOW + 40, NOW + 41]) {
+      const r = await change(99, at);
+      assert.deepEqual([r.status, r.body], [429, { error: 'slow_down', retry_after: 3 * 3600 }]);
+      assert.equal(written(r), 0);
+      fails(await pick(key, 'closed', { ip, at }), 429, 'slow_down');
+    }
+    // Looking at the group goes on, and so do the others.
+    assert.equal((await get(key, { ip })).status, 200);
+    assert.equal((await change(100, NOW + 41, '203.0.113.8')).status, 200);
+    const midnight = Date.parse('2027-01-12T00:00:00Z');
+    assert.equal((await change(101, midnight)).status, 200);
+  });
+});
+
 describe('a pick is never changed with the others’ in sight', () => {
   it('by a request begun before 9 PM and finished after', async () => {
     const a = await make();

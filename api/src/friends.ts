@@ -11,7 +11,7 @@
  * only once the asker looked, or from 9 PM. No other answer here carries one.
  */
 
-import { requireAdmin, DAY_MS, bucket, slowDown, tokenHash } from './auth';
+import { requireAdmin, DAY_MS, bucket, countSomeToday, slowDown, tokenHash } from './auth';
 import { audit } from './account';
 import { addDays, calendarDate, endOfDay, localClock } from './days';
 import { HttpError, clientIp, clientOf, json, readBody, type Env } from './http';
@@ -40,6 +40,12 @@ export const WRONG_CODES = 20;
 const WRONG_WINDOW = 15 * 60 * 1000;
 /** New invite codes one person may ask for in a day. */
 export const CODES_PER_DAY = 20;
+/**
+ * Changes of picks and counts from one address in a UTC day, counted one in eight, so about 2,400.
+ * Each writes a row, and the rows of a day are the whole site's: without this one phone could use
+ * them all up, and the site's own notifications with them.
+ */
+export const CHANGES_FROM_ONE = 300;
 
 /** The time zones of US schools, by exact name: a formatter is kept for each one ever used. */
 const ZONES = [
@@ -464,6 +470,8 @@ export async function putPick(env: Env, request: Request, now: number): Promise<
     ['day', 'side', 'streak', 'right_picks', 'told_picks', 'flakes', 'seen_on'] as const
   ).filter((column) => next[column] !== me[column]);
   if (columns.length > 0) {
+    const from = await bucket('friend-changes', clientOf(clientIp(request)));
+    await countSomeToday(env, from, CHANGES_FROM_ONE, now);
     const sets = columns.map((column, i) => `${column} = ?${i + 5}`);
     // From the row as it is when written: a look for this day stays, one for another day does not.
     if (newPick) sets.push('looked = looked * (day IS ?2)');

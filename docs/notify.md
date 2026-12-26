@@ -284,11 +284,15 @@ A phone that is off gets its card only if it comes back within half an hour.
 
 ### The job
 
-`phones` runs after `publish` in every live-ingest run, beside `notify`; no job
-waits for it. It has 4 minutes and is `continue-on-error`. Its first step stops
+`phones` runs after `publish` in a live-ingest run, beside `notify`; no job
+waits for it. The `watch` job, which runs in every run anyway and which nothing
+else waits for, reads `pipeline/config/phones.yaml` at its end and says `phones=on`
+or `phones=off`. While both switches are off, or the file can't be read, `phones` is
+skipped and GitHub is asked for no machine; a skipped job leaves the run green.
+It has 4 minutes and is `continue-on-error`. Its first step stops
 with one line, before any setup, when a secret of Apple's or Cloudflare's is
-missing, both switches are off, the tables are not there, or there is no phone
-and no channel left to delete. Then `python -m snowlight.notify.phones` makes one
+missing, the tables are not there, or there is no phone and no channel left to
+delete. Then `python -m snowlight.notify.phones` makes one
 pass and always exits 0. It is not one of the `snowlight` commands, so nothing in
 it can stop the site's own notifications.
 
@@ -339,6 +343,19 @@ are in the `card` row before a card starts, so a run that dies leaves none
 running. Once a day, from 20:00 UTC, the job compares Apple's own list with that
 row and deletes the rest. So nothing else may make channels for this app.
 
+### What the app can count on
+
+- **`started` is written after Apple took the start**, in `phones.sent`
+  (`"<school>|card|<day>": "started"`), and never before. A run that dies in between
+  can start up to 200 cards a second time at the next pass. So the app must look for
+  two cards of one school and day and end the older one itself. Written first, the same
+  fault would leave those phones with no card at all.
+- A start that got no answer counts as started and is never sent again.
+- A morning is a storm morning from a 30% chance on (`STORM` in `card.py`), in the
+  first pass from 5 AM school time that sees it.
+- The Worker never touches `sent`, so a phone that signs up again with the same
+  token is not told a thing twice.
+
 ### Tables
 
 `phones`, `phone_schools` and `phone_state` (migration `0007_phones.sql`). The
@@ -352,6 +369,11 @@ next pass reads every phone and starts it anew.
 
 ### What the owner does
 
+0. Before anything: the privacy page (`web/src/copy-legal.ts`) must say what a phone's
+   row holds: Apple's address for the phone, its 1 to 5 schools, its choices, the log of
+   what it was told, and that it goes when alerts are turned off or after 90 days unseen.
+   It speaks of browsers and accounts today. Then `PHONES = "on"` in `api/wrangler.toml`
+   (docs/accounts.md, Phones and friends).
 1. In the Apple developer account: tick **Push Notifications** and, for the card,
    **Broadcast** for the app's id, and make a key for Apple Push Notifications
    service that works in production.
@@ -371,16 +393,33 @@ at all: cards that are up go stale after 90 minutes and Apple takes them down af
 ### Free plan use
 
 Apple's service costs nothing. While both switches are off, or a key is missing, a
-run makes at most one call to GitHub's API. A pass with nothing new reads two rows and
-writes two. For 10,000 phones with two schools each, on a day with a first chance, a
-rise, the evening check, a delay, a closing and the card for everyone, the test
-(`tests/notify/test_phones_storm.py`) counts under 750,000 rows read and 65,000
-written. The free plan's 100,000 rows written and 5 million read a day are for the
-whole site: the site's own notifications (49,000 written and 3.9 million read with
-5,000 accounts on such a day, above), sign-ins and saved schools too. When they are used
-up nobody gets anything until midnight UTC, on the site or on a phone. So 10,000 phones fit only while
-there are few accounts with notifications, about 1,000; before both grow past that, the
-free plan is too small.
+run makes one call to GitHub's API. A pass with nothing new reads two rows and
+writes two. The free plan's 100,000 rows written and 5 million read a day are for the
+whole site, and when they are used up nobody gets anything until midnight UTC, on the
+site or on a phone. So the API takes **5,000 phones** at first (`MAX_PHONES` in
+`api/src/phones.ts`); one more is told "full".
+
+A big storm day with 5,000 phones and 3,000 friends, everything on:
+
+| Part | Rows written | Rows read | From |
+|---|---|---|---|
+| This sender: a first chance, a rise, the evening check, a delay, a closing and the card for everyone | 28,000 | 330,000 | counted (`tests/notify/test_phones_storm.py`), and 300 passes of the sender's own memory |
+| Phones that sign up or change | 10,000 | 40,000 | our sum: 500 new ones and 500 changes, at `api/test/app-rows.test.ts`'s rows |
+| Friends in Call it | 14,000 | 500,000 | our sum: 9 of 10 play, 11 looks at the group and 3 changes each |
+| The live reader | up to 30,000 | few | its own limit (docs/live.md) |
+| The site's own notifications, 1,000 accounts | 11,000 | 1.2 million | counted, above |
+| **Together** | **93,000** | **2.1 million** | |
+
+So it fits with about 1,500 accounts that get notifications, not with the 5,000 (49,000
+written) that would fit alone. With Call it's friends off there is room for about 3,000.
+A day on which 2,000 new phones sign up (12 rows each) writes 18,000 more, and does not fit
+beside such a storm.
+
+**To raise it**: look at the database's own page at Cloudflare for the rows written on a
+real storm day. Each 1,000 phones more cost about 5,500 rows written and 65,000 read on such a
+day, whether or not they are on the same schools. If that fits, change `MAX_PHONES` and the
+numbers in `api/test/phones.test.ts`, `api/test/golden.test.ts`, here and in
+docs/accounts.md, and push. The sender itself is tested with 10,000.
 
 ### Apple's own pages
 

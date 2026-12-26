@@ -327,9 +327,10 @@ GitHub Actions sends.
   `no_phone`.
 - The same iPhone again takes its old row's place, and keeps what it was already told (`sent`,
   which only the sender writes), so nobody is told a thing twice.
-- Limits: 60 new phones an hour from one address, 2,000 a UTC day, 10,000 in all, and 300 changes
-  a UTC day from one address, 3,000 in all (a change can write 20 rows, and the whole site has
-  100,000 a day). A phone not seen for 90 days is deleted.
+- Limits: 60 new phones an hour from one address, 2,000 a UTC day, 5,000 in all (docs/notify.md,
+  Free plan use, says why and how to raise it), and 300 changes a UTC day from one address, 3,000
+  in all (a change can write 20 rows, and the whole site has 100,000 a day). A phone not seen for
+  90 days is deleted.
 
 **Friends** (`api/src/friends.ts`, `0008_friends.sql`): groups of up to 10 people for the game Call
 it, joined with a 12-letter code. A person is a made-up name (two words from
@@ -341,17 +342,30 @@ key and the server keeps only its SHA-256. A school is never sent.
   your own pick), or from 9 PM. One function has that rule (`groupFor`), and no other answer
   carries a pick.
 - The one who made the group is its keeper and can remove people. Someone removed cannot come back
-  with the same key, and the invite code ends with the removal, so that a new key cannot use it
-  either; make a new code to invite someone else. When the keeper leaves, whoever joined first
+  with the same key (its SHA-256 stays until the group ends), and the invite code ends with the
+  removal, so that a new key cannot use it either. The keeper's app then makes a new code with one
+  call, `POST /v1/friends/code`; until it does, nobody can join. When the keeper leaves, whoever joined first
   takes over.
 - An invite code works for about a week, and a new one ends the one before it.
+- The app asks for the group (`GET /v1/friends`) every minute for the first 5 minutes the screen is
+  open, then every 5 minutes. No limit of ours stops it, but the free plan's 100,000 requests a day
+  are for the whole API: 3,000 people with the screen open for half an hour make 30,000 (asking
+  every minute all the time, 90,000).
 - Limits for one address: 20 new groups an hour, 60 people joining an hour, 20 wrong codes in 15
-  minutes. 20 new codes a day for one person. 3,000 people in all.
+  minutes, and about 2,400 changes of picks and counts a UTC day (one in eight is counted, so that
+  counting costs little). 20 new codes a day for one person. 3,000 people in all.
 - Someone who leaves is deleted at once, a group with its last person. A person not seen for 60
   days is deleted, and every group on June 30 (a run missed that day is made up on the next).
 - **A report** names someone by their ref, six letters and numbers. As the admin,
   `DELETE /v1/admin/friends/<ref>` removes that person, and with the body `{"group":true}` their
   whole group. The admin log keeps the ref and how many people the group had, nothing else.
+
+**Before a switch goes on**: the privacy page (`web/src/copy-legal.ts`) must say what the part
+keeps. Today it names only accounts and browsers; it says Call it shows your username, which
+friends don't use, and that we use an address only for sign-in and sign-up limits, while these
+parts count by a scrambled form of it for up to two days too. Before `FRIENDS`, the admin log also needs
+words for `delete_friend` and `delete_friend_group` (`web/src/copy-account.ts`; it says "Other
+change" until then).
 
 The totals are one row each in `counters`, moved with every row added or taken away and counted
 again by the daily run, so no request reads a whole table. What each route reads and writes is held

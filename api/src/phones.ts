@@ -11,17 +11,21 @@
  * schools do.
  */
 
-import { DAY_MS, bucket, hitUpTo, slowDown, tokenHash } from './auth';
+import { DAY_MS, bucket, countToday, slowDown, tokenHash } from './auth';
 import { HttpError, clientIp, clientOf, json, readBody, type Env } from './http';
 import { DEFAULTS, changedSettings, type NotifySettings } from './notify';
 import { b64url, fromB64url, bytesEqual, randomBytes, sha256, utcDay } from './util';
 import * as v from './validate';
 
 const HOUR_MS = 60 * 60 * 1000;
-/** New phones from one address in an hour, from everywhere in a day, and in all. */
+/**
+ * New phones from one address in an hour, from everywhere in a day, and in all. The last one is
+ * what the free database can write for on a storm day (docs/notify.md, Free plan use, says how to
+ * raise it).
+ */
 export const NEW_PER_HOUR = 60;
 export const NEW_PER_DAY = 2000;
-export const MAX_PHONES = 10_000;
+export const MAX_PHONES = 5000;
 /**
  * Changes in a UTC day, from one address and from everywhere: a phone's new choices, and a known
  * token sent as new. A change writes up to 20 rows, so without these one address could use up
@@ -80,14 +84,6 @@ const COLUMNS = [
 
 function requireOn(env: Env): void {
   if (env.PHONES !== 'on') throw new HttpError(404, 'not_found');
-}
-
-/** Counts one in a bucket of this UTC day, as the database's own limit of rows written goes. */
-async function countToday(env: Env, name: string, limit: number, now: number): Promise<void> {
-  if ((await hitUpTo(env, `${name}:${utcDay(now)}`, limit, DAY_MS, now)) !== null)
-    throw new HttpError(429, 'slow_down', {
-      retry_after: Math.ceil((DAY_MS - (now % DAY_MS)) / 1000),
-    });
 }
 
 async function countChange(env: Env, request: Request, now: number): Promise<void> {

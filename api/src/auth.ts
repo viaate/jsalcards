@@ -10,6 +10,7 @@ import {
   randomHex,
   secretEqual,
   sha256,
+  utcDay,
 } from './util';
 
 export const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -327,6 +328,38 @@ export async function slowDown(
 ): Promise<void> {
   const wait = await hitUpTo(env, name, limit, windowMs, now);
   if (wait !== null) throw new HttpError(429, 'slow_down', { retry_after: wait });
+}
+
+const tooManyToday = (now: number): HttpError =>
+  new HttpError(429, 'slow_down', { retry_after: Math.ceil((DAY_MS - (now % DAY_MS)) / 1000) });
+
+/** Counts one in a bucket of this UTC day, as the database's own limit of rows written goes. */
+export async function countToday(
+  env: Env,
+  name: string,
+  limit: number,
+  now: number,
+): Promise<void> {
+  if ((await hitUpTo(env, `${name}:${utcDay(now)}`, limit, DAY_MS, now)) !== null)
+    throw tooManyToday(now);
+}
+
+/**
+ * `countToday` for something that itself writes one row: only every eighth is counted (by the
+ * clock's last ms, which nobody outside can aim at), so `limit` is about eight times as many, and
+ * the counting costs far less than what it holds back. The others only look.
+ */
+export async function countSomeToday(
+  env: Env,
+  name: string,
+  limit: number,
+  now: number,
+): Promise<void> {
+  if (now % 8 === 0) return countToday(env, name, limit, now);
+  const full = await env.DB.prepare('SELECT 1 FROM rate_limits WHERE bucket = ?1 AND count >= ?2')
+    .bind(`${name}:${utcDay(now)}`, limit)
+    .first();
+  if (full !== null) throw tooManyToday(now);
 }
 
 /** Gives back one attempt, for a login that turned out right. */
