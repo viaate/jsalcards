@@ -9,6 +9,7 @@ on:
       - ".github/workflows/join-proof.yml"
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: join-proof
   cancel-in-progress: true
@@ -19,8 +20,8 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - {part: tap, what: again}
-          - {part: looks, what: dress}
+          - {part: tap, what: calm}
+          - {part: tap, what: busy}
     name: ${{ matrix.part }}, ${{ matrix.what }}
     runs-on: macos-26
     timeout-minutes: 110
@@ -39,3 +40,33 @@ jobs:
           name: join-${{ matrix.part }}-${{ matrix.what }}
           path: out
           retention-days: 7
+
+  # One sheet of the joined app, out of the pictures the runs named here kept.
+  sheet:
+    name: sheet
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The pictures
+        run: |
+          set -euo pipefail
+          for name in ios-screens-full ios-screens-full-map ios-shots-ipad ios-shots-duo; do
+            gh run download 51985378941 -R "$GITHUB_REPOSITORY" -n "$name" -D "in/$name"
+          done
+          gh run download 51985378922 -R "$GITHUB_REPOSITORY" -n join-looks-dress -D in/join-looks-dress
+          gh run download 51974106000 -R "$GITHUB_REPOSITORY" -n join-card-phone -D in/join-card-phone
+      - name: The sheet
+        run: |
+          python3 -m pip install --quiet pillow
+          mkdir -p out
+          python3 proof/sheet/make.py in out/app-join-sheet.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-join
+          path: out/app-join-sheet.png
+          retention-days: 90

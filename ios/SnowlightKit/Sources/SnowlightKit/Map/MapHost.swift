@@ -964,6 +964,11 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
         tellCountry(mapView)
         tellSpot(mapView, isLater: true)
+        #if DEBUG
+        if place == MapHost.Place.tab, let model = model {
+            Tour.noteMapRest(mapView, byHand: byHand, isWhole: model.showsWholeCountry(MapHostWatch.camera(of: mapView)))
+        }
+        #endif
         guard byHand, place == MapHost.Place.tab, let model = model else {
             return
         }

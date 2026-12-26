@@ -52,7 +52,19 @@ final class MapTaps: NSObject, UIGestureRecognizerDelegate {
             }
         }
         map.addGestureRecognizer(tap)
+        #if DEBUG
+        // Beside the engine's own ear, which it heard first: only told, for a test whose drag did nothing.
+        for case let pan as UIPanGestureRecognizer in map.gestureRecognizers ?? [] where pan.maximumNumberOfTouches == 1 {
+            pan.addTarget(self, action: #selector(MapTaps.dragged(_:)))
+        }
+        #endif
     }
+
+    #if DEBUG
+    @objc private func dragged(_ recognizer: UIPanGestureRecognizer) {
+        Tour.noteMapDrag(recognizer)
+    }
+    #endif
 
     @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == UIGestureRecognizer.State.ended, let map = map else {
@@ -78,6 +90,9 @@ final class MapTaps: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         touched = DeviceClock.forward()
         wasStill = MapMarks.wasStill(touched: touched, moved: lastMoved())
+        #if DEBUG
+        Tour.noteMapTouch(at: touch.location(in: nil), made: touch.timestamp)
+        #endif
         return true
     }
 }

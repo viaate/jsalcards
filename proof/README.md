@@ -14,4 +14,4 @@ is in the log ("PROOF not ..."), and the pictures are for a person to look at.
 - `card/`: the live card in the simulator's own Messages, sent and received, before it is told anything, live, closed, without a network, light and
   dark, on an iPhone (`phone`) and an iPad (`ipad`). The few lines of the app it changes are in `change.py`. `run.sh small`, which the workflow
   does not start, does the same on a small iPhone and then takes the app away.
-- `tap/`: one UI test, fifty times, with what the app heard of its taps.
+- `tap/`: the UI tests that tap the map, each time on a simulator just made, on a calm Mac and on a busy one, with what the app heard of each finger.
