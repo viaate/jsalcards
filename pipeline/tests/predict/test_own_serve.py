@@ -31,6 +31,7 @@ from snowlight.predict import (
     exposure,
     frozen,
     learn,
+    live_switch,
     own_part,
     serve,
     standing,
@@ -562,6 +563,14 @@ def file_for(leaids: Sequence[str], seed: int = 5) -> tuple[bytes, str]:
     return gzip.compress(raw, mtime=0), hashlib.sha256(raw).hexdigest()
 
 
+def both_arms(patch: pytest.MonkeyPatch) -> None:
+    """The live switch as a pass reads it, at its first arm: the morning's frozen rows then hold
+    each arm's chance."""
+    served = live_switch.served_arms(CONFIG, None, "m" * 64, today=drill.DAY)
+    shadows = cli.frozen_shadows
+    patch.setattr(cli, "frozen_shadows", lambda config, _switch: shadows(config, served))
+
+
 @pytest.fixture(scope="module")
 def told(tmp_path_factory: pytest.TempPathFactory) -> Told:
     committed, exposed = artifact.load(), exposure.load()
@@ -571,6 +580,7 @@ def told(tmp_path_factory: pytest.TempPathFactory) -> Told:
     found: list[tuple[drill.StoryRun, Path]] = []
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(own_part, "FOLDER", root)
+        both_arms(patch)
         for serve_ in (0.0, 1.0):
             temp = tmp_path_factory.mktemp(f"story-{serve_:.0f}")
             (temp / "labels").mkdir()
@@ -702,7 +712,7 @@ def test_the_frozen_record_keeps_the_chance_without_the_part_for_every_fit(told:
     one, two = rows_of(told.off_frozen), rows_of(told.on_frozen)
     assert len(one) == len(two)
     allowed = {"p", "q", "pr", "prb", "qr", "pts", "lv", "t", "rs", "pc", "tr"}
-    held = 0
+    held = arms = 0
     for before, after in zip(one, two, strict=True):
         assert "prb" not in before
         differs = {k for k in set(before) | set(after) if before.get(k) != after.get(k)}
@@ -716,7 +726,9 @@ def test_the_frozen_record_keeps_the_chance_without_the_part_for_every_fit(told:
         held += "prb" in after
         if "prb" in after:
             assert after["prb"] != after["pr"]
+            arms += bool((after.get("v") or {}).get("bt"))
     assert held > 20
+    assert arms > 0
 
 
 def test_the_readers_of_the_frozen_record_take_the_chance_without_the_part(told: Told) -> None:

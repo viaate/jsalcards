@@ -16,7 +16,16 @@ import numpy as np
 import pytest
 
 from predict import test_own_serve as own
-from snowlight.predict import artifact, cli, drill, exposure, own_part, serve, state_levels
+from snowlight.predict import (
+    artifact,
+    cli,
+    drill,
+    exposure,
+    frozen,
+    own_part,
+    serve,
+    state_levels,
+)
 from snowlight.predict.artifact import SITUATION_KEYS
 from snowlight.predict.config import LevelClass, LevelDay, OwnPartSettings, PredictConfig
 from snowlight.predict.forecast_values import DistrictForecast, Forecasts
@@ -589,6 +598,9 @@ def told(tmp_path_factory: pytest.TempPathFactory) -> Told:
     kept: list[Path] = []
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(own_part, "FOLDER", root)
+        own.both_arms(patch)
+        # The story reads no forecast for the switched states' storms: here every arm has a chance.
+        patch.setattr(frozen, "_arm_values", lambda *_: [0.5, 0.5])
         for switch in ({}, STORY):
             temp = tmp_path_factory.mktemp("story")
             (temp / "labels").mkdir()
@@ -635,15 +647,17 @@ def test_the_frozen_record_keeps_that_day_s_chance_and_no_shadow_arm(told: Told)
     """The shadow arms stand on the class's levels, so a day from its state's own has none."""
     off, on = ([row for row in own.rows_of(folder) if "l" in row] for folder in told.frozen)
     assert len(off) == len(on) > 0
-    changed = 0
+    changed = arms = 0
     for before, after in zip(off, on, strict=True):
         if before == after:
             continue
+        arms += bool((before.get("v") or {}).get("bt"))
         changed += 1
         assert str(state_of_leaid(after["l"])) == "ND"
         assert before["pr"] != after["pr"]
-        assert not after.get("v")
+        assert not (after.get("v") or {}).get("bt")
     assert changed > 0
+    assert arms > 0
 
 
 def test_c_and_every_other_public_file_are_the_same(told: Told) -> None:
