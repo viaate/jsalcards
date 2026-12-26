@@ -1,0 +1,17 @@
+# The weather beside the school (docs/live.md, "The weather files"): the temperature outside now
+# with where snow is falling, and the temperature at 7 AM, for the iPhone app. Read by
+# snowlight.predict.weather_now once at the start of each forecast run. Nothing here moves a
+# chance: with it on or off, predictions/latest.json is the same to the byte.
+
+# false: no pass reads or writes anything for it. The two files already up get too old by
+# themselves (the app stops using them), and nothing else has to be undone.
+enabled: false
+
+read_seconds: 10              # all of a pass's reads for both files end by then; what is late is left out
+temp_max_age_minutes: 60      # the newest temperature map may be this old; an older one is left out
+radar_max_age_minutes: 15     # the newest radar picture may be this old
+report_max_age_minutes: 75    # a weather station's report may be this old (most report once an hour)
+nearest: 3                    # snow counts only if one of this many nearest stations reports it
+miles: 20                     # and that station is at most this far from the school
+snow_max_degrees: 39          # and the map must say it is this cold or colder at the school
+map_off_degrees: 5            # a map this far off the stations, at the middle one, is odd: left out
