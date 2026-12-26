@@ -38,13 +38,13 @@ public enum SharedSchools {
         }
     }
 
-    /// The names of the editor's own: what it asks for, and the first of its list, the school that is home in the app.
+    /// The names of the editor's own: what it asks for, and the first of its list, the school that is home in the app, by the name of its tab there.
     public static var what: ShownText {
         return AppWords.nightSchool
     }
 
     public static var home: ShownText {
-        return AppWords.homeSchool
+        return AppWords.mySchool
     }
 }
 

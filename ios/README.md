@@ -222,7 +222,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 966 today: 965 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 968 today: 967 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 48 today, since they run on the `ui` job only). A test asks
@@ -2728,8 +2728,8 @@ moment it is from, and shows each at its time.
 | the same, not said again for 90 minutes | Closed today / Updated 5:52 AM | Closed, no ring |
 | another status | Delayed start today / Today, 10:00 AM | Delayed (Remote, Early), no ring |
 | a school day, nothing posted, no chance | Nothing posted today / Updated 8:10 AM | a clock |
-| a weekend | No school today / Next chance Sunday | a calendar |
-| a break or a holiday, by the calendar | Most schools off Mon / Next chance Sun, Jan 3 | a calendar |
+| a weekend, in a break too | No school today / Next chance Sunday | a calendar |
+| another day of a break or a holiday, by the calendar | Most schools off Mon / Next chance Sun, Jan 3 | a calendar |
 | what was read is over 90 minutes old | No update / since 6:12 PM (Offline, where the phone is) | No data |
 | nothing was ever read | No update / Tap to open | No data |
 | no school picked | Pick a school / in Snowlight | Pick |
@@ -2785,23 +2785,30 @@ picture. What each says is `Night`, a part of the same `Glance` the Lock Screen 
 | What is so | The light on the school | The words |
 |---|---|---|
 | a chance | a teal ring, as full as the chance and never whole | 41% / Chance of no school / Tomorrow |
-| closed, delayed, remote, let out early | that status's own color | Closed / 66 of 96 nearby schools / Today · Posted 5:42 AM |
+| closed, delayed, remote, let out early | that status's own color | Closed / Today · Posted 5:42 AM / 66 of 96 nearby schools |
 | the same, not said again for 90 minutes | its outline, on a dimmer map | Closed, and Updated 5:52 AM |
 | a school day, nothing posted | white | Not posted / Today |
-| a weekend or a break | white | No school / Saturday / Back Monday |
+| a weekend, in a break too | white | No school / Saturday / Back Monday |
+| another day of a break or a holiday | white | Winter break / Most schools off / Back Mon, Jan 4 |
 | too old, or never read | out | No update / Since 6:12 PM, or No data / Tap to open |
 | no school picked | a white plus | Pick a school / Tap to pick |
 
+**The day** of a posted status stands in the bright line right under the big word on every size, so that a closing of tomorrow is not taken for today's; how
+many schools are closed stands in the gray line. On the medium snow hill the day begins the one line in the snow, and the medium light beams do not say how many.
+
 **The other lights are real schools.** Each dot is a school of `points.bin`, where it stands. It is lit blue or amber only
 where a closings file of the last 90 minutes, of the same edition of the directory, says it is closed or delayed on the very day the words are
-about. "Nearby" is 15 miles around, on every size. A light is faint where a word stands over it, and none is under the ring.
+about. On a tinted or clear Home Screen, where there is one color, a closed one is a full dot
+and a delayed one a small ring (`LateRing`). "Nearby" is 15 miles around, on every size. A light is faint where a word stands over it, and none is under the ring.
 
 **The map.** A widget cannot run a map engine in its memory. The app draws one picture for each size of each saved school
 (`Map/NightPictures.swift`, by the style `Map/Styles/night.json`, drawn from the same street tiles as the app's own map), while it is in
 front and online, and leaves them in the shared folder with the dots' places (`NightGround`, `Net/NightFiles.swift`). A picture is drawn once, and
 again only for another edition of the directory. It is kept in grays, a quarter of the memory that colors take. Until it is there, the widget is black with faint rings around the school's light, and says the same words.
+The three looks on one page took the widgets' process to 28 MB on GitHub's simulator, of about 30. So the made-up school's picture, up to 1.3 MB on the large size,
+is asked for only in the gallery, before anything is known, and where no school is picked.
 
-**Whose school.** The widget's own editor lists "Home school" and each saved school. One taken out of the app's list stays the widget's school until
+**Whose school.** The widget's own editor lists "My School", the school that is home in the app, and each saved school. One taken out of the app's list stays the widget's school until
 another is chosen; its map and what was last read of it stay for a week after a widget last asked (`SharedAsked`). The Lock Screen's have no such choice: they show the home school.
 
 **In the gallery** it shows a made-up school's map (`Widget/Night.xcassets`) and says whose map it is, © OpenStreetMap contributors.

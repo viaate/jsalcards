@@ -59,15 +59,15 @@ func isSchoolDay(_ day: String) -> Bool {
     return isSchoolDay(floorDivide(start, dayMs))
 }
 
-/// Whether the app says "No school" of a day (YYYY-MM-DD): a Saturday or a Sunday that no long break holds. A
-/// break's days and Thanksgiving's are not told so, since the calendar is no school's own. The one rule of the
+/// Whether the app says "No school" of a day (YYYY-MM-DD): every Saturday and Sunday, in a break too. A
+/// break's weekdays and Thanksgiving's are not told so, since the calendar is no school's own. The one rule of the
 /// widgets, the live card, My School, the map's card and the saved schools; never true of a school day.
 func isNoSchoolWeekend(_ day: String) -> Bool {
-    guard let start = siteDayStart(day), let next = nextChance(day) else {
+    guard let start = siteDayStart(day) else {
         return false
     }
     let weekday = weekdayIndex(floorDivide(start, dayMs))
-    return (weekday == 0 || weekday == 6) && next.after == nil
+    return weekday == 0 || weekday == 6
 }
 
 /// The school day before `day`, for a day the file counts as one right after a closing

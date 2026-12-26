@@ -52,7 +52,7 @@ final class LookTests: XCTestCase {
         let friday = night(.chance(0.41), "41", small: (["Chance of no school"], ["Friday"]), sign: "%")
         XCTAssertEqual(friday.foot(isWide: true).map(plain), ["Chance of no school Friday"])
         let closed = night(
-            .posted(.closed, isNew: true), "Closed", small: (["Today"], ["Posted 5:42 AM"]), wide: (["66 of 96 nearby schools"], ["Today · Posted 5:42 AM"]), count: "66 of 96 nearby schools"
+            .posted(.closed, isNew: true), "Closed", small: (["Today"], ["Posted 5:42 AM"]), wide: (["Today · Posted 5:42 AM", "Today"], ["66 of 96 nearby schools"]), count: "66 of 96 nearby schools"
         )
         XCTAssertEqual(closed.foot(isWide: false).map(plain), ["Today · Posted 5:42 AM"])
         XCTAssertEqual(closed.foot(isWide: true).map(plain), ["Today · Posted 5:42 AM"])
@@ -67,9 +67,10 @@ final class LookTests: XCTestCase {
     /// How many are closed is seen from above on the medium light beams, so it is said on the large one alone.
     func testTheLinesOfTheLightBeams() {
         let closed = night(
-            .posted(.closed, isNew: true), "Closed", small: (["Today"], ["Posted 5:42 AM"]), wide: (["66 of 96 nearby schools"], ["Today · Posted 5:42 AM"]), count: "66 of 96 nearby schools"
+            .posted(.closed, isNew: true), "Closed", small: (["Today"], ["Posted 5:42 AM"]), wide: (["Today · Posted 5:42 AM", "Today"], ["66 of 96 nearby schools"]), count: "66 of 96 nearby schools"
         )
-        XCTAssertEqual(NightSize.allCases.map { plain(closed.beamLines($0).first.first) }, ["Today", "Today", "66 of 96 nearby schools"])
+        XCTAssertEqual(NightSize.allCases.map { plain(closed.beamLines($0).first.first) }, ["Today", "Today", "Today · Posted 5:42 AM"])
+        XCTAssertEqual(NightSize.allCases.map { plain(closed.beamLines($0).second.first) }, ["Posted 5:42 AM", "Posted 5:42 AM", "66 of 96 nearby schools"])
     }
 
     // The snow hill -----------------------------------------------------------------------------------

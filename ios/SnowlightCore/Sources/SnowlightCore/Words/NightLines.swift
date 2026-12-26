@@ -24,15 +24,16 @@ enum NightLines {
         return spaced(ShownText(amount), AppWords.ofSnow)
     }
 
-    /// "Closed", "Today", "Posted 5:42 AM"; on the wide ones "66 of 96 nearby schools", "Today · Posted 5:42 AM". A late start
-    /// and an early end say their time in the last line.
+    /// "Closed", "Today", "Posted 5:42 AM"; on the wide ones "Today · Posted 5:42 AM", "66 of 96 nearby schools": the day stands
+    /// in the bright line right under the word, so that no closing of tomorrow is taken for today's. A late start and an early
+    /// end say their time in the last line.
     static func posted(_ status: StatusKey, word: ShownText, when: ShownText, time: ShownText?, posted: ShownText?, isOld: Bool, count: ShownText?) -> Night {
         let day = capital(when)
         let last = [isOld ? posted : time ?? posted].compactMap { $0 }
         let plain = Night.Lines(first: [day], second: last)
         var wide = plain
         if let schools = count {
-            wide = Night.Lines(first: [schools], second: [SiteFormat.dotted([day] + last), day].compactMap { $0 })
+            wide = Night.Lines(first: last.isEmpty ? [day] : [SiteFormat.dotted([day] + last), day].compactMap { $0 }, second: [schools])
         }
         return Night(light: .posted(status, isNew: !isOld), word: word, sign: nil, small: plain, wide: wide, count: count)
     }
@@ -56,10 +57,10 @@ enum NightLines {
         )
     }
 
-    /// "No school", "Saturday", "Back Monday". In a break, which is most schools' and maybe not this one's: "Winter break",
-    /// "Most schools off", "Back Mon, Jan 4".
+    /// "No school", "Saturday", "Back Monday"; the weekend of a break too, whose next school day has its date, "Back Mon, Jan 4".
+    /// On the other days of a break, which is most schools' and maybe not this one's: "Winter break", "Most schools off".
     static func off(day: String, isWeekend: Bool) -> Night? {
-        guard let next = nextChance(day), let weekday = try? SiteFormat.weekday(day), let back = try? isWeekend ? SiteFormat.weekday(next.day) : SiteFormat.day(next.day) else {
+        guard let next = nextChance(day), let weekday = try? SiteFormat.weekday(day), let back = try? isWeekend && next.after == nil ? SiteFormat.weekday(next.day) : SiteFormat.day(next.day) else {
             return nil
         }
         let word = isWeekend ? AppWords.noSchool : next.after == .winter ? AppWords.winterBreak : next.after == .summer ? AppWords.summerBreak : AppWords.thanksgiving

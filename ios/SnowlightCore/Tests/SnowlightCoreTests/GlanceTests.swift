@@ -244,8 +244,8 @@ final class GlanceTests: XCTestCase {
     func testHolidays() throws {
         let winter = try input(closings("2026-12-28T15:00:00Z"), chances("2026-12-28T15:00:00Z", "2026-12-28", nil, nil))
         XCTAssertEqual(try first("2026-12-28T15:10:00Z", winter), "-|-|MON|Most schools off Mon|Next chance Sun, Jan 3|Maple Street School")
-        // The Saturday of a break is in it.
-        XCTAssertEqual(try first("2027-01-02T15:10:00Z", input(nil, nil)), "-|-|SAT|Most schools off Sat|Next chance Sun, Jan 3|Maple Street School")
+        // The Saturday of a break is a Saturday, when no school is on.
+        XCTAssertEqual(try first("2027-01-02T15:10:00Z", input(nil, nil)), "-|-|SAT|No school today|Next chance Sun, Jan 3|Maple Street School")
         let feast = try input(closings("2026-11-26T15:00:00Z"), nil)
         XCTAssertEqual(try first("2026-11-26T15:10:00Z", feast), "-|-|THU|Most schools off Thu|Next chance Sun, Nov 29|Maple Street School")
         // A closing posted for such a day all the same is said.

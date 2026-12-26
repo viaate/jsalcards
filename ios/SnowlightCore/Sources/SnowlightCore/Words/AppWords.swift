@@ -478,7 +478,7 @@ enum AppWords {
     // The widgets (Screens/Glance.swift, Words/GlanceLines.swift, ios/Widget).
     /// Approved: lead, Dec 26 2026, in "Nothing posted today": after the number or the status.
     static let today = ShownText("today")
-    /// Pending: the same.
+    /// Approved: the same.
     static let tomorrow = ShownText("tomorrow")
     /// Approved: lead, Dec 26 2026: a school day with no status posted and no chance given, before "today", with the time after it.
     static let nothingPostedShort = ShownText("Nothing posted")
@@ -527,9 +527,8 @@ enum AppWords {
     static let thanksgiving = ShownText("Thanksgiving")
     /// Pending: no school is picked: the line under it.
     static let tapToPick = ShownText("Tap to pick")
-    /// Pending: the widget's own editor: the school it is of, and the one that follows the app.
+    /// Pending: the widget's own editor: the school it is of. The one that follows the app is "My School", as its tab is.
     static let nightSchool = ShownText("School")
-    static let homeSchool = ShownText("Home school")
     /// Approved: lead, Dec 25 2026: the names of its three looks, and what the editor calls them.
     static let nightMap = ShownText("Night map")
     static let snowHill = ShownText("Snow hill")

@@ -88,8 +88,8 @@ enum GlanceLines {
         )
     }
 
-    /// "No school today", "Next chance Sunday", the school. In a break, whose days are no school's own, the site's
-    /// "Most schools" stands in it: "Most schools off Tue", "Next chance Sun, Jan 3".
+    /// "No school today", "Next chance Sunday", the school: every Saturday and Sunday, in a break too. On the other days of a
+    /// break, which are no school's own, the site's "Most schools" stands in it: "Most schools off Tue", "Next chance Sun, Jan 3".
     static func off(day: String, which: PostedDay, next: NextChance?, school: HomeSchool, name: ShownText?) -> Glance? {
         guard let tag = tag(day), let dayLine = try? AppFormat.dayLine(day), let short = try? SiteFormat.day(day) else {
             return nil
