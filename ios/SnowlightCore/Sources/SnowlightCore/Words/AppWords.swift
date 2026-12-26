@@ -470,13 +470,13 @@ enum AppWords {
     static let howToText = ShownText("Open a school in Snowlight, then tap “Text a live update”.")
 
     // The widgets (Screens/Glance.swift, Words/GlanceLines.swift, ios/Widget).
-    /// Pending: after the number or the status.
+    /// Approved: lead, Dec 26 2026: after the number or the status.
     static let today = ShownText("today")
-    /// Pending: the same.
+    /// Approved: the same.
     static let tomorrow = ShownText("tomorrow")
     /// Pending: a school day with no status posted and no chance given, before "today", with the time after it.
     static let nothingPostedShort = ShownText("Nothing posted")
-    /// Pending: a Saturday or a Sunday, before "today".
+    /// Approved: lead, Dec 26 2026: a Saturday or a Sunday, before "today".
     static let noSchool = ShownText("No school")
     /// Pending: a day of a long break or at Thanksgiving, before the day's short name.
     static let mostSchoolsOff = ShownText("Most schools off")
@@ -521,9 +521,8 @@ enum AppWords {
     static let thanksgiving = ShownText("Thanksgiving")
     /// Pending: no school is picked: the line under it.
     static let tapToPick = ShownText("Tap to pick")
-    /// Pending: the widget's own editor: the school it is of, and the one that follows the app.
+    /// Pending: the widget's own editor: the school it is of. The one that follows the app is "My School", as its tab is.
     static let nightSchool = ShownText("School")
-    static let homeSchool = ShownText("Home school")
     /// Approved: lead, Dec 25 2026: the names of its three looks, and what the editor calls them.
     static let nightMap = ShownText("Night map")
     static let snowHill = ShownText("Snow hill")

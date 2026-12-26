@@ -110,7 +110,9 @@ struct HomeProvider<Choice: WidgetConfigurationIntent & LookChoice>: AppIntentTi
     /// Every face SnowlightCore made, all over the one scene.
     private func entries(_ read: WidgetReads.Reading, _ look: HomeLook, _ context: Context) -> [HomeEntry] {
         let own = LookScene(look, size(context), on: read.ground)
-        let none = LookScene(example: look, size(context), hasSchools: false)
+        // The made-up picture is asked for only where no school is picked: iOS keeps one it has given for as long as the process has memory.
+        let isPicking: Bool = read.plan.entries.contains { $0.glance.night.light == Night.Light.pick }
+        let none: LookScene = isPicking ? LookScene(example: look, size(context), hasSchools: false) : own
         return read.plan.entries.map { entry in
             HomeEntry(date: homeMoment(entry.from), glance: entry.glance, scene: entry.glance.night.light == Night.Light.pick ? none : own)
         }

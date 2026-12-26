@@ -45,7 +45,7 @@ struct BeamFace: View {
     @Environment(\.showsWidgetContainerBackground) private var hasGround
     @Environment(\.widgetContentMargins) private var margins
     /// How much larger than usual the person has text: 1 at the usual setting.
-    @ScaledMetric(relativeTo: .footnote) private var setting: CGFloat = 1
+    @ScaledMetric(relativeTo: .footnote) var setting: CGFloat = 1
     let entry: HomeEntry
     let scene: BeamScene
 
@@ -537,10 +537,10 @@ private struct TownLights: View {
                 let seen: Double = view.seen(dot.x, dot.y) * BeamView.clear(dot.x, dot.y, of: lines)
                 let near = CGFloat(view.near(dot.y))
                 if night.closed.contains(dot.school) {
-                    lit(layer, at, near, seen, NightColors.of(StatusKey.closed), CGFloat(view.rise(dot.x, dot.y, under: lines)))
+                    lit(layer, at, near, seen, NightColors.of(StatusKey.closed), CGFloat(view.rise(dot.x, dot.y, under: lines)), isLate: false)
                 } else if night.delayed.contains(dot.school) {
                     // A late start is no closing: its light goes less high.
-                    lit(layer, at, near, seen, NightColors.of(StatusKey.delayed), CGFloat(view.rise(dot.x, dot.y, under: lines)) * 0.6)
+                    lit(layer, at, near, seen, NightColors.of(StatusKey.delayed), CGFloat(view.rise(dot.x, dot.y, under: lines)) * 0.6, isLate: true)
                 } else {
                     layer.fill(disc(at, 0.95 * near), with: .color((isPlain ? Color.white : NightColors.dot).opacity((isDim ? 0.35 : 0.85) * seen)))
                 }
@@ -549,15 +549,22 @@ private struct TownLights: View {
         .frame(width: view.width, height: view.height)
     }
 
-    private func lit(_ context: GraphicsContext, _ at: CGPoint, _ near: CGFloat, _ seen: Double, _ colors: NightColors, _ high: CGFloat) {
-        shine(context, at, 13 * near, colors.deep, 0.75 * seen, 3)
-        shine(context, at, 6.5 * near, colors.bright, 0.9 * seen, 2.6)
+    private func lit(_ context: GraphicsContext, _ at: CGPoint, _ near: CGFloat, _ seen: Double, _ colors: NightColors, _ high: CGFloat, isLate: Bool) {
+        // In one color a late start is a ring on the ground, as on the night map, and not a full dot.
+        let isRing: Bool = isPlain && isLate
+        let light: GraphicsContext = isRing ? LateRing.around(at, 2 * near, in: context) : context
+        shine(light, at, 13 * near, colors.deep, 0.75 * seen, 3)
+        shine(light, at, 6.5 * near, colors.bright, 0.9 * seen, 2.6)
         if high > 6 {
-            beam(context, at, 10 * near, high, colors.deep, 0.46 * seen)
-            beam(context, at, 3.8 * near, high, colors.bright, 0.74 * seen)
-            beam(context, at, 1.3 * near, high, Color.white, 0.83 * seen)
+            beam(light, at, 10 * near, high, colors.deep, 0.46 * seen)
+            beam(light, at, 3.8 * near, high, colors.bright, 0.74 * seen)
+            beam(light, at, 1.3 * near, high, Color.white, 0.83 * seen)
         }
-        context.fill(disc(at, 1.3 * near), with: .color((isPlain ? Color.white : NightColors.core).opacity(seen)))
+        if isRing {
+            LateRing.draw(at, 2 * near, seen, in: context)
+        } else {
+            context.fill(disc(at, 1.3 * near), with: .color((isPlain ? Color.white : NightColors.core).opacity(seen)))
+        }
     }
 
     private func shine(_ context: GraphicsContext, _ at: CGPoint, _ radius: CGFloat, _ color: Color, _ strength: Double, _ fall: Double) {

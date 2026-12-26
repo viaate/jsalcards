@@ -164,6 +164,45 @@ final class NightTests: XCTestCase {
         }
     }
 
+    /// A posted day that is not today says so in the first line under the word, the bright one, on every size of every look, each
+    /// of its forms; how many are closed never stands there.
+    func testTheDayStandsRightUnderTheWord() throws {
+        for (made, now, when) in [("2027-01-12T01:52:00Z", "2027-01-12T01:55:00Z", "Tomorrow"), ("2027-01-12T10:52:00Z", "2027-01-12T10:55:00Z", "Today")] {
+            for code in 0 ... 3 {
+                let input = try input(closings(made, [day(tuesday, [(0, 0), (1, code), (2, 0)])]), nil, on: ground())
+                let glance = try XCTUnwrap(glancePlan(input, now: try at(now)).entries.first).glance
+                let night = glance.night
+                XCTAssertEqual(night.count != nil, code == 0)
+                let lines = [night.small, night.wide] + NightSize.allCases.map { night.beamLines($0) }
+                for first in lines.map({ $0.first }) + [night.foot(isWide: false), night.foot(isWide: true)] {
+                    XCTAssertFalse(first.isEmpty)
+                    XCTAssertTrue(first.allSatisfy { plain($0).hasPrefix(when) }, "\(code) \(first.map(plain))")
+                }
+                if let count = night.count {
+                    XCTAssertEqual(night.wide.first.map(plain), [when + (when == "Today" ? " · Posted 5:42 AM" : " · Posted 8:42 PM"), when])
+                    XCTAssertEqual(night.wide.second, [count])
+                }
+                XCTAssertTrue(plain(glance.nightSpoken).lowercased().contains(when.lowercased()), plain(glance.nightSpoken))
+            }
+        }
+    }
+
+    /// Every Saturday and Sunday is "No school", in a break too, on every size of every look, and VoiceOver says so.
+    func testAWeekendIsNoSchool() throws {
+        for (now, day, back) in [
+            ("2027-01-16T14:05:00Z", "Saturday", "Back Monday"), ("2026-12-26T15:05:00Z", "Saturday", "Back Mon, Jan 4"), ("2026-12-27T15:05:00Z", "Sunday", "Back Mon, Jan 4"),
+            ("2026-11-28T15:05:00Z", "Saturday", "Back Monday"),
+        ] {
+            let glance = try XCTUnwrap(glancePlan(try input(nil, nil), now: try at(now)).entries.first).glance
+            let night = glance.night
+            XCTAssertEqual(said(night), "plain|No school|\(day)|\(back)|\(day)|\(back)")
+            XCTAssertEqual(NightSize.allCases.map { night.beamLines($0) }, [night.small, night.wide, night.wide])
+            XCTAssertEqual([false, true].map { Set(night.foot(isWide: $0).map(plain)) }, [["\(day) · \(back)"], ["\(day) · \(back)"]])
+            XCTAssertTrue(plain(glance.nightSpoken).hasPrefix("No school today, Next chance "), plain(glance.nightSpoken))
+            XCTAssertEqual(plain(glance.lines.first.first), "No school today")
+        }
+    }
+
     func testNothingKnown() throws {
         XCTAssertEqual(try faces(try input(nil, nil), "2027-01-12T10:55:00Z"), ["out|No data|Tap to open|-|Tap to open|-"])
         XCTAssertEqual(try faces(try input(nil, nil, online: false), "2027-01-12T10:55:00Z").first, "out|No data|Tap to open|Offline|Tap to open|Offline")
@@ -181,7 +220,7 @@ final class NightTests: XCTestCase {
         // The school itself is no dot, and one in another part of the country is on no picture.
         XCTAssertEqual(entries[0].glance.night.closed, [0])
         XCTAssertEqual(entries[0].glance.night.delayed, [2])
-        XCTAssertEqual(said(entries[0].glance.night), "closed|Closed|Today|Posted 5:42 AM|2 of 4 nearby schools|Today · Posted 5:42 AM")
+        XCTAssertEqual(said(entries[0].glance.night), "closed|Closed|Today|Posted 5:42 AM|Today · Posted 5:42 AM|2 of 4 nearby schools")
         // Once the file is old, every light around is out, and the count is gone.
         XCTAssertEqual(entries[1].glance.night.closed, [])
         XCTAssertEqual(entries[1].glance.night.delayed, [])
@@ -291,10 +330,12 @@ final class NightTests: XCTestCase {
         let maple = school("000000000002", "Maple Street School", "Wrenwood, GA")
         let lake = school("A0100000", "Lakeside Elementary School", "Tarnby, MO")
         let other = school("000000000004", "Lakeside Elementary School", "Wrenwood, GA")
-        XCTAssertEqual(SharedPicked.lines([maple, lake]).map { plain($0) }, ["Home school", "Maple Street School", "Lakeside Elementary School"])
+        XCTAssertEqual(SharedPicked.lines([maple, lake]).map { plain($0) }, ["My School", "Maple Street School", "Lakeside Elementary School"])
         XCTAssertEqual(SharedPicked.lines([maple, lake, other, other]).map { plain($0) }, [
-            "Home school", "Maple Street School", "Lakeside Elementary School, Tarnby, MO", "Lakeside Elementary School, Wrenwood, GA",
+            "My School", "Maple Street School", "Lakeside Elementary School, Tarnby, MO", "Lakeside Elementary School, Wrenwood, GA",
         ])
+        XCTAssertNil(SharedPicked.school(Data("My School".utf8), of: [maple], kept: nil))
+        // The first line's name in the builds before: a widget that has it kept stays with the home school.
         XCTAssertNil(SharedPicked.school(Data("Home school".utf8), of: [maple], kept: nil))
         XCTAssertNil(SharedPicked.school(Data("Lakeside Elementary School".utf8), of: [maple], kept: Data("no".utf8)))
         XCTAssertEqual(SharedPicked.school(Data("Lakeside Elementary School".utf8), of: [maple, lake], kept: nil), lake.school)

@@ -61,7 +61,7 @@ extension Night {
     }
 
     /// The two lines under the word of the light beams: on the medium one how many are closed is not said, for that is
-    /// seen from above.
+    /// seen from above. The first of them has the day in every look.
     public func beamLines(_ size: NightSize) -> Lines {
         return size == .small || (size == .medium && count != nil) ? small : wide
     }

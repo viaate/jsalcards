@@ -218,6 +218,29 @@ private struct NightGroundView: View {
 
 // The lights -------------------------------------------------------------------------------------
 
+/// A late start around the school, where the system gives every color its own: a small ring, and its light around it, since
+/// there no color tells it from a closing's full dot. The light beams have the same.
+enum LateRing {
+    /// The same drawing, but for what is inside the ring.
+    static func around(_ at: CGPoint, _ radius: CGFloat, in context: GraphicsContext) -> GraphicsContext {
+        var outside = context
+        // Past the end of any light there is.
+        let far: CGFloat = radius * 200
+        var all = Path(CGRect(x: at.x - far, y: at.y - far, width: 2 * far, height: 2 * far))
+        all.addPath(circle(at, radius))
+        outside.clip(to: all, style: FillStyle(eoFill: true))
+        return outside
+    }
+
+    static func draw(_ at: CGPoint, _ radius: CGFloat, _ strength: Double, in context: GraphicsContext) {
+        context.stroke(circle(at, radius), with: .color(Color.white.opacity(strength)), lineWidth: radius / 2)
+    }
+
+    private static func circle(_ at: CGPoint, _ radius: CGFloat) -> Path {
+        Path(ellipseIn: CGRect(x: at.x - radius, y: at.y - radius, width: 2 * radius, height: 2 * radius))
+    }
+}
+
 /// The light on the ground and the other schools: one drawing, so that dozens of lights cost the widget one layer.
 private struct NightLights: View {
     let night: Night
@@ -238,22 +261,28 @@ private struct NightLights: View {
 
     private func others(_ context: GraphicsContext) {
         let scale: CGFloat = NightLook.light(scene.size)
-        var lit: [(at: CGPoint, colors: NightColors)] = []
+        var lit: [(at: CGPoint, colors: NightColors, isLate: Bool)] = []
         for dot in scene.dots {
             let at = CGPoint(x: dot.x, y: dot.y)
             if night.closed.contains(dot.school) {
-                lit.append((at: at, colors: NightColors.of(StatusKey.closed)))
+                lit.append((at: at, colors: NightColors.of(StatusKey.closed), isLate: false))
             } else if night.delayed.contains(dot.school) {
-                lit.append((at: at, colors: NightColors.of(StatusKey.delayed)))
+                lit.append((at: at, colors: NightColors.of(StatusKey.delayed), isLate: true))
             } else {
                 fill(context, at, 0.95 * scale, NightColors.dot, (isDim ? 0.4 : 0.85) * shown(at))
             }
         }
         for one in lit {
             let part: Double = shown(one.at)
-            shine(context, one.at, 15 * scale, one.colors.deep, 0.75 * part, 3)
-            shine(context, one.at, 8 * scale, one.colors.bright, 0.9 * part, 2.6)
-            fill(context, one.at, 1.6 * scale, NightColors.core, part)
+            let isRing: Bool = isPlain && one.isLate
+            let light: GraphicsContext = isRing ? LateRing.around(one.at, 2.2 * scale, in: context) : context
+            shine(light, one.at, 15 * scale, one.colors.deep, 0.75 * part, 3)
+            shine(light, one.at, 8 * scale, one.colors.bright, 0.9 * part, 2.6)
+            if isRing {
+                LateRing.draw(one.at, 2.2 * scale, part, in: context)
+            } else {
+                fill(context, one.at, 1.6 * scale, NightColors.core, part)
+            }
         }
     }
 
