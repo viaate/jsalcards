@@ -2352,6 +2352,14 @@ in the wind, not rain mixed with snow), and the map is 39°F or colder at the sc
 than 5 degrees off the stations at the middle one, or with no value for over 1% of the schools, is
 left out whole.
 
+**How right it is** (Dec 26, 2026). The map is 1 to 1.5 degrees off the stations at the middle one,
+and 10 degrees or more off at about 1 in 500: cold air in a valley, a wind off the mountains, the
+first hour of sun, or a station that reads wrong. NOAA draws the map from many of the same
+stations, so this flatters it. At eleven winter moments of 2026, five of them in one storm, each
+station was left out and judged by the others: where the rule says snow, the station itself said
+snow in 88% (674 of the 768 that name any weather), and the rule finds about a third of the
+stations where snow fell.
+
 **It cannot touch the chances.** The reads run in a process of their own beside the pass, with 10
 seconds for everything, the lowest claim on the processor and none of the run's secrets. The pass
 starts it once it has the directory, and when its own file goes up it takes what is ready, without
