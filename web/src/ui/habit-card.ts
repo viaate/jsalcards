@@ -1,12 +1,13 @@
 /**
  * The picture a student sends: how easily the school closes next to those nearby, as a story
- * (1080 x 1920) or for a group chat (1080 x 1080), drawn in the browser with the share card's own
+ * (1080 x 1920) or for a group chat (1080 x 1350), drawn in the browser with the share card's own
  * type tools (ui/share-card.ts). The phrase as large as it goes in the night sky, the snowflake on
- * its place along the hill, and in the snow the counts, the winters they come from, the question
- * and the site's name. No day stands on it: a habit does not go stale overnight. Loaded with the
- * press on "Show a friend", never with the page.
+ * its place along the hill, and in the snow the two counts, large, under the days and winters they
+ * come from, then the question and the site's name. A chat shows it about 250 points wide, so no
+ * word is set under 42 pixels: that is 10 points there. No day stands on it: a habit does not go
+ * stale overnight. Loaded with the press on "Show a friend", never with the page.
  */
-import { habitCopy, ladder, message, proofLines, winters } from '../copy-habit';
+import { habitCopy, ladder, message, pictureProof } from '../copy-habit';
 import type { Whose } from '../copy-habit';
 import type { Habit } from '../data/habit';
 import {
@@ -61,9 +62,8 @@ interface Plan {
   readonly name: number;
   /** The largest snowflake's arm. */
   readonly arm: number;
-  readonly proof: number;
-  /** On how many lines the first sentence may stand before it is set smaller. */
-  readonly first: number;
+  /** The two counts. */
+  readonly count: number;
   readonly ask: number;
   /** From the hill's edge down to the places' marks, and between the parts in the snow. */
   readonly below: number;
@@ -81,42 +81,44 @@ export const PLANS: Readonly<Record<HabitKind, Plan>> = Object.freeze({
     big: 240,
     name: 58,
     arm: 178,
-    proof: 54,
-    first: 2,
-    ask: 56,
+    count: 124,
+    ask: 52,
     below: 42,
-    gap: 70,
+    gap: 66,
   },
   chat: {
-    height: 1080,
-    top: 80,
-    bottom: 1004,
+    height: 1350,
+    top: 84,
+    bottom: 1270,
     drop: 34,
-    big: 180,
-    name: 48,
-    arm: 150,
-    proof: 46,
-    first: 1,
-    ask: 54,
-    below: 34,
-    gap: 48,
+    big: 230,
+    name: 58,
+    arm: 172,
+    count: 116,
+    ask: 52,
+    below: 40,
+    gap: 62,
   },
 });
 
 const BIG: Row = row(700, 100, -0.045);
 const NAME: Row = row(600, 100, -0.02);
-const PROOF: Row = row(600, 100, -0.022);
-const SMALL: Row = row(500, 40, -0.012);
+const TITLE: Row = row(600, 100, -0.02);
+const COUNT: Row = row(700, 100, -0.045);
 const ENDS: Row = row(600, 40, -0.014);
 const ASK: Row = row(700, 100, -0.035);
 /** Geist's cap height, and the big phrase's line. */
 const CAP = 0.71;
 const LINE = 0.95;
+/** The smallest words, and where the second count starts. */
+const LEAST = 44;
+const SECOND = 540;
 
-/** Words that read as one stay on one line: "snow days", "not cooking". */
-const TOGETHER = /(snow) (days?|globe)|(not) (cook)|(super|kinda) (strict)|(an) (igloo)/giu;
-function together(phrase: string): string {
-  return phrase.replace(TOGETHER, (pair) => pair.replace(' ', '\u00a0'));
+/** Words that read as one stay on one line: "snow days", "no school". */
+const TOGETHER =
+  /(snow) (days?|globe)|(not) (cook)|(super|kinda) (strict)|(an) (igloo)|(on) (easy|hard|normal)|(no|have) (school)/giu;
+function together(text: string): string {
+  return text.replace(TOGETHER, (pair) => pair.replace(' ', '\u00a0'));
 }
 
 /** Draws the picture on a 2D context of its size. */
@@ -132,24 +134,13 @@ export function drawHabit(
   const read = reader(face);
   const { height, drop } = plan;
 
-  const say = (
-    text: string,
-    r: Row,
-    size: number,
-    x: number,
-    y: number,
-    color: string,
-    /** The counts in a sentence, in a color of their own. */
-    counts?: string,
-  ): void => {
+  const say = (text: string, r: Row, size: number, x: number, y: number, color: string): void => {
     // Measured first: the face sets its own size on the context as it measures.
     const from = x + (read(text, r.w).left * size) / 100;
     const at = offsets(face, text, r.w, r.tr, r.ws);
     ctx.font = fontOf(size, r.w);
-    const marked = [...text.matchAll(/\d+(?: of (?:the same )?\d+)?/gu)];
+    ctx.fillStyle = color;
     graphemes(text).forEach((letter, i) => {
-      const own = marked.some((m) => i >= m.index && i < m.index + m[0].length);
-      ctx.fillStyle = own && counts !== undefined ? counts : color;
       ctx.fillText(letter, from + ((at[i] ?? 0) * size) / 100, y);
     });
   };
@@ -171,16 +162,27 @@ export function drawHabit(
   };
 
   // The snow's words from the bottom up: what they need says where the hill stands.
-  const [first, second] = proofLines(whose, habit.none, habit.days, habit.home, habit.near);
-  const start = lines(first, PROOF, plan.proof, 40, plan.first);
-  const then = lines(second, PROOF, start.size, 40, 1);
-  const counted = [...start.lines, ...then.lines];
-  const small = then.size;
-  const wintersAt = plan.bottom - CAP * plan.ask - plan.gap;
-  const countsEnd = wintersAt - CAP * 40 - 0.55 * plan.gap;
-  const countsAt = countsEnd - (counted.length - 1) * small * 1.24;
-  const endsAt = countsAt - CAP * small - 1.05 * plan.gap;
-  const crest = endsAt - CAP * 40 - 34 - plan.below - drop;
+  const proof = pictureProof(whose, habit.none, habit.days, habit.home, habit.near, habit.winters);
+  const said = together(proof.title);
+  const oneLine = lines(said, TITLE, 48, LEAST, 1);
+  const title = oneLine.lines.length === 1 ? oneLine : lines(said, TITLE, 48, LEAST, 2);
+  /** One size for both counts, the largest at which each stays in its half. */
+  const count = Math.min(
+    ...proof.counts.map(
+      ([text], i) =>
+        lines(text, COUNT, plan.count, 60, 1, (size) =>
+          i === 0
+            ? LEFT + wide(text, COUNT, size) + 40 < SECOND
+            : SECOND + wide(text, COUNT, size) < RIGHT,
+        ).size,
+    ),
+  );
+  const namesAt = plan.bottom - CAP * plan.ask - plan.gap;
+  const countsAt = namesAt - CAP * LEAST - 26;
+  const titleEnd = countsAt - CAP * count - 0.62 * plan.gap;
+  const titleAt = titleEnd - (title.lines.length - 1) * title.size * 1.18;
+  const endsAt = titleAt - CAP * title.size - plan.gap;
+  const crest = endsAt - CAP * LEAST - 34 - plan.below - drop;
 
   // The night.
   const sky = ctx.createLinearGradient(0, 0, 0, crest);
@@ -193,7 +195,7 @@ export function drawHabit(
   ctx.textBaseline = 'alphabetic';
 
   // The words in the sky, laid out before the snowflake: it takes the room they leave.
-  const named = lines(picture.name, NAME, plan.name, 40, 2);
+  const named = lines(picture.name, NAME, plan.name, LEAST, 2);
   const nameAt = plan.top + CAP * named.size;
   const nameEnd = nameAt + (named.lines.length - 1) * named.size * 1.14;
   // The snowflake, on its place along the hill: the phrase leaves it most of its height, so a
@@ -205,8 +207,8 @@ export function drawHabit(
   const endOf = (size: number, count: number): number =>
     bigTop + CAP * size + (count - 1) * size * LINE;
   const stands = (r: number, size: number, found: readonly string[]): boolean => {
-    // No small word alone on a line.
-    if (found.some((line) => line.length < 4)) return false;
+    // No small word alone on a line, nor "with", which leans on the next.
+    if (found.some((line) => line.length < 4 || line === 'with')) return false;
     const end = endOf(size, found.length);
     // The last line may end before the snowflake: then it stands up beside it.
     const clear = LEFT + wide(found.at(-1) ?? '', BIG, size) + 40;
@@ -305,15 +307,19 @@ export function drawHabit(
     say(text, BIG, big.size, LEFT, bigAt + i * big.size * LINE, '#ffffff');
   });
 
-  // In the snow: the ends of the scale, the counts, the winters, the question, the site.
-  say(habitCopy.less, ENDS, 40, LEFT, endsAt, INK.small);
-  say(habitCopy.more, ENDS, 40, RIGHT - wide(habitCopy.more, ENDS, 40), endsAt, INK.small);
-  counted.forEach((text, i) => {
-    say(text, PROOF, small, LEFT, countsAt + i * small * 1.24, INK.big, INK.own);
+  // In the snow: the ends of the scale, the days counted, the two counts, the question, the site.
+  say(habitCopy.less, ENDS, LEAST, LEFT, endsAt, INK.small);
+  say(habitCopy.more, ENDS, LEAST, RIGHT - wide(habitCopy.more, ENDS, LEAST), endsAt, INK.small);
+  title.lines.forEach((text, i) => {
+    say(text, TITLE, title.size, LEFT, titleAt + i * title.size * 1.18, INK.big);
   });
-  say(winters(habit.winters), SMALL, 40, LEFT, wintersAt, INK.small);
+  proof.counts.forEach(([text, of], i) => {
+    const from = i === 0 ? LEFT : SECOND;
+    say(text, COUNT, count, from, countsAt, i === 0 ? INK.own : INK.big);
+    say(of, ENDS, LEAST, from, namesAt, INK.small);
+  });
   say(habitCopy.ask, ASK, plan.ask, LEFT, plan.bottom, INK.big);
-  say(picture.host, NAME, 40, RIGHT - wide(picture.host, NAME, 40), plan.bottom, INK.big);
+  say(picture.host, NAME, 42, RIGHT - wide(picture.host, NAME, 42), plan.bottom, INK.big);
 }
 
 export async function renderHabit(picture: HabitPicture, kind: HabitKind): Promise<Blob> {

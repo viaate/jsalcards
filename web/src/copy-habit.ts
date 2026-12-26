@@ -42,7 +42,7 @@ export const habitCopy = {
     ],
   },
   /** A day the school is closed for snow, ice, cold or no named reason. Panel only, never on the picture. */
-  closedToday: { 1: 'Even this one closed', 2: 'Look who closed' },
+  closedToday: { 1: 'It actually closed', 2: 'Look who closed' },
   /** The scale under the proof line, and what a screen reader says for it. */
   less: 'Closes less',
   more: 'Closes more',
@@ -53,6 +53,9 @@ export const habitCopy = {
     4: 'Closes a bit more than districts nearby.',
     5: 'Closes clearly more than districts nearby.',
   },
+  /** Under the picture's two counts. */
+  whose: { public: 'Its district', district: 'This district', private: 'This school' },
+  nearby: 'Districts nearby',
   button: 'Show a friend',
   story: 'Story',
   chat: 'Group chat',
@@ -103,8 +106,25 @@ export function proofLines(
 export const proofParts = (...row: Parameters<typeof proofLines>): string[][] =>
   proofLines(...row).map((sentence) => sentence.split(/(\d+(?: of (?:the same )?\d+)?)/u));
 
-export const winters = (n: number): string =>
-  `Storm days from ${String(n)} ${n === 1 ? 'winter' : 'winters'}`;
+/** The same counts as the picture says them, large enough for a chat: a title, then two counts, each over its name. */
+export function pictureProof(...row: [...Parameters<typeof proofLines>, winters: number]): {
+  title: string;
+  counts: readonly [count: string, name: string][];
+} {
+  const [who, none, days, home, nearby, winters] = row;
+  // Refuses the rows the sentences refuse.
+  proofLines(who, none, days, home, nearby);
+  const where = home > 0 ? 'no school in the building' : 'no school';
+  const near =
+    nearby === 0 ? 'almost none' : nearby >= days ? 'nearly all' : `about ${String(nearby)}`;
+  return {
+    title: `Storm days with ${where}, from ${String(winters)} ${winters === 1 ? 'winter' : 'winters'}`,
+    counts: [
+      [`${String(none)} of ${String(days)}`, habitCopy.whose[who]],
+      [near, habitCopy.nearby],
+    ],
+  };
+}
 
 /** What goes with the picture. */
 export function message(tier: Tier, who: Whose, fullName: string): string {
