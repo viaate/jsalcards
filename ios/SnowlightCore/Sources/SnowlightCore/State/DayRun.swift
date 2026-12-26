@@ -97,6 +97,11 @@ struct DayRun {
         startAgain(givingUp: true)
     }
 
+    /// Whether the phone is in Low Data Mode (`LiveRun.saves`).
+    mutating func saves(_ isSaving: Bool) {
+        schedule.isSaving = isSaving
+    }
+
     private mutating func startAgain(givingUp: Bool) {
         for day in wanted where !isAnswered(day) {
             if givingUp {

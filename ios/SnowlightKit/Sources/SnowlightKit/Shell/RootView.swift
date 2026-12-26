@@ -767,6 +767,9 @@ public struct RootView: View {
             },
             add: {
                 selection = ScreenID.search
+            },
+            pick: {
+                asksPick = true
             }
         )
     }

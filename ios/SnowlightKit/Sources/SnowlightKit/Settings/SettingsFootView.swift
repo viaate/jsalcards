@@ -1,6 +1,6 @@
-// The foot of Settings (SnowlightCore's SettingsFoot): the line that says whose app this is, with the
-// link to Support under it, and the line that says when this copy of the app stops opening, with its
-// button (lead R39); no drawing has these, so they are the page's own grey line, link and row. Then
+// The foot of Settings (SnowlightCore's SettingsFoot): the line that says no school makes this app, with the
+// link to Support under it and the row that names whose map data is drawn, and the line that says when this
+// copy of the app stops opening, with its button (lead R39); no drawing has these, so they are the page's own grey line, link and row. Then
 // approved draft 3's last row (settings-light.html): the app's icon and name over its links to two pages
 // of the site. That row stays the last, where the drawing has it.
 //
@@ -22,11 +22,13 @@ struct SettingsFootView: View {
                 .typeStyle(.sub)
                 .foregroundStyle(Color.token(.ink2))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 8)
+                .padding(.bottom, 4)
             link(install.foot.support)
+            mapData(install.foot.mapData)
+            // No room over it but what the links' own places leave under their words: with two schools saved the
+            // page still ends where its last row is drawn.
             if let copy = install.foot.install {
                 ends(copy)
-                    .padding(.top, 24)
                     .padding(.bottom, 12)
             }
             about
@@ -115,11 +117,7 @@ struct SettingsFootView: View {
                     HStack(alignment: .top, spacing: 6) {
                         ForEach(install.foot.links.indices, id: \.self) { index in
                             if index > 0 {
-                                Circle()
-                                    .fill(Color.token(.ink3))
-                                    .frame(width: 3, height: 3)
-                                    .padding(.top, 8)
-                                    .accessibilityHidden(true)
+                                dot
                             }
                             link(install.foot.links[index])
                         }
@@ -139,17 +137,63 @@ struct SettingsFootView: View {
         }
     }
 
+    /// The dot between two links on one line, as the drawing has it.
+    private var dot: some View {
+        Circle()
+            .fill(Color.token(.ink3))
+            .frame(width: 3, height: 3)
+            .padding(.top, 8)
+            .accessibilityHidden(true)
+    }
+
+    /// "Map data", then its two links beside it; under it where they do not fit so.
+    private func mapData(_ data: SettingsFoot.MapData) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 6) {
+                mapDataTitle(data)
+                    .padding(.trailing, 6)
+                mapLink(data.openMapTiles, MapNames.openMapTiles)
+                dot
+                mapLink(data.openStreetMap, MapNames.openStreetMap)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                mapDataTitle(data)
+                    .padding(.bottom, 4)
+                mapLink(data.openMapTiles, MapNames.openMapTiles)
+                mapLink(data.openStreetMap, MapNames.openStreetMap)
+            }
+        }
+    }
+
+    private func mapDataTitle(_ data: SettingsFoot.MapData) -> some View {
+        ShownLabel(data.title)
+            .typeStyle(.sub)
+            .foregroundStyle(Color.token(.ink))
+    }
+
+    @ViewBuilder private func mapLink(_ title: ShownText, _ page: String) -> some View {
+        if let address = MapResources.link(page) {
+            Link(destination: address) {
+                linkFace(title)
+            }
+        }
+    }
+
     /// One link, its words at the top of a place tall enough for a finger.
     @ViewBuilder private func link(_ link: SettingsFoot.Link) -> some View {
         if let address = link.page.address {
             Link(destination: address) {
-                ShownLabel(link.title)
-                    .typeStyle(.sub)
-                    .foregroundStyle(Color.token(.ink2))
-                    .multilineTextAlignment(.leading)
-                    .frame(minHeight: 44, alignment: .topLeading)
-                    .contentShape(Rectangle())
+                linkFace(link.title)
             }
         }
+    }
+
+    private func linkFace(_ title: ShownText) -> some View {
+        ShownLabel(title)
+            .typeStyle(.sub)
+            .foregroundStyle(Color.token(.ink2))
+            .multilineTextAlignment(.leading)
+            .frame(minHeight: 44, alignment: .topLeading)
+            .contentShape(Rectangle())
     }
 }

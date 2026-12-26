@@ -177,8 +177,8 @@ final class InstallEndTests: XCTestCase {
             XCTAssertEqual(address.query, one.at(["page"])?.text)
         }
         XCTAssertEqual(shownTexts(in: foot).map { $0.drawnString }, [
-            "Made by one person, not by a school or government. It can be late or wrong, so check with your school.",
-            "Support", "Snowlight", "How Snowlight guesses", "Privacy policy",
+            "Not made by a school or government. It can be late or wrong, so check with your school.",
+            "Support", "Map data", "OpenMapTiles", "OpenStreetMap", "Snowlight", "How Snowlight guesses", "Privacy policy",
         ])
     }
 }

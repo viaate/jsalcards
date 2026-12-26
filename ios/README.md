@@ -201,7 +201,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    same rules, with no tag, no address of its own and no URL made. What it tells the site is
    which file is read: a school's details shard holds 256 schools, and no request names the
    school. The two fetchers share their settings' forms; the site's session has a delegate that
-   refuses every redirect and does nothing else, and its one read is `data(for:)`. `Net/PhoneOnline.swift` hears from the system whether the phone is online, through
+   refuses every redirect and does nothing else, and its one read is `data(for:)`. `Net/PhoneOnline.swift` hears from the system whether the phone is online and in Low Data Mode, through
    the one monitor Apple gives for it, and makes no request (`net.online`). Nothing in `Net/`
    logs anything (`net.log`), and each file imports only the modules named for it, none that
    draws (`net.import`, an import after a semicolon included).
@@ -222,7 +222,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 961 today: 960 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 966 today: 965 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 48 today, since they run on the `ui` job only). A test asks
@@ -888,7 +888,8 @@ School, live" below), or by the debug tour, whose fixtures the pictures here are
 (`Shell/RootView.swift`); a tour launch with no fixture shows the tab with no school picked.
 
 **With no school picked** My School and Call it each say what they will show, with their own glyph and one
-button that opens Pick (`Shell/NoSchoolTab.swift`, the words in `ShellModel`), centred in the free room as
+button that opens Pick (`Shell/NoSchoolTab.swift`, the words in `ShellModel`; Settings has a row for it, "Pick your school",
+where the saved schools will stand), centred in the free room as
 Apple's ContentUnavailableView is. A person meets them after "Not now" on Pick, which
 else covers the window from the first launch until a school is taken, and again once the last one is removed in
 Settings or none of them is in the site's directory (`RootView.showsPick`). The Map tab has its map then too, of the
@@ -1545,7 +1546,11 @@ the name, the season card, the update line) is that page's.
   more, `TokensTests`). Call it's map has the same.
 - **D3, nothing posted** (`alt-d3-balanced`, the even break the lead chose, R27 Q6): the owner's
   line "No closing or delay on file" (question 2c), never "open", in the draft's page title, on
-  two even lines (`EvenLines`, the CSS's `text-wrap: balance`), and the day the map is about. It
+  two even lines (`EvenLines`, the CSS's `text-wrap: balance`), and the day the map is about. **Of a
+  Saturday or a Sunday it says "No school"**, as the widgets do (lead, Dec 26, 2026), by the widgets' own rule
+  (`isNoSchoolWeekend`, `Days/SchoolCalendar.swift`): never of a school day, nor of a break or Thanksgiving, where the
+  calendar, which is no school's own, only knows what most schools do. So do the card of a tapped school and a live card; a row of the saved schools, which
+  shows no day, says "No school today" or, once Friday's afternoon tells of Saturday, "No school tomorrow". It
   leads only where the file can say it: for the school's own edition of the directory, on a day
   the school has, with no row for its today or tomorrow, and with no chance to lead. Over the map
   the plain marker of a school nothing lights (`Shadows.unlitMarker`, draft 3's `.mk.none`), under
@@ -1701,10 +1706,11 @@ picked school the home school. "Not now", plain grey words at the right of the t
 (lead, Dec 25, 2026), closes Pick with none and opens the Map tab: the map of the whole country, with everything
 it has with a home school but what is that school's own. A tapped school's card offers it as the home school there. The app keeps
 "Not now" (`ChosenSchools.isLater`, the key `schools.later`) and opens on the Map tab from then on, with no Pick,
-until a school is picked; the button on My School and Call it opens Pick again. A list of schools still on its way is
+until a school is picked; the button on My School and Call it and the row in Settings open Pick again. A list of schools still on its way is
 given up as Pick is left, so a slow phone reads the map's files and not 2.5 MB it has no use for. The Search tab shows the same rows under its own field, and with nothing typed
 a page of its own ("Search with nothing typed" below);
-Settings lists the saved schools (`settings-light.html`).
+Settings lists the saved schools (`settings-light.html`), and with none picked has "Pick your school" in their place. The tour's
+plain pictures of Settings name no schools, so they have neither (`listedSchools`); `MapTapTests` taps the row.
 
 **The search is the site's.** The site's own index (`search-index.bin`, about 2.5 MB, named by
 its `files.json`) is read when Pick or Search opens, and never before. `Search/` in SnowlightCore
@@ -1973,7 +1979,8 @@ pick, over all schools, and on at most 12 evenings of a school year (July 1 to J
 schools in two time zones have one evening).
 
 - *What they bring.* A right pick brings the amount over the side's chance when they went on, to the nearest flake: 100 on
-  Closed at 64% bring 156, on Open 278. A wrong one loses the amount and nothing more. While they are on the side stands: neither
+  Closed at 64% bring 156, on Open 278. That number counts the flakes put on: they left the balance as they went on, so "Win 156
+  flakes" and "Won 156" are those 100 coming back and 56 more. A wrong one loses the amount and nothing more. While they are on the side stands: neither
   tile can be tapped, and the other one says "Sell to switch" wherever the card has the button that sells them.
 - *Selling.* Until picks close one tap sells them all, for the amount times the side's chance now over its chance then, rounded down, at
   least 1: 123 for those 100 at 79%. That goes on when the chance has left 20% to 80%, and it never brings more than a right pick
@@ -2310,7 +2317,7 @@ close. The card with the flakes and the second line in the tiles are the later p
 marked "lane callit2", approved on December 25, 2026: the result's
 and its button's, the record's, and those from the tap to the answer (the table above, and "Waiting"). Those of the flakes that the pictures
 of them show have the owner's yes to those pictures, the same day (marked "lane callit4"), and with it the drawing's "Each pick is 100 flakes." and "Payouts
-follow the 64% forecast." went; the rest of them, and the five lines of How it works that changed, have the lead's of that day too. Pending (marked "lane game") are the ones changed
+follow the 64% forecast." went; the rest of them, and the five lines of How it works that changed, have the lead's of that day too. The lead's of December 26, 2026, have (marked "lane game") the ones changed
 since to read at once: "The closings we find decide it.", "Got back 100", "A closing was up for Tuesday, so flakes are locked." and the third line of How it works. Those of "Send to a friend" are marked with the
 owner's yes to the Friends pictures, and "There was no school.", which neither the pictures nor the lead's first sentences have,
 with the lead's of December 25, 2026.
@@ -2693,11 +2700,14 @@ ring, and its name over two links in grey, at the page's own foot as drawn, or a
 or is in the open Duo's panel. The links' words are the two pages' own titles on the site, "How Snowlight
 guesses" and "Privacy policy" (golden family `pages`), in place of the drawing's "How the chance works"
 and "Privacy"; `Files/SitePages.swift` makes their addresses. **Above it and above the line of the end**
-stand whose app this is, "Made by one person, not by a school or government. It can be late or wrong, so check
-with your school." (PENDING OWNER in `app-words.txt`), and the link "Support", to the site's own page
-(`web/src/copy-support.ts`, `snowlightmap.com/?support`), which the App Store asks for. A third link does not
-fit beside the two of the last row, and the last row and the end's line keep their places. None of these
-three has a drawing: they are the page's own grey line, link and row. The picture is `light-settings-install` (`-tour.install ends`,
+stand whose app it is not, "Not made by a school or government. It can be late or wrong, so check with your
+school.", the link "Support", to the site's own page
+(`web/src/copy-support.ts`, `snowlightmap.com/?support`), which the App Store asks for, and one row, "Map data", with a link to
+OpenMapTiles and one to OpenStreetMap: the site's own two addresses of its map's credit (`Map/MapNames.swift`), whose
+credit on the map itself stays as it is. A third link does not
+fit beside the two of the last row, and the last row and the end's line keep their places: with two schools saved and the
+end's line, the fullest page, the row took what was free over the foot and between its parts. None of these
+has a drawing: they are the page's own grey line, links and row. The picture is `light-settings-install` (`-tour.install ends`,
 `Tour/TourInstall.swift`), in the map job.
 
 ### The Lock Screen's widgets
@@ -2963,14 +2973,15 @@ schools; LR-6's school built into the app was dropped (LEAD-RULINGS R36).
 | `Files/DetailsFiles.swift` | the details index and a shard of 256 schools, checked row by row as the site checks them (`data/details.ts`, `data/details-format.ts`), and one school's record. S3's `shown` names come from beside the rows; without them the school has no name to show, never the directory's own spelling |
 | `State/LiveRun.swift` | the run of the reads, a pure function of what happened and when: which file to read next, what an answer changes, what the screen shows, when to look again |
 | `State/LiveRoots.swift`, `State/RootedRun.swift`, `Files/LiveAddress.swift` | which of the two live roots a live file is asked of and when the other is asked, the run above over the two, and their addresses ("A network that blocks the live host" below) |
-| `Net/SiteFetcher.swift`, `Net/PhoneOnline.swift`, `Net/LiveSchool.swift` | the kit's part: the reader of the site's files, the system's word on whether the phone is online, and the loop that does what each step of the run says. Bytes are read into checked files off the main thread |
+| `Net/SiteFetcher.swift`, `Net/PhoneOnline.swift`, `Net/LiveSchool.swift` | the kit's part: the reader of the site's files, the system's word on whether the phone is online and in Low Data Mode, and the loop that does what each step of the run says. Bytes are read into checked files off the main thread |
 
 **The rules** (each in `LiveRunTests`, on a fake clock and a fake network):
 
 - With no school, nothing is read, but the two files of the map of the whole country where it is seen, behind Pick
   on the open Duo and after "Not now", or of a page a live update opened. With a school's page open over that map, the season file too. With
   one, files are read only while the app is in front, at the site's pace: the closings file each minute, the predictions file each five, the season
-  file each ten. The screen shows itself again at each answer and at each turn of the day (7:30
+  file each ten. While the phone is in Low Data Mode each waits twice as long (`LiveRun.saves`; Apple's own word for it,
+  `NWPath.isConstrained`): two minutes, ten and twenty; the first reads and the tries after a failure come as soon as ever. The screen shows itself again at each answer and at each turn of the day (7:30
   AM, 3:30 PM, midnight) by the clock alone.
 - The school's record takes three small reads, each naming the next: the list, the index, the
   shard. A try that fails starts again from the list, 1 s later, then twice as long each time, at
@@ -3306,8 +3317,11 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   phone's copy, or "You’re offline" where nothing was ever read; online, once the first reads have ended and
   the live files or the places could not be read, "Snowlight can’t reach its data right now.". While the first
   reads are on their way it says nothing, and with a light on the map the pill is as ever. It goes by itself.
-- **With no school picked** the map opens on the whole country, the first round button goes back there and says so
-  to VoiceOver ("Show the whole country"), and there is no marker. The phone's place is not asked for.
+- **With no school picked** the map opens on the whole country, the first round button is a globe that goes back there and says so
+  to VoiceOver ("Show the whole country"), and there is no marker. While the whole country is in view there is nothing to go
+  back to and no globe, so none at the start; its place stays empty and the credit's button never moves. In view is: all of the
+  country inside the room the home view fits it in, each side at most 4 points past it (`MapModel.showsWholeCountry`), told as the
+  camera comes to rest and not while it moves (`WholeCountry`, `Map/MapHost.swift`). The phone's place is not asked for.
 - The map opens around the chosen school as the site opens around a visitor who gave their place
   (`viewLimits`' `near`), and the first round button goes back there. The app asks for no
   location for it. A place found later moves the map unless a person has moved it by then, and
@@ -3358,7 +3372,7 @@ closings come again after they did not. The places may take three minutes, as th
 has slowed to 128 kbit/s.
 
 **How it differs from the drawing.** The layers button is left out, since the menu it opens is not
-drawn; the locate button has its place, and under it stands the site's own credit button, which
+drawn; the locate button (with no school the globe, above) has its place, and under it stands the site's own credit button, which
 the map's data asks for. The pill and the key each take a second line where one has no room for
 their words, and the buttons then stand below the pill's second. Every light on the map is a
 round one in its status's color: the four shapes are the key's. The quiet rings of a later day's

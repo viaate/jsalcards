@@ -152,7 +152,7 @@ private func says(_ told: MapCardInput.Told) -> SavedDayRow.Day? {
     case .chance:
         return told.model.chance.map { SavedDayRow.Day.chance($0.fraction, line: $0.spoken, rest: after([$0.meaning, told.age])) }
     case .nothing(let shown):
-        return SavedDayRow.Day.line(shown.line)
+        return SavedDayRow.Day.line(CardLines.nothing(shown.line, off: shown.off))
     case .cantReach(let line):
         return SavedDayRow.Day.line(line)
     case .loading, .held:

@@ -71,6 +71,7 @@
 // What the picture tour needs from the map goes to it (Tour/Tour.swift): when the view is
 // made, when the camera is set, when the map has rendered and when it has gone idle.
 
+import Combine
 import CoreLocation
 import MapLibre
 import SnowlightCore
@@ -91,6 +92,10 @@ final class MapHost {
     /// The addresses of the school archive and the street tiles.
     private var sources: MapSources
     private let watch: MapHostWatch
+    /// Whether the Map tab's map has the whole country in view, as it last came to rest.
+    var wholeCountry: WholeCountry {
+        watch.wholeCountry
+    }
     /// The view every slot shows: the map view and the one element over it, filling it.
     private var holder: UIView?
     /// Hears the taps on the map view, once it is made.
@@ -310,6 +315,34 @@ final class MapHost {
     }
 }
 
+/// Whether the whole country is in view on the Map tab (SnowlightCore's MapModel.showsWholeCountry), for
+/// the button that goes back there. Told only once the camera has come to rest, and published only when
+/// it changes, so nothing is drawn again while the map moves. The map may come to rest as a page is laid out,
+/// when nothing may be published: it is published right after.
+final class WholeCountry: ObservableObject {
+    /// True at the start, since the map opens there.
+    @Published private(set) var isInView: Bool = true
+    /// As last told.
+    private var told: Bool = true
+
+    func tell(_ isWhole: Bool) {
+        guard isWhole != told else {
+            return
+        }
+        told = isWhole
+        Task { @MainActor [weak self] in
+            self?.publish()
+        }
+    }
+
+    @MainActor
+    private func publish() {
+        if isInView != told {
+            isInView = told
+        }
+    }
+}
+
 /// The window behind a panel, and the point the school's marker stands at in it, as the page
 /// that shows the map measures them (Map/SchoolMap.swift); no point where the page shows the whole
 /// country (Pick/CountryMap.swift).
@@ -478,6 +511,8 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     private(set) var model: MapModel?
     /// Whether a person has moved the map since it last stood at its home view.
     private let hand = MapHand()
+    /// Whether the whole country is in view, on the Map tab.
+    let wholeCountry = WholeCountry()
     /// The chosen school's place the map last went to.
     private var stood: MapPlace?
     /// Behind a panel, whether the map stands at the whole country, and the camera last asked for.
@@ -539,9 +574,18 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         if let element = element {
             giveVoiceOverLabel(to: element, from: made.mapLabel)
         }
+        tellCountry(map)
         #if DEBUG
         Tour.noteMapCamera(map, model: made)
         #endif
+    }
+
+    /// Says whether the whole country is in view, where the camera now rests.
+    private func tellCountry(_ map: MLNMapView) {
+        guard place == MapHost.Place.tab, let model = model else {
+            return
+        }
+        wholeCountry.tell(model.showsWholeCountry(MapHostWatch.camera(of: map)))
     }
 
     /// Where the Map tab's map opens: around the chosen school, or the whole country.
@@ -848,6 +892,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         if byHand || !reason.contains(MLNCameraChangeReason.transitionCancelled) {
             flight = nil
         }
+        tellCountry(mapView)
         guard byHand, place == MapHost.Place.tab, let model = model else {
             return
         }

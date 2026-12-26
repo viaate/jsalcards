@@ -48,6 +48,8 @@ struct SymbolName {
     /// The map's locate button: the drawing's own arrow (d3t/app.js `locate`), which is the
     /// system's.
     static let locate = SymbolName(name: "location.fill")
+    /// The same button with no school picked, back to the whole country.
+    static let country = SymbolName(name: "globe.americas")
     /// The map's credit button.
     static let credit = SymbolName(name: "info")
 

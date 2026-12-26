@@ -106,7 +106,7 @@ extension CardTeller {
                 .posted(key, isNew: last == nil), name: name, word: CardLines.short(key), line: CardLines.after(when, lines), rows: [[when], lines]
             )
         case .nothing:
-            if !isSchoolDay(link.day), let off = NightLines.off(day: link.day, isWeekend: CardLines.isWeekend(link.day)) {
+            if !isSchoolDay(link.day), let off = NightLines.off(day: link.day, isWeekend: isNoSchoolWeekend(link.day)) {
                 return CardHill(.plain, name: name, word: off.word, line: CardLines.after(off.small.first.first, off.small.second), rows: [off.small.first, off.small.second])
             }
             return CardHill(

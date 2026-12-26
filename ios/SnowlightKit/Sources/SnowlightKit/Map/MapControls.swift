@@ -286,18 +286,26 @@ struct StatusMark: View {
 
 /// The two round buttons: back to the school's own area, or to the whole country with none, and whose map data is drawn.
 struct MapButtons: View {
-    let words: MapControls
+    /// Whether the map has a school to go back to.
+    let hasSchool: Bool
+    /// Whether the whole country is in view.
+    let country: WholeCountry
     let goHome: () -> Void
 
     @State private var showsCredit = false
 
     var body: some View {
+        let words: MapControls = hasSchool ? MapControls.standard : MapControls.country
         VStack(spacing: CGFloat(MapBands.length(MapBand.buttonGap))) {
-            Button(action: goHome) {
-                MapButtonFace(symbol: SymbolName.locate)
+            if hasSchool {
+                Button(action: goHome) {
+                    MapButtonFace(symbol: SymbolName.locate)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(words.locate.text)
+            } else {
+                CountryButton(words: words, country: country, goHome: goHome)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(words.locate.text)
             Button {
                 showsCredit = true
             } label: {
@@ -309,6 +317,31 @@ struct MapButtons: View {
                 MapCreditList(credit: words.credit)
                     .presentationCompactAdaptation(.popover)
             }
+        }
+    }
+}
+
+/// Back to the whole country, on a map with no school. While all of it is in view there is nothing to go back
+/// to and no button; its place stays, so the credit's button under it never moves. The one view that hears of
+/// it, so the map's page is not made again.
+private struct CountryButton: View {
+    let words: MapControls
+    @ObservedObject var country: WholeCountry
+    let goHome: () -> Void
+
+    var body: some View {
+        let side = CGFloat(MapBands.length(MapBand.button))
+        if country.isInView {
+            Color.clear
+                .frame(width: side, height: side)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        } else {
+            Button(action: goHome) {
+                MapButtonFace(symbol: SymbolName.country)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(words.locate.text)
         }
     }
 }

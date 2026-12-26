@@ -370,16 +370,17 @@ final class LiveSchool: ObservableObject {
             return
         }
         watching = Task { [weak self] in
-            for await online in PhoneOnline.changes() {
-                self?.heard(online: online)
+            for await word in PhoneOnline.changes() {
+                self?.heard(word)
             }
         }
     }
 
-    private func heard(online: Bool) {
-        run.online(online)
-        if self.online != online {
-            self.online = online
+    private func heard(_ word: PhoneOnline.Word) {
+        run.saves(word.isSaving)
+        run.online(word.isOnline)
+        if online != word.isOnline {
+            online = word.isOnline
         }
         look()
     }

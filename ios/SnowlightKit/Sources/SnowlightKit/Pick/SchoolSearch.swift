@@ -251,8 +251,8 @@ import SnowlightCore
             return
         }
         watching = Task { [weak self] in
-            for await online in PhoneOnline.changes() {
-                self?.heard(online: online)
+            for await word in PhoneOnline.changes() {
+                self?.heard(online: word.isOnline)
             }
         }
     }

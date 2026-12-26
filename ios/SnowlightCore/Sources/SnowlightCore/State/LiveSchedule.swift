@@ -38,6 +38,9 @@ enum LivePace {
     /// six of `LIVE_SIDE_POLL_MS`). The site itself has no rule for a 429 (PLAN 3.3 asks for
     /// one): this one is the app's.
     static let backOffMost: Int64 = 6
+    /// How many times its pace a file waits while the phone is in Low Data Mode: half as many reads (the app's
+    /// rule; the site cannot know).
+    static let savingTimes: Int64 = 2
 }
 
 /// The closings file to keep (data/live.ts `newerClosings`): `next` when its generated_at is
@@ -144,6 +147,13 @@ struct LiveSchedule: Equatable {
     private(set) var began: [LiveFile: LiveMoment] = [:]
     /// How many reads of each file in a row the host answered "too many".
     private(set) var refused: [LiveFile: Int] = [:]
+    /// Whether the phone is in Low Data Mode on the network it is on, as the system says.
+    var isSaving = false
+
+    /// How often a file is read now: half as often in Low Data Mode.
+    func pace(_ file: LiveFile) -> Int64 {
+        return LiveSchedule.every(file) * (isSaving ? LivePace.savingTimes : 1)
+    }
 
     /// How often a file is read.
     static func every(_ file: LiveFile) -> Int64 {
@@ -174,7 +184,7 @@ struct LiveSchedule: Equatable {
     /// How long after its last read began a file is read again: its pace, doubled for each
     /// "too many" in a row, at most `backOffMost` times its pace.
     func period(_ file: LiveFile) -> Int64 {
-        let pace = LiveSchedule.every(file)
+        let pace = pace(file)
         var wait = pace
         for _ in 0..<(refused[file] ?? 0) where wait < pace * LivePace.backOffMost {
             wait *= 2

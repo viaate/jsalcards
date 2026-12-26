@@ -418,7 +418,8 @@ public struct MySchoolModel: Equatable, Sendable {
 
     /// Nothing posted, drawn (sheet D's D3).
     public struct Nothing: Equatable, Sendable {
-        /// "No closing or delay on file" (the owner, R28, question 2c).
+        /// "No closing or delay on file" (the owner, R28, question 2c), or "No school" of a Saturday or a Sunday
+        /// (`isNoSchoolWeekend`).
         public let line: ShownText
         /// The day the map is about, "Saturday, January 16" (the app's day line).
         public let day: ShownText
@@ -429,6 +430,9 @@ public struct MySchoolModel: Equatable, Sendable {
         /// `cantReach` or `held`, and the line is not said. It names a day by the school's own, so
         /// it may be another one after the school's midnight (`nextChange`).
         public let wait: ShownText?
+        /// Which of the school's two days it is, where it is such a Saturday or Sunday; nil on every other, and
+        /// where it is neither: for a row that shows no day beside its line (Screens/SavedDays.swift).
+        let off: PostedDay?
     }
 
     /// The season card: how many of the school's days were posted, and since when they are counted.
@@ -684,9 +688,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             let waits = !anyRow
                 && waitsForNextDay(outlook, decidedToday: decided.today, decidedTomorrow: decided.tomorrow, now: input.now)
             lead = MySchoolModel.Lead.nothing(MySchoolModel.Nothing(
-                line: AppWords.nothingPosted,
+                line: CardLines.nothing(on: statusDay),
                 day: day,
-                wait: waits ? ChanceLines.waitLine(outlook, now: input.now) : nil
+                wait: waits ? ChanceLines.waitLine(outlook, now: input.now) : nil,
+                off: offDay(statusDay, today: schoolToday(input.now, zone))
             ))
             cardDay = nextCardDay(input)
         }
@@ -834,4 +839,16 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             chance?.details?.nextChange
         )
     )
+}
+
+/// Whether a Saturday or a Sunday the app says "No school" of is the school's today or its tomorrow; nil for any
+/// other day.
+private func offDay(_ day: String, today: String?) -> PostedDay? {
+    guard isNoSchoolWeekend(day), let now = today else {
+        return nil
+    }
+    if day == now {
+        return PostedDay.today
+    }
+    return day == siteNextDay(now) ? PostedDay.tomorrow : nil
 }

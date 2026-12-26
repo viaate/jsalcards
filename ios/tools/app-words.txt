@@ -20,7 +20,7 @@ approved	owner request, Nov 10 2026: the look can be changed in Settings	Appeara
 approved	owner request, Nov 10 2026: follow the phone by default	System
 approved	owner request, Nov 10 2026: Settings offers System, Light and Dark	Light
 approved	owner request, Nov 10 2026: Settings offers System, Light and Dark	Dark
-pending	PENDING OWNER: from the unfinished light and dark pictures	Follows your device
+approved	the lead, Dec 26, 2026: from the unfinished light and dark pictures	Follows your device
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	Outside screen
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	When your iPhone is closed
 approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like the wording	Beside the map
@@ -48,15 +48,15 @@ approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick
 approved	lead, Dec 25 2026 (lane callit4)	Sold for
 approved	lead, Dec 25 2026 (lane callit4)	Your pick still counts.
 approved	lead, Dec 25 2026 (lane callit4)	Flakes are paused until the next update comes in.
-pending	PENDING LEAD: in its place once a closing was seen for the day, as no update brings the flakes back then (lane game)	A closing was up for
-pending	PENDING LEAD: right after the day (lane game)	, so flakes are locked.
+approved	the lead, Dec 26, 2026: in its place once a closing was seen for the day, as no update brings the flakes back then (lane game)	A closing was up for
+approved	the lead, Dec 26, 2026: right after the day (lane game)	, so flakes are locked.
 approved	lead, Dec 25 2026 (lane callit4)	You already put flakes on another school for
 approved	lead, Dec 25 2026 (lane callit4)	You’ve used your 12 evenings with flakes this school year. Picks stay free.
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Picked
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Streak
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Picks close at
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	.
-pending	PENDING LEAD: under the tiles, in the place of "Settled by the closings we find.", which a child does not read at once (lane game)	The closings we find decide it.
+approved	the lead, Dec 26, 2026: under the tiles, in the place of "Settled by the closings we find.", which a child does not read at once (lane game)	The closings we find decide it.
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	If we find none, we’ll ask you.
 approved	lead, Dec 25 2026 (lane callit2)	You’ll know by
 approved	lead, Dec 25 2026 (lane callit2)	afternoon
@@ -75,7 +75,7 @@ approved	lead, Dec 25 2026 (lane callit2)	, the forecast
 approved	lead, Dec 25 2026 (lane callit2)	Best streak
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Won
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Lost
-pending	PENDING LEAD: before the number, as Won and Lost stand, in the place of "100 back" (lane game)	Got back
+approved	the lead, Dec 26, 2026: before the number, as Won and Lost stand, in the place of "100 back" (lane game)	Got back
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Right
 approved	lead, Dec 25 2026 (lane callit4)	Wrong
 approved	lead, Dec 25 2026 (lane callit4)	Doesn’t count
@@ -109,7 +109,7 @@ approved	lead, Dec 25 2026, after a wrong Open in what "Send to a friend" hands 
 approved	lead, Dec 25 2026 (lane callit2)	How it works
 approved	lead, Dec 25 2026 (lane callit4)	The evening before a school day, call Closed or Open. It’s free.
 approved	lead, Dec 25 2026 (lane callit4)	When the chance of no school is 20% to 80%, you can put flakes on your pick: 50 to 500, up to a quarter of what you have. That’s once an evening, on up to 12 evenings a school year.
-pending	PENDING LEAD: its end was "at a price that follows the chance.", which says neither way (lane game)	A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them. When your side’s chance goes up, so does the price. When it goes down, the price drops too.
+approved	the lead, Dec 26, 2026: its end was "at a price that follows the chance.", which says neither way (lane game)	A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them. When your side’s chance goes up, so does the price. When it goes down, the price drops too.
 approved	lead, Dec 25 2026 (lane callit4)	Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.
 approved	lead, Dec 25 2026 (lane callit4)	Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
 approved	lead, Dec 25 2026 (lane callit2)	The flame is your streak of right picks in a row. Skip a day and it stays.
@@ -136,7 +136,7 @@ approved	LR-10 (route-to-phone, accepted in R26), through the drawing the owner 
 approved	owner, R28 (all yes): owner question 14, the line when the app cannot reach its data and has nothing yet (sheet D, D5)	Snowlight can’t reach its data right now.
 pending	PENDING OWNER: under that line on My School, a school's page and Call it: what happens next with no tap	It tries again by itself.
 pending	PENDING OWNER: in its place on the two pages, where iOS says that the phone is on no network	You’re offline. This page comes back by itself.
-pending	PENDING OWNER: VoiceOver, the map's arrow with no school picked, which goes back to the whole country	Show the whole country
+pending	PENDING OWNER: VoiceOver, the map's globe with no school picked, which goes back to the whole country	Show the whole country
 pending	PENDING OWNER: the first words of the line above alone, on the map in the day's place, with nothing ever read	You’re offline
 pending	PENDING OWNER: the button under them, which reads at once (the site has these words on such a button)	Try again
 pending	PENDING OWNER: under the grey shapes of a page, once they have stood for 8 seconds	Still loading. This is taking longer than usual.
@@ -186,7 +186,10 @@ approved	lead R38, on the card of a school tapped on the map: saves that school	
 approved	lead R38, on My School after a sixth school is made the home school: before the name of the one that made room	You can save 5 schools, so
 approved	lead R38, on My School after a sixth school is made the home school: after that name	was taken off.
 approved	lead R38, the same line, where no name was kept with that school	one
-pending	PENDING OWNER: for the App Store, at the foot of Settings: whose app this is, and that it can be wrong	Made by one person, not by a school or government. It can be late or wrong, so check with your school.
+approved	the lead, Dec 26, 2026: for the App Store, at the foot of Settings: whose app it is not, and that it can be wrong	Not made by a school or government. It can be late or wrong, so check with your school.
+approved	the lead, Dec 26, 2026: at the foot of Settings, before the two links to whose map data is drawn	Map data
+approved	the lead, Dec 26, 2026: the first of those links	OpenMapTiles
+approved	the lead, Dec 26, 2026: the second of those links	OpenStreetMap
 approved	lead R39, in Settings and over My School in its last two days: before the day this copy stops opening	This copy works until
 approved	lead R39, the same line: between the day and its time	at
 approved	lead R39, the button under it in Settings: one notice, made on the phone	Remind me the day before
@@ -212,7 +215,7 @@ pending	the live text the owner asked for: in Messages' own list of apps	Open a 
 pending	the Lock Screen's widgets: after the number, or the status	today
 pending	the Lock Screen's widgets: after the number, or the status	tomorrow
 pending	the Lock Screen's widgets: a school day with nothing posted and no chance, before the day	Nothing posted
-pending	the Lock Screen's widgets: a Saturday or a Sunday, before the day	No school
+approved	the lead, Dec 26, 2026: a Saturday or a Sunday, in the widgets before the day and in the app over it	No school
 pending	the Lock Screen's widgets: a day of a break, before the day	Most schools off
 pending	the Lock Screen's widgets: under both, before the day it shows on	Next chance
 pending	the Lock Screen's widgets: what was read is too old	No update
@@ -226,8 +229,8 @@ pending	the Lock Screen's widgets: the same	Less than
 pending	the Lock Screen's widgets: the same	More than
 pending	the Lock Screen's widgets: the widgets' name in the picker	Snow day
 pending	the Lock Screen's widgets: what the picker says of them	The chance of no school, and the closing once it is posted.
-pending	PENDING LEAD: lane app-one, on Call it	Your pick at another school is waiting for your answer.
-pending	PENDING LEAD: lane app-one, in the map's key	No closings on the map now.
+approved	the lead, Dec 26, 2026: lane app-one, on Call it	Your pick at another school is waiting for your answer.
+approved	the lead, Dec 26, 2026: lane app-one, in the map's key	No closings on the map now.
 approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: after the snow's amount	of snow
 approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: between the two numbers of "66 of 96"	of
 approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: after them	nearby schools
@@ -246,5 +249,5 @@ approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its look, s
 approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its look with the icon's hill	Snow hill
 approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its look seen from low over the ground	Light beams
 approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its own editor: what the three are	Look
-pending	PENDING OWNER: the Home Screen widget: what the gallery says of the snow hill	A snowflake that fills up with the chance of no school. It is full when school is closed.
-pending	PENDING OWNER: the Home Screen widget: what the gallery says of the light beams, before "Map" and the map's own credit	A light over your school, as high as the chance of no school. It has no end when school is closed.
+approved	the lead, Dec 26, 2026: the Home Screen widget: what the gallery says of the snow hill	A snowflake that fills up with the chance of no school. It is full when school is closed.
+approved	the lead, Dec 26, 2026: the Home Screen widget: what the gallery says of the light beams, before "Map" and the map's own credit	A light over your school, as high as the chance of no school. It has no end when school is closed.

@@ -34,6 +34,8 @@ final class MapTapTests: XCTestCase {
     private static let closer = CGVector(dx: 269.8, dy: 542)
     /// The Pacific, far from every light.
     private static let empty = CGVector(dx: 40, dy: 560)
+    /// Where a finger that starts there drags the map to: a third of the country leaves the window.
+    private static let moved = CGVector(dx: 190, dy: 560)
     /// The map over My School's panel, left of the school's marker and under its callout.
     private static let behind = CGVector(dx: 50, dy: 200)
 
@@ -80,8 +82,14 @@ final class MapTapTests: XCTestCase {
         let title = saying("Pick your school", in: app)
         expect(saying("Map of weather school closings", in: app), "the map is there")
         expect(saying(startingWith: "Tuesday, January 12", in: app), "with its day")
-        expect(button("Show the whole country", in: app), "and the button back to the whole country")
-        XCTAssertFalse(app.buttons["Show my area"].exists, "which is no school's area")
+        let back = button("Show the whole country", in: app)
+        XCTAssertFalse(back.exists, "and no button back to the whole country, which is in view")
+        XCTAssertFalse(app.buttons["Show my area"].exists, "nor to a school's area")
+        spot(MapTapTests.empty, in: app).press(forDuration: 0.05, thenDragTo: spot(MapTapTests.moved, in: app))
+        expect(back, "the map moved, the button is there")
+        XCTAssertTrue(back.isHittable, "and can be tapped")
+        back.tap()
+        expectGone(back, "it goes back to the whole country, and is gone")
         let map = button("Map", in: app)
         XCTAssertTrue(map.isSelected, "it is the Map tab")
 
@@ -91,6 +99,14 @@ final class MapTapTests: XCTestCase {
         }
         button("Pick your school", in: app).tap()
         expect(button("Continue", in: app), "which opens it again")
+        button("Not now", in: app).tap()
+        expectGone(button("Continue", in: app), "and is left")
+        button("Settings", in: app).tap()
+        let pick = button("Pick your school", in: app)
+        expect(pick, "Settings offers Pick too")
+        XCTAssertTrue(pick.isHittable, "where it can be tapped")
+        pick.tap()
+        expect(button("Continue", in: app), "which opens it from there")
         button("Not now", in: app).tap()
         expectGone(button("Continue", in: app), "and is left again")
         XCTAssertTrue(map.isSelected, "for the map")

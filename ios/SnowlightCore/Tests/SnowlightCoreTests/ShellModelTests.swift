@@ -74,6 +74,20 @@ final class ShellModelTests: XCTestCase {
         )
     }
 
+    /// With no school picked Settings offers Pick, by the words of its title, in the place the saved schools take
+    /// once there is one.
+    func testSettingsOffersPickWithNoSchool() {
+        var schools = ChosenSchools()
+        let none = ShellModel(appearance: .light, schools: schools)
+        XCTAssertNil(none.settings.savedSchools)
+        XCTAssertEqual(shownTexts(in: none.screen(.settings)).map { $0.drawnString }, bar + ["Settings", "Pick your school", "Appearance", "System", "Light", "Dark"])
+        schools.add(HomeSchool(id: "999999000001"))
+        let one = ShellModel(appearance: .light, schools: schools)
+        XCTAssertNil(one.settings.pick)
+        XCTAssertNotNil(one.settings.savedSchools)
+        XCTAssertNil(ShellModel(appearance: .light).settings.pick, "where the schools are not told, nothing is offered")
+    }
+
     func testNoOutsideScreenRowOffTheDuo() {
         for appearance in AppearanceChoice.allCases {
             XCTAssertNil(ShellModel(appearance: appearance).settings.outsideScreen)

@@ -494,6 +494,50 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(read.step.model?.posted?.status, .closed)
     }
 
+    /// In Low Data Mode each live file is read half as often, from the word on and for as long as it holds; the first
+    /// reads, a read made again after a failure and one a person asks for come as soon as ever.
+    func testInLowDataModeTheFilesAreReadHalfAsOften() throws {
+        let world = try closedWorld()
+        world.run.show(try school("000000000002"))
+        world.run.saves(true)
+        world.run.front(true)
+        world.run(until: 300)
+        XCTAssertEqual(world.asked.map { $0.name }, ["closings", "predictions", "season", "list", "index", "shard 000000000002"])
+        XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        for name in ["closings", "predictions", "season"] {
+            world.replies[name] = Reply(says: .unchanged)
+        }
+        world.run(until: 1_200_000)
+        XCTAssertEqual(world.times("closings"), (0...10).map { $0 * 120_000 })
+        XCTAssertEqual(world.times("predictions"), [0, 600_000, 1_200_000])
+        XCTAssertEqual(world.times("season"), [0, 1_200_000])
+        XCTAssertEqual(world.step.model?.posted?.status, .closed)
+        // A person's own tap is a read at once.
+        world.run(until: 1_230_000)
+        XCTAssertTrue(world.run.again(at: world.moment))
+        world.run(until: 1_230_100)
+        XCTAssertEqual(world.times("closings").last, 1_230_000)
+        // Off again, the pace is the site's, counted from the last read.
+        world.run(until: 1_260_000)
+        world.run.saves(false)
+        world.run(until: 1_360_000)
+        XCTAssertEqual(world.times("closings").suffix(2), [1_290_000, 1_350_000])
+
+        // A host that says "too many" still stretches it, and a first read that fails is made again within the second.
+        var schedule = LiveSchedule()
+        schedule.isSaving = true
+        XCTAssertEqual([LiveFile.closings, .predictions, .season].map { schedule.period($0) }, [120_000, 600_000, 1_200_000])
+        schedule.end(.closings, .tooMany)
+        XCTAssertEqual(schedule.period(.closings), 240_000)
+        let slow = try closedWorld()
+        slow.replies["closings"] = Reply(after: 0, says: .nothing)
+        slow.run.saves(true)
+        slow.run.show(try school("000000000002"))
+        slow.run.front(true)
+        slow.run(until: 8_000)
+        XCTAssertEqual(slow.times("closings"), [0, 1_000, 3_000, 7_000])
+    }
+
     /// The site has no files.json yet (or is out of reach): the screen says it cannot reach its
     /// data once the first reads have ended, the tries go on 1, 2, 4, 8, 16 and then 30 s apart,
     /// and the day shows as soon as one brings the record.

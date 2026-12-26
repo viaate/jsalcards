@@ -533,8 +533,9 @@ struct StatePicture {
         "delayed-next": StatePicture(marker: .status(light: Shade(red: 0xf0, green: 0xa0, blue: 0x20), dark: Shade(red: 0xf6, green: 0xb8, blue: 0x4a)), ground: 3, cards: [64, 70, 84], bar: false, under: (57, 60), word: (45, Shade(red: 0x9a, green: 0x62, blue: 0x00), Shade(red: 0xf6, green: 0xb8, blue: 0x4a), "Delayed in delayedInk")),
         "remote": StatePicture(marker: .status(light: Shade(red: 0x8f, green: 0x72, blue: 0xf7), dark: Shade(red: 0xb7, green: 0x9c, blue: 0xff)), cards: [56], word: (45, Shade(red: 0x6a, green: 0x4a, blue: 0xd8), Shade(red: 0xb7, green: 0x9c, blue: 0xff), "Remote in remoteInk")),
         "early": StatePicture(marker: .status(light: Shade(red: 0x22, green: 0xb4, blue: 0x6d), dark: Shade(red: 0x45, green: 0xc9, blue: 0x87)), cards: [69], word: (45, Shade(red: 0x0f, green: 0x7a, blue: 0x49), Shade(red: 0x5a, green: 0xd4, blue: 0x97), "Early in earlyInk")),
-        // D3: the line on two lines from 362, the season card at 532 to 604 under the grey line.
-        "nothing": StatePicture(marker: .unlit, cards: [65], word: (43, Shade(red: 0x0d, green: 0x0e, blue: 0x12), Shade(red: 0xf4, green: 0xf5, blue: 0xf7), "the line that nothing is posted, in ink")),
+        // D3 on a Saturday: "No school" on one line from 362, the season card at 492 to 564 under the grey line. Worked out
+        // from the run that had "No closing or delay on file" on two lines of 40 and the card 40 lower.
+        "nothing": StatePicture(marker: .unlit, cards: [60], word: (43, Shade(red: 0x0d, green: 0x0e, blue: 0x12), Shade(red: 0xf4, green: 0xf5, blue: 0xf7), "the line that nothing is posted, in ink")),
         // D1c: the chance's card at 475 to 565, the season card at 575 to 647.
         "beside": StatePicture(marker: .closed, cards: [59, 70], word: closedWord),
         // D4a and D4b: Wednesday's card at 475 to 562, Thursday's, with its late start's line, at
