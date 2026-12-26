@@ -42,6 +42,9 @@
 #   and publishes nothing: the public file stays as it was.
 # Then the notify job sends the status notifications (docs/notify.md): one line and nothing
 # else while no browser gets notifications.
+# The phones job, beside it, sends iPhone alerts and the storm card through Apple
+# (docs/notify.md, "iPhones"): one line and nothing else while both switches in
+# pipeline/config/phones.yaml are off, a key of Apple's is missing or no phone is registered.
 name: live-ingest
 
 on:
@@ -539,3 +542,115 @@ jobs:
       - if: steps.count.outputs.send == 'true'
         name: Send the status notifications
         run: uv run snowlight notify status
+
+  # iPhone alerts and the storm card (docs/notify.md, "iPhones"). No other job waits for it.
+  phones:
+    needs: [check, publish]
+    if: always() && (needs.check.result == 'success' || needs.check.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    # As for notify: nothing here turns the closings run red.
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read # the Pages artifact of the deployed directory
+      deployments: read # the deployed directory's handshake (S8-0)
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - id: count
+        name: Ask whether there is a phone to send to
+        working-directory: .
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Whether Apple's key is there; the key itself goes to the last step alone.
+          APNS_KEY: ${{ secrets.APNS_KEY_ID != '' && secrets.APNS_KEY_P8 != '' && secrets.APNS_TEAM_ID != '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          send=false
+          trap 'echo "send=$send" >> "$GITHUB_OUTPUT"' EXIT
+          if [ "$APNS_KEY" != "true" ]; then
+            echo "phones: no key for Apple's push service: nothing to send"
+            exit 0
+          fi
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "phones: no Cloudflare secrets: nothing to send"
+            exit 0
+          fi
+          code=$(curl -sS --max-time 20 -o phones.yaml -w '%{http_code}' \
+            -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.raw+json" \
+            "${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY/contents/pipeline/config/phones.yaml?ref=$GITHUB_SHA" 2>/dev/null || true)
+          if [ "$code" != "200" ]; then
+            echo "::warning::phones: the switches cannot be read (HTTP $code): nothing is sent"
+            exit 0
+          fi
+          if ! grep -Eq '^(alerts|card): "on"' phones.yaml; then
+            echo "phones: both switches are off: nothing to send"
+            exit 0
+          fi
+          api="${CLOUDFLARE_API_URL:-https://api.cloudflare.com/client/v4}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
+          code=$(curl -sS --max-time 20 -o databases.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api?name=snowlight-accounts" 2>/dev/null || true)
+          id=$(jq -r 'first(.result[]? | select(.name == "snowlight-accounts") | .uuid) // empty' databases.json 2>/dev/null || true)
+          if [ "$code" != "200" ]; then
+            echo "::warning::phones: the accounts database cannot be looked up (HTTP $code): nothing is sent"
+            exit 0
+          fi
+          if ! [[ "$id" =~ ^[0-9a-f-]{36}$ ]]; then
+            echo "phones: the accounts database was not found: nothing to send"
+            exit 0
+          fi
+          # One phone is enough; or one of Apple's channels that is still to be deleted.
+          code=$(curl -sS --max-time 20 -o count.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+            --data '{"sql":"SELECT EXISTS (SELECT 1 FROM phones) OR EXISTS (SELECT 1 FROM phone_state WHERE name = ?1 AND instr(value, ?2) > 0) AS n","params":["card","\"channel\":\""]}' \
+            "$api/$id/query" 2>/dev/null || true)
+          n=$(jq -er '.result[0].results[0].n | numbers' count.json 2>/dev/null || true)
+          if grep -q "no such table" count.json 2>/dev/null; then
+            echo "phones: the tables for phones are not there yet (HTTP $code; api.yml applies them): nothing to send"
+            exit 0
+          fi
+          if [ "$code" != "200" ] || [ -z "$n" ]; then
+            echo "::warning::phones: the tables for phones cannot be read (HTTP $code): nothing is sent (D1's free rows for the day may be used up)"
+            exit 0
+          fi
+          if [ "$n" = "0" ]; then
+            echo "phones: no phone gets alerts: nothing to send"
+            exit 0
+          fi
+          echo "phones: there are phones to send to"
+          send=true
+
+      - if: steps.count.outputs.send == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - if: steps.count.outputs.send == 'true'
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          save-cache: false # the notify job keeps it
+          cache-dependency-glob: uv.lock
+
+      - if: steps.count.outputs.send == 'true'
+        run: uv sync --locked --no-dev --extra push
+
+      - if: steps.count.outputs.send == 'true'
+        name: Send the alerts and the storm card
+        # Under the job's own limit, so a pass that hangs is a failed step and not a cut job.
+        timeout-minutes: 3
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+          APNS_KEY_P8: ${{ secrets.APNS_KEY_P8 }}
+          APNS_TEAM_ID: ${{ secrets.APNS_TEAM_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --no-sync python -m snowlight.notify.phones
