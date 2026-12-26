@@ -260,7 +260,7 @@ describe('the examples the app’s tests read', () => {
     await ask('delete', 'DELETE', `${P}/me`, { key });
     await ask('no_phone', 'PUT', `${P}/me`, { key, send: phone });
     await ask('delete_again', 'DELETE', `${P}/me`, { key });
-    await api.sql("UPDATE rate_limits SET count = 2000 WHERE bucket = 'phone-day'");
+    await api.sql("UPDATE rate_limits SET count = 2000 WHERE bucket LIKE 'phone-day:%'");
     await ask('add_slow_down', 'POST', P, { at: NOW + 60_000, send: phone });
     await api.sql("UPDATE counters SET value = 10000 WHERE name = 'phones'");
     await ask('add_full', 'POST', P, { send: phone });

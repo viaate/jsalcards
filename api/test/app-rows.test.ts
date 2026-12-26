@@ -104,7 +104,7 @@ it('stays within a few rows a request with 10,000 phones and 3,000 friends', asy
   const P = '/v1/phones';
   await cost('POST phones, new', [12, 12], 'POST', P, { send: phone(20_000), status: 201 });
   await cost('POST phones, refused: full', [3, 2], 'POST', P, { send: phone(20_001), status: 503 });
-  await cost('POST phones, same token again', [16, 10], 'POST', P, { send: phone(5), status: 201 });
+  await cost('POST phones, same token again', [18, 14], 'POST', P, { send: phone(5), status: 201 });
   await cost('PUT phones, still here', [2, 1], 'PUT', `${P}/me`, {
     token: mine(6),
     send: phone(6),
@@ -113,11 +113,11 @@ it('stays within a few rows a request with 10,000 phones and 3,000 friends', asy
     token: mine(6),
     send: phone(6),
   });
-  await cost('PUT phones, a choice', [4, 3], 'PUT', `${P}/me`, {
+  await cost('PUT phones, a choice', [6, 4], 'PUT', `${P}/me`, {
     token: mine(7),
     send: phone(7, { card: { on: true, start_token: null } }),
   });
-  await cost('PUT phones, another school', [16, 6], 'PUT', `${P}/me`, {
+  await cost('PUT phones, another school', [18, 7], 'PUT', `${P}/me`, {
     token: mine(8),
     send: phone(8, {
       schools: [
@@ -126,7 +126,7 @@ it('stays within a few rows a request with 10,000 phones and 3,000 friends', asy
       ],
     }),
   });
-  await cost('PUT phones, a new token', [6, 4], 'PUT', `${P}/me`, {
+  await cost('PUT phones, a new token', [7, 5], 'PUT', `${P}/me`, {
     token: mine(9),
     send: phone(20_002),
   });
@@ -156,7 +156,7 @@ it('stays within a few rows a request with 10,000 phones and 3,000 friends', asy
     send: { code: '222222222222', name: 1, color: 1 },
     status: 404,
   });
-  await cost('POST join, full', [20, 3], 'POST', `${F}/join`, {
+  await cost('POST join, full', [20, 0], 'POST', `${F}/join`, {
     token: key(8),
     send: { code, name: 99, color: 1 },
     status: 409,
@@ -169,7 +169,7 @@ it('stays within a few rows a request with 10,000 phones and 3,000 friends', asy
   await api.sql("UPDATE friend_groups SET keeper = 'r2' WHERE id = 'g3'");
   await cost('DELETE member', [28, 6], 'DELETE', `${F}/members/r4`, { token: c });
   const open = (await cost('POST code again', [20, 4], 'POST', `${F}/code`, { token: c })).code;
-  await cost('POST join', [65, 10], 'POST', `${F}/join`, {
+  await cost('POST join', [65, 7], 'POST', `${F}/join`, {
     token: key(8),
     send: { code: open, name: 99, color: 1 },
   });

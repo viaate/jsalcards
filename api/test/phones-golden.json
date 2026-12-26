@@ -230,7 +230,7 @@
     "status": 429,
     "answer": {
       "error": "slow_down",
-      "retry_after": 86340
+      "retry_after": 7140
     }
   },
   "add_full": {

@@ -11,7 +11,7 @@
  * schools do.
  */
 
-import { DAY_MS, bucket, slowDown, tokenHash } from './auth';
+import { DAY_MS, bucket, hitUpTo, slowDown, tokenHash } from './auth';
 import { HttpError, clientIp, clientOf, json, readBody, type Env } from './http';
 import { DEFAULTS, changedSettings, type NotifySettings } from './notify';
 import { b64url, fromB64url, bytesEqual, randomBytes, sha256, utcDay } from './util';
@@ -22,8 +22,13 @@ const HOUR_MS = 60 * 60 * 1000;
 export const NEW_PER_HOUR = 60;
 export const NEW_PER_DAY = 2000;
 export const MAX_PHONES = 10_000;
-/** Changes one phone may save in a day (a "still here" is not one): far past any real use. */
-export const CHANGES_PER_DAY = 100;
+/**
+ * Changes in a UTC day, from one address and from everywhere: a phone's new choices, and a known
+ * token sent as new. A change writes up to 20 rows, so without these one address could use up
+ * what the whole site may write in a day. A "still here" is not a change.
+ */
+export const CHANGES_FROM_ONE = 300;
+export const CHANGES_PER_DAY = 3000;
 /** Days a phone is kept after it was last seen. */
 export const KEEP_DAYS = 90;
 
@@ -75,6 +80,20 @@ const COLUMNS = [
 
 function requireOn(env: Env): void {
   if (env.PHONES !== 'on') throw new HttpError(404, 'not_found');
+}
+
+/** Counts one in a bucket of this UTC day, as the database's own limit of rows written goes. */
+async function countToday(env: Env, name: string, limit: number, now: number): Promise<void> {
+  if ((await hitUpTo(env, `${name}:${utcDay(now)}`, limit, DAY_MS, now)) !== null)
+    throw new HttpError(429, 'slow_down', {
+      retry_after: Math.ceil((DAY_MS - (now % DAY_MS)) / 1000),
+    });
+}
+
+async function countChange(env: Env, request: Request, now: number): Promise<void> {
+  const from = await bucket('phone-changes', clientOf(clientIp(request)));
+  await countToday(env, from, CHANGES_FROM_ONE, now);
+  await countToday(env, 'phone-changes', CHANGES_PER_DAY, now);
 }
 
 function hex(value: unknown, form: RegExp): string | null {
@@ -153,6 +172,7 @@ export async function addPhone(env: Env, request: Request, now: number): Promise
   const values = COLUMNS.map((column) => row[column]);
   const today = utcDay(now);
   let counted = false;
+  let changed = false;
   // Again only when the token was new when looked up and taken when written, or the other way round.
   for (let tries = 0; tries < 3; tries++) {
     const held = await env.DB.prepare(
@@ -162,6 +182,8 @@ export async function addPhone(env: Env, request: Request, now: number): Promise
       .bind(phone.token)
       .first<{ known: number; total: number | null }>();
     if (held !== null && held.known !== 0) {
+      if (!changed) await countChange(env, request, now);
+      changed = true;
       const replaced = await env.DB.batch([
         env.DB.prepare(
           'DELETE FROM phone_schools WHERE phone_id = (SELECT id FROM phones WHERE token = ?1)',
@@ -177,7 +199,7 @@ export async function addPhone(env: Env, request: Request, now: number): Promise
       continue;
     }
     if ((held?.total ?? 0) >= MAX_PHONES) throw new HttpError(503, 'full');
-    if (!counted) await slowDown(env, 'phone-day', NEW_PER_DAY, DAY_MS, now);
+    if (!counted) await countToday(env, 'phone-day', NEW_PER_DAY, now);
     counted = true;
     const written = await env.DB.batch([
       env.DB.prepare(
@@ -247,7 +269,7 @@ export async function putPhone(env: Env, request: Request, now: number): Promise
         .run();
     return json(200, { ok: true });
   }
-  await slowDown(env, await bucket('phone-change', held.id), CHANGES_PER_DAY, DAY_MS, now);
+  await countChange(env, request, now);
   const sets = columns.map((column, i) => `${column} = ?${i + 3}`);
   const values: unknown[] = columns.map((column) => row[column]);
   const statements: D1PreparedStatement[] = [];
@@ -295,9 +317,6 @@ export async function deletePhone(env: Env, request: Request, _now: number): Pro
         WHERE name = 'phones' AND EXISTS (SELECT 1 FROM phones WHERE id = ?1)`,
     ).bind(held.id),
     env.DB.prepare('DELETE FROM phones WHERE id = ?1').bind(held.id),
-    env.DB.prepare('DELETE FROM rate_limits WHERE bucket = ?1').bind(
-      await bucket('phone-change', held.id),
-    ),
   ]);
   return json(204, null);
 }

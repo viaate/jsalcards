@@ -222,11 +222,17 @@ describe('POST /v1/phones', () => {
   it('takes 2,000 a day from everywhere, and a known token still gets through', async () => {
     const data = body();
     await add(data);
-    await api.sql("UPDATE rate_limits SET count = 2000 WHERE bucket = 'phone-day'");
+    await api.sql("UPDATE rate_limits SET count = 2000 WHERE bucket = 'phone-day:2027-01-12'");
     const r = await call('POST', '/v1/phones', body(), { at: NOW + HOUR });
-    assert.deepEqual([r.status, r.body], [429, { error: 'slow_down', retry_after: 23 * 3600 }]);
+    assert.deepEqual([r.status, r.body], [429, { error: 'slow_down', retry_after: 5 * 3600 }]);
     await add(data);
-    await add(body(), { at: NOW + DAY });
+    // The next UTC day is a new count, seconds later or not.
+    const midnight = Date.parse('2027-01-13T00:00:00Z');
+    assert.equal(
+      (await call('POST', '/v1/phones', body(), { at: midnight - 1 })).body.retry_after,
+      1,
+    );
+    await add(body(), { at: midnight });
   });
 
   it('holds 10,000 in all, also when the last places are asked for at once', async () => {
@@ -332,15 +338,35 @@ describe('PUT /v1/phones/me', () => {
     assert.deepEqual([bad.status, bad.body], [400, { error: 'bad_phone' }]);
   });
 
-  it('takes 100 changes a day from one phone; "still here" is never one', async () => {
+  it('takes 300 changes a day from one address and 3,000 in all; "still here" is never one', async () => {
     const data = body();
     const { key } = await add(data);
     const change = (threshold: number) => ({ ...data, settings: { ...data.settings, threshold } });
-    assert.equal((await call('PUT', '/v1/phones/me', change(30), { token: key })).status, 200);
-    await api.sql("UPDATE rate_limits SET count = 100 WHERE bucket LIKE 'phone-change:%'");
-    const r = await call('PUT', '/v1/phones/me', change(70), { token: key });
-    assert.deepEqual([r.status, r.body], [429, { error: 'slow_down', retry_after: 86_400 }]);
-    assert.equal((await call('PUT', '/v1/phones/me', change(30), { token: key })).status, 200);
+    const ip = '203.0.113.80';
+    const slow = [429, { error: 'slow_down', retry_after: 6 * 3600 }];
+    for (const [bucket, limit] of [
+      ['phone-changes:%:2027-01-12', 300],
+      ['phone-changes:2027-01-12', 3000],
+    ] as const) {
+      await api.sql("DELETE FROM rate_limits WHERE bucket LIKE 'phone-changes:%'");
+      assert.equal(
+        (await call('PUT', '/v1/phones/me', change(30), { token: key, ip })).status,
+        200,
+      );
+      await api.sql('UPDATE rate_limits SET count = ?2 WHERE bucket LIKE ?1', bucket, limit);
+      const r = await call('PUT', '/v1/phones/me', change(70), { token: key, ip });
+      assert.deepEqual([r.status, r.body], slow);
+      // A known token sent as new writes as much as a change, and counts as one.
+      const again = await call('POST', '/v1/phones', data, { ip });
+      assert.deepEqual([again.status, again.body], slow);
+      const same = await call('PUT', '/v1/phones/me', change(30), { token: key, ip });
+      assert.equal(same.status, 200);
+      await api.sql("DELETE FROM rate_limits WHERE bucket LIKE 'phone-changes:%'");
+      assert.equal(
+        (await call('PUT', '/v1/phones/me', change(50), { token: key, ip })).status,
+        200,
+      );
+    }
   });
 });
 
@@ -354,10 +380,6 @@ describe('DELETE /v1/phones/me', () => {
     assert.deepEqual([r.status, r.body], [204, null]);
     assert.equal((await api.sql('SELECT 1 FROM phones')).length, 1);
     assert.equal((await api.sql('SELECT 1 FROM phone_schools')).length, 2);
-    assert.deepEqual(
-      await api.sql("SELECT 1 FROM rate_limits WHERE bucket LIKE 'phone-change:%'"),
-      [],
-    );
     assert.equal(await total(), 1);
     assert.equal((await call('DELETE', '/v1/phones/me', undefined, { token: key })).status, 404);
     assert.equal(await total(), 1);

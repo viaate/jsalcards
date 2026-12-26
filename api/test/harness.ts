@@ -53,7 +53,7 @@ async function applyMigration(db: D1Database, file: string): Promise<void> {
 /** The real routes with a test's own time, and D1's own count of the rows of each request. */
 const CLOCKED = `
 import worker, { daily, handle } from './src/index';
-function counted(db, tally) {
+function counted(db, tally, slow) {
   const add = (r) => {
     tally.read += r.meta.rows_read;
     tally.written += r.meta.rows_written;
@@ -62,7 +62,11 @@ function counted(db, tally) {
   const wrap = (s) => ({
     real: s,
     bind: (...values) => wrap(s.bind(...values)),
-    run: async () => (tally.calls++, add(await s.run())),
+    run: async () => {
+      if (slow > 0) await new Promise((done) => setTimeout(done, slow));
+      tally.calls++;
+      return add(await s.run());
+    },
     all: async () => (tally.calls++, add(await s.all())),
     first: async () => (tally.calls++, add(await s.all()).results[0] ?? null),
   });
@@ -78,7 +82,7 @@ export default {
   async fetch(request, env) {
     const now = Number(request.headers.get('X-Test-Now') ?? Date.now());
     const tally = { read: 0, written: 0, calls: 0 };
-    const seen = { ...env, DB: counted(env.DB, tally) };
+    const seen = { ...env, DB: counted(env.DB, tally, Number(request.headers.get('X-Test-Slow') ?? 0)) };
     let answer;
     if (new URL(request.url).pathname === '/test/daily') {
       await daily(seen, now);
@@ -99,7 +103,8 @@ export async function startApi(
     outbound?: (request: Request) => Response | Promise<Response>;
     /**
      * The Worker takes its time from each request's X-Test-Now (Unix ms) instead of its clock, and
-     * answers with the rows D1 says it read and wrote (X-Test-Rows) and its statements (X-Test-Calls).
+     * answers with the rows D1 says it read and wrote (X-Test-Rows) and its statements (X-Test-Calls). X-Test-Slow
+     * holds a request's single writes back that many ms, so that another one gets in between.
      */
     clock?: boolean;
   } = {},

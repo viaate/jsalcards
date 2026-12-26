@@ -29,7 +29,7 @@ const clear = async () => {
 beforeEach(clear);
 
 let address = 0;
-type Call = { at?: number; ip?: string };
+type Call = { at?: number; ip?: string; slow?: number };
 function call(
   method: string,
   path: string,
@@ -43,7 +43,7 @@ function call(
     token: key,
     origin: null,
     ip: o.ip ?? `10.8.${(++address >> 8) & 255}.${address & 255}`,
-    headers: { 'X-Test-Now': String(o.at ?? NOW) },
+    headers: { 'X-Test-Now': String(o.at ?? NOW), 'X-Test-Slow': String(o.slow ?? 0) },
   });
 }
 const newKey = () => Buffer.from(randomBytes(32)).toString('base64url');
@@ -125,6 +125,9 @@ describe('making a group', () => {
     for (const data of [
       { ...good, zone: 'Mars/Base' },
       { ...good, zone: 5 },
+      // A formatter is kept for each zone, so only exact names of US zones count.
+      { ...good, zone: 'America/nEW_yORK' },
+      { ...good, zone: 'Europe/Paris' },
       { ...good, name: 1600 },
       { ...good, name: -1 },
       { ...good, name: 1.5 },
@@ -186,6 +189,7 @@ describe('joining', () => {
       color: 1,
     });
     assert.deepEqual([again.status, again.body.group.me.name], [200, 7]);
+    assert.equal(again.headers.get('X-Test-Rows')!.split(',')[1], '0');
     const taken = await call('POST', '/v1/friends/join', newKey(), {
       code: a.code,
       name: 7,
@@ -259,7 +263,7 @@ describe('joining', () => {
     assert.equal(await total(), 2);
   });
 
-  it('stops an address at 20 wrong codes in 15 minutes, counted before the look, and right ones are free', async () => {
+  it('stops an address at 20 wrong codes in 15 minutes, also all at once, and right ones are free', async () => {
     const ip = '203.0.113.6';
     const a = await make();
     await joined(a.code, 1, { ip });
@@ -273,6 +277,7 @@ describe('joining', () => {
       );
     const all = await Promise.all(Array.from({ length: 30 }, guess));
     assert.equal(all.filter((r) => r.status === 404).length, 20);
+    assert.equal(all.filter((r) => r.status === 429).length, 10);
     const r = await call(
       'POST',
       '/v1/friends/join',
@@ -431,6 +436,65 @@ describe('picking', () => {
       // The look answered with the pick it holds the person to.
       assert.equal(looked.body.group.me.side, row.side);
       assert.equal(row.side, changed.status === 200 ? 'closed' : 'open');
+    }
+  });
+});
+
+describe('a pick is never changed with the others’ in sight', () => {
+  it('by a request begun before 9 PM and finished after', async () => {
+    const a = await make();
+    await pick(a.key, 'closed');
+    const sent = new TextEncoder().encode(JSON.stringify({ day: TOMORROW, side: 'open' }));
+    const body = new ReadableStream({
+      async start(controller) {
+        controller.enqueue(sent.slice(0, 10));
+        await new Promise((done) => setTimeout(done, 600));
+        controller.enqueue(sent.slice(10));
+        controller.close();
+      },
+    });
+    const r = await api.mf.dispatchFetch('https://api.test/v1/friends/me', {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${a.key}`,
+        'Content-Type': 'application/json',
+        'X-Test-Now': String(NINE - 300),
+      },
+      body,
+      duplex: 'half',
+    } as any);
+    fails({ status: r.status, body: await r.json() }, 409, 'closed_now');
+    assert.equal((await api.sql('SELECT side FROM friend_members'))[0].side, 'closed');
+  });
+
+  it('by a slow first pick that lands after the look', async () => {
+    const a = await make();
+    const next = '2027-01-13';
+    const o = { at: NOW + DAY };
+    await pick(a.key, 'open');
+    await call('POST', '/v1/friends/look', a.key, { day: TOMORROW });
+    const late = pick(a.key, 'closed', { ...o, slow: 400 }, next);
+    await new Promise((done) => setTimeout(done, 150));
+    await pick(a.key, 'closed', o, next);
+    const seen = await call('POST', '/v1/friends/look', a.key, { day: next }, o);
+    assert.equal(seen.body.group.looked, true);
+    assert.equal((await late).status, 200);
+    fails(await pick(a.key, 'open', o, next), 409, 'looked');
+  });
+
+  it('by a look at the day before that lands beside the new pick', async () => {
+    for (let round = 0; round < 12; round++) {
+      await clear();
+      const a = await make();
+      const o = { at: NOW + DAY };
+      await pick(a.key, 'open');
+      await Promise.all([
+        call('POST', '/v1/friends/look', a.key, { day: TOMORROW }, o),
+        pick(a.key, 'closed', o, '2027-01-13'),
+      ]);
+      assert.deepEqual(await api.sql('SELECT day, looked FROM friend_members'), [
+        { day: '2027-01-13', looked: 0 },
+      ]);
     }
   });
 });
@@ -637,6 +701,10 @@ describe('going', () => {
     assert.equal((await rows()).groups, 1);
     // The run of June 30 was missed: the next day's makes it up.
     await run(Date.parse('2027-07-01T08:23:00Z'));
+    assert.deepEqual(await rows(), { groups: 0, members: 0, bars: 0 });
+    // June 29 there is June 30 in UTC already: that group is of the old school year too.
+    await make({ at: Date.parse('2027-06-29T20:30:00-04:00') });
+    await run(Date.parse('2027-06-30T08:23:00Z'));
     assert.deepEqual(await rows(), { groups: 0, members: 0, bars: 0 });
     await make({ at: Date.parse('2027-08-30T20:00:00Z') });
     await run(Date.parse('2027-08-31T08:23:00Z'));

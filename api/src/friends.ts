@@ -11,9 +11,9 @@
  * only once the asker looked, or from 9 PM. No other answer here carries one.
  */
 
-import { requireAdmin, DAY_MS, bucket, refund, slowDown, tokenHash } from './auth';
+import { requireAdmin, DAY_MS, bucket, slowDown, tokenHash } from './auth';
 import { audit } from './account';
-import { addDays, calendarDate, endOfDay, localClock, timeZone } from './days';
+import { addDays, calendarDate, endOfDay, localClock } from './days';
 import { HttpError, clientIp, clientOf, json, readBody, type Env } from './http';
 import { checkUsername } from './usernames/check';
 import { b64url, randomBytes, utcDay } from './util';
@@ -40,6 +40,18 @@ export const WRONG_CODES = 20;
 const WRONG_WINDOW = 15 * 60 * 1000;
 /** New invite codes one person may ask for in a day. */
 export const CODES_PER_DAY = 20;
+
+/** The time zones of US schools, by exact name: a formatter is kept for each one ever used. */
+const ZONES = [
+  ...['New_York', 'Chicago', 'Denver', 'Los_Angeles', 'Phoenix', 'Anchorage', 'Detroit', 'Boise'],
+  ...['Adak', 'Juneau', 'Metlakatla', 'Nome', 'Sitka', 'Yakutat', 'Menominee', 'Puerto_Rico'],
+  ...['St_Thomas', 'Louisville', 'Kentucky/Louisville', 'Kentucky/Monticello', 'Indianapolis'],
+  ...['Indiana/Indianapolis', 'Indiana/Knox', 'Indiana/Marengo', 'Indiana/Petersburg'],
+  ...['Indiana/Tell_City', 'Indiana/Vevay', 'Indiana/Vincennes', 'Indiana/Winamac'],
+  ...['North_Dakota/Beulah', 'North_Dakota/Center', 'North_Dakota/New_Salem'],
+]
+  .map((city) => `America/${city}`)
+  .concat(['Honolulu', 'Guam', 'Saipan', 'Pago_Pago'].map((city) => `Pacific/${city}`));
 
 /** Digits and consonants: no two that look alike, and no vowels, so no code spells a word. */
 const LETTERS = '23456789BCDFGHJKMNPQRSTVWXYZ';
@@ -264,7 +276,7 @@ async function takeOut(env: Env, group: string, who: MemberRow): Promise<D1Prepa
 export async function makeGroup(env: Env, request: Request, now: number): Promise<Response> {
   requireOn(env);
   const body = await readBody(request);
-  const zone = timeZone(body.zone);
+  const zone = v.oneOf(ZONES, body.zone);
   if (zone === null) throw new HttpError(400, 'bad_group');
   const { name, color } = nameAndColor(body, 'bad_group');
   const keyHash = await keyHashOf(request);
@@ -278,17 +290,16 @@ export async function makeGroup(env: Env, request: Request, now: number): Promis
   const id = b64url(randomBytes(16));
   const ref = newRef();
   const { code, hash, until, ends } = await codeFor(zone, now);
-  const today = utcDay(now);
   const written = await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO friend_groups (id, code_hash, code_until, zone, keeper, made_on)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6
         WHERE ${ROOM_FOR_ALL} AND NOT EXISTS (SELECT 1 FROM friend_members WHERE key_hash = ?7)`,
-    ).bind(id, hash, ends, zone, ref, today, keyHash),
+    ).bind(id, hash, ends, zone, ref, localClock(now, zone).date, keyHash),
     env.DB.prepare(
       `INSERT INTO friend_members (key_hash, group_id, ref, name, color, seen_on, joined_at)
        SELECT ?1, id, ?3, ?4, ?5, ?6, ?7 FROM friend_groups WHERE id = ?2`,
-    ).bind(keyHash, id, ref, name, color, today, now),
+    ).bind(keyHash, id, ref, name, color, utcDay(now), now),
     countSeat(env, keyHash, ref),
   ]);
   if ((written[0]!.meta.changes ?? 0) === 0) {
@@ -319,8 +330,8 @@ async function freeNames(env: Env, group: string): Promise<number[]> {
 
 /**
  * POST /v1/friends/join: takes a seat with an invite code. The seat is one statement that checks
- * everything as it writes, so ten people joining at once are ten and never eleven. Wrong codes
- * are counted before they are looked up, and a right one is given back.
+ * everything as it writes, so ten people joining at once are ten and never eleven. Only wrong
+ * codes are counted; past the limit a right one is refused too, and nothing refused is written.
  */
 export async function join(env: Env, request: Request, now: number): Promise<Response> {
   requireOn(env);
@@ -331,10 +342,17 @@ export async function join(env: Env, request: Request, now: number): Promise<Res
   if (!CODE.test(code)) throw new HttpError(404, 'no_code');
   const client = clientOf(clientIp(request));
   const wrong = await bucket('friend-wrong', client);
-  await slowDown(env, wrong, WRONG_CODES, WRONG_WINDOW, now);
+  const over = await env.DB.prepare(
+    'SELECT window_start FROM rate_limits WHERE bucket = ?1 AND count >= ?2 AND window_start > ?3',
+  )
+    .bind(wrong, WRONG_CODES, now - WRONG_WINDOW)
+    .first<{ window_start: number }>();
+  if (over !== null)
+    throw new HttpError(429, 'slow_down', {
+      retry_after: Math.max(1, Math.ceil((over.window_start + WRONG_WINDOW - now) / 1000)),
+    });
   const hash = await tokenHash(code);
   const ref = newRef();
-  let refunded = false;
   // The second time only says why the seat could not be taken.
   for (let tries = 0; tries < 2; tries++) {
     const found = await env.DB.prepare(
@@ -355,9 +373,10 @@ export async function join(env: Env, request: Request, now: number): Promise<Res
         mine: string | null;
         total: number | null;
       }>();
-    if (found === null) throw new HttpError(404, 'no_code');
-    if (!refunded) await refund(env, [wrong]);
-    refunded = true;
+    if (found === null) {
+      await slowDown(env, wrong, WRONG_CODES, WRONG_WINDOW, now);
+      throw new HttpError(404, 'no_code');
+    }
     if (found.barred !== 0) throw new HttpError(403, 'removed');
     if (found.mine === found.id) {
       const seat = await seatOf(env, keyHash);
@@ -405,10 +424,13 @@ export async function getGroup(env: Env, request: Request, now: number): Promise
  * PUT /v1/friends/me: a pick for tomorrow and the counts the phone keeps, or the counts alone. The
  * pick already kept may be sent again at any time (its answer never reached the phone); another
  * one is taken only while picks are open and before the person looked, which the UPDATE checks
- * itself, so a look and a change sent together cannot both win.
+ * itself, so a look and a change sent together cannot both win. The time that counts is when the
+ * whole request is here: one begun before 9 PM and finished after is late, and its answer still
+ * shows no more than when it began.
  */
 export async function putPick(env: Env, request: Request, now: number): Promise<Response> {
   requireOn(env);
+  const started = Date.now();
   const body = await readBody(request);
   const bad = new HttpError(400, 'bad_pick');
   const day = body.day === undefined ? null : calendarDate(body.day);
@@ -430,22 +452,33 @@ export async function putPick(env: Env, request: Request, now: number): Promise<
   }
   const seat = await requireSeat(env, request);
   const { me, group } = seat;
+  const arrived = now + (Date.now() - started);
   const newPick = day !== null && !(me.day === day && me.side === side);
   if (newPick) {
-    if (!isOpen(day, group.zone, now)) throw new HttpError(409, 'closed_now');
+    if (!isOpen(day, group.zone, arrived)) throw new HttpError(409, 'closed_now');
     if (me.day === day && me.looked !== 0) throw new HttpError(409, 'looked');
   }
   const next: MemberRow = { ...me, ...counts, seen_on: utcDay(now) };
   if (newPick) Object.assign(next, { day, side, looked: me.day === day ? me.looked : 0 });
   const columns = (
-    ['day', 'side', 'looked', 'streak', 'right_picks', 'told_picks', 'flakes', 'seen_on'] as const
+    ['day', 'side', 'streak', 'right_picks', 'told_picks', 'flakes', 'seen_on'] as const
   ).filter((column) => next[column] !== me[column]);
   if (columns.length > 0) {
+    const sets = columns.map((column, i) => `${column} = ?${i + 5}`);
+    // From the row as it is when written: a look for this day stays, one for another day does not.
+    if (newPick) sets.push('looked = looked * (day IS ?2)');
     const written = await env.DB.prepare(
-      `UPDATE friend_members SET ${columns.map((column, i) => `${column} = ?${i + 4}`).join(', ')}
-        WHERE key_hash = ?1 AND (?2 IS NULL OR NOT (day IS ?2 AND looked != 0 AND side IS NOT ?3))`,
+      `UPDATE friend_members SET ${sets.join(', ')}
+        WHERE key_hash = ?1 AND group_id = ?4
+          AND (?2 IS NULL OR NOT (day IS ?2 AND looked != 0 AND side IS NOT ?3))`,
     )
-      .bind(me.key_hash, newPick ? day : null, side, ...columns.map((column) => next[column]))
+      .bind(
+        me.key_hash,
+        newPick ? day : null,
+        side,
+        group.id,
+        ...columns.map((column) => next[column]),
+      )
       .run();
     if ((written.meta.changes ?? 0) === 0) {
       if ((await seatOf(env, me.key_hash)) === null) throw new HttpError(404, 'no_group');

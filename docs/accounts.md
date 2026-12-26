@@ -327,8 +327,9 @@ GitHub Actions sends.
   `no_phone`.
 - The same iPhone again takes its old row's place, and keeps what it was already told (`sent`,
   which only the sender writes), so nobody is told a thing twice.
-- Limits: 60 new phones an hour from one address, 2,000 a day, 10,000 in all, and 100 changes a
-  day from one phone. A phone not seen for 90 days is deleted.
+- Limits: 60 new phones an hour from one address, 2,000 a UTC day, 10,000 in all, and 300 changes
+  a UTC day from one address, 3,000 in all (a change can write 20 rows, and the whole site has
+  100,000 a day). A phone not seen for 90 days is deleted.
 
 **Friends** (`api/src/friends.ts`, `0008_friends.sql`): groups of up to 10 people for the game Call
 it, joined with a 12-letter code. A person is a made-up name (two words from
