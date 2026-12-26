@@ -606,7 +606,8 @@ test('every phrase keeps to two lines, down to the narrowest phone', async ({ br
   const { context, page, block } = await visit(browser, 'phone', LINKS[0].link, {});
   await expect(block).toBeVisible(WAIT);
   const all = [...Object.values(habitCopy.phrases).flat(), ...Object.values(habitCopy.closedToday)];
-  for (const width of [320, 375]) {
+  // 320 px is the narrowest phone; 312 asks for 8 px to spare, 346 is the narrowest with large letters.
+  for (const width of [312, 320, 346, 375]) {
     await page.setViewportSize({ width, height: 667 });
     const long = await block.locator('.phrase').evaluate(
       (line, phrases) =>

@@ -270,11 +270,12 @@
     letter-spacing: -0.042em;
   }
 
-  /* "about snow days" keeps to one line on the narrowest phones. */
+  /* Every phrase keeps to two lines on the narrowest phones, with room to spare: the same letters
+     are a hair wider in one browser than in another. */
   @media (max-width: 345px) {
     .phrase:not(.is-short) {
-      font-size: 32px;
-      line-height: 34px;
+      font-size: 30px;
+      line-height: 32px;
     }
   }
 
