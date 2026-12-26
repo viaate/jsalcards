@@ -1,14 +1,14 @@
 # Report: the sender of iPhone alerts and storm cards (lane 2)
 
-**State: built, reviewed three times, repaired, switched off. CI: still running when this was written**
+**State: built, reviewed three times, repaired, switched off. CI green.**
 
 | | |
 |---|---|
-| Branch to merge | `side/real-sender` at 444057d (from b04e67a) |
-| Its last commit with code | 150b8da. After it only the port probe's workflow was taken out (`[skip ci]`) |
-| CI run | 51976353491, on 150b8da |
+| Branch to merge | `side/real-sender` at 8031c1e (from b04e67a) |
+| CI run | 51978755187, on 8031c1e, every job green |
+| CI run before it | 51976353491, on 150b8da: one test failed. The check that guards the private closing records read two names in the new code as a use of them. Both are renamed or rewritten; the check is unchanged |
 | Port probe run | 51976353584, green |
-| Later, alone | `side/real-sender-fast` at 4e11d84: one commit on top of 444057d. No CI run of its own |
+| Later, alone | `side/real-sender-fast` at 016f257: one change (4e11d84) and a merge of 8031c1e. No CI run of its own |
 
 With both switches `"off"` in `pipeline/config/phones.yaml` and no Apple secret, a run says one line and stops.
 
@@ -24,7 +24,7 @@ With both switches `"off"` in `pipeline/config/phones.yaml` and no Apple secret,
 - **166 random mornings** (killed runs, lost answers, missing files, gaps of up to 3 hours, calls that change): no alert missing or doubled, every card ended. Two mornings had a doubled card start (question 2). Two cards started for a school whose listing had come and gone before 4:30 AM. 26 mornings ended with a channel still there: in the three I opened, the test day stopped before noon in Chicago, when it is deleted. I did not open the other 23. This script is not in the repo.
 - **The web sender sends the same bytes** with the new job failing: a test compares them.
 - `live_version()` is `live-ec39a93011036679` before and after.
-- **On this machine**: all of tests/notify (371), all of tests/live (6,282), the workflow tests, ruff, `mypy --strict snowlight tests`. After the last one-line edit (`wire.py`, the port in a header) I ran tests/notify, five workflow test files and ruff again, and mypy on snowlight/notify; not all of tests/live.
+- **On this machine**: all of tests/notify (371), all of tests/live (6,282), the workflow tests, ruff, `mypy --strict snowlight tests`. The full tests/live run here was before the last small edits; CI ran everything on the final commit. The storm, dry-run and random-morning numbers are from just before those edits too (the port in a header, two names).
 - **Ports**: api.push.apple.com:443 and api-manage-broadcast.push.apple.com:2196 both open from a GitHub machine, HTTP/2, certificate good.
 
 | Dry run | Alerts (status, chance, night) | Cards from 30% / 50% / 70% | Channels | Ends |
@@ -63,4 +63,4 @@ docs/notify.md, "What the owner does": tick Push Notifications and Broadcast for
 ## How to take it back
 - Fastest: both switches `"off"`. In the middle of a morning switch the card off first and wait two passes, or cards stay up until Apple takes them down.
 - All of it: revert the merge. No database change and no setting comes with it. The rows it wrote in `phone_state` can be deleted.
-- The fast start: revert its one commit. The watch then checks every 5 minutes as before.
+- The fast start: revert 4e11d84. The watch then checks every 5 minutes as before.
