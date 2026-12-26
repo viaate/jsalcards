@@ -51,6 +51,11 @@
 #   one. In run 51257986225 the map group's first test, begun 156 s after the boot, ended there, "Timed out while
 #   launching application via Xcode", and the nine after it started at once; in run 51765914996 it did
 #   so again after one start that had taken 118 s. The tour's scripts give that start 120 and 150 s.
+# - Then the app is started once THROUGH XCODE: one small test (WARM_TEST) in a run of its own, which nobody judges.
+#   The start above goes past Xcode, and Xcode's own first start on a new simulator is slow too: in run 51830650914
+#   the app had drawn in 11 s, and the first test after it, testDarkMapNationalQuiet, still ended at the 60 s. That
+#   run has a log, a result bundle and a line in this log of its own; its test counts for nothing, not in
+#   ui-ran.txt either, and is run again in full, with every other, in the run that is judged, once.
 # - Built for testing, unsigned, exactly as tools/build.sh builds the app: no certificate,
 #   no account, no secret. The project's scheme builds the UI test target for testing only.
 # - Each test's start and end is printed as it happens, so that a group that is stopped at its
@@ -80,6 +85,11 @@ RAN_FILE="$RUNNER_TEMP/ui-ran.txt"
 UDID_FILE="$RUNNER_TEMP/ui-udid.txt"
 BUILD_LOG="$RUNNER_TEMP/xcodebuild-ui-build.log"
 TEST_LOG="$RUNNER_TEMP/xcodebuild-ui-test-$GROUP.log"
+WARM_LOG="$RUNNER_TEMP/xcodebuild-ui-warm-$GROUP.log"
+WARM_RESULT="$RUNNER_TEMP/ui-warm-$GROUP.xcresult"
+# The smallest test there is, 6 to 10 seconds in runs 51830650914 to 51870381920: My School while its first reads
+# are on their way. The first group built it, for every group.
+WARM_TEST="SnowlightUITests/MySchoolTextTests/testLightMySchoolLoading"
 RESULT="$RUNNER_TEMP/ui-$GROUP.xcresult"
 PRETTY=cat
 if command -v xcbeautify >/dev/null 2>&1; then PRETTY=xcbeautify; fi
@@ -156,6 +166,37 @@ warm_start() {
     if [ $took -le 20 ]; then return 0; fi
   done
   echo "::warning::The app still takes more than 20 s to start on this simulator; the tests begin all the same."
+}
+
+# warm_start_xcode: the app opened once by Xcode, as every test opens it, on a simulator just made. Not a test
+# of the suite: what came of it is said and never judged, whatever it was, and the real run below runs and judges
+# every test. Ended after 240 s (macOS has no timeout command; perl's alarm outlives the exec), so that the group
+# keeps its time. Xcode's gathering of the machine's state after a failure takes minutes, and is left out here
+# where this Xcode knows the word for it.
+warm_start_xcode() {
+  local from=$SECONDS said=0
+  local more=()
+  if xcodebuild -help 2>&1 | grep -e '-collect-test-diagnostics' >/dev/null; then
+    more=(-collect-test-diagnostics never)
+  fi
+  rm -rf "$WARM_RESULT"
+  NSUnbufferedIO=YES perl -e 'alarm shift; exec @ARGV or die "exec failed: $!\n"' 240 \
+    xcodebuild test-without-building -project ios/Snowlight.xcodeproj -scheme Snowlight \
+    -destination "id=$UDID" -derivedDataPath "$DD" -clonedSourcePackagesDirPath "$SPM" \
+    "-only-testing:$WARM_TEST" ${more[@]+"${more[@]}"} \
+    -resultBundlePath "$WARM_RESULT" >"$WARM_LOG" 2>&1 || said=$?
+  grep -a -E "^Test Case .* (started|passed|failed)|Timed out|Failed to launch" "$WARM_LOG" | head -n 8 | cut -c1-300 \
+    | sed 's/^/warm-up, not judged: /' || true
+  # The app, and the tests' own app too: where the 240 s ended Xcode, that one is still up and would meet the real run.
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  xcrun simctl terminate "$UDID" "$BUNDLE.uitests.xctrunner" >/dev/null 2>&1 || true
+  rm -rf "$WARM_RESULT"
+  if [ "$said" -eq 0 ]; then
+    echo "[$SECONDS s] Xcode has opened the app once on this simulator, in $((SECONDS - from)) s; the tests that count begin now"
+  else
+    echo "::notice::Xcode's first opening of the app on this simulator did not go well (status $said after $((SECONDS - from)) s). It was the warm-up, not a test that counts; the tests that count begin now."
+    tail -n 12 "$WARM_LOG" | cut -c1-300 | sed 's/^/warm-up, not judged: /' || true
+  fi
 }
 
 NEW_PHONE=1
@@ -237,6 +278,7 @@ fi
 
 if [ "$NEW_PHONE" -eq 1 ]; then
   warm_start
+  warm_start_xcode
 fi
 
 ONLY=()
@@ -289,6 +331,11 @@ take_pictures() {
   done < <(jq -r '.[].attachments[]? | select((.suggestedHumanReadableName // "") | startswith("ipad-"))
     | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$to/manifest.json" || true)
   ls -l "$to"
+  # A notice of iOS's own over one of them is said, for whoever looks: the test is long past, so none is taken again.
+  local shot
+  for shot in "$to"/ipad-*.png; do
+    if [ -f "$shot" ]; then node "$(dirname "$0")/notice.mjs" "$shot" || true; fi
+  done
 }
 if [ "$GROUP" = ipad ] && [ -d "$RESULT" ]; then
   take_pictures

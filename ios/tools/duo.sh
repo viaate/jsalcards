@@ -231,6 +231,9 @@ status_bar_at() {
     --wifiBars 3 --cellularBars 4 || echo "::warning::The Duo's status bar override at $1 was refused."
 }
 status_bar_at "6:55"
+# A notice of iOS's own over a picture: seen, waited out, and the picture taken again (tools/notice.sh).
+# shellcheck source-path=SCRIPTDIR source=notice.sh
+. "$(dirname "$0")/notice.sh"
 room 200 "the install" || give_up "The Duo's tour had no time left to install the app."
 if ! limit 180 xcrun simctl install "$UDID" "$APP"; then
   give_up "The app could not be installed on the '$DUO' within 180 s."
@@ -477,6 +480,7 @@ closed() {
       say "$name: taken again, nothing black where the Dynamic Island is ($black)"
     fi
   fi
+  without_notice "$SHOTS/$name.png" "$name" shot "$name"
   TAKEN=$((TAKEN + 1))
   say "$name: $(sips -g pixelWidth -g pixelHeight "$SHOTS/$name.png" | tail -2 | tr -s ' \n' ' ')"
   cp "$READY" "$OUT/words/$name.txt"

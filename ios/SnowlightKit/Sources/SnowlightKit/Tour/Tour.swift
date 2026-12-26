@@ -1040,6 +1040,10 @@ enum Tour {
         note("made the map view (" + String(mapViewsMade) + " made on this launch)")
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(Tour.mapLimit)) {
             if !Tour.mapWritten {
+                // This word itself is due at the limit. Late, it tells that the app had no turn on its main
+                // thread meanwhile, so that the Mac stood still and the map had not the whole limit to draw in.
+                let late: TimeInterval = ProcessInfo.processInfo.systemUptime - Tour.mapMadeAt - TimeInterval(Tour.mapLimit)
+                Tour.note("the limit's end was heard " + String(format: "%.1f", late) + " s late")
                 Tour.note("the map did not render in full and go idle within " + String(Tour.mapLimit) + " s")
             }
             Tour.finishMap(idle: false)

@@ -144,6 +144,10 @@ status_bar_at() {
 }
 status_bar_at "6:55"
 
+# A notice of iOS's own over a picture: seen, waited out, and the picture taken again (tools/notice.sh).
+# shellcheck source-path=SCRIPTDIR source=notice.sh
+. "$(dirname "$0")/notice.sh"
+
 FAILED=0
 FIRST=1
 # The picture whose words file the next one is held to; empty: its own. Set where a screen is pictured
@@ -249,6 +253,10 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
   fi
   if [ -f "$DATA/Documents/tour/$name.facts.txt" ] && [ -f "$OUT/full/$mode/$name.png" ]; then
     settle "$OUT/full/$mode/$name.png" "$name"
+  fi
+  if [ -f "$OUT/full/$mode/$name.png" ]; then
+    without_notice "$OUT/full/$mode/$name.png" "$name" \
+      xcrun simctl io "$UDID" screenshot --type=png "$OUT/full/$mode/$name.png"
   fi
   cp "$ready" "$OUT/words/$name.txt"
   echo "[$SECONDS s] --- $name"; cat "$OUT/words/$name.txt"
