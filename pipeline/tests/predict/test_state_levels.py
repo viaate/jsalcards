@@ -355,6 +355,37 @@ def test_a_level_switched_on_or_off_is_no_change_in_the_weather(world: own.World
     assert serve._moved_classes(two, classes, [WEEKDAY], none, other) == {"advisory"}
 
 
+@pytest.mark.parametrize(
+    ("weather", "named"),
+    [
+        (WeatherClass.SNOW_WARNING, {"alert": "winter_storm_warning"}),
+        (WeatherClass.ICE, {"alert": "ice_storm_warning"}),
+        (WeatherClass.BLIZZARD, {"alert": "blizzard_warning"}),
+        (WeatherClass.LAKE_SNOW, {"weather": "lake_snow"}),
+    ],
+)
+def test_every_kind_of_warning_day_names_the_state_s_own_records(
+    world: own.World, weather: WeatherClass, named: dict[str, str]
+) -> None:
+    of_level = built(world, {"oh": {"warning": ("first",)}})
+    size = len(world.state)
+    file = serve.forecast_file(
+        of_level,
+        np.full((size, 1), int(weather), dtype=np.int64),
+        [WEEKDAY],
+        datetime(2027, 1, 12, 21, tzinfo=UTC),
+        closed_on=lambda _day: frozenset(),
+        last=None,
+    )
+    for i in np.flatnonzero(world.mine("oh")).tolist():
+        day = file.districts[i].days[0]
+        assert isinstance(day, Forecast)
+        points = round(100 * served_level(of_level, i, weather, after=False))
+        assert day.why.base == StateRecordBase.model_validate(
+            {"kind": "state_record", "points": points, "state": "OH", **named}
+        )
+
+
 def test_the_forecast_moves_a_first_day_and_no_later_one(world: own.World) -> None:
     """A first warning day at the state's level goes with the snow as any warning day does; a
     later one stands at the record's number, as Missouri's."""
