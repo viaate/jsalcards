@@ -327,6 +327,22 @@ each_school:                    # each-school 10.4, pre-registered and public: h
   starts: {}                    # each piece's live start date
   go: {p7y_unarmed: false}      # the lead's go values: outside the hash
 
+# Each district's own history in its chance (docs/predict.md, "Each district's own history"): how a
+# district's own record of storm days moves its chance on a snow or ice alert day. The numbers come
+# from the states' own school records and stand in data/records/own/, pinned here by the SHA-256 of
+# their uncompressed bytes. Off (serve 0): no file is read and every public byte is what it was. No
+# hash above or below holds this block. The way back is serve: 0.
+own_part:
+  serve: 0.0                      # 0 to 1: what every strength below is multiplied by
+  up: {default: 0.0}              # a raise on an advisory day; a state's own number: states: {oh: 0.5}
+  down: {default: 0.0}            # a lowering on an advisory day
+  warnings: {default: 0.0}        # a storm, ice, blizzard or lake effect warning day, never over the same direction's above
+  state_level: []                 # the states whose own records give the level itself (own-levels-ed1.csv), e.g. [oh]
+  edition: 1
+  sha256: null                    # own-ed1.csv.gz, its uncompressed bytes; null: there is no file yet
+  levels_sha256: null             # own-levels-ed1.csv
+  a_changed: null                 # the last day before the part was served, for the fair board (docs/competitor.md)
+
 live_score:
   read:                           # a district is read on a school morning when one of its sources...
     window: ["06:30", "09:30"]    # ...had a whole read in a 30-minute slot of this local window
