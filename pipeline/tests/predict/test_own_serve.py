@@ -33,8 +33,10 @@ from snowlight.predict import (
     learn,
     own_part,
     serve,
+    standing,
     trial_serve,
 )
+from snowlight.predict.anchor import Grid
 from snowlight.predict.config import OwnPartSettings, OwnStrength, PredictConfig
 from snowlight.predict.exposure import CLASSES
 from snowlight.predict.geography import state_of_leaid
@@ -50,6 +52,7 @@ from snowlight.predict.serve import (
 from snowlight.predict.situations import SITUATIONS, Situation, WeatherClass
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.predictions import Forecast, PredictionsFile
+from snowlight.schemas.standing import StandingFile
 
 CONFIG: Final = PredictConfig.load()
 NO_PART: Final = ("sc", "tx", "ga", "fl", "ca")
@@ -60,7 +63,6 @@ PER_STATE: Final = 70
 NO_FILE: Final = "0" * 64
 MORNING: Final = date(2027, 1, 13)
 ADVISORY, AFTER = SITUATION_POSITION["advisory"], SITUATION_POSITION["advisory_after"]
-STORM: Final = SITUATION_POSITION["snow_warning"]
 
 
 def config_of(  # noqa: PLR0913 - the block's values
@@ -444,6 +446,73 @@ def test_the_file_gives_that_morning_the_chance_it_has_without_the_part(
     assert all(np.isfinite(parts.t[i]) for i in lowered + raised)
 
 
+# --- what the page can say of it ---------------------------------------------------------------
+
+
+def problems_of(world: World, built: standing.Built) -> list[str]:
+    settings = world.committed.settings
+    return standing.guard(
+        built,
+        world.anchor.settings.beta,
+        world.anchor.settings.offset,
+        Grid(settings.floor, settings.ceiling),
+        CONFIG.serve.standing_budget_raw_bytes,
+        CONFIG.serve.standing_budget_gzip_bytes,
+    )
+
+
+def test_the_standing_file_says_each_district_s_own_points(
+    world: World, moved: tuple[own_part.Parts, ServeModel]
+) -> None:
+    parts, model = moved
+    assert model.steps is not None
+    assert world.plain.steps is not None
+    history = {row[0]: row[1:] for row in model.steps.file.history}
+    change = np.round(100 * (model.p - world.plain.p)).astype(int)
+    ice = SITUATION_POSITION["ice"]
+    for i in range(len(world.state)):
+        row = history.get(i, (0,) * 6)
+        assert row[4] == change[i, ice]
+        lowered = min(change[i, ADVISORY], change[i, ice], change[i, OWN_COLUMNS[2]]) < 0
+        if i not in model.alert_record:
+            assert row[0] == change[i, ADVISORY]
+            assert row[2] == change[i, OWN_COLUMNS[2]]
+            assert row[1] == (0 if lowered else max(0, change[i, AFTER]))
+        else:
+            level = model.alert_record[i][int(WeatherClass.ADVISORY), False].p
+            before = world.plain.alert_record[i][int(WeatherClass.ADVISORY), False].p
+            assert row[0] == round(100 * (level - before))
+        assert min(row[1::2]) >= 0  # never lowered right after its own day without school
+        assert not any(row) or math.isfinite(parts.t[i])
+    assert len(history) > 60
+    assert problems_of(world, model.steps) == []
+    # A file whose rows are another district's is not written.
+    rows = model.steps.file.history
+    wrong = tuple((row[0], row[1] + (1 if row[1] >= 0 else -1), *row[2:]) for row in rows)
+    spoiled_ = dataclasses.replace(
+        model.steps, file=model.steps.file.model_copy(update={"history": wrong})
+    )
+    assert any("history" in problem for problem in problems_of(world, spoiled_))
+
+
+def test_the_standing_file_without_the_part_is_what_it_was(world: World) -> None:
+    assert world.plain.steps is not None
+    data = world.plain.steps.file.to_json_bytes()
+    assert b"history" not in data
+    off = world.build(parts_for(world), config_of(0.0)).steps
+    assert off is not None
+    assert off.file.to_json_bytes() == data
+    count = len(world.state)
+    for rows in (
+        ((count, 1, 1, 1, 1, 1, 1),),
+        ((1, 0, 0, 0, 0, 0, 0),),
+        ((1, -1, -1, 0, 0, 0, 0),),
+        ((2, 1, 1, 1, 1, 1, 1), (1, 1, 1, 1, 1, 1, 1)),
+    ):
+        with pytest.raises(ValueError, match=r"history|greater"):
+            StandingFile.model_validate({**dict(world.plain.steps.file), "history": rows})
+
+
 # --- a whole story, with the part and without it ----------------------------------------------
 
 
@@ -549,6 +618,32 @@ def test_a_day_with_no_snow_or_ice_alert_is_byte_for_byte_the_same(told: Told) -
     assert moved_days > 100
 
 
+def test_a_day_s_start_is_the_one_without_the_part_and_its_own_points(told: Told) -> None:
+    """The page takes the points of the standing file's ``history`` out of a day's ``base`` and
+    has the day as it is without the part."""
+    files = {
+        key.rsplit("/", 1)[1].removesuffix(".json"): json.loads(data)
+        for _, key, data in told.on.host.log
+        if "/standing/" in key
+    }
+    found = 0
+    for off, on in told.files():
+        rows = {row[0]: row for row in files[on["standing"]].get("history", ())}
+        for i, (one, two) in enumerate(zip(off["districts"], on["districts"], strict=True)):
+            for before, after in zip(one["days"], two["days"], strict=True):
+                if not storm(before):
+                    continue
+                a, b = before["why"]["base"], after["why"]["base"]
+                by_points = b.get("points", 0) - a.get("points", 0)
+                row = rows.get(i, (i, 0, 0, 0, 0, 0, 0))
+                if after.get("alert_over") or a.get("kind") != "class":
+                    continue
+                own = row[1:3] if (b.get("weather") or b.get("alert")) == "advisory" else row[3:]
+                assert by_points in own, (i, a, b, row)
+                found += by_points != 0
+    assert found > 50
+
+
 def test_every_other_public_file_is_the_same(told: Told) -> None:
     def files(run: drill.StoryRun) -> dict[tuple[datetime, str], bytes]:
         return {(at, key): data for at, key, data in run.host.log}
@@ -623,52 +718,48 @@ def test_the_readers_of_the_frozen_record_take_the_chance_without_the_part(told:
     assert any(row.p_raw != row.p_with for row in parsed)
 
 
-def test_a_restart_with_the_part_on_makes_no_previous_chance_of_it(told: Told) -> None:
-    """The first file with the part after one without it: a level that moved is no change in the
-    weather, so no day says it was another chance before."""
-    off, on = told.off, told.on
-    at, data = off.host.uploads()[-1]
-    last = PredictionsFile.model_validate_json(data)
-    # The day after, everything as it was: the served model of each run says its own.
-    model, plain = on.model, off.model
-    assert model.plain is not None
-    classes = np.full((len(on.world.leaids), 2), int(WeatherClass.NONE), dtype=np.int64)
-    storms = [i for i, entry in enumerate(json.loads(data)["districts"]) if storm(entry["days"][0])]
-    assert storms
-    day = last.days[0]
-    for i in storms:
-        base = json.loads(data)["districts"][i]["days"][0]["why"]["base"]
-        weather = {
-            "winter_storm_warning": WeatherClass.SNOW_WARNING,
-            "blizzard_warning": WeatherClass.BLIZZARD,
-            "ice_storm_warning": WeatherClass.ICE,
-        }.get(str(base.get("alert")), WeatherClass.ADVISORY)
-        classes[i, 0] = int(weather)
+@pytest.mark.parametrize("way", ["on", "off", "stronger"])
+def test_a_new_strength_makes_no_day_say_it_was_another_chance_before(
+    world: World, moved: tuple[own_part.Parts, ServeModel], way: str
+) -> None:
+    """The first file with the part after one without it, the first without it again, and the
+    first at another strength: a level that moved is no change in the weather."""
+    parts, model = moved
+    half = world.build(parts, config_of(serve_=0.4))
+    one, two = {"on": (world.plain, model), "off": (model, world.plain), "stronger": (half, model)}[
+        way
+    ]
+    size = len(world.state)
+    at = [datetime.fromisoformat(f"2027-01-12T{hour}:00:00+00:00") for hour in ("21", "22", "23")]
 
-    def made(of: ServeModel, standing: str) -> PredictionsFile:
+    def made(
+        of: ServeModel, weather: WeatherClass, last: PredictionsFile | None, when: datetime
+    ) -> PredictionsFile:
+        classes = np.full((size, 1), int(weather), dtype=np.int64)
         return serve.forecast_file(
             of,
             classes,
-            last.days,
-            at,
+            [MORNING],
+            when,
             closed_on=lambda _day: frozenset(),
-            last=last.model_copy(update={"standing": "a" * 12}),
-            standing=standing,
+            last=last,
+            standing=("a" if of is one else "b") * 12,
         )
 
-    first = made(model, "b" * 12)
+    before = made(one, WeatherClass.ADVISORY, None, at[0])
+    first = made(two, WeatherClass.ADVISORY, before, at[1])
     changed = 0
-    for i in storms:
-        now = first.districts[i].days[0]
-        then = last.districts[i].days[0]
-        assert isinstance(now, Forecast)
-        assert isinstance(then, Forecast)
-        moved_by = float(model.p[i, STORM]) != float(plain.p[i, STORM])
-        if moved_by and now.p_no_school != then.p_no_school:
-            changed += 1
-            assert now.previous in {None, then.previous}, (i, now.previous, then.previous)
-    assert changed > 3
-    assert day == first.days[0]
+    for then, now in zip(before.districts, first.districts, strict=True):
+        a, b = then.days[0], now.days[0]
+        assert isinstance(a, Forecast)
+        assert isinstance(b, Forecast)
+        changed += a.p_no_school != b.p_no_school
+        assert b.previous is None
+    assert changed > 30
+    # A new alert on the same levels still says what the chance was.
+    warned = made(two, WeatherClass.SNOW_WARNING, first, at[2])
+    said = [entry.days[0] for entry in warned.districts]
+    assert sum(isinstance(day, Forecast) and day.previous is not None for day in said) > size // 2
 
 
 # --- the file, the labels and the outlook, from the pass's side -------------------------------

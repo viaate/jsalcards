@@ -1679,7 +1679,7 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
     if with_parts is None:
         return model
     at = with_parts.at
-    return replace(
+    moved = replace(
         model,
         p=at.p,
         q=at.q,
@@ -1692,6 +1692,59 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
         plain=model,
         part_note=with_parts.note,
     )
+    if standing_built is not None:
+        try:
+            moved.steps = standing_file.with_history(standing_built, *_history(moved))
+        except Exception as error:  # the why's steps only: never the chances
+            moved.steps, moved.steps_error = None, f"{type(error).__name__}: {error}"[:200]
+    return moved
+
+
+HISTORY_DAY: Final = date(2026, 1, 7)
+"""A day a state's record counts: the rows of a district's own history are worked out on it."""
+HISTORY_WEATHER: Final = (WeatherClass.ADVISORY, WeatherClass.SNOW_WARNING, WeatherClass.ICE)
+"""The kinds of day a row of it names; a blizzard's and a lake effect snow warning's are the last
+one's (one class level, one move)."""
+
+
+def _history(
+    model: ServeModel,
+) -> tuple[list[tuple[int, int, int, int, int, int, int]], npt.NDArray[np.int64]]:
+    """What each district's own part adds to the start of its days, in the points the pass
+    publishes (the standing file's ``history``), by the pass's own rule for the morning after its
+    own day without school (:func:`served_from`); and the starts, for the file's guard."""
+    plain = model.plain
+    if plain is None:
+        raise ValueError("no part is in")
+
+    def points(of: ServeModel, index: int, weather: WeatherClass, after: bool) -> int:
+        kept = of.alert_record.get(index, {}).get((int(weather), after))
+        k = SITUATION_POSITION[Situation.of(weather, after).key]
+        return percent(float(of.p[index, k]) if kept is None else kept.p)
+
+    alike = [SITUATION_POSITION[key] for key in ("ice", "blizzard", "lake_snow")]
+    if not all(np.array_equal(model.p[:, k], model.p[:, alike[0]]) for k in alike):
+        raise ValueError("the warnings of one class start from different chances")
+    rows: list[tuple[int, int, int, int, int, int, int]] = []
+    for index in range(len(model.p)):
+        found: list[int] = []
+        for weather in HISTORY_WEATHER:
+            for after in (False, True):
+                serving = served_from(model, index, HISTORY_DAY, weather, after=after)
+                found.append(
+                    points(serving, index, weather, after) - points(plain, index, weather, after)
+                )
+        if any(found):
+            one, two, three, four, five, six = found
+            rows.append((index, one, two, three, four, five, six))
+    starts = np.column_stack(
+        [
+            np.asarray(np.round(100 * model.p[:, k]), dtype=np.int64)
+            for k in (OWN_COLUMNS[0], alike[0])
+        ]
+    )
+    starts[sorted(model.alert_record), 0] = -1
+    return rows, starts
 
 
 def with_earlier(

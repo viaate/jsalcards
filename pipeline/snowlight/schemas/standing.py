@@ -226,6 +226,22 @@ class StandingRecordFull(CompactModel):
     cold: tuple[FullRecordRow, ...]
 
 
+type HistoryRow = tuple[
+    Annotated[StandingIndex, Field(title="unit")],
+    Annotated[StandingPoints, Field(title="advisory")],
+    Annotated[Annotated[int, Field(ge=0, le=100)], Field(title="advisory_after")],
+    Annotated[StandingPoints, Field(title="storm_warning")],
+    Annotated[Annotated[int, Field(ge=0, le=100)], Field(title="storm_warning_after")],
+    Annotated[StandingPoints, Field(title="other_warning")],
+    Annotated[Annotated[int, Field(ge=0, le=100)], Field(title="other_warning_after")],
+]
+"""What a district's own history adds to the start of its day, in points already in the day's
+``base``: [unit, an advisory day, one right after its own day without school, a winter storm
+warning day, one right after, an ice storm, blizzard or lake effect snow warning day, one right
+after]. A day right after is never lowered. Nothing of it is in a cold day, nor in a day its
+state's record does not count (a district with ``why.base.record`` on its other days)."""
+
+
 class StandingSums(CompactModel):
     advisory: RecordSum
     warning: RecordSum
@@ -306,6 +322,9 @@ class StandingFile(CompactModel):
     record_full: StandingRecordFull = StandingRecordFull(advisory=(), warning=(), cold=())
     """Where a district has a complete record of a class, the panel shows it in place of its
     ``record`` row (records-mo MO-4)."""
+    history: tuple[HistoryRow, ...] = ()
+    """The districts whose own history moves a snow or ice alert day by a point or more (none:
+    the field is left out)."""
     private: PrivateStanding
 
     @model_validator(mode="after")
@@ -335,6 +354,12 @@ class StandingFile(CompactModel):
                 if row[1] + row[2] > row[3] or row[3] < 1:
                     raise ValueError("standing: a record's parts are more than its days")
             _check_full(getattr(self.record_full, klass), count, klass)
+        if any(row[0] >= count for row in self.history) or any(
+            b[0] <= a[0] for a, b in pairwise(self.history)
+        ):
+            raise ValueError("standing: history rows are sorted, unique, named")
+        if not all(any(row[1:]) for row in self.history):
+            raise ValueError("standing: a history row that moves nothing")
         for klass in ("advisory", "warning"):
             usual, alone = getattr(self.usual, klass), getattr(self.alone, klass)
             if any(

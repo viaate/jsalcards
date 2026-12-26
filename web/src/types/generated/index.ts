@@ -2654,6 +2654,7 @@ export interface StandingFile {
   readonly record_sum: StandingSums;
   readonly private: PrivateStanding;
   readonly held_clauses?: readonly Clause[];
+  readonly history?: readonly HistoryRow[];
   readonly record_full?: StandingRecordFull;
 }
 
@@ -2703,6 +2704,20 @@ export type HeldRow = readonly [
   national: StandingPoints,
   rounding: StandingPoints,
   acted: number,
+];
+
+/**
+ * @minItems 7
+ * @maxItems 7
+ */
+export type HistoryRow = readonly [
+  unit: StandingIndex,
+  advisory: StandingPoints,
+  advisory_after: number,
+  storm_warning: StandingPoints,
+  storm_warning_after: number,
+  other_warning: StandingPoints,
+  other_warning_after: number,
 ];
 
 /**
