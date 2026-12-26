@@ -346,7 +346,9 @@ change rarely.
   the map's simulator, at most 18 minutes each for the first two, of which the first builds them, and 15 for
   the taps and for the iPad's, the last, whose pictures are the artifact `ios-shots-ipad`; "On an iPad" below). On a simulator just made the app
   is started before the tests until a start takes 20 seconds or less (four times at most), since XCTest gives a start 60 seconds and its very first there can take longer
-  (run 51257986225).
+  (run 51257986225). Then Xcode opens it once, in a run of one small test that nobody judges and that is not
+  counted: Xcode's own first start on a new simulator is slow too (run 51830650914), and it then falls there and
+  in no test of the suite, which runs whole after it, each test once.
 - **`ios-store.yml`, iOS store** (macOS). On a push to the branch `release/ios` of this repository and on
   nothing else: signs the app and sends it to Apple ("To the App Store", below). While its secrets are not
   set it says so in one line and ends green.
@@ -363,6 +365,18 @@ change rarely.
   exit 4), judging each by the real file it is, through any symbolic link to a file or a
   folder, and lets no site module import one of Node's own modules (its exit 2), so the
   watch cannot fall behind what the generator reads.
+
+**A notice of iOS's own over a picture.** Some minutes after a simulator's first start iOS lays "Ready for Apple
+Intelligence" over the app for some seconds. In run 51870381920 it stood over `light-myschool-closed`, and its
+shadow darkened the school's marker. The tours (`tools/tour.sh`, `tools/duo.sh`) look at each picture for the
+notice's icon (`tools/notice.mjs`), say so in the log, and take the picture again until the notice is gone
+(`tools/notice.sh`); no color is held to less for it. No setting that keeps the notice away is known. The first
+time a run meets one, the log has what SpringBoard says of it. The iPad's pictures of the UI tests are only looked at.
+
+**A map picture that was "not idle after 20 s"** can be a Mac that stood still. In run 51849156237 the app's own
+word at the 20 seconds came at least 7 seconds late, and the picture taken then was whole, the same as a passing
+run's. The app now says how late that word is (`the limit's end was heard ... s late`, in the picture's log):
+near 0 the map was slow, and many seconds say that the app had no turn meanwhile.
 
 **A change to any file under `.github/workflows/` runs the normal CI**, because the
 pipeline and web tests read every workflow file. Before pushing one, run these locally:
