@@ -470,6 +470,8 @@ def test_what_another_version_of_the_rule_said_is_not_a_step(
     assert habit_files.said_by(state) == made.said
     assert habit_files.said_on(made.files.get) == made.said
     assert habit_files.said_on(lambda _name: None) == {}
+    assert habit_files.said_on(lambda _name: b'{"schema_version":1}') == {}
+    assert habit_files.stamp_on(lambda _name: b"not one of ours") is None
     monkeypatch.setattr(habit_files, "RULE_VERSION", 2)
     assert habit_files.said_by(state) == {}
     assert habit_files.said_on(made.files.get) == {}

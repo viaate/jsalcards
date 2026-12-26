@@ -249,16 +249,25 @@ def said_by(state: Mapping[str, object]) -> Said | None:
     }
 
 
+def _read(read: Callable[[str], bytes | None], name: str) -> HabitFile | None:
+    """One of the files the host holds; ``None``: not there, or not one of ours."""
+    data = read(name)
+    if data is None:
+        return None
+    try:
+        return HabitFile.model_validate_json(data)
+    except ValueError:
+        return None
+
+
 def said_on(read: Callable[[str], bytes | None]) -> Said:
     """What the files on the host say (``read`` takes one of :data:`NAMES`), for a pass that lost
-    its state: none where the first is not there or another version of the rule made it."""
+    its state: nothing where one is not there or does not read, or where another version of the
+    rule made it."""
     found: dict[str, tuple[int, int]] = {}
     for name in NAMES:
-        data = read(name)
-        if data is None:
-            return {}
-        file = HabitFile.model_validate_json(data)
-        if file.rule != RULE_VERSION:
+        file = _read(read, name)
+        if file is None or file.rule != RULE_VERSION:
             return {}
         for row in (*file.districts, *file.schools):
             found[row[0]] = (row[1], row[6])
@@ -266,12 +275,6 @@ def said_on(read: Callable[[str], bytes | None]) -> Said:
 
 
 def stamp_on(read: Callable[[str], bytes | None]) -> str | None:
-    """The stamp of the files the host holds, by the first of them; ``None``: none there, or not
-    one of ours."""
-    data = read(NAMES[0])
-    if data is None:
-        return None
-    try:
-        return HabitFile.model_validate_json(data).stamp
-    except ValueError:
-        return None
+    """The stamp of the files the host holds, by the first of them (``None``: :func:`_read`)."""
+    file = _read(read, NAMES[0])
+    return None if file is None else file.stamp
