@@ -2783,7 +2783,7 @@ picture. What each says is `Night`, a part of the same `Glance` the Lock Screen 
 | too old, or never read | out | No update / Since 6:12 PM, or No data / Tap to open |
 | no school picked | a white plus | Pick a school / Tap to pick |
 
-**The day** stands in the bright line right under the big word on every size, so that a closing of tomorrow is not taken for today's; how
+**The day** of a posted status stands in the bright line right under the big word on every size, so that a closing of tomorrow is not taken for today's; how
 many schools are closed stands in the gray line. On the medium snow hill the day begins the one line in the snow, and the medium light beams do not say how many.
 
 **The other lights are real schools.** Each dot is a school of `points.bin`, where it stands. It is lit blue or amber only

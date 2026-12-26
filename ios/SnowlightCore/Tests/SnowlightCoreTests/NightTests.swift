@@ -201,6 +201,13 @@ final class NightTests: XCTestCase {
             XCTAssertTrue(plain(glance.nightSpoken).hasPrefix("No school today, Next chance "), plain(glance.nightSpoken))
             XCTAssertEqual(plain(glance.lines.first.first), "No school today")
         }
+        // In the summer too; and on the evening before, for tomorrow.
+        let summer = try XCTUnwrap(glancePlan(try input(nil, nil), now: try at("2027-07-10T15:05:00Z")).entries.first).glance
+        XCTAssertTrue(said(summer.night).hasPrefix("plain|No school|Saturday|Back "), said(summer.night))
+        XCTAssertTrue(plain(summer.nightSpoken).hasPrefix("No school today, "), plain(summer.nightSpoken))
+        let friday = try XCTUnwrap(glancePlan(try input(closings("2027-01-15T22:00:00Z"), chances("2027-01-15T22:00:00Z", "2027-01-15", nil, nil)), now: try at("2027-01-15T22:05:00Z")).entries.first).glance
+        XCTAssertEqual(said(friday.night), "plain|No school|Saturday|Back Monday|Saturday|Back Monday")
+        XCTAssertTrue(plain(friday.nightSpoken).hasPrefix("No school tomorrow, "), plain(friday.nightSpoken))
     }
 
     func testNothingKnown() throws {

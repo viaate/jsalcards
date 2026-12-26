@@ -244,7 +244,8 @@ private struct BeamWords: View {
     }
 
     private var first: (words: ShownText, size: CGFloat)? {
-        fitting(lines.first, look.first * scale, UIFont.Weight.semibold)
+        // A posted time a little too long is set a little smaller, before it gives way to the day alone.
+        fitting(lines.first, look.first * scale, UIFont.Weight.semibold, least: 0.9)
     }
 
     /// Where each line stands in the widget, so that no other school's light comes too near.
@@ -391,8 +392,8 @@ private struct BeamWords: View {
         }
     }
 
-    /// The longest form that fits at the usual size or larger; else the shortest, as small as it takes.
-    private func fitting(_ forms: [ShownText], _ usual: CGFloat, _ weight: UIFont.Weight) -> (words: ShownText, size: CGFloat)? {
+    /// The longest form that fits at `least` of the usual size or larger; else the shortest, as small as it takes.
+    private func fitting(_ forms: [ShownText], _ usual: CGFloat, _ weight: UIFont.Weight, least: CGFloat = 1) -> (words: ShownText, size: CGFloat)? {
         var last: (words: ShownText, size: CGFloat)?
         for words in forms {
             let needs: CGFloat = words.width(in: UIFont.systemFont(ofSize: usual, weight: weight), tracking: 0)
@@ -402,7 +403,11 @@ private struct BeamWords: View {
             }
             // Small letters stand a little wider apart than large ones: measured again as it will be.
             let then: CGFloat = words.width(in: UIFont.systemFont(ofSize: size, weight: weight), tracking: 0)
-            last = (words: words, size: size * min(1, wide / max(then, 1)))
+            let set: CGFloat = size * min(1, wide / max(then, 1))
+            if set >= usual * least {
+                return (words: words, size: set)
+            }
+            last = (words: words, size: set)
         }
         return last
     }
