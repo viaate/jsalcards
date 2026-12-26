@@ -268,6 +268,9 @@ class State:
     """Which list has lit a school of which district this school year, and from which day
     (:data:`snowlight.predict.morning_reads.Carried`), written by ``predict learn`` only: the live
     change log forgets it after 45 days. It names lists, so it never leaves this state."""
+    habits: dict[str, object] = field(default_factory=dict)
+    """What the habit files on the host say (:meth:`snowlight.predict.habit_files.Habits.as_json`),
+    so a tier moves one step at a time; empty while they have never gone up."""
     chart_health: dict[str, object] = field(default_factory=dict)
     """The last pass with the night chart not off: when, its mode, the nights it built, their
     NBM cycle, and what it withheld (``chart: withheld, <code>``)."""
@@ -316,7 +319,12 @@ class State:
             found["trial_health"] = self.trial_health
         if self.trial_reads:
             found["trial_reads"] = self.trial_reads
-        kept = {"evidence": self.evidence, "tables": self.tables, "carried": self.carried}
+        kept = {
+            "evidence": self.evidence,
+            "tables": self.tables,
+            "carried": self.carried,
+            "habits": self.habits,
+        }
         found.update({name: value for name, value in kept.items() if value})
         if self.chart_health:
             found["chart_health"] = self.chart_health
@@ -357,6 +365,7 @@ class State:
         evidence = value.get("evidence")
         tables = value.get("tables")
         carried = value.get("carried")
+        habits = value.get("habits")
         chart = value.get("chart_health")
         shadow = value.get("chart_shadow")
         taken = value.get("memory_taken")
@@ -409,6 +418,7 @@ class State:
             if isinstance(tables, dict)
             else {},
             carried=dict(carried) if isinstance(carried, dict) else {},
+            habits=dict(habits) if isinstance(habits, dict) else {},
             chart_health=dict(chart) if isinstance(chart, dict) else {},
             chart_shadow=[dict(item) for item in shadow if isinstance(item, dict)]
             if isinstance(shadow, list)

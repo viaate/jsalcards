@@ -1940,6 +1940,18 @@
     "generated_at": {
       "$ref": "#/$defs/UtcInstant"
     },
+    "habits": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{12}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The stamp of the habit files (predictions/habits/<k>.json, k from 0 to 126): how easily each district closes beside the districts around it; absent: there are none, so no page asks for one."
+    },
     "night_at": {
       "anyOf": [
         {

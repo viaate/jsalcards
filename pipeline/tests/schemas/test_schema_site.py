@@ -20,6 +20,8 @@ def _id(name: str) -> str:
     """What ``{id}`` stands for in a published path: a replay's id, or a live day."""
     if name == "standing":
         return str(example("standing")["stamp"])
+    if name == "habits":
+        return str(example("habits")["part"])
     if name in FLIGHTS_ID_FIELDS:
         # A Flights file is named by its id field in lower case (the live host's keys).
         return str(example(name)[FLIGHTS_ID_FIELDS[name]]).lower()

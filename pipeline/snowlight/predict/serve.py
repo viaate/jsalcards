@@ -2904,6 +2904,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     read_last: frozenset[tuple[int, date]] | None = None,
     noted: dict[tuple[int, date], "Noted"] | None = None,
     standing: str | None = None,
+    habits: str | None = None,
     trial: TrialPlan | None = None,
     trial_last: TrialLast | None = None,
     trial_out: list[tuple[int, int, int]] | None = None,
@@ -2955,6 +2956,9 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     new previous chance from ``last``, a private school's neither: the level moving is not a
     change in the weather. A previous chance ``last`` already carried stays only while the
     chance now shown is on the same side of it. The next file compares as before.
+
+    ``habits``: the stamp of the habit files (:mod:`snowlight.predict.habit_files`), which the
+    file names; no chance reads it.
 
     ``standing``: the stamp of the standing file whose numbers the storm-class days' steps
     are made of (:mod:`snowlight.predict.standing`), its guard passed; the file names it. A
@@ -3456,6 +3460,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         else None,
         night_at=nights.at if carried else None,
         standing=standing,
+        habits=habits,
         forecast_check=_forecast_check(model, entries),
     )
 

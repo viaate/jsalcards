@@ -1720,6 +1720,14 @@ class PredictionsFile(CompactModel):
             "the storm-class days' steps are made of; absent: none, so no panel shows them."
         ),
     )
+    habits: Annotated[str, Field(pattern=r"^[0-9a-f]{12}$")] | None = Field(
+        default=None,
+        description=(
+            "The stamp of the habit files (predictions/habits/<k>.json, k from 0 to 126): how "
+            "easily each district closes beside the districts around it; absent: there are none, "
+            "so no page asks for one."
+        ),
+    )
     forecast_check: Annotated[
         tuple[PlausibilityClause, ...],
         Field(max_length=4, description="With fc 5: the plausibility clauses the forecast broke."),
