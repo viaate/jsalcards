@@ -199,7 +199,7 @@ final class MapLiveTests: XCTestCase {
         XCTAssertEqual(none, MapLive.empty)
         XCTAssertEqual(none.slow, AppWords.stillLoading)
         let cut = mapLive(MapLiveInput(closings: nil, predictions: nil, points: nil, record: nil, zone: Data(), now: morning, online: false, heldMs: 0))
-        XCTAssertEqual(cut.slow, AppWords.phoneOffline)
+        XCTAssertEqual(cut.pill?.day, AppWords.youreOffline)
         XCTAssertTrue(try model("storm", now: morning, points: false).waits)
         XCTAssertNil(try model("storm", now: morning).slow)
         // Rows to light and no places for them: no light, no count, and no time over them.

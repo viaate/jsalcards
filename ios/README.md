@@ -3296,7 +3296,7 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 - An empty map says why. While the pill says "Live", the places are had and no school is lit, the key is the one
   line "No closings on the map now." (`Key.none`): four statuses with no count read as a map that did not load. While
   the closings or the places are not had, "Still loading. This is taking longer than usual." takes the pill's place
-  after 8 s, or, on a phone with no network, "You’re offline. This page comes back by itself." (`MapLive.waits`, `MapNote`). The places, 1.5 MB, get 180 s for a read: on a slow line the 60 s of the
+  after 8 s; on a phone with no network the day's place says "You’re offline" at once (`linePill`) (`MapLive.waits`, `MapNote`). The places, 1.5 MB, get 180 s for a read: on a slow line the 60 s of the
   other files never ended with an answer (`MapFeed.longest`).
 - The pill names the day the map shows and when the closings file was made. Where the map shows two
   days (after 3:30 PM in the East), it says the site's line ("Wednesday in ET · Tuesday in CT, MT

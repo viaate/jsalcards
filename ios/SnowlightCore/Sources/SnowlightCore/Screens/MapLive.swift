@@ -77,11 +77,10 @@ public struct MapLive: Equatable, Sendable {
     public let nextChange: Int64?
     /// Whether a file the lights need is still to come: the closings, or the schools' places.
     public var waits: Bool = false
-    /// Whether it waits on a phone that is on no network.
-    public var isOffline: Bool = false
-    /// What stands in the pill's place once the lights have waited for 8 s.
+    /// What stands in the pill's place once the lights have waited for 8 s. Never on a phone that is on no
+    /// network: there the pill itself says so at once (`linePill`).
     public var slow: ShownText? {
-        return waits ? (isOffline ? AppWords.phoneOffline : AppWords.stillLoading) : nil
+        return waits ? AppWords.stillLoading : nil
     }
 
     /// The schools of one status.
@@ -369,7 +368,7 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     guard let closings = input.closings else {
         // The line may tell a time, which is another day's from the phone's own midnight on.
         let next = input.last == nil ? nil : input.viewerZone.flatMap { nextTurnOf(now, [$0]) }
-        return MapLive(lights: [], pill: linePill(nil, isDark: true, input: input), key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: next, waits: true, isOffline: !input.online)
+        return MapLive(lights: [], pill: linePill(nil, isDark: true, input: input), key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: next, waits: true)
     }
 
     // The days the map shows, and whether the file is shown over them.
@@ -408,5 +407,5 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if points != nil, pill?.live == true, groups.isEmpty {
         key.none = AppWords.noClosingsNow
     }
-    return MapLive(lights: groups, pill: linePill(pill, isDark: groups.isEmpty, input: input), key: key, school: school, directory: input.points?.directory, nextChange: next, waits: lights && points == nil, isOffline: !input.online)
+    return MapLive(lights: groups, pill: linePill(pill, isDark: groups.isEmpty, input: input), key: key, school: school, directory: input.points?.directory, nextChange: next, waits: lights && points == nil)
 }
