@@ -8,8 +8,8 @@
  * (web/src/data/live-roots.ts), so a visitor on an open network costs this
  * nothing.
  *
- * It is read-only and serves only the files the map reads from the live root
- * (LIVE_PATHS); any other path is a 404 that never reaches the live host. A
+ * It is read-only and serves only the files the map and the iPhone app read from the
+ * live root (LIVE_PATHS); any other path is a 404 that never reaches the live host. A
  * browser on any origin but the site's is refused (403) before the live host
  * is asked. It passes on the live host's status, type, ETag and Last-Modified,
  * and sends a conditional request on as it came, so an unchanged file is a 304
@@ -35,17 +35,19 @@ export const LIVE_UPSTREAM = 'https://viaate.github.io/snowlight-live/v1/';
 export const LIVE_PREFIX = '/api/live/v1/';
 
 /**
- * The files the map reads from the live root (web/src/data/files.ts withLiveRoot): the
+ * The files read from the live root. The map's (web/src/data/files.ts withLiveRoot): the
  * closings, the chances and the season counts, one of the 127 small files the chances are also
  * cut into (predictions/parts/0.json to 126.json, docs/predict.md), a day's closings by its date,
  * and the standing file the chances name by its stamp (web/src/data/standing.ts, beside
  * predictions/latest.json);
+ * the files only the iPhone app reads: the schools that say they are open, the weather outside
+ * now and at the bus hour (docs/live.md, "Where files go");
  * and the files Flights reads (web/src/modes/flights/data.ts createFlightsFiles): the newest pass
  * and the slot it names, the track record, the waivers, an airport's routes and record by its
  * code, and the storm replays with their index.
  */
 export const LIVE_PATHS =
-  /^(?:live\/closings\.json|predictions\/latest\.json|predictions\/parts\/(?:\d|[1-9]\d|1[01]\d|12[0-6])\.json|predictions\/standing\/[0-9a-f]{12}\.json|live\/season\.json|live\/days\/\d{4}-\d{2}-\d{2}\.json|flights\/(?:latest|track-record|waivers)\.json|flights\/live\/slot-[0-2]\.json|flights\/(?:routes|records)\/[a-z0-9]{3}\.json|flights\/replays\/(?:index|[a-z0-9]{3}-\d{4}-\d{2}-\d{2})\.json)$/;
+  /^(?:live\/closings\.json|predictions\/latest\.json|predictions\/parts\/(?:\d|[1-9]\d|1[01]\d|12[0-6])\.json|predictions\/standing\/[0-9a-f]{12}\.json|live\/season\.json|live\/opens\.json|weather\/(?:now|bus-hour)\.json|live\/days\/\d{4}-\d{2}-\d{2}\.json|flights\/(?:latest|track-record|waivers)\.json|flights\/live\/slot-[0-2]\.json|flights\/(?:routes|records)\/[a-z0-9]{3}\.json|flights\/replays\/(?:index|[a-z0-9]{3}-\d{4}-\d{2}-\d{2})\.json)$/;
 
 /** The longest an answer is kept at the edge: a minute. */
 export const LIVE_EDGE_TTL_SECONDS = 60;
