@@ -92,7 +92,8 @@ struct BeamFace: View {
         }
         return ZStack {
             ZStack {
-                BeamGroundView(map: scene.map, view: view, names: names, strength: isDim(night.light) ? 0.7 : 1, isPlain: isPlain)
+                // Without its colors the widget stands on glass: a road taken away there would let the wallpaper through.
+                BeamGroundView(map: scene.map, view: view, names: isPlain ? [] : names, strength: isDim(night.light) ? 0.7 : 1, isPlain: isPlain)
                 TownLights(night: night, scene: scene, view: view, lines: lines, isDim: isDim(night.light), isPlain: isPlain)
                     .blendMode(isPlain ? BlendMode.normal : BlendMode.screen)
                 HomeBeam(light: night.light, view: view, isPlain: isPlain)
