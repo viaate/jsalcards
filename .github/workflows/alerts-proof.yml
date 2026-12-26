@@ -14,7 +14,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   proof:
-    name: alerts
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [run, again]
+    name: alerts, ${{ matrix.what }}
     runs-on: macos-26
     timeout-minutes: 80
     env:
@@ -25,10 +29,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: bash proof/alerts/run.sh
+      - run: bash proof/alerts/${{ matrix.what }}.sh
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: alerts-proof
+          name: alerts-proof-${{ matrix.what }}
           path: out
           retention-days: 7

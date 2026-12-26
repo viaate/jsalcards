@@ -16,5 +16,6 @@ is in the log ("PROOF not ..."), and the pictures are for a person to look at.
   does not start, does the same on a small iPhone and then takes the app away.
 - `alerts/`: alerts and the storm card, by a workflow of their own (`alerts-proof.yml`, for the branch side/real-alerts alone): the switch in every
   state, the card on the Lock Screen and in the island, an alert with a school's own picture and without, and the switch turned on for
-  real against a server on that Mac (`server.py`), which then hands the simulator an alert as the sender writes one.
+  real against a server on that Mac (`server.py`), which then hands the simulator an alert as the sender writes one. `again.sh` repeats a
+  UI test that failed once and says what the screen showed.
 - `tap/`: one UI test, fifty times, with what the app heard of its taps.
