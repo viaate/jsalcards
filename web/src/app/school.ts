@@ -80,6 +80,7 @@ import type { Directory } from '../data/directory';
 import type { PredictionsPart } from '../data/open';
 import type { ReplayOn } from '../data/replay';
 import { readSeason, schoolSeason } from '../data/season';
+import type { HabitAsk } from '../data/habit';
 import { awaitStanding, heldStanding, readStanding } from '../data/standing';
 import { parseInstant } from '../state/instant';
 import { casedName, displayName } from '../text/names';
@@ -209,6 +210,11 @@ export interface SchoolView {
    * files at the same moment: absent or null where the panel offers no card (a past day).
    */
   readonly share?: ShareFacts | null;
+  /**
+   * Where the school's habit is read from (data/habit.ts), once the panel shows it: absent on a past
+   * day, for a school with no building, and while the predictions file names no habit files.
+   */
+  readonly habit?: HabitAsk | null;
 }
 
 /** When the panel's day was current, and by which clock, for the share cards. */
@@ -892,6 +898,31 @@ function closingsAt(closings: ClosingsFile | null): Date | null {
   return closings === null ? null : parseInstant(closings.generated_at);
 }
 
+/** What to ask a school's habit with, or null where the page says nothing of it (data/habit.ts). */
+function habitAsk(
+  files: DataFiles,
+  predictions: unknown,
+  record: SchoolRecord | null,
+  today: SchoolStatus['today'],
+): HabitAsk | null {
+  const named = (predictions as { habits?: unknown } | null)?.habits;
+  const latest = files.url(PUBLISHED_PATHS.predictions);
+  if (typeof named !== 'string' || latest === null || record === null || record.virtual)
+    return null;
+  const id = record.private ? record.id : record.district?.id;
+  if (id === undefined) return null;
+  // Snow, ice, cold or no named reason; beside a flood or an outage the block has no place.
+  const why = today !== null && today !== 'open' ? today.reason : null;
+  if (why !== null && why > 2) return null;
+  return {
+    root: new URL('habits/', latest).href,
+    id,
+    private: record.private,
+    charter: record.charter,
+    closedToday: today !== null && today !== 'open' && today.status === 0,
+  };
+}
+
 function loadingView(id: SchoolId): SchoolView {
   return {
     id,
@@ -1263,7 +1294,11 @@ export function watchSchool(options: WatchOptions): () => void {
       replay,
       season,
     });
-    onView(view);
+    onView(
+      view === null || replay !== null || view.loading
+        ? view
+        : { ...view, habit: habitAsk(files, predictions, record, status.today) },
+    );
     // A day's why: the standing file its predictions file names, read once.
     const named = predictions?.standing ?? null;
     if (

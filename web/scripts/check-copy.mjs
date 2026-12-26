@@ -106,6 +106,7 @@ export const COPY_MODULES = [
   'src/copy-trips.ts',
   'src/copy-pages.ts',
   'src/copy-post.ts',
+  'src/copy-habit.ts',
 ];
 
 /** The waitlist page's words (src/copy-waitlist.ts), filled into pages under copy.waitlist. */

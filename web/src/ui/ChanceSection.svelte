@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { Snippet } from 'svelte';
 
   import type { ChanceView } from '../app/chance';
   import { chartFailed, chartShown } from '../app/chart-shown';
@@ -14,9 +15,11 @@
 
   interface Props {
     chance: ChanceView;
+    /** What stands right after the chance itself, before what explains it. */
+    after?: Snippet | undefined;
   }
 
-  let { chance }: Props = $props();
+  let { chance, after }: Props = $props();
 
   made += 1;
   const habitId = `why-habit-${String(made)}`;
@@ -155,6 +158,8 @@
       {/if}
     </div>
   </div>
+
+  {@render after?.()}
 
   {#if parts.moments.length > 0}
     <div class="block">

@@ -8,6 +8,7 @@
   import ChanceSection from './ChanceSection.svelte';
   import PanelShell from './PanelShell.svelte';
   import { COPIED_MS } from './share';
+  import type HabitCardType from './HabitCard.svelte';
   import type * as ShareCards from './share-cards';
   import type { CardSharer, ShareOutcome } from './share-cards';
 
@@ -180,6 +181,18 @@
     };
   });
 
+  /** The habit block's code, asked for only by a school that may have one. */
+  let HabitCard = $state.raw<typeof HabitCardType | null>(null);
+  const mayHabit = $derived(view.habit !== undefined && view.habit !== null);
+  $effect(() => {
+    if (!mayHabit || HabitCard !== null) return;
+    import('./HabitCard.svelte')
+      .then((late) => {
+        HabitCard = late.default;
+      })
+      .catch(() => undefined);
+  });
+
   async function shareCard(kind: CardKind): Promise<void> {
     if (busy) return;
     busy = true;
@@ -228,6 +241,14 @@
     return OUTCOME_WORDS[done.outcome];
   }
 </script>
+
+{#snippet habit()}
+  {#if HabitCard !== null && view.habit !== undefined && view.habit !== null}
+    {#key view.id}
+      <HabitCard ask={view.habit} name={view.name} {link} />
+    {/key}
+  {/if}
+{/snippet}
 
 <!--
   A school's detail panel: where a search pick or a link to a school lands.
@@ -369,7 +390,7 @@
 
   {#if view.chance !== null}
     <!-- A chance to give: the section says the status, then the chance (ChanceSection.svelte). -->
-    <ChanceSection chance={view.chance} />
+    <ChanceSection chance={view.chance} after={habit} />
   {:else if view.status.length > 0}
     <section class="block status" aria-label={copy.detail.status}>
       {#each view.status as line, n (n)}
@@ -402,6 +423,8 @@
     -->
     <p class="block next-chance" data-testid="next-chance">{view.waitLine}</p>
   {/if}
+
+  {#if view.chance === null}{@render habit()}{/if}
 
   {#if view.season !== undefined && view.season !== null}
     <!-- The school's days this school year, as the season file counts them (data/season.ts). -->
