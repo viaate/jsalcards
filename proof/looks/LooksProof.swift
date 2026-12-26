@@ -332,7 +332,7 @@ final class LooksProof: XCTestCase {
         XCTAssertFalse(there.contains(false), "all are on the Home Screen")
     }
 
-    /// Every state, in color.
+    /// The first states, in color.
     func testTheLooks() throws {
         // No school picked, and widgets nobody ever told anything.
         ask("say/up=true/posted=null/chance=0.41/points=false")
@@ -366,6 +366,14 @@ final class LooksProof: XCTestCase {
         ask("clock/01120620")
         open(all)
         show("11-delayed", "Delayed")
+    }
+
+    /// The other states, in color.
+    func testTheRest() throws {
+        ask("say/up=true/posted=null/chance=0.41/points=true")
+        open(all, 40)
+        putAll([("beams", "Medium", 2), ("hill", "Medium", 2), ("night", "Medium", 2), ("hill", "Large", 3), ("beams", "Small", 3), ("hill", "Small", 3), ("beams", "Large", 4)])
+        open(all, 60)
         ask("say/posted=[2+0+3]/around=6")
         ask("clock/01120640")
         open(all)

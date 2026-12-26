@@ -11,6 +11,6 @@ For the branch side/app-home alone, by `.github/workflows/home-proof.yml`:
 For the branch side/app-looks alone, by `.github/workflows/looks-proof.yml`:
 
 - `looks/`: the widget's three looks beside each other, in every state, picked in the gallery and in the widget's editor. On the
-  iPad a night map is added with the app from before there were looks, and then the new app is put over it. `entity` runs the
+  iPad a night map is added with the app from before there were looks, and then the new app is put over it. `run.sh entity`, which the workflow no longer starts, runs the
   editor's test on the app as it was while a school was an entity of App Intents. `sheet.py` makes
   `looks-screen-sheet.png` and `looks-states.png`.
