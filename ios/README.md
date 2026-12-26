@@ -1709,6 +1709,8 @@ screen once on an iPad held upright, `ipad-light-<screen>`, and six of them dark
 the insets the app was given. `UITests/IPadTests.swift`, the `ui` job's last group, starts seven screens with
 the iPad upright and seven with it on its side, then turns it back with the app open: on each the title and the
 tab bar must be inside the window, and each of the bar's buttons must take a tap. `tools/ipad.sh` says which iPad.
+The window's three dots hang a little under its safe area's top on an iPad held sideways, so under so low a top the map's day
+pill stands 8 points under it, as My School's callout does, and not 4 over it (`MapBands.pillTop`).
 
 ## Pick your school, Search and the saved schools (lane PICK, R36)
 
