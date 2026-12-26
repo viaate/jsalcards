@@ -327,21 +327,6 @@ final class CardProof: XCTestCase {
         sleep(12)
         ask("shot/text-30-largest-live")
         ask("ui/content_size/large")
-        sleep(3)
-        // The part of the message that a phone without the app draws, sent by itself; then a school with a long name.
-        openOurs()
-        if tap("insert-still", [messages.buttons["insert-still"]], 40) {
-            sleep(4)
-            send()
-            sleep(3)
-            closeOurs()
-        }
-        ask("shot/text-31-the-picture-alone")
-        ask("tell/now")
-        ask("name/Northeast%20Metropolitan%20Academy%20of%20Science%20and%20Technology%20No.%204")
-        again("564-8583")
-        sleep(16)
-        ask("shot/text-32-long-name")
     }
 
     /// The same card on another phone, sent once: its first words, a chance, a closing, the largest type.
@@ -375,6 +360,23 @@ final class CardProof: XCTestCase {
         }
         ask("ui/content_size/large")
         sleep(3)
+        // The part of the message that a phone without the app draws, sent by itself; then a school with a long name.
+        openOurs()
+        if tap("insert-still", [messages.buttons["insert-still"]], 40) {
+            sleep(4)
+            send()
+            sleep(3)
+            closeOurs()
+        }
+        ask("shot/other-14-the-picture-alone")
+        ask("tell/now")
+        ask("name/Northeast%20Metropolitan%20Academy%20of%20Science%20and%20Technology%20No.%204")
+        again("564-8583")
+        if putCard() {
+            closeOurs()
+            sleep(16)
+        }
+        ask("shot/other-15-long-name")
         dump("other-8-end")
     }
 

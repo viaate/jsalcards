@@ -2931,7 +2931,7 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 - **Room and memory.** Every face fits the card's height at four text sizes, up to the largest, and in a bubble whose height is
   from the standard one. The smallest words are a very long school name's, just under 10 points at the standard size. The first
   picture of a card took 0.6 s in an app just started and 0.05 s after that. In Messages itself the card's part stood at
-  about 63 MB with the small files, 82 MB at its peak (`footprint`). Each school's card reads for itself: ten cards of ten schools took
+  about 63 MB with the small files, 71 to 82 MB at its peak (`footprint`). Each school's card reads for itself: ten cards of ten schools took
   2 MB more than one in an app of their own, and about 285 MB more where the host had no small parts and each read a file as large
   as the whole country's.
 - **The app taken off the phone.** The same chat, opened after Snowlight was deleted, shows the last picture Messages kept

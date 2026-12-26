@@ -102,9 +102,9 @@ look() { # <phone> <name> [short]
     gallery "$1"
     try "$1" "$2" testATheAppsButton 420
     try "$1" "$2" testTheSameBubbleChanges 1500
-    try "$1" "$2" testYWithoutTheApp 200
   else
-    try "$1" "$2" testAnotherPhone 700
+    try "$1" "$2" testAnotherPhone 1100
+    if [ "$WHAT" = small ]; then try "$1" "$2" testYWithoutTheApp 200; fi
   fi
   mkdir -p "out/$2"; mv out/shots/*.png out/shots/*.mov "out/$2/" 2>/dev/null
   xcrun simctl spawn "$1" log show --last 2h --info --debug --style compact --predicate 'eventMessage CONTAINS "PROOFTRACE"' > "out/$2/trace.log" 2>/dev/null

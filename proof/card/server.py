@@ -156,7 +156,7 @@ class Handler(BaseHTTPRequestHandler):
             state.update(told=False)
             return self.answer(200)
         if parts[0] == "told":
-            return self.answer(200, f"https://snowlightmap.com/?school={IDS[0]}&card=1&day={days()[1]}".encode()) if state.get("told") else self.answer(404)
+            return self.answer(200, f"https://snowlightmap.com/?school={IDS[0]}&card=1&day={DAY}".encode()) if state.get("told") else self.answer(404)
         if parts[0] in ("big", "small"):
             state.update(big=parts[0] == "big", since=time.time())
             return self.answer(200)
