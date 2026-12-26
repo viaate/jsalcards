@@ -17,5 +17,5 @@ is in the log ("PROOF not ..."), and the pictures are for a person to look at.
 - `tap/`: the UI tests that tap the map, twelve times over, with what the app heard of the taps on the saved schools' grabber.
 - `friends/`: friends in Call it, for the branch side/real-friends alone, by `.github/workflows/friends-proof.yml`: two simulators and the server's own
   code (`api/`, from side/real-back) on that Mac, whose clock is set to the made-up game's evening. One makes a group, the other joins by its link, both
-  pick, one looks, the server goes away and comes back, and both leave: then the server's tables of friends must be empty. After it the pictures the
-  tour does not take. What it changes of the app is in `change.py`.
+  pick, one looks, the server goes away and comes back, and both leave: then the server's tables of friends must be empty (`server`); and the pictures the
+  tour does not take (`pictures`). One phone is on at a time. What it changes of the app is in `change.py`.

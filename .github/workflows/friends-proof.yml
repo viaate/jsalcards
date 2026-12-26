@@ -14,7 +14,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   proof:
-    name: two phones
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [server, pictures]
+    name: ${{ matrix.part }}
     runs-on: macos-26
     timeout-minutes: 100
     env:
@@ -25,10 +29,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: bash proof/friends/run.sh
+      - run: bash proof/friends/run.sh ${{ matrix.part }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: friends-proof
+          name: friends-proof-${{ matrix.part }}
           path: out
           retention-days: 7
