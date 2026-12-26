@@ -672,7 +672,8 @@ public struct LiveRun {
     }
 
     /// Whether the phone is in Low Data Mode: the live files are then read half as often. The first reads, those made
-    /// again after a failure and those of a phone back online or in front are as ever.
+    /// again after a failure and those of a phone back online are as ever; back in front, what is older than that longer
+    /// pace is read at once.
     public mutating func saves(_ isSaving: Bool) {
         schedule.isSaving = isSaving
     }

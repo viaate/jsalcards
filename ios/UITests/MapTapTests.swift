@@ -34,7 +34,7 @@ final class MapTapTests: XCTestCase {
     private static let closer = CGVector(dx: 269.8, dy: 542)
     /// The Pacific, far from every light.
     private static let empty = CGVector(dx: 40, dy: 560)
-    /// Where a finger that starts there drags the map to: a third of the country leaves the window.
+    /// Where a finger that starts there drags the map to: past how far the map may go, so one side of the country leaves its room.
     private static let moved = CGVector(dx: 190, dy: 560)
     /// The map over My School's panel, left of the school's marker and under its callout.
     private static let behind = CGVector(dx: 50, dy: 200)

@@ -212,9 +212,9 @@ pending	the live text the owner asked for: the card, where it is newer than the 
 pending	the live text the owner asked for: the card, where iOS has not told the app which one it is	Tap to see this.
 pending	the live text the owner asked for: under the picture on a phone without the app	Latest at snowlightmap.com
 pending	the live text the owner asked for: in Messages' own list of apps	Open a school in Snowlight, then tap “Text a live update”.
-pending	the Lock Screen's widgets: after the number, or the status	today
+approved	the lead, Dec 26, 2026, in "Nothing posted today" (lane app-one): the Lock Screen's widgets: after the number, or the status	today
 pending	the Lock Screen's widgets: after the number, or the status	tomorrow
-pending	the Lock Screen's widgets: a school day with nothing posted and no chance, before the day	Nothing posted
+approved	the lead, Dec 26, 2026, in "Nothing posted today" (lane app-one): the Lock Screen's widgets: a school day with nothing posted and no chance, before the day	Nothing posted
 approved	the lead, Dec 26, 2026: a Saturday or a Sunday, in the widgets before the day and in the app over it	No school
 pending	the Lock Screen's widgets: a day of a break, before the day	Most schools off
 pending	the Lock Screen's widgets: under both, before the day it shows on	Next chance

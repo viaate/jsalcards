@@ -476,11 +476,11 @@ enum AppWords {
     static let howToText = ShownText("Open a school in Snowlight, then tap “Text a live update”.")
 
     // The widgets (Screens/Glance.swift, Words/GlanceLines.swift, ios/Widget).
-    /// Pending: after the number or the status.
+    /// Approved: lead, Dec 26 2026, in "Nothing posted today": after the number or the status.
     static let today = ShownText("today")
     /// Pending: the same.
     static let tomorrow = ShownText("tomorrow")
-    /// Pending: a school day with no status posted and no chance given, before "today", with the time after it.
+    /// Approved: lead, Dec 26 2026: a school day with no status posted and no chance given, before "today", with the time after it.
     static let nothingPostedShort = ShownText("Nothing posted")
     /// Approved: lead, Dec 26 2026: a Saturday or a Sunday, before "today", and alone where the day stands under it.
     static let noSchool = ShownText("No school")

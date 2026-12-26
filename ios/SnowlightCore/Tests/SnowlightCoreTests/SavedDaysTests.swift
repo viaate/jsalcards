@@ -111,7 +111,11 @@ final class SavedDaysTests: XCTestCase {
                 let now = try XCTUnwrap(atWall(day, minute, zone))
                 let files = self.files(input, now: now)
                 let here = "\(day) at minute \(minute)"
-                guard case .nothing(let page) = files.model(of: input.record).lead, case .nothing(let card, _) = mapCard(input.record, at: MapPlace(lat: 41.9, lon: -87.6), files).says else {
+                let model = files.model(of: input.record)
+                // A row left open turns by itself: "tomorrow" to "today" at midnight, and on to the next day at 3:30 PM.
+                let turn = try XCTUnwrap(minute < 720 ? atWall(day, 15 * 60 + 30, zone) : atWall(next, 0, zone), here)
+                XCTAssertTrue(try XCTUnwrap(model.nextChange, here) <= turn, here)
+                guard case .nothing(let page) = model.lead, case .nothing(let card, _) = mapCard(input.record, at: MapPlace(lat: 41.9, lon: -87.6), files).says else {
                     XCTFail("\(here): not told as a day with nothing posted")
                     continue
                 }
