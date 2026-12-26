@@ -1889,8 +1889,17 @@ OWN_WARNINGS: Final = (
 OWN_LATER: Final = (int(WeatherClass.SNOW_WARNING), True)
 OWN_CLOSE: Final = 0.001
 """How far a state's average may move with its districts' parts, in chance: .1 point."""
-OWN_TURNS: Final = 4
+OWN_TURNS: Final = 24
 """How often the parts are worked out again without the districts that lost the forecast to them."""
+NO_USUAL: Final = 9
+SILENT: Final = (4, NO_USUAL)
+"""Why (``usual_cause``) a district's day keeps its level whatever the forecast says: with the
+forecast in them its days come over ``district_max`` (4), or no usual snow fits the level
+(:data:`NO_USUAL`: an advisory day so near the district's storm warning day that its days can't
+average it, as none of them may go over the warning day's chance for the same snow)."""
+LEVEL_STEP: Final = 0.01
+"""How far a state's own level goes back toward the class's at a time, where no usual snow fits
+it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -2078,6 +2087,69 @@ def _own_levels(  # noqa: PLR0913, PLR0917 - the districts, their rates and the 
     return found, said
 
 
+def _fit_levels(  # noqa: PLR0913, PLR0917 - the model's rows and the levels to fit
+    anchor: Anchor,
+    plain: _AtClass,
+    q_rate: Floats,
+    cells: dict[int, dict[tuple[int, bool], AlertLevel]],
+    places: Sequence[forecast_adjust.Place],
+    zones: Sequence[str],
+    grid: Grid,
+    recorded: npt.NDArray[np.bool_],
+) -> int:
+    """The states' own levels (``cells``, in place) where the forecast can still move the day: one
+    no usual snow fits (:data:`NO_USUAL`), where one fits the class's level, goes back toward that
+    a point at a time until one does. A district would otherwise show the same chance for an inch
+    of snow as for a foot. The storm warnings are one class with one level, so they go together.
+    How many districts start nearer the class's level for it."""
+    nearer: set[int] = set()
+    wanted = sorted(cells)
+    while wanted:
+        p_rate = np.array(plain.p_rate[wanted], copy=True)
+        firsts = [
+            {
+                SITUATION_POSITION[Situation.of(WeatherClass(weather), later).key]: cell
+                for (weather, later), cell in cells[index].items()
+                if cell.on and Situation.of(WeatherClass(weather), later).after == later
+            }
+            for index in wanted
+        ]
+        for row, mine in enumerate(firsts):
+            for k, cell in mine.items():
+                p_rate[row, k] = cell.level
+        p, _ = publish_rates(p_rate, q_rate[wanted], grid.floor, grid.ceiling)
+        cause = np.full(p.shape, -1, dtype=np.int8)
+        _solve_usual(
+            anchor, p, [places[i] for i in wanted], [zones[i] for i in wanted], grid, cause,
+            recorded[wanted],
+        )  # fmt: skip
+        again: list[int] = []
+        for row, (index, mine) in enumerate(zip(wanted, firsts, strict=True)):
+            stuck = {
+                anchor.class_of(SITUATION_KEYS[k])
+                for k in mine
+                if cause[row, k] == NO_USUAL and plain.cause[index, k] != NO_USUAL
+            }
+            for k, cell in mine.items():
+                start = float(plain.p_rate[index, k])
+                if anchor.class_of(SITUATION_KEYS[k]) not in stuck or cell.level == start:
+                    continue
+                step = LEVEL_STEP if start > cell.level else -LEVEL_STEP
+                level = round(round(cell.level, 2) + step, 2)
+                level = min(level, start) if step > 0 else max(level, start)
+                rate, late = publish_rates(
+                    np.array([level]), q_rate[index, k : k + 1], grid.floor, grid.ceiling
+                )
+                cells[index][int(cell.weather), cell.later] = replace(
+                    cell, level=level, p=float(rate[0]), q=float(late[0]), closed=level * cell.days
+                )
+                if index not in again:
+                    again.append(index)
+        nearer.update(again)
+        wanted = again
+    return len(nearer)
+
+
 def _with_levels(  # noqa: PLR0913, PLR0917 - the model's rows, the records and what is on
     anchor: Anchor,
     plain: _AtClass,
@@ -2093,8 +2165,8 @@ def _with_levels(  # noqa: PLR0913, PLR0917 - the model's rows, the records and 
     """The model ``plain`` with the states' own levels in the place of the class's
     (:mod:`snowlight.predict.state_levels`) on the days they are switched on for, and each of
     their districts' usual snow solved again at them, so the forecast moves such a day as it
-    moves any; ``None`` where none is on. Later days of a storm warning have no level of their own
-    in the rates: they are served from the record as it is, as Missouri's are.
+    moves any (:func:`_fit_levels`); ``None`` where none is on. Later days of a storm warning have
+    no level of their own in the rates: they are served from the record as it is, as Missouri's are.
 
     Then what the levels had to pass is asked again with them: the national clauses, the most any
     of their districts may come to a winter, and the forecast adjustment's own check.
@@ -2108,6 +2180,11 @@ def _with_levels(  # noqa: PLR0913, PLR0917 - the model's rows, the records and 
     )
     if not cells:
         return None
+    records = {**alert_record, **cells}
+    recorded, mine_ = np.zeros((2, len(places)), dtype=np.bool_)
+    recorded[sorted(records)] = True
+    mine_[sorted(cells)] = True
+    nearer = _fit_levels(anchor, plain, q_rate, cells, places, zones, grid, recorded)
     p_rate = np.array(plain.p_rate, copy=True)
     own = np.zeros((len(places), len(OWN_KINDS)), dtype=np.bool_)
     for index, mine in cells.items():
@@ -2122,10 +2199,6 @@ def _with_levels(  # noqa: PLR0913, PLR0917 - the model's rows, the records and 
             else:
                 own[index, -1] = True
     p, q = publish_rates(p_rate, q_rate, grid.floor, grid.ceiling)
-    records = {**alert_record, **cells}
-    recorded, mine_ = np.zeros((2, len(places)), dtype=np.bool_)
-    recorded[sorted(records)] = True
-    mine_[sorted(cells)] = True
     days = _days_a_winter(anchor, places)
     second = np.array(
         [records[i][OWN_LATER].p if OWN_LATER in records.get(i, {}) else np.nan
@@ -2146,13 +2219,14 @@ def _with_levels(  # noqa: PLR0913, PLR0917 - the model's rows, the records and 
         raise state_levels.StateLevelError(
             f"the forecast's check fails with it: {', '.join(check.failing)}"
         )
-    held = int(((cause == 4) & (plain.cause != 4)).any(axis=1).sum())  # noqa: PLR2004
+    held = int((np.isin(cause, SILENT) & ~np.isin(plain.cause, SILENT)).any(axis=1).sum())
     return _WithLevels(
         _AtClass(p, q, p_rate, solved.usual, solved.alone, cause, check),
         cells,
         own,
-        f"state levels: {len(cells):,} districts, {', '.join(said)}; {held:,} of them keep it"
-        " whatever the forecast (district_max)",
+        f"state levels: {len(cells):,} districts, {', '.join(said)}; {nearer:,} of them start"
+        f" nearer the class level, so the forecast still moves them; {held:,} keep it whatever the"
+        " forecast",
     )
 
 
@@ -2209,22 +2283,23 @@ def _with_parts(  # noqa: PLR0913, PLR0917 - the model's rows, the parts and wha
         )
         check = _hold_usual(anchor, solved, days, cause)
         check = replace(check, capped=int((cause == 4).any(axis=1).sum()))  # noqa: PLR2004
-        # A district whose own part alone takes the forecast out of its days (with the forecast in
-        # them they come over ``district_max``) has no part: the forecast says more.
-        lost = (cause == 4).any(axis=1) & ~(plain.cause == 4).any(axis=1)  # noqa: PLR2004
+        # A district whose own part alone takes the forecast out of its days (:data:`SILENT`) has no
+        # part: the forecast says more.
+        lost = (np.isin(cause, SILENT) & ~np.isin(plain.cause, SILENT)).any(axis=1)
         lost &= moves.touched.any(axis=1)
         if not lost.any():
             break
         t[lost] = np.nan
     else:
         raise own_part.OwnPartError("some districts still lose the forecast to their part")
-    _check_parts(moves, parts, level, check)
+    kept = replace(parts, t=t)
+    _check_parts(moves, kept, level, check)
     after = published(moves.p)
     _check_nation(anchor, days, bounds.by_class(level), bounds.by_class(after))
     return _WithParts(
         _AtClass(p, q, p_rate, solved.usual, solved.alone, cause, check),
         _moved_record(alert_record, moves, grid),
-        own_part.describe(moves, level, after, parts),
+        own_part.describe(moves, level, after, kept),
     )
 
 

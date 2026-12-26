@@ -2859,8 +2859,9 @@ itself. Added whole it made the chance worse, in both states it was developed on
 | North Dakota and Illinois, on days that start from the class level | 0.33 and 0.60 of the strength: they close far less often than the class level says, so the same move would be too many points |
 
 A raise never lifts a district over 6 closings a winter (`district_max`) nor an advisory day over
-its own warning day: it stops short of both. A floor stays a floor. The strength of warning days is
-never more than the same direction's on advisory days.
+its own warning day: it stops short of both. A district whose part would take the forecast out of
+its days has none on them: the forecast says more. A floor stays a floor. The strength of warning
+days is never more than the same direction's on advisory days.
 
 **This winter's days** come in every night once the switch is on, from the labels of
 `predictions/learn.json`, for the mornings from Jan 4, 2027 on. Only proven days count (half of the
@@ -2993,11 +2994,16 @@ all days (the file's line `all`). The shares stand in `own-levels-ed<n>.csv`, pi
   of day is switched on only where a check of each winter by the winters before it says it is better
   than the class level: first days in North Dakota (advisory, warning) and in Ohio (advisory). Ohio's
   warnings, Rhode Island and South Carolina can't be told, so they stay off; so do all later days.
-- **What it would do**: Ohio's first advisory days from 25% to 48%, North Dakota's from 24% to 8% and
-  its first warning days from 50% to 48%, on average.
+- **What it would do**: Ohio's first advisory days from 25% to 48% (47% on average, with the districts
+  above), North Dakota's from 24% to 8% and its first warning days from 50% to 48%, on average.
 - A day in the evening file that turns from a first to a later day goes back to the class level and the
   floor of the day after. In Ohio that is lower than the first day's.
 - The night-before outlook, which is off, does not read it.
+- **The forecast can always move the day.** Where the state's level comes so near the district's
+  warning day that no usual snow fits it, the day would show the same chance for an inch of snow as
+  for a foot. There the level goes back toward the class level, a point at a time, until one fits.
+  In Ohio that is 209 of 1,007 districts: 74 start at 47%, the others at 38% to 43%. The log says how
+  many.
 
 The way back is `state_level: {}`.
 

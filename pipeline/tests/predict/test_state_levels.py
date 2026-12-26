@@ -288,11 +288,85 @@ def test_a_first_day_starts_from_the_state_s_share(world: own.World) -> None:
 
 @pytest.mark.parametrize("warned", [False, True])
 def test_an_advisory_day_stays_under_the_district_s_own_warning_day(
-    world: own.World, warned: bool
+    world: own.World, monkeypatch: pytest.MonkeyPatch, warned: bool
 ) -> None:
-    """By the state's share its first advisory days would start over many of its warning days."""
+    """By the state's share its first advisory days would start over many of its warning days.
+    They stop at those, and then go under them until the forecast can move the day."""
     first, storms = (4400, 700) if warned else (4950, 980)
     lines = [line.replace("2700", str(first)).replace("3400", str(first + 700)) for line in OHIO]
+NEAR_WARNING: Final = [line.replace("2700", "4300").replace("3400", "5000") for line in OHIO]
+"""Ohio closing on so many first advisory days that they start near many of its warning days."""
+
+
+def test_a_level_no_forecast_could_move_goes_back_until_one_can(
+    world: own.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """So near the district's warning day no usual snow fits: it would show the same chance for an
+    inch of snow as for a foot. It goes back toward the class level, as little as it takes."""
+    asked: list[Any] = []
+    fit = serve._fit_levels
+
+    def spied(*args: Any) -> int:
+        asked.append(args)
+        return fit(*args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(serve, "_fit_levels", spied)
+        model = built(world, OHIO_FIRST, lines=NEAR_WARNING)
+        patch.setattr(serve, "_fit_levels", lambda *_args: 0)
+        whole = built(world, OHIO_FIRST, lines=NEAR_WARNING).level_model
+    of_level = model.level_model
+    assert of_level is not None
+    assert whole is not None
+    ohio, k = np.flatnonzero(world.mine("oh")), SITUATION_POSITION["advisory"]
+    stuck = np.isnan(whole.usual_snow[ohio, k])
+    assert 0 < stuck.sum() < len(ohio)
+    assert np.isfinite(world.plain.usual_snow[ohio, k]).all()
+    assert np.isfinite(of_level.usual_snow[ohio, k]).all()
+    # Every other district keeps the state's level; these are under it and over the class's.
+    assert np.array_equal(of_level.p[ohio[~stuck], k], whole.p[ohio[~stuck], k])
+    assert (of_level.p[ohio[stuck], k] < whole.p[ohio[stuck], k]).all()
+    assert (of_level.p[ohio[stuck], k] > world.plain.p[ohio[stuck], k]).all()
+    assert model.level_note is not None
+    assert f"; {stuck.sum()} of them start nearer the class level" in model.level_note
+    assert model.level_note.endswith("; 0 keep it whatever the forecast")
+    # One point more and none fits: no district gives up more of the state's level than it must.
+    anchor, plain, _, _, places, zones, grid, recorded = asked[0]
+    rows = ohio[stuck]
+    more = np.array(plain.p[rows], copy=True)
+    more[:, k] = of_level.p[rows, k] + 0.01
+    one_more = serve._solve_usual(
+        anchor, more, [places[i] for i in rows], [zones[i] for i in rows], grid, None,
+        recorded[rows],
+    )  # fmt: skip
+    assert np.isnan(one_more.usual[:, k]).all()
+    # The why names the number that is served.
+    for i in rows.tolist():
+        cell = of_level.alert_record[i][int(WeatherClass.ADVISORY), False]
+        assert cell.p == of_level.p[i, k] == pytest.approx(cell.level)
+        assert cell.closed == pytest.approx(cell.level * cell.days)
+
+
+def test_a_district_s_own_part_never_takes_the_forecast_out_of_its_days(world: own.World) -> None:
+    parts = own.parts_for(world)
+    model = built(world, OHIO_FIRST, parts, lines=NEAR_WARNING)
+    assert model.part_error is None
+    of_level = model.level_model
+    assert of_level is not None
+    assert of_level.plain is not None
+    for with_part, without in ((model, model.plain), (of_level, of_level.plain)):
+        assert without is not None
+        assert not (np.isfinite(without.usual_snow) & np.isnan(with_part.usual_snow)).any()
+    # A raise that would do so is none; the same district keeps its raise where it does no harm.
+    k = SITUATION_POSITION["advisory"]
+    raised = world.mine("oh") & (np.nan_to_num(parts.t) > 0.5)
+    none = raised & (of_level.p[:, k] == of_level.plain.p[:, k])
+    assert none.any()
+    assert (of_level.p[raised & ~none, k] > of_level.plain.p[raised & ~none, k]).any()
+    assert model.plain is not None
+    assert (model.p[none, k] > model.plain.p[none, k]).any()
+
+
     lines = [
         line.replace("980,", f"{storms},").replace("1200,", f"{storms + 220},") for line in lines
     ]
@@ -301,11 +375,15 @@ def test_an_advisory_day_stays_under_the_district_s_own_warning_day(
     )
     of_level = built(world, switch, lines=lines).level_model
     assert of_level is not None
-    ohio = world.mine("oh")
-    advisory = of_level.p[ohio, SITUATION_POSITION["advisory"]]
     warning = of_level.p[ohio, SITUATION_POSITION["ice"]]
-    assert (advisory <= warning).all()
-    assert (advisory == warning).any()
+    assert (of_level.p[ohio, k] < warning).all()
+    assert np.isfinite(of_level.usual_snow[ohio, k]).all()
+    monkeypatch.setattr(serve, "_fit_levels", lambda *_args: 0)
+    before = built(world, switch, lines=lines).level_model
+    assert before is not None
+    assert (before.p[ohio, k] <= warning).all()
+    assert (before.p[ohio, k] == warning).any()
+    ohio, k = world.mine("oh"), SITUATION_POSITION["advisory"]
 
 
 def test_the_warnings_are_one_class(world: own.World) -> None:
@@ -452,9 +530,13 @@ def served_level(model: ServeModel, i: int, weather: WeatherClass, *, after: boo
 
 
 def test_a_state_that_would_close_too_often_is_not_served(world: own.World) -> None:
-    """Half its advisory days and two of three warning days without school are over 6.0 days a
+    """Half its advisory days and most of its warning days without school are over 6.0 days a
     winter for a district with many storms."""
-    many = tuple(line.replace("2700", "4500").replace("3400", "5200") for line in OHIO)
+    many = tuple(
+        line.replace("2700", "4500").replace("3400", "5200").replace("980,", "1500,")
+        .replace("1200,", "1720,")
+        for line in OHIO
+    )  # fmt: skip
     model = built(world, OHIO_ALL, lines=many)
     assert model.level_error is not None
     assert "district_max" in model.level_error
