@@ -201,10 +201,14 @@ private struct ShareSpotView: UIViewRepresentable {
 private final class SharedCard: NSObject, UIActivityItemSource {
     private let share: SchoolShare
     private let post: UIImage
+    private let story: UIImage
 
+    /// Both shapes are drawn here, at the tap: what iOS asks for later may be asked from anywhere.
+    @MainActor
     init(share: SchoolShare, post: UIImage) {
         self.share = share
         self.post = post
+        story = CardPicture.image(of: share, ShareShape.story) ?? post
     }
 
     func activityViewControllerPlaceholderItem(_ sheet: UIActivityViewController) -> Any {
@@ -212,10 +216,7 @@ private final class SharedCard: NSObject, UIActivityItemSource {
     }
 
     func activityViewController(_ sheet: UIActivityViewController, itemForActivityType activity: UIActivity.ActivityType?) -> Any? {
-        guard StoryApps.has(activity) else {
-            return post
-        }
-        return CardPicture.image(of: share, ShareShape.story) ?? post
+        StoryApps.has(activity) ? story : post
     }
 
     func activityViewController(_ sheet: UIActivityViewController, subjectForActivityType activity: UIActivity.ActivityType?) -> String {
