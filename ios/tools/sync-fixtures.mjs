@@ -80,6 +80,18 @@ const TOUR_WORDS = [
   'dark-myschool-why-after.txt',
   'light-pick-first.txt',
   'light-pick-town.txt',
+  // The map of tomorrow's chances, a school open by its own word, and the share cards.
+  'light-map-chance.txt',
+  'dark-map-chance.txt',
+  'light-myschool-opens.txt',
+  'dark-myschool-opens.txt',
+  'light-myschool-opens-chance.txt',
+  'light-card-closed-story.txt',
+  'light-card-closed-post.txt',
+  'light-card-delayed-story.txt',
+  'light-card-delayed-post.txt',
+  'light-card-night-story.txt',
+  'light-card-night-post.txt',
   // Call it's, every state of -tour.callit.
   'light-callit-free.txt',
   'light-callit-picked.txt',

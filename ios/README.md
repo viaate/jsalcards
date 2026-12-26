@@ -83,7 +83,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    whole to SnowlightCore; the copies of public files in `Net/KeptFiles.swift`, rule 5; and the app's own page in iOS Settings, whose address
    `Pick/PhoneSettings.swift` makes of iOS's own text in one form, `view.settings`; and what
    `Shell/ThisInstall.swift` reads of this copy of the app, rule 12). The share sheet is
-   opened by `Shell/Shown.swift` alone, over the one text SnowlightCore made for it (`view.share`). `Card/` is held to
+   opened by `Shell/Shown.swift` alone, over the one text SnowlightCore made for it, and for a school's page with the card's picture before it (`view.share`). `Card/` is held to
    every rule of a view, but for the forms "The live card in Messages" names (`card.extension`). SnowlightCore's public surface holds no text at all but two things:
    a `ShownText`'s characters (`drawnString`, read only in `Shell/Shown.swift`) and what a
    person typed into search (`SearchQuery.typed`, reachable in a view only as the binding
@@ -137,8 +137,8 @@ Each rule is held by a script, a test or the compiler, named beside it.
    The live fetcher reads seven kinds of live file and no other, and a widget the parts of one: the three the site's page reads
    (`live/closings.json`, `predictions/latest.json`, `live/season.json`) and, only while a pick of the game waits
    for that day, one day's own (`live/days/<YYYY-MM-DD>.json`, named by a real calendar day alone; the lead's
-   one addition, December 25, 2026; "Call it (R36)" below), and the three the parts to come read, none of them asked for yet
-   (`live/opens.json`, `weather/now.json`, `weather/bus-hour.json`; `net.site` holds that the second root serves them), at the two live roots the site's build names:
+   one addition, December 25, 2026; "Call it (R36)" below), `live/opens.json`, the schools that said themselves that they are open ("Open today" below), and the two the parts to come read,
+   neither asked for yet (`weather/now.json`, `weather/bus-hour.json`; `net.site` holds that the second root serves them), at the two live roots the site's build names:
    `https://viaate.github.io/snowlight-live/v1/` and, for a network that blocks that host,
    `https://status.snowlightmap.com/api/live/v1/`, which serves the same files on the site's own
    domain ("A network that blocks the live host" below says when it is asked). SnowlightCore's
@@ -230,10 +230,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1015 today: 1014 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1024 today: 1023 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 48 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 50 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -784,9 +784,8 @@ there, the glass over the town's live map, a real fold, and the step from Pick t
 Every picture with a map is taken until two in a row are the same: a slow simulator can show a map's last
 frame seconds after the map says it is idle (run 51761092669 had half of a town's streets).
 
-**How it differs from the drawings.** The crests and the snowfall are not in the app yet on any phone, nor the
-layers button; the weather is the day's forecast: its snow, else its ice, else how cold it feels ("What the renders add to a status's
-page" below); the map's two round buttons stand on the map beside the
+**How it differs from the drawings.** The crests and the snowfall are not in the app on any phone; the weather is the day's forecast: its snow, else its ice, else how cold it feels ("What the renders add to a status's
+page" below); the map's round buttons stand on the map beside the
 side controls, as on the closed Duo, not among them; the drawing's Continue stands 24 pt from the
 display's foot, and the app's where the system puts it.
 
@@ -1193,9 +1192,9 @@ the callout (the name, then what its chip means, "62% chance of no school Tuesda
 one element: "62% chance of no school Tuesday" for the number, its sign and the line under them, and, under
 D1b, the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. What is drawn
 short is read whole, "6 to 9 inches" for "6 to 9 in" and "4 hours 46 minutes" for "4h 46m"
-(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (48: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's seven, the eleven on Pick,
-Search, the saved schools and the next day's Why, the seven on the map, the four that drag the panels and the two on an iPad). Under
+(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (50: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's seven, the twelve on Pick,
+Search, the saved schools and the next day's Why, the eight on the map, the four that drag the panels and the two on an iPad). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line, what happens next, the button "Try again" and the grabber; under the update line, the closed screen's elements and the
 line as one more.
@@ -1380,7 +1379,8 @@ live`), so that they show the line.
 
 **The share button.** At the end of the page's top row, as every drawing has it (36 round on the card's
 color, 44 for a finger); at the accessibility text sizes on a row of its own under what leads the page, and on
-the page of a school in the system's sheet beside Close. It opens iOS's own share sheet over one text: what the site's share card says of
+the page of a school in the system's sheet beside Close. One tap opens iOS's own share sheet over the site's
+share card, its picture ("The card's picture" below) and one text: what the card says of
 the school's day, then the site's link to it. "Synthetic Middle School B: Closed today · Tuesday, Jan 12.
 As of 6:50 AM ET. https://snowlightmap.com/?school=..." The words are the site's, whole
 (`Words/ShareLines.swift`, held to it letter for letter by `school-share`): each day by its date, and when
@@ -1392,6 +1392,19 @@ link. The app sends nothing itself and is told nothing of what was picked. None 
 so the words files do not hold it. The link opens the site: a free Apple account cannot have a link open
 the app.
 
+**The card's picture** is the site's own share card (docs/live.md, "The share cards"), made on the phone when the button is tapped
+(`Share/CardPicture.swift`), in both of the site's shapes: 1080 by 1350 for a post, which every app gets, and 1080 by 1920 for a
+story, for the two apps `StoryApps` names. What it says is the site's `cardModel` line for line (`Words/ShareCard.swift`) with
+one change: where the list gave the status a time, "Posted 5:42 AM" stands in the place of "As of 6:55 AM", on the same clock and
+by the same rule for naming it. Where the school said itself that it is open, "Open today" is the card's line. How it is laid out is
+`layoutCard`, ported number for number (`Words/ShareCardLayout.swift`): the golden family `share-card` holds every line, size,
+letter, tick and shape of the site's 23 made-up samples in both shapes, both sides measuring with one made-up face. The letters themselves are
+iOS's own face, where the site's are Geist, so a long name may break at another word. A page that says nothing of its school's day
+has no card, and the link goes alone, as before.
+
+"Save Image" in that sheet asks iOS to add a picture to the person's photos, with the app's one sentence for it (`project.yml`); the app
+can look at none. Which shape an app gets, and what it does with the text beside the picture, only that app on a real phone can show.
+
 **Phone and address.** At the page's foot, over the update line, in the chance's own row style
 (`MySchool/SchoolFacts.swift`; no drawing has them): two of the facts the site has under its panel, each
 only where the directory gives it, the phone first. A tap on the phone has iOS ask, and then call; a number
@@ -1399,6 +1412,24 @@ that is not ten digits gives no row. Both come from the school's record, so noth
 
 Held by `SchoolShareTests` and, on the screen, by `light-myschool-facts` (`tour-facts`: `tour-closed` with
 both), taken in the `map` job, the shortest.
+
+### Open today, no day counted, and a person's own picture
+
+**Open today** (`Files/OpensFile.swift`, `State/OpensRun.swift`). `live/opens.json` lists the schools that said themselves that they are open
+on a day. It is read after each closings file, once, and only while the page is in front. The app says "Open today" where that file
+holds this school and this day, and has the same `generated_at` and `directory` as the closings file on the page; while the next
+one is on its way the word of the last one stands. A posted status always wins, and today's chance gives way to the school's own word. That
+nothing is posted never makes a school open: that stays "Nothing posted today". The file never decides which live host is asked.
+
+**A school with no day counted** has the season card too: "No closed, late or remote days found since Oct 26", the date the file's
+own. It is left out where a status stands for today, and nothing says how many days are left.
+
+**A person's own picture** of a school is added in Settings, on the saved school's row, and nowhere else (`Picture/PicturePicker.swift`, iOS's own
+photo picker, which hands over the one photo chosen and asks for no permission). It is cut to its middle square and kept as a PNG of 256 by 256
+in the folder the widgets share (`PictureCutter`, `OwnPicture`), read down as it is opened so that a very large photo costs little memory
+(`tools/picture-check.sh`, in the `map` job). It stands before the school's name on My School, the map, the saved rows and Call it. A
+school without one has its name and nothing beside it, no letters and no empty room. It goes when it is removed or the school is taken
+off. In a build without that folder no picture can be added, and Settings offers none.
 
 ### The first read, can't reach and the update line (route step 8)
 
@@ -3436,12 +3467,25 @@ long each time, at most every four minutes, while the app is in front; and at on
 closings come again after they did not. The places may take three minutes, as the list of schools may, for a phone its plan
 has slowed to 128 kbit/s.
 
-**How it differs from the drawing.** The layers button is left out, since the menu it opens is not
-drawn; the locate button has its place, and under it stands the site's own credit button (with no school that is the first, and the globe under it, above), which
-the map's data asks for. The pill and the key each take a second line where one has no room for
+**How it differs from the drawing.** Under the layers button and the locate button stands the site's own credit button (with no school the
+credit is the second, and the globe under it, above), which the map's data asks for. The pill and the key each take a second line where one has no room for
 their words, and the buttons then stand below the pill's second. Every light on the map is a
 round one in its status's color: the four shapes are the key's. The quiet rings of a later day's
-closings, the states' names and the schools' names are not drawn. On the Map tab the chosen school has its marker and no callout.
+closings, the states' names and the schools' names are not drawn. On the Map tab the chosen school has its marker and,
+over it, its name with the same chip My School's map has (`Map/MapHomeName.swift`), which goes where the map carries the marker and takes no touch;
+it is hidden while it would run under the pill, the buttons, the key or the sheet (`MapNameRoom`).
+
+**The layers button** opens iOS's own menu: "Closings today", ticked at every start, or "Chance for tomorrow"; and "Roads", on at every start.
+Nothing more is read for any of it.
+
+- *Chance for tomorrow* (`Screens/MapChance.swift`) lights each school whose chance for tomorrow, on its own clock, is 10% or more as
+  the site rounds it, in three steps (10%, 30%, 60%), from the predictions file the app has already. A school that has posted for
+  tomorrow has its status's light in its place, and that status joins the key. The pill says tomorrow's date and when the chances were
+  made. A tap opens a school as ever, and only this map changes: the one behind My School, the schools around and the saved
+  schools' days stay on what is posted. With no file, or one too old for My School, no school is lit and nothing is said of a chance.
+- *Roads* hides the street tiles' roads, bridges, tunnels and their names (`MapNames.roadLayers`), and shows again just those the
+  style itself had in sight.
+- The credit button stays where it is under all of it.
 
 **A tap on a school** (lead ruling R37). A tap on a school's light, or near it, opens its card over the
 map's foot: its name, its town and its district, its status for the day the map shows or its chance,
@@ -3745,6 +3789,7 @@ shape.
 | `school-chance` (route, 1b; 6) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (which chances it reads, the outlook, the school's zone, its status, the zones of the schools nearby, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none, and `tour-chance` by D1's file (step 6) | 226 |
 | `school-states` (route, 9; 12 to 14) | `schoolView` as watchSchool shows it, as `school-chance` restates it: its status lines whole, its chance, its `waitLine`, its season line, the map's day and the school's light, over the tour fixtures of My School's other states at their own moments and over a sweep of two days, and over changed copies of `tour-nothing` for when the next chance shows (`waitsForNextDay`), round a weekend and round each break | 119 |
 | `next-chance` | `isSchoolDay` for every day of 28 years; `nextChance` for each day of two school years and, in the six after them, of the weeks round each break; `waitLine` for an outlook that waits, over every day of a school year, on each side of the school's midnight on seven clocks from Guam's to American Samoa's, and at both ends of the long breaks in seven years | 1,896 |
+| `share-card` | what the site's share card says for the tour's schools (`app/share-card.ts` `cardModel`), and the layout of its made-up samples in both shapes (`ui/share-card.ts` `layoutCard`, `ui/share-card-art.ts`, `ui/tests/share-card-samples.ts`) with a face both sides reckon alike | `ShareCardTests` |
 | `school-share` (lead R39) | the text of the site's own share card (`app/share-card.ts` `cardModel`, `copy-share.ts` `alt`) for the panel as `school-chance` restates it, `factsOf`'s address and phone, `format.phone`, and the link (`state/url.ts` `shareHref` at `pages/render.ts` `SITE`), over the tour's My School fixtures and nine changed ones, five viewers and a day of moments | 341 |
 | `chance-view` (route, 1a) | `chanceView`'s `day`, `number`, `meaning` and `delay` over `schoolOutlook`, on the examples predictions file, the same file stamped two hours later, the golden file (another directory) and seven one-change mutations; 370 cases give a chance | 620 |
 | `chance-details` (R36) | `whyView`, `movedView` and `chanceView`'s night chart over `schoolOutlook`, with no names and no standing file, on the examples file with one day's parts replaced: every base, reason and forecast step the contract has, nine nights and four broken ones, a night's snow with nothing to compare it with, raising the chance and lowering it, school said to be on where the snow moved the chance more, the run before at eight distances, days a day ahead, a night from the morning before it and two more beside a posted day, six days whose alert is over, the day right after a closing by its forecast high (every edge of the high, each alert, what is refused), a watch on every kind of day, the first day back after a storm, a Monday and the Tuesdays after a holiday, and the pipeline’s own `watch_predictions.json`, and a part that goes the other way than the line that says how the chance moved | 610 |
@@ -3787,17 +3832,17 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,602,728 bytes in 38 files (the
+both together. The golden folder is 4,674,813 bytes in 39 files (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
 each family it writes: `chance-view` 60,000, `chance-details` 420,000 (255,000 until it had the day after a
 closing by its forecast high, the watches and the days after days off), `school-chance` 40,000,
-`school-states` 60,000, `next-chance` 135,000, `late-alert` 115,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-tap` 70,000, `school-share` 60,000, `search`
+`school-states` 60,000, `next-chance` 135,000, `late-alert` 115,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-tap` 70,000, `school-share` 60,000, `share-card` 170,000, `search`
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (31 today, raised by why a Missouri or Kentucky day starts lower, by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
+the app's rules version (32 today, raised by the share card's picture, by why a Missouri or Kentucky day starts lower, by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
 snow line beside a night chart, by the clocks of the schools nearby, and by the night beside a posted day and the season file's days) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must

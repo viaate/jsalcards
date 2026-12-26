@@ -40,6 +40,8 @@ struct SchoolStatusLine: Equatable {
     let later: Bool
     /// Told with its date, "Closed Fri, Nov 13" (`dated`).
     let dated: Bool
+    /// When the list gave it, for a clock of the reader's choosing (Words/ShareCard.swift); nil where the row has no time.
+    let announcedAt: Int64?
 }
 
 enum SchoolLines {
@@ -149,7 +151,8 @@ enum SchoolLines {
             day: date,
             reason: reason,
             later: false,
-            dated: false
+            dated: false,
+            announcedAt: row.announcedAt
         )
     }
 
@@ -166,7 +169,8 @@ enum SchoolLines {
             day: line.day,
             reason: line.reason,
             later: true,
-            dated: line.dated
+            dated: line.dated,
+            announcedAt: line.announcedAt
         )
     }
 
@@ -208,7 +212,8 @@ enum SchoolLines {
                 day: line.day,
                 reason: line.reason,
                 later: true,
-                dated: true
+                dated: true,
+                announcedAt: line.announcedAt
             ))
         }
         return lines

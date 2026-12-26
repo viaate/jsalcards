@@ -848,7 +848,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         facts: ShareLines.facts(record),
         posting: posting,
         update: update,
-        share: ShareLines.share(input, lines: lines, chance: told),
+        share: ShareLines.share(input, lines: lines, chance: told, isOpen: saysOpen),
         text: cardDay.flatMap { liveText(input, day: $0) },
         rest: rest,
         held: held,

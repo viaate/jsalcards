@@ -3558,6 +3558,83 @@ const FAMILIES = [
     },
   },
   {
+    // The share card's picture: what it says for the tour's schools (app/share-card.ts `cardModel` over the panel as
+    // watchSchool shows it), and the arrangement of the site's own made-up samples (ui/tests/share-card-samples.ts), a story
+    // and a post of each, by ui/share-card.ts `layoutCard` with a made-up face that both sides reckon alike: a letter's
+    // advance is 34 to 74 by its code, a pair's kern 0 to -2, and the ink starts 3 inside and ends 2 inside. The kinds:
+    // ["said", fixture, now, viewer, card or null]; ["model", index, card];
+    // ["card", model, kind, K, big size, big lines, dropped, [[role, text, x, y, size, weight, color, width, first letter's x,
+    //   the letters' x added up], ...], ticks or null, [r, cy, ceiling], [x, y, u]];
+    // ["shape", index, [[step, ...], ...]]: the mark's shapes; ["tones", [tone, colors] ...].
+    family: 'share-card',
+    minCases: 100,
+    maxBytes: 170_000,
+    modules: [...WATCH_MODULES, 'app/share-card.ts', 'ui/share-card.ts', 'ui/share-card-art.ts', 'ui/tests/share-card-samples.ts', 'state/url.ts', 'pages/render.ts'],
+    cases: (site) => {
+      const { cardModel } = site['app/share-card.ts'];
+      const { layoutCard, CARD_TONES, TICK_COLORS } = site['ui/share-card.ts'];
+      const { MARK_SHAPES } = site['ui/share-card-art.ts'];
+      const { SAMPLES } = site['ui/tests/share-card-samples.ts'];
+      const { shareHref } = site['state/url.ts'];
+      const { SITE } = site['pages/render.ts'];
+      restatedWatch();
+      const cardOf = (card) =>
+        card === null ? null : [
+          card.name, card.campus, card.place, card.lines.map((line) => [line.tone, line.headline, line.day, line.detail, line.reason, line.said]),
+          card.chance === null ? null : [card.chance.number, card.chance.meaning, card.chance.day], card.season, card.asOf, card.host,
+        ];
+      const said = [
+        'tour-closed', 'tour-details', 'tour-tomorrow', 'tour-delayed', 'tour-remote', 'tour-early', 'tour-nothing', 'tour-beside', 'tour-days',
+        'tour-evening', 'tour-early-posted', 'tour-note', 'tour-season', 'tour-chance', 'tour-chance-no-delay', 'tour-night', 'tour-calm',
+      ].flatMap((key) => {
+        const file = tourFixture(key);
+        return ['America/New_York', 'America/Chicago'].map((viewer) => {
+          const now = Date.parse(file.now);
+          const { view } = watchedPanel(site, {
+            closings: file.closings, season: file.season, predictions: file.predictions ?? null, row: file.record.row, school: file.school, now, viewer,
+          });
+          const url = shareHref(`${SITE}/`, { selection: { kind: 'school', id: view.id }, view: null });
+          return ['said', key, now, viewer, cardOf(cardModel({ view, url, now: new Date(now), timeZone: viewer }))];
+        });
+      });
+
+      const face = (text) => {
+        let advance = 0;
+        let before = 0;
+        for (let at = 0; at < text.length; at++) {
+          const code = text.charCodeAt(at);
+          advance += 34 + ((code * 7) % 41);
+          if (at > 0) advance -= (before + code) % 3;
+          before = code;
+        }
+        return { advance, left: -3, right: advance - 2 };
+      };
+      const round = (value) => Math.round(value * 100) / 100;
+      const models = [];
+      const cards = [];
+      for (const { model, kind } of SAMPLES) {
+        let index = models.indexOf(model);
+        if (index < 0) index = models.push(model) - 1;
+        const made = layoutCard(model, kind, face);
+        cards.push([
+          'card', index, kind, made.K, made.big.size, made.big.lines, made.dropped,
+          made.runs.map((run) => [
+            run.role, run.text, round(run.x), round(run.y), run.size, run.weight, run.color, round(run.width), round(run.at[0]),
+            round(run.at.reduce((sum, at) => sum + at, 0)),
+          ]),
+          made.ticks === null ? null : [round(made.ticks.y), round(made.ticks.bar), round(made.ticks.height), made.ticks.lit],
+          [round(made.art.r), round(made.art.cy), round(made.art.ceiling)], [round(made.mark.x), round(made.mark.y), made.mark.u],
+        ]);
+      }
+      const dropped = new Set(cards.flatMap((card) => card[6]));
+      if (dropped.size === 0) throw new Stop(EXIT_DIFFERS, 'share-card: no card leaves a line out');
+      const tones = Object.entries(CARD_TONES).map(([name, colors]) => ['tone', name, colors.field, colors.type, colors.big, colors.small, colors.flake, colors.hill]);
+      const shapes = MARK_SHAPES.map((shape, at) => ['shape', at, shape.map(([kind, ...points]) => [kind, ...points.map((point) => Math.round(point * 1e6) / 1e6)])]);
+      say(`share-card: ${said.length} schools' cards, ${models.length} samples, ${cards.length} arrangements, left out: ${[...dropped].join(', ')}`);
+      return [...said, ...models.map((model, at) => ['model', at, cardOf(model)]), ...cards, ...tones, ['ticks', TICK_COLORS.lit, TICK_COLORS.unlit], ...shapes];
+    },
+  },
+  {
     // What the share button hands over and the school's phone and address (lead R39): the site's own
     // share card for the panel as watchSchool shows it (watchedPanel), its text alone (app/share-card.ts
     // `cardModel`, copy-share.ts `alt`), over the tour fixtures, each at its own moment and over a sweep

@@ -822,7 +822,12 @@ public struct RootView: View {
     @ViewBuilder private var mapPage: some View {
         #if DEBUG
         if let host = mapHost {
-            mapScreen(host, live: Tour.mapLights)
+            mapScreen(host, live: Tour.lights(of: maps.layer))
+                .onChange(of: maps.layer) {
+                    if let lights = Tour.lights(of: maps.layer) {
+                        host.show(lights)
+                    }
+                }
         } else {
             liveMap
         }

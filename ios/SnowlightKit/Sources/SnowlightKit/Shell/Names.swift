@@ -160,3 +160,13 @@ struct GlyphName {
     /// The app's own icon, in its own colors, at the foot of Settings.
     static let appIcon = GlyphName(name: "app.icon")
 }
+
+/// The apps that take a picture for a story, a whole phone screen high, by the names iOS gives their parts in the share
+/// sheet: they are handed the card's story shape (Shell/Shown.swift).
+enum StoryApps {
+    private static let names = ["com.burbn.instagram.shareextension", "com.toyopagroup.picaboo.share"]
+
+    static func has(_ activity: UIActivity.ActivityType?) -> Bool {
+        names.contains { name in activity == UIActivity.ActivityType(name) }
+    }
+}

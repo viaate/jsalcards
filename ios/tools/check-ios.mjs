@@ -400,6 +400,8 @@ const THIS_INSTALL_WORDS = new Set(['embedded', 'mobileprovision', 'install.end'
 /** The names of VIEW_DEVICE and CLOCK_ZONE it may hold, each only inside a form above or as the type of that one value. */
 const THIS_INSTALL_DEVICE = [...INSTALL_FORMS.slice(0, 4).map((one) => one[1]), /Locale\.HourCycle\.(?:zeroToTwentyThree|oneToTwentyFour)(?![A-Za-z0-9_])/];
 /** The sentence iOS asks with, whole, on its one line of project.yml (R36). */
+/** (c) The sentence iOS asks with when a person saves a shared card to their photos: to add, never to read (rule view.share). */
+const PHOTO_SENTENCE = 'INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "To save the card you share. Snowlight never sees your photos."';
 const LOCATION_SENTENCE = 'INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your device. Your location is never sent."';
 
 /**
@@ -1097,6 +1099,17 @@ const CONTACT_LITERAL = /^(?:tel|telprompt|sms|mailto|facetime|facetime-audio):/
  * once, over the text SnowlightCore made for it. No view may hand it anything else, nor open the older one.
  */
 const FORM_SHARE = /ShareLink\s*\(\s*item\s*:\s*share\s*\.\s*text\s*\.\s*drawnString\s*,\s*subject\s*:\s*share\s*\.\s*title\s*\?\s*\.\s*text\s*\)/;
+/**
+ * The one other way (rule view.share), for the school's page alone: the sheet that hands over the card's picture and the same
+ * text, made once; the class iOS asks for the picture, whose answers are the kit's own; and, in Shell/Names.swift, the two
+ * apps that are given the story's shape, asked by name and in no other way.
+ */
+const FORMS_SHARE_CARD = [
+  [/UIActivityViewController\s*\(\s*activityItems\s*:\s*\[\s*SharedCard\s*\(\s*share\s*:\s*share\s*,\s*post\s*:\s*post\s*\)\s*,\s*share\s*\.\s*text\s*\.\s*drawnString\s*\]\s*,\s*applicationActivities\s*:\s*nil\s*\)/, 1],
+  [/private\s+final\s+class\s+SharedCard\s*:\s*NSObject\s*,\s*UIActivityItemSource\s*\{/, 1],
+  [/func\s+activityViewController(?:PlaceholderItem|LinkMetadata)?\s*\(\s*_\s+sheet\s*:\s*UIActivityViewController\s*(?:,\s*(?:itemForActivityType|subjectForActivityType)\s+activity\s*:\s*UIActivity\s*\.\s*ActivityType\s*\?\s*)?\)/, 4],
+];
+const FORM_STORY_APPS = /static\s+func\s+has\s*\(\s*_\s+activity\s*:\s*UIActivity\s*\.\s*ActivityType\s*\?\s*\)\s*->\s*Bool\s*\{\s*names\s*\.\s*contains\s*\{\s*name\s+in\s+activity\s*==\s*UIActivity\s*\.\s*ActivityType\s*\(\s*name\s*\)\s*\}\s*\}/;
 const SHARE_NAMES = /(?<![A-Za-z0-9_])(?:ShareLink|SharePreview|UIActivityViewController|UIActivityItemSource|UIActivity|Transferable|shareLink)(?![A-Za-z0-9_])/;
 
 /**
@@ -2473,6 +2486,8 @@ function checkLocationSentence(files, hit) {
     else hit('map.location', 'ios/project.yml', index + 1, `'${line.trim()}' is not the app's one location line (${LOCATION_SENTENCE})`);
   });
   if (held !== 1) hit('map.location', 'ios/project.yml', 0, `the sentence iOS asks for the phone's place with is there ${held} times, not once: ${LOCATION_SENTENCE}`);
+  const photos = lines.map((line) => line.trim()).filter((line) => /NSPhotoLibrary/.test(line));
+  if (photos.length !== 1 || photos[0] !== PHOTO_SENTENCE) hit('view.share', 'ios/project.yml', 0, `the photos are asked for with '${photos.join("', '")}', not with the one line ${PHOTO_SENTENCE}`);
 }
 
 /** The app's one orientation line in project.yml: upright alone. The Duo's inner screen does not
@@ -2813,10 +2828,18 @@ function checkSharing(path, swift, hit) {
   }
   const spans = path === SHOWN ? formSpans(swift.code, [FORM_SHARE]) : [];
   if (spans.length > 1) hit('view.share', path, 0, `the share sheet is opened ${spans.length} times in Shell/Shown.swift, not once`);
+  if (path === SHOWN) {
+    for (const [form, most] of FORMS_SHARE_CARD) {
+      const held = formSpans(swift.code, [form]);
+      if (held.length > most) hit('view.share', path, 0, `a part of the school's card is handed over ${held.length} times in Shell/Shown.swift, not ${most}`);
+      spans.push(...held);
+    }
+  }
+  if (path === NAMES) spans.push(...formSpans(swift.code, [FORM_STORY_APPS]));
   for (const found of matches(swift.code, SHARE_NAMES)) {
     const at = found.match.index;
     if (!spans.some(([from, to]) => at >= from && at < to)) {
-      hit('view.share', path, found.line, `${found.text} outside its one form in Shell/Shown.swift, ShareLink(item: share.text.drawnString, subject: share.title?.text)`);
+      hit('view.share', path, found.line, `${found.text} outside its one form in Shell/Shown.swift, ShareLink(item: share.text.drawnString, subject: share.title?.text), and the school's card's (FORMS_SHARE_CARD)`);
     }
   }
 }
@@ -4275,9 +4298,10 @@ const PROXY_CLEAN = String.raw`export const LIVE_PATHS =
 const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';\n";
 const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n} as const;\n";
 
-const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
+const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${PHOTO_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
 /** Shell/Shown.swift, with the one share sheet and the one notice's words. */
-const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\nextension ShownText {\n' + nightForms(SHOWN) + '}\n';
+const SHARE_CARD_SHEET = 'UIActivityViewController(activityItems: [SharedCard(share: share, post: post), share.text.drawnString], applicationActivities: nil)';
+const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc open(_ share: SchoolShare, post: UIImage) -> UIViewController {\n    ' + SHARE_CARD_SHEET + '\n}\nprivate final class SharedCard: NSObject, UIActivityItemSource {\n    func activityViewControllerPlaceholderItem(_ sheet: UIActivityViewController) -> Any {\n        post\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\nextension ShownText {\n' + nightForms(SHOWN) + '}\n';
 /** The clean files of the widgets' project. */
 /** (j) The live card's files: the least that holds each form once. */
 const CARD_LINK_CLEAN = [
@@ -5390,8 +5414,14 @@ SAMPLES.push(
   { name: 'a call in another file of SnowlightCore', rules: ['core.link'], files: [[CORE_FILE, core('let call = "tel:+1" + digits')]] },
   { name: 'a mail in the names file', rules: ['core.link', 'words.names'], files: [[NAMES, 'enum MailName {\n    static let ours = "mailto:someone"\n}\n']] },
   { name: 'the share sheet opened by another view', rules: ['view.share'], files: [[VIEW, view('ShareLink(item: image, preview: preview)')]] },
+  { name: 'all the photos asked for', rules: ['view.share'], files: [[PROJECT, `${PROJECT_CLEAN}  INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "To look"\n`]] },
+  { name: 'no sentence for saving a shared card', rules: ['view.share'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${PHOTO_SENTENCE}\n`, '')]] },
   { name: 'the older share sheet', rules: ['view.share'], files: [[VIEW, view('let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)')]] },
   { name: 'another text shared from Shell/Shown.swift', rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'share.text.drawnString', 'share.text.drawnString + more')]] },
+  { name: "another thing beside the school's card in the share sheet", rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'post: post), share', 'post: post), more, share')]] },
+  { name: "a second sheet for the school's card", rules: ['view.share'], files: [[SHOWN, `${SHOWN_CLEAN}let more = ${SHARE_CARD_SHEET}\n`]] },
+  { name: 'an activity of the app\'s own in the share sheet', rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'applicationActivities: nil', 'applicationActivities: [UIActivity()]')]] },
+  { name: "the school's card's sheet in another view", rules: ['view.share'], files: [[VIEW, view(`let sheet = ${SHARE_CARD_SHEET}`)]] },
   { name: 'a second share sheet in Shell/Shown.swift', rules: ['view.share'], files: [[SHOWN, SHOWN_CLEAN + 'struct More: View {\n    var body: some View { ShareLink(item: share.text.drawnString, subject: share.title?.text) { label } }\n}\n']] },
 );
 // (c) Each form of the site's fetcher, those it shares with the live one among them, broken in its clean sample too.

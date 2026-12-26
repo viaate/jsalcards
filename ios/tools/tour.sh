@@ -466,6 +466,30 @@ if [ "$TOUR_SET" = map ]; then
   check_facts light-map-lights
   shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm
   check_facts dark-map-lights
+  # The map of tomorrow's chances (the layers button's second choice), round the same storm the evening before it.
+  for mode in light dark; do
+    shoot "$mode" "$mode-map-chance" map diff -tour.camera national -tour.lights chance
+    check_facts "$mode-map-chance"
+  done
+  # What a school's page says that is open by its own word, and counts none of its days; and the same with tomorrow's
+  # chance leading.
+  shoot light light-myschool-opens myschool diff -tour.fixture tour-open
+  shoot dark dark-myschool-opens myschool diff -tour.fixture tour-open
+  shoot light light-myschool-opens-chance myschool diff -tour.fixture tour-open-chance -tour.read live
+  # A person's own picture of a school, everywhere one stands: the page's header, the saved rows, the map's name and
+  # Call it. The words are those of the same screen with none.
+  WORDS_OF=light-myschool-closed-next; shoot light light-myschool-picture myschool diff -tour.fixture tour-closed-next -tour.picture made
+  WORDS_OF=dark-myschool-closed-next; shoot dark dark-myschool-picture myschool diff -tour.fixture tour-closed-next -tour.picture made
+  WORDS_OF=light-settings-saved; shoot light light-settings-picture settings diff -tour.schools two -tour.picture made
+  WORDS_OF=light-map-saved; shoot light light-map-picture map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.picture made
+  check_facts light-map-picture
+  WORDS_OF=""
+  # The share card as the button makes it (Share/CardPicture.swift), in both shapes.
+  for card in closed delayed night; do
+    for shape in story post; do
+      shoot light "light-card-$card-$shape" myschool diff -tour.fixture "tour-$card" -tour.shared "$shape"
+    done
+  done
   # The same on a day with no school lit (tour-map-quiet): the key is one line that says so.
   for mode in light dark; do
     shoot "$mode" "$mode-map-quiet" map diff -tour.camera national -tour.lights quiet
@@ -618,6 +642,8 @@ if [ "$TOUR_SET" = map ]; then
   large light-myschool-why myschool -tour.fixture tour-night -tour.read live -tour.why open
   status_bar_at "6:55"
   large light-map-lights map -tour.camera national -tour.lights storm
+  large light-map-chance map -tour.camera national -tour.lights chance
+  large light-myschool-opens myschool -tour.fixture tour-open
   large light-map map -tour.camera national -tour.lights country
   large light-map-unreached map -tour.camera national -tour.lights unreached
   large light-map-card map -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706

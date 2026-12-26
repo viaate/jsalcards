@@ -15,9 +15,9 @@ final class MapSheetPlaceTests: XCTestCase {
         /// How many rows are in view at the least.
         var least = 3
 
-        /// The foot of the round buttons, 152 under the pill's top.
+        /// The foot of the round buttons, 206 under the pill's top.
         var buttons: Double {
-            return MapBands.pillTop(safeTop: top) + 152
+            return MapBands.pillTop(safeTop: top) + 206
         }
     }
 
@@ -114,7 +114,8 @@ final class MapSheetPlaceTests: XCTestCase {
             }
         }
         let small = MapSheetPlaceTests.phones[0]
-        XCTAssertGreaterThan(place(on: small, rows: rows(5)).heights.highest - small.buttons, 150, "map and key over it on a small phone")
+        XCTAssertGreaterThan(place(on: small, rows: rows(5)).heights.highest - MapBands.pillTop(safeTop: small.top), 302,
+                             "map and key over it on a small phone, as much as before the layers button took a part of the map's side")
     }
 
     /// Rows of the height their words need: a name on two lines, a day on two lines, a part of a point.

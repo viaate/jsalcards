@@ -57,6 +57,8 @@
 //                                 fixture (TourDays.swift); over -tour.fixture, once the app is back
 //     -tour.find found            with -tour.screen search only: the same name typed in Search
 //                                 and the schools found (TourPick.swift)
+//     -tour.shared story          with -tour.fixture only: the share card of that page alone, story or post (TourShare.swift)
+//     -tour.picture made          the school shown has a person's own picture, a made-up one (TourShare.swift)
 //     -tour.why open              with -tour.fixture only: open the chance's Why page
 //                                 (Tour/TourChance.swift)
 //     -tour.room open             the app laid out in the open iPhone Duo's room on this phone
@@ -617,12 +619,18 @@ struct TourStage: ViewModifier {
                         .frame(width: 0, height: 0)
                 }
             }
+            .overlay {
+                if let shape = Tour.cardShape {
+                    TourShare(shape: shape)
+                }
+            }
             .environment(\.placeholderGround, TourPlan.ofThisLaunch?.proofGround == true ? Token.chance : Token.page)
             .onAppear {
                 guard let plan = TourPlan.ofThisLaunch, Tour.begin() else {
                     return
                 }
                 UIView.setAnimationsEnabled(false)
+                Tour.addPicture()
                 Tour.note("showing " + plan.screenName + " for the picture " + plan.name)
                 let store = appearance
                 let layout = outside
@@ -845,6 +853,11 @@ enum Tour {
         // The Pick screen (-tour.pick, TourPick.swift): the model it draws.
         if Tour.showsPick {
             Tour.write(shownTexts(in: PickModel(Tour.pickState)).map { $0.drawnString }, for: plan)
+            return
+        }
+        // The share card of a fixture's page (-tour.shared, TourShare.swift): its own lines.
+        if let lines = Tour.cardWords {
+            Tour.write(lines, for: plan)
             return
         }
         // The My School screen drawn from a fixture: the model the root view draws.

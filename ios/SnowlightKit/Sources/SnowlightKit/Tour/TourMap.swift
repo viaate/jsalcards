@@ -48,11 +48,7 @@ extension Tour {
         case "storm", "quiet":
             return mapLive(input)
         case "chance":
-            guard let chances = input.ofTomorrowsChances else {
-                Tour.note("the storm's places give no chances")
-                return nil
-            }
-            return mapChance(chances, over: mapLive(chances))
+            return Tour.chanceLights
         case "country":
             return mapLive(input.ofTheCountry)
         case "offline":
@@ -66,6 +62,20 @@ extension Tour {
             return nil
         }
     }()
+
+    /// Tomorrow's chances round the same storm, made up from its places.
+    private static let chanceLights: MapLive? = {
+        guard let chances = Tour.stormInput?.ofTomorrowsChances else {
+            Tour.note("the storm's places give no chances")
+            return nil
+        }
+        return mapChance(chances, over: mapLive(chances))
+    }()
+
+    /// What the Map tab shows once a layer is chosen in its menu, as a UI test does.
+    static func lights(of layer: MapLayer) -> MapLive? {
+        layer == MapLayer.chance && Tour.mapLights != nil ? Tour.chanceLights : Tour.mapLights
+    }
 
     /// The lights of the made-up town around the school of a My School fixture, on a launch that names one:
     /// the fixture's own closings at the places of tour-map-town, read as the app makes its lights. Nil on

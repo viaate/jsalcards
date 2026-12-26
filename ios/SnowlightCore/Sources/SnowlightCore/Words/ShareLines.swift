@@ -11,6 +11,8 @@
 // cases it, and the phone in the site's own form. All of it is held to the site by the golden family
 // school-share.
 //
+// Beside the message goes a picture of the same (Words/ShareCard.swift).
+//
 // Not public: no code outside SnowlightCore can name this table.
 
 /// What the share button hands to the app a person picks: the site's own share card's text with its "As
@@ -19,10 +21,18 @@
 public struct SchoolShare: Equatable, Sendable {
     private let name: String?
     private let message: String
+    /// The picture that goes with it (Words/ShareCard.swift); nil where the site offers no card.
+    let card: ShareCardModel?
 
-    fileprivate init(name: String?, message: String) {
+    fileprivate init(name: String?, message: String, card: ShareCardModel?) {
         self.name = name
         self.message = message
+        self.card = card
+    }
+
+    /// Whether there is a picture to share: else the link goes alone.
+    public var hasCard: Bool {
+        return card != nil
     }
 
     /// "Share", what VoiceOver says of the button.
@@ -45,14 +55,15 @@ enum ShareLines {
     /// What the share button hands over, for a school whose page is shown; nil for an id the site's check
     /// refuses. `lines` are the site's status lines and `chance` its chance section's headline, as the
     /// page has them.
-    static func share(_ input: MySchoolInput, lines: [SchoolStatusLine], chance: ChanceHeadline?) -> SchoolShare? {
+    static func share(_ input: MySchoolInput, lines: [SchoolStatusLine], chance: ChanceHeadline?, isOpen: Bool = false) -> SchoolShare? {
         guard let link = SchoolLink(school: input.record.id) else {
             return nil
         }
         let name = SchoolLines.schoolName(input.record)
         let said = message(input, name: name, lines: lines, chance: chance)
+        let card = ShareCardModel(input, name: name, lines: lines, chance: chance, isOpen: isOpen)
         let text = said.map { "\($0) \(link.text)" } ?? link.text
-        return SchoolShare(name: name?.name.drawnString, message: text)
+        return SchoolShare(name: name?.name.drawnString, message: text, card: card)
     }
 
     /// The card's text, or nil where the site offers no card.
@@ -97,7 +108,7 @@ enum ShareLines {
     }
 
     /// "Tuesday, Jan 12" (copy-share.ts `cardDay`).
-    private static func cardDay(_ localDate: String) throws -> String {
+    static func cardDay(_ localDate: String) throws -> String {
         return "\(try SiteFormat.weekday(localDate).drawnString), \(try SiteFormat.monthDay(localDate).drawnString)"
     }
 

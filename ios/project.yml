@@ -48,6 +48,9 @@ targets:
         # What iOS asks with after a tap on "Use my location" (Pick/PhoneLocation.swift): the
         # one location key, held word for word by tools/check-ios.mjs (rule map.location).
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your device. Your location is never sent."
+        # What iOS asks with after a tap on its own "Save Image" in the share sheet (Shell/Shown.swift): to add a picture, never
+        # to look at one. Without the sentence iOS would stop the app there. Held word for word (rule view.share).
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "To save the card you share. Snowlight never sees your photos."
         # The app uses only the encryption iOS makes for https, so the App Store asks nothing of a build.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
