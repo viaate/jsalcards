@@ -47,6 +47,7 @@ export const appPrivacyCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'Your schools, your recent searches, your picks and your settings are kept on your iPhone. Some of them go to our server too, but only if you turn on alerts or play with friends. The next two parts say which.',
       'If you add a picture of your own to a saved school, it stays on your iPhone. The app never sends it, and we never see it.',
       'To remove what is on your iPhone, delete the app. A backup of your iPhone can still hold it.',
+      'If you used alerts or friends, your iPhone can still hold a key for each after that. If you install the app again, it deletes them first.',
     ]),
     section('If you turn on alerts', [
       'You need no name and no account. Our server keeps these for your iPhone:',
@@ -78,7 +79,7 @@ export const appPrivacyCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'If somebody is removed, we keep a scrambled code until the group ends, so that person cannot come back in. If we are the ones who remove somebody, we also note when, with a short code and no name.',
     ]),
     section('Your age', [
-      'Alerts and playing with friends are for people 13 and older. The app asks first. It keeps only a yes or a no, on your iPhone, and never sends it to us.',
+      'Alerts and playing with friends are for people 13 and older. The app asks your iPhone first, and then you if your iPhone does not say. It keeps only a yes or a no, on your iPhone, and never sends it to us.',
     ]),
     section('How long copies last', [
       'Our database can be set back by up to 7 days. So a copy of what we delete can last 7 days more.',
