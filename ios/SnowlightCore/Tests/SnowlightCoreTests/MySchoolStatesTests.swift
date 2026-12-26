@@ -196,7 +196,7 @@ final class MySchoolStatesTests: XCTestCase {
         XCTAssertEqual(try words("tour-delayed"), tabs + [school, "Delayed", district, school, "Delayed", "2-hour delay · Starts at 10:00\u{00A0}AM", "Tuesday, January 12", "Posted 5:31\u{00A0}AM", "Delayed start today"] + season)
         XCTAssertEqual(try words("tour-remote"), tabs + [school, "Remote", district, school, "Remote", "Tuesday, January 12", "Posted 6:05\u{00A0}AM", "Remote learning today"] + season)
         XCTAssertEqual(try words("tour-early"), tabs + [school, "Early dismissal", district, school, "Early dismissal", "Dismissal at 12:30\u{00A0}PM · 2 hours early", "Tuesday, January 12", "Posted 9:48\u{00A0}AM", "Early dismissal today"] + season)
-        XCTAssertEqual(try words("tour-nothing"), tabs + [school, district, school, "No closing or delay on file", "Saturday, January 16", "Monday\u{2019}s chance of no school shows up here on Sunday."] + season)
+        XCTAssertEqual(try words("tour-nothing"), tabs + [school, district, school, "No school", "Saturday, January 16", "Monday\u{2019}s chance of no school shows up here on Sunday."] + season)
     }
 
     /// Step 12's fixtures (sheet D's D1c and D4), word for word.

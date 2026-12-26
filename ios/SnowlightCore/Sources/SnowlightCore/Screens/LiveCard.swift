@@ -304,7 +304,7 @@ struct CardTeller {
         case .chance:
             return LiveCard(over: card(past(kept.word), foot: AppWords.dayIsOver, hill: hill))
         case .nothing, .waiting:
-            return LiveCard(over: card(LiveCard.Says.plain(AppWords.nothingPosted, about: day), foot: AppWords.dayIsOver, hill: hill))
+            return LiveCard(over: card(LiveCard.Says.plain(CardLines.nothing(on: link.day), about: day), foot: AppWords.dayIsOver, hill: hill))
         }
     }
 
@@ -315,7 +315,7 @@ struct CardTeller {
         let hill = sent(word, at: when)
         let foot = isPosted ? nil : when
         if case .waiting = word.kind {
-            return card(LiveCard.Says.plain(AppWords.nothingPosted, about: day), foot: foot, hill: hill)
+            return card(LiveCard.Says.plain(CardLines.nothing(on: link.day), about: day), foot: foot, hill: hill)
         }
         return card(says(word, isOld: true), foot: foot, hill: hill)
     }
@@ -341,11 +341,11 @@ struct CardTeller {
                 status: statusKey(row.status), word: SiteWords.statusLine(row.status).on, fact: line?.detail, day: day, posted: line?.posted
             ))
         case .nothing:
-            return LiveCard.Says.plain(AppWords.nothingPosted, about: day)
+            return LiveCard.Says.plain(CardLines.nothing(on: link.day), about: day)
         case .waiting:
             guard let clock = zone, let today = localDay(now, clock), let next = nextChance(today), next.day == link.day,
                   let line = try? SiteFormat.waiting(today: today, schoolToday: isSchoolDay(today), next: next) else {
-                return LiveCard.Says.plain(AppWords.nothingPosted, about: day)
+                return LiveCard.Says.plain(CardLines.nothing(on: link.day), about: day)
             }
             return LiveCard.Says.plain(line, about: nil)
         }

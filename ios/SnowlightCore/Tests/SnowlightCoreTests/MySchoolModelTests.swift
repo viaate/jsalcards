@@ -207,7 +207,7 @@ final class MySchoolModelTests: XCTestCase {
                 allowed.insert(tab.drawnString)
             }
             if case .nothing = model.lead {
-                allowed.insert(AppWords.nothingPosted.drawnString)
+                allowed.insert(CardLines.nothing(on: siteDay ?? String()).drawnString)
             }
             let rowItems = row.items ?? []
             if let shown = element(rowItems, 1)?.text {
@@ -288,7 +288,7 @@ final class MySchoolModelTests: XCTestCase {
                 if siteLines.contains(where: { element($0.entries ?? [], 6) == .bool(false) }) {
                     differences.note("\(here): nothing posted, where the site has a line for today or tomorrow")
                 }
-                if shown.line != AppWords.nothingPosted || shown.day.drawnString != siteDay.flatMap({ try? AppFormat.dayLine($0).drawnString }) {
+                if shown.line != CardLines.nothing(on: siteDay ?? String()) || shown.day.drawnString != siteDay.flatMap({ try? AppFormat.dayLine($0).drawnString }) {
                     differences.note("\(here): nothing posted, said as \(shown), the map's day \(String(describing: siteDay))")
                 }
                 if shown.wait != nil {

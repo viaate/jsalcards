@@ -31,7 +31,7 @@ enum AppWords {
     static let light = ShownText("Light")
     /// Approved: owner request of Nov 10, 2026.
     static let dark = ShownText("Dark")
-    /// PENDING OWNER: from the unfinished light and dark pictures, not yet approved.
+    /// Approved: lead, Dec 26 2026: from the unfinished light and dark pictures.
     static let followsYourPhone = ShownText("Follows your device")
 
     // The Outside screen setting, shown only on an iPhone Duo.
@@ -92,10 +92,10 @@ enum AppWords {
     static let callItStillCounts = ShownText("Your pick still counts.")
     /// Approved: lead, Dec 25 2026 (lane callit4), while the closings file is not live, so nothing goes on and nothing is sold.
     static let callItPaused = ShownText("Flakes are paused until the next update comes in.")
-    /// PENDING LEAD: in its place once a closing was seen for the day and is gone again, before the day: no update brings
+    /// Approved: lead, Dec 26 2026: in its place once a closing was seen for the day and is gone again, before the day: no update brings
     /// the flakes back then.
     static let callItWasUp = ShownText("A closing was up for")
-    /// PENDING LEAD: right after the day ("A closing was up for Tuesday, so flakes are locked.").
+    /// Approved: lead, Dec 26 2026: right after the day ("A closing was up for Tuesday, so flakes are locked.").
     static let callItFlakesLocked = ShownText(", so flakes are locked.")
     /// Approved: lead, Dec 25 2026 (lane callit4), at a second school on one evening, before the day.
     static let callItElsewhere = ShownText("You already put flakes on another school for")
@@ -109,7 +109,7 @@ enum AppWords {
     static let callItCloses = ShownText("Picks close at")
     /// Approved: the drawing's own full stop, after that time.
     static let callItStop = ShownText(".")
-    /// PENDING LEAD: what a pick is settled by: the closings found, which are not every one posted. It was "Settled by the
+    /// Approved: lead, Dec 26 2026: what a pick is settled by: the closings found, which are not every one posted. It was "Settled by the
     /// closings we find.", which a child does not read at once.
     static let callItSettles = ShownText("The closings we find decide it.")
     /// Approved: the owner's yes to those pictures, after it while flakes are on.
@@ -152,7 +152,7 @@ enum AppWords {
     static let callItWon = ShownText("Won")
     /// Approved: lead R36, before the flakes a wrong pick cost.
     static let callItLost = ShownText("Lost")
-    /// PENDING LEAD: before the flakes given back for a day that could not be told ("Got back 100"), as "Won" and "Lost" stand
+    /// Approved: lead, Dec 26 2026: before the flakes given back for a day that could not be told ("Got back 100"), as "Won" and "Lost" stand
     /// before theirs. It was "100 back".
     static let callItBack = ShownText("Got back")
     /// Approved: the owner's yes to the pictures of putting flakes on a pick, Dec 25 2026: a right pick with none on it.
@@ -163,7 +163,7 @@ enum AppWords {
     static let callItRowNoCount = ShownText("Doesn’t count")
     /// Approved: lead, Dec 25 2026 (lane callit2), in the same place on the row of a pick that waits.
     static let callItWaiting = ShownText("Waiting")
-    /// PENDING LEAD: lane app-one, over the page of a school with nothing to ask, while a pick with flakes at another waits.
+    /// Approved: lead, Dec 26 2026: lane app-one, over the page of a school with nothing to ask, while a pick with flakes at another waits.
     static let callItAsksElsewhere = ShownText("Your pick at another school is waiting for your answer.")
     /// Approved: lead, Dec 25 2026 (lane callit2), the result of a right Closed, before its day ("You got Tuesday right. Won 156 flakes.").
     static let callItYouGot = ShownText("You got")
@@ -220,7 +220,7 @@ enum AppWords {
     static let callItWorksPick = ShownText("The evening before a school day, call Closed or Open. It’s free.")
     /// Approved: lead, Dec 25 2026 (lane callit4), the second: when flakes can go on, and how many (`CallIt.chances`, `amounts`, `quarter`, `eveningsMost`).
     static let callItWorksPut = ShownText("When the chance of no school is 20% to 80%, you can put flakes on your pick: 50 to 500, up to a quarter of what you have. That’s once an evening, on up to 12 evenings a school year.")
-    /// PENDING LEAD: the third, whose end was "at a price that follows the chance.": what they bring, and what they are sold for.
+    /// Approved: lead, Dec 26 2026: the third, whose end was "at a price that follows the chance.": what they bring, and what they are sold for.
     static let callItWorksWin = ShownText("A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them. When your side’s chance goes up, so does the price. When it goes down, the price drops too.")
     /// Approved: lead, Dec 25 2026 (lane callit4), the fourth: which side a posting is, that it has to be found, and who is asked where none is.
     static let callItWorksSides = ShownText("Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.")
@@ -299,7 +299,7 @@ enum AppWords {
     static let triesByItself = ShownText("It tries again by itself.")
     /// PENDING OWNER: in its place where iOS says that the phone is on no network.
     static let phoneOffline = ShownText("You’re offline. This page comes back by itself.")
-    /// PENDING OWNER: what VoiceOver says of the map's arrow with no school picked, when it goes back to the whole country.
+    /// PENDING OWNER: what VoiceOver says of the map's globe with no school picked, when it goes back to the whole country.
     static let wholeCountry = ShownText("Show the whole country")
     /// PENDING OWNER: its first words alone, on the map, in the day's place, where nothing was ever read.
     static let youreOffline = ShownText("You’re offline")
@@ -308,7 +308,7 @@ enum AppWords {
     static let tryAgain = ShownText("Try again")
     /// PENDING OWNER: under the shapes of what is coming, once they have stood for 8 s.
     static let stillLoading = ShownText("Still loading. This is taking longer than usual.")
-    /// PENDING LEAD: lane app-one, in the place of the map key's statuses, where the files are read and no school is lit.
+    /// Approved: lead, Dec 26 2026: lane app-one, in the place of the map key's statuses, where the files are read and no school is lit.
     static let noClosingsNow = ShownText("No closings on the map now.")
     // My School with nothing posted (route step 9, sheet D's D3).
     /// Approved: the owner, R28 ("all yes"), owner question 2c's recommended line: what the app
@@ -411,9 +411,15 @@ enum AppWords {
     /// Approved: lead R38: in the name's place where none was kept.
     static let one = ShownText("one")
 
-    // Who makes the app, at the foot of Settings (the App Store version).
-    /// PENDING OWNER: for the App Store: whose app this is, and that it can be wrong.
-    static let madeByOnePerson = ShownText("Made by one person, not by a school or government. It can be late or wrong, so check with your school.")
+    // Who does not make the app, and whose map it draws, at the foot of Settings (the App Store version).
+    /// Approved: lead, Dec 26 2026: whose app it is not, and that it can be wrong.
+    static let notBySchool = ShownText("Not made by a school or government. It can be late or wrong, so check with your school.")
+    /// Approved: lead, Dec 26 2026: under it, before the two whose map data the maps are drawn from, each a link.
+    static let mapData = ShownText("Map data")
+    /// Approved: lead, Dec 26 2026: the first of the two.
+    static let openMapTiles = ShownText("OpenMapTiles")
+    /// Approved: lead, Dec 26 2026: the second.
+    static let openStreetMap = ShownText("OpenStreetMap")
 
     // When this copy of the app stops opening (lead R39), joined by Words/InstallLines.swift.
     /// Approved: lead R39: before the day this copy stops opening.
@@ -470,13 +476,13 @@ enum AppWords {
     static let howToText = ShownText("Open a school in Snowlight, then tap “Text a live update”.")
 
     // The widgets (Screens/Glance.swift, Words/GlanceLines.swift, ios/Widget).
-    /// Pending: after the number or the status.
+    /// Approved: lead, Dec 26 2026, in "Nothing posted today": after the number or the status.
     static let today = ShownText("today")
     /// Pending: the same.
     static let tomorrow = ShownText("tomorrow")
-    /// Pending: a school day with no status posted and no chance given, before "today", with the time after it.
+    /// Approved: lead, Dec 26 2026: a school day with no status posted and no chance given, before "today", with the time after it.
     static let nothingPostedShort = ShownText("Nothing posted")
-    /// Pending: a Saturday or a Sunday, before "today".
+    /// Approved: lead, Dec 26 2026: a Saturday or a Sunday, before "today", and alone where the day stands under it.
     static let noSchool = ShownText("No school")
     /// Pending: a day of a long break or at Thanksgiving, before the day's short name.
     static let mostSchoolsOff = ShownText("Most schools off")
@@ -529,7 +535,7 @@ enum AppWords {
     static let snowHill = ShownText("Snow hill")
     static let lightBeams = ShownText("Light beams")
     static let homeLook = ShownText("Look")
-    /// Pending: what the gallery says of the two others.
+    /// Approved: lead, Dec 26 2026: what the gallery says of the two others.
     static let hillAbout = ShownText("A snowflake that fills up with the chance of no school. It is full when school is closed.")
     static let beamsAbout = ShownText("A light over your school, as high as the chance of no school. It has no end when school is closed.")
 }

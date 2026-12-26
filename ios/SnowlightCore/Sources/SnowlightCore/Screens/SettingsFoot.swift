@@ -1,7 +1,7 @@
 import Foundation
 
-// The foot of Settings: whose app this is, with the link to the site's Support page (the App Store asks
-// for both); when this copy of the app stops opening, with the button that has the phone say so the day
+// The foot of Settings: that no school makes this app, with the link to the site's Support page (the App Store asks
+// for both), and whose map data its maps are drawn from; when this copy of the app stops opening, with the button that has the phone say so the day
 // before (lead R39); and the drawing's last row (settings-light.html), the app's name over its links to
 // two of the site's own pages. And the same line for the top of My School in the
 // copy's last two days, where it is seen in time by a person who never opens Settings.
@@ -92,10 +92,20 @@ public struct SettingsFoot: Equatable, Sendable {
         public let page: SitePage
     }
 
-    /// Whose app this is, and that it can be wrong.
+    /// Whose map data the maps are drawn from: the two names the map's own credit has, each a link (the kit's
+    /// Map/MapNames.swift holds the addresses, which are the site's).
+    public struct MapData: Equatable, Sendable {
+        public let title: ShownText
+        public let openMapTiles: ShownText
+        public let openStreetMap: ShownText
+    }
+
+    /// That no school or government makes this app, and that it can be wrong.
     public let maker: ShownText
     /// Support, under that line.
     public let support: Link
+    /// "Map data" and its two links, under Support.
+    public let mapData: MapData
     public let install: Install?
     public let name: ShownText
     /// How Snowlight guesses, then the privacy policy.
@@ -114,8 +124,9 @@ public struct SettingsFoot: Equatable, Sendable {
         } else {
             install = nil
         }
-        maker = AppWords.madeByOnePerson
+        maker = AppWords.notBySchool
         support = SettingsFoot.link(to: .support)
+        mapData = MapData(title: AppWords.mapData, openMapTiles: AppWords.openMapTiles, openStreetMap: AppWords.openStreetMap)
         name = SiteWords.appName
         links = [SettingsFoot.link(to: .how), SettingsFoot.link(to: .privacy)]
     }

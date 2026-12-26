@@ -24,6 +24,8 @@ struct SavedSchoolsActions {
     let move: (IndexSet, Int) -> Void
     /// "Add a school".
     let add: () -> Void
+    /// "Pick your school", with none picked yet.
+    let pick: () -> Void
 }
 
 struct SavedSchoolsList: View {
@@ -107,7 +109,8 @@ struct SavedSchoolsList: View {
     }
 }
 
-/// "Add a school" and how many more there is room for, under a list of the saved schools.
+/// "Add a school" and how many more there is room for, under a list of the saved schools; and "Pick your school"
+/// in Settings while none is picked.
 struct AddSchoolRow: View {
     let title: ShownText
     let left: ShownText?

@@ -671,6 +671,13 @@ public struct LiveRun {
         }
     }
 
+    /// Whether the phone is in Low Data Mode: the live files are then read half as often. The first reads, those made
+    /// again after a failure and those of a phone back online are as ever; back in front, what is older than that longer
+    /// pace is read at once.
+    public mutating func saves(_ isSaving: Bool) {
+        schedule.isSaving = isSaving
+    }
+
     /// A person asks for what is not had: all of it is read at once, and with it every live file held, which may be
     /// as old. A read on its way is that read, a host that said "too many" is still given its time, and the tries the
     /// run makes by itself of a file not had are neither more nor sooner for it.
@@ -855,7 +862,7 @@ public struct LiveRun {
 
     /// Whether the last answer for a file held is older than the file's own pace.
     private func isOld(_ file: LiveFile, at now: LiveMoment) -> Bool {
-        return has(file) && (answered[file].map { Wait(since: $0, ms: LiveSchedule.every(file)).left(at: now) == 0 } ?? false)
+        return has(file) && (answered[file].map { Wait(since: $0, ms: schedule.pace(file)).left(at: now) == 0 } ?? false)
     }
 
     /// A read of a live file is over: `asked` for the one last asked for, whose end counts for

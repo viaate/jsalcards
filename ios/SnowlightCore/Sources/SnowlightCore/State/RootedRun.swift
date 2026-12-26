@@ -352,6 +352,13 @@ public struct RootedRun {
         }
     }
 
+    /// Whether the phone is in Low Data Mode, as the system says: the live files are then read half as often
+    /// (`LiveRun.saves`).
+    public mutating func saves(_ isSaving: Bool) {
+        run.saves(isSaving)
+        days.saves(isSaving)
+    }
+
     /// A person asks for what is not had (`LiveRun.again`), of a second root left alone too. False where that
     /// asks for nothing.
     @discardableResult

@@ -91,11 +91,10 @@ enum GlanceLines {
     /// "No school today", "Next chance Sunday", the school. In a break, whose days are no school's own, the site's
     /// "Most schools" stands in it: "Most schools off Tue", "Next chance Sun, Jan 3".
     static func off(day: String, which: PostedDay, next: NextChance?, school: HomeSchool, name: ShownText?) -> Glance? {
-        guard let tag = tag(day), let dayLine = try? AppFormat.dayLine(day), let short = try? SiteFormat.day(day), let start = siteDayStart(day) else {
+        guard let tag = tag(day), let dayLine = try? AppFormat.dayLine(day), let short = try? SiteFormat.day(day) else {
             return nil
         }
-        let weekday = weekdayIndex(floorDivide(start, dayMs))
-        let isWeekend = (weekday == 0 || weekday == 6) && nextChance(day)?.after == nil
+        let isWeekend = isNoSchoolWeekend(day)
         let line = isWeekend
             ? spaced(AppWords.noSchool, which == .today ? AppWords.today : AppWords.tomorrow)
             : spaced(AppWords.mostSchoolsOff, ShownText(String(short.drawnString.prefix(3))))

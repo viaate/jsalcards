@@ -70,8 +70,11 @@ final class SavedDaysTests: XCTestCase {
                 XCTAssertEqual(line, chance.spoken, path)
                 XCTAssertEqual(rest?.drawnString, " \u{00B7} " + chance.meaning.drawnString, path)
                 kinds.insert("chance")
-            case (.line(let line), .nothing(let cardLine, _)):
-                XCTAssertEqual(line, cardLine, path)
+            case (.line(let line), .nothing(let cardLine, let day)):
+                // The card has its day under the line; a row, which has none, says which day has no school.
+                let isOff = cardLine == AppWords.noSchool
+                XCTAssertEqual(line.drawnString, isOff ? "No school today" : cardLine.drawnString, path)
+                XCTAssertEqual(isOff, day.drawnString.hasPrefix("Saturday") || day.drawnString.hasPrefix("Sunday"), path)
                 kinds.insert("nothing")
             default:
                 XCTFail("\(path): the row says \(shown.day), the card \(card.says)")
@@ -87,10 +90,70 @@ final class SavedDaysTests: XCTestCase {
             return Array(words(try row(input, files(input))).dropFirst())
         }
         XCTAssertEqual(try said("tour-closed"), ["Closed today", " \u{00B7} Posted 5:42\u{00A0}AM"])
-        XCTAssertEqual(try said("tour-nothing"), ["No closing or delay on file"])
+        XCTAssertEqual(try said("tour-nothing"), ["No school today"], "a Saturday")
         XCTAssertEqual(try said("tour-chance").count, 2)
         XCTAssertTrue(try said("tour-delayed").joined().contains("2-hour delay"))
         XCTAssertEqual(try said("tour-tomorrow").first, "Closed tomorrow", "after 3:30 PM the day is tomorrow")
+    }
+
+    /// Every day of a school year, in the morning and once the afternoon has turned to tomorrow, with nothing posted:
+    /// the page, the card and the row say "No school" of a Saturday or a Sunday that no break holds, as the widgets
+    /// do, and of no other day, a school day least of all; a row says whether that is today or tomorrow.
+    func testNoSchoolIsSaidOfAWeekendAloneAllYear() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-nothing.json"), viewerZone: SavedDaysTests.newYork))
+        let zone = "America/New_York"
+        var said: [String: [String]] = [:]
+        var weekends = 0
+        var day = "2026-08-01"
+        while day < "2027-08-01" {
+            let next = try XCTUnwrap(siteNextDay(day))
+            for (minute, told) in [(Int64(9 * 60), day), (Int64(16 * 60), next)] {
+                let now = try XCTUnwrap(atWall(day, minute, zone))
+                let files = self.files(input, now: now)
+                let here = "\(day) at minute \(minute)"
+                let model = files.model(of: input.record)
+                // A row left open turns by itself: "tomorrow" to "today" at midnight, and on to the next day at 3:30 PM.
+                let turn = try XCTUnwrap(minute < 720 ? atWall(day, 15 * 60 + 30, zone) : atWall(next, 0, zone), here)
+                XCTAssertTrue(try XCTUnwrap(model.nextChange, here) <= turn, here)
+                guard case .nothing(let page) = model.lead, case .nothing(let card, _) = mapCard(input.record, at: MapPlace(lat: 41.9, lon: -87.6), files).says else {
+                    XCTFail("\(here): not told as a day with nothing posted")
+                    continue
+                }
+                let isOff = isNoSchoolWeekend(told)
+                XCTAssertFalse(isOff && isSchoolDay(told), here)
+                XCTAssertEqual(page.day, try AppFormat.dayLine(told), here)
+                XCTAssertEqual(page.line.drawnString, isOff ? "No school" : "No closing or delay on file", here)
+                XCTAssertEqual(card, page.line, here)
+                let row = Array(words(try self.row(input, files)).dropFirst())
+                XCTAssertEqual(row, [isOff ? (told == day ? "No school today" : "No school tomorrow") : "No closing or delay on file"], here)
+                XCTAssertEqual(CardLines.nothing(on: told), page.line, "\(here): the live card's")
+                weekends += isOff ? 1 : 0
+                said[here] = row
+            }
+            day = next
+        }
+        XCTAssertGreaterThan(weekends, 120)
+        // By name: a Friday, which is a school day until its afternoon tells of Saturday; the Sunday evening that
+        // tells of Monday; Thanksgiving; the Saturday of winter break; and one in July.
+        XCTAssertEqual(said["2027-01-15 at minute 540"], ["No closing or delay on file"])
+        XCTAssertEqual(said["2027-01-15 at minute 960"], ["No school tomorrow"])
+        XCTAssertEqual(said["2027-01-16 at minute 540"], ["No school today"])
+        XCTAssertEqual(said["2027-01-17 at minute 960"], ["No closing or delay on file"])
+        XCTAssertEqual(said["2026-11-26 at minute 540"], ["No closing or delay on file"])
+        XCTAssertEqual(said["2026-12-26 at minute 540"], ["No closing or delay on file"])
+        XCTAssertEqual(said["2027-07-10 at minute 540"], ["No closing or delay on file"])
+        XCTAssertFalse(isNoSchoolWeekend("no day"))
+    }
+
+    /// The live card's words of such a day, and of a text to somebody else; and the widget's rule is the same one.
+    func testTheWidgetAndTheTextSayTheSameOfAWeekend() throws {
+        XCTAssertEqual(CardLines.said(.nothing, on: "2027-01-16").drawnString, "No school \u{00B7} Sat, Jan 16")
+        XCTAssertEqual(CardLines.said(.nothing, on: "2027-01-15").drawnString, "No closing or delay on file \u{00B7} Fri, Jan 15")
+        for (day, line) in [("2027-01-16", "No school today"), ("2026-12-26", "Most schools off Sat"), ("2026-11-26", "Most schools off Thu")] {
+            let off = try XCTUnwrap(GlanceLines.off(day: day, which: .today, next: nextChance(day), school: HomeSchool(id: "999999000001"), name: nil))
+            XCTAssertEqual(off.lines.first.first?.drawnString, line)
+            XCTAssertEqual(isNoSchoolWeekend(day), line.hasPrefix("No school"), day)
+        }
     }
 
     /// The storm's schools, two of them and one that is no longer listed, as the tour's picture has them.

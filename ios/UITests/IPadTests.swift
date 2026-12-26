@@ -20,6 +20,8 @@ private struct TourScreen {
     let arguments: [String]
     let title: String
     let buttons: [String]
+    /// Buttons that must not be there: with the whole country in view there is no button back to it.
+    var absent: [String] = []
 }
 
 final class IPadTests: XCTestCase {
@@ -34,11 +36,11 @@ final class IPadTests: XCTestCase {
         ),
         TourScreen(
             name: "country", arguments: ["-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "country"],
-            title: "Tuesday, January 12", buttons: tabs + ["Show the whole country"]
+            title: "Tuesday, January 12", buttons: tabs + ["Map attribution"], absent: ["Show the whole country"]
         ),
         TourScreen(
             name: "map-unreached", arguments: ["-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "unreached"],
-            title: "Snowlight can\u{2019}t reach its data right now.", buttons: tabs + ["Show the whole country"]
+            title: "Snowlight can\u{2019}t reach its data right now.", buttons: tabs + ["Map attribution"], absent: ["Show the whole country"]
         ),
         TourScreen(name: "settings", arguments: ["-tour.screen", "settings"], title: "Settings", buttons: tabs),
         TourScreen(name: "call-it", arguments: ["-tour.screen", "callit", "-tour.callit", "picked"], title: "Closed or open Tuesday?", buttons: tabs),
@@ -112,6 +114,9 @@ final class IPadTests: XCTestCase {
         print("ui-read\t\(what)\t\(screen.title) at \(place)")
         XCTAssertNotEqual(title.elementType, XCUIElement.ElementType.button, "\(what): '\(screen.title)' is said by a button alone, and by no title")
         XCTAssertTrue(room.contains(place), "\(what): the title at \(place) is not all inside the window \(window)")
+        for name in screen.absent {
+            XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch.exists, "\(what): a button '\(name)'")
+        }
         for name in screen.buttons {
             // Whole, or with a second line after it, which iOS joins with a comma.
             let button = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ", ")).firstMatch

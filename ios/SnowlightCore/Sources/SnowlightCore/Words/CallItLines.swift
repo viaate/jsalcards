@@ -106,7 +106,8 @@ enum CallItLines {
         return joined([try number(count), AppWords.space, count == 1 ? AppWords.callItFlake : AppWords.callItFlakes])
     }
 
-    /// "Win 156 flakes"
+    /// "Win 156 flakes": all a right pick brings, the flakes put on among them (`pays`). They left the balance as they
+    /// went on, so of 156 on 100 put on, 56 are more than before.
     static func win(_ count: Int) throws -> ShownText {
         return joined([AppWords.callItWin, AppWords.space, try flakes(count)])
     }

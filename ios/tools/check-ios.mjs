@@ -506,9 +506,9 @@ const KEPT_NEVER = [
   [/(?<![A-Za-z0-9_])(?:appendingPathComponent|appending|deletingLastPathComponent|JSONEncoder|PropertyListEncoder|NSKeyedArchiver)(?![A-Za-z0-9_])/, 'a name or a form of its own for what is kept (SnowlightCore gives both)', ['contentsOfDirectory(at: folder,', 'contentsOfDirectory(at: folder.deletingLastPathComponent(),']],
 ];
 const FORM_KEPT_FILES_MADE = /phone\s*=\s*KeptFiles\s*\(\s*in\s*:\s*reader\s*==\s*LiveReader\s*\.\s*widget\s*\?\s*KeptFiles\s*\.\s*Place\s*\.\s*shared\s*:\s*KeptFiles\s*\.\s*Place\s*\.\s*own\s*\)/;
-/** The one monitor Net/PhoneOnline.swift makes, and the one thing it asks of a path (rule net.online). */
+/** The one monitor Net/PhoneOnline.swift makes, and the two things it asks of a path (rule net.online). */
 const FORM_MONITOR = /let\s+monitor\s*=\s*NWPathMonitor\s*\(\s*\)/;
-const FORM_MONITOR_PATH = /monitor\s*\.\s*pathUpdateHandler\s*=\s*\{\s*path\s+in\s+continuation\s*\.\s*yield\s*\(\s*path\s*\.\s*status\s*!=\s*\.\s*unsatisfied\s*\)\s*\}/;
+const FORM_MONITOR_PATH = /monitor\s*\.\s*pathUpdateHandler\s*=\s*\{\s*path\s+in\s+continuation\s*\.\s*yield\s*\(\s*Word\s*\(\s*isOnline\s*:\s*path\s*\.\s*status\s*!=\s*\.\s*unsatisfied\s*,\s*isSaving\s*:\s*path\s*\.\s*isConstrained\s*\)\s*\)\s*\}/;
 /** The three forms in which Net/DeviceClock.swift reads the device: the wall clock, the forward clock, the zone's name as bytes. */
 const DEVICE_CLOCK_FORMS = [
   /Date\(\)\.timeIntervalSince1970(?![A-Za-z0-9_])/,
@@ -2724,7 +2724,7 @@ function checkSiteFetcher(path, swift, hit) {
   checkForms(path, swift, SITE_FETCHER_FORMS, SITE_FETCHER_NEVER, 'net.fetch', hit);
 }
 
-/** (c) Net/PhoneOnline.swift: Apple's one path monitor, asked for one yes or no (rule net.online). */
+/** (c) Net/PhoneOnline.swift: Apple's one path monitor, asked for two yeses or noes, whether it can be used and whether Low Data Mode is on (rule net.online). */
 function checkPhoneOnline(path, swift, hit) {
   for (const [pattern, what] of NETWORK) {
     for (const found of matches(swift.code, pattern)) {
@@ -2733,7 +2733,7 @@ function checkPhoneOnline(path, swift, hit) {
   }
   checkForms(path, swift, [
     { name: /(?<![A-Za-z0-9_])NW[A-Za-z0-9_]*/, read: 'code', forms: [FORM_MONITOR], count: [1, 1], what: 'one monitor (let monitor = NWPathMonitor())' },
-    { name: /(?<![A-Za-z0-9_])path(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_MONITOR_PATH], count: [2, 2], what: 'the path asked only whether it can be used (monitor.pathUpdateHandler = { path in continuation.yield(path.status != .unsatisfied) })' },
+    { name: /(?<![A-Za-z0-9_])path(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_MONITOR_PATH], count: [3, 3], what: 'the path asked only whether it can be used and whether Low Data Mode is on (monitor.pathUpdateHandler = { path in continuation.yield(Word(isOnline: path.status != .unsatisfied, isSaving: path.isConstrained)) })' },
   ], [], 'net.online', hit);
 }
 
@@ -4013,7 +4013,7 @@ const SITE_FETCHER_CLEAN = [
   '}',
   '',
 ].join('\n');
-const PHONE_ONLINE_CLEAN = 'import Foundation\nimport Network\nenum PhoneOnline {\n    static func changes() -> AsyncStream<Bool> {\n        AsyncStream<Bool> { continuation in\n            let monitor = NWPathMonitor()\n            monitor.pathUpdateHandler = { path in\n                continuation.yield(path.status != .unsatisfied)\n            }\n            continuation.onTermination = { _ in\n                monitor.cancel()\n            }\n            monitor.start(queue: DispatchQueue.main)\n        }\n    }\n}\n';
+const PHONE_ONLINE_CLEAN = 'import Foundation\nimport Network\nenum PhoneOnline {\n    struct Word: Sendable {\n        let isOnline: Bool\n        let isSaving: Bool\n    }\n    static func changes() -> AsyncStream<Word> {\n        AsyncStream<Word> { continuation in\n            let monitor = NWPathMonitor()\n            monitor.pathUpdateHandler = { path in\n                continuation.yield(Word(isOnline: path.status != .unsatisfied, isSaving: path.isConstrained))\n            }\n            continuation.onTermination = { _ in\n                monitor.cancel()\n            }\n            monitor.start(queue: DispatchQueue.main)\n        }\n    }\n}\n';
 const KEPT_FILES_CLEAN = [
   'import Foundation',
   'import SnowlightCore',
@@ -4072,7 +4072,7 @@ const KEPT_FILES_CLEAN = [
   '}',
   '',
 ].join('\n');
-const LIVE_SCHOOL_CLEAN = 'import Combine\nimport Foundation\nimport SnowlightCore\n@MainActor\nfinal class LiveSchool: ObservableObject {\n    private let site: SiteFetcher\n    private let live = LiveFetcher()\n    private let phone: KeptFiles\n    private var tags: [LiveFile: LiveFetcher.Tag] = [:]\n    init(site: SiteFetcher, for reader: LiveReader = LiveReader.app) {\n        self.site = site\n        phone = KeptFiles(in: reader == LiveReader.widget ? KeptFiles.Place.shared : KeptFiles.Place.own)\n    }\n    func watch() async {\n        for await online in PhoneOnline.changes() {\n            front(online)\n        }\n    }\n}\n';
+const LIVE_SCHOOL_CLEAN = 'import Combine\nimport Foundation\nimport SnowlightCore\n@MainActor\nfinal class LiveSchool: ObservableObject {\n    private let site: SiteFetcher\n    private let live = LiveFetcher()\n    private let phone: KeptFiles\n    private var tags: [LiveFile: LiveFetcher.Tag] = [:]\n    init(site: SiteFetcher, for reader: LiveReader = LiveReader.app) {\n        self.site = site\n        phone = KeptFiles(in: reader == LiveReader.widget ? KeptFiles.Place.shared : KeptFiles.Place.own)\n    }\n    func watch() async {\n        for await word in PhoneOnline.changes() {\n            front(word.isOnline)\n        }\n    }\n}\n';
 const SITE_FILES_CLEAN = 'import Foundation\nprivate let siteDataFolder = "https://snowlightmap.com/data/"\npublic struct SiteFileName: Equatable {\n    public let address: URL\n    fileprivate init?(path: String) {\n        guard let address = URL(string: siteDataFolder + path) else {\n            return nil\n        }\n        self.address = address\n    }\n}\n';
 const PREVIEW_CLEAN = "      - working-directory: web\n        env:\n          VITE_SNOWLIGHT_LIVE_ROOT: ${{ vars.SNOWLIGHT_LIVE_ROOT || 'https://viaate.github.io/snowlight-live/v1/' }}\n          VITE_SNOWLIGHT_LIVE_FALLBACK: ${{ vars.SNOWLIGHT_LIVE_FALLBACK || ((vars.SNOWLIGHT_LIVE_ROOT == '' || vars.SNOWLIGHT_LIVE_ROOT == 'https://viaate.github.io/snowlight-live/v1/') && 'https://status.snowlightmap.com/api/live/v1/' || '') }}\n";
 const FILES_TS_CLEAN = 'const LIVE_PATHS: ReadonlySet<string> = new Set([\n  LIVE_CLOSINGS_PATH,\n  PUBLISHED_PATHS.predictions,\n  PUBLISHED_PATHS.liveSeason,\n]);\n';
@@ -5061,6 +5061,8 @@ SAMPLES.push(
   { name: 'a connection in Net/PhoneOnline.swift', rules: ['net.online', 'view.network'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, '            let monitor = NWPathMonitor()\n', '            let monitor = NWPathMonitor()\n            let link = NWConnection(host: host, port: 443, using: .tls)\n')]] },
   { name: 'a second monitor in Net/PhoneOnline.swift', rules: ['net.online'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, '            let monitor = NWPathMonitor()\n', '            let monitor = NWPathMonitor()\n            let other = NWPathMonitor(requiredInterfaceType: .wifi)\n')]] },
   { name: "more asked of the phone's network in Net/PhoneOnline.swift", rules: ['net.online'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, 'path.status != .unsatisfied', 'path.status != .unsatisfied && !path.isExpensive')]] },
+  { name: 'the interface asked in the place of Low Data Mode in Net/PhoneOnline.swift', rules: ['net.online'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, 'path.isConstrained', 'path.isExpensive')]] },
+  { name: 'Low Data Mode not asked in Net/PhoneOnline.swift', rules: ['net.online'], files: [[PHONE_ONLINE, altered(PHONE_ONLINE_CLEAN, 'path.isConstrained', 'false')]] },
   { name: 'the path monitor in another file of Net/', rules: ['view.network'], files: [[NET_OTHER, 'import Foundation\nenum Other {\n    static let monitor = NWPathMonitor()\n}\n']] },
 );
 // (c) The phone's copies (rule net.kept): each form of Net/KeptFiles.swift broken in its clean sample, each

@@ -46,7 +46,18 @@ public struct MapModel: Equatable, Sendable {
     public func constrained(_ view: MapView) -> MapView {
         return constrainView(window, view)
     }
+
+    /// Whether a camera has the whole country in view: all of the continental US inside the room the home
+    /// view fits it in, clear of what stands over the map. So at the home view and further out, and not once
+    /// the map is moved or zoomed in so that a side of the country leaves that room.
+    public func showsWholeCountry(_ view: MapView) -> Bool {
+        return holdsCountry(window, view, slack: wholeSlack)
+    }
 }
+
+/// Points a side of the country may stand past its room and still count as in view: what the map engine
+/// rounds, and a nudge nobody sees.
+private let wholeSlack = 4.0
 
 /// The zoom of the map behind My School, as the drawing shows it: a town, with its roads and
 /// the schools around (d3t/myschool-closed-light.html).

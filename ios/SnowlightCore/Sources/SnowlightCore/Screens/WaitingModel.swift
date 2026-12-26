@@ -58,7 +58,7 @@ extension MySchoolModel {
             return self
         }
         var page = self
-        page.lead = .nothing(Nothing(line: said.line, day: said.day, wait: AppWords.stillLoading))
+        page.lead = .nothing(Nothing(line: said.line, day: said.day, wait: AppWords.stillLoading, off: said.off))
         return page
     }
 

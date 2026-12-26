@@ -233,7 +233,7 @@ final class LiveCardTests: XCTestCase {
         let saturday = "2027-01-16"
         // Friday evening, a card of Saturday: the file has it as no school day.
         let off = try card("2027-01-15T22:00:00Z", try closings("2027-01-15T21:59:00Z"), try chances("2027-01-15T21:50:00Z", "2027-01-15", nil, nil), day: saturday)
-        XCTAssertEqual(words(off), ["No closing or delay on file", "Saturday, January 16", "Live · 4:59 PM"])
+        XCTAssertEqual(words(off), ["No school", "Saturday, January 16", "Live · 4:59 PM"])
         // Friday evening, a card of the next school day (Monday 18 is Martin Luther King Jr. Day).
         let next = try XCTUnwrap(nextChance("2027-01-15"))
         let waits = try card("2027-01-15T22:00:00Z", try closings("2027-01-15T21:59:00Z"), try chances("2027-01-15T21:50:00Z", "2027-01-15", nil, nil), day: next.day)

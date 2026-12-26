@@ -23,6 +23,22 @@ enum CardLines {
         return memory?.name.flatMap { PickLines.kept($0) }.map { whole($0, campus: memory?.campus.flatMap { PickLines.kept($0) }) }
     }
 
+    /// What is said of a day with nothing posted and no chance: "No closing or delay on file", or "No school" of a
+    /// Saturday or a Sunday, as the widgets say it (`isNoSchoolWeekend`). My School's line, the map's card's and the
+    /// live card's.
+    static func nothing(on day: String) -> ShownText {
+        return isNoSchoolWeekend(day) ? AppWords.noSchool : AppWords.nothingPosted
+    }
+
+    /// The same where no day stands beside it, as in a row of the saved schools: "No school today", "No school tomorrow".
+    /// From Friday afternoon on the day told is Saturday, and Friday was a school day.
+    static func nothing(_ line: ShownText, off which: PostedDay?) -> ShownText {
+        guard let day = which else {
+            return line
+        }
+        return ShownText(AppWords.noSchool.drawnString + " " + (day == .today ? AppWords.today : AppWords.tomorrow).drawnString)
+    }
+
     /// What is true of a day, for somebody with no more than these words: "41% chance of no school Tuesday"; the site's own
     /// form for a status of a dated day, "Delayed start Tue, Jan 12", which holds no hour a start could be read from; and
     /// "No closing or delay on file · Tue, Jan 12", also where a chance is still to come.
@@ -37,7 +53,8 @@ enum CardLines {
             let status = SiteWords.statusLine(row.status).on
             return (try? SiteFormat.day(day)).map { ShownText(status.drawnString + " " + $0.drawnString) } ?? status
         case .nothing, .waiting:
-            return SiteFormat.dotted([AppWords.nothingPosted] + [try? SiteFormat.day(day)].compactMap { $0 }) ?? AppWords.nothingPosted
+            let line = nothing(on: day)
+            return SiteFormat.dotted([line] + [try? SiteFormat.day(day)].compactMap { $0 }) ?? line
         }
     }
 
@@ -146,14 +163,6 @@ enum CardLines {
             return lines
         }
         return lines.compactMap { SiteFormat.dotted([first, $0]) } + [first]
-    }
-
-    static func isWeekend(_ day: String) -> Bool {
-        guard let start = siteDayStart(day) else {
-            return false
-        }
-        let weekday = weekdayIndex(floorDivide(start, dayMs))
-        return weekday == 0 || weekday == 6
     }
 
     private static func capital(_ word: ShownText) -> ShownText {
