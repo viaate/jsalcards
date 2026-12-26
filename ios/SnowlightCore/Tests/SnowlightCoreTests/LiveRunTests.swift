@@ -188,6 +188,12 @@ final class LiveRunTests: XCTestCase {
                 return "predictions"
             case .live(.season):
                 return "season"
+            case .live(.opens):
+                return "opens"
+            case .live(.weatherNow):
+                return "weather now"
+            case .live(.busHour):
+                return "bus hour"
             case .live(.day(let day)):
                 return "day " + day.text
             case .live(.part(let part)):

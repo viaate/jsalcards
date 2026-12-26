@@ -78,6 +78,10 @@ struct SchoolDay: View {
                     TextUpdateButton(text: model.text)
                         .padding(.top, CGFloat(Bands.length(Band.cardGap)))
                 }
+                // The switch for alerts, on My School alone.
+                if corner == nil {
+                    AlertsOffer()
+                }
                 // At the accessibility text sizes the top row is the district's alone.
                 if let handed = model.share, corner == nil, textSize.isAccessibilitySize {
                     ShareButton(share: handed)

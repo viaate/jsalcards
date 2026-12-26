@@ -56,19 +56,22 @@ struct SavedSchoolsList: View {
             heading
             List {
                 ForEach(section.rows, id: \.school) { row in
-                    Button {
-                        actions.open(row.school)
-                    } label: {
-                        SavedSchoolLabel(row: row)
-                            .onGeometryChange(for: CGFloat.self) { room in
-                                room.size.height
-                            } action: { tall in
-                                words[row.school] = tall
-                            }
-                            .frame(height: height(of: row))
+                    HStack(alignment: .center, spacing: 0) {
+                        PicturePicker(school: row.school)
+                        Button {
+                            actions.open(row.school)
+                        } label: {
+                            SavedSchoolLabel(row: row)
+                                .onGeometryChange(for: CGFloat.self) { room in
+                                    room.size.height
+                                } action: { tall in
+                                    words[row.school] = tall
+                                }
+                                .frame(height: height(of: row))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(row.isHome ? .isSelected : [])
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(row.isHome ? .isSelected : [])
                     .overlay(alignment: .top) {
                         if row.school != section.rows.first?.school {
                             Hairline()

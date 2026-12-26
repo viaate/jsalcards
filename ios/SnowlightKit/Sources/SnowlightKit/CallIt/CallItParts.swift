@@ -291,6 +291,7 @@ struct CallItQuestion: View {
                 .foregroundStyle(Color.token(.ink2))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, CallItLength.fineGap)
+            FriendsPart()
             if let send = question.send {
                 SendToAFriend(send: send) {
                     sendRow(send)

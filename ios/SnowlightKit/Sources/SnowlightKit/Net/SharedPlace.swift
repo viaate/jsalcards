@@ -1,6 +1,6 @@
 // The folder the app shares with its widgets: the app group's (ios/Widget/AppGroup.entitlements). In it stand the home
 // school's id and the list of the saved schools, which the app writes (Shell/LockWidgets.swift), the night map's pictures,
-// which it draws (Net/NightFiles.swift), the sizes in which the look "Light beams" is in use, the schools chosen in a widget's editor, and the copies a widget keeps of the public files it read (Net/KeptFiles.swift),
+// which it draws (Net/NightFiles.swift), the sizes in which the look "Light beams" is in use, the schools chosen in a widget's editor, the copies a widget keeps of the public files it read (Net/KeptFiles.swift), and the pictures a person added to their schools,
 // and nothing else.
 //
 // The group's name is in the Info.plist of the app and of the widgets alike, made from the app's own identifier, which
@@ -110,6 +110,28 @@ enum SharedPlace {
             return
         }
         try? SharedLooks.bytes(of: beams).write(to: SharedLooks.file(in: folder), options: .atomic)
+    }
+
+    /// A person's own picture of a school; nil for none, which is the normal case.
+    static func picture(of school: HomeSchool) -> Data? {
+        guard let folder = SharedPlace.folder() else {
+            return nil
+        }
+        return try? Data(contentsOf: SharedPictures.file(of: school, in: folder))
+    }
+
+    /// Keeps one, a PNG of 256 by 256, or takes it away with nil; whether that was done.
+    static func put(picture: Data?, of school: HomeSchool) -> Bool {
+        guard let folder = SharedPlace.folder() else {
+            return false
+        }
+        let file: URL = SharedPictures.file(of: school, in: folder)
+        guard let bytes = picture else {
+            try? FileManager.default.removeItem(at: file)
+            return !FileManager.default.fileExists(atPath: file.path)
+        }
+        try? FileManager.default.createDirectory(at: SharedPictures.folder(in: folder), withIntermediateDirectories: true)
+        return (try? bytes.write(to: file, options: .atomic)) != nil
     }
 
     /// Writes them, where they are others than those there.

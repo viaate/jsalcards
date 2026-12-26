@@ -250,3 +250,8 @@ approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its look se
 approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its own editor: what the three are	Look
 approved	the lead, Dec 26, 2026: the Home Screen widget: what the gallery says of the snow hill	A snowflake that fills up with the chance of no school. It is full when school is closed.
 approved	the lead, Dec 26, 2026: the Home Screen widget: what the gallery says of the light beams, before "Map" and the map's own credit	A light over your school, as high as the chance of no school. It has no end when school is closed.
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	When were you born?
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	This stays on your iPhone. We don’t keep the date or send it anywhere.
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Month
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Year
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Next

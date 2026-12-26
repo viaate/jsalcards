@@ -13,12 +13,13 @@ below).
 | Folder | What it is |
 |---|---|
 | `SnowlightCore/` | A pure Swift package: the data shapes, the day rules, the words, the screen models. Foundation only, so it builds and tests on Linux too. |
-| `SnowlightKit/` | The SwiftUI package: the views. It draws only what a screen model of SnowlightCore hands it. Its `Net/` folder holds the one file that reads the phone's clocks and zone (rule 4), the two that read the network, the one that hears whether the phone is online, and the loop that keeps My School live (rule 5). Its `Map/` folder holds the live map ("The live map (R36)" below). |
+| `SnowlightKit/` | The SwiftUI package: the views. It draws only what a screen model of SnowlightCore hands it. Its `Net/` folder holds the one file that reads the phone's clocks and zone (rule 4), the two that read the network, the one that sends to the app's own server (rule 5), the one that hears whether the phone is online, and the loop that keeps My School live (rule 5). Its `Map/` folder holds the live map ("The live map (R36)" below). |
 | `App/` | The app's entry point, five lines. |
 | `project.yml` | The XcodeGen spec. The `.xcodeproj` is made from it on the Mac runner and never committed. |
 | `Card/` | The app's part in Messages: the live card, an extension that draws a texted school's day in the chat and keeps it up to date ("The live card in Messages" below). |
 | `Widget/`, `project-widget.yml` | The widgets of the Lock Screen and of the Home Screen, and the spec that builds the app with both extensions, for a phone and for the App Store. `project.yml` names none of it ("The Lock Screen's widgets" and "The Home Screen's widget" below). |
 | `project-card.yml` | The live card's own part of that spec, taken in by one line of it. Without that line the app has no card and no button for one. |
+| `Alerts/`, `project-alerts.yml` | The part of the app that iOS hands an alert to before it shows it, and the outermost spec: `project-widget.yml` with this part, the rights alerts need (`App/Push.entitlements`) and the storm card ("Alerts and friends: what they share" below). |
 | `App.xcconfig` | The app target's settings file (M6): the real identifier where signing is off, and the git-ignored `Local.xcconfig` where it exists. |
 | `open.command`, `ON-YOUR-IPHONE.md` | M6: on the Mac, make the project and open it in Xcode; the owner's one-page guide. |
 | `tools/` | The scripts the workflows run, and the files they compare against; `tools/phone.sh` puts the app on the owner's phone (M6); `tools/store.sh` sends it to Apple ("To the App Store"). |
@@ -109,8 +110,14 @@ Each rule is held by a script, a test or the compiler, named beside it.
    also the one test file that may import Testing. (`core.device`, `tests.device`,
    `tests.import`.)
 5. **No network in a test, in SnowlightCore or in a view, and two files that read: one the
-   live files, one the site's own; and the map engine, which reads the map's tiles.**
+   live files, one the site's own; one that sends, to the app's own server and only for a person who
+   turned alerts on or joined friends; and the map engine, which reads the map's tiles.**
    (`core.network`, `tests.network`, `view.network`; the engine's part is at this rule's end.)
+   The one that sends is `Net/ServerFetcher.swift`. It takes a `ServerCall` and nothing else, and only
+   `Files/ServerAddress.swift` of SnowlightCore makes one: eleven calls below one root, each with a method, a path, bytes for a body
+   and a key of the server's own form (`core.server`, `net.server`; both files are held piece by piece, as they are written). Only
+   the kit's `Alerts/` and `Friends/` may name it (`net.caller`) or read a key (`phone.keys`), and a launch
+   of the picture tour sends nothing.
    `Net/LiveFetcher.swift` reads the live files; only `Net/LiveSchool.swift` names it and makes
    the one there is. `Net/SiteFetcher.swift` reads the site's own files, each by an address
    only SnowlightCore's `Files/SiteFiles.swift` makes, below the one folder written there,
@@ -127,10 +134,11 @@ Each rule is held by a script, a test or the compiler, named beside it.
    tap on a school" and "Every saved school's day" below; `Net/SchoolRecords.swift`, which the map feed
    alone makes and starts, once); no picture's launch makes one (LR-17; "My School,
    live (route steps 7 and 11)" and "Pick your school, Search and the saved schools" below).
-   The live fetcher reads four live files and no other: the three the site's page reads
+   The live fetcher reads seven kinds of live file and no other, and a widget the parts of one: the three the site's page reads
    (`live/closings.json`, `predictions/latest.json`, `live/season.json`) and, only while a pick of the game waits
    for that day, one day's own (`live/days/<YYYY-MM-DD>.json`, named by a real calendar day alone; the lead's
-   one addition, December 25, 2026; "Call it (R36)" below), at the two live roots the site's build names:
+   one addition, December 25, 2026; "Call it (R36)" below), and the three the parts to come read, none of them asked for yet
+   (`live/opens.json`, `weather/now.json`, `weather/bus-hour.json`; `net.site` holds that the second root serves them), at the two live roots the site's build names:
    `https://viaate.github.io/snowlight-live/v1/` and, for a network that blocks that host,
    `https://status.snowlightmap.com/api/live/v1/`, which serves the same files on the site's own
    domain ("A network that blocks the live host" below says when it is asked). SnowlightCore's
@@ -222,7 +230,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 972 today: 971 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 986 today: 985 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 48 today, since they run on the `ui` job only). A test asks
@@ -2784,9 +2792,39 @@ four things: the two extensions, the entitlements file with the group, and the a
 `ios/SnowlightWithWidget.xcodeproj` (git-ignored). `widget.lock` holds all of that line by line. In an app without
 that Info.plist line there is no shared folder, and nothing of this is done.
 
+`project-alerts.yml` is that project whole once more, with a third extension, for a paid account alone (next part).
+
 **A free Apple Account.** Whether one signs an extension and an app group on the owner's phone is not known until
 it is tried. Apple's table "Supported capabilities (iOS)" ticks App Groups for a free account, and an
 extension is no capability.
+
+### Alerts and friends: what they share
+
+Three parts of the app send something to a server or draw what a person added, and these pieces are theirs together, so each is
+there once:
+
+| Piece | What it is |
+|---|---|
+| `Files/ServerAddress.swift`, `Net/ServerFetcher.swift` | Every call the app can make to its server, and the one file that sends them (rule 5). The answer is `ok`, `refused` with the server's own words, never shown (`ServerRefusal` reads them), or `unreachable`. |
+| `Shell/PhoneKeys.swift` | The phone's two keys, in the Keychain, on this device only: no backup has them. iOS keeps a Keychain when an app is deleted, so a fresh install forgets both first (`InstallMark`). Where a key cannot be kept, what it is of may not stay on. (`phone.keys`) |
+| `Age/AgeSheet.swift`, `AgeAnswer`, `AgeQuestion` | The one question about age, for people of 13 and older: iOS is asked first (Declared Age Range), and where it says nothing the app asks for a month and a year. Only yes or no is kept, on the phone, and nobody is asked twice. (`phone.age`) |
+| `Picture/`, `SharedPictures`, `SharedPlace.picture(of:)` | A person's own picture of a school, a PNG of 256 by 256 in the folder the widgets share. Without one nothing is drawn and no room is kept. |
+| `Files/JoinLink.swift` | A friend's invitation, `snowlight://join/<code>.<school>`, taken only in that very form (`core.card`). |
+| `Shell/AppDesk.swift` | The schools, the picks and the way to a school's page, for the parts that stand on several pages. |
+
+The places for them stand in the pages already and are empty until their part comes: `Alerts/AlertsSection.swift` and
+`Friends/FriendsSection.swift` in Settings, `Alerts/AlertsOffer.swift` on My School, `Friends/FriendsPart.swift` in Call it, and
+`Friends/JoinPlace.swift` over the pages.
+
+**What is seen without a server.** `tools/server-check.sh` builds `Net/ServerFetcher.swift` as it is but for one line, which moves
+each call to a server on the same machine, and holds all eleven calls to their method, path, headers and body, and
+what the app makes of a refusal, a redirect (not followed), a page of another's, too long an answer and none. `iOS core` runs it on every push.
+
+**The form of the app with alerts.** `project-alerts.yml` is `project-widget.yml` whole, and adds the part in `Alerts/`, the rights in
+`App/Push.entitlements` (alerts, those that may show at once, the age range and the widgets' group) and the storm card.
+`alerts.part` holds it line by line. A free account can sign none of that, so `tools/phone.sh` stays with `project-widget.yml`; an app
+without the part finds none in itself (`ThisApp.hasAlerts`), shows no switch and asks for nothing. The map job builds this form, unsigned
+(`tools/widget-check.sh`). What signing it for the App Store needs of the Apple account is not proven yet.
 
 ### The Home Screen's widget
 

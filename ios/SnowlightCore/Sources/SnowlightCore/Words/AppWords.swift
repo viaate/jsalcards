@@ -537,4 +537,14 @@ enum AppWords {
     /// Approved: lead, Dec 26 2026: what the gallery says of the two others.
     static let hillAbout = ShownText("A snowflake that fills up with the chance of no school. It is full when school is closed.")
     static let beamsAbout = ShownText("A light over your school, as high as the chance of no school. It has no end when school is closed.")
+
+    // The question about a person's age, before alerts or friends (Screens/AgeQuestion.swift).
+    /// Pending: the question.
+    static let ageAsks = ShownText("When were you born?")
+    /// Pending: the line under it.
+    static let ageNote = ShownText("This stays on your iPhone. We don’t keep the date or send it anywhere.")
+    /// Pending: the two fields with nothing picked, and the button.
+    static let ageMonth = ShownText("Month")
+    static let ageYear = ShownText("Year")
+    static let ageGo = ShownText("Next")
 }
