@@ -10,9 +10,11 @@
 
 import * as account from './account';
 import * as admin from './admin';
+import * as friends from './friends';
 import * as google from './google';
 import * as names from './names';
 import * as notify from './notify';
+import * as phones from './phones';
 import * as trips from './trips';
 import { sweep } from './auth';
 import { HttpError, allowedOrigin, corsHeaders, json, type Env } from './http';
@@ -80,6 +82,19 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ['DELETE', /^\/v1\/admin\/overrides\/([^/]+)$/, admin.deleteOverride],
   ['GET', /^\/v1\/admin\/audit$/, admin.auditLog],
   ['GET', /^\/v1\/admin\/sources$/, admin.liveSources],
+  // The app's own routes, with no account. Off unless PHONES and FRIENDS say on; DELETE always works.
+  ['POST', /^\/v1\/phones$/, phones.addPhone],
+  ['PUT', /^\/v1\/phones\/me$/, phones.putPhone],
+  ['DELETE', /^\/v1\/phones\/me$/, phones.deletePhone],
+  ['POST', /^\/v1\/friends$/, friends.makeGroup],
+  ['GET', /^\/v1\/friends$/, friends.getGroup],
+  ['POST', /^\/v1\/friends\/join$/, friends.join],
+  ['PUT', /^\/v1\/friends\/me$/, friends.putPick],
+  ['DELETE', /^\/v1\/friends\/me$/, friends.leave],
+  ['POST', /^\/v1\/friends\/look$/, friends.look],
+  ['POST', /^\/v1\/friends\/code$/, friends.newCode],
+  ['DELETE', /^\/v1\/friends\/members\/([^/]+)$/, friends.removeMember],
+  ['DELETE', /^\/v1\/admin\/friends\/([^/]+)$/, friends.adminDelete],
 ];
 
 function withCors(response: Response, cors: Record<string, string>): Response {
@@ -122,7 +137,8 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
     }
     return json(404, { error: 'not_found' }, cors);
   } catch (error) {
-    if (error instanceof HttpError) return json(error.status, { error: error.code }, cors);
+    if (error instanceof HttpError)
+      return json(error.status, { error: error.code, ...error.extra }, cors);
     console.error('unhandled', error instanceof Error ? error.message : 'error');
     return json(500, { error: 'server' }, cors);
   }
@@ -131,7 +147,9 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
 /**
  * The daily run (wrangler.toml [triggers]): drops expired sessions with their
  * push subscriptions and expired username holds (auth.ts sweep), trips long past (trips.ts) and
- * Google connects never finished (google.ts). A failed run
+ * Google connects never finished (google.ts). Then, on their own so that neither can stop the
+ * rest, phones not seen for 90 days (phones.ts) and friends not seen for 60, old invite codes and
+ * last school year's groups (friends.ts), whether their switches are on or off. A failed run
  * logs one line without any data and the next day's run tries again.
  */
 export async function daily(env: Env, now: number): Promise<void> {
@@ -140,6 +158,16 @@ export async function daily(env: Env, now: number): Promise<void> {
     await env.DB.batch([...trips.sweepTrips(env, now), google.sweepGoogle(env, now)]);
   } catch {
     console.error('daily sweep failed');
+  }
+  try {
+    await env.DB.batch(phones.sweepPhones(env, now));
+  } catch {
+    console.error('daily phones sweep failed');
+  }
+  try {
+    await env.DB.batch(friends.sweepFriends(env, now));
+  } catch {
+    console.error('daily friends sweep failed');
   }
 }
 
