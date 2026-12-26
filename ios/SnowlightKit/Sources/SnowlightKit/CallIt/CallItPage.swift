@@ -1,39 +1,40 @@
-// The Call it tab (R36, lane CALLIT): the owner-approved draft 3's "Call it"
-// (design/app/premium/d3t/callit-light.html, "C" below) for one person: the panel over the map
-// with the title, the flakes and the streak, the question with its chance and its two tiles,
-// and the school's last picks where the draft has Friends. The other players on the map and
-// the crest are left out. Ours are the card under the title that says how the last pick went, while it
-// is news, or asks the person about a day nothing was found for, the record, one or two grey lines between
-// the list's title and its rows, and How it works, six lines in the list's place until a person's first pick
-// has settled, and "Send to a friend" (the Friends
-// pictures the owner said yes to): a row under the fine print once a pick is made, and a small button on that
-// card. Both open the phone's own share sheet; the app sends nothing itself. Without them the page is as drawn. A
-// tap on the page leaves that card where it is until the tab is left (`CallItStore.open`), so the tiles stay
-// under the finger.
+// The Call it tab (R36, lane CALLIT) with almost no words, as drawn on December 26, 2026: a state shows one question or one
+// result, the numbers, and at most one short line. The panel over the map has the title with a small "?", the flakes
+// and the streak; under them the card that says how the last pick went, while it is news, or asks the person about a day
+// nothing was found for; the question with its two tiles and the line under them; and, where no pick can be made, the
+// school's last picks. All else is behind the "?" (CallIt/CallItHelp.swift), which never opens by itself.
 //
-// On an evening when flakes can go on a pick a second card stands under the tiles once a side is picked (`CallItFlakes`,
-// the pictures with flakes of December 25, 2026). It comes and grows with a tap, so where it would then end under the tab
-// bar the page goes up until all of it is seen (`pageShows`), and the page as a whole ends at the bar's top edge.
+// The school is named by the callout on the map. Where that cannot be seen, its name stands as one small line under the
+// title: always at the largest text sizes and on the closed iPhone Duo, and elsewhere for as long as the page is
+// scrolled over the callout, in the gap that is there, so that nothing moves for it.
 //
-// The panel, the map's window and the school's marker and callout are My School's own
-// (Panel/PanelStage.swift, MySchool/MapWindow.swift), placed as under the chance (PanelPlace; the
-// draft rests this panel 14 points lower), and on the open iPhone Duo floating over the map as
-// My School's does. The content scrolls over the map where it is longer
-// than the room. Every word is the model's (SnowlightCore's CallItModel); the lengths are the
-// draft's, each beside its line.
+// A tap on the page leaves the card of the last pick where it is until the tab is left (`CallItStore.open`), so the tiles
+// stay under the finger. What a tap brings under the tiles may end under the tab bar: the page then goes up until all of
+// it is seen (`pageShows`), the line that says what a wrong pick loses too.
 //
-// With no school the game has no model, and the root view shows the page that says so
-// (Shell/NoSchoolTab.swift) in this one's place.
+// The panel, the map's window and the school's marker and callout are My School's own (Panel/PanelStage.swift,
+// MySchool/MapWindow.swift), and on the open iPhone Duo the panel floats over the map as My School's does. Every word is
+// the model's (SnowlightCore's CallItModel); the lengths are the drawing's, each in `CallItLength`.
+//
+// With no school the game has no model, and the root view shows the page that says so (Shell/NoSchoolTab.swift) in this
+// one's place.
 
 import SnowlightCore
 import SwiftUI
+
+/// What is open or chosen on the page as it opens: nothing, but on a picture of the tour's.
+struct CallItStart {
+    var chosen: Int?
+    /// What the "?" has opened; nil for the page alone.
+    var help: CallItHelpPage?
+    var showsDetail = false
+}
 
 struct CallItPage: View {
     @ObservedObject var game: CallItStore
     /// The plain tab, for the moment before the game has its model, and where its panel has no room.
     let plain: PlainScreenModel
-    /// The amount of flakes chosen as the page opens: a picture of the tour's alone has one.
-    let chosen: Int?
+    let start: CallItStart
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -42,7 +43,7 @@ struct CallItPage: View {
             CallItScreen(
                 model: model,
                 plain: plain,
-                chosen: chosen,
+                start: start,
                 pick: { side in game.pick(side) },
                 put: { amount in game.put(amount.flakes, for: amount.wins) },
                 sell: { sale in game.sell(for: sale.price) },
@@ -101,11 +102,19 @@ struct CallItScreen: View {
     @State private var chosen: Int?
     /// Counts the taps that bring the card with the flakes, or make it longer: it is to be seen whole over the tab bar.
     @State private var shows = 0
+    /// What the "?" has opened; nil for nothing.
+    @State private var help: CallItHelpPage?
+    /// Whether the page is scrolled over the map's callout.
+    @State private var hidesCallout = false
+    private let showsDetail: Bool
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         model: CallItModel,
         plain: PlainScreenModel,
-        chosen: Int?,
+        start: CallItStart,
         pick: @escaping (CallSide) -> Void,
         put: @escaping (CallItModel.Put) -> Void,
         sell: @escaping (CallItModel.Sale) -> Void,
@@ -119,7 +128,9 @@ struct CallItScreen: View {
         self.sell = sell
         self.answer = answer
         self.sayClosed = sayClosed
-        _chosen = State(initialValue: chosen)
+        showsDetail = start.showsDetail
+        _chosen = State(initialValue: start.chosen)
+        _help = State(initialValue: start.help)
     }
 
     var body: some View {
@@ -137,7 +148,7 @@ struct CallItScreen: View {
                     foot: CallItLength.foot,
                     endsAtBar: true
                 ) {
-                    content(model.choosing(chosen))
+                    content(model.choosing(chosen), shape: shape, place: place)
                 }
             } else {
                 EmptyTab(model: plain)
@@ -145,6 +156,7 @@ struct CallItScreen: View {
             }
         }
         .environment(\.pageShows, shows)
+        .modifier(CallItHelpSheet(works: model.howItWorks, page: $help))
         // An amount is chosen for one side, at one chance and with so many flakes: with another it is chosen no more.
         .onChange(of: model.question?.card?.amounts) {
             chosen = nil
@@ -173,26 +185,40 @@ struct CallItScreen: View {
     }
 
     /// The page, with the amount chosen on it.
-    private func content(_ model: CallItModel) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CallItHead(model: model)
+    private func content(_ model: CallItModel, shape: PanelShape, place: PanelPlace) -> some View {
+        // Where no callout is to be read, whatever the page is scrolled to.
+        let isApart: Bool = typeSize.isAccessibilitySize || (shape != PanelShape.bottomBar && place.floating == nil)
+        return VStack(alignment: .leading, spacing: 0) {
+            CallItHead(model: model) {
+                help = CallItHelpPage.steps
+            }
+            .onGeometryChange(for: Bool.self) { head in
+                let panel = head.frame(in: .global).minY - CGFloat(Bands.length(Band.contentTop))
+                return place.floating == nil && panel < CallItLength.calloutFoot(place)
+            } action: { isOver in
+                hidesCallout = isOver
+            }
+            .overlay(alignment: .bottomLeading) {
+                if !isApart && hidesCallout, let school = model.school {
+                    name(school)
+                        .lineLimit(1)
+                        .frame(height: 0, alignment: .top)
+                        .offset(y: CallItLength.nameCut)
+                        .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.15), value: hidesCallout)
+            if isApart, let school = model.school {
+                name(school)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, CallItLength.headGap)
+            }
             if let asks = model.asks {
                 CallItAsks(asks: asks, answer: answer)
-                    .padding(.top, CallItLength.schoolGap)
+                    .padding(.top, CallItLength.cardGap)
             } else if let result = model.result {
-                CallItResult(result: result, sayClosed: sayClosed)
-                    .padding(.top, CallItLength.schoolGap)
-            }
-            if let line = model.elsewhere {
-                under(line)
-            }
-            if let school = model.school {
-                ShownLabel(school)
-                    .typeStyle(.panelLine)
-                    .foregroundStyle(Color.token(.ink2))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: CallItLength.schoolLine)
-                    .padding(.top, CallItLength.schoolGap)
+                CallItResult(result: result, isOpen: showsDetail, sayClosed: sayClosed)
+                    .padding(.top, CallItLength.cardGap)
             }
             if let question = model.question {
                 CallItQuestion(
@@ -209,142 +235,124 @@ struct CallItScreen: View {
                     put: put,
                     sell: sell
                 )
-            } else if let line = model.line {
-                ShownLabel(line)
-                    .typeStyle(.day)
-                    .foregroundStyle(Color.token(.ink))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, CallItLength.askGap)
-                if let next = model.next {
-                    under(next)
-                }
+                .padding(.top, CallItLength.askGap)
+            }
+            // The rows of friends and their picks go here (lane FRIENDS), under the tiles and over the person's own.
+            if model.noPick != nil || model.line != nil {
+                CallItRest(title: model.noPick, line: model.line)
+                    .padding(.top, model.asks == nil && model.result == nil ? CallItLength.restGap : CallItLength.cardGap)
             }
             if let title = model.listTitle {
-                heading(title)
-                ForEach(model.record.indices, id: \.self) { index in
-                    under(model.record[index])
-                }
+                CallItListHead(title: title, record: model.record)
+                    .padding(.top, model.noPick == nil ? CallItLength.listGap : CallItLength.restFoot)
                 ForEach(model.rows.indices, id: \.self) { index in
-                    CallItRow(row: model.rows[index], ruled: index > 0)
-                }
-            }
-            if let works = model.howItWorks {
-                heading(works.title)
-                ForEach(works.lines.indices, id: \.self) { index in
-                    under(works.lines[index])
+                    CallItRow(row: model.rows[index])
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    /// The title over the picks, and over How it works.
-    private func heading(_ title: ShownText) -> some View {
-        ShownLabel(title)
-            .typeStyle(.titleSection)
-            .foregroundStyle(Color.token(.ink))
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
-            .padding(.top, CallItLength.listGap)
-    }
-
-    /// A line under a title, the record's and How it works' six, and under the one that says the data cannot be
-    /// reached.
-    private func under(_ line: ShownText) -> some View {
-        ShownLabel(line)
+    /// The school's name, small.
+    private func name(_ school: ShownText) -> some View {
+        ShownLabel(school)
             .typeStyle(.panelLine)
             .foregroundStyle(Color.token(.ink2))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, CallItLength.lineGap)
     }
 }
 
-/// The lengths of the draft's page, in points, each with its line.
+/// The lengths of the drawing (December 26, 2026), in points.
 enum CallItLength {
-    /// Under the last row, above the tab bar: ours (the draft's rows run on under the bar).
+    /// Under the last row, above the tab bar.
     static let foot: CGFloat = 20
-    /// C:24 .hd { gap: 8px }
+    /// The title, 8 from the "?", a circle 24 wide; 8 between the chips, each 34 high with its mark 18.
     static let headGap: CGFloat = 8
-    /// C:26 .hchip { height: 34px; gap: 6px; padding: 0 12px 0 9px }, its glyph 18 (C:27).
+    static let help: CGFloat = 24
+    static let helpMark: CGFloat = 12
     static let chip: CGFloat = 34
     static let chipGap: CGFloat = 6
     static let chipLeading: CGFloat = 9
     static let chipTrailing: CGFloat = 12
     static let chipMark: CGFloat = 18
-    /// The result's card (ours): between its words and its buttons, and under the buttons, whose finger's
-    /// reach goes 5 past their drawing above and below; the card's other edges are a tile's side.
-    static let resultCut: CGFloat = 3
-    static let resultFoot: CGFloat = 9
+    /// A finger's reach, past what is drawn.
     static let reach: CGFloat = 44
-    /// The share mark's type size, on the card's button and in the row's disc, as on My School's share button.
-    static let pillMark: CGFloat = 13
-    static let sendMark: CGFloat = 16
-    /// C:29 .mkt { margin-top: 12px }; C:31 its line is the crest's 26 high.
-    static let schoolGap: CGFloat = 12
-    static let schoolLine: CGFloat = 26
-    /// C:32 .mkt .q { margin-top: 6px }
-    static let askGap: CGFloat = 6
-    /// C:33-35 .split { margin-top: 12px; height: 8px; gap: 3px }, its ends rounded 4.
-    static let barGap: CGFloat = 12
-    static let bar: CGFloat = 8
-    static let barCut: CGFloat = 3
-    static let barRadius: CGFloat = 4
-    /// C:36 .splitl { margin-top: 7px }
-    static let shareGap: CGFloat = 7
-    /// C:37 .picks { gap: 10px; margin-top: 12px }
-    static let tilesGap: CGFloat = 12
+    /// The school's name in the gap under the title, while the map's callout is covered.
+    static let nameCut: CGFloat = 2
+    /// The question 26 under the title and its tiles 16 under it; a card 22 under the title.
+    static let askGap: CGFloat = 26
+    static let cardGap: CGFloat = 22
+    static let tilesGap: CGFloat = 16
     static let tileCut: CGFloat = 10
-    /// C:38 .pick { height: 64px; border-radius: 18px; padding: 0 14px; gap: 10px }
-    static let tile: CGFloat = 64
-    static let tileRadius: CGFloat = 18
-    static let tileSide: CGFloat = 14
-    static let tileInside: CGFloat = 10
-    /// C:40-42 the mark 12, 7 from its word; the payout 1 under it.
+    /// A tile: 112 high with a percent and as low as an amount's button without, its corners 24, 16 inside.
+    static let tile: CGFloat = 112
+    static let bareTile: CGFloat = 60
+    static let radius: CGFloat = 24
+    static let tileSide: CGFloat = 16
     static let mark: CGFloat = 12
-    static let markGap: CGFloat = 7
-    static let payGap: CGFloat = 1
-    /// C:46 .pick.on .ck { width: 24px }, its tick 15 (C:49).
+    static let markGap: CGFloat = 8
+    static let percentGap: CGFloat = 12
+    /// The tick, 14 from the tile's corner.
     static let tick: CGFloat = 24
     static let tickMark: CGFloat = 11
-    /// The next are the pictures' with flakes (December 25, 2026). A tile that can't be picked now but says how it can.
-    static let outOpacity: Double = 0.45
-    /// The card with the flakes: 13 over and under what is in it; its amounts 40 high, 8 apart and 9 under its title, the
-    /// chosen one's ring 2; its button 46 high, 10 under what is over it, and the line under that 8 down.
-    static let cardSide: CGFloat = 13
-    static let amount: CGFloat = 40
+    static let tickSide: CGFloat = 14
+    /// The side that cannot be picked.
+    static let outOpacity: Double = 0.4
+    /// The line under them all.
+    static let fineGap: CGFloat = 14
+    static let lockMark: CGFloat = 12
+    /// The amounts: 46 high, 8 apart, the chosen one's ring 2.5; what the flakes on it are, 22 under the tiles; the button, 54
+    /// high and 12 under what is over it.
+    static let amountsGap: CGFloat = 16
+    static let amount: CGFloat = 46
     static let amountCut: CGFloat = 8
-    static let amountsGap: CGFloat = 9
-    static let ring: CGFloat = 2
-    static let go: CGFloat = 46
-    static let goGap: CGFloat = 10
-    static let losesGap: CGFloat = 8
-    /// The least "Yes" and "No" are wide (ours, no picture has them).
-    static let answer: CGFloat = 64
-    /// C:50 .fine { margin-top: 9px }
-    static let fineGap: CGFloat = 9
-    /// C:52 .fh { margin-top: 18px }
-    static let listGap: CGFloat = 18
-    /// Over each line under a title: the record's, and How it works' (ours).
-    static let lineGap: CGFloat = 8
-    /// C:53-54 .fr { height: 58px; gap: 12px }, its avatar 36, the rule from the words' edge.
-    static let row: CGFloat = 58
+    static let ring: CGFloat = 2.5
+    static let stakeGap: CGFloat = 22
+    static let button: CGFloat = 54
+    static let buttonGap: CGFloat = 12
+    /// How far under their place the amounts begin as they slide in.
+    static let slide: CGFloat = 14
+    /// The card of a result: 18 inside, its share button 46.
+    static let cardSide: CGFloat = 18
+    static let cardCut: CGFloat = 4
+    static let share: CGFloat = 46
+    static let shareMark: CGFloat = 18
+    static let detailGap: CGFloat = 14
+    /// The share mark beside the question.
+    static let send: CGFloat = 24
+    static let sendMark: CGFloat = 17
+    /// "No pick tonight", 64 under the title, and the picks after it.
+    static let restGap: CGFloat = 64
+    static let restCut: CGFloat = 6
+    static let restFoot: CGFloat = 56
+    /// The picks: their title 26 under what is over it, rows 52 high, 12 between the mark and the day.
+    static let listGap: CGFloat = 26
+    static let listCut: CGFloat = 4
+    static let row: CGFloat = 52
     static let rowGap: CGFloat = 12
-    static let rowMark: CGFloat = 36
     static let rule: CGFloat = 0.5
+
+    /// How far down the window the callout over the school's marker ends, less a sliver that still names it.
+    static func calloutFoot(_ place: PanelPlace) -> CGFloat {
+        CGFloat(place.markerY - Bands.length(Band.calloutLift) - Bands.length(Band.calloutHeight) / 2)
+    }
 }
 
-/// A type style of the draft's page that My School's table does not hold: a size and a weight
-/// that grow with one of the system's text styles.
+/// A type style of the drawing that My School's table does not hold: a size and a weight that grow with one of the
+/// system's text styles.
 struct CallItType: ViewModifier {
     private let weight: Font.Weight
+    private let tracking: CGFloat
     @ScaledMetric private var size: CGFloat
 
-    init(_ size: CGFloat, _ weight: Font.Weight, growsWith style: Font.TextStyle) {
+    init(_ size: CGFloat, _ weight: Font.Weight, tracking: CGFloat = 0, growsWith style: Font.TextStyle) {
         self.weight = weight
+        self.tracking = tracking
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
     }
 
     func body(content: Content) -> some View {
-        content.font(.system(size: size, weight: weight))
+        content
+            .font(.system(size: size, weight: weight))
+            .tracking(tracking)
     }
 }

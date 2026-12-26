@@ -4,17 +4,18 @@
 //
 //   - A tap on the other tile moves the pick there, lets the first one go and costs no flakes. Which tile is picked is
 //     its "selected" trait, as VoiceOver says it.
+//   - The "?": it opens How it works, with "no cash value" on its first page, and "All rules" behind that.
 //   - Flakes: an amount chosen brings the button that puts it on, by its name; put on, they leave the number at the top,
 //     the other tile is no button any more, and the price is; sold, they are back, and so is the tile.
 //   - Monday's Closed called wrong (1,240 flakes): a pick for Tuesday leaves Monday's card with its button and the tiles
-//     where they are, and "My school was closed" brings the 100 back and says so in Monday's row.
+//     where they are, and "My school was closed", in the card once it is opened, brings the 100 back and says so.
 //   - The question where nothing was found for a day with flakes on it: "Yes" settles it, in the same place.
 //   - With Monday's card still there, the card with the flakes stands lower than drawn: an amount chosen, its button is
 //     seen whole over the tab bar.
 //   - The tab with no school picked: its button opens Pick.
 //   - Every button of the page at the largest text size: inside the window, a finger high, over none of the others.
 //
-// On the way they read where "Send to a friend" stands: under the fine print once a pick is made, and on a card until its
+// On the way they read where "Send to a friend" stands: beside the question once a pick is made, and on a card until its
 // pick counts for nothing. None opens the share sheet, whose parts are iOS's own. What they find is
 // printed, starting "ui-read".
 
@@ -33,7 +34,7 @@ final class CallItTapTests: XCTestCase {
         XCTAssertTrue(open.exists && closed.exists, "the two tiles are not buttons on the screen")
         XCTAssertTrue(closed.isSelected, "Closed is the tour's pick")
         XCTAssertFalse(open.isSelected)
-        XCTAssertEqual(CallItTapTests.sends(in: app).count, 1, "a pick is made: the row under the fine print")
+        XCTAssertEqual(CallItTapTests.sends(in: app).count, 1, "a pick is made: the share mark beside the question")
 
         open.tap()
         CallItTapTests.wait { open.isSelected }
@@ -45,21 +46,45 @@ final class CallItTapTests: XCTestCase {
     }
 
     @MainActor
+    func testTheQuestionMarkOpensHowItWorks() throws {
+        let app = CallItTapTests.start("picked")
+        let help = app.buttons["How it works"]
+        let cash = app.staticTexts["Flakes have no cash value."]
+        CallItTapTests.wait { help.exists }
+        XCTAssertTrue(help.exists, "the \"?\" is not a button on the screen")
+        XCTAssertFalse(cash.exists, "it never opens by itself")
+
+        help.tap()
+        let rules = app.buttons["All rules"]
+        CallItTapTests.wait { cash.exists && rules.exists && rules.isHittable }
+        let window = app.windows.firstMatch.frame
+        print("ui-read\tcallit how\tits last line at \(cash.frame), All rules at \(rules.frame), in a window of \(window)")
+        XCTAssertTrue(cash.exists && window.contains(cash.frame), "one tap from the page, with nothing to scroll")
+        XCTAssertTrue(rules.isHittable)
+
+        rules.tap()
+        let whole = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "20% to 80%")).firstMatch
+        CallItTapTests.wait { whole.exists }
+        XCTAssertTrue(whole.exists, "all rules are behind it")
+        app.terminate()
+    }
+
+    @MainActor
     func testFlakesGoOnAndAreSoldAgain() throws {
         let app = CallItTapTests.start("picked")
         let amount = app.buttons["100 flakes"]
         CallItTapTests.wait { amount.exists }
         XCTAssertTrue(amount.exists, "the amounts are not buttons on the screen")
         XCTAssertFalse(amount.isSelected, "none is chosen for the person")
-        XCTAssertTrue(CallItTapTests.says("Put flakes on Closed?", in: app))
 
-        let put = app.buttons["Put 100 on Closed"]
+        let put = CallItTapTests.button("Put 100", in: app)
         XCTAssertFalse(put.exists, "no button before an amount is chosen")
         amount.tap()
         CallItTapTests.wait { put.exists }
         XCTAssertTrue(put.exists, "an amount chosen has its button")
         XCTAssertTrue(amount.isSelected)
-        XCTAssertTrue(CallItTapTests.tile("Open, Win 278 flakes", in: app).exists, "and both tiles say what they win")
+        XCTAssertTrue(put.label.contains("156"), "and it says what a right pick wins: " + put.label)
+        XCTAssertTrue(CallItTapTests.says("Lose 100 if you\u{2019}re wrong", in: app), "and what a wrong one loses is under it")
         XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "nothing is put on yet")
 
         put.tap()
@@ -70,7 +95,7 @@ final class CallItTapTests: XCTestCase {
         XCTAssertFalse(amount.exists, "once an evening")
         XCTAssertTrue(CallItTapTests.says("1,140 flakes", in: app))
         XCTAssertFalse(CallItTapTests.tile("Open", in: app).exists, "the side stands while flakes are on it")
-        XCTAssertTrue(CallItTapTests.says("Sell to switch", in: app) || CallItTapTests.says("Open, Sell to switch", in: app))
+        XCTAssertTrue(CallItTapTests.hears("Sell to switch", in: app), "and VoiceOver says what lets it go")
 
         sell.tap()
         CallItTapTests.wait { !sell.exists }
@@ -78,7 +103,7 @@ final class CallItTapTests: XCTestCase {
         print("ui-read\tcallit sold\tthe button left \(sell.exists)\tthe other tile is a button \(isFree)")
         XCTAssertFalse(sell.exists, "sold once")
         XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "the flakes are back")
-        XCTAssertTrue(CallItTapTests.says("Sold for 100 flakes. Your pick still counts.", in: app))
+        XCTAssertTrue(CallItTapTests.says("Sold for 100. Your pick still counts.", in: app))
         XCTAssertTrue(isFree, "and the side can change again")
         XCTAssertFalse(amount.exists, "none go on a second time")
         app.terminate()
@@ -88,12 +113,16 @@ final class CallItTapTests: XCTestCase {
     func testMySchoolWasClosedGivesTheFlakesBack() throws {
         let app = CallItTapTests.start("told")
         let closed = app.buttons["My school was closed"]
+        let card = CallItTapTests.button("No closing was up for Monday", in: app)
         let open = CallItTapTests.tile("Open", in: app)
-        CallItTapTests.wait { closed.exists && open.exists }
-        XCTAssertTrue(closed.exists, "the button under Monday's result is not on the screen")
+        CallItTapTests.wait { card.exists && open.exists }
+        XCTAssertTrue(card.exists, "Monday's result is not a button on the screen")
+        XCTAssertFalse(closed.exists, "its other button is in the card, which is closed")
+        card.tap()
+        CallItTapTests.wait { closed.exists }
+        XCTAssertTrue(closed.exists, "a tap on the card opens it")
         XCTAssertTrue(open.exists, "the Open tile is not on the screen")
         XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app))
-        XCTAssertTrue(CallItTapTests.monday("Lost 100", in: app).exists, "Monday's row says Lost 100")
         let sends = CallItTapTests.sends(in: app)
         XCTAssertEqual(sends.count, 1, "Monday's card sends how it went; no pick is made for Tuesday")
 
@@ -105,17 +134,17 @@ final class CallItTapTests: XCTestCase {
         XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "a pick is free")
         XCTAssertTrue(closed.exists, "the pick took the button away")
         CallItTapTests.wait { sends.count == 2 }
-        XCTAssertEqual(sends.count, 2, "Tuesday's pick has its row too")
+        XCTAssertEqual(sends.count, 2, "Tuesday's pick has its share mark too")
         XCTAssertEqual(Double(open.frame.minY - closed.frame.minY), under, accuracy: 1, "the pick moved the tiles")
 
         closed.tap()
         CallItTapTests.wait { !closed.exists }
-        let isBack = CallItTapTests.monday("Got back 100", in: app).exists
-        print("ui-read\tcallit set aside\tbutton left \(closed.exists)\tGot back 100 in Monday's row \(isBack)")
+        let isBack = CallItTapTests.button("Monday doesn\u{2019}t count. Your 100 flakes are back.", in: app).exists
+        print("ui-read\tcallit set aside\tbutton left \(closed.exists)\tMonday's card says they are back \(isBack)")
         XCTAssertFalse(closed.exists, "tapped once, the button is gone")
-        XCTAssertEqual(sends.count, 1, "a pick that does not count is not sent: Tuesday's row alone")
+        XCTAssertEqual(sends.count, 1, "a pick that does not count is not sent: Tuesday's alone")
         XCTAssertTrue(CallItTapTests.says("1,340 flakes", in: app), "the 100 flakes are back")
-        XCTAssertTrue(isBack, "and Monday's row says so")
+        XCTAssertTrue(isBack, "and Monday's card says so")
         app.terminate()
     }
 
@@ -149,16 +178,14 @@ final class CallItTapTests: XCTestCase {
         CallItTapTests.wait { yes.exists }
         XCTAssertTrue(yes.exists && app.buttons["No"].exists, "the question's two buttons are not on the screen")
         XCTAssertTrue(CallItTapTests.says("No closing was up for Monday when we checked. Was your school closed or remote?", in: app))
-        XCTAssertTrue(CallItTapTests.monday("Waiting", in: app).exists, "Monday's row waits for the answer")
 
         yes.tap()
         CallItTapTests.wait { !yes.exists }
-        let isWon = CallItTapTests.monday("Won 172", in: app).exists
-        print("ui-read\tcallit answered\tbutton left \(yes.exists)\tWon 172 in Monday's row \(isWon)")
+        let isWon = CallItTapTests.button("You got Monday right. Won 172 flakes.", in: app).exists
+        print("ui-read\tcallit answered\tbutton left \(yes.exists)\tWon 172 on Monday's card \(isWon)")
         XCTAssertFalse(yes.exists || app.buttons["No"].exists, "it is asked once")
-        XCTAssertTrue(CallItTapTests.says("You got Monday right. Won 172 flakes.", in: app), "how it went stands in its place")
         XCTAssertTrue(CallItTapTests.says("1,412 flakes", in: app))
-        XCTAssertTrue(isWon)
+        XCTAssertTrue(isWon, "how it went stands in its place")
         app.terminate()
     }
 
@@ -176,8 +203,8 @@ final class CallItTapTests: XCTestCase {
         XCTAssertLessThanOrEqual(Double(amount.frame.maxY), Double(bar.minY), "the amounts stand over the tab bar")
 
         amount.tap()
-        let put = app.buttons["Put 250 on Closed"]
-        let under = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "A wrong pick loses them.")).firstMatch
+        let put = CallItTapTests.button("Put 250", in: app)
+        let under = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Lose 250")).firstMatch
         CallItTapTests.wait { put.exists && under.exists && under.frame.maxY <= bar.minY }
         XCTAssertTrue(put.exists && under.exists, "the amount has its button and the line under it")
         print("ui-read\tcallit card\tthe button at \(put.frame), its line at \(under.frame), the tab bar's buttons at \(bar)")
@@ -192,21 +219,22 @@ final class CallItTapTests: XCTestCase {
     func testTheButtonsAtTheLargestText() throws {
         let states = [
             ("picked", ["Send to a friend"]),
-            ("chosen", ["50 flakes", "100 flakes", "250 flakes", "Put 100 on Closed"]),
+            ("chosen", ["50 flakes", "100 flakes", "250 flakes", "Put 100"]),
             ("on", ["Sell for 123"]),
-            ("told", ["Send to a friend", "My school was closed"]),
+            ("detail", ["Send to a friend", "My school was closed"]),
+            ("free", ["How it works", "Closed", "Open"]),
             ("asks", ["Yes", "No"]),
         ]
         for (state, labels) in states {
             let app = CallItTapTests.start(state, [
                 "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
             ])
-            let first = app.buttons[labels[0]].firstMatch
+            let first = CallItTapTests.button(labels[0], in: app)
             CallItTapTests.wait { first.exists }
             let window = app.windows.firstMatch.frame
             var places: [CGRect] = []
             for label in labels {
-                let button = app.buttons[label].firstMatch
+                let button = CallItTapTests.button(label, in: app)
                 XCTAssertTrue(button.exists, label + " is not a button on the screen, " + state)
                 guard button.exists else {
                     continue
@@ -233,7 +261,7 @@ final class CallItTapTests: XCTestCase {
         return app
     }
 
-    /// The buttons "Send to a friend" on the screen: the row under the fine print, the one on the result's card.
+    /// The buttons "Send to a friend" on the screen: the share mark beside the question, the one on the result's card.
     @MainActor
     private static func sends(in app: XCUIApplication) -> XCUIElementQuery {
         app.buttons.matching(NSPredicate(format: "label == %@", "Send to a friend"))
@@ -256,17 +284,21 @@ final class CallItTapTests: XCTestCase {
         app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label == %@", label)).count > 0
     }
 
-    /// The row of Monday, January 11, with what it brought: one element, its words joined.
+    /// Whether an element of the screen has this for the value VoiceOver reads after its label, or in it.
     @MainActor
-    private static func monday(_ end: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: XCUIElement.ElementType.any)
-            .matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Mon, Jan 11", end))
-            .firstMatch
+    private static func hears(_ value: String, in app: XCUIApplication) -> Bool {
+        app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "value CONTAINS %@", value)).count > 0
     }
 
-    /// A side's tile: the button whose label starts with the side's word ("Open, Win 278 flakes").
+    /// The first button whose label starts so.
+    @MainActor
+    private static func button(_ start: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+
+    /// A side's tile: the button with the side's word for its label.
     @MainActor
     private static func tile(_ side: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", side)).firstMatch
+        app.buttons.matching(NSPredicate(format: "label == %@", side)).firstMatch
     }
 }

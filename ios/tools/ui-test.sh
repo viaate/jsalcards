@@ -40,7 +40,7 @@
 # boot and the build), map 7:31, taps 4:10; in run 51257986225, on a slower machine, my-school 13:17, whose
 # limit is 18 since, and map 10:49. So a test of version 4 (lead R39) that types or folds
 # is one of SchoolsTapTests, in map, one that taps the map one of MapTapTests, in taps, and none is
-# in my-school. Call it's were there while they were three; with flakes they are six, one of which starts the app
+# in my-school. Call it's were there while they were three; with flakes they are seven, one of which starts the app
 # five times, so they are in taps, which has the time.
 #
 # - The my-school group first checks the map engine's pin on the job's resolve (M3 2.1).

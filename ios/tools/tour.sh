@@ -832,36 +832,38 @@ done
 for mode in light dark; do
   shoot "$mode" "$mode-pick-first" myschool diff -tour.pick first
 done
-# Call it (R36): the game on a made-up book (Tour/TourCallIt.swift). First one story, as its pictures with flakes tell it:
-# an ordinary evening at 3%, light, with the status bar at the draft's 8:20; the next day at 5:10, the chance at 64%,
-# Closed picked with the amounts of flakes to choose from, both looks, and 100 chosen, both looks and once at the largest
-# text size (the system's own key, as for light-myschool-closed-ax5 below); at 8:20 the 100 put on and the chance up, both
-# looks, and the same after they were sold, light; and the morning after, won, light. Then what else the page can be, all
-# light: a school closed today with no chance on file, so no pick can be made; Monday's wrong Closed told; the question to
-# the person where nothing was found; a person's first evening, How it works under the question, and once more at the largest
-# text size: the tab's longest page; and a pick at 9:05 PM at the school, once picks have closed (10:05 on the reader's clock).
-status_bar_at "8:20"
-shoot light light-callit-free callit diff -tour.callit free
+# Call it (R36): the game on a made-up book (Tour/TourCallIt.swift), every state in both looks. First one story: an
+# ordinary evening at 3%; the next day at 5:10, the chance at 64%: what the "?" opens and all its rules, Closed picked with the
+# amounts of flakes to choose from, 100 chosen, and the same day for a person whose twelve evenings are used up; at 8:20
+# the 100 put on and the chance up, and the same after they were sold; and the morning after, won. Then what else the page
+# can be: a school closed today with no chance on file, so no pick can be made; the winter break; Monday's wrong
+# Closed told, its card opened, and Monday given back; the question to the person where nothing was found; a person's first
+# evening; and a pick at 9:05 PM at the school, once picks have closed (10:05 on the reader's clock). Four of them once more at
+# the largest text size (the system's own key, as for light-myschool-closed-ax5 below), light.
+callit() {  # callit <state>...: each in both looks
+  local state mode
+  for state in "$@"; do
+    for mode in light dark; do
+      shoot "$mode" "$mode-callit-$state" callit diff -tour.callit "$state"
+    done
+  done
+}
+callit_largest() {  # callit_largest <state>
+  shoot light "light-callit-$1-ax5" callit diff -tour.callit "$1" \
+    -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+}
 status_bar_at "5:10"
-for mode in light dark; do
-  shoot "$mode" "$mode-callit-picked" callit diff -tour.callit picked
-  shoot "$mode" "$mode-callit-chosen" callit diff -tour.callit chosen
-done
-shoot light light-callit-chosen-ax5 callit diff -tour.callit chosen \
-  -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+callit picked chosen how rules used
+callit_largest chosen
+callit_largest how
 status_bar_at "8:20"
-for mode in light dark; do
-  shoot "$mode" "$mode-callit-on" callit diff -tour.callit on
-done
-for state in sold waits told asks first; do
-  shoot light "light-callit-$state" callit diff -tour.callit "$state"
-done
-shoot light light-callit-first-ax5 callit diff -tour.callit first \
-  -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+callit free on sold waits told detail back asks first break
+callit_largest on
+callit_largest first
 status_bar_at "7:05"
-shoot light light-callit-won callit diff -tour.callit won
+callit won
 status_bar_at "10:05"
-shoot light light-callit-closed callit diff -tour.callit closed
+callit closed
 status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing

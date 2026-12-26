@@ -111,9 +111,9 @@
 //   - Pick your school (<look>-pick, lane PICK, and <look>-pick-first, the same screen with nothing
 //     typed): its own points (pickPoints below), and no page or tab bar point, since it lies over
 //     the whole window;
-//   - Call it with the game (<look>-callit-picked, -chosen and -on, and the light ones of its other states,
-//     R36): the map's ground, the school's dot, the grabber, the tab bar, and what the state draws: the two tiles, the
-//     card with the flakes, the card over the question, or the panel's ground (callItPoints below).
+//   - Call it with the game (<look>-callit-<state>, R36): the map's ground, the school's dot, the grabber, the tab bar, and what the
+//     state draws: the two tiles, the amounts and the button under them, the card over the question, the panel's ground, or
+//     the sheet of How it works (callItPoints below).
 //   - every other picture at the largest text size (<picture>-ax5): its ground alone (largestPoints below);
 //   - the iPad's pictures (ipad-<look>-<screen>): two points, printed only (ipadPoints below);
 //   - the iPhone Duo's closed pictures (duo-closed-<look>-<screen>[-<variant>]): their own
@@ -243,6 +243,9 @@ enum Wanted {
     /// `fill2`, the capsule of a button that waits: CSS:16, :70.
     static let fill2Light = Shade(red: 0xe7, green: 0xe8, blue: 0xec)
     static let fill2Dark = Shade(red: 0x39, green: 0x3a, blue: 0x42)
+    /// A tenth of `closed` over `sheet`: the card of a right pick on Call it.
+    static let rightLight = Shade(red: 0xe8, green: 0xf5, blue: 0xfc)
+    static let rightDark = Shade(red: 0x25, green: 0x2e, blue: 0x37)
     /// `solid`, an ink-filled control and Call it's picked tile: CSS:21, :75.
     static let solidLight = Shade(red: 0x0d, green: 0x0e, blue: 0x12)
     static let solidDark = Shade(red: 0xf4, green: 0xf5, blue: 0xf7)
@@ -802,37 +805,39 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
 /// mySchoolChancePoints' own places: the closed marker's dot on -waits and -won, the chance's on the others. The
 /// page ends at the tab bar's top edge (Panel/PanelStage.swift, `endsAtBar`), so the bar's points are held to `sheet` whatever
 /// stands on the page. Then, by the pictures with flakes of December 25, 2026, whose own colors were read at each place:
-///   - the two tiles, 478 to 542 pt, 20 to 196 and 206 to 382 across: at 6%, 58% (24.1, 506.9 pt, left of the mark)
-///     and at 93%, 58% (373.9 pt), each within 8: the picked one's `solid` and the other's `fill` on -picked,
-///     -chosen, -on and -sold, `fill` twice on -free and -first, where none is picked, and on -closed, the same pick after
-///     9 PM, the picked one's alone: the other one is drawn at half its strength there, between `fill` and the panel's
-///     sheet;
-///   - the card with the flakes under them, from 552 pt: on -sold its `fill` at 93%, 66% (373.9, 576.8 pt: beside its
-///     words), within 8; on -picked and -chosen its amounts, 596 to 636 pt, 34 to 140 and 148 to 254 across: at 15%,
-///     70% (60.3, 611.8 pt, left of the number) the first one's `fill2`, and at 42%, 70% (168.8 pt) the second's,
-///     `fill2` too until it is chosen and `sheet` once it is; and its button, 34 to 368 across: at 10%, 76% (40.2,
-///     664.2 pt) on -chosen, at 10%, 73% (638.0 pt) on -on, its `solid`;
-///   - on -told, -asks and -won, the card over the question, whose top is at 361 pt and which is some 90 high or more:
-///     at 93%, 45% (373.9, 393.3 pt), in the card's side beside its words, its `fill`, within 8;
-///   - on -waits, whose rows end above the bar (some 46 pt, by the lengths, with the record's one line over
-///     them), the panel's ground at 50%, 86% (201, 751.6 pt: under the last row);
-///   - on -first-ax5 and -chosen-ax5, the largest text size, the map's ground and the dot alone, as on
+///   - the two tiles, 420 to 532 pt by the lengths, 20 to 196 and 206 to 382 across: at 6%, 55% (24.1, 480.7 pt, left of the
+///     mark and of the percent) and at 93%, 55% (373.9 pt), each within 8: the picked one's `solid` and the other's `fill`
+///     on -picked, -chosen, -used and -sold, `fill` twice on -free and -first, where none is picked, and on -on and
+///     -closed, whose side stands, the picked one's alone: the other one is drawn at less than half its strength there;
+///   - under them, on -picked and -chosen, the amounts, 548 to 594 pt, 20 to 135 and 143 to 258 across: at 10%, 65% (40.2,
+///     568.1 pt, left of the number) the first one's `fill`, and at 42%, 65% (168.8 pt) the second's, `fill` too until it is
+///     chosen and `sheet` once it is; and the button, 20 to 382 across: at 10%, 72% (40.2, 629.3 pt) on -chosen, at 10%,
+///     70% (611.8 pt) on -on, its `solid`;
+///   - on -told, -asks, -back, -detail and -won, the card over the question, whose top is at 371 pt and which is some 110 high or
+///     more: at 93%, 48% (373.9, 419.5 pt), in the card's side beside its words, its `fill`, and on -won, a pick that was right, a
+///     tenth of `closed` over the sheet, each within 8;
+///   - on -waits and -break, the panel's ground at 50%, 86% (201, 751.6 pt: under the rows, or in one between its words);
+///   - on -how and -rules, what the "?" opens: its sheet at 5%, 75%, in its margin. The map and the dot are dimmed under it;
+///   - on -first-ax5, the largest text size, the map's ground and the dot alone, as on
 ///     light-myschool-closed-ax5: they stand where they do at the standard size, and the grown text leaves
 ///     no place for the others. The grabber and the tab bar are printed only.
 func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
-    let states = ["free", "picked", "chosen", "on", "sold", "won", "closed", "waits", "told", "asks", "first"]
+    let states = ["free", "picked", "chosen", "on", "sold", "won", "closed", "waits", "told", "asks", "first", "used", "back", "detail", "break"]
     let largest = variant.hasSuffix("-ax5")
-    guard states.contains(variant) || ["first-ax5", "chosen-ax5"].contains(variant) else {
-        return []
-    }
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
     let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
+    if ["how", "rules"].contains(variant) {
+        return [NamedPoint(x: 5, y: 75, expect: .near(sheet, 8), what: "the sheet of How it works, sheet " + sheet.hex, judged: placesMeasuredHere)]
+    }
+    guard states.contains(variant) || variant == "first-ax5" else {
+        return []
+    }
     let mapBg = pick(Wanted.mapBgLight, Wanted.mapBgDark)
     let isClosed = ["waits", "won"].contains(variant)
     let dot = isClosed ? pick(Wanted.markerLight, Wanted.markerDark) : pick(Wanted.chanceCoreLight, Wanted.chanceCoreDark)
     let grab = pick(Wanted.grabLight, Wanted.grabDark)
     let fill = pick(Wanted.fillLight, Wanted.fillDark)
-    let fill2 = pick(Wanted.fill2Light, Wanted.fill2Dark)
+    let right = pick(Wanted.rightLight, Wanted.rightDark)
     let solid = pick(Wanted.solidLight, Wanted.solidDark)
     var points = [
         NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
@@ -843,33 +848,33 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         points.append(NamedPoint(x: x, y: y, expect: .near(shade, 8), what: what + " " + shade.hex, judged: placesMeasuredHere))
     }
     switch variant {
-    case "picked", "chosen", "on", "sold":
-        drawn(6, 58, solid, "the picked tile, solid")
-        drawn(93, 58, fill, "the other tile, fill")
-    case "closed":
-        drawn(6, 58, solid, "the picked tile, solid")
+    case "picked", "chosen", "sold", "used":
+        drawn(6, 55, solid, "the picked tile, solid")
+        drawn(93, 55, fill, "the other tile, fill")
+    case "closed", "on":
+        drawn(6, 55, solid, "the picked tile, solid")
     case "free", "first":
-        drawn(6, 58, fill, "the Closed tile, fill")
-        drawn(93, 58, fill, "the Open tile, fill")
-    case "told", "asks", "won":
-        drawn(93, 45, fill, "the card over the question, fill")
-    case "waits":
+        drawn(6, 55, fill, "the Closed tile, fill")
+        drawn(93, 55, fill, "the Open tile, fill")
+    case "told", "asks", "back", "detail":
+        drawn(93, 48, fill, "the card over the question, fill")
+    case "won":
+        drawn(93, 48, right, "the card of a right pick, a tenth of closed over the sheet")
+    case "waits", "break":
         drawn(50, 86, sheet, "the panel's ground, sheet")
     default:
         break
     }
     switch variant {
     case "picked":
-        drawn(15, 70, fill2, "the first amount, fill2")
-        drawn(42, 70, fill2, "the second amount, not chosen, fill2")
+        drawn(10, 65, fill, "the first amount, fill")
+        drawn(42, 65, fill, "the second amount, not chosen, fill")
     case "chosen":
-        drawn(15, 70, fill2, "the first amount, fill2")
-        drawn(42, 70, sheet, "inside the ring of the amount chosen, sheet")
-        drawn(10, 76, solid, "the button that puts it on, solid")
+        drawn(10, 65, fill, "the first amount, fill")
+        drawn(42, 65, sheet, "inside the ring of the amount chosen, sheet")
+        drawn(10, 72, solid, "the button that puts it on, solid")
     case "on":
-        drawn(10, 73, solid, "the button that sells them, solid")
-    case "sold":
-        drawn(93, 66, fill, "the card with the flakes, fill")
+        drawn(10, 70, solid, "the button that sells them, solid")
     default:
         break
     }
@@ -1353,9 +1358,9 @@ func duoPagePoints() -> [NamedPoint] {
 
 /// Call it with the game on the closed Duo, Beside the map (duo-closed-light-callit-picked): the points of the
 /// chance's picture there, whose panel, dot and grabber are its own, and the two tiles, which stand under the
-/// panel's top as on the iPhone (189 to 253: 329 to 393 pt), 16 to 186 and 196 to 366 across by the draft's
+/// panel's top as on the iPhone but for the school's name over them (297 to 409 pt by the lengths), 16 to 186 and 196 to 366 across by the draft's
 /// lengths: at 5%, 53% (23.3, 359.3 pt, left of the mark) the picked one's `solid` and at 77%, 53% (358.8 pt) the
-/// other's `fill`, each within 8. The rows run on to the window's foot, so the panel's ground is read in its
+/// other's `fill`, each within 8. The panel's ground is read in its
 /// margin alone.
 func duoCallItPoints() -> [NamedPoint] {
     let sheet = Wanted.sheetLight
@@ -1960,6 +1965,9 @@ func largestPoints(for picture: String) -> [NamedPoint] {
         return [NamedPoint(x: 90, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere)]
     }
     if picture.hasPrefix("light-myschool-") && !picture.hasPrefix("light-myschool-why") {
+        return [NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere)]
+    }
+    if picture.hasPrefix("light-callit-") && !picture.hasPrefix("light-callit-how") {
         return [NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere)]
     }
     let isWhy = picture.hasPrefix("light-myschool-why")

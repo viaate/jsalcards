@@ -441,12 +441,12 @@ public struct RootView: View {
         return CallItStore()
     }
 
-    /// The amount of flakes a tour launch has chosen on the Call it page; none on every other launch.
-    private static var chosenAmount: Int? {
+    /// What a tour launch has chosen or open on the Call it page; nothing on every other launch.
+    private static var callItStart: CallItStart {
         #if DEBUG
-        return TourCallIt.chosen
+        return TourCallIt.start
         #else
-        return nil
+        return CallItStart()
         #endif
     }
 
@@ -626,7 +626,7 @@ public struct RootView: View {
                 if (callIt.model == nil && schools.chosen.hasNone) || schools.chosen.allLost {
                     noSchool(model.callIt, GlyphName.pickLine)
                 } else {
-                    CallItPage(game: callIt, plain: model.callIt, chosen: RootView.chosenAmount)
+                    CallItPage(game: callIt, plain: model.callIt, start: RootView.callItStart)
                 }
             } label: {
                 tabLabel(model.tabs.callIt, ScreenID.callIt, GlyphName.pickFill, GlyphName.pickLine)

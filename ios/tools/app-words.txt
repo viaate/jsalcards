@@ -28,36 +28,32 @@ approved	owner, Nov 12 2026, on the drawn Settings row of the iPhone Duo: I like
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Closed or open
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	?
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	chance of no school
-approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	open
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Open
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Win
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	flakes
 approved	lead, Dec 25 2026 (lane callit4)	flake
-approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Your pick is free.
-approved	lead, Dec 25 2026 (lane callit4)	Then you can put flakes on it.
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Flakes have no cash value.
-approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Put flakes on
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Put
-approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	A wrong pick loses them.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	, win
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Lose
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	if you’re wrong
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	You can sell until
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	The chance went from
-approved	lead, Dec 25 2026 (lane callit4)	The chance of no school went from
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	to
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	→
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Sell for
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Sell to switch
 approved	lead, Dec 25 2026 (lane callit4)	Sold for
 approved	lead, Dec 25 2026 (lane callit4)	Your pick still counts.
-approved	lead, Dec 25 2026 (lane callit4)	Flakes are paused until the next update comes in.
-approved	the lead, Dec 26, 2026: in its place once a closing was seen for the day, as no update brings the flakes back then (lane game)	A closing was up for
-approved	the lead, Dec 26, 2026: right after the day (lane game)	, so flakes are locked.
-approved	lead, Dec 25 2026 (lane callit4)	You already put flakes on another school for
-approved	lead, Dec 25 2026 (lane callit4)	You’ve used your 12 evenings with flakes this school year. Picks stay free.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Flakes are paused until the next update
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	A closing was up, so flakes are locked
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Your flakes are on another school tonight
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	You used all 12 flake nights this year
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Another school’s pick needs your answer
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Picked
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Streak
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Picks close at
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	.
-approved	the lead, Dec 26, 2026: under the tiles, in the place of "Settled by the closings we find.", which a child does not read at once (lane game)	The closings we find decide it.
-approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	If we find none, we’ll ask you.
 approved	lead, Dec 25 2026 (lane callit2)	You’ll know by
 approved	lead, Dec 25 2026 (lane callit2)	afternoon
 approved	lead, Dec 25 2026 (lane callit2)	at the school
@@ -65,11 +61,16 @@ approved	lead, Dec 25 2026 (lane callit2)	Picks for
 approved	lead, Dec 25 2026 (lane callit2)	are locked.
 approved	lead, Dec 25 2026 (lane callit2)	Still waiting for
 approved	lead, Dec 25 2026 (lane callit2)	’s closings.
-approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	Your next pick shows up here
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	No pick tonight
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	No pick yet
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Picks are locked
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Come back
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	the night before school
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Can’t get the closings. Still trying.
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	on
 approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	later today
-approved	lead, Dec 24 2026, the site's wait line said of the pick (R36 lane CALLIT)	the day before school
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Your picks
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	right
 approved	lead, Dec 25 2026 (lane callit2)	Right this year: you
 approved	lead, Dec 25 2026 (lane callit2)	, the forecast
 approved	lead, Dec 25 2026 (lane callit2)	Best streak
@@ -78,8 +79,13 @@ approved	lead R36, no drawing has these words (R36 lane CALLIT)	Lost
 approved	the lead, Dec 26, 2026: before the number, as Won and Lost stand, in the place of "100 back" (lane game)	Got back
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Right
 approved	lead, Dec 25 2026 (lane callit4)	Wrong
-approved	lead, Dec 25 2026 (lane callit4)	Doesn’t count
 approved	lead, Dec 25 2026 (lane callit2)	Waiting
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	You were right
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Not this time
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Called off
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	back
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	+
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	−
 approved	lead, Dec 25 2026 (lane callit2)	You got
 approved	lead, Dec 25 2026 (lane callit2)	right.
 approved	lead, Dec 25 2026 (lane callit2)	Your pick for
@@ -91,6 +97,7 @@ approved	lead, Dec 25 2026 (lane callit4)	doesn’t count.
 approved	lead, Dec 25 2026 (lane callit4)	Your
 approved	lead, Dec 25 2026 (lane callit4)	are back.
 approved	lead, Dec 25 2026 (lane callit4)	when we checked.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Was your school closed
 approved	lead, Dec 25 2026 (lane callit4)	Was your school closed or remote?
 approved	lead, Dec 25 2026 (lane callit4)	Yes
 approved	lead, Dec 25 2026 (lane callit4)	No
@@ -107,10 +114,20 @@ approved	lead, Dec 25 2026, the owner's yes to the Friends pictures	and got it r
 approved	lead, Dec 25 2026, the owner's yes to the Friends pictures (not drawn there: the lead's sentence for a wrong Closed)	It was open.
 approved	lead, Dec 25 2026, after a wrong Open in what "Send to a friend" hands over	There was no school.
 approved	lead, Dec 25 2026 (lane callit2)	How it works
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Pick the night before. It’s free.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Add flakes to win more.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Change your mind? Sell them.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Right picks grow your streak.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	All rules
 approved	lead, Dec 25 2026 (lane callit4)	The evening before a school day, call Closed or Open. It’s free.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Picks open at 3:30 PM and close at 9 PM, on your school’s clock.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	You’ll know by the afternoon of that day.
 approved	lead, Dec 25 2026 (lane callit4)	When the chance of no school is 20% to 80%, you can put flakes on your pick: 50 to 500, up to a quarter of what you have. That’s once an evening, on up to 12 evenings a school year.
 approved	the lead, Dec 26, 2026: its end was "at a price that follows the chance.", which says neither way (lane game)	A right pick wins them back and more. A wrong one loses them. Until picks close you can sell them. When your side’s chance goes up, so does the price. When it goes down, the price drops too.
-approved	lead, Dec 25 2026 (lane callit4)	Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	After you sell, your pick still counts.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	If a closing was up for that day, flakes are locked. If our updates stop, flakes are paused.
+approved	lead, Dec 25 2026 (lane callit4)	The closings we find decide it. Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.
+approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Did we miss that your school was closed? Tap the result to tell us.
 approved	lead, Dec 25 2026 (lane callit4)	Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
 approved	lead, Dec 25 2026 (lane callit2)	The flame is your streak of right picks in a row. Skip a day and it stays.
 approved	lead rulings of Nov 14 on SPEC r3 and r4, RD-7 (a), the owner-approved draft-3 picture: AppWords.months[0]	January
@@ -229,7 +246,6 @@ pending	the Lock Screen's widgets: the same	Less than
 pending	the Lock Screen's widgets: the same	More than
 pending	the Lock Screen's widgets: the widgets' name in the picker	Snow day
 pending	the Lock Screen's widgets: what the picker says of them	The chance of no school, and the closing once it is posted.
-approved	the lead, Dec 26, 2026: lane app-one, on Call it	Your pick at another school is waiting for your answer.
 approved	the lead, Dec 26, 2026: lane app-one, in the map's key	No closings on the map now.
 approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: after the snow's amount	of snow
 approved	approved by the lead, Dec 25, 2026: the Home Screen widget's own design: between the two numbers of "66 of 96"	of

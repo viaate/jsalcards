@@ -897,8 +897,8 @@ enum Tour {
             return
         }
         // The Call it screen on a launch that asks for the game.
-        if screen == ScreenID.callIt, let game = TourCallIt.game?.model?.choosing(TourCallIt.chosen) {
-            Tour.write(shownTexts(in: game).map { $0.drawnString }, for: plan)
+        if screen == ScreenID.callIt, let lines = TourCallIt.lines {
+            Tour.write(lines, for: plan)
             return
         }
         // The same model the root view draws: with the Outside screen row only on a phone

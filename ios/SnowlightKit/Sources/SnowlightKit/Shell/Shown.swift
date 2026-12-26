@@ -56,6 +56,17 @@ extension ShownText {
     }
 }
 
+extension View {
+    /// What VoiceOver says after an element's name, where there is something to say.
+    @ViewBuilder func spokenValue(_ words: ShownText?) -> some View {
+        if let words {
+            accessibilityValue(words.text)
+        } else {
+            self
+        }
+    }
+}
+
 /// Draws a school's name as one text, stronger where it matched what was typed (Pick,
 /// Search): approved draft 3 draws the matched letters at weight 600 and the rest at 400.
 struct NameLabel: View {

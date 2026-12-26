@@ -105,15 +105,24 @@ final class CallItNextTests: XCTestCase {
         ))
     }
 
-    /// What stands in the tab's one place: the question's words, or the line without the part that
-    /// never changes: "on Monday.", and with "Picks for Monday are locked." before it "[Monday closed] on Monday."
+    /// What stands in the tab's one place: the question's words, or the day of the two lines: "on Monday.", and with "Picks for Monday are locked." before it "[Monday closed] on Monday."
     private func said(_ model: CallItModel) -> String {
         if let question = model.question {
             return question.tiles.allSatisfy { $0.canTap } ? question.asks.drawnString : "a question that cannot be answered"
         }
-        let line = (model.line?.drawnString ?? "nothing").replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ")
-        let short = line.replacingOccurrences(of: "Your next pick shows up here ", with: "")
-        return short.hasPrefix("Picks for ") ? "[" + short.dropFirst(10).replacingOccurrences(of: " are locked.", with: " closed]") : short
+        // As the days are told in the tables below: "on Monday." for "No pick tonight. Come back Monday."
+        let line = Heard.rest(model) ?? "nothing"
+        let parts = line.components(separatedBy: "Come back ")
+        guard parts.count == 2 else {
+            return line
+        }
+        let days = ["Sunday.", "Monday.", "Tuesday.", "Wednesday.", "Thursday.", "Friday.", "Saturday."]
+        let when = days.contains(parts[1]) ? "on " + parts[1] : parts[1]
+        guard parts[0].hasPrefix("Picks for ") else {
+            XCTAssertEqual(parts[0], ["later today.", "the night before school."].contains(when) ? "No pick yet. " : "No pick tonight. ")
+            return when
+        }
+        return "[" + parts[0].dropFirst(10).replacingOccurrences(of: " are locked. ", with: " closed] ") + when
     }
 
     /// The day alone that the line names, whatever has closed.
@@ -309,13 +318,13 @@ final class CallItNextTests: XCTestCase {
     /// its last day and on a Friday, down to how it works, which stands there as on a first evening.
     func testAFreshScreenWithNoPickToMake() throws {
         for (now, callout, line) in [
-            (try moment("2026-12-24", 10), ["Synthetic Middle School B"], "Your next pick shows up here Sunday, Jan\u{00A0}3."),
-            (try moment("2027-01-03", 9), ["Synthetic Middle School B", "30%"], "Your next pick shows up here later today."),
-            (try moment("2027-01-08", 19), ["Synthetic Middle School B"], "Your next pick shows up here on Sunday."),
+            (try moment("2026-12-24", 10), ["Synthetic Middle School B"], ["No pick tonight", "No pick tonight", "Come back Sunday, Jan\u{00A0}3", "Come back Sunday, Jan\u{00A0}3"]),
+            (try moment("2027-01-03", 9), ["Synthetic Middle School B", "30%"], ["No pick yet", "No pick yet", "Come back later today", "Come back later today"]),
+            (try moment("2027-01-08", 19), ["Synthetic Middle School B"], ["No pick tonight", "No pick tonight", "Come back Sunday", "Come back Sunday"]),
         ] {
             XCTAssertEqual(shownTexts(in: try model(Place(), now: now)).map { $0.drawnString }, [
                 "My School", "Map", "Call it", "Settings",
-            ] + callout + ["Call it", "1,000", "1,000 flakes", "0", "Streak 0", "Synthetic Middle School B", line] + CallItTests.howItWorks)
+            ] + callout + ["Call it", "How it works", "1,000", "1,000 flakes", "0", "Streak 0", "Synthetic Middle School B"] + line)
         }
     }
 
@@ -436,7 +445,7 @@ final class CallItNextTests: XCTestCase {
                                 lines += 1
                                 let day = max(try XCTUnwrap(localDay(at, zone)), try XCTUnwrap(localDay(at, viewer)))
                                 let words = when(shown)
-                                if words == "the day before school." {
+                                if words == "the night before school." {
                                     // In Honolulu from 10 PM: the file made since Los Angeles' midnight has no today for it.
                                     XCTAssertLessThan(try XCTUnwrap(localDay(now, zone)), try XCTUnwrap(localDay(now, "America/Los_Angeles")), "\(zone), \(now)")
                                     continue
@@ -524,12 +533,12 @@ final class CallItNextTests: XCTestCase {
         let now = try moment("2027-01-11", 22)
         let other = DirectoryStamp(generatedOn: "2027-01-11", schools: 7, districts: 2)
         func line(_ closings: ClosingsFile?, _ predictions: PredictionsFile?) throws -> String? {
-            return callItModel(CallItBook(), try input(place, closings, predictions, now: now)).line?.drawnString
+            return Heard.rest(callItModel(CallItBook(), try input(place, closings, predictions, now: now)))
         }
         let rows = try closings(now, [])
         let chances = try predictions(now, zone: place.zone)
-        let unsure = "Your next pick shows up here the day before school."
-        let sure = "Picks for Tuesday are locked. Your next pick shows up here on Tuesday."
+        let unsure = "No pick yet. Come back the night before school."
+        let sure = "Picks for Tuesday are locked. Come back Tuesday."
         XCTAssertEqual(try line(rows, chances), sure)
         XCTAssertEqual(try line(rows, nil), unsure, "no chance file")
         XCTAssertEqual(try line(rows, predictions(now - 90 * minute, zone: place.zone)), sure)
@@ -537,7 +546,7 @@ final class CallItNextTests: XCTestCase {
         XCTAssertEqual(try line(rows, predictions(now, zone: place.zone, directory: other)), unsure, "one of another edition")
         XCTAssertEqual(try line(rows, predictions(now, zone: place.zone, district: 1)), unsure, "one without the school")
         XCTAssertEqual(try line(closings(now, [], directory: other), chances), unsure, "a closings file of another edition")
-        XCTAssertEqual(try line(nil, chances), "Snowlight can\u{2019}t reach its data right now.")
+        XCTAssertEqual(try line(nil, chances), "Can’t get the closings. Still trying.")
         // The file and the calendar differ on tomorrow, either way, or the file has no tomorrow on its first day.
         for days in [
             [(day: "2027-01-11", isOn: true), (day: "2027-01-12", isOn: false)], [(day: "2027-01-11", isOn: true)],
@@ -547,7 +556,7 @@ final class CallItNextTests: XCTestCase {
         }
         let saturday = try moment("2027-01-15", 22)
         let odd = try predictions(saturday, zone: place.zone, days: [(day: "2027-01-15", isOn: true), (day: "2027-01-16", isOn: true)])
-        XCTAssertEqual(callItModel(CallItBook(), try input(place, closings(saturday, []), odd, now: saturday)).line?.drawnString, unsure)
+        XCTAssertEqual(Heard.rest(callItModel(CallItBook(), try input(place, closings(saturday, []), odd, now: saturday))), unsure)
     }
 
     /// A phone whose clock is slow: a file made after 9 PM says that picks for tomorrow are over.

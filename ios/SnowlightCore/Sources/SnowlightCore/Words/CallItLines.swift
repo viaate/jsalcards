@@ -1,7 +1,8 @@
-// Call it's lines (R36, lane CALLIT): the approved draft's own ("Closed or open Wednesday?",
-// "64% chance of no school", "Win 156 flakes", "Picked Closed") and the few the drawing has
-// none for, each joined from the site's numbers, days and times and the app words of
-// Words/AppWords.swift. This file holds no text in quotes.
+// Call it's lines (R36, lane CALLIT; the page with almost no words, December 26, 2026): each is joined from the
+// site's numbers, days and times and the app words of Words/AppWords.swift. This file holds no text in quotes.
+//
+// A line of the page is short, and beside it stands what VoiceOver says in its place (`CallItLine`): all that a person
+// sees there from the tile, the ring, the arrow or the dimmed side, and what the page leaves to the "?".
 //
 // None of them says what a school will do, nor what it did: the chance is the site's, a side is the
 // person's, and a pick settled says what was posted or found and what the pick brought. A pick that waits
@@ -9,6 +10,12 @@
 // their own hand: it alone says "I", and how the day went ("It was open.").
 //
 // Not public: no code outside SnowlightCore can name this table.
+
+/// A line of the page, and what VoiceOver says in its place.
+public struct CallItLine: Equatable, Sendable {
+    public let shown: ShownText
+    public let spoken: ShownText
+}
 
 /// What a "Send to a friend" button hands to the app a person picks in the phone's own share sheet: a pick, or
 /// how one went, in a few words, and nothing else. Never the school, its town, a name or the flakes; and no
@@ -42,35 +49,30 @@ public struct PickAmount: Equatable, Sendable {
     public let number: ShownText
     /// "100 flakes", what VoiceOver reads for it.
     public let spoken: ShownText
-    private let closed: String
-    private let open: String
     private let put: String
+    private let putSpoken: String
     private let under: String
+    private let underSpoken: String
 
-    fileprivate init(_ flakes: Int, wins: Int, number: ShownText, spoken: ShownText, closed: ShownText, open: ShownText, put: ShownText, under: ShownText) {
+    fileprivate init(_ flakes: Int, wins: Int, number: ShownText, spoken: ShownText, put: CallItLine, under: CallItLine) {
         self.flakes = flakes
         self.wins = wins
         self.number = number
         self.spoken = spoken
-        self.closed = closed.drawnString
-        self.open = open.drawnString
-        self.put = put.drawnString
-        self.under = under.drawnString
+        self.put = put.shown.drawnString
+        self.putSpoken = put.spoken.drawnString
+        self.under = under.shown.drawnString
+        self.underSpoken = under.spoken.drawnString
     }
 
-    /// "Win 156 flakes", under a side's word.
-    public func pays(_ side: CallSide) -> ShownText {
-        return ShownText(side == CallSide.closed ? closed : open)
+    /// "Put 100, win 156", the button; "Put 100 on Closed. Win 156 flakes." to VoiceOver.
+    public var button: CallItLine {
+        return CallItLine(shown: ShownText(put), spoken: ShownText(putSpoken))
     }
 
-    /// "Put 100 on Closed", the button.
-    public var button: ShownText {
-        return ShownText(put)
-    }
-
-    /// "A wrong pick loses them. You can sell until 9:00 PM.", under it.
-    public var loses: ShownText {
-        return ShownText(under)
+    /// "Lose 100 if you’re wrong", under it; to VoiceOver with "You can sell until 9 PM." after it.
+    public var loses: CallItLine {
+        return CallItLine(shown: ShownText(under), spoken: ShownText(underSpoken))
     }
 }
 
@@ -80,20 +82,20 @@ enum CallItLines {
         return joined([AppWords.callItQuestion, AppWords.space, try SiteFormat.weekday(day), AppWords.callItAsks])
     }
 
-    /// "Synthetic Middle School B · Wednesday", or the one of the two there is.
-    static func school(_ name: ShownText?, day: String?) -> ShownText? {
-        let weekday = day.flatMap { try? SiteFormat.weekday($0) }
-        return SiteFormat.dotted([name, weekday].compactMap { $0 })
-    }
-
-    /// "64% chance of no school"
-    static func chance(_ percent: Int) throws -> ShownText {
-        return joined([try whole(percent), AppWords.space, AppWords.callItChance])
-    }
-
-    /// "36% open", what the chance leaves.
-    static func rest(_ percent: Int) throws -> ShownText {
-        return joined([try whole(100 - percent), AppWords.space, AppWords.callItRest])
+    /// What VoiceOver says of a tile after its side: "64% chance of no school" or, for the other, "36%"; with flakes on
+    /// the pick, "Win 156 flakes" after the picked one's and "Sell to switch" after the other's.
+    static func spoken(_ side: CallSide, percent: Int?, wins: Int?, canSwitch: Bool) throws -> ShownText? {
+        var said: [ShownText] = []
+        if let chance = percent {
+            said.append(side == CallSide.closed ? joined([try whole(chance), AppWords.space, AppWords.callItChance]) : try whole(100 - chance))
+        }
+        if let count = wins {
+            said.append(try win(count))
+        }
+        if canSwitch {
+            said.append(AppWords.callItSellToSwitch)
+        }
+        return said.isEmpty ? nil : sentences(said)
     }
 
     /// A side's word.
@@ -117,74 +119,90 @@ enum CallItLines {
         return joined([AppWords.callItStreak, AppWords.space, try number(count)])
     }
 
-    /// The fine print under the tiles while picks are open: "Your pick is free. The closings we find decide it. Picks
-    /// close at 9:00 PM.", on the reader's clock. Before a side is picked, where flakes could go on one, "Then you can
-    /// put flakes on it." after the first; with a pick made, "You’ll know by Tuesday afternoon." at its end. With
-    /// flakes on it: "The closings we find decide it. If we find none, we’ll ask you. …" And last, with a pick
-    /// made and anything said of flakes over it (`card`), "Flakes have no cash value."; on no other evening.
-    static func fine(pick: CallItPick?, card: CallItCard?, closes: Int64, zone: String?) throws -> ShownText {
-        var sentences = [AppWords.callItFree, AppWords.callItSettles]
-        if pick?.isOn ?? false {
-            sentences = [AppWords.callItSettles, AppWords.callItWillAsk]
-        } else if pick == nil, case .amounts? = card {
-            sentences.insert(AppWords.callItThenPut, at: 1)
+    /// The one line under the tiles while picks are open, "Picks close at 9 PM" on the reader's clock, or in its place why
+    /// there is nothing to do about flakes (`why`). VoiceOver hears both, and, once a pick is made, when its answer is
+    /// there: "Picks close at 9 PM. You’ll know by Tuesday afternoon." Nil before a pick on a phone whose clock the app does not know.
+    static func fine(pick: CallItPick?, why: ShownText?, closes: Int64, zone: String?) throws -> CallItLine? {
+        let time = zone.flatMap { try? SiteFormat.hour(closes, zone: $0) }.map { joined([AppWords.callItCloses, AppWords.space, $0]) }
+        let answer = try pick.map { try know($0, zone: zone) }
+        // The answer's hour alone on a phone whose clock the app does not know.
+        guard let shown = why ?? time ?? answer else {
+            return nil
         }
-        if let viewer = zone, let time = try? SiteFormat.time(closes, zone: viewer) {
-            sentences.append(joined([AppWords.callItCloses, AppWords.space, time, AppWords.callItStop]))
-        }
-        if let made = pick {
-            sentences.append(try know(made, zone: zone))
-            sentences += card == nil ? [] : [AppWords.callItNoCash]
-        }
-        return spaced(sentences)
+        return CallItLine(shown: shown, spoken: sentences([why, time, answer].compactMap { $0 }))
     }
 
-    /// The fine print under the tiles of a waiting pick, which can't be tapped: "Picks for Tuesday are locked.
-    /// You’ll know by Tuesday afternoon."; from 3:30 PM on that day, "… Still waiting for Tuesday’s closings." Where
-    /// the picks are open and the phone can't ask, it does not say that they have closed: "Settled by the closings we
-    /// find. You’ll know by Tuesday afternoon." With flakes on it, "Flakes have no cash value." after either.
-    static func waiting(_ pick: CallItPick, _ wait: CallItWait, zone: String?) throws -> ShownText {
+    /// Why nothing can be done about the flakes of a pick made, or that they were sold; nil where something can.
+    static func why(_ card: CallItCard?, _ pick: CallItPick) throws -> ShownText? {
+        switch card {
+        case nil, .amounts?, .on(price: .some)?:
+            return nil
+        case .on(price: nil)?, .paused?:
+            return pick.posted == true ? AppWords.callItFlakesLocked : AppWords.callItPaused
+        case .sold(let price)?:
+            return joined([AppWords.callItSoldFor, AppWords.space, try number(price), AppWords.callItStop, AppWords.space, AppWords.callItStillCounts])
+        case .elsewhere?:
+            return AppWords.callItElsewhere
+        case .used?:
+            return AppWords.callItUsed
+        }
+    }
+
+    /// The same line for a waiting pick, which can't be tapped: "You’ll know by Tuesday afternoon"; from 3:30 PM on that
+    /// day, "Still waiting for Tuesday’s closings". To VoiceOver after "Picks for Tuesday are locked.", where a
+    /// person sees a lock. Where the picks are open and the phone can't ask it is why flakes are paused, if any are on.
+    static func waiting(_ pick: CallItPick, _ wait: CallItWait, why: ShownText?, zone: String?) throws -> CallItLine {
         let answer = wait.isOver
             ? joined([AppWords.callItStillWaiting, AppWords.space, try SiteFormat.weekday(pick.day), AppWords.callItClosings])
             : try know(pick, zone: zone)
-        return spaced([wait.isClosed ? try locked(pick.day) : AppWords.callItSettles, answer] + (pick.isOn ? [AppWords.callItNoCash] : []))
+        return CallItLine(shown: why ?? answer, spoken: sentences([why, wait.isClosed ? try locked(pick.day) : nil, answer].compactMap { $0 }))
+    }
+
+    /// Another line in the place of one, VoiceOver hearing it first.
+    static func instead(_ words: ShownText, of line: CallItLine?) -> CallItLine {
+        return CallItLine(shown: words, spoken: sentences([words, line?.spoken].compactMap { $0 }))
     }
 
     /// An amount that can be put on a side at the chance shown, with the time picks close on the reader's clock.
     static func amount(_ count: Int, on side: CallSide, percent: Int, closes: Int64, zone: String?) throws -> PickAmount {
-        let until = zone.flatMap { try? SiteFormat.time(closes, zone: $0) }
-        let sells = until.map { [joined([AppWords.callItSellUntil, AppWords.space, $0, AppWords.callItStop])] } ?? []
+        let wins = CallIt.brings(count, on: side, percent: percent)
+        let put = joined([AppWords.callItPut, AppWords.space, try number(count)])
+        let loses = joined([AppWords.callItLose, AppWords.space, try number(count), AppWords.space, AppWords.callItIfWrong])
+        let until = zone.flatMap { try? SiteFormat.hour(closes, zone: $0) }.map { joined([AppWords.callItSellUntil, AppWords.space, $0]) }
         return PickAmount(
             count,
-            wins: CallIt.brings(count, on: side, percent: percent),
+            wins: wins,
             number: try number(count),
             spoken: try flakes(count),
-            closed: try win(CallIt.brings(count, on: .closed, percent: percent)),
-            open: try win(CallIt.brings(count, on: .open, percent: percent)),
-            put: joined([AppWords.callItPut, AppWords.space, try number(count), AppWords.space, AppWords.callItOn, AppWords.space, self.side(side)]),
-            under: spaced([AppWords.callItLoses] + sells)
+            put: CallItLine(
+                shown: joined([put, AppWords.callItPutWin, AppWords.space, try number(wins)]),
+                spoken: sentences([joined([put, AppWords.space, AppWords.callItOn, AppWords.space, self.side(side)]), try win(wins)])
+            ),
+            under: CallItLine(shown: loses, spoken: sentences([loses, until].compactMap { $0 }))
         )
     }
 
-    /// "Put flakes on Closed?", over the amounts.
-    static func putOn(_ side: CallSide) -> ShownText {
-        return joined([AppWords.callItPutFlakesOn, AppWords.space, self.side(side), AppWords.callItAsks])
-    }
-
-    /// "100 flakes on Closed"
+    /// "100 on Closed"
     static func areOn(_ pick: CallItPick) throws -> ShownText {
-        return joined([try flakes(pick.flakes), AppWords.space, AppWords.callItOn, AppWords.space, side(pick.side)])
+        return joined([try number(pick.flakes), AppWords.space, AppWords.callItOn, AppWords.space, side(pick.side)])
     }
 
-    /// "The chance went from 64% to 79%.", from when the flakes went on until now; nil where it is the same. On Open it
-    /// says whose chance that is, "The chance of no school went from 64% to 40%.": the title names the other side.
-    static func moved(_ pick: CallItPick, to percent: Int) throws -> ShownText? {
+    /// "Win 156", beside it while the chance is what it was.
+    static func wins(_ pick: CallItPick) throws -> ShownText {
+        return joined([AppWords.callItWin, AppWords.space, try number(pick.pays)])
+    }
+
+    /// "64% → 79%", the picked side's own chance from when the flakes went on until now, as its tile has it; nil where it
+    /// is the same. To VoiceOver "The chance went from 64% to 79%."
+    static func moved(_ pick: CallItPick, to percent: Int) throws -> CallItLine? {
         guard pick.percent != percent else {
             return nil
         }
-        return joined([
-            pick.side == CallSide.closed ? AppWords.callItWentFrom : AppWords.callItNoSchoolWentFrom, AppWords.space, try whole(pick.percent), AppWords.space, AppWords.callItTo, AppWords.space, try whole(percent), AppWords.callItStop,
-        ])
+        let shares = try [pick.percent, percent].map { try whole(pick.side == CallSide.closed ? $0 : 100 - $0) }
+        return CallItLine(
+            shown: joined([shares[0], AppWords.space, AppWords.callItArrow, AppWords.space, shares[1]]),
+            spoken: joined([AppWords.callItWentFrom, AppWords.space, shares[0], AppWords.space, AppWords.callItTo, AppWords.space, shares[1]])
+        )
     }
 
     /// "Sell for 123", the button.
@@ -192,37 +210,22 @@ enum CallItLines {
         return joined([AppWords.callItSellFor, AppWords.space, try number(price)])
     }
 
-    /// "Sold for 123 flakes. Your pick still counts."
-    static func sold(_ price: Int) throws -> ShownText {
-        return spaced([joined([AppWords.callItSoldFor, AppWords.space, try flakes(price), AppWords.callItStop]), AppWords.callItStillCounts])
-    }
-
-    /// Why flakes are neither put on nor sold: "A closing was up for Tuesday, so flakes are locked.", for good; else
-    /// "Flakes are paused until the next update comes in."
-    static func none(_ pick: CallItPick) throws -> ShownText {
-        guard pick.posted == true else {
-            return AppWords.callItPaused
-        }
-        return joined([AppWords.callItWasUp, AppWords.space, try SiteFormat.weekday(pick.day), AppWords.callItFlakesLocked])
-    }
-
-    /// "You already put flakes on another school for Tuesday."
-    static func elsewhere(_ day: String) throws -> ShownText {
-        return joined([AppWords.callItElsewhere, AppWords.space, try SiteFormat.weekday(day), AppWords.callItStop])
-    }
-
-    /// "No closing was up for Tuesday when we checked. Was your school closed or remote?"
-    static func asks(_ asked: CallItAsk) throws -> ShownText {
+    /// "Was your school closed Tuesday?"; to VoiceOver "No closing was up for Tuesday when we checked. Was your school
+    /// closed or remote?"
+    static func asks(_ asked: CallItAsk) throws -> CallItLine {
         let day = try name(asked.pick.day, isNear: asked.isNear)
-        return spaced([joined([AppWords.callItNoClosing, AppWords.space, day, AppWords.space, AppWords.callItWhenChecked]), AppWords.callItWasIt])
+        return CallItLine(
+            shown: joined([AppWords.callItWasClosedOn, AppWords.space, day, AppWords.callItAsks]),
+            spoken: spaced([joined([AppWords.callItNoClosing, AppWords.space, day, AppWords.space, AppWords.callItWhenChecked]), AppWords.callItWasIt])
+        )
     }
 
-    /// "You’ll know by Tuesday afternoon.": a closing settles a pick sooner, nothing posted at 3:30 PM. "…
-    /// at the school." for a reader whose own afternoon is over by then.
+    /// "You’ll know by Tuesday afternoon": a closing settles a pick sooner, nothing posted at 3:30 PM. "…
+    /// at the school" for a reader whose own afternoon is over by then.
     private static func know(_ pick: CallItPick, zone: String?) throws -> ShownText {
         let whose = pick.isToldAfterTheAfternoon(of: zone) ? [AppWords.space, AppWords.callItAtSchool] : []
         let day = [AppWords.callItKnow, AppWords.space, try SiteFormat.weekday(pick.day), AppWords.space, AppWords.callItAfternoon]
-        return joined(day + whose + [AppWords.callItStop])
+        return joined(day + whose)
     }
 
     /// "Picks for Tuesday are locked."
@@ -230,28 +233,59 @@ enum CallItLines {
         return joined([AppWords.callItPicksFor, AppWords.space, try SiteFormat.weekday(day), AppWords.space, AppWords.callItAreLocked])
     }
 
-    /// In the question's place, when the next pick shows: "Your next pick shows up here on
-    /// Sunday.", "… later today." or, with a long break before it or a week or more ahead, "… Sunday,
-    /// Jan 3."; where no day can be named, "… the day before school." On an evening whose picks 9 PM has
-    /// closed, "Picks for Tuesday are locked." before it, until the school's midnight.
+    /// In the question's place, over the day the next pick shows: "No pick tonight"; "No pick yet" where one may still
+    /// come up today or no day can be named; "Picks are locked" on an evening whose picks 9 PM has closed, until the
+    /// school's midnight, "Picks for Tuesday are locked." to VoiceOver.
+    static func noPick(_ next: CallItNext?) -> CallItLine {
+        if let over = next?.closed.flatMap({ try? locked($0) }) {
+            return CallItLine(shown: AppWords.callItAllLocked, spoken: over)
+        }
+        let title = next.map { $0.isToday ? AppWords.callItNoPickYet : AppWords.callItNoPick } ?? AppWords.callItNoPickYet
+        return CallItLine(shown: title, spoken: title)
+    }
+
+    /// Under it: "Come back Sunday", "Come back later today" or, with a long break before it or a week or more ahead,
+    /// "Come back Sunday, Jan 3"; where no day can be named, "Come back the night before school".
     static func waits(_ next: CallItNext?) -> ShownText {
-        let when = next.flatMap { try? day($0) } ?? AppWords.callItBeforeSchool
-        let shows = joined([AppWords.callItNext, AppWords.space, when, AppWords.callItStop])
-        let over = next?.closed.flatMap { try? locked($0) }
-        return spaced([over, shows].compactMap { $0 })
+        let when = next.flatMap { try? day($0) } ?? AppWords.callItNightBefore
+        return joined([AppWords.callItComeBack, AppWords.space, when])
     }
 
     private static func day(_ next: CallItNext) throws -> ShownText {
         if next.isToday {
             return AppWords.callItLater
         }
-        if next.isDated {
-            return try SiteFormat.weekdayAndDay(next.shows)
-        }
-        return joined([AppWords.callItOn, AppWords.space, try SiteFormat.weekday(next.shows)])
+        return next.isDated ? try SiteFormat.weekdayAndDay(next.shows) : try SiteFormat.weekday(next.shows)
     }
 
-    /// How the school's last pick went. Closed, right: "You got Tuesday right. Won 156 flakes."; Open, right: "Your
+    /// What the card of a settled pick says: "You were right", "Not this time" or "Called off".
+    static func headline(_ end: CallItEnd) -> ShownText {
+        switch end {
+        case .won:
+            return AppWords.callItWereRight
+        case .lost:
+            return AppWords.callItNotThisTime
+        case .returned:
+            return AppWords.callItCalledOff
+        }
+    }
+
+    /// Under that, with flakes on it to the end: "+156", "−100" or "100 back"; nil with none.
+    static func change(_ pick: CallItPast) throws -> ShownText? {
+        guard pick.isOn else {
+            return nil
+        }
+        switch pick.end {
+        case .won:
+            return joined([AppWords.callItPlus, try number(pick.pays)])
+        case .lost:
+            return joined([AppWords.callItMinus, try number(pick.flakes)])
+        case .returned:
+            return joined([try number(pick.flakes), AppWords.space, AppWords.callItGivenBack])
+        }
+    }
+
+    /// How the school's last pick went, a tap on that card away and in its place to VoiceOver. Closed, right: "You got Tuesday right. Won 156 flakes."; Open, right: "Your
     /// pick for Tuesday won 278 flakes."; Open, wrong: "Tuesday was posted closed or remote, so Closed wins.";
     /// Closed, wrong: "No closing was up for Tuesday when we checked, so Open wins."; given back: "Tuesday doesn’t
     /// count. Your 100 flakes are back." A day further off than its weekday tells is "Tue, Jan 12".
@@ -294,7 +328,7 @@ enum CallItLines {
     /// chance of no school. What do you call?" `shown` is the chance over its tiles, the site's now, whatever the
     /// pick was made at.
     static func asking(_ pick: CallItPick, shown: Int) throws -> PickShare {
-        let says = joined([AppWords.callItSays, AppWords.space, try chance(shown), AppWords.callItStop])
+        let says = joined([AppWords.callItSays, AppWords.space, try whole(shown), AppWords.space, AppWords.callItChance, AppWords.callItStop])
         return PickShare(spaced([joined([try called(pick.side, try SiteFormat.weekday(pick.day)), AppWords.callItStop]), says, AppWords.callItAsksFriend]))
     }
 
@@ -325,13 +359,22 @@ enum CallItLines {
         return joined([AppWords.callItICalled, AppWords.space, side(picked), AppWords.space, AppWords.callItFor, AppWords.space, day])
     }
 
-    /// The six lines under "How it works": when a pick is made, when flakes can go on it, what they bring and are sold
-    /// for, which side a posting is, what flakes are, and what the flame counts. CallItTests holds each to the game.
-    static let works = [
-        AppWords.callItWorksPick, AppWords.callItWorksPut, AppWords.callItWorksWin, AppWords.callItWorksSides, AppWords.callItWorksPoints, AppWords.callItWorksStreak,
+    /// The four lines behind the "?".
+    static let steps = [AppWords.callItStepPick, AppWords.callItStepFlakes, AppWords.callItStepSell, AppWords.callItStepStreak]
+
+    /// "All rules": when a pick is made and told, which side a posting is, when flakes can go on it, what they bring and
+    /// are sold for, when they are locked, what they are, and what the flame counts. CallItTests holds each to the game.
+    static let rules = [
+        AppWords.callItWorksPick, AppWords.callItWorksHours, AppWords.callItWorksSides, AppWords.callItWorksKnow, AppWords.callItWorksMissed,
+        AppWords.callItWorksPut, AppWords.callItWorksWin, AppWords.callItWorksSold, AppWords.callItWorksLocked, AppWords.callItWorksPoints, AppWords.callItWorksStreak,
     ]
 
-    /// The record under "Your picks": "Right this year: you 12 of 15, the forecast 13 of 15." and "Best streak
+    /// "14 of 17 right", on the line of "Your picks": the person's picks of this school year.
+    static func right(_ record: CallItRecord) -> ShownText? {
+        return record.year.flatMap { counts in try? joined([share(counts.yours, of: counts.told), AppWords.space, AppWords.callItOfRight]) }
+    }
+
+    /// The record at the end of the rules: "Right this year: you 12 of 15, the forecast 13 of 15." and "Best streak
     /// 6", each where there is one.
     static func record(_ record: CallItRecord) -> [ShownText] {
         let year = record.year.flatMap { counts in try? thisYear(counts) }
@@ -349,13 +392,8 @@ enum CallItLines {
         return joined([try number(right), AppWords.space, AppWords.of, AppWords.space, try number(told)])
     }
 
-    /// "Picked ", before the side's word.
-    static func picked() -> ShownText {
-        return joined([AppWords.callItPicked, AppWords.space])
-    }
-
-    /// "Won 156", "Lost 100" or "Got back 100"; "Right", "Wrong" or "Doesn’t count" with no flakes on it; "Sold for 123"
-    /// however a sold one went; "Waiting" for a pick not settled yet.
+    /// What the row of a pick ends with: "+156" or "−100"; "100 back"; "Right", "Wrong" or "Called off" with no flakes on
+    /// it; "Sold for 123" however a sold one went; "Waiting" for a pick not settled yet.
     static func end(_ pick: CallItPast?) throws -> ShownText {
         guard let settled = pick else {
             return AppWords.callItWaiting
@@ -363,14 +401,33 @@ enum CallItLines {
         if let price = settled.sold {
             return joined([AppWords.callItSoldFor, AppWords.space, try number(price)])
         }
+        if let brought = try change(settled) {
+            return brought
+        }
         switch settled.end {
         case .won:
-            return settled.isOn ? joined([AppWords.callItWon, AppWords.space, try number(settled.pays)]) : AppWords.callItRowRight
+            return AppWords.callItRowRight
         case .lost:
-            return settled.isOn ? joined([AppWords.callItLost, AppWords.space, try number(settled.flakes)]) : AppWords.callItRowWrong
+            return AppWords.callItRowWrong
         case .returned:
-            return settled.isOn ? joined([AppWords.callItBack, AppWords.space, try number(settled.flakes)]) : AppWords.callItRowNoCount
+            return AppWords.callItCalledOff
         }
+    }
+
+    /// The whole row to VoiceOver: "Wed, Jan 13. Picked Closed. Won 156", with "Lost 100" and "Got back 100" for the signs.
+    static func spoken(_ day: ShownText, _ side: CallSide, _ pick: CallItPast?) throws -> ShownText {
+        var how = try end(pick)
+        if let settled = pick, settled.isOn {
+            switch settled.end {
+            case .won:
+                how = joined([AppWords.callItWon, AppWords.space, try number(settled.pays)])
+            case .lost:
+                how = joined([AppWords.callItLost, AppWords.space, try number(settled.flakes)])
+            case .returned:
+                how = joined([AppWords.callItBack, AppWords.space, try number(settled.flakes)])
+            }
+        }
+        return sentences([day, joined([AppWords.callItPicked, AppWords.space, self.side(side)]), how])
     }
 
     /// A count as the site writes it: "1,240".
@@ -381,6 +438,11 @@ enum CallItLines {
     /// A whole percent as the site writes a chance: "64%".
     private static func whole(_ percent: Int) throws -> ShownText {
         return try SiteFormat.chance(Double(percent) / 100)
+    }
+
+    /// Lines of the page as sentences, for VoiceOver to stop between.
+    static func sentences(_ lines: [ShownText]) -> ShownText {
+        return spaced(lines.map { $0.drawnString.hasSuffix(AppWords.callItStop.drawnString) ? $0 : joined([$0, AppWords.callItStop]) })
     }
 
     /// Sentences, one after another.

@@ -2,45 +2,72 @@ import Foundation
 import XCTest
 @testable import SnowlightCore
 
-/// The Call it tab as VoiceOver reads it.
+/// The Call it tab as VoiceOver reads it, and as a person sees it.
 enum Heard {
     /// From the result down to the last row, an element a line, in the page's order (CallIt/CallItPage.swift): a tile
     /// and a row are one element each, their words joined; the picked tile has the selected trait, and one that can be
-    /// tapped is a button; so are the buttons of the question to the person, of the result and of the card about flakes,
-    /// each amount on it, and "Send to a friend" under the fine print. How it works is left out.
+    /// tapped is a button; so are the buttons of the question to the person, of the result and of the flakes, each amount,
+    /// and "Send to a friend". What the "?" opens is left out.
     static func page(_ model: CallItModel, file: StaticString = #filePath, line: UInt = #line) -> [String] {
         func button(_ text: ShownText) -> String {
             return text.drawnString + ", button"
         }
+        func bare(_ text: ShownText?) -> String? {
+            return text.map { String($0.drawnString.dropLast()) }
+        }
         var all: [String] = []
         if let asked = model.asks {
-            all += [asked.words.drawnString, button(asked.yes), button(asked.no)]
+            all += [asked.words.spoken.drawnString, button(asked.yes), button(asked.no)]
         }
         if let result = model.result {
             all.append(result.words.drawnString)
+            all += [result.next?.drawnString].compactMap { $0 }
             all += [result.saysClosed, result.send?.button].compactMap { $0.map(button) }
         }
         if let question = model.question {
             all.append(question.asks.drawnString)
-            all += question.split.map { [$0.closed.drawnString, $0.open.drawnString] } ?? []
+            all += question.unshown.map { [plain($0, file: file, line: line)] } ?? []
             all += question.tiles.map { tile in
                 let traits = [tile.isPicked ? "selected" : nil, tile.canTap ? "button" : nil]
-                return ([tile.word.drawnString, tile.pays?.drawnString] + traits).compactMap { $0 }.joined(separator: ", ")
+                return ([tile.word.drawnString, bare(tile.spoken)] + traits).compactMap { $0 }.joined(separator: ", ")
             }
             if let card = question.card {
-                all += [card.title, card.line].compactMap { $0.map { $0.drawnString.replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ") } }
                 all += card.amounts.map { $0.spoken.drawnString + ($0.flakes == card.put?.flakes ? ", selected, button" : ", button") }
-                all += card.put.map { [button($0.button), plain($0.loses, file: file, line: line)] } ?? []
+                all += card.put.map { [$0.button.spoken.drawnString + ", button"] } ?? []
+                all += card.stake.map { [$0.words, $0.move?.spoken ?? $0.wins].compactMap { $0?.drawnString } } ?? []
                 all += card.sale.map { [button($0.button)] } ?? []
             }
-            all.append(plain(question.fine, file: file, line: line))
+            all += question.fine.map { [plain($0.spoken, file: file, line: line)] } ?? []
             all += question.send.map { [button($0.button)] } ?? []
         }
-        all += model.line.map { [plain($0, file: file, line: line)] } ?? []
-        all += model.rows.map { row in
-            return [row.day.drawnString, row.picked.drawnString + row.word.drawnString, row.end?.drawnString ?? "nothing"].joined(separator: ", ")
-        }
+        all += rest(model, file: file, line: line).map { [$0] } ?? []
+        all += rows(model.rows)
         return all
+    }
+
+    /// Where no pick can be made: "No pick tonight. Come back Sunday."
+    static func rest(_ model: CallItModel, file: StaticString = #filePath, line: UInt = #line) -> String? {
+        let words = [model.noPick?.spoken, model.line?.spoken].compactMap { $0 }
+        return words.isEmpty ? nil : plain(CallItLines.sentences(words), file: file, line: line)
+    }
+
+    /// The rows: "Wed, Jan 13, Picked Closed, Won 156".
+    static func rows(_ rows: [CallItModel.Row]) -> [String] {
+        return rows.map { $0.spoken.drawnString.dropLast().replacingOccurrences(of: ". ", with: ", ") }
+    }
+
+    /// What a person sees of it, from the same place down, but for the callout, the rows and what a tap on the card opens.
+    static func seen(_ model: CallItModel) -> [String] {
+        var all: [ShownText?] = [model.asks?.words.shown, model.asks?.yes, model.asks?.no, model.result?.title, model.result?.change]
+        if let question = model.question {
+            all.append(question.asks)
+            all += question.tiles.flatMap { [$0.word, $0.number.map { ShownText($0.drawnString + "%") }] }
+            all += question.card?.amounts.map { $0.number } ?? []
+            all += [question.card?.put?.button.shown, question.card?.stake?.words, question.card?.stake?.move?.shown, question.card?.stake?.wins, question.card?.sale?.button]
+            all.append(question.fine?.shown)
+        }
+        all += [model.noPick?.shown, model.line?.shown, model.listTitle, model.record]
+        return all.compactMap { $0?.drawnString.replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ") }
     }
 
     /// The characters of a text, a no-break space as a space, and held to its form: whole sentences, none said
@@ -159,7 +186,7 @@ final class CallItWaitTests: XCTestCase {
     /// The fine print or the line, whichever stands there.
     private func said(_ book: CallItBook, _ input: MySchoolInput, file: StaticString = #filePath, line: UInt = #line) -> String {
         let model = callItModel(book.seen(input), input)
-        return (model.question?.fine ?? model.line).map { Heard.plain($0, file: file, line: line) } ?? "nothing"
+        return (model.question?.fine?.spoken ?? model.question?.unshown).map { Heard.plain($0, file: file, line: line) } ?? Heard.rest(model, file: file, line: line) ?? "nothing"
     }
 
     // A pick's whole life ------------------------------------------------------------------------
@@ -171,28 +198,28 @@ final class CallItWaitTests: XCTestCase {
         let place = Place()
         let first = try look(place, moment("2027-01-11", 15, 30), 0.64)
         XCTAssertEqual(Heard.page(callItModel(CallItBook(), first)), [
-            "Closed or open Tuesday?", "64% chance of no school", "36% open", "Closed, button", "Open, button",
-            "Your pick is free. Then you can put flakes on it. The closings we find decide it. Picks close at 9:00 PM.",
+            "Closed or open Tuesday?", "Closed, 64% chance of no school, button", "Open, 36%, button",
+            "Picks close at 9 PM.",
         ])
         var book = CallItBook().picking(.closed, in: first)
         XCTAssertEqual(Heard.page(callItModel(book, first)), [
-            "Closed or open Tuesday?", "64% chance of no school", "36% open", "Closed, selected, button", "Open, button",
-            "Put flakes on Closed?", "50 flakes, button", "100 flakes, button", "250 flakes, button",
-            "Your pick is free. The closings we find decide it. Picks close at 9:00 PM. You’ll know by Tuesday afternoon. Flakes have no cash value.",
+            "Closed or open Tuesday?", "Closed, 64% chance of no school, selected, button", "Open, 36%, button",
+            "50 flakes, button", "100 flakes, button", "250 flakes, button",
+            "Picks close at 9 PM. You’ll know by Tuesday afternoon.",
             "Send to a friend, button",
         ])
 
         let moved = [
-            "Closed or open Tuesday?", "81% chance of no school", "19% open", "Closed, selected, button", "Open, button",
-            "Your pick is free. The closings we find decide it. Picks close at 9:00 PM. You’ll know by Tuesday afternoon.",
+            "Closed or open Tuesday?", "Closed, 81% chance of no school, selected, button", "Open, 19%, button",
+            "Picks close at 9 PM. You’ll know by Tuesday afternoon.",
             "Send to a friend, button",
         ]
         let closed = [
-            "Closed or open Tuesday?", "81% chance of no school", "19% open", "Closed, selected", "Open",
+            "Closed or open Tuesday?", "Closed, 81% chance of no school, selected", "Open, 19%",
             "Picks for Tuesday are locked. You’ll know by Tuesday afternoon.", "Send to a friend, button",
         ]
-        // From 7:30 AM the site's chance is Wednesday's: the bar goes, and with it the button, whose text says it.
-        let day = ["Closed or open Tuesday?"] + closed[3...].dropLast()
+        // From 7:30 AM the site's chance is Wednesday's: the percents go, and with it the button, whose text says it.
+        let day = ["Closed or open Tuesday?", "Closed, selected", "Open", closed[3]]
         let untold = day.dropLast() + ["Picks for Tuesday are locked. Still waiting for Tuesday’s closings."]
         let nine = try moment("2027-01-11", 21)
         let half = try moment("2027-01-12", 15, 30)
@@ -216,20 +243,21 @@ final class CallItWaitTests: XCTestCase {
         // A closings file made since 3:30 PM brings Wednesday's question. Where it can't tell Tuesday, with no season's
         // count beside it, Tuesday's pick is a row; and it is one with no file at all, once its day is over.
         let wednesday = [
-            "Closed or open Wednesday?", "30% chance of no school", "70% open", "Closed, button", "Open, button",
-            "Your pick is free. Then you can put flakes on it. The closings we find decide it. Picks close at 9:00 PM.",
+            "Closed or open Wednesday?", "Closed, 30% chance of no school, button", "Open, 70%, button",
+            "Picks close at 9 PM.",
         ]
         let next = try input(place, closings(half), predictions(half, 0.3, zone: place.zone), nil, now: half)
-        XCTAssertEqual(Heard.page(callItModel(book.seen(next), next)), wednesday + ["Tue, Jan 12, Picked Closed, Waiting"])
+        XCTAssertEqual(Heard.page(callItModel(book.seen(next), next)), wednesday)
+        XCTAssertEqual(Heard.rows(callItRows(book.seen(next), "000000000002", shown: "2027-01-13")), ["Tue, Jan 12, Picked Closed, Waiting"])
         let over = try input(place, nil, nil, nil, now: moment("2027-01-13", 0))
-        XCTAssertEqual(Heard.page(callItModel(book.seen(over), over)), ["Snowlight can’t reach its data right now.", "Tue, Jan 12, Picked Closed, Waiting"])
+        XCTAssertEqual(Heard.page(callItModel(book.seen(over), over)), ["Can’t get the closings. Still trying.", "Tue, Jan 12, Picked Closed, Waiting"])
         // The answer.
         let told = try look(place, moment("2027-01-12", 15, 35), 0.3)
         XCTAssertEqual(
             Heard.page(callItModel(book.seen(told), told)),
             ["No closing was up for Tuesday when we checked, so Open wins.", "My school was closed, button", "Send to a friend, button"] + wednesday
-                + ["Tue, Jan 12, Picked Closed, Wrong"]
         )
+        XCTAssertEqual(Heard.rows(callItRows(book.seen(told), "000000000002", shown: "2027-01-13")), ["Tue, Jan 12, Picked Closed, Wrong"])
         let sooner = try look(place, moment("2027-01-12", 5, 30), 0.81, closed: ["2027-01-12"])
         XCTAssertEqual(Heard.page(callItModel(book.seen(sooner), sooner)).first, "You got Tuesday right.", "a closing settles sooner")
     }
@@ -279,16 +307,16 @@ final class CallItWaitTests: XCTestCase {
     /// The same days with no pick made. For the three hours from 9 PM to midnight the line says what has closed.
     func testAnEveningWithoutAPick() throws {
         let place = Place()
-        let closed = "Picks for Tuesday are locked. Your next pick shows up here on Tuesday."
+        let closed = "Picks for Tuesday are locked. Come back Tuesday."
         let nine = try moment("2027-01-11", 21)
         let midnight = try moment("2027-01-12", 0)
         for (name, input, words) in [
-            ("Monday, 3:29 PM", try look(place, moment("2027-01-11", 15, 30) - 1, 0.64), "Your next pick shows up here later today."),
+            ("Monday, 3:29 PM", try look(place, moment("2027-01-11", 15, 30) - 1, 0.64), "No pick yet. Come back later today."),
             ("9:00 PM", try look(place, nine, 0.81, files: 5), closed),
             ("9:05 PM", try look(place, moment("2027-01-11", 21, 5), 0.81), closed),
             ("11:59 PM", try look(place, midnight - 1, 0.81, files: 5), closed),
-            ("Tuesday, midnight", try look(place, midnight, 0.81, files: 5), "Your next pick shows up here later today."),
-            ("6 AM", try look(place, moment("2027-01-12", 6), 0.81), "Your next pick shows up here later today."),
+            ("Tuesday, midnight", try look(place, midnight, 0.81, files: 5), "No pick yet. Come back later today."),
+            ("6 AM", try look(place, moment("2027-01-12", 6), 0.81), "No pick yet. Come back later today."),
         ] {
             XCTAssertEqual(Heard.page(callItModel(CallItBook(), input)), [words], name)
         }
@@ -296,7 +324,7 @@ final class CallItWaitTests: XCTestCase {
             let open = try look(place, moment("2027-01-11", hour, minutes), 0.81)
             XCTAssertEqual(
                 said(CallItBook(), open),
-                "Your pick is free. The closings we find decide it. Picks close at 9:00 PM."
+                "Picks close at 9 PM."
             )
         }
         // A phone whose clock is slow: a file's own stamp says that 9 PM is past.
@@ -314,14 +342,14 @@ final class CallItWaitTests: XCTestCase {
         let know = "You’ll know by Tuesday afternoon."
         let there = "You’ll know by Tuesday afternoon at the school."
         let readers: [(zone: String, viewer: String, closes: String, know: String, next: String, after: String)] = [
-            ("America/New_York", "America/Denver", "7:00 PM", know, "on Tuesday.", "on Tuesday."),
-            ("America/New_York", "Pacific/Honolulu", "4:00 PM", know, "on Tuesday.", "on Tuesday."),
-            ("America/Los_Angeles", "America/Chicago", "11:00 PM", know, "on Tuesday.", "later today."),
-            ("America/Los_Angeles", "America/New_York", "12:00 AM", there, "later today.", "later today."),
-            ("America/New_York", "Europe/London", "2:00 AM", there, "later today.", "later today."),
-            ("America/New_York", "Asia/Tokyo", "11:00 AM", there, "on Wednesday.", "on Wednesday."),
-            ("Pacific/Honolulu", "America/New_York", "2:00 AM", there, "later today.", "later today."),
-            ("Pacific/Guam", "America/New_York", "6:00 AM", know, "on Tuesday.", "on Tuesday."),
+            ("America/New_York", "America/Denver", "7 PM", know, "on Tuesday.", "on Tuesday."),
+            ("America/New_York", "Pacific/Honolulu", "4 PM", know, "on Tuesday.", "on Tuesday."),
+            ("America/Los_Angeles", "America/Chicago", "11 PM", know, "on Tuesday.", "later today."),
+            ("America/Los_Angeles", "America/New_York", "12 AM", there, "later today.", "later today."),
+            ("America/New_York", "Europe/London", "2 AM", there, "later today.", "later today."),
+            ("America/New_York", "Asia/Tokyo", "11 AM", there, "on Wednesday.", "on Wednesday."),
+            ("Pacific/Honolulu", "America/New_York", "2 AM", there, "later today.", "later today."),
+            ("Pacific/Guam", "America/New_York", "6 AM", know, "on Tuesday.", "on Tuesday."),
         ]
         for reader in readers {
             let place = Place(zone: reader.zone, viewer: reader.viewer)
@@ -334,7 +362,7 @@ final class CallItWaitTests: XCTestCase {
             XCTAssertEqual(book.open.count, 1, here)
             XCTAssertEqual(
                 said(book, try look(place, when("2027-01-11", 20, 30), 0.81)),
-                "Your pick is free. The closings we find decide it. Picks close at \(reader.closes). \(reader.know)",
+                "Picks close at \(reader.closes). \(reader.know)",
                 here
             )
             for (day, hour, minutes) in [("2027-01-11", 21, 0), ("2027-01-12", 6, 0), ("2027-01-12", 15, 29)] as [(String, Int64, Int64)] {
@@ -347,9 +375,9 @@ final class CallItWaitTests: XCTestCase {
             XCTAssertEqual(book.seen(told).past.first?.end, .lost, here)
             // With no pick made.
             let nine = try look(place, when("2027-01-11", 21), 0.81)
-            XCTAssertEqual(said(CallItBook(), nine), "Picks for Tuesday are locked. Your next pick shows up here \(reader.next)", here)
+            XCTAssertEqual(said(CallItBook(), nine), "Picks for Tuesday are locked. Come back \(reader.next.replacingOccurrences(of: "on ", with: ""))", here)
             let midnight = try look(place, when("2027-01-12", 0), 0.81)
-            XCTAssertEqual(said(CallItBook(), midnight).replacingOccurrences(of: "Your next pick shows up here ", with: ""), reader.after, here)
+            XCTAssertEqual(said(CallItBook(), midnight), (reader.after.hasPrefix("on ") ? "No pick tonight. Come back " : "No pick yet. Come back ") + reader.after.replacingOccurrences(of: "on ", with: ""), here)
         }
         // A phone set to a zone the app has no clock for is told the school's own.
         var nowhere = try look(Place(), moment("2027-01-11", 21), 0.64)
@@ -367,43 +395,45 @@ final class CallItWaitTests: XCTestCase {
         let place = Place()
         let thursday = try look(place, moment("2027-01-14", 20), 0.4)
         let book = CallItBook().picking(.open, in: thursday)
-        XCTAssertEqual(said(book, thursday).hasSuffix("Picks close at 9:00 PM. You’ll know by Friday afternoon. Flakes have no cash value."), true)
+        XCTAssertEqual(said(book, thursday).hasSuffix("Picks close at 9 PM. You’ll know by Friday afternoon."), true)
         let closed = "Picks for Friday are locked. You’ll know by Friday afternoon."
         let untold = "Picks for Friday are locked. Still waiting for Friday’s closings."
         for (name, input, words) in [
             ("Thursday, 9 PM", try look(place, moment("2027-01-14", 21), 0.4), closed),
             ("Friday, 3:29 PM", try look(place, moment("2027-01-15", 15, 29), 0.4), closed),
             ("3:30 PM, a closings file of 3:25", try look(place, moment("2027-01-15", 15, 30), 0.4, files: 5), untold),
-            ("3:35 PM", try look(place, moment("2027-01-15", 15, 35), 0.4), "Your next pick shows up here on Monday."),
         ] {
             XCTAssertEqual(said(book, input), words, name)
         }
+        // How Friday went stands there then, and when to come back is a tap on it away.
+        let friday = try look(place, moment("2027-01-15", 15, 35), 0.4)
+        XCTAssertEqual(callItModel(book.seen(friday), friday).result?.next?.drawnString, "Come back Monday")
         let saturday = try look(place, moment("2027-01-16", 0), 0.4, files: 515)
         XCTAssertEqual(Heard.page(callItModel(book.seen(saturday), saturday)), [
-            "Your next pick shows up here the day before school.", "Fri, Jan 15, Picked Open, Waiting",
+            "No pick yet. Come back the night before school.", "Fri, Jan 15, Picked Open, Waiting",
         ])
         let told = try look(place, moment("2027-01-15", 15, 35), 0.4)
         XCTAssertEqual(Heard.page(callItModel(book.seen(told), told)), [
-            "No closing was up for Friday when we checked, so Open wins.", "Send to a friend, button", "Your next pick shows up here on Monday.", "Fri, Jan 15, Picked Open, Right",
+            "No closing was up for Friday when we checked, so Open wins.", "Come back Monday", "Send to a friend, button", "Fri, Jan 15, Picked Open, Right",
         ])
 
         for (day, words) in [
-            ("2027-01-14", "Picks for Friday are locked. Your next pick shows up here on Monday."),
+            ("2027-01-14", "Picks for Friday are locked. Come back Monday."),
             // Saturday, and then the third Monday of January: no pick was asked for.
-            ("2027-01-15", "Your next pick shows up here on Monday."), ("2027-01-16", "Your next pick shows up here on Monday."),
-            ("2027-01-17", "Your next pick shows up here on Monday."),
-            ("2027-01-18", "Picks for Tuesday are locked. Your next pick shows up here on Tuesday."),
+            ("2027-01-15", "No pick tonight. Come back Monday."), ("2027-01-16", "No pick tonight. Come back Monday."),
+            ("2027-01-17", "No pick tonight. Come back Monday."),
+            ("2027-01-18", "Picks for Tuesday are locked. Come back Tuesday."),
             // The winter break: December 18 is the first of the days many schools take off.
-            ("2026-12-16", "Picks for Thursday are locked. Your next pick shows up here Sunday, Jan 3."),
-            ("2026-12-17", "Your next pick shows up here Sunday, Jan 3."), ("2027-01-02", "Your next pick shows up here Sunday, Jan 3."),
-            ("2027-01-03", "Picks for Monday are locked. Your next pick shows up here Monday, Jan 4."),
+            ("2026-12-16", "Picks for Thursday are locked. Come back Sunday, Jan 3."),
+            ("2026-12-17", "No pick tonight. Come back Sunday, Jan 3."), ("2027-01-02", "No pick tonight. Come back Sunday, Jan 3."),
+            ("2027-01-03", "Picks for Monday are locked. Come back Monday, Jan 4."),
         ] {
             let input = try look(place, moment(day, 21, 5), 0.4)
             XCTAssertEqual(said(CallItBook(), input), words, day)
         }
         // A day already posted could not be picked: what stands on the map says why.
         let posted = try look(place, moment("2027-01-11", 21, 5), 0.4, closed: ["2027-01-12"])
-        XCTAssertEqual(said(CallItBook(), posted), "Your next pick shows up here on Tuesday.")
+        XCTAssertEqual(said(CallItBook(), posted), "No pick tonight. Come back Tuesday.")
     }
 
     // Send to a friend -------------------------------------------------------------------------------
@@ -451,7 +481,7 @@ final class CallItWaitTests: XCTestCase {
             ("10 AM of the day", try look(place, moment("2027-01-12", 10), 0.3)),
         ] {
             let question = try XCTUnwrap(callItModel(book, input).question, name)
-            XCTAssertEqual(question.split == nil, question.send == nil, name)
+            XCTAssertEqual(question.tiles[0].number == nil, question.send == nil, name)
             XCTAssertNil(question.send, name)
         }
     }
@@ -566,7 +596,7 @@ final class CallItWaitTests: XCTestCase {
         let book = try picked()
         let eight = try moment("2027-01-11", 20)
         let closed = "Picks for Tuesday are locked. You’ll know by Tuesday afternoon."
-        let open = "The closings we find decide it. You’ll know by Tuesday afternoon."
+        let open = "You’ll know by Tuesday afternoon."
         XCTAssertEqual(said(book, try look(place, eight, 0.64, closed: ["2027-01-12"])), closed)
 
         let fresh = try look(place, eight, 0.64)
@@ -601,7 +631,7 @@ final class CallItWaitTests: XCTestCase {
                 let end = try moment("2027-01-13", 0, 5, zone)
                 while now < end {
                     let model = callItModel(book, at(now, input))
-                    let words = model.question.map { $0.fine.drawnString } ?? model.rows.first?.end?.drawnString ?? "nothing"
+                    let words = model.question?.fine?.spoken.drawnString ?? model.rows.first?.end.drawnString ?? "nothing"
                     if told.last?.words != words {
                         told.append((now, words))
                     }
@@ -612,7 +642,7 @@ final class CallItWaitTests: XCTestCase {
                 }
                 let turns = [try moment("2027-01-11", 21, 0, zone), try moment("2027-01-12", 15, 30, zone), try moment("2027-01-13", 0, 0, zone)]
                 XCTAssertEqual(told.map { String($0.words.prefix(45)) }, [
-                    "The closings we find decide it. You’ll know b", "Picks for Tuesday are locked. You’ll know by ",
+                    viewer == "Asia/Tokyo" ? "You’ll know by Tuesday afternoon at the schoo" : "You’ll know by Tuesday afternoon.", "Picks for Tuesday are locked. You’ll know by ",
                     "Picks for Tuesday are locked. Still waiting f", "Waiting",
                 ], "\(zone) in \(viewer)")
                 for (turn, look) in zip(turns, told.dropFirst()) {

@@ -111,7 +111,7 @@ final class CallItRecordTests: XCTestCase {
     }
 
     private func words(_ book: CallItBook, _ input: MySchoolInput) -> [String] {
-        return shownTexts(in: callItModel(book, input)).map { $0.drawnString }
+        return (shownTexts(in: callItModel(book, input)) + callItModel(book, input).howItWorks.record).map { $0.drawnString }
     }
 
     /// The lines of the record: the school year's as a screen has it, and the best streak kept. The screen has that
@@ -162,7 +162,7 @@ final class CallItRecordTests: XCTestCase {
         let all = words(book, shown)
         let title = try XCTUnwrap(all.firstIndex(of: "Your picks"))
         XCTAssertEqual(Array(all[title...].prefix(4)), [
-            "Your picks", "Right this year: you 19 of 19, the forecast 19 of 19.", "Fri, Jan 29", "Picked ",
+            "Your picks", "19 of 19 right", "Fri, Jan 29", "Right",
         ])
         XCTAssertEqual(record(try readBack(book), shown), record(book, shown))
     }
@@ -203,7 +203,7 @@ final class CallItRecordTests: XCTestCase {
     func testADayGivenBackCountsForNeither() throws {
         let back = try play([("2027-01-11", 0.6, .closed, .gone)])
         let monday = try afternoon("2027-01-11")
-        XCTAssertTrue(words(back, monday).contains("Doesn’t count"))
+        XCTAssertEqual(callItRows(back, monday.record.id, shown: nil).map { $0.end.drawnString }, ["Called off"])
         XCTAssertEqual(record(back, monday), [])
         let more = try play([("2027-01-12", 0.6, .closed, .closed), ("2027-01-13", 0.6, .open, .gone), ("2027-01-14", 0.2, .open, .open)], from: back)
         XCTAssertEqual(record(more, try afternoon("2027-01-14")), ["Right this year: you 2 of 2, the forecast 2 of 2.", "Best streak 2"])
@@ -291,7 +291,7 @@ final class CallItRecordTests: XCTestCase {
     func testTwoSchools() throws {
         let one = try play([("2027-01-11", 0.6, .closed, .closed)])
         let other = try afternoon("2027-01-11", school: 3)
-        XCTAssertEqual(words(one, other).suffix(2), ["Your picks", "Right this year: you 1 of 1, the forecast 1 of 1."])
+        XCTAssertEqual(words(one, other).suffix(3), ["Your picks", "1 of 1 right", "Right this year: you 1 of 1, the forecast 1 of 1."])
         let both = try play([("2027-01-12", 0.6, .open, .closed), ("2027-01-13", 0.2, .open, .open)], from: one, school: 3)
         for school in [1, 3] {
             let shown = try afternoon("2027-01-13", school: school)
@@ -422,7 +422,7 @@ final class CallItRecordTests: XCTestCase {
         let whole = try kept(best: good.best, year: good.year)
         XCTAssertEqual(record(whole, day), [year, "Best streak 6"])
         func rest(_ book: CallItBook) -> [String] {
-            return words(book, day).filter { text in !record(book, day).contains(text) }
+            return words(book, day).filter { text in !record(book, day).contains(text) && !text.hasSuffix(" right") }
         }
         XCTAssertTrue(rest(whole).contains("1,240 flakes"))
         for best in [nil, "-1", "1000000001", "9223372036854775808", "2.5", #""6""#, "null", "{}", "[]"] {

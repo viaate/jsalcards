@@ -16,17 +16,23 @@ final class TourWordsTests: XCTestCase {
     private static let cold = ["light-myschool-closed-cold.txt"]
     /// Call it's, by the states of `-tour.callit`.
     private static let callIt = [
-        "free": ["light-callit-free.txt"],
+        "free": ["light-callit-free.txt", "dark-callit-free.txt"],
         "picked": ["light-callit-picked.txt", "dark-callit-picked.txt", "duo/light-callit-picked.txt"],
         "chosen": ["light-callit-chosen.txt", "dark-callit-chosen.txt", "light-callit-chosen-ax5.txt"],
-        "on": ["light-callit-on.txt", "dark-callit-on.txt"],
-        "sold": ["light-callit-sold.txt"],
-        "won": ["light-callit-won.txt"],
-        "closed": ["light-callit-closed.txt"],
-        "waits": ["light-callit-waits.txt"],
-        "told": ["light-callit-told.txt"],
-        "asks": ["light-callit-asks.txt"],
-        "first": ["light-callit-first.txt", "light-callit-first-ax5.txt"],
+        "on": ["light-callit-on.txt", "dark-callit-on.txt", "light-callit-on-ax5.txt"],
+        "sold": ["light-callit-sold.txt", "dark-callit-sold.txt"],
+        "won": ["light-callit-won.txt", "dark-callit-won.txt"],
+        "closed": ["light-callit-closed.txt", "dark-callit-closed.txt"],
+        "waits": ["light-callit-waits.txt", "dark-callit-waits.txt"],
+        "told": ["light-callit-told.txt", "dark-callit-told.txt"],
+        "asks": ["light-callit-asks.txt", "dark-callit-asks.txt"],
+        "first": ["light-callit-first.txt", "dark-callit-first.txt", "light-callit-first-ax5.txt"],
+        "used": ["light-callit-used.txt", "dark-callit-used.txt"],
+        "how": ["light-callit-how.txt", "dark-callit-how.txt", "light-callit-how-ax5.txt"],
+        "rules": ["light-callit-rules.txt", "dark-callit-rules.txt"],
+        "detail": ["light-callit-detail.txt", "dark-callit-detail.txt"],
+        "back": ["light-callit-back.txt", "dark-callit-back.txt"],
+        "break": ["light-callit-break.txt", "dark-callit-break.txt"],
     ]
     private static let slow = ["light-myschool-slow.txt"]
     private static let cantReach = ["light-myschool-cant-reach.txt", "dark-myschool-cant-reach.txt"]
@@ -134,46 +140,71 @@ final class TourWordsTests: XCTestCase {
     /// changed there alone fails on the Mac, on the words the app then writes.
     func testCallIt() throws {
         for (state, files) in Self.callIt {
-            try hold(files, to: try played(state))
+            let page = try played(state)
+            try hold(files, to: page, ["how", "rules"].contains(state) ? page.howItWorks.words(allRules: state == "rules") : [])
         }
     }
 
     /// What each of those pictures is there to show.
     func testWhatCallItsPicturesShow() throws {
+        let tiles = ["Closed or open Tuesday?", "Closed", "64%", "Open", "36%"]
+        let shown: [String: [String]] = [
+            "free": ["Closed or open Monday?", "Closed", "3%", "Open", "97%", "Picks close at 9 PM"],
+            "first": tiles + ["Picks close at 10 PM"],
+            "picked": tiles + ["50", "100", "250", "Picks close at 9 PM"],
+            "chosen": tiles + ["50", "100", "250", "Put 100, win 156", "Lose 100 if you’re wrong"],
+            "used": tiles + ["You used all 12 flake nights this year"],
+            "on": ["Closed or open Tuesday?", "Closed", "79%", "Open", "21%", "100 on Closed", "64% → 79%", "Sell for 123"],
+            "sold": ["Closed or open Tuesday?", "Closed", "79%", "Open", "21%", "Sold for 123. Your pick still counts."],
+            "won": ["You were right", "+156", "Your picks", "14 of 17 right"],
+            "closed": tiles + ["You’ll know by Tuesday afternoon", "Your picks", "2 of 3 right"],
+            "waits": ["No pick yet", "Come back the night before school", "Your picks", "2 of 3 right"],
+            "told": ["Not this time", "−100"] + tiles + ["Picks close at 10 PM"],
+            "detail": ["Not this time", "−100"] + tiles + ["Picks close at 10 PM"],
+            "back": ["Called off", "100 back"] + tiles + ["Picks close at 10 PM"],
+            "asks": ["Was your school closed Monday?", "Yes", "No"] + tiles,
+            "break": ["No pick tonight", "Come back Sunday, Jan 3", "Your picks", "12 of 15 right"],
+            "how": ["You were right"] + tiles + ["Picks close at 9 PM"],
+            "rules": ["You were right"] + tiles + ["Picks close at 9 PM"],
+        ]
+        XCTAssertEqual(Set(shown.keys), Set(Self.callIt.keys))
+        for (state, words) in shown {
+            let page = try played(state)
+            XCTAssertEqual(Heard.seen(page), words, state)
+            // With "Call it", no page has more than twenty words but for the rows of the list; a number is none.
+            let all = [page.title.drawnString] + Heard.seen(page)
+            let count = all.joined(separator: " ").split(separator: " ").filter { $0.contains { $0.isLetter } }.count
+            XCTAssertLessThanOrEqual(count, 20, state)
+        }
+        // Two percents make 100, and Closed has the number of My School's callout.
         let free = try played("free")
-        XCTAssertEqual(free.question?.split?.closed.drawnString, "3% chance of no school")
+        XCTAssertEqual(free.question?.tiles.map { $0.share }, [3, 97])
         XCTAssertEqual(free.question?.tiles.map { $0.isPicked }, [false, false])
-        XCTAssertEqual(try played("picked").question?.card?.amounts.map { $0.flakes }, [50, 100, 250])
+        XCTAssertTrue(shownTexts(in: free.callout as Any).contains { $0.drawnString == "3%" })
+        XCTAssertEqual(try played("picked").question?.tiles.map { $0.isPicked }, [true, false])
         XCTAssertNil(try played("picked").question?.card?.put)
-        let chosen = try played("chosen")
-        XCTAssertEqual(chosen.question?.card?.put?.button.drawnString, "Put 100 on Closed")
-        XCTAssertEqual(chosen.question?.tiles.map { $0.pays?.drawnString }, ["Win 156 flakes", "Win 278 flakes"])
-        let on = try played("on")
-        XCTAssertEqual(on.question?.card?.line?.drawnString, "The chance went from 64% to 79%.")
-        XCTAssertEqual(on.question?.card?.sale?.button.drawnString, "Sell for 123")
-        XCTAssertEqual(on.question?.tiles.map { $0.pays?.drawnString }, ["Win 156 flakes", "Sell to switch"])
-        XCTAssertEqual(on.flakes?.number.drawnString, "1,140")
-        XCTAssertEqual(try played("sold").question?.card?.line?.drawnString, "Sold for 123 flakes. Your pick still counts.")
-        let won = try played("won")
-        XCTAssertEqual(won.result?.words.drawnString, "You got Tuesday right. Won 156 flakes.")
-        XCTAssertNotNil(won.result?.send)
-        XCTAssertEqual(won.flakes?.number.drawnString, "1,296")
+        XCTAssertEqual(try played("on").flakes?.number.drawnString, "1,140")
+        XCTAssertNotNil(try played("won").result?.send)
+        XCTAssertEqual(try played("won").flakes?.number.drawnString, "1,296")
         XCTAssertEqual(try played("closed").question?.tiles.map { $0.canTap }, [false, false])
-        XCTAssertNil(try played("waits").question)
+        XCTAssertEqual(try played("closed").question?.isLocked, true)
         XCTAssertNotNil(try played("told").result?.saysClosed)
-        XCTAssertNotNil(try played("asks").asks)
-        XCTAssertNotNil(try played("first").howItWorks)
+        XCTAssertNil(try played("back").result?.send)
+        // One line at most eight words long says why there is nothing to do.
+        for line in [AppWords.callItPaused, AppWords.callItFlakesLocked, AppWords.callItElsewhere, AppWords.callItUsed, AppWords.callItAsksElsewhere, AppWords.callItCantReach] {
+            XCTAssertLessThanOrEqual(line.drawnString.split(separator: " ").count, 8, line.drawnString)
+        }
     }
 
     private func played(_ state: String) throws -> CallItModel {
         func input(_ name: String) throws -> MySchoolInput {
             return try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/\(name).json"), viewerZone: nil), name)
         }
-        let story = ["picked", "chosen", "on", "sold", "won"].contains(state)
+        let story = ["picked", "chosen", "on", "sold", "won", "used", "how", "rules"].contains(state)
         var book = try XCTUnwrap(CallItBook.decode(Data(try XCTUnwrap(Self.books[state], state).utf8)), state)
-        var at = try input(story ? "tour-callit-storm" : state == "free" ? "tour-callit-calm" : state == "waits" ? "tour-closed" : "tour-callit")
+        var at = try input(story ? "tour-callit-storm" : state == "free" ? "tour-callit-calm" : state == "waits" ? "tour-closed" : state == "break" ? "tour-callit-break" : "tour-callit")
         book = book.seen(at)
-        if story || state == "closed" {
+        if story && !["how", "rules"].contains(state) || state == "closed" {
             book = book.picking(.closed, in: at)
         }
         if ["on", "sold", "won"].contains(state) {
@@ -217,6 +248,16 @@ final class TourWordsTests: XCTestCase {
             "told": #"{"version":1,"flakes":1240,"streak":0,"open":[],"past":["#
                 + school + #""2027-01-11","closed":true,"percent":58,"right":false,"ended":2},"# + four,
             "asks": #"{"version":1,"flakes":1240,"streak":2,"open":["# + monday + #"],"past":["# + four,
+            "how": storm, "rules": storm,
+            "used": storm.replacingOccurrences(of: #""days":["2026-12-16"]"#, with: #""days":["2026-11-02","2026-11-03","2026-11-04","2026-11-05","2026-11-09","2026-11-10","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-14","2026-12-15"]"#)
+                .replacingOccurrences(of: #""right":true},"# + december, with: #""right":true}]}"#),
+            "detail": #"{"version":1,"flakes":1240,"streak":0,"open":[],"past":["#
+                + school + #""2027-01-11","closed":true,"percent":58,"right":false,"ended":2},"# + four,
+            "back": #"{"version":1,"flakes":1340,"streak":2,"open":[],"past":["# + school + #""2027-01-11","closed":true,"percent":58,"flakes":100},"# + four,
+            "break": #"{"version":1,"flakes":1240,"streak":2,"best":6,"year":{"from":2026,"told":15,"yours":12,"forecasts":13},"evenings":{"from":2026,"days":["2026-12-14"]},"open":[],"past":["#
+                + school + #""2026-12-15","closed":false,"percent":12,"flakes":0,"right":true},"#
+                + school + #""2026-12-14","closed":true,"percent":71,"flakes":100,"right":true},"#
+                + school + #""2026-12-11","closed":true,"percent":40,"flakes":0,"right":false}]}"#,
             "first": #"{"version":1,"flakes":1000,"streak":0,"open":[],"past":[]}"#,
         ]
     }()

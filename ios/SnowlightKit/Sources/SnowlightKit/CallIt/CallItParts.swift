@@ -1,18 +1,21 @@
-// The parts of the Call it page (CallIt/CallItPage.swift): the title with the two chips, the card with the last
-// pick's result or the question to the person in its place, the question with its bar and its tiles, the card under them
-// with the flakes on the pick, "Send to a friend" in its two forms, a pick of the
-// list, and the three drawings of the draft's own (the flake coin, d3t/app.js:63; the closed and open marks, :109-110).
+// The parts of the Call it page (CallIt/CallItPage.swift): the title with the "?" and the two chips, the card with the last
+// pick's result or the question to the person in its place, the question with its tiles and what stands under them, the
+// two lines where there is no pick, a pick of the list, and the app's own marks (the flake coin; the closed and open marks).
 //
-// At the largest text sizes what sits side by side is stacked: the chips go under the title, the
-// result's mark over its words and its two buttons one under the other, the bar's two shares over each
-// other, the tiles one per row, the amounts of flakes two in a row, what a pick brought under its day.
+// Nothing here flashes: the tile picked turns black in one quick step and the amounts slide in under it; the percents roll
+// when the chance moves. With Reduce Motion none of it moves. A tap that picks a side, and flakes going on, are felt.
+//
+// At the largest text sizes what sits side by side is stacked: the chips go under the title, the tiles one per row, the
+// amounts of flakes two in a row, what a pick brought under its day.
 
 import SnowlightCore
 import SwiftUI
 
-/// "Call it", the flakes and the streak (C:62-66).
+/// "Call it" with the "?", the flakes and the streak.
 struct CallItHead: View {
     let model: CallItModel
+    /// Called at a tap on the "?".
+    let help: () -> Void
 
     var body: some View {
         ViewThatFits(in: Axis.Set.horizontal) {
@@ -29,11 +32,21 @@ struct CallItHead: View {
     }
 
     private var title: some View {
-        ShownLabel(model.title)
-            .typeStyle(.titlePage)
-            .foregroundStyle(Color.token(.ink))
-            .fixedSize()
-            .accessibilityAddTraits(.isHeader)
+        HStack(spacing: CallItLength.headGap) {
+            ShownLabel(model.title)
+                .typeStyle(.titlePage)
+                .foregroundStyle(Color.token(.ink))
+                .fixedSize()
+                .accessibilityAddTraits(.isHeader)
+            Button {
+                help()
+            } label: {
+                HelpMark()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(model.howItWorks.title.text)
+            .padding(-HelpMark.reach)
+        }
     }
 
     private var chips: some View {
@@ -54,7 +67,27 @@ struct CallItHead: View {
     }
 }
 
-/// A number in a pill with its mark (C:26-27). VoiceOver reads "1,240 flakes", "Streak 4".
+/// The "?" as it is drawn, with a finger's reach around it, which whatever holds it takes back.
+private struct HelpMark: View {
+    @Environment(\.onGlass) private var onGlass
+
+    static let reach: CGFloat = (CallItLength.reach - CallItLength.help) / 2
+
+    var body: some View {
+        SymbolName.question.image
+            .font(.system(size: CallItLength.helpMark, weight: .bold))
+            .foregroundStyle(Color.token(.ink2))
+            .frame(width: CallItLength.help, height: CallItLength.help)
+            .background {
+                Circle()
+                    .fill(Color.panelFill(onGlass: onGlass))
+            }
+            .padding(HelpMark.reach)
+            .contentShape(Rectangle())
+    }
+}
+
+/// A number in a pill with its mark. VoiceOver reads "1,240 flakes", "Streak 4".
 private struct CountChip<Mark: View>: View {
     let count: CallItModel.Count
     let mark: Mark
@@ -71,7 +104,7 @@ private struct CountChip<Mark: View>: View {
             mark
                 .frame(width: CallItLength.chipMark, height: CallItLength.chipMark)
             ShownLabel(count.number)
-                .modifier(CallItType(15, Font.Weight.bold, growsWith: Font.TextStyle.subheadline))
+                .modifier(CallItType(16, Font.Weight.semibold, growsWith: Font.TextStyle.subheadline))
                 .foregroundStyle(Color.token(.ink))
                 .lineLimit(1)
                 .fixedSize()
@@ -88,86 +121,116 @@ private struct CountChip<Mark: View>: View {
     }
 }
 
-/// A card under the title, of a tile's fill and corners (ours, the draft has none): the mark of the side picked and the
-/// words, and under them its buttons, side by side where they fit. VoiceOver reads the words, then the buttons.
-private struct NewsCard<Buttons: View>: View {
-    private let side: CallSide
-    private let words: ShownText
-    private let hasButtons: Bool
-    private let buttons: Buttons
-
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.onGlass) private var onGlass
-
-    init(side: CallSide, words: ShownText, hasButtons: Bool, @ViewBuilder buttons: () -> Buttons) {
-        self.side = side
-        self.words = words
-        self.hasButtons = hasButtons
-        self.buttons = buttons()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: CallItLength.resultCut) {
-            told
-            if hasButtons {
-                ViewThatFits(in: Axis.Set.horizontal) {
-                    HStack(spacing: CallItLength.headGap) {
-                        buttons
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        buttons
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, CallItLength.tileSide)
-        .padding(.top, CallItLength.tileSide)
-        .padding(.bottom, hasButtons ? CallItLength.resultFoot : CallItLength.tileSide)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: CallItLength.tileRadius, style: RoundedCornerStyle.circular)
-                .fill(Color.panelFill(onGlass: onGlass))
-        }
-    }
-
-    private var told: some View {
-        let stacked: Bool = typeSize.isAccessibilitySize
-        let layout: AnyLayout = stacked
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: CallItLength.markGap))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: CallItLength.markGap))
-        return layout {
-            PickMark(side: side, onSolid: false)
-                .frame(width: CallItLength.mark, height: CallItLength.mark)
-            ShownLabel(words)
-                .typeStyle(.panelLine)
-                .foregroundStyle(Color.token(.ink))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
-/// How the school's last pick went, with the button that sets a wrong Closed aside and the one that sends how it went to a
-/// friend. A pick that does not count has neither.
+/// How the school's last pick went: "You were right" and "+156", with the button that sends it to a friend. A tap on the
+/// card opens what was posted or found, when the next pick shows, and the button that sets a wrong Closed aside; VoiceOver
+/// is told all of it on the card itself.
 struct CallItResult: View {
     let result: CallItModel.Result
     let sayClosed: () -> Void
 
+    @Environment(\.onGlass) private var onGlass
+    @State private var isOpen: Bool
+
+    init(result: CallItModel.Result, isOpen: Bool, sayClosed: @escaping () -> Void) {
+        self.result = result
+        self.sayClosed = sayClosed
+        _isOpen = State(initialValue: isOpen)
+    }
+
     var body: some View {
-        NewsCard(side: result.side, words: result.words, hasButtons: result.saysClosed != nil || result.send != nil) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: CallItLength.rowGap) {
+                Button {
+                    isOpen.toggle()
+                } label: {
+                    head
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(result.words.text)
+                .spokenValue(result.next)
+                .accessibilityActions {
+                    if let closed = result.saysClosed {
+                        Button {
+                            sayClosed()
+                        } label: {
+                            ShownLabel(closed)
+                        }
+                    }
+                }
+                if let send = result.send {
+                    SendToAFriend(send: send) {
+                        ShareDisc()
+                    }
+                }
+            }
+            if isOpen {
+                detail
+                    .padding(.top, CallItLength.detailGap)
+            }
+        }
+        .padding(CallItLength.cardSide)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: CallItLength.radius, style: RoundedCornerStyle.continuous)
+                .fill(result.isRight ? Color.token(.closed).opacity(0.1) : Color.panelFill(onGlass: onGlass))
+        }
+        // Another day's result, or the same one set aside, begins closed again.
+        .onChange(of: result.words) {
+            isOpen = false
+        }
+    }
+
+    private var head: some View {
+        VStack(alignment: .leading, spacing: CallItLength.cardCut) {
+            HStack(alignment: .firstTextBaseline, spacing: CallItLength.chipGap) {
+                ShownLabel(result.title)
+                    .typeStyle(.counts)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                SymbolName.unfold.image
+                    .modifier(CallItType(12, Font.Weight.semibold, growsWith: Font.TextStyle.headline))
+                    .foregroundStyle(Color.token(.ink2))
+                    .rotationEffect(.degrees(isOpen ? 180 : 0))
+            }
+            if let change = result.change {
+                ShownLabel(change)
+                    .modifier(CallItType(40, Font.Weight.bold, tracking: -1.2, growsWith: Font.TextStyle.largeTitle))
+                    .foregroundStyle(Color.token(result.isRight ? Token.closedInk : Token.ink))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+        }
+        .foregroundStyle(Color.token(.ink))
+        .frame(maxWidth: .infinity, minHeight: CallItLength.reach, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var detail: some View {
+        VStack(alignment: .leading, spacing: CallItLength.headGap) {
+            ShownLabel(result.words)
+                .typeStyle(.panelLine)
+                .foregroundStyle(Color.token(.ink))
+                .fixedSize(horizontal: false, vertical: true)
+                // On the card already.
+                .accessibilityHidden(true)
+            if let next = result.next {
+                ShownLabel(next)
+                    .typeStyle(.panelLine)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
             if let closed = result.saysClosed {
                 Button {
                     sayClosed()
                 } label: {
-                    CardPill(words: closed, symbol: nil)
+                    CardPill(words: closed)
                 }
                 .buttonStyle(.plain)
-            }
-            if let send = result.send {
-                SendToAFriend(send: send) {
-                    CardPill(words: send.button, symbol: SymbolName.share)
-                }
+                .padding(.top, CallItLength.cardCut)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -178,10 +241,25 @@ struct CallItAsks: View {
     /// Called with the question as it stood under the finger, and whether their school was closed or remote.
     let answer: (CallItModel.Ask, Bool) -> Void
 
+    @Environment(\.onGlass) private var onGlass
+
     var body: some View {
-        NewsCard(side: asks.side, words: asks.words, hasButtons: true) {
-            button(asks.yes, noSchool: true)
-            button(asks.no, noSchool: false)
+        VStack(alignment: .leading, spacing: CallItLength.detailGap) {
+            ShownLabel(asks.words.shown)
+                .typeStyle(.titleSection)
+                .foregroundStyle(Color.token(.ink))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(asks.words.spoken.text)
+            HStack(spacing: CallItLength.amountCut) {
+                button(asks.yes, noSchool: true)
+                button(asks.no, noSchool: false)
+            }
+        }
+        .padding(CallItLength.cardSide)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: CallItLength.radius, style: RoundedCornerStyle.continuous)
+                .fill(Color.panelFill(onGlass: onGlass))
         }
     }
 
@@ -189,48 +267,39 @@ struct CallItAsks: View {
         Button {
             answer(asks, noSchool)
         } label: {
-            CardPill(words: words, symbol: nil, width: CallItLength.answer)
+            CardPill(words: words, isWide: true)
         }
         .buttonStyle(.plain)
     }
 }
 
-/// A button on such a card as it is drawn: a chip's height and ends, a finger's reach around it.
+/// A button on a card as it is drawn: an amount's height and ends, the panel's own color.
 private struct CardPill: View {
     let words: ShownText
-    let symbol: SymbolName?
-    /// The least it is wide, for a word as short as "No"; nil for as wide as its words.
-    var width: CGFloat?
+    /// Whether it takes its share of the card's width, or no more than its words.
+    var isWide = false
+
+    @Environment(\.onGlass) private var onGlass
 
     var body: some View {
-        HStack(spacing: CallItLength.chipGap) {
-            if let symbol {
-                symbol.image
-                    .modifier(CallItType(CallItLength.pillMark, Font.Weight.semibold, growsWith: Font.TextStyle.footnote))
-                    .accessibilityHidden(true)
+        ShownLabel(words)
+            .typeStyle(.counts)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Color.token(.ink))
+            .padding(.horizontal, CallItLength.tileSide)
+            .padding(.vertical, CallItLength.chipGap)
+            .frame(maxWidth: isWide ? CGFloat.infinity : nil, minHeight: CallItLength.amount)
+            .background {
+                RoundedRectangle(cornerRadius: CallItLength.amount / 2, style: RoundedCornerStyle.circular)
+                    .fill(Color.panelGround(onGlass: onGlass))
             }
-            ShownLabel(words)
-                .typeStyle(.subStrong)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(Color.token(.ink))
-        .padding(.horizontal, CallItLength.chipTrailing)
-        .padding(.vertical, CallItLength.chipGap)
-        .frame(minWidth: width, minHeight: CallItLength.chip)
-        .background {
-            RoundedRectangle(cornerRadius: CallItLength.chip / 2, style: RoundedCornerStyle.circular)
-                .fill(Color.token(.fill2))
-        }
-        // A finger's height, past the drawing.
-        .frame(minHeight: CallItLength.reach)
-        .contentShape(Rectangle())
+            .contentShape(Rectangle())
     }
 }
 
-/// "Send to a friend", the row under the fine print and the button on the result's card: the phone's own share
-/// sheet over the text SnowlightCore made. The text itself is VoiceOver's hint, so that it is heard before it is
-/// sent, and the two are told apart where both stand.
+/// "Send to a friend" as a share mark alone: the phone's own share sheet over the text SnowlightCore made. The words are
+/// VoiceOver's, and the text itself is its hint, so that it is heard before it is sent.
 private struct SendToAFriend<Label: View>: View {
     private let send: PickShare
     private let label: Label
@@ -250,11 +319,30 @@ private struct SendToAFriend<Label: View>: View {
     }
 }
 
-/// The question, its chance as a bar cut in two, its two tiles, the card with the flakes where there is one, the fine
-/// print (C:70-77), and under it, once a pick is made, the row that sends it to a friend.
+/// The share mark in its disc, on the card of a result.
+private struct ShareDisc: View {
+    @Environment(\.onGlass) private var onGlass
+
+    var body: some View {
+        // Raised to look centred in the disc, as on My School's share button.
+        SymbolName.share.image
+            .font(.system(size: CallItLength.shareMark, weight: .semibold))
+            .foregroundStyle(Color.token(.ink))
+            .offset(y: -1)
+            .frame(width: CallItLength.share, height: CallItLength.share)
+            .background {
+                Circle()
+                    .fill(Color.panelGround(onGlass: onGlass))
+            }
+            .contentShape(Circle())
+    }
+}
+
+/// The question, its two tiles, what stands under them for a side picked, and one short line. The share mark comes
+/// beside the question with a pick, where nothing moves for it.
 struct CallItQuestion: View {
     let question: CallItModel.Question
-    /// The page's scroll, which is told where the card ends.
+    /// The page's scroll, which is told where all of it ends.
     let kept: KeptScroll
     let pick: (CallSide) -> Void
     /// Called with the amount that was chosen, and not yet put on.
@@ -263,92 +351,106 @@ struct CallItQuestion: View {
     let sell: (CallItModel.Sale) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.onGlass) private var onGlass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ShownLabel(question.asks)
-                .typeStyle(.schoolName)
-                .foregroundStyle(Color.token(.ink))
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.top, CallItLength.askGap)
-            if let split = question.split {
-                SplitBar(fraction: split.fraction)
-                    .padding(.top, CallItLength.barGap)
-                shares(split)
-                    .padding(.top, CallItLength.shareGap)
+            HStack(alignment: .firstTextBaseline, spacing: CallItLength.headGap) {
+                asks
+                Spacer(minLength: 0)
+                if let send = question.send {
+                    SendToAFriend(send: send) {
+                        sendMark
+                    }
+                    .padding(-sendReach)
+                }
             }
             tiles
                 .padding(.top, CallItLength.tilesGap)
             if let card = question.card {
                 // Under the tiles, so that they stay where they are as it comes, grows and goes.
-                CallItFlakes(card: card, kept: kept, choose: choose, put: put, sell: sell)
-                    .padding(.top, CallItLength.tileCut)
+                CallItFlakes(card: card, choose: choose, put: put, sell: sell)
+                    .transition(slides)
             }
-            ShownLabel(question.fine)
-                .modifier(CallItType(13.5, Font.Weight.regular, growsWith: Font.TextStyle.footnote))
-                .foregroundStyle(Color.token(.ink2))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, CallItLength.fineGap)
-            if let send = question.send {
-                SendToAFriend(send: send) {
-                    sendRow(send)
-                }
+            if let fine = question.fine {
+                line(fine)
+                    .padding(.top, CallItLength.fineGap)
             }
         }
-        .sensoryFeedback(SensoryFeedback.selection, trigger: picked)
+        // Where it ends, for the page to go up to where a tap brought something, or made it longer, under the tab bar.
+        .onGeometryChange(for: CGFloat.self) { room in
+            room.frame(in: .named(PanelPage.whole)).maxY
+        } action: { end in
+            kept.foot = question.card == nil ? 0 : end + CallItLength.tileCut
+        }
+        .onChange(of: question.card == nil) { _, isGone in
+            if isGone {
+                kept.foot = 0
+            }
+        }
+        .onDisappear {
+            kept.foot = 0
+        }
+        .sensoryFeedback(SensoryFeedback.selection, trigger: picked) { _, now in
+            now != nil
+        }
+        .sensoryFeedback(SensoryFeedback.impact(weight: .light), trigger: question.card?.stake != nil) { before, now in
+            !before && now
+        }
     }
 
     private var picked: CallSide? {
         question.tiles.first { tile in tile.isPicked }?.side
     }
 
-    /// The row as the Friends pictures draw it, one of the list's rows (`CallItRow`) with the share mark in its
-    /// disc; all of it can be tapped.
-    private func sendRow(_ send: PickShare) -> some View {
-        HStack(spacing: CallItLength.rowGap) {
-            // Raised to look centred in the disc, as on My School's share button.
-            SymbolName.share.image
-                .font(.system(size: CallItLength.sendMark, weight: .semibold))
-                .offset(y: -1)
-                .frame(width: CallItLength.rowMark, height: CallItLength.rowMark)
-                .background {
-                    Circle()
-                        .fill(Color.panelFill(onGlass: onGlass))
-                }
-                .accessibilityHidden(true)
-            ShownLabel(send.button)
-                .typeStyle(.counts)
-                .multilineTextAlignment(.leading)
+    /// The question. What the page leaves to the "?" of when picks close is said with it.
+    private var asks: some View {
+        ShownLabel(question.asks)
+            .modifier(CallItType(24, Font.Weight.bold, tracking: -0.6, growsWith: Font.TextStyle.title2))
+            .foregroundStyle(Color.token(.ink))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+            .spokenValue(question.unshown)
+    }
+
+    private var sendReach: CGFloat {
+        (CallItLength.reach - CallItLength.send) / 2
+    }
+
+    private var sendMark: some View {
+        SymbolName.share.image
+            .font(.system(size: CallItLength.sendMark, weight: .semibold))
+            .foregroundStyle(Color.token(.ink2))
+            .frame(width: CallItLength.send, height: CallItLength.send)
+            .padding(sendReach)
+            .contentShape(Rectangle())
+    }
+
+    /// The amounts slide in from under the tiles, and go at once.
+    private var slides: AnyTransition {
+        guard !reduceMotion else {
+            return AnyTransition.identity
+        }
+        let comes = AnyTransition.offset(y: -CallItLength.slide).combined(with: AnyTransition.opacity)
+        return AnyTransition.asymmetric(insertion: comes.animation(Animation.snappy(duration: 0.25)), removal: AnyTransition.identity)
+    }
+
+    /// "Picks close at 9 PM", or the one line there is in its place, after a lock once they have closed.
+    private func line(_ fine: CallItLine) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: CallItLength.chipGap) {
+            if question.isLocked {
+                SymbolName.lock.image
+                    .modifier(CallItType(CallItLength.lockMark, Font.Weight.semibold, growsWith: Font.TextStyle.subheadline))
+            }
+            ShownLabel(fine.shown)
+                .typeStyle(.panelLine)
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(Color.token(.ink))
-        .frame(maxWidth: .infinity, minHeight: CallItLength.row, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-
-    /// "64% chance of no school" and "36% open" under the bar's two parts (C:73).
-    private func shares(_ split: CallItModel.Split) -> some View {
-        ViewThatFits(in: Axis.Set.horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                share(split.closed, Token.chanceInk)
-                Spacer(minLength: CallItLength.tileCut)
-                share(split.open, Token.ink2)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                share(split.closed, Token.chanceInk)
-                    .fixedSize(horizontal: false, vertical: true)
-                share(split.open, Token.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func share(_ words: ShownText, _ color: Token) -> some View {
-        ShownLabel(words)
-            .typeStyle(.subStrong)
-            .foregroundStyle(Color.token(color))
+        .foregroundStyle(Color.token(.ink2))
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(fine.spoken.text)
     }
 
     private var tiles: some View {
@@ -362,120 +464,162 @@ struct CallItQuestion: View {
                     Button {
                         pick(tile.side)
                     } label: {
-                        PickTile(tile: tile, asTall: !stacked)
+                        PickTile(tile: tile)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(tile.isPicked ? .isSelected : [])
+                    .modifier(SaysTile(tile: tile))
                 } else {
-                    // Picks have closed, or flakes are on the pick: the tiles are read, not tapped, the other one
-                    // fainter. Where it says how the side can be changed after all, only its word is.
-                    PickTile(tile: tile, asTall: !stacked)
-                        .opacity(tile.isPicked || tile.pays != nil ? 1 : 0.5)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(tile.isPicked ? .isSelected : [])
+                    // Picks have closed, or flakes are on the pick: the tiles are read, not tapped, the other one dimmed.
+                    PickTile(tile: tile)
+                        .opacity(tile.isPicked ? 1 : CallItLength.outOpacity)
+                        .accessibilityElement(children: .ignore)
+                        .modifier(SaysTile(tile: tile))
                 }
             }
         }
-        // Side by side, the two are as tall as the taller, whose words may take another line.
-        .fixedSize(horizontal: false, vertical: true)
-        .animation(Animation.snappy(duration: 0.25), value: picked)
+        .animation(reduceMotion ? nil : Animation.snappy(duration: 0.15), value: picked)
     }
 }
 
-/// The chance as a bar cut in two (C:71).
-private struct SplitBar: View {
-    let fraction: Double
+/// A tile to VoiceOver: "Closed", with "64% chance of no school." for its value, and whether it is picked.
+private struct SaysTile: ViewModifier {
+    let tile: CallItModel.Tile
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityLabel(tile.word.text)
+            .spokenValue(tile.spoken)
+            .accessibilityAddTraits(tile.isPicked ? .isSelected : [])
+    }
+}
+
+/// One side to pick: its mark and its word, and under them its percent, the big thing on it; the picked one solid, with a
+/// tick. The percent rolls when the chance moves.
+private struct PickTile: View {
+    let tile: CallItModel.Tile
+
+    @Environment(\.onGlass) private var onGlass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GeometryReader { room in
-            let whole = max(0, room.size.width - CallItLength.barCut)
-            let share = CGFloat(min(1, max(0, fraction)))
-            HStack(spacing: CallItLength.barCut) {
-                RoundedRectangle(cornerRadius: CallItLength.barRadius, style: RoundedCornerStyle.circular)
-                    .fill(Color.token(.chance))
-                    .frame(width: whole * share)
-                RoundedRectangle(cornerRadius: CallItLength.barRadius, style: RoundedCornerStyle.circular)
-                    .fill(Color.token(.fill2))
+        VStack(alignment: .leading, spacing: CallItLength.percentGap) {
+            HStack(spacing: CallItLength.markGap) {
+                PickMark(side: tile.side, onSolid: tile.isPicked)
+                    .frame(width: CallItLength.mark, height: CallItLength.mark)
+                // One word, never broken: at the largest text two tiles still share a line at, it draws smaller where a
+                // narrow phone has not the room.
+                ShownLabel(tile.word)
+                    .typeStyle(.counts)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                // The tick's room, so that the word never runs under it.
+                Spacer(minLength: CallItLength.tick)
+            }
+            if let number = tile.number, let sign = tile.percent {
+                HStack(alignment: .top, spacing: 0) {
+                    ShownLabel(number)
+                        .typeStyle(.cardNumber)
+                        .contentTransition(reduceMotion ? ContentTransition.identity : ContentTransition.numericText(value: Double(tile.share ?? 0)))
+                    ShownLabel(sign)
+                        .typeStyle(.cardPercent)
+                        .padding(.top, CGFloat(Bands.length(Band.cardPercentTop)))
+                        .padding(.leading, CGFloat(Bands.length(Band.cardPercentGap)))
+                }
+                .fixedSize()
+                .animation(reduceMotion ? nil : Animation.snappy(duration: 0.5), value: tile.share)
             }
         }
-        .frame(height: CallItLength.bar)
-        .accessibilityHidden(true)
+        .foregroundStyle(Color.token(tile.isPicked ? Token.onSolid : Token.ink))
+        .padding(CallItLength.tileSide)
+        .frame(maxWidth: .infinity, minHeight: tile.number == nil ? CallItLength.bareTile : CallItLength.tile, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: CallItLength.radius, style: RoundedCornerStyle.continuous)
+                .fill(tile.isPicked ? Color.token(.solid) : Color.panelFill(onGlass: onGlass))
+        }
+        .overlay(alignment: .topTrailing) {
+            if tile.isPicked {
+                SymbolName.tick.image
+                    .font(.system(size: CallItLength.tickMark, weight: .heavy))
+                    .foregroundStyle(Color.token(.solid))
+                    .frame(width: CallItLength.tick, height: CallItLength.tick)
+                    .background {
+                        Circle()
+                            .fill(Color.token(.onSolid))
+                    }
+                    .padding(CallItLength.tickSide)
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 
-/// The card under the tiles, of their fill and corners, on an evening when flakes can go on the pick or did (the pictures
-/// with flakes, December 25, 2026): what it is about, the amounts with the chosen one ringed, and one filled button, "Put 100
-/// on Closed" or "Sell for 123"; or one sentence. No coins, no colors, nothing that moves.
-struct CallItFlakes: View {
+/// Under the tiles, on an evening when flakes can go on the pick or did: the amounts, the chosen one ringed, and its
+/// button, "Put 100, win 156"; or what is on it, how its chance has moved, and "Sell for 123".
+private struct CallItFlakes: View {
     let card: CallItModel.Card
-    let kept: KeptScroll
     let choose: (PickAmount) -> Void
     let put: (CallItModel.Put) -> Void
     let sell: (CallItModel.Sale) -> Void
 
-    @Environment(\.onGlass) private var onGlass
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let title = card.title {
-                ShownLabel(title)
-                    .typeStyle(.counts)
-                    .foregroundStyle(Color.token(.ink))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let line = card.line {
-                ShownLabel(line)
-                    .typeStyle(.panelLine)
-                    .foregroundStyle(Color.token(.ink2))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, card.title == nil ? 0 : CallItLength.payGap)
-            }
             if !card.amounts.isEmpty {
                 amounts
-                    .padding(.top, CallItLength.amountsGap - reach)
-                    .padding(.bottom, -reach)
+                    .padding(.top, CallItLength.amountsGap)
             }
             if let chosen = card.put {
                 CardButton(words: chosen.button) {
                     put(chosen)
                 }
-                .padding(.top, CallItLength.goGap)
-                ShownLabel(chosen.loses)
-                    .modifier(CallItType(13.5, Font.Weight.regular, growsWith: Font.TextStyle.footnote))
-                    .foregroundStyle(Color.token(.ink2))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, CallItLength.losesGap)
+                .padding(.top, CallItLength.buttonGap)
+            }
+            if let stake = card.stake {
+                self.stake(stake)
+                    .padding(.top, CallItLength.stakeGap)
             }
             if let sale = card.sale {
-                CardButton(words: sale.button) {
+                CardButton(words: CallItLine(shown: sale.button, spoken: sale.button)) {
                     sell(sale)
                 }
-                .padding(.top, CallItLength.goGap)
+                .padding(.top, CallItLength.buttonGap)
             }
         }
-        .padding(.horizontal, CallItLength.tileSide)
-        .padding(.vertical, CallItLength.cardSide)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: CallItLength.tileRadius, style: RoundedCornerStyle.circular)
-                .fill(Color.panelFill(onGlass: onGlass))
-        }
-        // Where it ends, for the page to go up to where a tap brought it, or made it longer, under the tab bar.
-        .onGeometryChange(for: CGFloat.self) { room in
-            room.frame(in: .named(PanelPage.whole)).maxY
-        } action: { end in
-            kept.foot = end + CallItLength.tileCut
-        }
-        .onDisappear {
-            kept.foot = 0
-        }
     }
 
-    /// How far a finger's reach goes past an amount as it is drawn, above and below: the lengths are the drawing's.
-    private var reach: CGFloat {
-        (CallItLength.reach - CallItLength.amount) / 2
+    /// "100 on Closed" and "64% → 79%", on one line where they fit.
+    private func stake(_ stake: CallItModel.Stake) -> some View {
+        ViewThatFits(in: Axis.Set.horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: CallItLength.rowGap) {
+                stakeWords(stake)
+                Spacer(minLength: 0)
+                stakeMove(stake)
+            }
+            VStack(alignment: .leading, spacing: CallItLength.cardCut) {
+                stakeWords(stake)
+                stakeMove(stake)
+            }
+        }
+        .modifier(CallItType(18, Font.Weight.semibold, growsWith: Font.TextStyle.headline))
+    }
+
+    private func stakeWords(_ stake: CallItModel.Stake) -> some View {
+        ShownLabel(stake.words)
+            .foregroundStyle(Color.token(.ink))
+            .fixedSize()
+    }
+
+    @ViewBuilder private func stakeMove(_ stake: CallItModel.Stake) -> some View {
+        if let move = stake.move {
+            ShownLabel(move.shown)
+                .foregroundStyle(Color.token(.chanceInk))
+                .fixedSize()
+                .accessibilityLabel(move.spoken.text)
+        } else if let wins = stake.wins {
+            ShownLabel(wins)
+                .foregroundStyle(Color.token(.ink2))
+                .fixedSize()
+        }
     }
 
     /// The amounts in one row, or two in a row where they do not fit.
@@ -486,7 +630,7 @@ struct CallItFlakes: View {
                     pill(amount)
                 }
             }
-            Grid(horizontalSpacing: CallItLength.amountCut, verticalSpacing: CallItLength.amountCut - 2 * reach) {
+            Grid(horizontalSpacing: CallItLength.amountCut, verticalSpacing: CallItLength.amountCut) {
                 GridRow {
                     ForEach(card.amounts.prefix(2), id: \.flakes) { amount in
                         pill(amount)
@@ -515,7 +659,7 @@ struct CallItFlakes: View {
 }
 
 /// An amount of flakes as it is drawn: a grey capsule, the chosen one the panel's own color with a ring of ink, so that the
-/// one filled thing on the card is its button.
+/// one filled thing under the tiles is the button.
 private struct AmountPill: View {
     let number: ShownText
     let isChosen: Bool
@@ -533,7 +677,7 @@ private struct AmountPill: View {
             .frame(maxWidth: .infinity, minHeight: CallItLength.amount)
             .background {
                 Capsule()
-                    .fill(isChosen ? Color.panelGround(onGlass: onGlass) : Color.token(.fill2))
+                    .fill(isChosen ? Color.panelGround(onGlass: onGlass) : Color.panelFill(onGlass: onGlass))
             }
             .overlay {
                 if isChosen {
@@ -541,95 +685,117 @@ private struct AmountPill: View {
                         .strokeBorder(Color.token(.ink), lineWidth: CallItLength.ring)
                 }
             }
-            // A finger's height, past the drawing.
-            .frame(minHeight: CallItLength.reach)
             .contentShape(Rectangle())
     }
 }
 
-/// The card's one button, filled and as wide as the card.
+/// The page's one filled button, as wide as the page.
 private struct CardButton: View {
-    let words: ShownText
+    let words: CallItLine
     let act: () -> Void
 
     var body: some View {
         Button {
             act()
         } label: {
-            ShownLabel(words)
-                .typeStyle(.counts)
+            ShownLabel(words.shown)
+                .modifier(CallItType(18, Font.Weight.semibold, growsWith: Font.TextStyle.headline))
                 .foregroundStyle(Color.token(.onSolid))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, CallItLength.chipTrailing)
+                .padding(.horizontal, CallItLength.tileSide)
                 .padding(.vertical, CallItLength.chipGap)
-                .frame(maxWidth: .infinity, minHeight: CallItLength.go)
+                .frame(maxWidth: .infinity, minHeight: CallItLength.button)
                 .background {
-                    RoundedRectangle(cornerRadius: CallItLength.go / 2, style: RoundedCornerStyle.circular)
+                    RoundedRectangle(cornerRadius: CallItLength.button / 2, style: RoundedCornerStyle.circular)
                         .fill(Color.token(.solid))
                 }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(words.spoken.text)
     }
 }
 
-/// One side to pick: its mark, its word and, under it, what it wins or how it can be picked, where the page says either;
-/// the picked one solid, with a tick (C:38-49, :75-76).
-private struct PickTile: View {
-    let tile: CallItModel.Tile
-    /// True beside the other tile: it then fills the height the two are given.
-    let asTall: Bool
-
-    @Environment(\.onGlass) private var onGlass
+/// Where no pick can be made: "No pick tonight" and when to come back, or one line alone.
+struct CallItRest: View {
+    let title: CallItLine?
+    let line: CallItLine?
 
     var body: some View {
-        HStack(spacing: CallItLength.tileInside) {
-            VStack(alignment: .leading, spacing: CallItLength.payGap) {
-                HStack(spacing: CallItLength.markGap) {
-                    PickMark(side: tile.side, onSolid: tile.isPicked)
-                        .frame(width: CallItLength.mark, height: CallItLength.mark)
-                    // One word, never broken: at the largest text two tiles still share a line
-                    // at, it draws smaller where a narrow phone has not the room.
-                    ShownLabel(tile.word)
-                        .modifier(CallItType(18, Font.Weight.bold, growsWith: Font.TextStyle.headline))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .foregroundStyle(Color.token(tile.isPicked ? Token.onSolid : Token.ink))
-                }
-                .opacity(isOut ? CallItLength.outOpacity : 1)
-                if let pays = tile.pays {
-                    ShownLabel(pays)
-                        .modifier(CallItType(13.5, Font.Weight.medium, growsWith: Font.TextStyle.footnote))
-                        .foregroundStyle(Color.token(tile.isPicked ? Token.solid2 : Token.ink2))
-                }
+        VStack(spacing: CallItLength.restCut) {
+            if let title {
+                ShownLabel(title.shown)
+                    .modifier(CallItType(28, Font.Weight.bold, tracking: -0.8, growsWith: Font.TextStyle.title))
+                    .foregroundStyle(Color.token(.ink))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(title.spoken.text)
+                    .accessibilityAddTraits(.isHeader)
             }
-            Spacer(minLength: 0)
-            if tile.isPicked {
-                SymbolName.tick.image
-                    .font(.system(size: CallItLength.tickMark, weight: .heavy))
-                    .foregroundStyle(Color.token(.solid))
-                    .frame(width: CallItLength.tick, height: CallItLength.tick)
-                    .background {
-                        Circle()
-                            .fill(Color.token(.onSolid))
-                    }
-                    .accessibilityHidden(true)
+            if let line {
+                ShownLabel(line.shown)
+                    .typeStyle(.text)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(line.spoken.text)
             }
         }
-        .padding(.horizontal, CallItLength.tileSide)
-        .padding(.vertical, CallItLength.tileInside)
-        .frame(maxWidth: .infinity, minHeight: CallItLength.tile, maxHeight: asTall ? CGFloat.infinity : nil, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: CallItLength.tileRadius, style: RoundedCornerStyle.circular)
-                .fill(tile.isPicked ? Color.token(.solid) : Color.panelFill(onGlass: onGlass))
-        }
-        .contentShape(Rectangle())
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
     }
+}
 
-    /// The other side while flakes are on the pick: "Sell to switch".
-    private var isOut: Bool {
-        !tile.isPicked && !tile.canTap && tile.pays != nil
+/// "Your picks", and how many were right on its line.
+struct CallItListHead: View {
+    let title: ShownText
+    let record: ShownText?
+
+    var body: some View {
+        WordsAndValue(alignment: VerticalAlignment.firstTextBaseline) {
+            ShownLabel(title)
+                .typeStyle(.titleSection)
+                .foregroundStyle(Color.token(.ink))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+        } value: {
+            if let record {
+                ShownLabel(record)
+                    .modifier(CallItType(16, Font.Weight.regular, growsWith: Font.TextStyle.subheadline))
+                    .foregroundStyle(Color.token(.ink2))
+            }
+        }
+        .padding(.bottom, CallItLength.listCut)
+    }
+}
+
+/// A pick of the list on one line: its side's mark, its day and what it brought. VoiceOver says the side.
+struct CallItRow: View {
+    let row: CallItModel.Row
+
+    var body: some View {
+        HStack(spacing: CallItLength.rowGap) {
+            PickMark(side: row.side, onSolid: false)
+                .frame(width: CallItLength.mark, height: CallItLength.mark)
+            // At the accessibility text sizes what it brought goes under its day, so neither breaks inside a word.
+            WordsAndValue(alignment: VerticalAlignment.center) {
+                ShownLabel(row.day)
+                    .modifier(CallItType(17, Font.Weight.medium, growsWith: Font.TextStyle.headline))
+                    .foregroundStyle(Color.token(.ink))
+                    .fixedSize(horizontal: false, vertical: true)
+            } value: {
+                ShownLabel(row.end)
+                    .typeStyle(.counts)
+                    .foregroundStyle(Color.token(row.isWon ? Token.ink : Token.ink2))
+            }
+        }
+        .frame(minHeight: CallItLength.row)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.token(.line))
+                .frame(height: CallItLength.rule)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.spoken.text)
     }
 }
 
@@ -658,64 +824,6 @@ struct PickMark: View {
             .frame(width: box.size.width, height: box.size.height)
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// A pick of the list, in the draft's row of a friend (C:53-64): its side's mark, its day,
-/// "Picked Closed", and what it brought.
-struct CallItRow: View {
-    let row: CallItModel.Row
-    /// True under another row: a hairline from the words' edge.
-    let ruled: Bool
-
-    @Environment(\.onGlass) private var onGlass
-
-    var body: some View {
-        HStack(spacing: CallItLength.rowGap) {
-            PickMark(side: row.side, onSolid: false)
-                .frame(width: CallItLength.mark, height: CallItLength.mark)
-                .frame(width: CallItLength.rowMark, height: CallItLength.rowMark)
-                .background {
-                    Circle()
-                        .fill(Color.panelFill(onGlass: onGlass))
-                }
-            // At the accessibility text sizes what it brought goes under its words, as in the
-            // chance's rows (MySchool/ChanceBlock.swift), so neither breaks inside a word.
-            WordsAndValue(alignment: VerticalAlignment.center) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ShownLabel(row.day)
-                        .typeStyle(.counts)
-                        .foregroundStyle(Color.token(.ink))
-                    line
-                        .typeStyle(.sub)
-                        .foregroundStyle(Color.token(.ink2))
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            } value: {
-                if let end = row.end {
-                    ShownLabel(end)
-                        .typeStyle(.counts)
-                        .foregroundStyle(Color.token(row.isWon ? Token.ink : Token.ink2))
-                }
-            }
-        }
-        .frame(minHeight: CallItLength.row)
-        .overlay(alignment: .top) {
-            if ruled {
-                Rectangle()
-                    .fill(Color.token(.line))
-                    .frame(height: CallItLength.rule)
-                    .padding(.leading, CallItLength.rowMark + CallItLength.rowGap)
-                    .accessibilityHidden(true)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// "Picked Closed", the side's word stronger, Closed in its blue.
-    private var line: Text {
-        let color: Token = row.side == CallSide.closed ? Token.closedInk : Token.ink2
-        return row.picked.text + row.word.text.fontWeight(.semibold).foregroundStyle(Color.token(color))
     }
 }
 

@@ -60,12 +60,12 @@ final class CallItTricksTests: XCTestCase {
                     let gone = try made.evening(hour, minutes, chance: chance)
                     let (held, left) = (try again(on.seen(up)).seen(gone), try again(free.seen(up)).seen(gone))
                     XCTAssertFalse(moves(held, left, gone))
-                    let line = "A closing was up for Tuesday, so flakes are locked."
-                    XCTAssertEqual(callItModel(held, gone).question?.card?.line?.drawnString, line)
+                    let line = "A closing was up, so flakes are locked"
+                    XCTAssertEqual(callItModel(held, gone).question?.fine?.shown.drawnString, line)
                     XCTAssertNil(callItModel(held, gone).question?.card?.sale)
-                    let card = callItModel(left, gone).question?.card
-                    XCTAssertEqual(card?.line?.drawnString, line)
-                    XCTAssertEqual(card?.amounts, [])
+                    let question = callItModel(left, gone).question
+                    XCTAssertEqual(question?.fine?.shown.drawnString, line)
+                    XCTAssertNil(question?.card)
                 }
             }
         }
@@ -96,12 +96,12 @@ final class CallItTricksTests: XCTestCase {
         XCTAssertEqual(saw.open, [])
         XCTAssertEqual(saw.closings, [CallItAsked(school: up.record.id, day: tuesday)])
         XCTAssertEqual(saw.seen(up), saw, "kept once")
-        XCTAssertFalse(callItModel(saw, gone).question?.fine.drawnString.contains("Then you can put flakes on it.") ?? true)
+        XCTAssertFalse(callItModel(saw, gone).question?.fine?.spoken.drawnString.contains("lakes") ?? true)
         for (side, wins) in [(CallSide.closed, 156), (.open, 278)] {
             let picked = try again(saw.seen(gone).picking(side, in: gone))
             XCTAssertEqual(picked.open.first?.posted, true)
             XCTAssertEqual(picked.putting(100, for: wins, in: gone), picked)
-            XCTAssertEqual(callItModel(picked, gone).question?.card?.line?.drawnString, "A closing was up for Tuesday, so flakes are locked.")
+            XCTAssertEqual(callItModel(picked, gone).question?.fine?.shown.drawnString, "A closing was up, so flakes are locked")
         }
         // Another school, and a late start seen, are no such closing.
         let there = try made.evening(19, 40, place: MadeEvening.Place(school: 3))
@@ -213,7 +213,7 @@ final class CallItTricksTests: XCTestCase {
         XCTAssertNil(callItOffer(last))
         XCTAssertEqual(free.picking(.open, in: last), free)
         XCTAssertEqual(callItModel(free, last).question?.tiles.map { $0.canTap }, [false, false])
-        XCTAssertEqual(callItModel(free, last).question?.fine.drawnString.hasPrefix("Picks for Tuesday are locked."), true)
+        XCTAssertEqual(callItModel(free, last).question?.fine?.spoken.drawnString.hasPrefix("Picks for Tuesday are locked."), true)
         // The kit starts them again with each new file, by when it was made.
         let reads = CallItReads(closings: first.closings, predictions: nil, season: nil, record: nil, settled: true, chanceIsOver: false, days: DayWords())
         XCTAssertEqual(reads.closingsMade, first.closings?.generatedAtMs)
@@ -280,7 +280,7 @@ final class CallItTricksTests: XCTestCase {
         XCTAssertEqual(wrong.streak, 2)
         XCTAssertEqual(wrong.best, 4)
         XCTAssertNil(wrong.sure)
-        XCTAssertEqual(callItModel(wrong, last).record.last?.drawnString, "Best streak 4")
+        XCTAssertEqual(callItModel(wrong, last).howItWorks.record.last?.drawnString, "Best streak 4")
         let right = book.answering(noSchool: true, in: last)
         XCTAssertEqual(right.streak, 6)
         XCTAssertEqual(right.best, 6)

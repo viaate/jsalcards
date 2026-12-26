@@ -71,11 +71,11 @@ enum SiteFormat {
         return ShownText(clockString(hour24, minute))
     }
 
-    private static func clockString(_ hour24: Int, _ minute: Int) -> String {
+    private static func clockString(_ hour24: Int, _ minute: Int, short: Bool = false) -> String {
         let hour = hour24 % 12 == 0 ? 12 : hour24 % 12
         let minuteText = minute < 10 ? "0\(minute)" : "\(minute)"
         let half = hour24 < 12 ? "AM" : "PM"
-        return "\(hour):\(minuteText)\(noBreakSpace)\(half)"
+        return short && minute == 0 ? "\(hour)\(noBreakSpace)\(half)" : "\(hour):\(minuteText)\(noBreakSpace)\(half)"
     }
 
     /// A local wall-clock time from minutes after midnight: 630 is "10:30 AM" (`clock`). It
@@ -107,6 +107,14 @@ enum SiteFormat {
     /// clock not known.
     static func time(_ instant: Int64, zone: String) throws -> ShownText {
         return ShownText(try timeOf(instant, zone))
+    }
+
+    /// The same with no minutes on the hour, for a line with no room for them: "9 PM", "8:30 PM".
+    static func hour(_ instant: Int64, zone: String) throws -> ShownText {
+        guard let wall = wallTime(instant, zone) else {
+            throw SiteRefusal()
+        }
+        return ShownText(clockString(wall.minute / 60, wall.minute % 60, short: true))
     }
 
     private static func timeOf(_ instant: Int64, _ zone: String) throws -> String {

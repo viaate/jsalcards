@@ -66,6 +66,12 @@ struct SymbolName {
     static let onward = SymbolName(name: "chevron.right")
     static let back = SymbolName(name: "chevron.left")
 
+    // Call it (CallIt/CallItParts.swift, CallItHelp.swift): the "?" by its title, that a card opens, and that a side can
+    // be changed.
+    static let question = SymbolName(name: "questionmark")
+    static let unfold = SymbolName(name: "chevron.down")
+    static let swap = SymbolName(name: "arrow.left.arrow.right")
+
     // The school's page: the share button (Apple's own drawing for it, as the draft's is) and its facts.
     static let share = SymbolName(name: "square.and.arrow.up")
     static let phone = SymbolName(name: "phone.fill")

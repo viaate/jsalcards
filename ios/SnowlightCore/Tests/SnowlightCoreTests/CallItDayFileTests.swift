@@ -290,7 +290,7 @@ final class CallItDayFileTests: XCTestCase {
         XCTAssertTrue(asking.book.isAsking(asking.input))
         let waits = callItModel(asking.book, asking.input)
         XCTAssertEqual(waits.question?.asks.drawnString, "Closed or open Tuesday?")
-        XCTAssertEqual(waits.question?.fine.drawnString, "Picks for Tuesday are locked. Still waiting for Tuesday’s closings.")
+        XCTAssertEqual(waits.question?.fine?.spoken.drawnString, "Picks for Tuesday are locked. Still waiting for Tuesday’s closings.")
         XCTAssertEqual(waits.question?.tiles.map { $0.canTap }, [false, false])
         XCTAssertNil(waits.result)
         XCTAssertEqual(asking.book.picking(.open, in: asking.input), asking.book, "no next pick can be made")
@@ -299,7 +299,7 @@ final class CallItDayFileTests: XCTestCase {
         let next = callItModel(failed.book, failed.input)
         XCTAssertEqual(next.question?.asks.drawnString, "Closed or open Wednesday?")
         XCTAssertEqual(next.question?.tiles.map { $0.canTap }, [true, true])
-        XCTAssertEqual(next.rows.map { $0.end?.drawnString }, ["Waiting"])
+        XCTAssertEqual(callItRows(failed.book, "000000000002", shown: "2027-01-13").map { $0.end.drawnString }, ["Waiting"])
         XCTAssertNotNil(failed.book.picking(.open, in: failed.input).pick(for: "000000000002", day: "2027-01-13"))
 
         let told = try afternoon(picked(), file([(340, 0), (660, nil)]))
@@ -311,7 +311,7 @@ final class CallItDayFileTests: XCTestCase {
         let morning = callItModel(later.book, later.input)
         XCTAssertNil(morning.question)
         XCTAssertNil(morning.line)
-        XCTAssertEqual(morning.rows.map { $0.end?.drawnString }, ["Waiting"])
+        XCTAssertEqual(morning.rows.map { $0.end.drawnString }, ["Waiting"])
     }
 
     // The whole of it, live -------------------------------------------------------------------
