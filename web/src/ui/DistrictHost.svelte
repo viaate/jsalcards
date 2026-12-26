@@ -14,9 +14,11 @@
     onschool: (school: DistrictSchoolView) => void;
     /** The panel came or went, or the sheet came to rest at another height. */
     onchange: () => void;
+    /** The open district's own link (state/url-store.ts shareUrl), or null for none. */
+    link?: (() => string | null) | undefined;
   }
 
-  let { onclose, onschool, onchange }: Props = $props();
+  let { onclose, onschool, onchange, link }: Props = $props();
 
   let view = $state<DistrictView | null>(null);
   let element = $state<HTMLElement>();
@@ -61,5 +63,5 @@
 <svelte:window {onkeydown} />
 
 {#if view !== null}
-  <DistrictPanel {view} {onclose} {onschool} onsettle={onchange} bind:element />
+  <DistrictPanel {view} {onclose} {onschool} {link} onsettle={onchange} bind:element />
 {/if}

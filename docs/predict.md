@@ -3235,7 +3235,7 @@ which a refit can leave out.
 The school panel explains each chance for middle schoolers and parents (WHY-PLAIN, owner Nov 19,
 replacing WHY-TRANSPARENT's step folds). It never changes a chance: every number it shows is a
 published field. Top to bottom: the chance and its day; one plain reason (the headline); the
-late-start line; "Why N%"; the habit box; at most four rows that add up to the chance; the
+late-start line; "Why N%"; at most four rows that add up to the chance; the
 total line ("= 22%", "Add these up and you get 22%.") with 2 or more rows; the link to the page
 "How Snowlight guesses" (`?how`, web/src/copy-how.ts); then the evening's timeline and the night
 chart, so the chart never pushes the why down. The words are web/src/copy-chance.ts
@@ -3319,36 +3319,10 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   look at the day after a day off for winter weather. No winter alert was out on those days.
   School was off again on more than 3 in 10 of them." (where a late alert is named: "No winter
   alert was out before school on those days.")
-* **The habit box**, titled "{district}'s past storm warning days", reads the standing
-  file's `record` for the kind of day the chance is counted over: the day's class, or on an
-  ordinary day the class of the base's alert or weather (storm warnings where it names none).
-  **A closings-only record (the lists) is never judged** (records-mo MO-4): its open days are
-  mostly unseen (1,027 closed of 1,071 storm warning days), so the box says what the lists show,
-  the days first: "Past closing lists show 5 of these days. {district} closed on 3 of them. Those
-  lists show mostly days off." (one day: "closed that day" or "did not close that day"; else
-  "closed on none of them", "closed on both of them" of two, "closed on all 5"). The last
-  sentence is why the count looks high, so it is left out where the district closed on none of
-  them; the box never says that days are missing or too few. A district with a **complete
-  record** (the standing file's `record_full`, from a state's calendar file: Missouri, below)
-  shows it in place of the lists: its days as marks with their key
-  ("Closed 5", "Remote 2", "School 6"), then "No school on 7 of 13." (no school is closed or at
-  home; a short day counts as school), and from 5 days on the verdict, "It tends to close
-  easily." or "It tends to hold out.", with "Districts near it had no school on about 5 of those
-  11 days." Its verdict tests its no-school days against `p = same100 / (100 x days)`, the
-  same-day no-school share of the districts near it (its NWS forecast office area, LR-5), by a
-  one-sided exact binomial at 1 in 20 over 5 days or more, and "It tends to hold out." needs 2
-  days with school (`HABIT_MIN_SCHOOL`: on storm warning days nearly every district near it has
-  no school, so one day read as school held, which may be a closing the file does not hold, would
-  give the verdict alone). With no verdict the box says only a gap of a day or more ("That is a
-  bit fewer than districts near it, about 4 of 10."), never "about like most". Under 5 days it
-  says the districts near it on those same days. With no record of the kind there is no box. It
-  ends with whether the days shown are in the chance: "These past days do not change today's
-  22%." (or "Tuesday's 22%"), the same on a storm day (the own part is in shadow), on a pooled day
-  or a state's record and on an ordinary day, whose chance is counted over other days than storm
-  warning days. Only a chance made from the district's own past days of the kind (`alert`, or
-  `similar_days` naming a weather) does not end so: its start row says it already, and beside a
-  complete record the box ends "Today's 40% starts from its days in our past closing lists." A
-  school page's "Past winters" (docs/school-pages.md) shows the same box with no ending.
+* **A place's past days are not in the why.** The why holds only what the chance is made of. How
+  often a district had no school in past storms stands after it, in a block of its own ("How easily a
+  school closes", below); a school page's "Past winters" (docs/school-pages.md) shows the
+  plain counts of the standing file's `record` and `record_full`.
 * **The rows**: the start (`levels.now`, and `prior` where it moved); the place (standing,
   region and held parts summed, with "also" or "But" by the region part's sign against the
   standing part's, and "So the chance goes down/up" by the row's sum); the forecast. At `held`
@@ -3367,9 +3341,9 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   where the chart or the timeline already gives its numbers, it names itself without them.
 * **The fallback**: with no standing file, a stamp or directory mismatch, or rows that would not
   add, the start row is the published base ("For {district}, days like that start at 31%."), the
-  forecast rows follow without the usual snow, and there is no habit box.
-  Where neither adds to the chance, the panel shows no why. The standing file is read on any day
-  with a why, so ordinary days get their habit box too.
+  forecast rows follow without the usual snow.
+  Where neither adds to the chance, the panel shows no why. The standing file is read only where
+  today or tomorrow is a storm-class day: no other why uses it.
 * **Shares at the ends**: a published 1% base is a record under 1 in 20 with no school
   (`almost_share`), so the row says "Fewer than 1 in 20 of them had no school." (99%: "More than
   19 in 20").
@@ -3528,10 +3502,13 @@ row the page says nothing: a gap that luck could explain is never called "like t
 - **The two counts in the sentence must bear the tier out** (the lead's ruling, Dec 26, 2026). A
   difference *shows* from 2 days that are 5% of the storm days or 15% of the nearby number. It is
   *big* from 3 days that are 10% or 30%. Tiers 1 and 5 need a big one, else they are 2 and 4; tiers 2
-  and 4 need one that shows, and "like the rest" one that does not, else there is no row.
+  and 4 need one that shows, and "like the rest" one that does not, else there is no row. The schema
+  looks at the two counts of every row again (`borne_out`) and refuses one they do not bear out.
 - **The filing guard**: a closing nobody filed looks exactly like a strict school. So tiers 1 and 2
-  need the same guard that lets a chance go down ("Each district's own history", above). A charter
-  district is never tier 1 or 2. One line in the file that breaks this and none of it is used.
+  need the same guard that lets a chance go down ("Each district's own history", above). One line in
+  the file that breaks this and none of it is used.
+- **A charter district** (every school of it is a charter school) is never tier 1 or 2. Its row says
+  it was judged from all its schools; a regular district's row does not speak of its charter schools.
 - **West Virginia and New Mexico have no row**, and neither does any **private school**: the states'
   records don't name them. One district of those two states in the file and none of it is used; the
   schema refuses one as well.
@@ -3544,6 +3521,40 @@ winters, and 1 for a charter district. No place in a list, no own part and no su
 stamp is a hash of every row and the rule's version. The predictions file and its parts name it in
 `habits`; the files go up in the same commit, and only when the host's are of another stamp. Any
 failure is one warning and no stamp, never a pass that does not publish.
+
+### On the page
+
+After the day's answer, a school's panel and a district's panel can say one of five phrases about
+the district, with the count it rests on and a picture to send to a friend. (A private school with a
+row of its own would be told about the school itself. No file has such a row today.) The phrases and
+every other word are in `web/src/copy-habit.ts` and nowhere else. The tier comes ready-made: the page
+works out nothing, and gives no rank and no number for it.
+`web/src/data/habit.ts` reads the row; its number of the file is held equal to `data/open-address.ts`
+by a test.
+
+The page says "had no school", never "closed": a day of school at home counts. A row that is not
+of this form, or whose tier says the other of what its counts say, is not shown.
+
+**The switch.** `predictions/latest.json` names the files by a `habits` stamp. Without it no panel asks
+for one and nothing of the block is on the page. The block's code comes with the first panel that has
+a place for it, and the picture's with the press on "Show a friend"; the first script holds neither.
+
+**When it says nothing.** A place without a row gets no block and no word on why. Neither is there one:
+
+* on a past day of the map, and while the panel is loading;
+* where a line on the panel (today, tomorrow or a later day) names a flood, a hurricane, severe
+  storms, heat, an outage or a cause the page has no words for: only snow, ice, cold and no reason
+  at all leave it there;
+* where the chances name such weather for the place, or a hurricane or tropical storm watch;
+* where a school of the place's own district or of one next to it is listed today or tomorrow for a
+  flood, a hurricane or severe storms. No file the page reads carries a flood alert, so this
+  is how the page knows of one. Until it is known whose such a school is, the block waits.
+
+`web/src/app/school.ts` `habitFits` is the rule, for both panels.
+
+**The picture** (`web/src/ui/habit-card.ts`) is drawn on the device: a post and a story, with the
+place's name, the phrase, the five marks and the count. The link beside it is the place's own,
+`?school=<id>` or `?district=<id>`.
 
 ## The usual call time (predict-next CALL-TIME: off)
 
@@ -7458,7 +7469,7 @@ line, every public file and the frozen day are the same with them as without
 (`test_new_york_past_rows_change_no_shadow_line`,
 `test_ny_past_rows_in_the_kept_record_change_no_served_or_published_byte`).
 
-### Missouri's school calendars (records-mo, edition 1: the habit box only, no chance moves)
+### Missouri's school calendars (records-mo, edition 1: past days only, no chance moves)
 
 **What it is.** Missouri's Department of Elementary and Secondary Education sent, in answer to a
 public records request (2026-11-19), one workbook (`mo-dese-calendar-2026-11-18`, received, no
@@ -7529,9 +7540,9 @@ years with no weather row, 494 MLK Days,
 445 spring break, 378 Good Friday or Easter Monday, 263 Veterans Day, 248 Mondays or Fridays of
 few lost days, 220 four-day-week weekdays, 138 break edges, 109 Presidents' Days.
 
-**Which days the box counts**: school days with a winter alert out by 9 PM the evening before,
+**Which days the record counts**: school days with a winter alert out by 9 PM the evening before,
 without an advisory day right after a day off. In the January 2025 storm week most KC no-school
-days were days after the storm with no alert the evening before, so they are not in the box; a
+days were days after the storm with no alert the evening before, so they are not in the record; a
 "day after a storm" habit is a later piece.
 
 **The complete records** (`snowlight/predict/habit_record.py`, `mo-record-ed1.csv`, built with
@@ -7549,8 +7560,9 @@ easily: no school on 8 of 11 when the districts near it had none on about 2 in 5
 about like most) and 46 with 5 or more storm warning days. At `same100` every verdict equals the
 verdict at the exact share (0 of 1,522 differ). The standing file carries them as `record_full`
 (`[unit, no school, home, short, days, same100, winters]`; about 51 KB raw and 9 KB gzip for
-Missouri), read by the habit box only: no pass reads them for a chance and the published chance
-does not change (LR-9; the own record's KC gain stays in shadow, MO-6).
+Missouri), read by the school pages' "Past winters" only (docs/school-pages.md), which gives the
+counts and no verdict: no pass reads them for a chance and the published chance does not change
+(LR-9; the own record's KC gain stays in shadow, MO-6).
 
 ### The day after a winter closing, by the forecast high (Dec 25, 2026: served, as ruled that day)
 

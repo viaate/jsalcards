@@ -1649,10 +1649,9 @@ function outlookHelp(input: OutlookInput, zones: Zones): string {
 
 // The why in plain words (WHY-PLAIN) ------------------------------------------------------
 //
-// For middle schoolers and parents: under the chance, one plain reason; then "Why 22%", the
-// district's habit in a box with the owner's question as its title, at most four short rows
-// that add up to the chance, a total line and a link to the page "How Snowlight guesses"
-// (copy-how.ts). Every number comes from the predictions file or the standing file it names
+// For middle schoolers and parents: under the chance, one plain reason; then "Why 22%", at most
+// four short rows that add up to the chance, a total line and a link to the page "How Snowlight
+// guesses" (copy-how.ts). Every number comes from the predictions file or the standing file it names
 // (pipeline/snowlight/predict/standing.py); the words never compute one. Each sentence is short
 // and reads at grade 6 or under (copy-chance.test.ts holds every form to it).
 
@@ -2758,12 +2757,6 @@ function inchWord(said: string): string {
   return said === '1' ? 'inch' : 'inches';
 }
 
-/** The day a chance is for, owned: "today’s" only when it is for today, else "Tuesday’s". */
-function dayOwn(day: string | null, start: boolean): string {
-  if (day === null) return start ? 'Today’s' : 'today’s';
-  return `${day}’s`;
-}
-
 /** The kind of day a line row is, as its short title (WHY-V2 V2: no two rows alike). */
 const LINE_TITLES = {
   snow_total: 'Snow',
@@ -2917,12 +2910,12 @@ const build = {
       ? `${often} ${nws}’s ${what} does not change it.${usual}`
       : `${nws}’s ${what} does not change the chance.${usual}`;
   },
-  /** The district's past days of the kind (the habit box), what is different first. */
+  /** A place's past days of one kind, on its page (src/pages/history.ts): plain counts. */
   recordTitle: (d: string, k: StepClass) => `${d}’s past ${words(k).days}`,
   recordLead: (noSchool: number, of: number) => {
     if (!Number.isInteger(noSchool) || !Number.isInteger(of) || noSchool < 0 || noSchool > of)
       throw new RangeError('copy: a complete record adds up');
-    if (of < HABIT_DAYS_SAID) return `No school on ${String(noSchool)} of ${String(of)}.`;
+    if (of < SAY_ALL_FROM) return `No school on ${String(noSchool)} of ${String(of)}.`;
     if (noSchool === of) return `No school on all ${String(of)}.`;
     if (noSchool === 0) return `School on all ${String(of)}.`;
     return `No school on ${String(noSchool)} of ${String(of)}.`;
@@ -2931,30 +2924,9 @@ const build = {
   keyRemote: (n: number) => `Remote ${String(n)}`,
   keySchool: (n: number) => `School ${String(n)}`,
   /**
-   * The gap to the districts near it on the same days (`near`, their no-school days summed):
-   * with a verdict, the habit and the gap; without one, a gap only of a day or more that rounds
-   * away from its own; otherwise nothing, never "like most".
-   */
-  recordGap: (
-    noSchool: number,
-    of: number,
-    near: number,
-    verdict: 'hold' | 'close' | null,
-  ): string | null => {
-    const nearDays = String(Math.round(near));
-    if (verdict === 'close')
-      return `It tends to close easily. Districts near it had no school on about ${nearDays} of those ${String(of)} days.`;
-    if (verdict === 'hold')
-      return `It tends to hold out. Districts near it had no school on about ${nearDays} of those ${String(of)} days.`;
-    if (Math.abs(noSchool - near) < 1 || Math.round(near) === noSchool) return null;
-    return noSchool < near
-      ? `That is a bit fewer than districts near it, about ${nearDays} of ${String(of)}.`
-      : `That is a bit more than districts near it, about ${nearDays} of ${String(of)}.`;
-  },
-  /**
-   * A complete record of under 5 days, said by the area as a whole (the owner, Nov 30: never
-   * that a school's own days are too few): the districts near it on those same days (`near`,
-   * their no-school days summed, as recordGap counts them). One day is said by its share.
+   * The districts near it on those same days (`near`, their shares with no school on each,
+   * summed), as a count beside its own: which of the two is more is for the reader to see, and
+   * never that a school's own days are too few (the owner, Nov 30). One day is said by its share.
    */
   recordNear: (of: number, near: number) => {
     if (!Number.isInteger(of) || of < 1 || !(near >= 0 && near <= of))
@@ -2989,18 +2961,10 @@ const build = {
     const said = `Past closing lists show ${String(of)} of these days. ${d} ${own}.`;
     return closed === 0 ? said : `${said} Those lists show mostly days off.`;
   },
-  /**
-   * The endings, on the day the chance is for (WHY-V2 V3): null `day` is today. The days shown are
-   * not in the chance, on a storm day and on an ordinary one alike.
-   */
-  notUsed: (day: string | null, n: number) =>
-    `These past days do not change ${dayOwn(day, false)} ${String(n)}%.`,
-  ownLists: (day: string | null, n: number) =>
-    `${dayOwn(day, true)} ${String(n)}% starts from its days in our past closing lists.`,
 };
 
-/** The fewest days of one kind a habit is told on (app/steps.ts HABIT_DAYS). */
-const HABIT_DAYS_SAID = 5;
+/** From how many days of one kind a record says "on all" of them. */
+const SAY_ALL_FROM = 5;
 
 /** The why in plain words, as chanceFormat.plain holds it. */
 const plain = /* @__PURE__ */ deepFreeze({

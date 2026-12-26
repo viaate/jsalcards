@@ -939,7 +939,7 @@ describe('what the section leaves out', () => {
     expect(unnamed?.rows[2]?.text).toBe('2 districts next door closed. So the chance goes up.');
   });
 
-  it('names the day the chance is for by the school’s clock: the evening before, the same day and a later day (WHY-V2 V3)', () => {
+  it('says nothing of the district’s past storm days, whatever the standing file holds of them and whatever the day', () => {
     const pooled: ForecastDetail = {
       ...A_DETAIL,
       why: {
@@ -955,8 +955,7 @@ describe('what the section leaves out', () => {
         reasons: [],
       } as unknown as WhyDetail,
     };
-    // Its standing file's record of storm warning days, so the past days box shows (with none,
-    // it shows no box and no ending at all).
+    // A standing file with a record of its storm warning days, from the lists and complete.
     const file = {
       flags: [0],
       winter: [[4, 1.4, 0.3]],
@@ -964,8 +963,9 @@ describe('what the section leaves out', () => {
       held: { advisory: [], warning: [], cold: [] },
       record: { advisory: [], warning: [[0, 3, 0, 5]], cold: [] },
       record_sum: { advisory: [0, 0, 0], warning: [3, 0, 5], cold: [0, 0, 0] },
+      record_full: { advisory: [], warning: [[0, 6, 2, 0, 6, 597, 5]], cold: [] },
     } as unknown as StandingFile;
-    const end = (day: string, now: Date): string | null | undefined =>
+    const why = (day: string, now: Date): ReturnType<typeof whyView> =>
       whyView({
         detail: pooled,
         chance: 0.3,
@@ -975,21 +975,18 @@ describe('what the section leaves out', () => {
         now,
         zones: HERE,
         steps: { file, unit: { kind: 'district', index: 0 }, forecastCheck: [] },
-      })?.habit.end;
-    // Monday 9:05 PM in Kansas City, for Tuesday: the evening before.
-    expect(end('2026-01-13', A_NOW)).toBe('These past days do not change Tuesday’s 30%.');
-    // Monday 11:59 PM there is still Monday (05:59Z Tuesday).
-    expect(end('2026-01-13', new Date('2026-01-13T05:59:00Z'))).toBe(
-      'These past days do not change Tuesday’s 30%.',
-    );
-    // Tuesday 6 AM there, for Tuesday: today.
-    expect(end('2026-01-13', new Date('2026-01-13T12:00:00Z'))).toBe(
-      'These past days do not change today’s 30%.',
-    );
-    // Tuesday 6 AM there, for Wednesday: a later day.
-    expect(end('2026-01-14', new Date('2026-01-13T12:00:00Z'))).toBe(
-      'These past days do not change Wednesday’s 30%.',
-    );
+      });
+    // The evening before (Monday 9:05 PM in Kansas City), the day itself, and a later day.
+    for (const [day, now] of [
+      ['2026-01-13', A_NOW],
+      ['2026-01-13', new Date('2026-01-13T12:00:00Z')],
+      ['2026-01-14', new Date('2026-01-13T12:00:00Z')],
+    ] as const) {
+      const view = why(day, now);
+      expect(Object.keys(view ?? {})).toEqual(['title', 'headline', 'rows', 'still', 'total']);
+      expect(view?.total).toEqual({ label: 'All together', number: '30%' });
+      expect(JSON.stringify(view)).not.toMatch(/past days do not|closing lists|closed on/u);
+    }
   });
 });
 

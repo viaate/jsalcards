@@ -487,7 +487,7 @@ def full_records() -> Mapping[str, Mapping[str, FullRow]]:
 
 def full_records_read(warn: Callable[[str], None]) -> Mapping[str, Mapping[str, FullRow]]:
     """:func:`full_records`, or none when a file is missing, off its pin or does not read: that
-    is warned, the standing file then carries no ``record_full`` (every habit box keeps the
+    is warned, the standing file then carries no ``record_full`` (a school page keeps the
     lists' words) and nothing else in the pass changes, so a bad record file never stops it."""
     try:
         return full_records()

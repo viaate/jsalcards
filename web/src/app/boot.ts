@@ -849,6 +849,7 @@ export function boot(options: BootOptions): Services {
             onchange: () => {
               basemap?.controlsChanged();
             },
+            link: () => (links.state.selection?.kind === 'district' ? links.shareUrl() : null),
           },
         );
         signal.addEventListener('abort', () => {

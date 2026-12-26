@@ -80,6 +80,7 @@ import type { Directory } from '../data/directory';
 import type { PredictionsPart } from '../data/open';
 import type { ReplayOn } from '../data/replay';
 import { readSeason, schoolSeason } from '../data/season';
+import type { HabitAsk } from '../data/habit';
 import { awaitStanding, heldStanding, readStanding } from '../data/standing';
 import { parseInstant } from '../state/instant';
 import { casedName, displayName } from '../text/names';
@@ -209,6 +210,12 @@ export interface SchoolView {
    * files at the same moment: absent or null where the panel offers no card (a past day).
    */
   readonly share?: ShareFacts | null;
+  /**
+   * What the school's habit is asked for with (data/habit.ts): absent on a past day, for a school
+   * with no building, while the predictions file names no habit files, and on a day the block has
+   * no place on (habitFits).
+   */
+  readonly habit?: HabitAsk;
 }
 
 /** When the panel's day was current, and by which clock, for the share cards. */
@@ -688,6 +695,8 @@ export interface ViewInput {
    * (WHY-TRANSPARENT): a storm-class day shows its steps. Null or absent: today's why.
    */
   readonly steps?: StepsSource | null;
+  /** The folder of the habit files, where the predictions file names them (habitsRoot). */
+  readonly habits?: string | null;
 }
 
 /** The season line for a school, or null where the file says nothing that holds now. */
@@ -838,6 +847,19 @@ export function schoolView(input: ViewInput): SchoolView | null {
     chance === null &&
     !postedAny(input.status) &&
     waitsForNextDay(input.outlook, decided, now);
+  // A past day on the map says nothing of the school's habit.
+  const habit =
+    replay !== null
+      ? null
+      : habitAsk(input.habits ?? null, record, {
+          statuses: [input.status],
+          outlook: input.outlook,
+          closings: input.closings ?? null,
+          names: input.names ?? null,
+          own: record.district?.index ?? null,
+          zone,
+          now,
+        });
   return {
     id,
     name,
@@ -861,24 +883,14 @@ export function schoolView(input: ViewInput): SchoolView | null {
             chanceAt: chance === null ? null : (input.outlook?.generatedAt ?? null),
           }
         : null,
+    ...(habit === null ? {} : { habit }),
   };
 }
 
 /**
- * Whether a school's outlook shows a day with a why, which the standing file completes: a
- * storm-class day's rows, and every day's habit box (WHY-PLAIN).
- */
-export function classDay(outlook: Outlook): boolean {
-  if (outlook === null) return false;
-  return [outlook.today, outlook.tomorrow].some(
-    (day) => day?.state === 'forecast' && (day.detail?.why ?? null) !== null,
-  );
-}
-
-/**
  * Whether one of its days is a storm's (its why starts from the warning's class): the standing
- * file changes the numbers its rows give, so a link's panel reads it with its answer, ahead of the
- * map. On any other day it only adds the habit box, which waits its turn.
+ * file gives that why its full rows, so only then is it read. A day with no storm needs nothing of
+ * it.
  */
 export function stormDay(outlook: Outlook): boolean {
   if (outlook === null) return false;
@@ -890,6 +902,113 @@ export function stormDay(outlook: Outlook): boolean {
 /** When a live closings file was made, or null without one or a time it can be read by. */
 function closingsAt(closings: ClosingsFile | null): Date | null {
   return closings === null ? null : parseInstant(closings.generated_at);
+}
+
+/** The folder of the habit files the predictions file names, or null where it names none. */
+export function habitsRoot(files: DataFiles, predictions: PredictionsFile | null): string | null {
+  const named = predictions?.habits;
+  const latest = files.url(PUBLISHED_PATHS.predictions);
+  return typeof named !== 'string' || named === '' || latest === null
+    ? null
+    : new URL('habits/', latest).href;
+}
+
+/** The weather the habit block may stand beside: snow, ice and cold. */
+const WINTER_REASONS: ReadonlySet<number> = new Set<number>([
+  Reason.winter_storm,
+  Reason.ice,
+  Reason.extreme_cold,
+]);
+/** The weather of an area it has no place beside, whichever district next door names it. */
+const AREA_REASONS: readonly number[] = [Reason.flooding, Reason.hurricane, Reason.severe_storms];
+/** The outlook line's heads-ups that are a hurricane or tropical storm watch. */
+const TROPICAL_WATCHES: ReadonlySet<number> = new Set([4, 5]);
+
+/** Whether the place's outlook holds a day under an alert the block has no place beside. */
+function underOtherAlert(outlook: Outlook): boolean {
+  return [outlook?.today, outlook?.tomorrow].some(
+    (day) =>
+      day?.state === 'forecast' &&
+      (day.reasons.some((reason) => !WINTER_REASONS.has(reason)) ||
+        (day.detail?.why?.reasons ?? []).some(
+          (line) => line.kind === 'outlook' && TROPICAL_WATCHES.has(line.heads),
+        )),
+  );
+}
+
+/** The schools listed today or tomorrow, by the place's clock, for an area's other weather. */
+function areaListed(closings: ClosingsFile | null, zone: string | null, now: Date): number[] {
+  const today = schoolToday(now, zone);
+  if (closings === null || today === null) return [];
+  const days = [today, nextDay(today)];
+  const named = (reason: number | null | undefined): boolean =>
+    reason !== null && reason !== undefined && AREA_REASONS.includes(reason);
+  return closings.days
+    .filter((group) => days.includes(group.day) && group.reasons.some(named))
+    .flatMap((group) => [...decodeDay(group).schools].filter((_, i) => named(group.reasons[i])));
+}
+
+export interface HabitDay {
+  /** The day of the school, or of each school of the district. */
+  readonly statuses: readonly SchoolStatus[];
+  readonly outlook: Outlook;
+  readonly closings: ClosingsFile | null;
+  readonly names: Names | null;
+  /** The place's own district position, or null for none. */
+  readonly own: number | null;
+  readonly zone: string | null;
+  readonly now: Date;
+}
+
+/**
+ * Whether the habit block, which jokes about snow days, may stand on the panel now: not beside a
+ * day off for a flood, a hurricane, severe storms, heat, a power outage or a cause this page has
+ * no words for; not where the forecast file has the place under a hurricane or tropical storm
+ * warning or watch; and not where a school of its own district or of one next door is listed for
+ * a flood, a hurricane or severe storms today or tomorrow. That last one stands in for a flood
+ * alert, which no file the page reads says. Null while the directory, which says whose those rows
+ * are, is not read: the block waits.
+ */
+export function habitFits(day: HabitDay): boolean | null {
+  const { statuses, outlook, closings, names, own, zone, now } = day;
+  if (underOtherAlert(outlook)) return false;
+  const rows = statuses.flatMap((status) => [
+    ...(status.today === null || status.today === 'open' ? [] : [status.today]),
+    ...(status.tomorrow === null ? [] : [status.tomorrow]),
+    ...(status.later ?? []).map((later) => later.row),
+  ]);
+  if (rows.some((row) => row.reason !== null && !WINTER_REASONS.has(row.reason))) return false;
+  const area = new Set([...(outlook?.neighbors ?? []), ...(own === null ? [] : [own])]);
+  const listed = area.size === 0 ? [] : areaListed(closings, zone, now);
+  if (listed.length === 0) return true;
+  if (names === null) return null;
+  // A file for another directory points at other schools: it says nothing of this place.
+  if (closings !== null && !sameStamp(closings.directory, names.stamp)) return true;
+  return !listed.some((school) => area.has(names.districtOf(school)));
+}
+
+/** What to ask a school's habit with, or null where the page says nothing of it (data/habit.ts). */
+function habitAsk(root: string | null, record: SchoolRecord, day: HabitDay): HabitAsk | null {
+  if (root === null || record.virtual) return null;
+  const id = record.private ? record.id : record.district?.id;
+  if (id === undefined || habitFits(day) !== true) return null;
+  return {
+    root,
+    id,
+    whose: record.private ? 'private' : 'public',
+    charter: record.charter,
+    closedToday: closedNow(day.statuses),
+  };
+}
+
+/** Whether every one of these schools is closed today. */
+export function closedNow(statuses: readonly SchoolStatus[]): boolean {
+  return (
+    statuses.length > 0 &&
+    statuses.every(
+      ({ today }) => today !== null && today !== 'open' && today.status === Status.closed,
+    )
+  );
 }
 
 function loadingView(id: SchoolId): SchoolView {
@@ -1244,6 +1363,7 @@ export function watchSchool(options: WatchOptions): () => void {
       whole === undefined && part !== null
         ? { told, districtOf: null }
         : { told: whole, districtOf };
+    const habits = habitsRoot(files, predictions);
     const view = schoolView({
       id,
       hint: hint ?? (record === null ? null : hintOf(id, record)),
@@ -1262,22 +1382,21 @@ export function watchSchool(options: WatchOptions): () => void {
       timeZone: timeZone(),
       replay,
       season,
+      habits,
     });
     onView(view);
-    // A day's why: the standing file its predictions file names, read once.
+    // A storm day's why: the standing file its predictions file names, read once.
     const named = predictions?.standing ?? null;
     if (
       replay === null &&
       steps === null &&
       named !== null &&
-      classDay(outlook) &&
+      stormDay(outlook) &&
       awaitStanding(files, named)
     ) {
-      void (stormDay(outlook) ? Promise.resolve() : later)
-        .then(() => (stopped ? null : readStanding(files, named)))
-        .then((found) => {
-          if (found !== null && !stopped) show();
-        });
+      void readStanding(files, named).then((found) => {
+        if (found !== null && !stopped) show();
+      });
     }
     if (replay === null && record !== null) {
       // The chance's turn (7:30 AM, or the buses), and the map's (3:30 PM, midnight) of each
@@ -1299,9 +1418,16 @@ export function watchSchool(options: WatchOptions): () => void {
       told !== undefined;
     const neighbors = outlook?.neighbors ?? [];
     const namesNeed =
-      view !== null &&
-      (view.chance !== null || unnamed(status.today) || unnamed(status.tomorrow)) &&
-      neighbors.length > 0;
+      (view !== null &&
+        (view.chance !== null || unnamed(status.today) || unnamed(status.tomorrow)) &&
+        neighbors.length > 0) ||
+      // The habit block waits to hear whose the flood or hurricane rows in the file are.
+      (habits !== null &&
+        view !== null &&
+        replay === null &&
+        names === null &&
+        (neighbors.length > 0 || (record?.district ?? null) !== null) &&
+        areaListed(live.closings, zone, at).length > 0);
     if (namesNeed && !wantNames) {
       wantNames = true;
       if (directory !== null) {

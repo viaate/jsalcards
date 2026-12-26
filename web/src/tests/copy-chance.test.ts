@@ -629,9 +629,6 @@ function rules(text: string): string[] {
   return problems(plainText.replace(/^the district/, 'The district'), 'src/copy-chance.ts');
 }
 
-/** The days the habit box's ending names: today, or a weekday. */
-const DAYS = [null, ...WEEKDAYS] as const;
-
 /** Every sentence the build-up shows (WHY-V2, COPY-RULES 1 to 5), in every form. */
 function buildForms(): string[] {
   const out: string[] = [build.saidOpenLine, build.heldLine(true), build.heldLine(false)];
@@ -688,18 +685,7 @@ function buildForms(): string[] {
     for (const k of [0, 1, Math.floor(n / 2), n]) {
       out.push(build.recordLead(k, n));
       out.push(`${build.recordLead(k, n)} ${build.recordNear(n, Math.min(n, k + 0.4))}`);
-      for (const near of [0, 0.4, k - 1.4, k + 1.6, n * 0.9, n]) {
-        for (const verdict of ['close', 'hold', null] as const) {
-          const gap = build.recordGap(k, n, Math.max(0, near), verdict);
-          if (gap !== null) out.push(gap, `${build.recordLead(k, n)} ${gap}`);
-        }
-      }
       for (const d of NAMES) out.push(build.recordLists(d, k, n));
-    }
-  }
-  for (const day of DAYS) {
-    for (const n of [1, 15, 59, 99]) {
-      out.push(build.notUsed(day, n), build.ownLists(day, n));
     }
   }
   return out;
@@ -1034,7 +1020,7 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
     expect(build.still('warning', false, null)).toBeNull();
   });
 
-  it('says a few days by the districts near it, never that they are too few (the owner, Nov 30)', () => {
+  it('says the districts near it as a count, never that a school’s days are too few (the owner, Nov 30)', () => {
     expect(build.recordNear(3, 2.55)).toBe(
       'Districts near it had no school on about 3 of those 3 days.',
     );
@@ -1049,6 +1035,18 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
     // No line of the build-up says a school's days are too few, not on file, or cannot be shown.
     const copy = Object.keys(build).join(' ');
     expect(copy).not.toMatch(/recordFew|recordNone|recordUnseen|recordCannot/u);
+    // Nor a verdict, a gap or an ending: which of the counts is more is for the reader to see.
+    expect(copy).not.toMatch(/recordGap|verdict|notUsed|ownLists/u);
+  });
+
+  it('says a complete record’s own days at the edges', () => {
+    expect(build.recordLead(6, 6)).toBe('No school on all 6.');
+    expect(build.recordLead(0, 5)).toBe('School on all 5.');
+    expect(build.recordLead(7, 13)).toBe('No school on 7 of 13.');
+    // Under 5 days the count alone, never "all".
+    expect(build.recordLead(4, 4)).toBe('No school on 4 of 4.');
+    expect(build.recordLead(0, 1)).toBe('No school on 0 of 1.');
+    expect(() => build.recordLead(4, 3)).toThrow(RangeError);
   });
 
   it('says what the past closing lists show: how many of the days, then on how many it closed', () => {
@@ -1229,15 +1227,6 @@ describe('the build-up reads at grade 6 (WHY-V2)', () => {
     for (const text of [headline.held(true), build.heldLine(true), build.heldTitle(true)]) {
       expect(text).not.toMatch(/days off|too (?:many|few)/u);
     }
-  });
-
-  it('names the day the chance is for, "today’s" only for today (WHY-V2 V3)', () => {
-    // One sentence for a storm day and an ordinary one: the days shown are in neither chance.
-    expect(build.notUsed(null, 15)).toBe('These past days do not change today’s 15%.');
-    expect(build.notUsed('Tuesday', 15)).toBe('These past days do not change Tuesday’s 15%.');
-    expect(build.ownLists('Monday', 30)).toBe(
-      'Monday’s 30% starts from its days in our past closing lists.',
-    );
   });
 });
 
@@ -1619,21 +1608,31 @@ describe('the page How Snowlight guesses', () => {
     );
   });
 
-  it('says a habit in the owner’s words and a late start, not a delayed one', () => {
-    const page = paragraphs.join(' ');
-    expect(page).toContain('tends to close easily');
-    expect(page).toContain('It tends to hold out');
-    expect(page).not.toMatch(/delayed start|close early/u);
-  });
-
-  it('never says "like most" and says what the card shows instead (WHY-V2 V2)', () => {
-    // Every string in the How page's copy, not only its paragraphs.
-    const all = JSON.stringify(howCopy);
-    expect(all).not.toMatch(/like most|about like/iu);
-    const page = paragraphs.join(' ');
-    expect(page).toContain('a bit fewer or more days with no school');
+  it('tells a district’s habit in a few plain sentences, with no verdict and no promise', () => {
+    const habit = howCopy.sections.find((section) => section.heading === 'A district’s habit');
+    const said = (habit?.blocks ?? []).flatMap((block) => ('p' in block ? [block.p] : []));
+    expect(said).toEqual([
+      'When we know enough storms at a school, we compare its district with districts nearby on the same storm days. We count the days with no school, and days with school at home count too. The numbers are the whole district’s, or a private school’s own. They tell about past storms and are not a promise about the next one.',
+      // True until the forecast uses a habit: the change that makes it do so tells this anew.
+      'On storm days, the chance does not use a district’s habit yet. We are testing that now.',
+    ]);
+    for (const sentence of (said.join(' ').match(/[^.]+\./gu) ?? []).map((x) => x.trim())) {
+      const { grade, longest } = measure(sentence, []);
+      expect([sentence, grade === null || grade <= 8, longest <= 20]).toEqual([
+        sentence,
+        true,
+        true,
+      ]);
+    }
+    const page = JSON.stringify(howCopy);
+    // The box that told a verdict is gone, and so are its limits and its words.
+    expect(page).not.toMatch(/tends to|close easily|hold out|by luck|from luck|a bit fewer/u);
+    // Nothing of a school we do not know enough of: not that it is missing, nor which states are.
+    expect(page).not.toMatch(
+      /do(?:es)? not have (?:your|its|a) (?:state|school)|not enough storms/u,
+    );
+    expect(page).not.toMatch(/delayed start|close early|like most|about like/iu);
     expect(page).not.toContain('more days off');
-    expect(page).toContain('only for a gap of at least 1 day');
   });
 
   it('says Missouri’s calendar days as lead ruling LR-2 words them, and never that it shows open days', () => {
@@ -1710,7 +1709,6 @@ describe('the page How Snowlight guesses', () => {
       'Most of those lists were kept on storm mornings, so they made days off look too common. We fixed that. The start for a cold warning day still comes from them.',
       'When a lot of snow is coming, each extra inch adds less and less. The same forecast never lifts a winter advisory day above a storm warning day.',
       'We also check that the alert-day chances of the whole country are not too high. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day.',
-      'If not, we say it had a bit fewer or more days with no school than the districts near it.',
       'We do not count the day of the week or wind. We count how high a school is only when an alert is for high places.',
     ]) {
       expect(page).toContain(sentence);
