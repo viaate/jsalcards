@@ -42,6 +42,8 @@ public struct MySchoolInput {
     /// What is known of the days a pick of the game waits for (State/DayRun.swift). Nil for an input that is not
     /// the app's own reads: its files are all there is, as if the host had no file for any day.
     var days: DayWords? = nil
+    /// The weather outside (State/WeatherRun.swift); nothing for an input that is not one of the app's own pages.
+    var weather = OutsideWeather()
 
     /// The viewer's zone for the phone's own zone name (route step 1c): the name where the
     /// app's zone check accepts it (`isTimeZone`, on the app's list and known to this
@@ -79,6 +81,7 @@ extension MySchoolInput {
             now: now
         )
         none.reads = reads
+        none.weather = weather
         return none
     }
 }

@@ -16,6 +16,8 @@ import Foundation
 // - The cold is the wind chill the chance's own sum states and nothing else. How cold it feels at
 //   7 AM (`feels_7am`) is no part of a chance: it is said beside a posted day's word alone
 //   (Words/DayWeatherLines.swift).
+// - The temperature at the bus hour (weather/bus-hour.json, Files/WeatherFiles.swift) is no part of the chance: it stands
+//   where the cold would, and only where the chance states no cold, on My School and on the Why page alike.
 // - The approved drawing's "Nights like this" waits: the site says it from its standing file,
 //   which the app does not read.
 //
@@ -54,16 +56,19 @@ enum ChanceDetailLines {
         let who = input.record.district == nil ? named : SchoolLines.districtName(input.record)
         return details(
             headline, detail, school: named, district: who, state: input.record.state, zones: ChanceZones(school: zone, viewer: input.viewerZone),
-            now: input.now, notPosted: notPosted
+            now: input.now, notPosted: notPosted,
+            atSeven: input.weather.atSeven(headline.day, input.record, clock: zone, at: input.now)
         )
     }
 
     /// The same from a forecast already read. `school` is the school's name and `district` its
     /// district's, or its own where it has none; with no `district` to name, there is no why.
     /// `notPosted`: a live closings file of the school's own directory has no row for the day, so its
-    /// call can be said not to be posted yet.
+    /// call can be said not to be posted yet. `atSeven` is the temperature forecast for 7 AM of the day, and until when it
+    /// is said.
     static func details(
-        _ headline: ChanceHeadline, _ detail: ForecastDetail, school: ShownText?, district: ShownText?, state: String?, zones: ChanceZones, now: Int64, notPosted: Bool
+        _ headline: ChanceHeadline, _ detail: ForecastDetail, school: ShownText?, district: ShownText?, state: String?, zones: ChanceZones, now: Int64, notPosted: Bool,
+        atSeven: (degrees: Int, until: Int64)? = nil
     ) -> ChanceDetails {
         let night = detail.night.flatMap { nightShows($0, now: now) ? $0 : nil }
         let moved: String? = detail.previous.flatMap { run in
@@ -78,17 +83,20 @@ enum ChanceDetailLines {
         }
         let feels = coldOf(detail)
         let high = siteRound(headline.noSchool * 100) >= 50
+        let bus = feels == nil ? atSeven : nil
+        let seven = atWall(headline.day, 7 * 60, zones.school).flatMap { try? ChanceWords.clock($0, zones) }
         return ChanceDetails(
             badge: high ? AppWords.highChance : nil,
             cold: cold(detail),
+            busHour: bus.flatMap { found in seven.map { OutsideLines.busHour(found.degrees, seven: $0, snows: DayWeatherLines.snows(detail)) } },
             countdown: night.flatMap { countdown($0, now: now) },
             moved: moved.map { ShownText($0) },
             night: night.flatMap { try? nightOf($0, now: now, zones) },
             rows: rows(detail, why, night: night, day: headline.day, zones),
             why: why.flatMap { sum in
-                try? whyPage(sum, detail, headline: headline, night: night, cold: feels, school: school, district: district, zones, now: now, notPosted: notPosted)
+                try? whyPage(sum, detail, headline: headline, night: night, cold: feels, bus: bus?.degrees, school: school, district: district, zones, now: now, notPosted: notPosted)
             },
-            nextChange: nextChange(detail, why, night: night, day: headline.day, zones, now: now)
+            nextChange: earlier(nextChange(detail, why, night: night, day: headline.day, zones, now: now), bus?.until)
         )
     }
 
@@ -254,7 +262,9 @@ enum ChanceDetailLines {
         }
         switch row.icon {
         case .snow, .ice:
-            return row.value.map { ShownText(row.title.drawnString + AppWords.space.drawnString + $0.drawnString) } ?? row.title
+            // The card's one line has no room for "overnight", and its amount says how heavy.
+            let title = isSnow(row.title) ? ChanceWords.snow : row.title.drawnString
+            return row.value.map { ShownText(title + AppWords.space.drawnString + $0.drawnString) } ?? row.title
         case .alert:
             return row.value == AppWords.over ? AppFormat.oneLine([row.title, AppWords.over]) : row.title
         case .calm, .saidOpen:
@@ -276,13 +286,26 @@ enum ChanceDetailLines {
         return ChanceDetails.Row(icon: icon, title: ShownText(title), line: line.map { ShownText($0) }, value: value.map { ShownText($0) })
     }
 
+    /// The least snow by the bus hour that is heavy, in inches: at every public school of the district.
+    private static let heavyFrom = 4.0
+
+    /// "Snow", or "Heavy snow overnight".
+    private static func snowTitle(_ night: NightSnow) -> String {
+        return night.low >= heavyFrom ? AppWords.heavySnowOvernight.drawnString : ChanceWords.snow
+    }
+
+    /// Whether a row's title is the snow's own, in either form, and not that of a line of the chance.
+    static func isSnow(_ title: ShownText) -> Bool {
+        return title == ShownText(ChanceWords.snow) || title == AppWords.heavySnowOvernight
+    }
+
     /// The snow, the ice, the day's alert (or that there is none), and that school was said to be on.
     private static func rows(_ detail: ForecastDetail, _ why: PlainWhy?, night: NightSnow?, day: String, _ zones: ChanceZones) -> [ChanceDetails.Row] {
         var rows: [ChanceDetails.Row] = []
         if let shown = night {
             let heavy = heaviest(shown).flatMap { try? ChanceWords.heaviestKey($0.from, $0.to, zones) }
             if let amount = try? ChanceWords.endKey(shown.low, shown.high, shown.end, zones) {
-                rows.append(row(.snow, ChanceWords.snow, heavy, amount))
+                rows.append(row(.snow, snowTitle(shown), heavy, amount))
             }
         }
         guard let sum = why, let whole = detail.why else {
@@ -345,7 +368,7 @@ enum ChanceDetailLines {
     // The Why page --------------------------------------------------------------------------
 
     private static func whyPage(
-        _ sum: PlainWhy, _ detail: ForecastDetail, headline: ChanceHeadline, night: NightSnow?, cold: (value: Int, title: String)?,
+        _ sum: PlainWhy, _ detail: ForecastDetail, headline: ChanceHeadline, night: NightSnow?, cold: (value: Int, title: String)?, bus: Int?,
         school: ShownText?, district: ShownText?, _ zones: ChanceZones, now: Int64, notPosted: Bool
     ) throws -> ChanceDetails.Why {
         let weekday = try SiteFormat.weekday(headline.day)
@@ -367,7 +390,8 @@ enum ChanceDetailLines {
             back: ShownText(ChanceWords.back),
             alert: alert,
             sentence: sum.headline.map { ShownText($0) },
-            moments: try moments(headline.day, weekday, night: night, cold: cold, district: district, zones, now: now, notPosted: notPosted),
+            moments: try moments(headline.day, weekday, night: night, cold: cold, bus: bus, district: district, zones, now: now, notPosted: notPosted),
+            busHourIs: bus == nil ? nil : AppWords.busHourIsSeven,
             parts: sum.rows.map { row in
                 ChanceDetails.Part(
                     title: ShownText(row.title),
@@ -385,7 +409,7 @@ enum ChanceDetailLines {
     }
 
     private static func moments(
-        _ day: String, _ weekday: ShownText, night: NightSnow?, cold: (value: Int, title: String)?,
+        _ day: String, _ weekday: ShownText, night: NightSnow?, cold: (value: Int, title: String)?, bus: Int?,
         district: ShownText?, _ zones: ChanceZones, now: Int64, notPosted: Bool
     ) throws -> [ChanceDetails.Moment] {
         var found: [ChanceDetails.Moment] = []
@@ -403,11 +427,14 @@ enum ChanceDetailLines {
             if let heavy = heaviest(shown) {
                 add(.ahead, ChanceWords.heaviestSnow, amount, try ChanceWords.hourSpan(heavy.from, heavy.to, zones))
             } else {
-                add(.ahead, ChanceWords.snow, nil, amount)
+                add(.ahead, snowTitle(shown), nil, amount)
             }
         }
         if let feels = cold, let seven = atWall(day, 7 * 60, zones.school) {
             add(.ahead, feels.title, ChanceWords.degreesSaid(feels.value), try ChanceWords.clock(seven, zones))
+        } else if let degrees = bus, let seven = atWall(day, 7 * 60, zones.school) {
+            add(.ahead, AppWords.busHour.drawnString, AppFormat.oneAfterOther([ChanceDetailLines.degrees(degrees), AppWords.atTheBusStop]).drawnString,
+                try ChanceWords.clock(seven, zones))
         }
         if notPosted {
             add(.call, weekday.drawnString + AppWords.possessive.drawnString + AppWords.space.drawnString + AppWords.call.drawnString,

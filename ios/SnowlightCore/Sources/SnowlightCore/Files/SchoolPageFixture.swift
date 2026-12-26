@@ -16,8 +16,10 @@ extension MySchoolInput {
 
     /// The fixture's files, as if just read.
     public var forPage: SchoolPageInput {
+        var files = MapCardInput(closings: closings, predictions: predictions, viewerZone: viewerZone, now: now, settled: true)
+        files.weather = weather
         return SchoolPageInput(
-            files: MapCardInput(closings: closings, predictions: predictions, viewerZone: viewerZone, now: now, settled: true),
+            files: files,
             season: season,
             online: true,
             heldMs: 0

@@ -1,7 +1,7 @@
 // The night in the next day's card (the Closed screen's renders; its lengths are SnowlightCore's
 // State/ClosedBands.swift): a bar for each hour of new snow on a dashed line, taller and stronger in color
 // the more falls in it, up to a dashed rule at 7 AM. Under it stand the hour the snow starts, the
-// hour halfway and 7 AM. The bars are the ones of the chance's own page (ChanceChart.swift, NightBar), and no
+// hour halfway and 7 AM, the bus before it. The bars are the ones of the chance's own page (ChanceChart.swift, NightBar), and no
 // bar says an amount.
 //
 // The two hours before 7 AM are written only where they touch neither each other nor it, so at the largest
@@ -62,10 +62,7 @@ struct CardNightChart: View {
     private var hours: some View {
         let marks: [ChanceDetails.Mark] = [night.snow, night.middle].compactMap { mark in mark }
         return CardHours(places: marks.map { mark in CGFloat(mark.place) }) {
-            night.end.text
-                .fontWeight(.semibold)
-                .typeStyle(.markName)
-                .foregroundStyle(Color.token(.ink))
+            BusHourTime(time: night.end, style: TypeStyle.markName, weight: Font.Weight.semibold)
             ForEach(marks.indices, id: \.self) { index in
                 ViewThatFits(in: Axis.Set.horizontal) {
                     ShownLabel(marks[index].label)

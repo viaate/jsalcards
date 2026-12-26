@@ -487,6 +487,9 @@ final class MapFeed: ObservableObject {
         days.lookAgain = { [weak self] school in
             self?.records.lookAgain(for: school)
         }
+        days.hasChance = { [weak self] now in
+            self?.school?.chance(onPage: now)
+        }
         days.told = { [weak self] school in
             self?.records.told(school)
         }
@@ -522,7 +525,7 @@ final class MapFeed: ObservableObject {
 
     private func files() -> SchoolPageInput {
         let said: Said = toSay()
-        let files = MapCardInput(
+        var files = MapCardInput(
             closings: closings,
             predictions: predictions,
             zone: DeviceClock.zone(),
@@ -533,6 +536,7 @@ final class MapFeed: ObservableObject {
             forward: DeviceClock.forward(),
             chanceIsOver: chanceIsOver
         )
+        files.weather = school?.outside ?? OutsideWeather()
         return SchoolPageInput(
             files: files,
             season: season,

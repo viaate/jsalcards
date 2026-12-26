@@ -63,6 +63,9 @@ struct SymbolName {
     static let cold = SymbolName(name: "thermometer.snowflake")
     /// The snow forecast for a posted day, beside its big word (MySchool/WeatherBlock.swift).
     static let snowCloud = SymbolName(name: "cloud.snow.fill")
+    /// What is outside with no snow seen falling, and the bus before the bus hour.
+    static let thermometer = SymbolName(name: "thermometer.medium")
+    static let bus = SymbolName(name: "bus.fill")
     static let onward = SymbolName(name: "chevron.right")
     static let back = SymbolName(name: "chevron.left")
 

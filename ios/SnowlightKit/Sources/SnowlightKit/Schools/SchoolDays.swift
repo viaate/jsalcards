@@ -41,6 +41,8 @@ final class SchoolDays: ObservableObject {
     /// for again.
     var want: (([HomeSchool], [HomeSchool]) -> Void)?
     var lookAgain: ((HomeSchool) -> Void)?
+    /// Called with whether the open page shows a chance, as that changes.
+    var hasChance: ((Bool) -> Void)?
     /// Called with what the site's directory says of a saved school, and with one whose being found again
     /// has been handed on.
     var heard: ((DirectoryWord) -> Void)?
@@ -55,6 +57,7 @@ final class SchoolDays: ObservableObject {
     private var opened: HomeSchool?
     private var row: PickRow?
     private var waking: Task<Void, Never>?
+    private var saidChance = false
     /// Since when the open page has been only shapes, on the clock that only moves forward.
     private var shapesSince: Int64?
 
@@ -104,6 +107,7 @@ final class SchoolDays: ObservableObject {
         opened = nil
         row = nil
         ask()
+        sayChance()
     }
 
     func openWhy() {
@@ -178,6 +182,7 @@ final class SchoolDays: ObservableObject {
                 showsWhy = false
             }
         }
+        sayChance()
         tell(of: schools, known)
         guard let change = earliest(days?.nextChange, opened == nil ? nil : page?.nextChange) else {
             return
@@ -191,6 +196,14 @@ final class SchoolDays: ObservableObject {
                 return
             }
             self?.renew()
+        }
+    }
+
+    private func sayChance() {
+        let now: Bool = opened != nil && page?.model?.chance != nil
+        if now != saidChance {
+            saidChance = now
+            hasChance?(now)
         }
     }
 

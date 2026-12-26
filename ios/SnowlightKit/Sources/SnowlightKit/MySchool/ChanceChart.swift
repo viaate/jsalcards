@@ -4,8 +4,8 @@
 // starts, where it fits, and 7 AM. Where the bars are and how tall is the model's (ChanceDetails.Night, 0 to 1);
 // no bar says an amount, as in the draft.
 //
-// The draft's rule is "the bus hour"; no bus time is known, so it is the 7 AM the site's own
-// chart ends at. An hour of a short night is wider than the draft's half hours, so a bar has a
+// The draft's rule is "the bus hour"; no school's own bus time is known, so it is the 7 AM the site's own
+// chart ends at, with a bus before it: the same hour for every school, as the Why page says. An hour of a short night is wider than the draft's half hours, so a bar has a
 // widest size and stands in the middle of its hour.
 //
 // VoiceOver reads the chart as one element, in the site's own sentence.
@@ -81,7 +81,7 @@ struct ChanceChart: View {
         if let snow = night.snow, !textSize.isAccessibilitySize {
             ChartTimes(place: CGFloat(snow.place)) {
                 time(night.now, Color.token(.ink))
-                time(night.end, Color.token(.ink))
+                BusHourTime(time: night.end, style: TypeStyle.tick)
                 ViewThatFits(in: Axis.Set.horizontal) {
                     time(snow.label, Color.token(.ink3))
                     Color.clear
@@ -92,7 +92,7 @@ struct ChanceChart: View {
             HStack(alignment: .top, spacing: CGFloat(ChanceBands.rowRoom)) {
                 time(night.now, Color.token(.ink))
                 Spacer(minLength: 0)
-                time(night.end, Color.token(.ink))
+                BusHourTime(time: night.end, style: TypeStyle.tick)
             }
         }
     }
@@ -101,6 +101,34 @@ struct ChanceChart: View {
         ShownLabel(said)
             .typeStyle(.tick)
             .foregroundStyle(color)
+    }
+}
+
+/// 7 AM at a night's end with the bus before it, in ink.
+struct BusHourTime: View {
+    let time: ShownText
+    let style: TypeStyle
+    var weight: Font.Weight = Font.Weight.medium
+
+    @ScaledMetric(relativeTo: .footnote) private var sign: CGFloat = CGFloat(ChanceBands.busSign)
+
+    init(time: ShownText, style: TypeStyle, weight: Font.Weight = Font.Weight.medium) {
+        self.time = time
+        self.style = style
+        self.weight = weight
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: CGFloat(ChanceBands.busSignGap)) {
+            SymbolName.bus.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: sign, height: sign)
+            time.text
+                .fontWeight(weight)
+                .typeStyle(style)
+        }
+        .foregroundStyle(Color.token(.ink))
     }
 }
 

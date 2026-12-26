@@ -2,7 +2,8 @@
 // link to Support under it and the row that names whose map data is drawn, and the line that says when this
 // copy of the app stops opening, with its button (lead R39); no drawing has these, so they are the page's own grey line, link and row. Then
 // approved draft 3's last row (settings-light.html): the app's icon and name over its links to two pages
-// of the site. That row stays the last, where the drawing has it.
+// of the site. That row stays the last, where the drawing has it; under its links it says where the temperature outside
+// comes from.
 //
 // The drawing's links read "How the chance works" and "Privacy"; here each is its page's own title on
 // the site. iOS opens them in the browser.
@@ -128,6 +129,10 @@ struct SettingsFootView: View {
                         }
                     }
                 }
+                ShownLabel(install.foot.temperature)
+                    .typeStyle(.sub)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

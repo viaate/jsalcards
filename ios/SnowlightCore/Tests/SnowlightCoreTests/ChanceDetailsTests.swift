@@ -244,7 +244,7 @@ final class ChanceDetailsTests: XCTestCase {
         XCTAssertEqual(shownTexts(in: model).map { $0.drawnString.replacingOccurrences(of: "\u{00A0}", with: " ") }, [
             "High chance", "Snow forecast in ", "46m", "Up from 41% at 5 PM",
             "8:14 PM", "9 PM", "7 AM", "From 8 PM to 7 AM, the forecast has 4 to 6 inches of new snow at the district’s public schools.",
-            "Snow", "Heaviest snow 10 PM to 2 AM", "4 to 6 in by 7 AM",
+            "Heavy snow overnight", "Heaviest snow 10 PM to 2 AM", "4 to 6 in by 7 AM",
             "Winter storm warning", "National Weather Service", "Active",
             "Why 57%", "Why 57%?", "Synthetic Middle School B", "Tuesday", "Back",
             "Winter storm warning", "National Weather Service", "Counts toward Tuesday’s 57%",

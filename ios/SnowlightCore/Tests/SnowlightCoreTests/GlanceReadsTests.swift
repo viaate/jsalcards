@@ -72,7 +72,7 @@ final class GlanceReadsTests: XCTestCase {
         XCTAssertEqual(glance.school?.drawnString, "Synthetic Middle School B")
     }
 
-    /// The app asks for the whole files, the widget and the card for the part.
+    /// The app asks for the whole files, and after them for the weather outside; the widget and the card for the part.
     func testTheFilesAsked() throws {
         let one = try home()
         for reader in [LiveReader.widget, .card, .app] {
@@ -86,7 +86,7 @@ final class GlanceReadsTests: XCTestCase {
                 }
                 return nil
             }
-            XCTAssertEqual(asked, reader == .app ? [.closings, .predictions, .season] : [.closings, .part(try XCTUnwrap(LivePart(number: one.number)))])
+            XCTAssertEqual(asked, reader == .app ? [.closings, .predictions, .season, .weatherNow] : [.closings, .part(try XCTUnwrap(LivePart(number: one.number)))])
         }
     }
 

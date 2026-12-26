@@ -7,8 +7,8 @@
 // - the badge, "High chance" with the chance's pie, from 50% (HC:53). Under 50% there is none and
 //   no row kept for one, so a calm day's number sits close under the name;
 // - the number and its sign (HC:16-17), and beside them how cold it feels at the bus stop, where
-//   the chance's own sum states it (HC:18-21; the draft's temperature is a fact the site has
-//   not). Where the two do not fit side by side (the largest text sizes) the cold goes under;
+//   the chance's own sum states it (HC:18-21), or else the temperature forecast for the bus hour, "19°" and
+//   "Bus hour, 7 AM": never both. Where the two do not fit side by side (the largest text sizes) the cold goes under;
 // - the chance's line and, where the site gives one, the chance of a late start (D1B:67);
 // - "Not posted yet · Live · 5:50 AM" (lead R39: D6's update line, moved up from the page's foot to
 //   where a small phone shows it at once), or the update line alone where the first is not known;
@@ -70,7 +70,7 @@ struct ChanceBlock: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let cold = chance.details?.cold {
+            if let cold = beside {
                 ViewThatFits(in: Axis.Set.horizontal) {
                     HStack(alignment: .bottom, spacing: 0) {
                         top
@@ -107,6 +107,25 @@ struct ChanceBlock: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// What stands at the number's right.
+    private struct Beside {
+        let symbol: SymbolName
+        let value: ShownText
+        let spoken: ShownText
+        let title: ShownText
+    }
+
+    /// How cold it feels, where the chance states it, else the bus hour's own temperature; nil for neither.
+    private var beside: Beside? {
+        if let cold = chance.details?.cold {
+            return Beside(symbol: SymbolName.cold, value: cold.value, spoken: cold.spoken, title: cold.title)
+        }
+        if let bus = chance.details?.busHour {
+            return Beside(symbol: bus.snows ? SymbolName.snowCloud : SymbolName.thermometer, value: bus.value, spoken: bus.spoken, title: bus.title)
+        }
+        return nil
+    }
+
     /// The badge, from 50%, and the number under it.
     private var top: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -135,10 +154,10 @@ struct ChanceBlock: View {
     }
 
     /// "−4°" with its drawing, and what it is under it.
-    private func coldBlock(_ cold: ChanceDetails.Cold, alignment: HorizontalAlignment) -> some View {
+    private func coldBlock(_ cold: Beside, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: CGFloat(ChanceBands.coldCaptionGap)) {
             HStack(alignment: .center, spacing: CGFloat(ChanceBands.badgeGap)) {
-                SymbolName.cold.image
+                cold.symbol.image
                     .font(.system(size: 22, weight: .semibold))
                     .accessibilityHidden(true)
                 ShownLabel(cold.value)

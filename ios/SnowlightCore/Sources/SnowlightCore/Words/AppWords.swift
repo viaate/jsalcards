@@ -283,6 +283,30 @@ enum AppWords {
     /// PENDING OWNER: under how cold it is forecast to feel that morning, "19°", where there is no snow and no
     /// ice to say. A no-break space holds the hour to its AM, as in every time the app writes.
     static let feelsAtSeven = ShownText("Feels like at 7 AM")
+    // The weather outside a school (Words/OutsideLines.swift).
+    /// PENDING OWNER: under the temperature outside now, before the school's town, while snow is seen falling there
+    /// ("Snow in Sampleton").
+    static let snowIn = ShownText("Snow in")
+    /// PENDING OWNER: under it, around the town, while none is seen ("In Sampleton now").
+    static let inTown = ShownText("In")
+    static let now = ShownText("now")
+    /// PENDING OWNER: the same two where the town is not known or has no room.
+    static let snowOutside = ShownText("Snow outside")
+    static let outsideNow = ShownText("Outside now")
+    /// PENDING OWNER: after the day's snow in the first grey line, where the temperature has its place ("5 to 8 in of snow
+    /// forecast today."), and the same of its ice.
+    static let ofSnowForecastToday = ShownText("of snow forecast today.")
+    static let ofIceForecastToday = ShownText("of ice forecast today.")
+    /// PENDING OWNER: under the temperature beside a chance, before the hour ("Bus hour, 7 AM"), and a row of the Why page.
+    static let busHour = ShownText("Bus hour")
+    /// PENDING OWNER: that row's line, after the temperature ("19° at the bus stop").
+    static let atTheBusStop = ShownText("at the bus stop")
+    /// PENDING OWNER: once on the Why page, under that row's timeline.
+    static let busHourIsSeven = ShownText("We use 7 AM as the bus hour for every school. Your own bus can come earlier or later.")
+    /// PENDING OWNER: the snow's row, where every school of the district has 4 inches or more by the bus hour.
+    static let heavySnowOvernight = ShownText("Heavy snow overnight")
+    /// PENDING OWNER: in Settings, by the page about how Snowlight guesses.
+    static let temperatureComesFrom = ShownText("The temperature outside comes from a National Weather Service map, worked out from readings around your school. It can be off by a few degrees.")
     /// Approved: the owner's own render of the closed screen: the reason in the next school day's card,
     /// while its night's chart shows.
     static let snowForecastOvernight = ShownText("Snow forecast overnight")

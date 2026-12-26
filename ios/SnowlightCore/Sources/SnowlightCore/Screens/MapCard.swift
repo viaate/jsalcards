@@ -28,6 +28,8 @@ public struct MapCardInput: Sendable {
     /// Whether the chances of the predictions file are over by the clock that only moves forward: its schools'
     /// clocks are still told from it.
     let chanceIsOver: Bool
+    /// The weather outside, for a saved school's row and a school's page; the card itself says none.
+    public var weather: OutsideWeather = OutsideWeather()
 
     /// `zone` is the phone's zone as the bytes of its name (the kit's DeviceClock); `settled`
     /// whether the first reads of the live files have ended; `saysNothing` whether what is held may say
@@ -73,7 +75,7 @@ public struct MapCardInput: Sendable {
 
     /// My School's model of any school, from these files alone.
     func model(of record: SchoolRecord) -> MySchoolModel {
-        return mySchoolModel(MySchoolInput(
+        var input = MySchoolInput(
             closings: closings,
             predictions: chances,
             season: nil,
@@ -82,7 +84,9 @@ public struct MapCardInput: Sendable {
             schoolZone: clock(of: record),
             viewerZone: viewerZone,
             now: now
-        ))
+        )
+        input.weather = weather
+        return mySchoolModel(input)
     }
 
     /// What My School leads with, as far as it may be said yet: until the first reads have ended only a
@@ -101,7 +105,7 @@ public struct MapCardInput: Sendable {
 
     /// What the phone's copies say of a school now, and when that changes by the clock alone.
     func copy(of record: SchoolRecord) -> (page: MySchoolModel?, turn: Int64?) {
-        return kept?.said(of: record, viewerZone: viewerZone, at: LiveMoment(wall: now, monotonic: forward)) ?? (page: nil, turn: nil)
+        return kept?.said(of: record, viewerZone: viewerZone, weather: weather, at: LiveMoment(wall: now, monotonic: forward)) ?? (page: nil, turn: nil)
     }
 
     /// When Snowlight last got through, as far as the phone's copy of the closings file says.

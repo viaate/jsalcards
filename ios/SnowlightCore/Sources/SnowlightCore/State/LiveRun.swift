@@ -18,7 +18,8 @@ import Foundation
 //   - the live files at the site's pace (State/LiveSchedule.swift), the first reads and what the
 //     screen says until then as the site's `settled` (State/LiveHold.swift);
 //   - one day's file, the fourth of the live files, is no concern of this run: State/DayRun.swift reads it, for the
-//     game alone, while a pick waits for that day; nor are the schools that said they are open and the weather outside;
+//     game alone, while a pick waits for that day; nor is the weather outside, which State/WeatherRun.swift reads and
+//     the pages are told beside the rest (`weather`); nor are the schools that said they are open;
 //   - a live file still not had, because its read brought nothing, is read again 1, 2, 4, 8 and
 //     16 s after (app/school.ts `readAgain`), beside its own pace; and again from the start when
 //     the app comes back to the front or the phone back online with nothing held (the app's
@@ -126,7 +127,11 @@ public struct LiveAsk: Equatable, Sendable {
             return SeasonFile.decode(data).map { LiveBrought(what: .season($0)) }
         case .live(.day(let day)):
             return DayFile.decode(data, of: day).map { LiveBrought(what: .day($0)) }
-        case .live(.part), .live(.opens), .live(.weatherNow), .live(.busHour):
+        case .live(.weatherNow):
+            return WeatherNow.decode(data).map { LiveBrought(what: .weatherNow($0)) }
+        case .live(.busHour):
+            return BusHour.decode(data).map { LiveBrought(what: .busHour($0)) }
+        case .live(.part), .live(.opens):
             return nil
         case .list:
             return SiteFiles.decode(data).map { LiveBrought($0) }
@@ -148,6 +153,8 @@ public struct LiveBrought: Equatable, Sendable {
         case predictions(PredictionsFile)
         case season(SeasonFile)
         case day(DayFile)
+        case weatherNow(WeatherNow)
+        case busHour(BusHour)
         case list(SiteFiles)
         case index(DetailsIndex)
         /// A shard's directory, and the record of the school asked for; nil where it has none.
@@ -241,6 +248,8 @@ public struct LiveRun {
         }
     }
 
+    /// The weather outside, as State/WeatherRun.swift has it: the pages say it, a widget (`told`) does not.
+    var weather = OutsideWeather()
     private var hold = LiveHold()
     /// The phone's copies of the live files, each until the network has answered for it.
     private var copies = KeptHold()
@@ -807,7 +816,7 @@ public struct LiveRun {
                 how = hold.take(predictions: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
             case .season(let next):
                 how = hold.take(season: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
-            case .day, .list, .index, .shard:
+            case .day, .weatherNow, .busHour, .list, .index, .shard:
                 break
             }
         case .unchanged:
@@ -1314,14 +1323,15 @@ public struct LiveRun {
         let own = ownPage(record, viewerZone: viewer, at: now)
         // A status posted for the day leads before the predictions file has come: the game still waits for it.
         settled = filesSettled && own.lead != MySchoolModel.Lead.loading
-        let told = keptPages?.said(of: record, viewerZone: viewer, at: now)
+        let told = keptPages?.said(of: record, viewerZone: viewer, weather: weather, at: now)
         copyTurn = told?.turn
         return told?.page ?? own
     }
 
     /// The page this launch's own reads give, the phone's copies aside.
     private mutating func ownPage(_ record: SchoolRecord, viewerZone viewer: String?, at now: LiveMoment) -> MySchoolModel {
-        let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: [copies.predictions?.file].compactMap { $0 })
+        var input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: [copies.predictions?.file].compactMap { $0 })
+        input.weather = weather
         let model = mySchoolModel(input)
         switch model.lead {
         case .loading:

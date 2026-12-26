@@ -308,9 +308,13 @@ public struct MySchoolModel: Equatable, Sendable {
         public let status: StatusKey
         /// The status's word, "Closed" (`copy.status.<key>`).
         public let word: ShownText
-        /// What was forecast for the status day, at the right of the word; nil where the predictions
+        /// What stands at the right of the word: for a status of today what is outside now, where that is
+        /// known (Words/OutsideLines.swift); else what was forecast for the status day; nil where the predictions
         /// file says none (Words/DayWeatherLines.swift).
         public let weather: Weather?
+        /// "5 to 8 in of snow forecast today.": the day's own snow or ice, where what is outside now has its place.
+        /// The first grey line under the day.
+        public let forecast: ShownText?
         /// What is known of a late start or an early dismissal, in the site's words: "2-hour
         /// delay · Starts at 10:00 AM" (`format.delay`), "Dismissal at 12:30 PM · 2 hours early"
         /// (`format.dismissal`); nil for the other statuses and where the row says neither.
@@ -330,14 +334,18 @@ public struct MySchoolModel: Equatable, Sendable {
         public let spoken: ShownText
     }
 
-    /// The forecast of a posted status's day: "5 to 8 in" and under it "Snow forecast".
+    /// The forecast of a posted status's day, "5 to 8 in" and under it "Snow forecast"; or what is outside the school
+    /// now, "28°" and "Snow in Sampleton".
     public struct Weather: Equatable, Sendable {
         /// Which sign stands before the value.
         public let kind: WeatherKind
         /// "5 to 8 in", "0.2 in", "−8°".
         public let value: ShownText
-        /// "Snow forecast", "Ice forecast", "Wind chill at the bus stop".
+        /// "Snow forecast", "Ice forecast", "Wind chill at the bus stop"; "Snow in Sampleton", "In Sampleton now".
         public let title: ShownText
+        /// "Snow outside", "Outside now": in the title's place where that has no room beside the word. Nil where the
+        /// title is as short.
+        public var short: ShownText? = nil
         /// "5 to 8 inches", "8 degrees below zero": read by VoiceOver in place of the value.
         public let spoken: ShownText
     }
@@ -347,6 +355,8 @@ public struct MySchoolModel: Equatable, Sendable {
         case snow
         case ice
         case cold
+        /// What is outside now, with no snow seen falling.
+        case mild
     }
 
     /// The other posted day where it leads, drawn (sheet D's D4d).
@@ -364,6 +374,8 @@ public struct MySchoolModel: Equatable, Sendable {
         public let note: ShownText?
         /// The plain details its listings state, or nil.
         public let details: ShownText?
+        /// What is outside now, at the right of the line, where the day is today; nil where it is not, or not known.
+        public var weather: Weather? = nil
     }
 
     /// Another posted day as a card (sheet D's D4a and D4b).
@@ -433,6 +445,8 @@ public struct MySchoolModel: Equatable, Sendable {
         /// Which of the school's two days it is, where it is such a Saturday or Sunday; nil on every other, and
         /// where it is neither: for a row that shows no day beside its line (Screens/SavedDays.swift).
         let off: PostedDay?
+        /// What is outside now, at the right of the line; nil where that is not known.
+        public var weather: Weather? = nil
     }
 
     /// The season card: how many of the school's days were posted, and since when they are counted.
@@ -505,11 +519,15 @@ func statusKey(_ status: ClosingStatus) -> StatusKey {
 
 /// The drawn status: the hero line's word, fact, day, posted time, details and the site's line.
 /// It throws where a formatter of the site's throws.
-private func postedOf(_ line: SchoolStatusLine, day: String, weather: MySchoolModel.Weather?) throws -> MySchoolModel.Posted {
+/// `outside` is what is outside the school now, for a status of today: it has the place of the day's forecast.
+private func postedOf(
+    _ line: SchoolStatusLine, day: String, weather: MySchoolModel.Weather?, outside: MySchoolModel.Weather?
+) throws -> MySchoolModel.Posted {
     return MySchoolModel.Posted(
         status: statusKey(line.tone),
         word: SiteWords.status(line.tone),
-        weather: weather,
+        weather: outside ?? weather,
+        forecast: outside == nil ? nil : OutsideLines.forecast(weather),
         fact: line.detail,
         day: try AppFormat.dayLine(day),
         // With no viewer's clock, no time is told (route step 1c).
@@ -522,7 +540,7 @@ private func postedOf(_ line: SchoolStatusLine, day: String, weather: MySchoolMo
 
 /// The other posted day where it leads (D4d). It throws for a line with no day of its own, which
 /// the site gives only where the school has no today, and so no line.
-private func otherOf(_ line: SchoolStatusLine) throws -> MySchoolModel.OtherDay {
+private func otherOf(_ line: SchoolStatusLine, outside: MySchoolModel.Weather?) throws -> MySchoolModel.OtherDay {
     guard let day = line.day else {
         throw SiteRefusal()
     }
@@ -533,7 +551,8 @@ private func otherOf(_ line: SchoolStatusLine) throws -> MySchoolModel.OtherDay 
         day: try AppFormat.dayLine(day),
         posted: line.posted,
         note: line.remark,
-        details: line.said
+        details: line.said,
+        weather: outside
     )
 }
 
@@ -661,6 +680,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     var saysTheDay = false
     // The day a live update of the page is about.
     var cardDay: String? = chance?.day
+    // What is outside the school now, told of its today and never of another day's status.
+    let seen = input.weather.outside(record, at: input.now)
+    let outside = seen.map { OutsideLines.now($0, record) }
+    let today = schoolToday(input.now, zone)
     if let closings = input.closings {
         let days = mySchoolDays(closings: closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
         lead = MySchoolModel.Lead.held(MySchoolModel.HeldLead.unsaid)
@@ -669,7 +692,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         if let statusDay = days.statusDay, days.hero != nil,
            let at = lines.firstIndex(where: { $0.dated == false && $0.day == statusDay }),
            let line = element(lines, at),
-           let posted = try? postedOf(line, day: statusDay, weather: DayWeatherLines.weather(statusDay, outlook: outlook, input: input)) {
+           let posted = try? postedOf(
+               line, day: statusDay, weather: DayWeatherLines.weather(statusDay, outlook: outlook, input: input),
+               outside: statusDay == today ? outside : nil
+           ) {
             // The status day's row: the big status.
             lead = MySchoolModel.Lead.posted(posted)
             cardDay = statusDay
@@ -678,7 +704,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             // No row for the status day (PLAN section 4, second).
             lead = MySchoolModel.Lead.chance
         } else if let at = lines.firstIndex(where: { $0.dated == false }), let line = element(lines, at),
-                  let other = try? otherOf(line) {
+                  let other = try? otherOf(line, outside: line.day == today ? outside : nil) {
             lead = MySchoolModel.Lead.other(other)
             cardDay = line.day
             others.remove(at: at)
@@ -691,7 +717,8 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
                 line: CardLines.nothing(on: statusDay),
                 day: day,
                 wait: waits ? ChanceLines.waitLine(outlook, now: input.now) : nil,
-                off: offDay(statusDay, today: schoolToday(input.now, zone))
+                off: offDay(statusDay, today: today),
+                weather: outside
             ))
             cardDay = nextCardDay(input)
         }
@@ -726,7 +753,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     }
 
     var rest = MySchoolModel.PanelRest.statusOnly
-    if case .posted(let posted) = lead, posted.note != nil || posted.details != nil {
+    if case .posted(let posted) = lead, posted.forecast != nil || posted.note != nil || posted.details != nil {
         rest = MySchoolModel.PanelRest.details
     }
     var unlit = false
@@ -836,7 +863,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
                 panelTurn(outlook, record: record, zone: zone, predictions: input.predictions, now: input.now),
                 update == nil ? nil : updateTurn
             ),
-            chance?.details?.nextChange
+            earlier(chance?.details?.nextChange, seen?.until)
         )
     )
 }

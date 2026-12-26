@@ -11,7 +11,8 @@
 //   gives only for a day a school of the district is closed on (another of its schools may be delayed: it is told too). It is said at 32 degrees or below, where
 //   water freezes: the place and its sign are for the cold, so a warmer one is as none;
 // - else the wind chill at the bus stop that the day's chance counted, under the site's own title for it.
-// The first that holds is said. `feels_7am` is said here and nowhere else: no card and no page of the
+// The first that holds is said. Where the temperature outside now is known it has this place for a status of today, and the
+// snow or the ice goes into the first grey line (Words/OutsideLines.swift). `feels_7am` is said here and nowhere else: no card and no page of the
 // chance has it. A day the file has no forecast of, a file that is old or for
 // another edition of the directory (`schoolOutlook`), and a day with none of the four say nothing.
 //
@@ -20,6 +21,16 @@
 enum DayWeatherLines {
     /// The warmest feel that is said, in degrees F: freezing.
     private static let coldFrom = 32
+    /// The least snow that is said, in inches.
+    private static let leastSnow = 1.0
+
+    /// Whether a day's forecast has snow to say: then the temperature at its bus hour has the snow cloud.
+    static func snows(_ detail: ForecastDetail) -> Bool {
+        if weather(detail)?.kind == MySchoolModel.WeatherKind.snow {
+            return true
+        }
+        return detail.night.map { $0.high >= leastSnow } ?? false
+    }
 
     /// The weather of `day`, YYYY-MM-DD, for the input's school. `outlook` is the school's own, nil
     /// where the predictions file does not speak for now.
@@ -43,7 +54,7 @@ enum DayWeatherLines {
     static func weather(_ detail: ForecastDetail) -> MySchoolModel.Weather? {
         let reasons = detail.why?.reasons.map { $0.reason } ?? []
         for reason in reasons {
-            if case .snowTotal(let low, let high, _, _, _) = reason, let least = low, let most = high, most >= 1 {
+            if case .snowTotal(let low, let high, _, _, _) = reason, let least = low, let most = high, most >= leastSnow {
                 let from = least.rounded(.down)
                 let to = most.rounded(.up)
                 return MySchoolModel.Weather(

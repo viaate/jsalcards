@@ -158,7 +158,10 @@ final class LiveRunTests: XCTestCase {
         /// The second root's, by the file's name.
         var second: [String: Reply] = [:]
         /// Every read asked for: its name and when. One of the second root is "second " and its name.
+        /// The weather outside is counted apart (`weather`): no page waits for it.
         private(set) var asked: [(name: String, at: Int64)] = []
+        /// The reads of the weather outside, by the same names (WeatherRunTests).
+        private(set) var weather: [(name: String, at: Int64)] = []
         /// The requests stopped, by the same names, and when.
         private(set) var stopped: [(name: String, at: Int64)] = []
         /// The hosts each live file was asked of, each named once, in order.
@@ -262,7 +265,11 @@ final class LiveRunTests: XCTestCase {
                 let ask = request.ask
                 let file = World.name(of: ask)
                 let name = request.place == .second ? "second " + file : file
-                asked.append((name, now))
+                if case .live(let of) = ask.part, WeatherRun.files.contains(of) {
+                    weather.append((name, now))
+                } else {
+                    asked.append((name, now))
+                }
                 XCTAssertNil(open[request.id], "no two requests have the same number")
                 open[request.id] = name
                 if request.sendsTag {
@@ -470,7 +477,8 @@ final class LiveRunTests: XCTestCase {
         world.run.front(true)
         world.look()
         XCTAssertEqual(world.asked.map { $0.name }, ["closings", "predictions", "season", "list"])
-        XCTAssertEqual(world.step.requests.map { $0.seconds }, [20, 60, 20, 20])
+        XCTAssertEqual(world.weather.map { $0.name }, ["weather now"], "beside them, and no chance is known yet")
+        XCTAssertEqual(world.step.requests.map { $0.seconds }, [20, 60, 20, 20, 20])
         XCTAssertEqual(world.step.model?.lead, .loading)
         let read = try closedWorld()
         read.run.show(try school("000000000002"))

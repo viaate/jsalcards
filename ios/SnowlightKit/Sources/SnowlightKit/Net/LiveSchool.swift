@@ -35,6 +35,8 @@ final class LiveSchool: ObservableObject {
     @Published private(set) var season: SeasonFile?
     /// What is known of the days the game asked for (`want`).
     @Published private(set) var days = DayWords()
+    /// The weather outside every school, for the other schools' rows and pages.
+    @Published private(set) var outside = OutsideWeather()
     /// The record of the school shown; nil until it is read.
     @Published private(set) var record: SchoolRecord?
     /// What the site's directory says of the saved schools: that it does not have the one shown, or
@@ -230,6 +232,13 @@ final class LiveSchool: ObservableObject {
         }
     }
 
+    /// Whether the open page of a school shows a chance: the temperature at its bus hour is then read.
+    func chance(onPage now: Bool) {
+        if run.chance(onPage: now) {
+            look()
+        }
+    }
+
     /// The scene is active or not: files are read only while it is.
     func front(_ inFront: Bool) {
         run.front(inFront)
@@ -280,6 +289,9 @@ final class LiveSchool: ObservableObject {
         }
         if days != run.dayWords {
             days = run.dayWords
+        }
+        if outside != run.outside {
+            outside = run.outside
         }
         if record != run.record {
             record = run.record

@@ -47,6 +47,7 @@ public struct SchoolPageInput: Sendable {
         )
         let reads = LiveReads(settled: files.settled, online: online, closingsHeldMs: heldMs)
         input.reads = reads
+        input.weather = files.weather
         let model = mySchoolModel(input)
         switch model.lead {
         case .loading:

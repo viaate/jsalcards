@@ -144,6 +144,18 @@ approved	owner, R28 (all yes): owner question 2c, the line when nothing is poste
 pending	PENDING OWNER: under the closed day's own snow, where the renders have a temperature	Snow forecast
 pending	PENDING OWNER: the same where the forecast is of ice	Ice forecast
 pending	PENDING OWNER: under how cold it is forecast to feel that morning, where there is no snow and no ice to say (a no-break space before AM)	Feels like at 7 AM
+pending	PENDING OWNER: under the temperature outside now, before the school's town, while snow is seen falling there	Snow in
+pending	PENDING OWNER: the same with no snow seen, before the town	In
+pending	PENDING OWNER: the same, after the town ("In Sampleton now")	now
+pending	PENDING OWNER: in the first one's place where the town is not known or has no room	Snow outside
+pending	PENDING OWNER: in the second one's place where the town is not known or has no room	Outside now
+pending	PENDING OWNER: in the first grey line under the day, after its amount, where the temperature has the amount's place	of snow forecast today.
+pending	PENDING OWNER: the same where the forecast is of ice	of ice forecast today.
+pending	PENDING OWNER: under the temperature beside a chance, before ", 7 AM", and a row of the Why page	Bus hour
+pending	PENDING OWNER: that row's line, after "19°"	at the bus stop
+pending	PENDING OWNER: once on the Why page, under that row's timeline (a no-break space before AM)	We use 7 AM as the bus hour for every school. Your own bus can come earlier or later.
+pending	PENDING OWNER: the snow's row where every public school of the district has 4 inches or more by 7 AM	Heavy snow overnight
+pending	PENDING OWNER: in Settings, by the page about how Snowlight guesses	The temperature outside comes from a National Weather Service map, worked out from readings around your school. It can be off by a few degrees.
 approved	the owner's own render of the closed screen: the reason in the next school day's card	Snow forecast overnight
 pending	PENDING OWNER: the key of the card that counts the schools around	Nearby
 pending	PENDING OWNER: after those counts	within 10 miles

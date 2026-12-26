@@ -111,6 +111,11 @@ enum AppFormat {
         return joined([AppWords.dot, words])
     }
 
+    /// Pieces of one sentence, a space between them: "Snow in Sampleton".
+    static func oneAfterOther(_ pieces: [ShownText]) -> ShownText {
+        return ShownText(pieces.map { $0.drawnString }.joined(separator: AppWords.space.drawnString))
+    }
+
     /// Pieces of words, one after the other.
     private static func joined(_ pieces: [ShownText]) -> ShownText {
         var characters = String()
