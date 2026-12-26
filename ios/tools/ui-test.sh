@@ -187,7 +187,9 @@ warm_start_xcode() {
     -resultBundlePath "$WARM_RESULT" >"$WARM_LOG" 2>&1 || said=$?
   grep -a -E "^Test Case .* (started|passed|failed)|Timed out|Failed to launch" "$WARM_LOG" | head -n 8 | cut -c1-300 \
     | sed 's/^/warm-up, not judged: /' || true
+  # The app, and the tests' own app too: where the 240 s ended Xcode, that one is still up and would meet the real run.
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  xcrun simctl terminate "$UDID" "$BUNDLE.uitests.xctrunner" >/dev/null 2>&1 || true
   rm -rf "$WARM_RESULT"
   if [ "$said" -eq 0 ]; then
     echo "[$SECONDS s] Xcode has opened the app once on this simulator, in $((SECONDS - from)) s; the tests that count begin now"

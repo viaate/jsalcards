@@ -93,37 +93,46 @@ export function top(png) {
   return { wide, high, light };
 }
 
-/** The 19 x 19 cells of 2 pt whose first corner is at a point. */
-export function cells({ wide, light }, x, y) {
-  const found = [];
-  for (let down = 0; down < SIDE; down++) {
-    for (let across = 0; across < SIDE; across++) {
-      const at = (y + 2 * down) * wide + x + 2 * across;
-      found.push((light[at] + light[at + 1] + light[at + wide] + light[at + wide + 1]) / 4);
+/** Where the picture's top is most like the icon: {alike, x, y}, x and y in points. */
+export function likest({ wide, high, light }) {
+  const count = SIDE * SIDE;
+  // The icon less its mean, and its length then: so the place's own mean falls out of the sum.
+  const icon = Float64Array.from(Buffer.from(GEAR, 'base64'));
+  const mean = icon.reduce((sum, one) => sum + one, 0) / count;
+  let length = 0;
+  for (let i = 0; i < count; i++) {
+    icon[i] -= mean;
+    length += icon[i] * icon[i];
+  }
+  length = Math.sqrt(length);
+  // Each cell of 2 pt, by the point it begins at.
+  const cells = new Float64Array(wide * high);
+  for (let y = 0; y + 1 < high; y++) {
+    for (let x = 0; x + 1 < wide; x++) {
+      const at = y * wide + x;
+      cells[at] = (light[at] + light[at + 1] + light[at + wide] + light[at + wide + 1]) / 4;
     }
   }
-  return found;
-}
-
-/** Numbers less their mean, and their length then. */
-function about(numbers) {
-  const mean = numbers.reduce((sum, one) => sum + one, 0) / numbers.length;
-  const parts = numbers.map((one) => one - mean);
-  return { parts, length: Math.sqrt(parts.reduce((sum, one) => sum + one * one, 0)) };
-}
-
-/** Where the picture's top is most like the icon: {alike, x, y}, x and y in points. */
-export function likest(picture) {
-  const icon = about([...Buffer.from(GEAR, 'base64')]);
   let best = { alike: 0, x: 0, y: 0 };
-  for (let y = 0; y + 2 * SIDE <= picture.high; y++) {
-    for (let x = 0; x + 2 * SIDE <= picture.wide; x++) {
-      const here = about(cells(picture, x, y));
-      // A place with next to nothing drawn on it is not the icon, whatever its faint shades do.
-      if (here.length < 4 * SIDE) continue;
+  for (let y = 0; y + 2 * SIDE <= high; y++) {
+    for (let x = 0; x + 2 * SIDE <= wide; x++) {
       let sum = 0;
-      for (let i = 0; i < icon.parts.length; i++) sum += icon.parts[i] * here.parts[i];
-      const alike = sum / (icon.length * here.length);
+      let all = 0;
+      let squares = 0;
+      let i = 0;
+      for (let down = 0; down < SIDE; down++) {
+        let at = (y + 2 * down) * wide + x;
+        for (let across = 0; across < SIDE; across++, at += 2, i++) {
+          const one = cells[at];
+          sum += icon[i] * one;
+          all += one;
+          squares += one * one;
+        }
+      }
+      const here = Math.sqrt(Math.max(0, squares - (all * all) / count));
+      // A place with next to nothing drawn on it is not the icon, whatever its faint shades do.
+      if (here < 4 * SIDE) continue;
+      const alike = sum / (length * here);
       if (alike > best.alike) best = { alike, x, y };
     }
   }
