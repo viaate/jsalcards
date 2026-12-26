@@ -1397,7 +1397,7 @@ the app.
 
 **The card's picture** is the site's own share card (docs/live.md, "The share cards"), made on the phone when the button is tapped
 (`Share/CardPicture.swift`), in both of the site's shapes: 1080 by 1350 for a post, which every app gets, and 1080 by 1920 for a
-story, for the two apps `StoryApps` names. What it says is the site's `cardModel` line for line (`Words/ShareCard.swift`) with
+story, for the two apps `StoryApps` names. Both are drawn at the tap, before the sheet opens, since iOS may ask for one from anywhere. What it says is the site's `cardModel` line for line (`Words/ShareCard.swift`) with
 one change: where the list gave the status a time, "Posted 5:42 AM" stands in the place of "As of 6:55 AM", on the same clock and
 by the same rule for naming it. Where the school said itself that it is open, "Open today" is the card's line. How it is laid out is
 `layoutCard`, ported number for number (`Words/ShareCardLayout.swift`): the golden family `share-card` holds every line, size,
