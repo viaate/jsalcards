@@ -41,7 +41,7 @@ import numpy as np
 import numpy.typing as npt
 
 from snowlight.output import write_bytes_atomic
-from snowlight.predict import alert_levels, trial_guard
+from snowlight.predict import trial_guard
 from snowlight.predict.alerts_live import LiveEvent
 from snowlight.predict.calendar import is_school_day
 from snowlight.predict.config import PIPELINE_ROOT
@@ -54,6 +54,7 @@ from snowlight.predict.serve import (
     AdjustDetail,
     AfterRecord,
     AlertLevel,
+    BareDays,
     HighStart,
     Noted,
     ServeModel,
@@ -62,6 +63,7 @@ from snowlight.predict.serve import (
     arm_chances,
     arms_agree,
     exposure_offsets,
+    served_from,
 )
 from snowlight.predict.situations import SITUATIONS, Situation, WeatherClass, Window, counts
 from snowlight.predict.why import ALERT_KIND, DAYS_OFF_STORM
@@ -120,12 +122,15 @@ ROW_KEYS: Final[Mapping[str, str]] = {
     "p": "the chance of no school as published (hundredths)",
     "q": "the chance of a delay as published (hundredths)",
     "pr": "the chance of no school before publishing rounds it, where known",
+    "prb": "pr without the district's own part (own_part), only where the part is in the day and "
+    "the two differ: what the model says alone. Every fit and every score reads it in place of pr "
+    "(FrozenRow.p_raw), so the part never teaches itself",
     "qr": "the chance of a delay before publishing rounds it, where known",
     "sit": "the situation (weather class, _after for the day after a closing)",
     "c": "the serving class: none, advisory, warning or cold",
     "ak": "the alert kind of a one-code class",
     "b": "the base's kind",
-    "lv": "the district's class level before rounding (a class day)",
+    "lv": "the district's class level before rounding, its own part in it (a class day)",
     "pts": "the class level as published, in points (a class day)",
     "hi": "the day's forecast high the chance follows (whole degrees F), null where it was not "
     "read; only on a day right after a winter closing served by it",
@@ -147,8 +152,8 @@ ROW_KEYS: Final[Mapping[str, str]] = {
     "wa": "the strongest watch in the active feed reaching the district that day",
     "v": "shadow variants scored on the same row: bt (predict-next TIMING-AUTO, d0_0507, a served "
     "advisory or warning row of the model's own chance) [off, on], the model's own chance "
-    "before rounding under each arm of the live switch's bus term (6 decimals), null where "
-    "the pass read no forecast or the arms' even factors differ",
+    "before rounding under each arm of the live switch's bus term (6 decimals), without the "
+    "district's own part, null where the pass read no forecast or the arms' even factors differ",
 }
 KEEP_DAYS: Final = 9
 """A finished day both databases hold leaves the folder once the live switch counted it (the
@@ -473,6 +478,8 @@ class PassInputs:
     """Stage 3: A's own day of each cell of the file that took the trial's step, as the pass made
     it before the step (empty while switch.json says A): each row's A fields are read from here,
     never from the day shown."""
+    bare: BareDays = field(default_factory=BareDays)
+    """The file's days without the districts' own parts (a row's ``prb``)."""
 
 
 class EsArms(Protocol):
@@ -692,6 +699,37 @@ def _unrounded(  # noqa: PLR0913, PLR0917 - the model, the cell, what was served
     return None, None
 
 
+@dataclass(frozen=True, slots=True)
+class _Bare:
+    """A row's day without its district's own part: the chance of no school before publishing
+    rounds it (``None``: not known), and the forecast adjustment's terms on it."""
+
+    p_raw: float | None
+    detail: AdjustDetail | None
+
+
+def _bare(
+    inputs: PassInputs, plain: ServeModel | None, cell: tuple[int, int, date]
+) -> _Bare | None:
+    """The day without the district's own part (:class:`~snowlight.predict.serve.BareDays`), read
+    as the day served is (:func:`_unrounded`); ``None`` where the file's own is that (``plain``:
+    the model the day would have been served from). A failure is "not known": the row then gives
+    no fit or score a chance the part is in, and no freeze is lost to it."""
+    i, k, day = cell
+    if plain is None:
+        return None
+    try:
+        item = inputs.bare.day(i, day)
+        if item is None:
+            return None
+        kinds = {str(reason.kind) for reason in item.why.reasons}
+        read = inputs.adjusted and "said_open" not in kinds
+        detail = adjust_detail(plain, i, k, day, inputs.forecasts) if read else None
+        return _Bare(_unrounded(plain, i, k, item, detail, kinds)[0], detail)
+    except (ArithmeticError, LookupError, TypeError, ValueError):
+        return _Bare(None, None)
+
+
 def _minutes(at: datetime, day: date) -> int:
     """Minutes from ``day``'s 00:00 UTC to ``at`` (a period's bound in a row)."""
     return round((at - datetime.combine(day, time(0), tzinfo=UTC)).total_seconds() / 60)
@@ -759,15 +797,13 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
     hidden: str | None,
     arms: Sequence[tuple["Shadow", "ArmModels | None", Mapping[int, float | None]]] = (),
 ) -> dict[str, object]:
-    model, made = inputs.model, inputs.made
+    made = inputs.made
+    weather = WeatherClass(int(inputs.classes[i, d]))
+    after = i in inputs.after.get(day, frozenset())
     # On one of the record's days off, a district whose state's record serves its alert days
-    # serves its class levels (serve.forecast_file): its fields read the class's model there.
-    if (
-        model.class_model is not None
-        and i in model.alert_record
-        and not alert_levels.record_day(day)
-    ):
-        model = model.class_model
+    # serves its class levels (serve.forecast_file): its fields read the class's model there. So
+    # they do the model without its own part where the morning is served from that one.
+    model = served_from(inputs.model, i, day, weather, after=after)
     row: dict[str, object] = {"l": model.directory.district_ids[i]}
     shown = made.districts[i].days[d] if i < len(made.districts) else None
     # A's chain (P-B3): every field below is A's, from the pass's own A day where the day took
@@ -789,7 +825,6 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
     row["s"] = 1 if hidden is None else 0
     if hidden is not None:
         row["why"] = hidden
-    weather = WeatherClass(int(inputs.classes[i, d]))
     # A day served from a state's record of the day after is one, by the record's calendar; an
     # alert day served from a state's record is a later day as its base says; an alert day at the
     # day after's floor is its class's day, after a day off as the site's calendar says. A day
@@ -799,7 +834,7 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
     situation = (
         Situation.of(weather, base.after)
         if isinstance(base, StateRecordBase) and not on_record and base.floor != "day_after"
-        else Situation.of(weather, on_record or i in inputs.after.get(day, frozenset()))
+        else Situation.of(weather, on_record or after)
     )
     k = SITUATION_POSITION[situation.key]
     kinds: set[str] = {str(reason.kind) for reason in item.why.reasons}
@@ -810,6 +845,12 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
         else None
     )
     p_raw, q_raw = _unrounded(model, i, k, item, detail, kinds) if regular else (None, None)
+    bare = _bare(inputs, model.plain, (i, k, day)) if regular else None
+    if bare is not None:
+        if bare.p_raw is None:
+            p_raw = None  # not known without the part: no fit or score is given it with the part
+        elif p_raw is not None and _r(bare.p_raw) != _r(p_raw):
+            row["prb"] = _r(bare.p_raw)
     klass = CLASS_OF_WEATHER.get(int(weather), "none")
     row.update(p=item.p_no_school, q=item.p_delay, pr=_r(p_raw), qr=_r(q_raw))
     row.update(sit=situation.key, c=klass, ak=ALERT_KIND.get(weather), b=item.why.base.kind)
@@ -850,7 +891,9 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
             values = (
                 None
                 if models is None
-                else _arm_values(inputs, shadow, models, detail, (i, k, day), other)
+                else _arm_values(
+                    inputs, shadow, models, bare.detail if bare else detail, (i, k, day), other
+                )
             )
             variants[shadow.key] = (
                 [_r(v) for v in values] if values is not None and None not in values else None
@@ -918,6 +961,11 @@ def _other_arm(  # noqa: PLR0913, PLR0917 - the pass, the shadow and the freeze'
             cells.append((i, SITUATION_POSITION[Situation.of(weather, i in after).key]))
     values = arm_chances(model, cells, day, inputs.forecasts)
     return dict(zip(picked, values, strict=True))
+
+
+def _scored(model: ServeModel) -> ServeModel:
+    """The model the shadow arms are scored on: the pass's, without the districts' own parts."""
+    return model.plain or model
 
 
 _SHADOW_FOR: list[tuple[ServeModel, str, ArmModels | None, str | None]] = []
@@ -1005,7 +1053,7 @@ def _lines(
     for shadow in inputs.shadows:
         if shadow.freeze != name or inputs.maker != "model":
             continue
-        models = _arm_models(inputs.model, shadow)[0]
+        models = _arm_models(_scored(inputs.model), shadow)[0]
         other: Mapping[int, float | None] = {}
         if models is not None and hidden is None and inputs.adjusted:
             other = _other_arm(inputs, shadow, models, d, day, zone_rows)
@@ -1102,7 +1150,7 @@ def record(inputs: PassInputs, folder: Path = FOLDER) -> list[Taken]:  # noqa: P
                 for shadow in inputs.shadows:
                     if shadow.freeze == name and inputs.maker == "model":
                         tally = variants.setdefault((key, name), {})
-                        why = _arm_models(inputs.model, shadow)[1]
+                        why = _arm_models(_scored(inputs.model), shadow)[1]
                         had = tally.get(shadow.key, 0)
                         tally[shadow.key] = (
                             why
@@ -1552,6 +1600,8 @@ class FrozenRow:
     p: float | None
     q: float | None
     p_raw: float | None
+    """Before publishing rounds it, without the district's own part (``prb``, else ``pr``): what
+    every fit and score reads."""
     q_raw: float | None
     situation: str | None
     klass: str | None
@@ -1576,6 +1626,8 @@ class FrozenRow:
     high: int | None = None
     """The forecast high a day right after a winter closing follows (base ``after_high``); ``None``
     on any other day, and where it was not read."""
+    p_with: float | None = None
+    """As served before publishing rounds it, the district's own part in it (``pr``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1625,7 +1677,7 @@ def _make_row(header: Mapping[str, Any], row: Mapping[str, Any]) -> FrozenRow:
         why=row.get("why"),
         p=_float(row.get("p")),
         q=_float(row.get("q")),
-        p_raw=_float(row.get("pr")),
+        p_raw=_float(row.get("prb", row.get("pr"))),
         q_raw=_float(row.get("qr")),
         situation=row.get("sit"),
         klass=row.get("c"),
@@ -1646,6 +1698,7 @@ def _make_row(header: Mapping[str, Any], row: Mapping[str, Any]) -> FrozenRow:
         watch=row.get("wa"),
         variants=dict(row.get("v") or {}),
         switch=dict(header.get("switch") or {}),
+        p_with=_float(row.get("pr")),
     )
 
 

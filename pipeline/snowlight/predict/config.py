@@ -566,7 +566,8 @@ class OwnPartSettings(_Settings):
     """The SHA-256 of the state levels file's bytes; ``None``: there is no file yet."""
     a_changed: date | None = None
     """The last day served without the part, for the fair board (:func:`snowlight.competitor.
-    fair.a_changed`): it counts only while ``serve`` is over 0."""
+    fair.a_changed`): it counts only while ``serve`` is over 0 or a state is in
+    ``state_level``."""
 
     @model_validator(mode="after")
     def _files(self) -> "OwnPartSettings":
@@ -574,6 +575,8 @@ class OwnPartSettings(_Settings):
             raise ValueError("own_part.serve needs own_part.sha256: there is no file without it")
         if self.serve > 0 and self.a_changed is None:
             raise ValueError("own_part.serve needs own_part.a_changed: the day A changed")
+        if self.state_level and self.a_changed is None:
+            raise ValueError("own_part.state_level needs own_part.a_changed: the day A changed")
         if self.state_level and self.levels_sha256 is None:
             raise ValueError("own_part.state_level needs own_part.levels_sha256")
         refused = sorted(OWN_REFUSED & set(self.state_level))

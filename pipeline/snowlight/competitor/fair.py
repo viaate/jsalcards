@@ -44,6 +44,7 @@ back to A when they show it worse (docs/competitor.md, "The fair key"). It can o
 back or undo one.
 """
 
+import functools
 import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -60,6 +61,7 @@ from snowlight.competitor.places import Directory, ZipPlaces
 from snowlight.competitor.trial_issue import CFile
 from snowlight.competitor.truth import Outcome
 from snowlight.predict import live_read, morning_reads, trial
+from snowlight.predict.config import PredictConfig
 from snowlight.predict.geography import REGION_OF, state_of_leaid
 from snowlight.schemas.live import DayTimeline
 
@@ -87,7 +89,8 @@ past list carries is out on those days, shown before or not, as its quiet day sa
 that day on the list of districts read says it, and nothing is added here."""
 A_CHANGED: Final = date(2026, 12, 22)
 """When the chance the site shows on an alert day last changed its starting levels
-(docs/predict.md, "The levels of Dec 22"): days before it score an A no longer shown."""
+(docs/predict.md, "The levels of Dec 22"): days before it score an A no longer shown. The
+districts' own history changes it again where it is served (:func:`a_changed`)."""
 MIN_STORMS: Final = 8
 """No side is named better before this many storms with :data:`CLOSING_STORM` closed
 district-days, the count the trial's rule asks."""
@@ -618,9 +621,19 @@ def gap(
     return found
 
 
+@functools.cache
+def a_changed() -> date:
+    """The last day before the A shown today: :data:`A_CHANGED`, or the later day the config gives
+    for the districts' own history (``own_part.a_changed``), which counts only while that is
+    served (docs/predict.md, "Each district's own history")."""
+    own = PredictConfig.load().own_part
+    served = own.on or bool(own.state_level)
+    return max(A_CHANGED, own.a_changed) if served and own.a_changed else A_CHANGED
+
+
 def since_change(days: Iterable[Day]) -> list[Day]:
-    """The days that score the A shown today: those after :data:`A_CHANGED`."""
-    return [d for d in days if d["day"] > A_CHANGED.isoformat()]
+    """The days that score the A shown today: those after :func:`a_changed`."""
+    return [d for d in days if d["day"] > a_changed().isoformat()]
 
 
 def fair_key(days: Iterable[Day], through: date) -> dict[str, Any]:
@@ -716,7 +729,7 @@ def board(days: Sequence[Day]) -> dict[str, Any]:
         "rule": RULE,
         "since": days[0]["day"] if days else None,
         "through": days[-1]["day"] if days else None,
-        "a_changed": A_CHANGED.isoformat(),
+        "a_changed": a_changed().isoformat(),
         "min_storms": MIN_STORMS,
         "closing_storm": CLOSING_STORM,
         "sets": {

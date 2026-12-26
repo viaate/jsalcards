@@ -37,9 +37,8 @@ from typing import Final, Literal
 import numpy as np
 import numpy.typing as npt
 
-from snowlight.predict.config import OWN_REFUSED, OwnPartSettings
+from snowlight.predict.config import OWN_REFUSED, PIPELINE_ROOT, OwnPartSettings
 from snowlight.predict.geography import state_of_leaid
-from snowlight.predict.state_records import DERIVED_ROOT
 from snowlight.schemas.habits import DistrictHabit
 
 type Floats = npt.NDArray[np.float64]
@@ -47,7 +46,7 @@ type Bools = npt.NDArray[np.bool_]
 type Kind = Literal["advisory", "warning"]
 """The kind of day a level is for: an advisory, or one of the snow and ice warnings."""
 
-FOLDER: Final = DERIVED_ROOT / "own"
+FOLDER: Final = PIPELINE_ROOT / "data" / "records" / "own"
 COLUMNS: Final = (
     *("leaid", "state", "m", "v", "n_s", "line", "flags", "tier"),
     *("days", "none", "home", "near", "storms", "winters", "all"),
@@ -91,6 +90,10 @@ _STATE: Final = re.compile(r"[a-z]{2}")
 _MOST: Final = 4.0
 _LINE_MOST: Final = 0.5
 _TIERS: Final = 5
+
+
+OFF: Final = "OWN PART OFF"
+"""How the log line begins of a pass that should have served the part and did not."""
 
 
 class OwnPartError(ValueError):
@@ -250,7 +253,7 @@ def load(
         return read(path.read_bytes(), settings.sha256)
     except (OSError, ValueError, csv.Error) as error:
         said = type(error).__name__ if isinstance(error, OSError) else str(error)
-        warn(f"OWN PART OFF: {path.name} can't be used ({said}); every chance is served without it")
+        warn(f"{OFF}: {path.name} can't be used ({said}); every chance is served without it")
         return None
 
 
