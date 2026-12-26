@@ -271,6 +271,28 @@ def test_a_first_day_starts_from_the_state_s_share(world: own.World) -> None:
     assert own.same(of_level, world.plain, rows=~ohio)
 
 
+@pytest.mark.parametrize("warned", [False, True])
+def test_an_advisory_day_stays_under_the_district_s_own_warning_day(
+    world: own.World, warned: bool
+) -> None:
+    """By the state's share its first advisory days would start over many of its warning days."""
+    first, storms = (4400, 700) if warned else (4950, 980)
+    lines = [line.replace("2700", str(first)).replace("3400", str(first + 700)) for line in OHIO]
+    lines = [
+        line.replace("980,", f"{storms},").replace("1200,", f"{storms + 220},") for line in lines
+    ]
+    switch: Switch = (
+        {"oh": {"advisory": ("first",), "warning": ("first",)}} if warned else OHIO_FIRST
+    )
+    of_level = built(world, switch, lines=lines).level_model
+    assert of_level is not None
+    ohio = world.mine("oh")
+    advisory = of_level.p[ohio, SITUATION_POSITION["advisory"]]
+    warning = of_level.p[ohio, SITUATION_POSITION["ice"]]
+    assert (advisory <= warning).all()
+    assert (advisory == warning).any()
+
+
 def test_the_warnings_are_one_class(world: own.World) -> None:
     model = built(world, {"oh": {"warning": ("first",)}})
     assert model.level_model is not None

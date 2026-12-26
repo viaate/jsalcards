@@ -2022,13 +2022,16 @@ def _own_levels(  # noqa: PLR0913, PLR0917 - the districts, their rates and the 
     first and its later days' (:func:`snowlight.predict.state_levels.level_on`), and what they
     are in words for the log. A kind of day that is not switched on, or has too few storms, keeps
     the class's level (``on`` false). The class level a state's leans toward is the mean of its
-    districts' own."""
+    districts' own. An advisory day is never over the district's own storm warning day, whichever of
+    the two that starts from (the class order)."""
     found: dict[int, dict[tuple[int, bool], AlertLevel]] = {}
     said: list[str] = []
+    warned = int(WeatherClass.SNOW_WARNING)
     names = np.array([(state_of_leaid(leaid) or "").lower() for leaid in leaids], dtype=np.str_)
     for state, records in levels.items():
         rows = np.flatnonzero(names == state).tolist()
-        for klass, kinds in switched.get(state, {}).items():
+        # The warnings first: the advisories are held under them.
+        for klass, kinds in sorted(switched.get(state, {}).items(), reverse=True):
             if not rows:
                 continue
             j = CLASSES.index(klass)
@@ -2053,6 +2056,10 @@ def _own_levels(  # noqa: PLR0913, PLR0917 - the districts, their rates and the 
                     k = SITUATION_POSITION[Situation.of(weather, later).key]
                     for index in rows:
                         level = float(class_p[index, j]) if one is None else one.level
+                        if klass == "advisory" and one is not None:
+                            above = found.get(index, {}).get((warned, later))
+                            most = float(class_p[index, CLASSES.index("warning")])
+                            level = min(level, most if above is None else above.level)
                         p, q = publish_rates(
                             np.array([level]), q_rate[index, k : k + 1], grid.floor, grid.ceiling
                         )

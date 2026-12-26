@@ -2984,6 +2984,7 @@ all days (the file's line `all`). The shares stand in `own-levels-ed<n>.csv`, pi
   byte, and so do C and Missouri's record.
 - **The same checks hold**: the national limits, at most 6 closings a winter, the forecast's check. If
   one fails, no state's own level is served in that pass and the log says so (`STATE LEVEL OFF`).
+  An advisory day never starts over the district's own storm warning day.
 - **With each district's own history on**, the districts of such a day start from the state's level at
   whole strength; the smaller strength of North Dakota and Illinois is for the days that start from
   the class level.
