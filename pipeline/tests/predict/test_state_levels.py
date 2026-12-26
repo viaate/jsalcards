@@ -119,6 +119,11 @@ def test_a_state_s_days_are_whole_and_the_bytes_are_the_pinned_ones() -> None:
     data, sha256 = packed(*OHIO)
     with pytest.raises(StateLevelError, match="not the pinned"):
         read(data + b"\n", sha256)
+    broken = data + b"\xff"
+    with pytest.raises(StateLevelError, match="does not read"):
+        read(broken, hashlib.sha256(broken).hexdigest())
+    with pytest.raises(StateLevelError, match="no level is served for 'mo'"):
+        state_levels.postal("mo")
 
 
 def test_a_file_that_can_t_be_used_is_one_loud_line_and_no_state(tmp_path: Path) -> None:
