@@ -1,8 +1,8 @@
 import Foundation
 
 // Call it: the game's rules and what it keeps on the phone (R36, lane CALLIT; the owner-approved
-// draft 3's "Call it" for one person: no friends, no account, and nothing sent but the few words a person
-// sends a friend by their own hand).
+// draft 3's "Call it". There is no account. What a group of friends sees of it is State/FriendsBook.swift's; without a
+// group nothing is sent but the few words a person sends a friend by their own hand).
 //
 // One pick a school a day: Closed or Open, for the school's next school day. That day is the
 // day of the site's own chance (`headlineDay`) where it is the school's tomorrow, so where the
@@ -249,6 +249,8 @@ struct CallItPick: Equatable {
     var eve: Bool?
     /// True once a file made before the day began had the school closed or remote on it.
     var posted: Bool?
+    /// True once the person looked at their friends' picks for its day: the side then stays (State/FriendsBook.swift).
+    var looked: Bool?
 
     /// Whether flakes are on it: put on, and not sold.
     var isOn: Bool {
@@ -1078,14 +1080,15 @@ public struct CallItBook: Equatable, Sendable {
 
     /// The book with a side picked for the school of a screen's input, at its moment: a new pick,
     /// or the other side of the one made, at the chance shown now. It costs nothing. The same book where no pick
-    /// can be made, and where flakes are on the one there is: its side stands until they are sold.
+    /// can be made, and where flakes are on the one there is: its side stands until they are sold. And for good once the
+    /// person looked at their friends' picks.
     public func picking(_ side: CallSide, in input: MySchoolInput) -> CallItBook {
         guard let offer = offer(input) else {
             return self
         }
         var book = self
         if let at = place(of: offer, input) {
-            if open[at].side != side, !open[at].isOn {
+            if open[at].side != side, !open[at].isOn, open[at].looked != true {
                 book.open[at].side = side
                 book.open[at].percent = offer.percent
             }
@@ -1109,6 +1112,20 @@ public struct CallItBook: Equatable, Sendable {
         }
         book.open.append(pick)
         book.open.sort { $0.day < $1.day }
+        return book
+    }
+
+    /// The book once the person has looked at their friends' picks for a school's day: the side stays from then on. It is
+    /// the one the server has, which is what the friends see, but where flakes are on the other: they stand.
+    func looking(_ side: CallSide, school: String, day: String) -> CallItBook {
+        guard let at = open.firstIndex(where: { $0.school == school && $0.day == day }), open[at].looked != true else {
+            return self
+        }
+        var book = self
+        book.open[at].looked = true
+        if !open[at].isOn {
+            book.open[at].side = side
+        }
         return book
     }
 
@@ -1191,7 +1208,7 @@ public struct CallItBook: Equatable, Sendable {
 // What is kept in the settings store --------------------------------------------------------
 
 /// The book as it is kept: JSON, under one key. Not public, like every stored form. What was added since
-/// the first form is optional (a pick's `posted`, `flakes`, `sold` and `unfound`, a past one's `ended`, `shifted`,
+/// the first form is optional (a pick's `posted`, `looked`, `flakes`, `sold` and `unfound`, a past one's `ended`, `shifted`,
 /// `flakes`, `sold` and `said`, the record's `best`, `sure` and `year`, the `evenings`, the `closings`), so the version is still 1 and a text
 /// kept before reads. A pick with no `flakes` is of before there were amounts and has 100; a free one is kept
 /// with 0. What a pick pays is not kept: it is worked out from its percent and its flakes, by the rules now.
@@ -1259,6 +1276,7 @@ private struct KeptPick: Codable {
     let before: KeptCount?
     let eve: Bool?
     let posted: Bool?
+    let looked: Bool?
     let flakes: Int?
     let sold: Int?
     let unfound: Bool?
@@ -1328,6 +1346,7 @@ extension CallItBook {
                 before: pick.before.map { KeptCount(season: $0.season, since: $0.since, through: $0.through, noSchool: $0.noSchool) },
                 eve: pick.eve,
                 posted: pick.posted,
+                looked: pick.looked,
                 flakes: pick.flakes,
                 sold: pick.sold,
                 unfound: pick.isUnfound
@@ -1411,7 +1430,8 @@ extension CallItBook {
                     directory: DirectoryStamp(generatedOn: pick.directory.generatedOn, schools: pick.directory.schools, districts: pick.directory.districts),
                     before: pick.before.map { CallItCount(season: $0.season, since: $0.since, through: $0.through, noSchool: $0.noSchool) },
                     eve: pick.eve,
-                    posted: pick.posted
+                    posted: pick.posted,
+                    looked: pick.looked
                 )
             )
         }

@@ -255,3 +255,57 @@ pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age b
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Month
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Year
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Next
+approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Friends
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the row that starts a group, and the line under it	Play with friends
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the row that starts a group, and the line under it	Up to ten people, one school.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: for a person under 13	Friends is for people 13 and older. You can still play on your own.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: before anything is sent	Your friends will see your pick, your streak and your flakes. We keep them on our server under a made-up name, until you leave or the school year ends.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the same, before a group is made	We don’t keep your school with it. The link you send does name it, so send it only to people you know.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the same, before one is joined	We don’t keep your school with it.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: over the made-up name	Your name in the group
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button beside it	Pick another
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button	Make a group
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: once the group is there: the title, and before the day	Your group is ready
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: once the group is there: the title, and before the day	Send the link to people you know. It works until
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button that opens the share sheet	Invite a friend
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button that closes a sheet	Done
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: an invitation: the title	Join this group?
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: before the school's name	It calls
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button	Join
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: an invitation with five schools saved	You have five schools. Take one out first.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: an invitation whose school did not come	We can’t load this group’s school right now. Try again in a bit.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: an invitation while in a group	You’re in a group already. Leave it first.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: what a friend gets, before the link	Call snow days with me on Snowlight:
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: a friend's row: no pick for the day	No pick yet
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the person's own row	You
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: at the list's foot, before the made-up name	Your friends see you as
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button, here and in Settings	Leave the group
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: before a person leaves	This deletes your picks, streak and flakes from our server. Your own game stays.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: a group of one	It’s just you so far. Send the link to a friend.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: nobody else has picked	None of your friends have picked yet.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: how many have picked, the number before the second	1 friend has picked.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: how many have picked, the number before the second	friends have picked.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: after it, before the person's own pick	Pick to see what they said.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button, once the person has picked	See their picks
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: under it, before the time	Then you can’t change your pick. Everybody’s picks show at
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: once the person has looked	You saw their picks, so yours stays.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: a pick the server does not have	Your friends can’t see this pick yet.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: a pick that came after 9 PM	Your pick got there too late for your friends to see it.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: another school is shown than the group's	Your group calls
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: another school is shown than the group's	Your group calls another school.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the group is gone	You’re not in a group anymore.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: a held row: a name of one's own	Name only you see
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: a held row	Report
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: a held row, for the one who made the group	Remove from group
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: before somebody is taken out	They can’t come back, and the link you sent stops working.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button under a name of one's own	Save
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: no app for mail on this phone, before the address	Write to us at
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: after it, before the friend's code	with this code:
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the server did not answer	We can’t reach our server. Try again in a bit.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: friends are switched off	Friends isn’t open right now.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: an invitation that is over	This link doesn’t work anymore. Ask your friend for a new one.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: an invitation to a group of ten	This group has ten people already.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: no room for more	Friends is full right now.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the name went to somebody else	That name is taken in this group. Here’s another one.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: an invitation of a group one was taken out of	You can’t join this group again.
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: too many tries	That was a lot of tries. Try again later.

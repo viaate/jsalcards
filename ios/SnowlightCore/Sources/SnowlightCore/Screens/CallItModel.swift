@@ -59,7 +59,7 @@ public struct CallItModel: Equatable, Sendable {
     public let tabs: [ShownText]
     /// The callout over the school's marker, as My School's map draws it, or nil; its form is the
     /// marker's too.
-    public let callout: MySchoolModel.Callout?
+    public private(set) var callout: MySchoolModel.Callout?
     public let title: ShownText
     public let flakes: Count?
     public let streak: Count?
@@ -231,9 +231,16 @@ public struct CallItModel: Equatable, Sendable {
             send: shown.send
         )
         return CallItModel(
-            tabs: tabs, callout: callout, title: title, flakes: self.flakes, streak: streak, asks: asks, result: result, school: school, question: chosen, line: line, next: next,
-            listTitle: listTitle, record: record, rows: rows, howItWorks: howItWorks, nextLook: nextLook
+            tabs: tabs, callout: callout, title: title, flakes: self.flakes, streak: streak, asks: asks, result: result, elsewhere: elsewhere, school: school, question: chosen, line: line,
+            next: next, listTitle: listTitle, record: record, rows: rows, howItWorks: howItWorks, nextLook: nextLook
         )
+    }
+
+    /// The same page with other words over the school's marker: how many friends picked a side (Screens/FriendsModel.swift).
+    public func over(_ callout: MySchoolModel.Callout) -> CallItModel {
+        var page = self
+        page.callout = callout
+        return page
     }
 }
 
@@ -459,7 +466,8 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
         question = try? CallItModel.Question(
             asks: CallItLines.question(open.day),
             split: split(open.chance, percent: open.percent),
-            tiles: tiles(pick, canSell: canSell, canTap: pick?.isOn != true),
+            // A look at the friends' picks keeps the side, sold or not.
+            tiles: tiles(pick, canSell: canSell && pick?.looked != true, canTap: pick?.isOn != true && pick?.looked != true),
             card: pick.flatMap { made in try flakes.map { try card($0, made, percent: open.percent, closes: open.closesAt, zone: input.viewerZone) } },
             fine: CallItLines.fine(pick: pick, card: flakes, closes: open.closesAt, zone: input.viewerZone),
             send: pick.map { made in try CallItLines.asking(made, shown: open.percent) }

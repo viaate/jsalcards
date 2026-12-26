@@ -547,4 +547,110 @@ enum AppWords {
     static let ageMonth = ShownText("Month")
     static let ageYear = ShownText("Year")
     static let ageGo = ShownText("Next")
+
+    // Friends in Call it (Screens/FriendsModel.swift, Words/FriendsLines.swift).
+    /// Approved: the friends in Call it: the list's title.
+    static let friends = ShownText("Friends")
+    /// Pending: the row that starts a group, and the line under it.
+    static let friendsPlay = ShownText("Play with friends")
+    static let friendsUpTo = ShownText("Up to ten people, one school.")
+    /// Pending: for a person under 13.
+    static let friendsTooYoung = ShownText("Friends is for people 13 and older. You can still play on your own.")
+    /// Pending: before anything is sent.
+    static let friendsSee = ShownText("Your friends will see your pick, your streak and your flakes. We keep them on our server under a made-up name, until you leave or the school year ends.")
+    /// Pending: the same, before a group is made.
+    static let friendsSchoolStays = ShownText("We don’t keep your school with it. The link you send does name it, so send it only to people you know.")
+    /// Pending: the same, before one is joined.
+    static let friendsSchoolNotKept = ShownText("We don’t keep your school with it.")
+    /// Pending: over the made-up name.
+    static let friendsYourName = ShownText("Your name in the group")
+    /// Pending: the button beside it.
+    static let friendsPickAnother = ShownText("Pick another")
+    /// Pending: the button.
+    static let friendsMake = ShownText("Make a group")
+    /// Pending: once the group is there: the title, and before the day.
+    static let friendsReady = ShownText("Your group is ready")
+    static let friendsSendLink = ShownText("Send the link to people you know. It works until")
+    /// Pending: the button that opens the share sheet.
+    static let friendsInvite = ShownText("Invite a friend")
+    /// Pending: the button that closes a sheet.
+    static let friendsDone = ShownText("Done")
+    /// Pending: an invitation: the title.
+    static let friendsJoinThis = ShownText("Join this group?")
+    /// Pending: before the school's name.
+    static let friendsItCalls = ShownText("It calls")
+    /// Pending: the button.
+    static let friendsJoin = ShownText("Join")
+    /// Pending: an invitation with five schools saved.
+    static let friendsFiveSchools = ShownText("You have five schools. Take one out first.")
+    /// Pending: an invitation whose school did not come.
+    static let friendsNoSchool = ShownText("We can’t load this group’s school right now. Try again in a bit.")
+    /// Pending: an invitation while in a group.
+    static let friendsInAGroup = ShownText("You’re in a group already. Leave it first.")
+    /// Pending: what a friend gets, before the link.
+    static let friendsInvites = ShownText("Call snow days with me on Snowlight:")
+    /// Pending: a friend's row: no pick for the day.
+    static let friendsNoPick = ShownText("No pick yet")
+    /// Pending: the person's own row.
+    static let friendsYou = ShownText("You")
+    /// Pending: at the list's foot, before the made-up name.
+    static let friendsKnowYouAs = ShownText("Your friends see you as")
+    /// Pending: the button, here and in Settings.
+    static let friendsLeave = ShownText("Leave the group")
+    /// Pending: before a person leaves.
+    static let friendsLeaves = ShownText("This deletes your picks, streak and flakes from our server. Your own game stays.")
+    /// Pending: a group of one.
+    static let friendsNobodyHere = ShownText("It’s just you so far. Send the link to a friend.")
+    /// Pending: nobody else has picked.
+    static let friendsNobodyPicked = ShownText("None of your friends have picked yet.")
+    /// Pending: how many have picked, the number before the second.
+    static let friendsOneHas = ShownText("1 friend has picked.")
+    static let friendsHave = ShownText("friends have picked.")
+    /// Pending: after it, before the person's own pick.
+    static let friendsPickToSee = ShownText("Pick to see what they said.")
+    /// Pending: the button, once the person has picked.
+    static let friendsSeePicks = ShownText("See their picks")
+    /// Pending: under it, before the time.
+    static let friendsThenStays = ShownText("Then you can’t change your pick. Everybody’s picks show at")
+    /// Pending: once the person has looked.
+    static let friendsStays = ShownText("You saw their picks, so yours stays.")
+    /// Pending: a pick the server does not have.
+    static let friendsCantSee = ShownText("Your friends can’t see this pick yet.")
+    /// Pending: a pick that came after 9 PM.
+    static let friendsTooLate = ShownText("Your pick got there too late for your friends to see it.")
+    /// Pending: another school is shown than the group's.
+    static let friendsGroupCalls = ShownText("Your group calls")
+    static let friendsAnotherSchool = ShownText("Your group calls another school.")
+    /// Pending: the group is gone.
+    static let friendsOver = ShownText("You’re not in a group anymore.")
+    /// Pending: a held row: a name of one's own.
+    static let friendsNameOnlyYou = ShownText("Name only you see")
+    /// Pending: a held row.
+    static let friendsReport = ShownText("Report")
+    /// Pending: a held row, for the one who made the group.
+    static let friendsRemove = ShownText("Remove from group")
+    /// Pending: before somebody is taken out.
+    static let friendsRemoves = ShownText("They can’t come back, and the link you sent stops working.")
+    /// Pending: the button under a name of one's own.
+    static let friendsSave = ShownText("Save")
+    /// Pending: no app for mail on this phone, before the address.
+    static let friendsNoMail = ShownText("Write to us at")
+    /// Pending: after it, before the friend's code.
+    static let friendsWithCode = ShownText("with this code:")
+    /// Pending: the server did not answer.
+    static let friendsNoAnswer = ShownText("We can’t reach our server. Try again in a bit.")
+    /// Pending: friends are switched off.
+    static let friendsNotNow = ShownText("Friends isn’t open right now.")
+    /// Pending: an invitation that is over.
+    static let friendsNoCode = ShownText("This link doesn’t work anymore. Ask your friend for a new one.")
+    /// Pending: an invitation to a group of ten.
+    static let friendsFull = ShownText("This group has ten people already.")
+    /// Pending: no room for more.
+    static let friendsFullHouse = ShownText("Friends is full right now.")
+    /// Pending: the name went to somebody else.
+    static let friendsNameTaken = ShownText("That name is taken in this group. Here’s another one.")
+    /// Pending: an invitation of a group one was taken out of.
+    static let friendsRemoved = ShownText("You can’t join this group again.")
+    /// Pending: too many tries.
+    static let friendsSlowDown = ShownText("That was a lot of tries. Try again later.")
 }
