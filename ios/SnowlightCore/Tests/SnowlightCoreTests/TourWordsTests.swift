@@ -33,6 +33,14 @@ final class TourWordsTests: XCTestCase {
     private static let cut = ["light-myschool-cant-reach-named.txt"]
     private static let search = ["light-search.txt"]
     private static let searchSaved = ["light-search-saved.txt"]
+    private static let searchNow = ["light-search-now-saved.txt"]
+    /// What is outside the school now, by fixture.
+    private static let now = [
+        "tour-now-closed": ["light-myschool-now-closed.txt"],
+        "tour-now-delayed": ["light-myschool-now-delayed.txt"],
+        "tour-now-nothing": ["light-myschool-now-nothing.txt"],
+        "tour-now-chance": ["light-myschool-now-chance.txt", "light-myschool-now-why.txt"],
+    ]
 
     /// Each file is the models' words, one to a line, and nothing else.
     private func hold(_ files: [String], to models: Any..., line: UInt = #line) throws {
@@ -129,6 +137,14 @@ final class TourWordsTests: XCTestCase {
         try hold(Self.cold, to: model, try XCTUnwrap(nearby(mapLive(live), under: model)))
     }
 
+
+    /// What is outside the school now, beside a status, a day with nothing posted and a chance.
+    func testWhatIsOutsideNow() throws {
+        for (name, files) in Self.now {
+            let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/\(name).json"), viewerZone: nil), name)
+            try hold(files, to: name == "tour-now-chance" ? try live(name) : mySchoolModel(input))
+        }
+    }
 
     /// Call it, played as Tour/TourCallIt.swift plays each state: its books, its fixtures and its taps. A book or a tap
     /// changed there alone fails on the Mac, on the words the app then writes.
@@ -255,6 +271,10 @@ final class TourWordsTests: XCTestCase {
             recent.note(row)
         }
         try hold(Self.searchSaved, to: page, SearchStart(schools: schools, days: days, recent: recent))
+        // -tour.weather shown: the same with what is outside each now.
+        let weather = try XCTUnwrap(OutsideWeather.decode(try FixtureFile.data("tour/tour-map-weather.json")))
+        let now = try XCTUnwrap(savedDays(schools, records: records, isOut: { _ in false }, storm.forPage.with(weather).forRows))
+        try hold(Self.searchNow, to: page, SearchStart(schools: schools, days: now, recent: recent))
     }
 
     /// Every copy is held by a test above, so a file added to the copies needs one too.
@@ -262,7 +282,7 @@ final class TourWordsTests: XCTestCase {
         let folder = try XCTUnwrap(GoldenFile.folder()).deletingLastPathComponent().appendingPathComponent("tour-words", isDirectory: true)
         let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
         let known = Self.first + Self.town + Self.openTown + Self.late + Self.after + Self.why + Self.cold + Self.slow + Self.cantReach
-            + Self.cut + Self.search + Self.searchSaved + Self.callIt.values.flatMap { $0 }
+            + Self.cut + Self.search + Self.searchSaved + Self.searchNow + Self.now.values.flatMap { $0 } + Self.callIt.values.flatMap { $0 }
         XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), known.sorted())
     }
 }

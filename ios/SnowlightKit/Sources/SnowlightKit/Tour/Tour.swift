@@ -52,6 +52,7 @@
 //                                 storm, and Pick and Search over the made-up list
 //                                 (TourSchools.swift): the UI tests on them, two pictures of Settings,
 //                                 and with storm the pictures of the Map tab's sheet (TourDays.swift)
+//     -tour.weather shown         with -tour.schools storm: the weather outside those schools (TourDays.swift)
 //     -tour.recent shown          with -tour.schools: schools were opened from Search before (TourSchools.swift)
 //     -tour.page <fixture>        the page of any school open over the screen named, from a My School
 //                                 fixture (TourDays.swift); over -tour.fixture, once the app is back

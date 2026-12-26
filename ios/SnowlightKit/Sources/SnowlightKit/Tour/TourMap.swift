@@ -108,10 +108,21 @@ extension Tour {
         return nearby(lights, under: model)
     }()
 
-    /// The storm's files, for the page of a school (TourDays.swift).
-    static var stormFiles: SchoolPageInput? {
-        Tour.stormInput?.forPage
-    }
+    /// The storm's files, for the page of a school (TourDays.swift), with the weather outside its schools where a launch
+    /// asks for it.
+    static let stormFiles: SchoolPageInput? = {
+        guard let files = Tour.stormInput?.forPage else {
+            return nil
+        }
+        guard UserDefaults.standard.string(forKey: "tour.weather") == "shown" else {
+            return files
+        }
+        guard let weather = TourFixtures.bytes(named: "tour-map-weather").flatMap({ OutsideWeather.decode($0) }) else {
+            Tour.note("the storm's weather does not read")
+            return files
+        }
+        return files.with(weather)
+    }()
 
     private static let stormInput: MapLiveInput? = {
         let isQuiet: Bool = UserDefaults.standard.string(forKey: "tour.lights") == "quiet"

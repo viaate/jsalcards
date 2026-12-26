@@ -34,6 +34,15 @@ extension MapLiveInput {
     }
 }
 
+extension SchoolPageInput {
+    /// The same files, with what is outside the schools now.
+    public func with(_ weather: OutsideWeather) -> SchoolPageInput {
+        var known = files
+        known.weather = weather
+        return SchoolPageInput(files: known, season: season, online: online, heldMs: heldMs, isTrying: isTrying)
+    }
+}
+
 extension SchoolRecord {
     /// The records of a shard of the school details, by their places in the directory, each with the row
     /// the search would have found; none for bytes that are not a shard.

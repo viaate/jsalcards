@@ -23,7 +23,13 @@ Beside them:
   `tour-closed-first.json` are the closed page as the renders have it, over a made-up directory of 20
   schools whose places are `tour-map-town.json`, and `tour-delayed-next.json` is the first of them with a
   late start in the closing's place. `tour-closed-cold.json` is `tour-closed-first.json` with no snow in its
-  closed day's forecast, a cold warning and `feels_7am`; no family reads them. Not edited by hand.
+  closed day's forecast, a cold warning and `feels_7am`; no family reads them. `tour-now-closed.json`,
+  `tour-now-delayed.json`, `tour-now-nothing.json` and `tour-now-chance.json` are the closed-next, delayed-next, nothing
+  and night fixtures with a made-up town and the weather outside (`weather_now`, `bus_hour`), and the night's with the
+  wind chill's points given to the snow; `tour-map-weather.json` is that weather for the storm of `tour-map-lights.json`. Not edited by hand.
+- `weather/`: the two files of the weather outside, made once by the pipeline's own packing (`packed_temps` and `packed_bits`
+  of `snowlight/predict/weather_now.py`) for a made-up directory of 20 schools: `now.json`, `now-no-radar.json` with the
+  radar not read, and `bus-hour.json`.
 - `rules-version.json`: the app's rules version and the sha256 over every family's cases,
   written by `ios/tools/gen-golden.mjs` beside `golden/`, never in it (RulesVersionTests).
 

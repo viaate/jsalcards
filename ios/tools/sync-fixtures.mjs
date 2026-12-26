@@ -73,6 +73,13 @@ const TOUR_WORDS = [
   'light-myschool-cant-reach.txt',
   'light-myschool-closed-cold.txt',
   'light-myschool-late.txt',
+  // What is outside the school now.
+  'light-myschool-now-chance.txt',
+  'light-myschool-now-closed.txt',
+  'light-myschool-now-delayed.txt',
+  'light-myschool-now-nothing.txt',
+  'light-myschool-now-why.txt',
+  'light-search-now-saved.txt',
   'light-myschool-open-town.txt',
   'light-myschool-slow.txt',
   'light-myschool-why-late.txt',

@@ -137,8 +137,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    The live fetcher reads seven kinds of live file and no other, and a widget the parts of one: the three the site's page reads
    (`live/closings.json`, `predictions/latest.json`, `live/season.json`) and, only while a pick of the game waits
    for that day, one day's own (`live/days/<YYYY-MM-DD>.json`, named by a real calendar day alone; the lead's
-   one addition, December 25, 2026; "Call it (R36)" below), and the three the parts to come read, none of them asked for yet
-   (`live/opens.json`, `weather/now.json`, `weather/bus-hour.json`; `net.site` holds that the second root serves them), at the two live roots the site's build names:
+   one addition, December 25, 2026; "Call it (R36)" below), the two of the weather outside
+   (`weather/now.json`, `weather/bus-hour.json`; "What is outside now" below), and one a part to come reads, not asked for yet
+   (`live/opens.json`; `net.site` holds that the second root serves them), at the two live roots the site's build names:
    `https://viaate.github.io/snowlight-live/v1/` and, for a network that blocks that host,
    `https://status.snowlightmap.com/api/live/v1/`, which serves the same files on the site's own
    domain ("A network that blocks the live host" below says when it is asked). SnowlightCore's
@@ -230,7 +231,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 986 today: 985 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1015 today: 1014 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 48 today, since they run on the `ui` job only). A test asks
@@ -1299,6 +1300,7 @@ times: 37,560 of 37,560.
 |---|---|---|
 | "High chance" | from 50% | the drawing's badge, with the chance's pie |
 | The cold beside the number | the chance's own sum states a wind chill | "−4°", "Wind chill at the bus stop". No other cold is shown here: how cold it feels at 7 AM (`feels_7am`, on a day a school of the district is closed) stands beside a posted day's word alone |
+| The bus hour beside the number, and its row on the Why page | the sum states no wind chill, and the weather file has 7 AM of that day | "19°", "Bus hour, 7 AM", and on the page "Bus hour", "19° at the bus stop", "7 AM" and, once, that every school's bus hour is taken as 7 AM ("What is outside now" below) |
 | "Snow forecast in 4h 46m" | the night's chart shows and its snow is ahead | counts to the start of the first hour with new snow at every public school of the district; else the site's "Up from 41% at 5 PM" stands there |
 | The bars | exactly while the site shows its night chart | an hour a bar: how much the site's chart (the least new snow at any public school by then) grows in that hour, so heavy hours are tall; no bar says an amount. VoiceOver reads the site's own sentence |
 | The rows | what there is | the snow and its heaviest hours, the ice, the day's alert ("Active", or "Over" where the file says it is) or that there is none (none before school, where one starts later that day), and that school was said to be on |
@@ -1336,11 +1338,12 @@ is out for Tuesday. The National Weather Service is watching for a big storm. If
 warning, this chance goes up." The page's first part and the row under the chance then read "No
 warning or advisory for this day". Beside an alert that starts too late, that alert is said alone.
 
-How it differs from the drawing: no "Bus hour" (no bus time is known; the chart ends at 7 AM as
-the site's does); no "Nights like this" (the site says it from its standing file, which the app
+How it differs from the drawing: "Bus hour" is 7 AM for every school, and the page says so once (no school's own bus
+time is known; "What is outside now" below); no "Nights like this" (the site says it from its standing file, which the app
 does not read) and in its place on the Why page the sum itself; the forecast's time is never said
 (the owner's ruling, Nov 1); the site's words for the snow and the alert in place of the draft's
-("Snow", "Winter storm warning"); no school badge, as everywhere yet; Apple's
+("Winter storm warning"), but for the drawing's "Heavy snow overnight", which stands where the district's low
+amount by 7 AM is 4 inches or more, else "Snow"; no school badge, as everywhere yet; Apple's
 symbols in place of the draft's small drawings. How it differs from the site: the district is
 named whole, as the app's header names it; districts next door are counted, not named; and a
 night-before outlook's line, which the pipeline has switched off, would leave the why out.
@@ -1630,6 +1633,39 @@ the name, the season card, the update line) is that page's.
   parts (`ShownText.tight`), but at the accessibility text sizes, and VoiceOver reads it with plain
   spaces.
 
+### What is outside now
+
+The temperature at the school, and whether snow is falling there, come from two live files of the site's pipeline
+(`docs/live.md`, "The weather files"; `Files/WeatherFiles.swift`): `weather/now.json`, a byte a school for the degrees and a bit for the snow,
+and `weather/bus-hour.json`, the temperature forecast for 7 AM of the next one or two days. The schools stand in both in the
+order of `live/closings.json`, so a file of another edition of the directory is not used.
+
+| Where | What it says |
+|---|---|
+| Beside the word of a status posted for today | "28°" over "Snow in Sampleton", or over "In Sampleton now" where no snow was seen. Where the town leaves no room, "Snow outside" and "Outside now"; where that is too long too, the weather goes under the day. The day's snow is then the first gray line under the day |
+| Under a status posted for another day | the forecast of its own day, never "now" |
+| Beside the line of a day with nothing posted and no chance | the same as beside a status |
+| Beside a chance | "19°" over "Bus hour, 7 AM", but where the chance's sum states a wind chill that stands there alone |
+| At the end of a saved school's row, where the row tells the day | the sign and "28°" (under the day at the accessibility sizes) |
+| In a widget, a live card, a map card, an alert, Call it | nothing |
+
+The sign is a snow cloud where snow is falling now (for the bus hour: where an inch or more is forecast), else a thermometer.
+That no snow was seen is never said: the radar can miss it. VoiceOver reads "28 degrees", then "Snow in Sampleton".
+
+**When it is read** (`State/WeatherRun.swift`): `now.json` as the app comes to the front with a school saved, or a school's page
+open over the map of the whole country, and every 5 minutes after, or 10 in Low Data Mode, with its tag; the bus hour's file only
+while a chance or its Why page shows. Nothing waits for either: the weather comes after the page and moves nothing. The
+temperature is said for 100 minutes from its time (`at`), the snow for 60 from its own (`snow_at`), and the bus hour until
+7 AM of its day or for 6 hours from its forecast (`run_at`), whichever comes first. A file that is missing, does not read, is too
+old or has no value for the school leaves the page as it is without it, with no word of an error. Neither file is kept on the
+phone, and how a read of one goes never changes which of the two live roots the other files are read from (`State/LiveRoots.swift`).
+
+Settings says where it comes from, under the links to the page about the guesses and the privacy policy (`Screens/SettingsFoot.swift`).
+Tests: `WeatherFilesTests`, `WeatherRunTests`, over files the pipeline's own code made of made-up schools
+(`Fixtures/weather/`, `Fixtures/tour/tour-now-*.json`). Pictures, all of the `map` job: `<look>-myschool-now-closed`, `-delayed`,
+`-nothing`, `-chance`, `-why` and `-others`, `<look>-map-now-saved` and `<look>-search-now-saved`; and at the largest text all of
+those, light, but `-others` and Search's.
+
 ### What the renders add to a status's page
 
 The renders of the closed page show more than the first drawings did. `SnowlightCore` makes all of it, and
@@ -1638,7 +1674,7 @@ where the file has none, the part is not there.
 
 | Part | Where the model has it, and what draws it | Where it comes from, and when it is not there |
 |---|---|---|
-| The weather at the right of the big word: "5 to 8 in", "Snow forecast" | `Posted.weather` (`Words/DayWeatherLines.swift`); `MySchool/WeatherBlock.swift` | The forecast the predictions file has for the status's own day: the snow, its low end rounded down and its high end up, from 1 inch; else the ice; else how cold it is forecast to feel at 7 AM on the district's clock (`feels_7am`, which the file gives only for a day a school of the district is closed on, so a delayed school of that district shows it too), "19°" and "Feels like at 7 AM", at 32 degrees or below; else the wind chill at the bus stop that the day's chance counted. `feels_7am` changes no chance and no reason, and no card has it. Not there when the file has no forecast of that day, is old, or is of another edition of the directory |
+| The weather at the right of the big word: "5 to 8 in", "Snow forecast" | `Posted.weather` (`Words/DayWeatherLines.swift`); `MySchool/WeatherBlock.swift` | Under a status of today, what is outside now where that is known, with the snow as the first gray line, "5 to 8 in of snow forecast today." ("What is outside now" below). Else the forecast the predictions file has for the status's own day: the snow, its low end rounded down and its high end up, from 1 inch; else the ice; else how cold it is forecast to feel at 7 AM on the district's clock (`feels_7am`, which the file gives only for a day a school of the district is closed on, so a delayed school of that district shows it too), "19°" and "Feels like at 7 AM", at 32 degrees or below; else the wind chill at the bus stop that the day's chance counted. `feels_7am` changes no chance and no reason, and no card has it. Not there when the file has no forecast of that day, is old, or is of another edition of the directory |
 | The next day's card: its reason, "Why 41%" and the night | `ChanceCard.reason`, `ChanceCard.night`; the link and its page are the chance's own `details`; `MySchool/DayCards.swift`, `MySchool/CardNightChart.swift` | The same details a leading chance has. The reason is "Snow forecast overnight" while the night shows, else the first of the details' rows that gives one ("Snow 2 to 4 in", "Winter advisory", "No winter alert"); but where the district said school is on, that comes before both. The bars are the hours of the site's night chart, from two hours before the snow, or from now; the site opens that chart 24 hours before 7 AM |
 | When the next chance shows, where the next day is no school day | `waitCard`; `MySchool/DayCards.swift` | The site's own line ("Monday’s chance of no school shows up here on Sunday."), under a status posted for today. The site says it only on a page with nothing posted (`waitsBeside`, `Days/ChanceDay.swift`, is the app's own rule) |
 | The strip of days in the season card | `strip` (`Screens/SeasonStrip.swift`); `MySchool/SeasonStripView.swift` | The days behind the counts, `marks` in `live/season.json`. A live file from before Dec 25, 2026 has none, nor has one whose days do not make its counts, and then there is no strip. A pin is a day counted and nothing else, so the pins are always as many as the words say; today is a mark of its own |

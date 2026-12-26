@@ -24,5 +24,6 @@ OpenStreetMap
 This copy works until Monday, December 28 at 11:19 PM.
 Remind me the day before
 Snowlight
+The temperature outside comes from a National Weather Service map, worked out from readings around your school. It can be off by a few degrees.
 How Snowlight guesses
 Privacy policy
