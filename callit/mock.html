@@ -1,0 +1,63 @@
+<!doctype html><meta charset=utf8><style>
+*{box-sizing:border-box;margin:0}body{background:#e9e9ee;font-family:"Inter","Inter Display",sans-serif;color:#0b0c10;-webkit-font-smoothing:antialiased}
+.sheet{display:inline-flex;gap:28px;padding:30px}
+.col{width:402px}.cap{font:600 20px "Inter Display";text-align:center;padding-bottom:14px}
+.ph{position:relative;width:402px;height:874px;border-radius:52px;overflow:hidden;background:#fff}
+.ph>img.full{width:402px;display:block}
+.top{position:absolute;left:0;top:0;width:402px}
+.bar{position:absolute;left:0;bottom:0;width:402px}
+.panel{position:absolute;left:0;right:0;top:287px;bottom:0;background:#fff;border-radius:38px 38px 0 0;padding:26px 20px 0}
+.grab{position:absolute;left:183px;top:8px;width:36px;height:5px;border-radius:3px;background:#d0d1d6}
+.hd{display:flex;align-items:center;gap:8px;height:36px}
+.hd h1{font:700 34px/1 "Inter Display";letter-spacing:-.9px}
+.q{width:24px;height:24px;border-radius:50%;background:#f1f2f4;color:#6b6e78;font:700 14px/24px Inter;text-align:center;margin-left:2px}
+.sp{flex:1}.chip{height:34px;border-radius:17px;background:#f1f2f4;padding:0 12px 0 9px;display:flex;align-items:center;gap:6px;font:600 16px Inter}
+.fl{width:18px;height:18px}
+h2{font:700 24px/1.15 "Inter Display";letter-spacing:-.6px;margin-top:26px}
+.tiles{display:flex;gap:10px;margin-top:16px}
+.t{flex:1;height:112px;border-radius:24px;background:#f1f2f4;padding:16px;position:relative}
+.t b{font:600 17px Inter;display:flex;align-items:center;gap:8px}.t i{width:12px;height:12px;border-radius:50%;display:block}
+.c i{background:#1b97e5}.o i{border:3px solid #0b0c10}
+.t .n{font:700 44px/1 "Inter Display";letter-spacing:-1.6px;margin-top:14px}.t .n small{font-size:24px;letter-spacing:0;vertical-align:13px;margin-left:2px}
+.on{background:#0b0c10;color:#fff}.dim{opacity:.4}
+.ck{position:absolute;right:14px;top:14px;width:24px;height:24px;border-radius:50%;background:#fff;color:#0b0c10;display:grid;place-items:center}
+.fine{font:400 15px Inter;color:#6b6e78;margin-top:14px;text-align:center}
+.am{display:flex;gap:8px;margin-top:16px}.am span{flex:1;height:46px;border-radius:23px;background:#f1f2f4;font:600 17px/46px Inter;text-align:center}.am .s{box-shadow:inset 0 0 0 2.5px #0b0c10;background:#fff}
+.go{height:54px;border-radius:27px;background:#0b0c10;color:#fff;font:600 18px/54px Inter;text-align:center;margin-top:12px}
+.line{display:flex;justify-content:space-between;align-items:center;margin-top:22px;font:600 18px Inter}.line em{font-style:normal;color:#0e8f7e;font-weight:600}
+.res{margin-top:22px;border-radius:24px;background:#eaf5fd;padding:18px 18px;display:flex;align-items:center}
+.res .w{font:700 40px/1 "Inter Display";letter-spacing:-1.4px;color:#1279bd}.res .r{font:600 17px Inter;margin-bottom:5px}
+.sh{width:46px;height:46px;border-radius:50%;background:#fff;display:grid;place-items:center;margin-left:auto}
+.lh{display:flex;justify-content:space-between;align-items:baseline;margin-top:26px}.lh h3{font:700 20px "Inter Display";letter-spacing:-.4px}.lh span{color:#6b6e78;font:400 16px Inter}
+.r1{display:flex;align-items:center;gap:12px;height:52px;border-bottom:.5px solid #e3e4e8;font:500 17px Inter}.r1 i{width:12px;height:12px;border-radius:50%}.r1 u{margin-left:auto;text-decoration:none;font-weight:600}.g{color:#8a8d96}
+.big{margin-top:64px;text-align:center}.big h2{margin:0;font-size:28px}.big p{font:400 17px Inter;color:#6b6e78;margin-top:8px}
+.how{position:absolute;left:0;right:0;bottom:0;top:392px;background:#fff;border-radius:38px 38px 0 0;padding:34px 26px 0}
+.how h2{margin:0 0 10px;font-size:28px}.h{display:flex;align-items:center;gap:16px;height:66px;font:500 18px/1.25 Inter}.h span{width:42px;height:42px;border-radius:50%;background:#f1f2f4;display:grid;place-items:center;flex:none}
+.shade{position:absolute;inset:0;background:rgba(10,12,18,.32)}
+</style>
+<script>
+const flake='<svg class=fl viewBox="0 0 18 18"><circle cx=9 cy=9 r=9 fill="#0b0c10"/><g stroke="#fff" stroke-width=1.3 stroke-linecap=round><path d="M9 4v10M4.7 6.5l8.6 5M13.3 6.5l-8.6 5"/></g></svg>';
+const fire='<svg width=15 height=18 viewBox="0 0 15 18"><path fill="#f26a12" d="M8 0c.6 3-3 4.6-4.700 7.300C1.600 10-.3 17.500 7.500 18c7.600-.5 8.300-7.200 5.300-11.200-.5 1.500-1.200 2.200-2.200 2.600C11.300 6 11 2 8 0z"/><path fill="#fff" d="M7.500 10.500c.5 1.600 2 2.200 2 3.900a2 2 0 0 1-4 0c0-1.700 1.500-2.300 2-3.900z"/></svg>';
+const tick='<div class=ck><svg width=12 height=10 viewBox="0 0 12 10"><path d="M1.500 5l3 3.200L10.500 1.500" fill=none stroke="#0b0c10" stroke-width=2.200 stroke-linecap=round stroke-linejoin=round /></svg></div>';
+const share='<svg width=18 height=22 viewBox="0 0 18 22" fill=none stroke="#0b0c10" stroke-width=1.900 stroke-linecap=round stroke-linejoin=round><path d="M9 13V1.500M5 5l4-3.700L13 5M5 8.500H2.500v12h13v-12H13"/></svg>';
+const hd=(f,s)=>`<div class=hd><h1>Call it</h1><div class=q>?</div><div class=sp></div><div class=chip>${flake}${f}</div><div class=chip>${fire}${s}</div></div>`;
+const tiles=(a,b,on)=>`<div class=tiles><div class="t c ${on?'on':''}"><b><i></i>Closed</b><div class=n>${a}<small>%</small></div>${on?tick:''}</div><div class="t o ${on==2?'dim':''}"><b><i></i>Open</b><div class=n>${b}<small>%</small></div></div></div>`;
+const ph=(cap,body,extra='',top='top.png')=>`<div class=col><div class=cap>${cap}</div><div class=ph><img class=top src=${top}><div class=panel><div class=grab></div>${body}</div><img class=bar src=bar.png>${extra}</div></div>`;
+const old=(cap,src)=>`<div class=col><div class=cap>${cap}</div><div class=ph><img class=full src=${src}></div></div>`;
+const q='<h2>Closed or open Tuesday?</h2>';
+const S={
+first:c=>ph(c,hd('1,000',0)+q+tiles(64,36)+'<div class=fine>Picks close at 9 PM</div>'),
+chosen:c=>ph(c,hd('1,240',3)+q+tiles(64,36,1)+'<div class=am><span>50</span><span class=s>100</span><span>250</span></div><div class=go>Put 100, win 156</div><div class=fine>Lose 100 if you’re wrong</div>'),
+on:c=>ph(c,hd('1,140',3)+q+tiles(79,21,2)+'<div class=line><span>100 on Closed</span><em>64% → 79%</em></div><div class=go>Sell for 123</div>','','top79.png'),
+won:c=>ph(c,hd('1,296',4)+`<div class=res><div><div class=r>You were right</div><div class=w>+156</div></div><div class=sh>${share}</div></div><div class=lh><h3>Your picks</h3><span>14 of 17 right</span></div><div class="r1 c"><i></i>Tue, Jan 5<u>+156</u></div><div class="r1 o"><i></i>Mon, Jan 4<u>Right</u></div><div class="r1 o"><i></i>Thu, Dec 17<u>Right</u></div>`,'','topclosed.png'),
+none:c=>ph(c,hd('1,000',0)+'<div class=big><h2>No pick tonight</h2><p>Come back the night before school</p></div>','','topbreak.png'),
+how:c=>ph(c,hd('1,000',0)+q+tiles(64,36),`<div class=shade></div><div class=how><div class=grab></div><h2>How it works</h2>
+<div class=h><span><svg width=18 height=18><circle cx=9 cy=9 r=7 fill="#1b97e5"/></svg></span>Pick the night before. It’s free.</div>
+<div class=h><span>${flake.replace('class=fl','width=22 height=22')}</span>Add flakes to win more.</div>
+<div class=h><span><svg width=20 height=16 viewBox="0 0 20 16" fill=none stroke="#0b0c10" stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M1 5h16M13 1l4 4-4 4M19 11H3M7 7l-4 4 4 4"/></svg></span>Change your mind? Sell them.</div>
+<div class=h><span>${fire}</span>Right picks grow your streak.</div>
+<div class=fine style="margin-top:22px">Flakes have no cash value. <b style="color:#0b0c10;font-weight:600">All rules</b></div></div>`),
+};
+const v=location.hash.slice(1);
+document.write('<div class=sheet>'+(v=='a'?old('Now','before-first.png')+S.first('New'):v=='b'?S.first('Pick')+S.chosen('Add flakes')+S.on('Change your mind')+S.won('Next day'):S.none('Winter break')+S.how('Tap the ?'))+'</div>');
+</script>
