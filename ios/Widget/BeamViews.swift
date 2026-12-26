@@ -77,7 +77,14 @@ struct BeamFace: View {
             name: entry.glance.school, size: scene.size, room: room, scale: words, isPlain: isPlain, setting: setting, margin: margins.leading
         )
         // Where the words stand on the picture.
-        let lines: [BeamLine] = written.places.map { place in
+        let places: [CGRect] = written.places
+        let names: [CGRect] = written.nameRows.map { place in
+            CGRect(
+                x: (place.minX - room.width / 2) / scale + CGFloat(view.width) / 2, y: (place.minY - room.height / 2) / scale + CGFloat(view.height) / 2,
+                width: place.width / scale, height: place.height / scale
+            )
+        }
+        let lines: [BeamLine] = places.map { place in
             BeamLine(
                 left: Double((place.minX - room.width / 2) / scale) + view.width / 2, right: Double((place.maxX - room.width / 2) / scale) + view.width / 2,
                 top: Double((place.minY - room.height / 2) / scale) + view.height / 2, bottom: Double((place.maxY - room.height / 2) / scale) + view.height / 2
@@ -85,7 +92,7 @@ struct BeamFace: View {
         }
         return ZStack {
             ZStack {
-                BeamGroundView(map: scene.map, view: view, strength: isDim(night.light) ? 0.7 : 1, isPlain: isPlain)
+                BeamGroundView(map: scene.map, view: view, names: names, strength: isDim(night.light) ? 0.7 : 1, isPlain: isPlain)
                 TownLights(night: night, scene: scene, view: view, lines: lines, isDim: isDim(night.light), isPlain: isPlain)
                     .blendMode(isPlain ? BlendMode.normal : BlendMode.screen)
                 HomeBeam(light: night.light, view: view, isPlain: isPlain)
@@ -221,9 +228,14 @@ private struct BeamWords: View {
         min(room.width - 2 * side, look.room * scale)
     }
 
+    /// Every word begins at one height, that of "Closed": a smaller one stands higher by what its capitals are lower.
+    private var wordAt: CGFloat {
+        night.sign == nil ? look.wordAt - 0.705 * (look.word - wordSize(look.word * wordShare * scale) / scale) : look.wordAt
+    }
+
     // Larger lines take their room from under them: the number never moves.
     private var firstAt: CGFloat {
-        look.wordAt + (look.firstAt - look.wordAt) * grown
+        wordAt + (look.firstAt - look.wordAt) * grown
     }
 
     private var secondAt: CGFloat {
@@ -236,10 +248,6 @@ private struct BeamWords: View {
 
     /// Where each line stands in the widget, so that no other school's light comes too near.
     var places: [CGRect] {
-        func place(_ words: ShownText, _ size: CGFloat, _ weight: UIFont.Weight, _ at: CGFloat, more: CGFloat = 0) -> CGRect {
-            let width: CGFloat = words.width(in: UIFont.systemFont(ofSize: size, weight: weight), tracking: 0) + more
-            return CGRect(x: side, y: at - 0.75 * size, width: width, height: 0.98 * size)
-        }
         let large: CGFloat
         let raised: CGFloat
         if let sign = night.sign {
@@ -249,26 +257,34 @@ private struct BeamWords: View {
             large = wordSize(look.word * wordShare * scale)
             raised = 0
         }
-        var all: [CGRect] = [place(night.word, large, UIFont.Weight.bold, look.wordAt * scale, more: raised)]
+        var all: [CGRect] = [place(night.word, large, UIFont.Weight.bold, wordAt * scale, more: raised)]
         if let first {
             all.append(place(first.words, first.size, UIFont.Weight.semibold, firstAt * scale))
         }
         if let second {
             all.append(place(second.words, second.size, UIFont.Weight.medium, secondAt * scale))
         }
-        if look.name > 0, let school = name {
-            let set = rows(of: school)
-            for row in set.rows.indices {
-                all.append(place(set.rows[row], set.size, UIFont.Weight.semibold, rowAt(row, of: set.rows.count, set.size)))
-            }
+        return all + nameRows
+    }
+
+    /// The same of the school's name alone.
+    var nameRows: [CGRect] {
+        guard look.name > 0, let school = name else {
+            return []
         }
-        return all
+        let set = rows(of: school)
+        return set.rows.indices.map { place(set.rows[$0], set.size, UIFont.Weight.semibold, rowAt($0, of: set.rows.count, set.size)) }
+    }
+
+    private func place(_ words: ShownText, _ size: CGFloat, _ weight: UIFont.Weight, _ at: CGFloat, more: CGFloat = 0) -> CGRect {
+        let width: CGFloat = words.width(in: UIFont.systemFont(ofSize: size, weight: weight), tracking: 0) + more
+        return CGRect(x: side, y: at - 0.75 * size, width: width, height: 0.98 * size)
     }
 
     var body: some View {
         ZStack {
             big
-                .hung(at: look.wordAt * scale)
+                .hung(at: wordAt * scale)
             line(first, Font.Weight.semibold, isOut ? 0.8 : 0.95)
                 .hung(at: firstAt * scale)
             line(second, Font.Weight.medium, isOut ? 0.6 : 0.68)
@@ -421,8 +437,6 @@ private struct BeamWords: View {
                     .foregroundStyle(Color.white.opacity(isOut ? 0.6 : 0.74))
                     .lineLimit(1)
                     .fixedSize()
-                    // A road under a long name is dimmed round its letters.
-                    .shadow(color: Color.black.opacity(isPlain ? 0 : 0.9), radius: 3)
                     .hung(at: rowAt(row, of: set.rows.count, set.size))
             }
         }
@@ -435,6 +449,8 @@ private struct BeamWords: View {
 private struct BeamGroundView: View {
     let map: UIImage?
     let view: BeamView
+    /// Where the school's name stands: no road runs through its letters.
+    let names: [CGRect]
     let strength: Double
     let isPlain: Bool
 
@@ -445,6 +461,20 @@ private struct BeamGroundView: View {
                 .widgetAccentedRenderingMode(.fullColor)
                 .frame(width: view.width, height: view.height)
                 .opacity(strength)
+                .mask {
+                    ZStack {
+                        Rectangle()
+                        ForEach(names.indices, id: \.self) { row in
+                            Rectangle()
+                                .frame(width: names[row].width + 16, height: names[row].height + 12)
+                                .position(x: names[row].midX, y: names[row].midY)
+                                .blur(radius: 7)
+                                .opacity(0.8)
+                                .blendMode(BlendMode.destinationOut)
+                        }
+                    }
+                    .compositingGroup()
+                }
         } else {
             ZStack {
                 // Where the system gives every color its own, black would be a white tile under white words.

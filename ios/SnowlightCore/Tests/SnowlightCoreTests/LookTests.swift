@@ -87,7 +87,9 @@ final class LookTests: XCTestCase {
         for size in NightSize.allCases {
             let plan = HillPlan(size, width: size.width, side: 16)
             XCTAssertLessThan(plan.level(1), 0)
-            XCTAssertGreaterThan(plan.level(0.95), plan.top)
+            // The highest chance leaves a tip that is dark: some points of it, not a hair.
+            XCTAssertGreaterThan(plan.level(0.95), plan.top + 4.5)
+            XCTAssertGreaterThan(plan.level(0.8), plan.level(0.95))
             XCTAssertEqual(plan.level(0), plan.foot)
             XCTAssertEqual(plan.level(0.5), (plan.foot + plan.top) / 2, accuracy: 1e-9)
         }

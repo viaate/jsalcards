@@ -188,7 +188,8 @@ public struct HillPlan: Sendable {
         return status == StatusKey.closed ? 1 : 0.86
     }
 
+    /// A high chance leaves enough of the top dark to be seen: only a closing looks whole.
     public func level(_ share: Double) -> Double {
-        return share >= 1 ? -height : foot - HillPlan.tall * scale * share
+        return share >= 1 ? -height : max(top + (3 + 16 * scale), foot - HillPlan.tall * scale * share)
     }
 }

@@ -6,6 +6,7 @@ PHONE="iPhone 17 Pro"; TEST=testTheLooks
 [ "${1:-}" = picking ] && TEST=testThePicking
 [ "${1:-}" = dress ] && TEST=testTheDress
 [ "${1:-}" = entity ] && TEST=testThePicking
+[ "${1:-}" = late ] && TEST=testTheRest
 mkdir -p out
 OUT="$PWD/out"
 timeout() { perl -e 'alarm shift; exec @ARGV or die "no such command: $ARGV[0]\n"' "$@"; }
@@ -54,7 +55,7 @@ build() {
     [ "$(grep -c '"look-[nhb]' "$tree/ios/Widget/HomeLooks.swift")" = 3 ] || { echo "::error::the looks have no marks"; return 1; }
   fi
   # A widget writes down what iOS told it its owner chose, for asked.txt.
-  if grep -q 'func timeline(for choice' "$tree/ios/Widget/HomeWidget.swift"; then
+  if grep -q 'func timeline(for choice: Choice,' "$tree/ios/Widget/HomeWidget.swift"; then
     sed -i '' 's/^    func timeline(for choice.*{$/&\
         ProofLog.say("\\(Choice.self) \\(size(context)) look \\(choice.look) school \\(String(describing: choice.school))")/' "$tree/ios/Widget/HomeWidget.swift"
     cat proof/looks/ProofLog.txt >> "$tree/ios/Widget/HomeWidget.swift"
