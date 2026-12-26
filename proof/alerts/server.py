@@ -4,9 +4,9 @@ import json, subprocess, sys, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 UDID = sys.argv[1]
-ALERT = {"aps": {"alert": {"title": "Lincoln High", "body": "2-hour delay today. Buses run snow routes. No breakfast."}, "sound": "default", "thread-id": "130000000001", "category": "SCHOOL",
+ALERT = {"aps": {"alert": {"title": "Maple Street School", "body": "2-hour delay today. Buses run snow routes. No breakfast."}, "sound": "default", "thread-id": "000000000002", "category": "SCHOOL",
                  "interruption-level": "time-sensitive", "relevance-score": 1, "mutable-content": 1},
-         "v": 1, "school": "130000000001", "name": "Lincoln High", "day": "2027-01-12", "zone": "America/New_York", "kind": "status", "status": "delayed"}
+         "v": 1, "school": "000000000002", "name": "Maple Street School", "day": "2027-01-12", "zone": "America/New_York", "kind": "status", "status": "delayed"}
 said = []
 
 
@@ -54,4 +54,4 @@ class Answers(BaseHTTPRequestHandler):
         pass
 
 
-ThreadingHTTPServer(("127.0.0.1", 8123), Answers).serve_forever()
+ThreadingHTTPServer(("127.0.0.1", 8124), Answers).serve_forever()

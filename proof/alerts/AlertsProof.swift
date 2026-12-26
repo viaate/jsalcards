@@ -21,7 +21,7 @@ final class AlertsProof: XCTestCase {
 
     private func ask(_ path: String) {
         let done = expectation(description: path)
-        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:8123/" + path)!) { body, answer, error in
+        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:8124/" + path)!) { body, answer, error in
             print("PROOF asked \(path): \((answer as? HTTPURLResponse)?.statusCode ?? 0) \(String(decoding: body ?? Data(), as: UTF8.self)) \(error.map { String(describing: $0) } ?? "")")
             done.fulfill()
         }.resume()
@@ -70,10 +70,12 @@ final class AlertsProof: XCTestCase {
         sleep(seconds)
     }
 
+    /// Drags the page up, slowly and with a stop at the end, until the words stand clear of the tab bar.
     private func scroll(to words: String) {
-        let there = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).firstMatch
-        for _ in 0..<8 where !(there.exists && there.isHittable && there.frame.maxY < app.frame.maxY - 110) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+        let there = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+        for _ in 0..<24 where !(there.exists && there.frame.maxY < app.frame.maxY - 120) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
         }
         if !there.exists { say("not found: \(words)") }
     }
@@ -96,11 +98,12 @@ final class AlertsProof: XCTestCase {
                 shot("settings-\(state)-\(look)")
             }
         }
-        for state in ["off", "asking", "cannot"] {
-            tour("offer-\(state)", ["-tour.screen", "myschool", "-tour.fixture", "tour-chance", "-tour.appearance", "light", "-tour.alerts", state])
-            scroll(to: "Turn on alerts")
+        for (state, page, look) in [("off", "tour-chance-no-delay", "light"), ("off", "tour-chance-no-delay", "dark"), ("off", "tour-closed", "light"), ("cannot", "tour-chance-no-delay", "light"), ("asking", "tour-closed", "light")] {
+            let name = "offer-\(state)-\(page.dropFirst(5))-\(look)"
+            tour(name, ["-tour.screen", "myschool", "-tour.fixture", page, "-tour.read", "live", "-tour.appearance", look, "-tour.alerts", state])
+            scroll(to: "Not now")
             sleep(1)
-            shot("offer-\(state)")
+            shot(name)
         }
         tour("menu", ["-tour.screen", "settings", "-tour.schools", "two", "-tour.appearance", "light", "-tour.alerts", "on"])
         scroll(to: "Send at")
@@ -111,7 +114,7 @@ final class AlertsProof: XCTestCase {
     func testTheSwitchLarge() {
         for state in ["off", "on"] {
             tour("large-\(state)", ["-tour.screen", "settings", "-tour.schools", "two", "-tour.appearance", "light", "-tour.alerts", state])
-            scroll(to: state == "on" ? "Chance alerts" : "Turn on alerts")
+            scroll(to: state == "on" ? "Chance alerts" : "We keep")
             sleep(1)
             shot("large-\(state)")
             if state == "on" { scroll(to: "Quiet hours end"); sleep(1); shot("large-on-2"); scroll(to: "Turn off alerts"); sleep(1); shot("large-on-3") }
@@ -123,11 +126,14 @@ final class AlertsProof: XCTestCase {
 
     // The storm card ----------------------------------------------------------------------------------
 
+    private var hasAllowed = false
+
     /// Starts one and photographs the Lock Screen.
     private func card(_ state: String, _ name: String) {
         tour("storm-\(state)", ["-tour.screen", "settings", "-tour.storm", state], 5)
         lock()
-        allow()
+        if state == "stale" { sleep(20) }
+        if !hasAllowed { allow(); hasAllowed = true }
         sleep(1)
         shot("lock-\(name)")
         unlock()
@@ -155,7 +161,7 @@ final class AlertsProof: XCTestCase {
         for state in ["chance", "closed", "delayed", "none", "stale"] {
             tour("island-\(state)", ["-tour.screen", "settings", "-tour.storm", state], 5)
             XCUIDevice.shared.press(.home)
-            sleep(4)
+            sleep(state == "stale" ? 20 : 4)
             shot("island-\(state)")
             board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 32)).press(forDuration: 1.2)
             sleep(2)
@@ -179,18 +185,18 @@ final class AlertsProof: XCTestCase {
     func testTheNotice() {
         for kind in ["plain", "picture"] {
             tour("notice-\(kind)", ["-tour.screen", "settings", "-tour.notice", kind], 2)
-            allow()
+            if kind == "plain" { allow() }
             XCUIDevice.shared.press(.home)
             sleep(1)
             let banner = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Buses run snow routes'")).firstMatch
-            if !banner.waitForExistence(timeout: 12) { say("not seen: the banner, \(kind)") }
+            if !banner.waitForExistence(timeout: 25) { say("not seen: the banner, \(kind)") }
             shot("notice-\(kind)")
         }
     }
 
     /// The switch, turned on by hand, with the server on this Mac; then an alert as the server's sender writes one, handed over by simctl.
     func testTurningItOn() {
-        app.launchArguments = ["-schools", "(\"130000000001\")", "-schools.said", "{\"130000000001\"=(\"Lincoln High\",\"Wrenwood, GA\");}"]
+        app.launchArguments = ["-schools", "(\"000000000002\")", "-schools.said", "{\"000000000002\"=(\"Maple Street School\",\"Wrenwood, GA\");}"]
         app.launch()
         sleep(6)
         app.tabBars.buttons["Settings"].firstMatch.tap()
@@ -199,7 +205,7 @@ final class AlertsProof: XCTestCase {
         app.buttons["Turn on alerts"].firstMatch.tap()
         sleep(4)
         shot("flow-1-age")
-        print(board.debugDescription.prefix(3000))
+        print(app.debugDescription.prefix(6000))
         let wheels = app.pickerWheels
         if wheels.count >= 2 {
             wheels.element(boundBy: 0).adjust(toPickerWheelValue: "March")
@@ -226,7 +232,7 @@ final class AlertsProof: XCTestCase {
             banner.tap()
             sleep(4)
             shot("flow-6-opened")
-            say("the tapped alert opened: \(app.state == .runningForeground), Lincoln High there: \(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Lincoln High'")).firstMatch.exists)")
+            say("the tapped alert opened: \(app.state == .runningForeground), the school there: \(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Maple Street School'")).firstMatch.exists)")
         } else {
             say("not seen: the alert simctl handed over")
             shot("flow-5-alert")

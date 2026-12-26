@@ -52,7 +52,7 @@ enum TourAlerts {
     static func begin() {
         if let state = asked("tour.storm") {
             Task {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(2))
                 await storm(state)
             }
         }
@@ -79,16 +79,21 @@ enum TourAlerts {
             Tour.note("there is no storm card named " + state)
             return
         }
-        do {
-            _ = try Activity.request(attributes: card, content: ActivityContent(state: content, staleDate: state == "stale" ? Date(timeIntervalSinceNow: 1) : nil))
-            Tour.note("started the storm card " + state)
-        } catch {
-            Tour.note("iOS started no storm card: " + String(describing: error))
+        // iOS starts one only for an app that is in front, which a slow start is not yet.
+        for _ in 0..<10 {
+            do {
+                _ = try Activity.request(attributes: card, content: ActivityContent(state: content, staleDate: state == "stale" ? Date(timeIntervalSinceNow: 8) : nil))
+                Tour.note("started the storm card " + state)
+                return
+            } catch {
+                Tour.note("iOS started no storm card: " + String(describing: error))
+                try? await Task.sleep(for: .seconds(1))
+            }
         }
     }
 
-    private static func content(_ now: String, near: Int = 3, call: String = "null", posted: String = "null", shift: String = "null", clock: String = "null") -> String {
-        return #"{"v":1,"at":1799750820,"evening":64,"midnight":79,"now":"# + now + #","near":"# + String(near) + #","call":"# + call + #","posted":"# + posted
+    private static func content(_ now: String, before: (evening: String, midnight: String) = ("64", "79"), near: Int = 3, call: String = "null", posted: String = "null", shift: String = "null", clock: String = "null") -> String {
+        return #"{"v":1,"at":1799750820,"evening":"# + before.evening + #","midnight":"# + before.midnight + #","now":"# + now + #","near":"# + String(near) + #","call":"# + call + #","posted":"# + posted
             + #","shift":"# + shift + #","clock":"# + clock + #","others":[]}"#
     }
 
@@ -102,7 +107,7 @@ enum TourAlerts {
         "open": content("41", call: #""open""#, posted: "1799751720"),
         "none": content("62", call: #""none""#),
         "stale": content("88"),
-        "empty": content("null").replacingOccurrences(of: "64", with: "null").replacingOccurrences(of: "79", with: "null"),
+        "empty": content("null", before: ("null", "null"), near: 0),
     ]
 
     // The alert.
@@ -124,7 +129,12 @@ enum TourAlerts {
         content.userInfo = ["v": 1, "school": id, "name": "Lincoln High", "day": "2027-01-12", "zone": "America/New_York", "kind": "status", "status": "delayed"]
         let shown = AlertPicture.added(to: content)
         Tour.note("the notice has " + String(shown.attachments.count) + " pictures")
-        try? await center.add(UNNotificationRequest(identifier: "tour", content: shown, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 4, repeats: false)))
+        do {
+            try await center.add(UNNotificationRequest(identifier: "tour", content: shown, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)))
+            Tour.note("the notice comes in ten seconds")
+        } catch {
+            Tour.note("iOS took no notice: " + String(describing: error))
+        }
     }
 
     /// A made-up picture: a hill under a sun.

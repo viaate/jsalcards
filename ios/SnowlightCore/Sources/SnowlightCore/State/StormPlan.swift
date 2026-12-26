@@ -5,7 +5,7 @@ public enum StormPlan {
     public static let height: Double = 158
     public static let side: Double = 16
     /// The words in the sky end this far before the snowflake's side of the card.
-    public static let flakeRoom: Double = 146
+    public static let flakeRoom: Double = 152
     /// Where the four stops begin, in the snow.
     public static let stops: Double = 122
     /// How much larger than usual its lines may be; the card itself can grow no higher.

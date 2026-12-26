@@ -24,12 +24,12 @@ struct StormWidget: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     StormFlake(face: face, height: 34)
-                        .padding(.leading, 4)
+                        .padding(.leading, StormIsland.side)
                         .padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     StormBig(face: face, size: 30, isShort: true)
-                        .padding(.trailing, 4)
+                        .padding(.trailing, StormIsland.side)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     StormName(face: face, size: 15, color: Color.white, under: Color.white.opacity(0.7))
@@ -38,6 +38,8 @@ struct StormWidget: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     StormStops(face: face, grown: 1, ink: Color.white, small: Color.white.opacity(0.7))
                         .padding(.top, 6)
+                        .padding(.horizontal, StormIsland.side)
+                        .padding(.bottom, StormIsland.foot)
                 }
             } compactLeading: {
                 StormFlake(face: face, height: 17)
@@ -51,6 +53,14 @@ struct StormWidget: Widget {
         }
         .supplementalActivityFamilies([.small])
     }
+}
+
+/// What stands in the opened island keeps clear of its round corners.
+private enum StormIsland {
+    static let side: CGFloat = 12
+    static let foot: CGFloat = 8
+    /// iOS gives what stands at the right of the closed island no more than this, and cuts what is wider.
+    static let word: CGFloat = 44
 }
 
 /// Its colors in the black of the Dynamic Island.
@@ -305,6 +315,7 @@ private struct StormWord: View {
                 }
             } else if let word = face.short {
                 ShownLabel(word)
+                    .font(Font.system(size: 13, weight: Font.Weight.semibold))
             } else {
                 SymbolName.clock.image
             }
@@ -313,6 +324,7 @@ private struct StormWord: View {
         .foregroundStyle(StormInk.big(face))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
+        .frame(maxWidth: StormIsland.word, alignment: .trailing)
         .accessibilityHidden(true)
     }
 }

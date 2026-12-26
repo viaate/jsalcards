@@ -113,6 +113,7 @@ struct AlertsRow: View {
 private struct AlertsChoiceRows: View {
     let rows: AlertsModel.Rows
     @ObservedObject var desk: AlertsDesk
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -168,7 +169,10 @@ private struct AlertsChoiceRows: View {
                 .foregroundStyle(Color.token(.ink))
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .tint(Color.token(.closed))
+        // The light look's blue in both: the dark one's is too near the knob's white.
+        .tint(Color.fixed(Tokens.color(.closed, in: .light)))
+        // Lines of the largest text fill the row's height themselves.
+        .padding(.vertical, textSize.isAccessibilitySize ? 12 : 0)
         .frame(minHeight: 52)
     }
 
