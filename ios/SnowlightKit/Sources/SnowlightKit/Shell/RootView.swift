@@ -87,6 +87,8 @@ public struct RootView: View {
     @StateObject private var maps: MapFeed
     /// When this copy of the app stops opening (Shell/ThisInstall.swift; lead R39).
     @ObservedObject private var install = ThisInstall.shared
+    /// The alerts of this phone (Alerts/AlertsDesk.swift).
+    @ObservedObject private var alerts = AlertsDesk.shared
     /// The one reader of the site's own files, for every screen that reads one.
     @State private var site: SiteFetcher
     /// The Pick screen's search and the Search tab's, over the one list of schools.
@@ -234,6 +236,18 @@ public struct RootView: View {
                     // Or the invitation of a friend.
                     invitation = JoinLink(opened: address)
                 }
+            }
+            // An alert was tapped: its school's page, or My School.
+            .onChange(of: alerts.tapped, initial: true) {
+                if let school = alerts.tapped {
+                    opensLink = true
+                    openPage(school)
+                    alerts.opened()
+                }
+            }
+            // One came while the app is open: what it is of is read again.
+            .onChange(of: alerts.arrived) {
+                tryAgain()
             }
             // The game hears every read, whichever tab is shown, so a pick settles.
             .onChange(of: gameReads, initial: true) {
@@ -509,6 +523,7 @@ public struct RootView: View {
         days.see(schools.chosen)
         find.home = schools.chosen.home
         live.seek(schools.chosen.lost)
+        alerts.see(schools.chosen)
         live.tellsWidgets = RootView.readsLive && LockWidgets.isThere
         live.show(RootView.readsLive ? schools.chosen.home : nil)
         if RootView.readsLive {
@@ -549,6 +564,7 @@ public struct RootView: View {
             install.look()
         }
         live.front(scenePhase == ScenePhase.active)
+        alerts.front(scenePhase == ScenePhase.active)
         if RootView.readsLive {
             LockWidgets.front(scenePhase == ScenePhase.active)
         }

@@ -29,6 +29,7 @@ targets:
       - path: Alerts
         excludes:
           - Info.plist
+      - path: SnowlightKit/Sources/SnowlightKit/Alerts/AlertPicture.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/DeviceClock.swift
       - path: SnowlightKit/Sources/SnowlightKit/Net/SharedPlace.swift
     dependencies:

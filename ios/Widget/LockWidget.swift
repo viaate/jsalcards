@@ -19,6 +19,7 @@ struct SnowlightWidgets: WidgetBundle {
         HillWidget()
         BeamWidget()
         LockWidget()
+        StormWidget()
     }
 }
 

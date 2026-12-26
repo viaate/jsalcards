@@ -696,6 +696,9 @@ enum Tour {
         if let fixture = plan.fixture {
             Tour.note("read the My School fixture " + fixture.name + fixture.zoneNote + " for the picture " + plan.name)
         }
+        Task { @MainActor in
+            TourAlerts.begin()
+        }
         if plan.makesMap {
             // The map's files the tour hands the style, written at launch, before the map.
             _ = Tour.mapSources
