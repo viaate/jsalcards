@@ -256,6 +256,12 @@ pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age b
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Year
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Next
 approved	the lead, Dec 26, 2026, in the brief of the page's app: the season card of a school with no day counted, before "since Oct 26"	No closed, late or remote days found
+approved	the lead, Dec 26, 2026, in the brief of the page's app: the menu of the map's layers button	Closings today
+approved	the lead, Dec 26, 2026, in the brief of the page's app: the menu of the map's layers button	Chance for tomorrow
+approved	the lead, Dec 26, 2026, in the brief of the page's app: the menu of the map's layers button	Roads
+pending	proposed by lane real-page, Dec 26, 2026: what VoiceOver says of the map's layers button	Map layers
+pending	proposed by lane real-page, Dec 26, 2026: after a number, in the key of the map of tomorrow's chances: 10%+	%+
+pending	proposed by lane real-page, Dec 26, 2026: in the place of the map's key, where no school has a chance of 10% or more	No chance of 10% or more tomorrow.
 approved	the lead, Dec 26, 2026, in the brief of the page's app: a person's own picture of a school, in Settings	Add a picture
 approved	the lead, Dec 26, 2026, in the brief of the page's app: a person's own picture of a school, in Settings	Remove picture
 approved	the lead, Dec 26, 2026, in the brief of the page's app: a person's own picture of a school, in Settings	Only on this iPhone. We never see it.

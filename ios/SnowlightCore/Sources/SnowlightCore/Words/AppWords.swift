@@ -552,6 +552,20 @@ enum AppWords {
     /// The brief's.
     static let noDaysFound = ShownText("No closed, late or remote days found")
 
+    // The menu of the map's layers button (Screens/MapLive.swift MapControls), and the map of tomorrow's chances.
+    /// The brief's.
+    static let closingsToday = ShownText("Closings today")
+    /// The brief's.
+    static let chanceForTomorrow = ShownText("Chance for tomorrow")
+    /// The brief's.
+    static let roads = ShownText("Roads")
+    /// PENDING OWNER: what VoiceOver says of the button.
+    static let mapLayers = ShownText("Map layers")
+    /// PENDING OWNER: after a number, in that map's key: "10%+".
+    static let orMore = ShownText("%+")
+    /// PENDING OWNER: in the place of the key, where no school has a chance of 10% or more.
+    static let noChanceTomorrow = ShownText("No chance of 10% or more tomorrow.")
+
     // A person's own picture of a school, in Settings (Screens/PictureMenu.swift).
     /// The three are the brief's.
     static let addPicture = ShownText("Add a picture")

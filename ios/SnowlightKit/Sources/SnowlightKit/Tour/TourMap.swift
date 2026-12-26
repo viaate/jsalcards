@@ -11,6 +11,8 @@
 //
 //     -tour.lights quiet          the same on a day with no school lit (tour-map-quiet)
 //
+//     -tour.lights chance         the same map of tomorrow's chances of no school, made up round the storm
+//
 //     -tour.lights town           with -tour.fixture and no camera: My School's own map behind its
 //                                 panel, the made-up town round the fixture's school: its lights, from
 //                                 the fixture's closings at the places of tour-map-town, over four
@@ -45,6 +47,12 @@ extension Tour {
         switch name {
         case "storm", "quiet":
             return mapLive(input)
+        case "chance":
+            guard let chances = input.ofTomorrowsChances else {
+                Tour.note("the storm's places give no chances")
+                return nil
+            }
+            return mapChance(chances, over: mapLive(chances))
         case "country":
             return mapLive(input.ofTheCountry)
         case "offline":
@@ -107,6 +115,11 @@ extension Tour {
         }
         return nearby(lights, under: model)
     }()
+
+    /// The home school's name over its marker on that map.
+    static var homeName: MySchoolModel.Callout? {
+        Tour.mapLights?.school == nil || Tour.showsTown ? nil : Tour.stormInput?.homeName
+    }
 
     /// The storm's files, for the page of a school (TourDays.swift).
     static var stormFiles: SchoolPageInput? {

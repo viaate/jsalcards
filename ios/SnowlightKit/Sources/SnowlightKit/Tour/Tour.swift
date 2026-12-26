@@ -73,6 +73,7 @@
 //                                 -tour.room open and no camera: make the map behind Pick or
 //                                 Search instead, the whole country with the same lights
 //     -tour.lights quiet          the same on a day with no school lit
+//     -tour.lights chance         the map of tomorrow's chances round the same storm
 //     -tour.lights country        with -tour.camera: the same storm with no home school, as after "Not now"
 //     -tour.lights offline        with -tour.camera: no light, and the line that says why; offline with
 //                                 nothing ever read, updated with a file from before, unreached online

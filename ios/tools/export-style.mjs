@@ -426,8 +426,11 @@ const CHOSEN_SIZES = {
  * light, or of its dot or the chosen school's marker, at every zoom.
  */
 const RING_SIZES = { radius: byZoom(2, 6, 6, 9, 12, 13, 16, 15), width: byZoom(2, 1.8, 12, 2.5) };
-/** The statuses' colors by the closings file's codes 0 to 3, then the color of no light. */
-const byLight = (appearance, none) => ['match', ['get', 'light'], ...['closed', 'delayed', 'remote', 'early'].flatMap((name, code) => [code, tokenColor(name, appearance)]), none];
+/**
+ * The statuses' colors by the closings file's codes 0 to 3, then the three steps of tomorrow's chances
+ * (SnowlightCore's ChanceStep, codes 4 to 6), then the color of no light.
+ */
+const byLight = (appearance, none) => ['match', ['get', 'light'], ...['closed', 'delayed', 'remote', 'early', 'chanceLo', 'chance', 'chanceInk'].flatMap((name, code) => [code, tokenColor(name, appearance)]), none];
 
 /** Two circle layers, the halo under the dot, over one source of points that each say their light. */
 function lightLayers(ids, source, sizes, appearance, none, ring) {

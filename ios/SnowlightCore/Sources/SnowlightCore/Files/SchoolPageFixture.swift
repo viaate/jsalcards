@@ -32,6 +32,23 @@ extension MapLiveInput {
     public var forPage: SchoolPageInput {
         return SchoolPageInput(files: forCard, season: nil, online: online, heldMs: heldMs)
     }
+
+    /// The callout of the storm's own school, whose record has its name as the directory writes it alone: what My School
+    /// has over the marker, with the light the map gives it.
+    public var homeName: MySchoolModel.Callout? {
+        guard let own = record, let name = PickLines.kept(own.name) else {
+            return nil
+        }
+        let light = litStatus(closings, directory: own.directory, school: own.index, zone: nil, now: now)
+        var callout = MySchoolModel.Callout(
+            name: name,
+            chip: light.map { SiteWords.status($0) },
+            form: mapLive(self).school?.status.map { MySchoolModel.CalloutForm.status($0) } ?? .unlit
+        )
+        callout.day = light == nil ? nil : .today
+        callout.school = HomeSchool(id: own.id)
+        return callout
+    }
 }
 
 extension SchoolRecord {

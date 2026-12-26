@@ -49,6 +49,17 @@ import SnowlightCore
 final class MapFeed: ObservableObject {
     /// What the live files put on the map now.
     @Published private(set) var live: MapLive = MapLive.empty
+    /// What the Map tab's map shows: the same, or tomorrow's chances over them, once those are made (`layer`).
+    @Published private(set) var shown: MapLive = MapLive.empty
+    /// What a person has chosen in the menu of the Map tab's layers button; the closings at every start.
+    @Published var layer = MapLayer.closings {
+        didSet {
+            if layer != oldValue {
+                show()
+            }
+        }
+    }
+    private var overlaying: Task<Void, Never>?
     /// How long the schools' places may take, in seconds: 1.5 MB, which a phone slowed down by its plan needs more than
     /// the usual minute for. It would be cut off and begun again for ever (Pick/SchoolList.swift).
     private static let longest = 180.0
@@ -428,7 +439,7 @@ final class MapFeed: ObservableObject {
             return
         }
         let host = MapHost(sources: sources, place: MapHost.Place.tab)
-        host.show(live)
+        host.show(shown)
         host.tapped = { [weak self] spot, zoom, model in
             self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.tab)
         }
@@ -460,7 +471,8 @@ final class MapFeed: ObservableObject {
             return
         }
         let atSchool: Bool = page == MapHost.Place.panel && map.isAtSchool
-        cards.take(live.tap(at: spot, zoom: zoom, among: points, on: model, skipsHome: atSchool), on: page, of: map)
+        let tapped = page == MapHost.Place.tab ? shown : live
+        cards.take(tapped.tap(at: spot, zoom: zoom, among: points, on: model, skipsHome: atSchool), on: page, of: map)
     }
 
     /// What the open card asks for: the files now had, a school's record, and its ring on the map.
@@ -577,7 +589,22 @@ final class MapFeed: ObservableObject {
     /// Makes the model again, off the main thread; a newer asking takes the older one's place.
     private func make() {
         madeAt = MapFeed.moment()
-        let input = MapLiveInput(
+        let input = self.input(predictions)
+        making?.cancel()
+        making = Task { [weak self] in
+            let task = Task<MapLive, Never>.detached(priority: .userInitiated) {
+                mapLive(input)
+            }
+            let made = await task.value
+            if !Task.isCancelled {
+                self?.take(made)
+            }
+        }
+    }
+
+    /// What the maps are made of now.
+    private func input(_ predictions: PredictionsFile?) -> MapLiveInput {
+        MapLiveInput(
             closings: closings,
             predictions: predictions,
             points: points,
@@ -591,15 +618,33 @@ final class MapFeed: ObservableObject {
             kept: kept,
             forward: DeviceClock.forward()
         )
-        making?.cancel()
-        making = Task { [weak self] in
+    }
+
+    /// The Map tab's map: the closings' at once, tomorrow's chances once they are made of the same files, off the main
+    /// thread. The map behind the panels always has the closings.
+    private func show() {
+        overlaying?.cancel()
+        guard layer == MapLayer.chance else {
+            put(live)
+            return
+        }
+        let input = self.input(chanceIsOver ? nil : predictions)
+        let live = self.live
+        overlaying = Task { [weak self] in
             let task = Task<MapLive, Never>.detached(priority: .userInitiated) {
-                mapLive(input)
+                mapChance(input, over: live)
             }
             let made = await task.value
             if !Task.isCancelled {
-                self?.take(made)
+                self?.put(made)
             }
+        }
+    }
+
+    private func put(_ made: MapLive) {
+        if made != shown {
+            shown = made
+            tab?.show(made)
         }
     }
 
@@ -627,10 +672,10 @@ final class MapFeed: ObservableObject {
     private func take(_ made: MapLive) {
         if made != live {
             live = made
-            tab?.show(made)
             panel?.show(made)
             count()
         }
+        show()
         cards.renew(over: made)
         if expected != nil && made.school != nil && school?.record != nil {
             // Its record is here: the place is the record's from now on. Left standing, it would say

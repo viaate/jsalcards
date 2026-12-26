@@ -109,6 +109,11 @@ enum AppFormat {
         return SiteFormat.dotted(parts)
     }
 
+    /// "10%+": where a step of the map's chances begins.
+    static func atLeast(_ percent: Int) -> ShownText {
+        return joined([(try? SiteFormat.number(Double(percent))) ?? ShownText(String()), AppWords.orMore])
+    }
+
     /// Words set after others on one line, with the site's dot before them: " · Live 6:55 AM".
     static func afterDot(_ words: ShownText) -> ShownText {
         return joined([AppWords.dot, words])

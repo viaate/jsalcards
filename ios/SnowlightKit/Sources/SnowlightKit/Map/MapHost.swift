@@ -96,6 +96,10 @@ final class MapHost {
     var wholeCountry: WholeCountry {
         watch.wholeCountry
     }
+    /// Where the home school stands on the Map tab's map.
+    var homeSpot: HomeSpot {
+        watch.homeSpot
+    }
     /// The view every slot shows: the map view and the one element over it, filling it.
     private var holder: UIView?
     /// Hears the taps on the map view, once it is made.
@@ -275,6 +279,12 @@ final class MapHost {
     @MainActor
     func show(_ live: MapLive) {
         watch.show(live)
+    }
+
+    /// Whether the roads and their names are drawn.
+    @MainActor
+    func roads(_ shown: Bool) {
+        watch.roads(shown)
     }
 
     /// The ring round the school whose card is open; nil for none.
@@ -513,6 +523,8 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     private let hand = MapHand()
     /// Whether the whole country is in view, on the Map tab.
     let wholeCountry = WholeCountry()
+    /// Where the home school stands in the window, on the Map tab.
+    let homeSpot = HomeSpot()
     /// The chosen school's place the map last went to.
     private var stood: MapPlace?
     /// Behind a panel, whether the map stands at the whole country, and the camera last asked for.
@@ -575,9 +587,21 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             giveVoiceOverLabel(to: element, from: made.mapLabel)
         }
         tellCountry(map)
+        tellSpot(map, isLater: true)
         #if DEBUG
         Tour.noteMapCamera(map, model: made)
         #endif
+    }
+
+    /// Says where the home school stands in the window (Map/MapHomeName.swift).
+    private func tellSpot(_ map: MLNMapView, isLater: Bool) {
+        guard place == MapHost.Place.tab else {
+            return
+        }
+        let at: CGPoint? = live.school.map { school in
+            map.convert(CLLocationCoordinate2D(latitude: school.place.lat, longitude: school.place.lon), toPointTo: map)
+        }
+        homeSpot.tell(at, isLater: isLater)
     }
 
     /// Says whether the whole country is in view, where the camera now rests.
@@ -719,7 +743,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
 
     /// What the live files put on the map, from now on.
     func show(_ next: MapLive) {
-        let lights = next.lights != live.lights
+        let lights = next.lights != live.lights || next.chances != live.chances
         let school = next.school != live.school
         live = next
         if lights {
@@ -727,6 +751,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
         if school {
             fillSchool()
+            if let map = map {
+                tellSpot(map, isLater: true)
+            }
         }
         if place == MapHost.Place.panel {
             // No place is no news here either: the map stays where it is.
@@ -769,6 +796,8 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         fillLights()
         fillSchool()
         fillRing()
+        unseen = []
+        drawRoads()
     }
 
     /// The ring round the school of the open card, from now on.
@@ -834,15 +863,55 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             return
         }
         var shapes: [MLNShape & MLNFeature] = []
+        for group in live.chances {
+            shapes.append(MapHostWatch.lights(at: group.places, code: group.code))
+        }
         for group in live.lights {
-            let places: [CLLocationCoordinate2D] = group.places.map { place in
-                CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
-            }
-            let shape: MLNPointCollectionFeature = MLNPointCollectionFeature(coordinates: places, count: UInt(places.count))
-            shape.attributes = [MapNames.light: NSNumber(value: MapHostWatch.code(group.status))]
-            shapes.append(shape)
+            shapes.append(MapHostWatch.lights(at: group.places, code: MapHostWatch.code(group.status)))
         }
         source.shape = MLNShapeCollectionFeature(shapes: shapes)
+    }
+
+    private static func lights(at places: [MapPlace], code: Int) -> MLNPointCollectionFeature {
+        let spots: [CLLocationCoordinate2D] = places.map { place in
+            CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
+        }
+        let shape: MLNPointCollectionFeature = MLNPointCollectionFeature(coordinates: spots, count: UInt(spots.count))
+        shape.attributes = [MapNames.light: NSNumber(value: code)]
+        return shape
+    }
+
+    // The roads ----------------------------------------------------------------------------
+
+    /// Whether the roads and their names are drawn; the layers of the style now loaded that are hidden for it, which the
+    /// style itself has in sight.
+    private var hasRoads = true
+    private var unseen: [String] = []
+
+    func roads(_ shown: Bool) {
+        if shown != hasRoads {
+            hasRoads = shown
+            drawRoads()
+        }
+    }
+
+    private func drawRoads() {
+        guard let style = map?.style else {
+            return
+        }
+        if hasRoads {
+            for name in unseen {
+                style.layer(withIdentifier: name)?.isVisible = true
+            }
+            unseen = []
+            return
+        }
+        for name in MapNames.roadLayers {
+            if let layer = style.layer(withIdentifier: name), layer.isVisible {
+                layer.isVisible = false
+                unseen.append(name)
+            }
+        }
     }
 
     /// The chosen school's point. Behind My School its marker is drawn over the map instead
@@ -880,6 +949,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// While the camera moves, frame by frame.
     func mapView(_ mapView: MLNMapView, regionIsChangingWith reason: MLNCameraChangeReason) {
         movedAt = DeviceClock.forward()
+        tellSpot(mapView, isLater: false)
         if MapHostWatch.byHand(reason) {
             flight = nil
         }
@@ -893,6 +963,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             flight = nil
         }
         tellCountry(mapView)
+        tellSpot(mapView, isLater: true)
         guard byHand, place == MapHost.Place.tab, let model = model else {
             return
         }

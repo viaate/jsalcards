@@ -833,7 +833,7 @@ public struct RootView: View {
 
     @ViewBuilder private var liveMap: some View {
         if let host = maps.tab {
-            mapScreen(host, live: maps.live)
+            mapScreen(host, live: maps.shown)
         } else if RootView.readsLive {
             Color.token(.mapBg)
                 .ignoresSafeArea()
@@ -851,11 +851,23 @@ public struct RootView: View {
         }
     }
 
+    /// The home school's name on the map: My School's own callout.
+    private var homeName: MySchoolModel.Callout? {
+        #if DEBUG
+        if TourPlan.ofThisLaunch != nil {
+            return live.model?.callout ?? Tour.homeName
+        }
+        #endif
+        return live.model?.callout
+    }
+
     private func mapScreen(_ host: MapHost, live: MapLive?) -> some View {
         MapScreen(
             host: host,
             live: live,
             days: days,
+            layer: $maps.layer,
+            name: homeName,
             open: { school in
                 openPage(school)
             },
