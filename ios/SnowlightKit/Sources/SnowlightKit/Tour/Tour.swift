@@ -789,12 +789,57 @@ enum Tour {
     /// Writes that a touch on a panel began or ended, and where, or with no place that the system took it back; and
     /// that its grabber heard a tap (Panel/PanelDrag.swift). Where a test's tap did nothing, these say whether the app
     /// was told of it.
-    static func noteTouch(down: Bool, at place: CGPoint?) {
+    static func noteTouch(down: Bool, at place: CGPoint?, made: TimeInterval) {
         guard TourPlan.ofThisLaunch != nil else {
             return
         }
         let said: String = place.map { at in "\(at.x), \(at.y)" } ?? "no place: the system took it back"
-        note("a panel's touch: \(down ? "down" : "up") at \(said)")
+        note("a panel's touch: \(down ? "down" : "up") at \(said); \(late(made))")
+    }
+
+    /// How long after a finger's move the app heard of it: a busy app hears late, and of many at once.
+    private static func late(_ made: TimeInterval) -> String {
+        "heard \(Int((ProcessInfo.processInfo.systemUptime - made) * 1000)) ms late"
+    }
+
+    /// The same for a map (Map/MapTaps.swift): a finger down on it, and what its drag came to there: that it
+    /// was taken for one, how many moves the app heard of, and that it is over.
+    static func noteMapTouch(at place: CGPoint, made: TimeInterval) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        mapMoves = 0
+        note("a map's touch: down at \(place.x), \(place.y); \(late(made))")
+    }
+
+    private static var mapMoves = 0
+
+    static func noteMapDrag(_ pan: UIPanGestureRecognizer) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        let at: CGPoint = pan.location(in: nil)
+        switch pan.state {
+        case UIGestureRecognizer.State.began:
+            note("a map's touch: a drag, from \(at.x), \(at.y)")
+        case UIGestureRecognizer.State.changed:
+            mapMoves += 1
+        case UIGestureRecognizer.State.ended, UIGestureRecognizer.State.cancelled:
+            let speed: CGPoint = pan.velocity(in: nil)
+            let end: String = pan.state == UIGestureRecognizer.State.ended ? "let go" : "taken back by the system"
+            note("a map's touch: the drag was \(end) at \(at.x), \(at.y), after \(mapMoves) moves, at \(Int(speed.x)), \(Int(speed.y)) points a second")
+        default:
+            note("a map's touch: the drag came to state \(pan.state.rawValue)")
+        }
+    }
+
+    /// Where the Map tab's map came to rest, whether a hand had moved it, and whether the whole country is in
+    /// view there (Map/MapHost.swift).
+    static func noteMapRest(_ map: MLNMapView, byHand: Bool, isWhole: Bool) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        note("the map rests: " + cameraLine(map) + "; by a hand: \(byHand); the whole country in view: \(isWhole)")
     }
 
     static func noteGrabberTap(lowers: Bool, isHeld: Bool) {

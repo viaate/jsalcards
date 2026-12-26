@@ -349,6 +349,9 @@ change rarely.
   (run 51257986225). Then Xcode opens it once, in a run of one small test that nobody judges and that is not
   counted: Xcode's own first start on a new simulator is slow too (run 51830650914), and it then falls there and
   in no test of the suite, which runs whole after it, each test once.
+  Where a test failed, the script prints what the app noted of itself: also each finger the map and the panels were
+  told of, how late, and where the map came to rest (`Tour.noteTouch`, `Tour.noteMapDrag`, debug builds only), so a tap or a drag
+  that did nothing can be told from one the app never heard.
 - **`ios-store.yml`, iOS store** (macOS). On a push to the branch `release/ios` of this repository and on
   nothing else: signs the app and sends it to Apple ("To the App Store", below). While its secrets are not
   set it says so in one line and ends green.
