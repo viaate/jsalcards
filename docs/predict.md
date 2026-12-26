@@ -3260,6 +3260,72 @@ The page reads the stamp's file through the live roots as it reads `latest.json`
 starts the read as soon as a predictions file names it with a storm-class day in it, before any
 panel opens, and tries a failed read once more a minute on.
 
+## How easily a school closes
+
+`predictions/habits/<k>.json` says how easily each district closes beside the districts around it,
+in one of five tiers, for the "How cooked are you" part of a school's page. **It is off**
+(`serve.habits: false`): no file is made, `predictions/latest.json` names none, and every public
+file is what it was without it, byte for byte. **No chance reads it**, on or off. The rule is
+`pipeline/snowlight/predict/habit_tiers.py`, the files `habit_files.py`, the shape
+`pipeline/snowlight/schemas/habits.py`.
+
+**Counted inside the same storms**, so more snow never reads as an easier school:
+
+- **Around here**: the regular districts of the same state within 25 miles, middle of a district's
+  schools to middle; with fewer than 8 there, within 35 miles, then 50. No charter district and no
+  private school is ever compared with.
+- **Days**: school days with a snow or ice alert by 9 PM the evening before (extreme cold alone is
+  not counted) and a known outcome, on which at least 5 of those districts had the same kind of
+  alert and a known outcome. "Had no school" is closed or taught at home; a late start or a short
+  day is a day with school.
+- **A storm** is a district's days on school days in a row. A day is a toss-up when 20% to 80% of
+  the districts around it had no school.
+- **The own part** is how much more readily the district has no school than those around it in the
+  same storm (log odds), with its spread and how sure it is to be over 0. It is an input: one line,
+  `OWN_PART` in `habit_own.py`, says which own part every tier is made from.
+
+| Tier | Its days with no school against the average around it | Sure | Also |
+|---|---|---|---|
+| 1 | fewer by 2 days or 30% of its toss-up days, and at most two thirds of the average | 95% | among the lowest tenth around it |
+| 2 | fewer by 1 day or 15% of its toss-up days | 80% | |
+| 3 | a smaller gap than that, either way | | |
+| 4 | more by 1 day or 15% of its toss-up days | 80% | |
+| 5 | more by 2 days or 30% of its toss-up days | 95% | among the highest tenth around it |
+
+Every tier needs 6 storms, 2 of them with a toss-up day. **Anything else has no row**, and with no
+row the page says nothing: a gap that luck could explain is never called "like the rest".
+
+- **The filing guard**: a closing nobody filed looks exactly like a strict school. So there is no
+  tier 1 or 2 where a district "had school" on 2 days or more, and on over a tenth of the days, when
+  90% of 8 or more districts around it had none, or where the gap on its toss-up days alone is
+  under a day.
+- **A charter district** (every school of it is a charter school) is never tier 1 or 2. Its row says
+  it was judged from all its schools; a regular district's row does not speak of its charter schools.
+- **West Virginia and New Mexico have no row**, their districts and the private schools there, nor
+  does a private school whose state is not known. The rule drops them before anything is counted and
+  the schema refuses a district of theirs.
+
+**A tier moves one step at a time, and only after a new storm.** What the page last said (tier and
+storms, by id) is kept in the pass's private state; where that is lost it is read back from the 127
+files on the host, once. A tier the row's own counts do not bear out is passed over, and a row that
+is no longer sure goes at once. A new version of the rule (`RULE_VERSION`) starts fresh.
+
+**The files.** `k` is the district's id modulo 127, a private school's id read in base 36 modulo 127,
+as for the parts. All 127 are there, the empty ones too. A row is `[id, tier, days, none, home, near,
+storms, winters, all]`: the days compared, those with no school, those taught at home among them, the
+days the districts around it had no school on average on the same days (rounded), the storms, the
+winters, and 1 for a charter district. No place in a list, no own part and no sureness is in it. The
+stamp is a hash of every row and the rule's version. The predictions file and its parts name it in
+`habits`; the files go up in the same commit, and only when the host's are of another stamp. Any
+failure is one warning and no stamp, never a pass that does not publish.
+
+**Where the days come from.** `label_rows` in `habit_files.py` gives a state's days, one state at a
+time. Missouri's are the committed day file with the class history that
+`predict state-history --state MO --out out/internal/predict/habits/mo` makes from public files and
+that is never committed. The history is used only where the two together give the committed complete
+record, count for count. With no history there, Missouri says nothing. The counts of real districts
+stand in the live files only, never in this repository.
+
 ## The usual call time (predict-next CALL-TIME: off)
 
 **Closed for good (Dec 24, 2026).** The chance will not fall because a district's usual call time has

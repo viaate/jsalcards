@@ -1,3 +1,3 @@
 {
-  "0554a6fa2180bbdceafca93ac2f9cb653a92b4ff37081ac3cda9d5078cd78c03": "sha256 over the *.schema.json files here; web/src/types/generated/fingerprint.ts must repeat it."
+  "13c69b7b2914a93167219b6fe26cf1b0de51f040498db4f824bbfebb8182d44b": "sha256 over the *.schema.json files here; web/src/types/generated/fingerprint.ts must repeat it."
 }
