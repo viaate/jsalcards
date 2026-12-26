@@ -19,6 +19,7 @@ from predict import test_own_serve as own
 from snowlight.predict import artifact, cli, drill, exposure, own_part, serve, state_levels
 from snowlight.predict.artifact import SITUATION_KEYS
 from snowlight.predict.config import LevelClass, LevelDay, OwnPartSettings, PredictConfig
+from snowlight.predict.forecast_values import DistrictForecast, Forecasts
 from snowlight.predict.geography import state_of_leaid
 from snowlight.predict.own_part import Parts
 from snowlight.predict.serve import SITUATION_POSITION, ServeModel
@@ -343,6 +344,56 @@ def test_a_level_switched_on_or_off_is_no_change_in_the_weather(world: own.World
     index, day = next(key for key in bases if world.state[key[0]] == "nd")
     other = {**bases, (index, day): ("advisory", bases[index, day][1] + 1)}
     assert serve._moved_classes(two, classes, [WEEKDAY], none, other) == {"advisory"}
+
+
+def test_the_forecast_moves_a_first_day_and_no_later_one(world: own.World) -> None:
+    """A first warning day at the state's level goes with the snow as any warning day does; a
+    later one stands at the record's number, as Missouri's."""
+    of_level = built(world, {"oh": {"warning": ("first", "later")}})
+    size = len(world.state)
+    classes = np.full((size, 1), int(WeatherClass.SNOW_WARNING), dtype=np.int64)
+    ohio = np.flatnonzero(world.mine("oh")).tolist()
+    late = frozenset(ohio[::2])
+
+    def made(of: ServeModel, snow: float, code: int) -> list[float]:
+        said = DistrictForecast(
+            code=code,
+            snow_low=snow,
+            snow_high=snow,
+            ice=0.0,
+            ice_low=0.0,
+            ice_high=0.0,
+            feels=25,
+            snow=snow,
+            snow_commute=snow / 2,
+            snow_bus=snow / 2,
+        )
+        file = serve.forecast_file(
+            of,
+            classes,
+            [WEEKDAY],
+            datetime(2027, 1, 12, 21, tzinfo=UTC),
+            closed_on=lambda _day: late,
+            last=None,
+            forecasts=Forecasts({WEEKDAY: dict.fromkeys(range(size), said)}),
+            adjust=True,
+        )
+        days = [entry.days[0] for entry in file.districts]
+        return [day.p_no_school for day in days if isinstance(day, Forecast)]
+
+    little, much = made(of_level, 0.5, 1), made(of_level, 14.0, 7)
+    assert len(little) == len(much) == size
+    for i in ohio:
+        if i in late:
+            stands = served_level(of_level, i, WeatherClass.SNOW_WARNING, after=True)
+            assert little[i] == much[i] == round(stands, 2)
+        else:
+            assert little[i] < much[i]
+    # The other states' days are what they are without it, on either forecast.
+    plain = made(world.plain, 14.0, 7)
+    assert [much[i] for i in range(size) if i not in ohio] == [
+        plain[i] for i in range(size) if i not in ohio
+    ]
 
 
 def served_level(model: ServeModel, i: int, weather: WeatherClass, *, after: bool) -> float:
