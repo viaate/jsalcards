@@ -10,16 +10,16 @@ xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null
 DD="$RUNNER_TEMP/dd"
 xcodebuild build-for-testing -project ios/Snowlight.xcodeproj -scheme Snowlight -configuration Debug -destination "id=$UDID" -derivedDataPath "$DD" \
   CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO > out/build.log 2>&1 || { grep error: out/build.log | sort -u | head -40; exit 1; }
-again() {
+# Alone it held 50 times out of 50 (Join proof 51985378922). In the run where it did not, the six tests before it in its class had
+# run on the same simulator, so here the whole class runs, in its own order.
+n=0
+while [ $n -lt 12 ]; do
+  n=$((n + 1))
   xcodebuild test-without-building -project ios/Snowlight.xcodeproj -scheme Snowlight -destination "id=$UDID" -derivedDataPath "$DD" \
-    -only-testing:SnowlightUITests/MapTapTests/testTheSavedSchoolsAndOneOfTheirPages -test-iterations "$2" > "out/$1.log" 2>&1
-  echo "== $1: $(grep -a -c "OneOfTheirPages\]' passed" "out/$1.log") passed, $(grep -a -c "OneOfTheirPages\]' failed" "out/$1.log") failed"
-  grep -a -E 'not so: ' "out/$1.log" | sort | uniq -c | head
-}
-again calm 25
-for i in $(seq 1 6); do yes > /dev/null & done
-again busy 25
-kill $(jobs -p) 2>/dev/null
+    -only-testing:SnowlightUITests/MapTapTests > "out/row-$n.log" 2>&1
+  echo "== row $n: $(grep -a -c "\]' passed" "out/row-$n.log") passed, $(grep -a -c "\]' failed" "out/row-$n.log") failed"
+  grep -a -E "\]' failed|error: .*not so" "out/row-$n.log" | cut -c1-300 | sort -u
+done
 cp "$(xcrun simctl get_app_container "$UDID" com.snowlightmap.app data)/Documents/tour-notes.txt" out/notes.txt
-grep -a -E "sheet stands|panel's touch|let go" out/notes.txt | tail -400
+grep -a -E "sheet stands|panel's touch|let go" out/notes.txt | cut -f2- | sort | uniq -c
 exit 0
