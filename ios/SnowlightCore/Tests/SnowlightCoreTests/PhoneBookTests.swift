@@ -251,6 +251,26 @@ final class PhoneBookTests: XCTestCase {
         store.removePersistentDomain(forName: suite)
     }
 
+    func testAnOfferPutOffStaysPutOff() throws {
+        let suite = "alerts-offer-tests"
+        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+        store.removePersistentDomain(forName: suite)
+        var book = PhoneBook()
+        XCTAssertFalse(book.isPutOff)
+        book.putOff()
+        XCTAssertFalse(book.isOn)
+        book.keep(in: store)
+        XCTAssertTrue(PhoneBook.kept(in: store).isPutOff)
+        // Tried in Settings and not come off, and turned off again: My School still offers nothing.
+        book.turnOn()
+        book.giveUp()
+        XCTAssertTrue(book.isPutOff)
+        book.turnOn()
+        book.turnOff()
+        XCTAssertTrue(book.isPutOff)
+        store.removePersistentDomain(forName: suite)
+    }
+
     func testAnAlertNamesItsSchool() {
         // The sender's own (docs/notify.md, "iPhones").
         let body = #"{"aps":{"alert":{"title":"Lincoln High","body":"2-hour delay today. Buses run snow routes. No breakfast."},"sound":"default","thread-id":"130000000001","category":"SCHOOL","interruption-level":"time-sensitive","relevance-score":1,"mutable-content":1},"v":1,"school":"130000000001","name":"Lincoln High","day":"2027-01-12","zone":"America/New_York","kind":"status","status":"delayed"}"#
