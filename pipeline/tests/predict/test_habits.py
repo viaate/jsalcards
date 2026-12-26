@@ -6,11 +6,13 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 from pydantic import ValidationError
 
 from predict import world
@@ -239,13 +241,18 @@ def test_a_tier_its_own_counts_do_not_bear_out_is_passed_over() -> None:
     assert settle(replace(EASY, tier=0), {"9900001": (5, 11)}).tier == 0
 
 
+def _drawn(shut: NDArray[np.bool_], unit: int, day: int) -> str:
+    return "closed" if shut[unit, day] else "open"
+
+
 def test_the_rule_never_finds_a_tier_its_own_counts_do_not_bear_out() -> None:
     draw = np.random.default_rng(7)
     seen: set[int] = set()
     for _ in range(60):
         pull = draw.normal(0.5, 0.25, len(TOWN))
         dice = draw.random((len(TOWN), len(SNOW)))
-        found = _tags(_rows(lambda i, k, p=pull, d=dice: "closed" if d[i, k] < p[i] else "open"))
+        shut = dice < pull[:, None]
+        found = _tags(_rows(partial(_drawn, shut)))
         for tag in found.values():
             seen.add(tag.tier)
             assert not tag.tier or tag.fits(tag.tier), tag
