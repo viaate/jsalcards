@@ -53,6 +53,19 @@ extension MapLiveInput {
         )
     }
 
+    /// The same map with no home school, as after "Not now" on Pick.
+    public var ofTheCountry: MapLiveInput {
+        return MapLiveInput(closings: closings, predictions: predictions, points: points, record: nil,
+                            zone: Data((viewerZone ?? "").utf8), now: now, online: true, heldMs: 0)
+    }
+
+    /// That map with nothing on it and why: with the phone `online`, the files could not be reached; with it not, nothing
+    /// was ever read, or the closings file `kept` from before was.
+    public func unread(online: Bool, kept: Bool = false) -> MapLiveInput {
+        return MapLiveInput(closings: kept ? closings : nil, predictions: kept ? predictions : nil, points: nil, record: nil,
+                            zone: Data((viewerZone ?? "").utf8), now: now, online: online, heldMs: 0, settled: true, isCut: true)
+    }
+
     /// The map behind a My School fixture: what the files of `input` put on it, with the schools at the
     /// places of `town`, the bytes of a fixture such as tour-map-town.json. That is one JSON object with these
     /// keys, every school of it made up:

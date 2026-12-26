@@ -4,8 +4,8 @@
 // Only the four tab icons are ours: approved draft 3's glyphs (Shell/Names.swift). The My
 // School tab shows the school's panel over the map (MySchool/MySchoolScreen.swift) when it
 // is handed a model; so does the Call it tab with the game (CallIt/CallItPage.swift). With no
-// school picked each of the three says what it will show, with a button that opens Pick
-// (Shell/NoSchoolTab.swift).
+// school picked My School and Call it say what they will show, with a button that opens Pick
+// (Shell/NoSchoolTab.swift), and the Map tab has the map of the whole country.
 //
 // The school is the home school the phone keeps (Shell/SchoolStore.swift), and its model the
 // live one (Net/LiveSchool.swift), made once here with the one reader of the site's files
@@ -24,15 +24,15 @@
 // Duo, Settings', handed
 // down through the environment (Map/SchoolMap.swift). The map feed held here
 // (Map/MapFeed.swift) makes both and gives them what the live school's files put on them. It is
-// started once a school is chosen, and never on a launch of the picture tour, whose own
+// started once a school is chosen or the country's map is seen with none, and never on a launch of the picture tour, whose own
 // launches make a map of their own only when they ask for one (-tour.camera, -tour.thenTab map, or
 // -tour.lights in the open Duo's room; rule map.host).
 //
 // On the open Duo it is started before that, as soon as Pick shows there: the one behind the panels
 // then stands at the whole country, with today's lights (Pick/CountryMap.swift; lead ruling R36f),
-// and so it does behind Search. Pick says whether that map is seen, and only while it is does the
-// live school read the two files it draws with no school to show, so no other phone, and not the
-// closed Duo, asks for anything more on that screen. Continue then changes the page over the map
+// and so it does behind Search. Pick says whether that map is seen, and only while it is, or once Pick was
+// put off, does the live school read the two files it draws with no school to show, so no other phone, and
+// not the closed Duo, asks for anything more on that screen. Continue then changes the page over the map
 // with no fade, in one step: My School takes the same view, and the map flies to the school from the
 // place its row holds, before the school's record is read (`MapFeed.expect`).
 //
@@ -48,7 +48,10 @@
 // is there is shown in its place, with a line that names the lost one (SnowlightCore's
 // ChosenSchools, which keeps it in its place in the list). A sixth school made the home school, on any
 // page, takes the place of one of the five, and My School names that one until it is left. Pick comes
-// back only where none of the saved schools is there any more, and says so. A launch of the picture
+// back only where none of the saved schools is there any more, and says so. "Not now" on it closes it and
+// opens the Map tab, whose map is then the whole country's, with its lights and its cards, and no school's
+// (lead, Dec 25, 2026); My School and Call it say what they will show, with a button back to Pick
+// (Shell/NoSchoolTab.swift), and the app opens on the Map tab until there is a school (ChosenSchools). A launch of the picture
 // tour shows it only where it asks (-tour.pick, or -tour.schools with none saved), and never makes a
 // request.
 //
@@ -96,6 +99,8 @@ public struct RootView: View {
 
     /// Whether the button of a tab with no school has asked for Pick.
     @State private var asksPick = false
+    /// Whether a school's page is open over the tabs.
+    @State private var opensPage = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -118,7 +123,8 @@ public struct RootView: View {
         let reader = SiteFetcher()
         let list = SchoolList(site: reader)
         _site = State(initialValue: reader)
-        _schools = StateObject(wrappedValue: RootView.savedSchools())
+        let saved = RootView.savedSchools()
+        _schools = StateObject(wrappedValue: saved)
         _live = StateObject(wrappedValue: LiveSchool(site: reader))
         _maps = StateObject(wrappedValue: MapFeed())
         #if DEBUG
@@ -138,7 +144,7 @@ public struct RootView: View {
         _pick = StateObject(wrappedValue: SchoolSearch(list: list))
         _find = StateObject(wrappedValue: SchoolSearch(list: list))
         #endif
-        _selection = State(initialValue: RootView.firstScreen())
+        _selection = State(initialValue: RootView.firstScreen(saved.chosen))
         #if DEBUG
         let host: MapHost? = Tour.makesTabMap ? MapHost(sources: Tour.mapSources) : nil
         let behind: MapHost? = Tour.makesPanelMap ? MapHost(sources: Tour.mapSources, place: MapHost.Place.panel) : nil
@@ -171,8 +177,11 @@ public struct RootView: View {
         pages
             // Which school, whether the country's map is seen, and whether the app is in front (files
             // are read only then).
-            .onChange(of: schools.chosen, initial: true) {
-                showSchool()
+            .onChange(of: schools.chosen, initial: true) { before, now in
+                // "Not now" changes no school: those lost are not looked for again for it.
+                if before.isLater || !now.isLater {
+                    showSchool()
+                }
             }
             // Never the school with it: Pick may be back because the directory has lost all of them, the
             // first of which the live school would then look for anew, sooner than it should.
@@ -240,6 +249,13 @@ public struct RootView: View {
             }
         }
         .animation(seesCountry ? nil : Animation.easeOut(duration: 0.25), value: showsPick)
+        // A school's page over the country's map has the season file read too.
+        .onReceive(maps.days.$isOpen) { opens in
+            opensPage = opens
+        }
+        .onChange(of: opensPage) {
+            showCountry()
+        }
         .background {
             if seesCountry {
                 // The map's own color, for a moment between the two pages, should there be one.
@@ -262,6 +278,9 @@ public struct RootView: View {
             live: countryLive,
             seesCountry: { seen in
                 seesCountry = seen
+            },
+            notNow: {
+                notNow()
             },
             choose: { row in
                 take(row)
@@ -286,6 +305,15 @@ public struct RootView: View {
         // school then looks for it anew (LiveRun.show).
         showSchool()
         selection = ScreenID.mySchool
+    }
+
+    /// Pick's "Not now": the app goes on with no school, to the map of the whole country, and opens there until one is
+    /// picked. The list of schools, the largest file the app reads, is not waited for any more, nor read to its end.
+    private func notNow() {
+        pick.leave()
+        asksPick = false
+        schools.notNow()
+        selection = ScreenID.map
     }
 
     /// The map behind Pick's panel and Search's on the open iPhone Duo, and what the live files put
@@ -338,8 +366,8 @@ public struct RootView: View {
     }
 
     /// True while no school is picked, or none of the saved is in the site's directory any more; on
-    /// a launch of the picture tour, only where it asks, or none of its own is saved. And once the button
-    /// of a tab with no school is tapped, until a school is taken.
+    /// a launch of the picture tour, only where it asks, or none of its own is saved. Not once it was put off
+    /// (`notNow`), but for the button of a tab with no school, until a school is taken or it is put off again.
     private var showsPick: Bool {
         if asksPick {
             return true
@@ -349,13 +377,14 @@ public struct RootView: View {
             return Tour.showsPick
         }
         #endif
-        return schools.chosen.home == nil || schools.chosen.allLost
+        return schools.chosen.hasNone && !schools.chosen.isLater
     }
 
-    /// Whether the live files are read with no school picked: for the country's map, or for the page a live update
-    /// opened, which the phone of somebody who has just got the app has over Pick.
+    /// Whether the live files are read with no school picked: for the whole country's map, behind Pick on the open
+    /// iPhone Duo and on every phone once Pick was put off, or for the page a live update opened, which the phone of
+    /// somebody who has just got the app has over Pick.
     private var readsCountry: Bool {
-        seesCountry || (opensLink && schools.chosen.home == nil)
+        seesCountry || (schools.chosen.hasNone && (opensLink || !showsPick))
     }
 
     /// What the Pick screen's field holds at first: nothing, but for a picture of the tour.
@@ -421,14 +450,14 @@ public struct RootView: View {
         #endif
     }
 
-    /// The screen the app opens to: My School, or the screen a tour launch names.
-    private static func firstScreen() -> ScreenID {
+    /// The screen the app opens to: My School, or the map once Pick was put off; or the screen a tour launch names.
+    private static func firstScreen(_ chosen: ChosenSchools) -> ScreenID {
         #if DEBUG
-        if let screen = TourPlan.ofThisLaunch?.screen {
+        if let screen = TourPlan.ofThisLaunch?.screen, TourSchools.store == nil || !chosen.isLater {
             return screen
         }
         #endif
-        return ScreenID.mySchool
+        return chosen.isLater ? ScreenID.map : ScreenID.mySchool
     }
 
     /// The My School screen's model, when there is one to draw: the live school's, or on a
@@ -485,9 +514,9 @@ public struct RootView: View {
 
     /// Tells it whether the country's files are read with no school picked, and starts the maps once there is something to show.
     private func showCountry() {
-        live.country(RootView.readsLive && readsCountry)
+        live.country(RootView.readsLive && readsCountry, page: opensPage)
         if RootView.readsLive, schools.chosen.home != nil || readsCountry {
-            maps.start(site: site, school: live, atOnce: isOpen)
+            maps.start(site: site, school: live, atOnce: isOpen || readsCountry)
         }
         if RootView.readsLive {
             let home: HomeSchool? = schools.chosen.home
@@ -568,7 +597,7 @@ public struct RootView: View {
     private var tabs: some View {
         TabView(selection: $selection) {
             Tab(value: ScreenID.mySchool) {
-                if let shown = school {
+                if let shown = school, !schools.chosen.allLost {
                     MySchoolScreen(
                         model: shown,
                         plain: model.mySchool,
@@ -580,7 +609,7 @@ public struct RootView: View {
                         #if DEBUG
                         .modifier(TourFreeFoot())
                         #endif
-                } else if schools.chosen.home == nil {
+                } else if schools.chosen.hasNone {
                     noSchool(model.mySchool, GlyphName.schoolLine)
                 } else {
                     EmptyTab(model: model.mySchool)
@@ -594,7 +623,7 @@ public struct RootView: View {
                 tabLabel(model.tabs.map, ScreenID.map, GlyphName.mapFill, GlyphName.mapLine)
             }
             Tab(value: ScreenID.callIt) {
-                if callIt.model == nil && schools.chosen.home == nil {
+                if (callIt.model == nil && schools.chosen.hasNone) || schools.chosen.allLost {
                     noSchool(model.callIt, GlyphName.pickLine)
                 } else {
                     CallItPage(game: callIt, plain: model.callIt, chosen: RootView.chosenAmount)
@@ -768,8 +797,8 @@ public struct RootView: View {
         #endif
     }
 
-    /// The Map tab's page: the live map (Map/MapScreen.swift), or its plain ground for the
-    /// moment before its first style can be made; with no school chosen, the page that says so. On a
+    /// The Map tab's page: the live map (Map/MapScreen.swift), with a school or with none, or its plain
+    /// ground for the moment before its first style can be made. On a
     /// launch of the picture tour that makes a map, the tour's own, with its own lights or bare;
     /// on its other launches, the page with no school, or the plain tab with one.
     @ViewBuilder private var mapPage: some View {
@@ -787,11 +816,11 @@ public struct RootView: View {
     @ViewBuilder private var liveMap: some View {
         if let host = maps.tab {
             mapScreen(host, live: maps.live)
-        } else if schools.chosen.home == nil {
-            noSchool(model.map, GlyphName.mapLine)
         } else if RootView.readsLive {
             Color.token(.mapBg)
                 .ignoresSafeArea()
+        } else if schools.chosen.home == nil {
+            noSchool(model.map, GlyphName.mapLine)
         } else {
             EmptyTab(model: model.map)
         }

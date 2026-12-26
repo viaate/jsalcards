@@ -5,7 +5,8 @@
 // no school. And the strip of map behind My School, which is no control of its own: a tap there, or on the
 // card of the schools around, opens the Map tab.
 //
-// Each test but the last starts the app once with the made-up storm on the Map tab at the site's home view
+// Two tests start with no school saved, on Pick, and tap "Not now"; each starts the app a second time with what the
+// first start kept (-tour.schools kept: Tour/TourSchools.swift). Each other test but the last starts the app once with the made-up storm on the Map tab at the site's home view
 // (-tour.camera national, -tour.lights storm: Tour/TourMap.swift), and with two made-up schools
 // saved in a settings store of the tour's own (-tour.schools two), so nothing is read or sent. No day is
 // known of those two, so the map has no sheet there but the one with -tour.schools storm: three of the
@@ -67,6 +68,63 @@ final class MapTapTests: XCTestCase {
         let mySchool = button("My School", in: app)
         expect(mySchool, "and the app goes on")
         XCTAssertTrue(mySchool.isSelected, "to My School")
+        app.terminate()
+    }
+
+    /// "Not now" on Pick (lead, Dec 25, 2026): the whole country's map with its lights and no school, My School and
+    /// Call it with the button back to Pick, a tapped school's card, that school as the home school, and a second
+    /// start with it, which opens to My School as ever.
+    @MainActor
+    func testNotNowOpensTheCountryAndASchoolIsPickedThere() throws {
+        let app = notNow("ui-map-not-now", lights: "country")
+        let title = saying("Pick your school", in: app)
+        expect(saying("Map of weather school closings", in: app), "the map is there")
+        expect(saying(startingWith: "Tuesday, January 12", in: app), "with its day")
+        expect(button("Show the whole country", in: app), "and the button back to the whole country")
+        XCTAssertFalse(app.buttons["Show my area"].exists, "which is no school's area")
+        let map = button("Map", in: app)
+        XCTAssertTrue(map.isSelected, "it is the Map tab")
+
+        for tab in ["My School", "Call it"] {
+            button(tab, in: app).tap()
+            expect(button("Pick your school", in: app), "\(tab) offers Pick")
+        }
+        button("Pick your school", in: app).tap()
+        expect(button("Continue", in: app), "which opens it again")
+        button("Not now", in: app).tap()
+        expectGone(button("Continue", in: app), "and is left again")
+        XCTAssertTrue(map.isSelected, "for the map")
+
+        let card = openCard(in: app)
+        tap(MapTapTests.light, in: app)
+        expect(card, "a tap on a light opens its school")
+        button("Make this my home school", in: app).tap()
+        expectGone(card, "as the home school the card is done")
+        let mySchool = button("My School", in: app)
+        expect(mySchool, "and the app goes on")
+        XCTAssertTrue(mySchool.isSelected, "to My School")
+        XCTAssertFalse(title.exists, "which has its school")
+        app.terminate()
+
+        let again = startAgain("ui-map-not-now-again", lights: "storm")
+        expect(button("My School", in: again), "a second start")
+        XCTAssertTrue(button("My School", in: again).isSelected, "opens to My School")
+        XCTAssertFalse(button("Continue", in: again).exists, "and Pick is not there")
+        XCTAssertFalse(saying("Pick your school", in: again).exists, "nor asked for")
+        again.terminate()
+    }
+
+    /// The start after "Not now", with no network: the map at once, no Pick, and the line that says why no school
+    /// is on it.
+    @MainActor
+    func testAStartOfflineAfterNotNow() throws {
+        notNow("ui-map-later", lights: "country").terminate()
+        let app = startAgain("ui-map-later-offline", lights: "offline")
+        expect(saying("You\u{2019}re offline", in: app), "the map says that the phone is offline")
+        XCTAssertTrue(button("Map", in: app).isSelected, "the app opens on the Map tab")
+        XCTAssertFalse(button("Continue", in: app).exists, "Pick does not come back")
+        tap(MapTapTests.light, in: app)
+        XCTAssertFalse(button("Close", in: app).waitForExistence(timeout: 3), "no school is lit, and none opens")
         app.terminate()
     }
 
@@ -208,6 +266,41 @@ extension MapTapTests {
             .matching(NSPredicate(format: "label == %@", "Map of weather school closings")).firstMatch
         expect(map, "the map is there")
         return app
+    }
+
+    /// The app started on Pick with no school saved and the map's lights as named, and "Not now" tapped.
+    @MainActor
+    @discardableResult
+    private func notNow(_ name: String, lights: String) -> XCUIApplication {
+        let app = launch(name, schools: "none", lights: lights)
+        let leave = button("Not now", in: app)
+        expect(leave, "with no school saved the app opens to Pick, which can be left")
+        XCTAssertTrue(leave.isHittable, "Not now can be tapped")
+        leave.tap()
+        expectGone(button("Continue", in: app), "Not now closes Pick")
+        return app
+    }
+
+    /// The app started again on what the last start kept.
+    @MainActor
+    private func startAgain(_ name: String, lights: String) -> XCUIApplication {
+        launch(name, schools: "kept", lights: lights)
+    }
+
+    @MainActor
+    private func launch(_ name: String, schools: String, lights: String) -> XCUIApplication {
+        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-tour.screen", "myschool", "-tour.name", name, "-tour.camera", "national", "-tour.lights", lights, "-tour.schools", schools,
+        ]
+        app.launchAndDraw()
+        return app
+    }
+
+    @MainActor
+    private func saying(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
     /// The card: the one element that says the school's name.

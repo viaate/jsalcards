@@ -1,4 +1,4 @@
-// My School, Map and Call it while no school is picked: what the tab will show, and the way to pick one.
+// My School and Call it while no school is picked: what the tab will show, and the way to pick one.
 //
 // It is laid out as Apple's own view for a page with nothing on it (ContentUnavailableView): the tab's
 // glyph, large and quiet, the tab's name, one line and one button, in the middle of the free room. Drawn
@@ -6,10 +6,9 @@
 // words have grown past the room, it scrolls. Where they fit there is no scroll view, over which iOS would
 // draw the tab bar's glass lighter.
 //
-// A person does not meet it as the app is: Pick lies over the whole window until there is a home school, and
-// comes back when none of the saved ones is left (RootView.showsPick). It is what lies under Pick on an
-// iPhone, and what a debug launch with no school shows. Its button opens Pick all the same, so that no way
-// to this page is ever a dead end. A tab with a school picked and no room for its panel is EmptyTab.
+// A person meets it after "Not now" on Pick, which else lies over the whole window until there is a home school,
+// and comes back when none of the saved ones is left (RootView.showsPick). Its button opens Pick. The Map tab has
+// its map with no school too, so there only a debug launch that makes no map shows this. A tab with a school picked and no room for its panel is EmptyTab.
 
 import SnowlightCore
 import SwiftUI

@@ -73,6 +73,9 @@
 //                                 -tour.room open and no camera: make the map behind Pick or
 //                                 Search instead, the whole country with the same lights
 //     -tour.lights quiet          the same on a day with no school lit
+//     -tour.lights country        with -tour.camera: the same storm with no home school, as after "Not now"
+//     -tour.lights offline        with -tour.camera: no light, and the line that says why; offline with
+//                                 nothing ever read, updated with a file from before, unreached online
 //     -tour.lights town           with -tour.fixture and no camera: make the map behind My School's
 //                                 panel, a made-up town round the fixture's school (Tour/TourMap.swift)
 //     -tour.camera state          the same, then set by the tour to zoom 6 with Kansas's
@@ -315,8 +318,9 @@ struct TourPlan: Sendable {
         }
         var camera: TourCamera?
         if let cameraName = defaults.string(forKey: "tour.camera") {
-            guard screenName == "map" else {
-                Tour.note("tour.camera is read only with the screen map, not " + screenName)
+            // With the schools of a UI test the app may start on another screen, and go to the map from there.
+            guard screenName == "map" || (screenName == "myschool" && defaults.string(forKey: "tour.schools") != nil && fixture == nil) else {
+                Tour.note("tour.camera is read only with the screen map, or myschool with tour.schools and no fixture, not " + screenName)
                 return nil
             }
             switch cameraName {

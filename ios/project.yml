@@ -47,7 +47,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Snowlight
         # What iOS asks with after a tap on "Use my location" (Pick/PhoneLocation.swift): the
         # one location key, held word for word by tools/check-ios.mjs (rule map.location).
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your phone. Your location is never sent."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your device. Your location is never sent."
         # The app uses only the encryption iOS makes for https, so the App Store asks nothing of a build.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"

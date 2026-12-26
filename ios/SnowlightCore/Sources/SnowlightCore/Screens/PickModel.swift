@@ -257,6 +257,8 @@ public struct PickModel: Equatable, Sendable {
     /// The wordmark over the map's ground.
     public let brand: ShownText
     public let title: ShownText
+    /// The button that puts it off: the app goes on to its map, with no school.
+    public let notNow: ShownText
     /// The line under the title: the drawing's, or that the picked school has left the list.
     public let lede: ShownText
     /// The empty field's prompt, the site's own.
@@ -271,6 +273,7 @@ public struct PickModel: Equatable, Sendable {
     public init(_ state: PickState, gone: Bool = false) {
         brand = SiteWords.appName
         title = AppWords.pickYourSchool
+        notNow = AppWords.notNow
         lede = gone ? AppWords.schoolGone : AppWords.opensToItEveryTime
         prompt = SiteWords.searchPlaceholder
         useMyLocation = AppWords.useMyLocation

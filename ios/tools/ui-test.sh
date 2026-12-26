@@ -10,7 +10,7 @@
 # school's page open, one of them over the home school's Why;
 # ios/UITests/MapTapTests.swift (lead R37 to R39) taps lights on the map and the saved schools over it, and
 # ios/UITests/PanelDragTests.swift (R37) drags the panels, and folds the phone under a finger; and
-# ios/UITests/IPadTests.swift starts five screens on an iPad held each way.
+# ios/UITests/IPadTests.swift starts seven screens on an iPad held each way.
 # This script makes a simulator for a group (the last one goes on with the map's), builds the tests
 # (the first group only), runs the group's tests and checks how many ran.
 #

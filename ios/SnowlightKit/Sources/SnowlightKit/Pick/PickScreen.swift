@@ -27,6 +27,10 @@
 // (Panel/PanelDrag.swift). The panel of the open iPhone Duo has one height, which frames the
 // country, and so no grabber.
 //
+// "Not now", in plain grey at the right of the title, goes on to the map with no school (lead, Dec 25, 2026). It
+// is in the title's own line, so nothing under it moves, and stands in the sheet, so it is there while a name is
+// typed too; where the two have no room beside each other, it has a line over the title.
+//
 // The screen covers the whole window, tab bar included (Shell/RootView.swift shows it over the
 // tabs). It is laid out from the room the window gives and nothing about the device.
 
@@ -45,6 +49,8 @@ struct PickScreen: View {
     /// Called with whether that map is seen: on the open Duo alone, and no more once it is folded
     /// or the screen is gone.
     let seesCountry: (Bool) -> Void
+    /// Called when "Not now" is tapped.
+    let notNow: () -> Void
     /// Called with the picked school when Continue is tapped.
     let choose: (PickRow) -> Void
 
@@ -74,6 +80,7 @@ struct PickScreen: View {
         country: MapHost?,
         live: MapLive,
         seesCountry: @escaping (Bool) -> Void,
+        notNow: @escaping () -> Void,
         choose: @escaping (PickRow) -> Void
     ) {
         self.search = search
@@ -81,6 +88,7 @@ struct PickScreen: View {
         self.country = country
         self.live = live
         self.seesCountry = seesCountry
+        self.notNow = notNow
         self.choose = choose
         _query = State(initialValue: query)
     }
@@ -274,10 +282,7 @@ struct PickScreen: View {
     /// The sheet's words, its field, the schools found and their rings, on the column's margin.
     private func column(_ model: PickModel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ShownLabel(model.title)
-                .typeStyle(.titlePage)
-                .foregroundStyle(Color.token(.ink))
-                .accessibilityAddTraits(.isHeader)
+            titleLine(model)
             ShownLabel(model.lede)
                 .typeStyle(.text)
                 .foregroundStyle(Color.token(.ink2))
@@ -298,6 +303,49 @@ struct PickScreen: View {
         }
         .padding(.horizontal, margin)
         .padding(.top, 24)
+    }
+
+    /// The title, and "Not now" at its right; or over it, where the title needs the whole line.
+    private func titleLine(_ model: PickModel) -> some View {
+        ViewThatFits(in: Axis.Set.horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                title(model)
+                    .fixedSize()
+                Spacer(minLength: 0)
+                notNowButton(model)
+            }
+            VStack(alignment: .trailing, spacing: 0) {
+                notNowButton(model)
+                    .padding(.top, -10)
+                title(model)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func title(_ model: PickModel) -> some View {
+        ShownLabel(model.title)
+            .typeStyle(.titlePage)
+            .foregroundStyle(Color.token(.ink))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// A word and no more, with 44 points to touch, which take no room of the line: under them is the title's own
+    /// ground and the sheet's.
+    private func notNowButton(_ model: PickModel) -> some View {
+        Button(action: notNow) {
+            ShownLabel(model.notNow)
+                .typeStyle(.text)
+                .foregroundStyle(Color.token(.ink2))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.vertical, 12)
+                .padding(.horizontal, 8)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -12)
+        .padding(.horizontal, -8)
     }
 
     /// The room under the last row: it clears Continue and its fade, where Continue lies over the

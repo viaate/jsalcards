@@ -293,13 +293,13 @@ const RESOURCE_TEXT_FORM = /^String\s*\(\s*contentsOf\s*:\s*[A-Za-z_][A-Za-z0-9_
  * app's two hosts, the Map tab's and the one behind My School, and a host its one view. Anywhere
  * else only debug code makes one (the picture tour's host, in the root view). The root view
  * starts the feed, which is what reads the site's files and makes the hosts, in one form: with
- * a school chosen, or while Pick shows the country's map behind its panel (R36f: the open iPhone
- * Duo alone, as Pick says it), and never on a launch of the picture tour or of a UI test.
+ * a school chosen, or while the country's map is to have its lights with none (`readsCountry`: behind
+ * Pick's panel on the open iPhone Duo, R36f, and once Pick was put off), and never on a launch of the picture tour or of a UI test.
  */
 const MAP_FEED = `${MAP_DIR}MapFeed.swift`;
 const MAP_HOST = `${MAP_DIR}MapHost.swift`;
 const MAP_FEED_START = /(?<![A-Za-z0-9_])maps\s*\.\s*start\s*\(/;
-const MAP_FEED_START_FORM = /if RootView\.readsLive, schools\.chosen\.home != nil \|\| readsCountry \{\s*maps\.start\(site: site, school: live, atOnce: isOpen\)\s*\}/;
+const MAP_FEED_START_FORM = /if RootView\.readsLive, schools\.chosen\.home != nil \|\| readsCountry \{\s*maps\.start\(site: site, school: live, atOnce: isOpen \|\| readsCountry\)\s*\}/;
 const MAP_HOST_CALL = /(?<![A-Za-z0-9_])(?:MapHost|SnowlightMapView)\s*(?:\.\s*init\s*)?\(/;
 /**
  * (g) The addresses Map/MapNames.swift may hold (rule map.address), each as it is written there
@@ -400,7 +400,7 @@ const THIS_INSTALL_WORDS = new Set(['embedded', 'mobileprovision', 'install.end'
 /** The names of VIEW_DEVICE and CLOCK_ZONE it may hold, each only inside a form above or as the type of that one value. */
 const THIS_INSTALL_DEVICE = [...INSTALL_FORMS.slice(0, 4).map((one) => one[1]), /Locale\.HourCycle\.(?:zeroToTwentyThree|oneToTwentyFour)(?![A-Za-z0-9_])/];
 /** The sentence iOS asks with, whole, on its one line of project.yml (R36). */
-const LOCATION_SENTENCE = 'INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your phone. Your location is never sent."';
+const LOCATION_SENTENCE = 'INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your device. Your location is never sent."';
 
 /**
  * (c) The kit's Net/ folder (route step 3). One file reads the phone's clocks and its zone, in
@@ -886,8 +886,8 @@ const SITE_FETCHER_NEVER = [
  * its own file and in Net/LiveSchool.swift, which makes the one there is. The site's fetcher and
  * the live school are made in the root view, once each, and the live school is shown a school
  * only there, in one form, which hands it none on a launch of the picture tour or a UI test
- * (`readsLive`, itself written in one form); and so is the country's map behind Pick (R36f), whose
- * two files it reads with no school, in one form of the same kind. The records of the other schools
+ * (`readsLive`, itself written in one form); and so is the country's map with no school (R36f), whose
+ * two files it then reads, in one form of the same kind. The records of the other schools
  * (Net/SchoolRecords.swift; R39) are read through one object, which the map feed makes and starts, once
  * each, and no other file names: the feed itself is started on no launch of the tour (rule map.host). The
  * debug tour names none of the four, nor the network's word (Net/PhoneOnline.swift), so no picture's launch
@@ -901,8 +901,8 @@ const FORM_RECORDS_START = /records\s*\.\s*start\s*\(\s*site\s*:\s*site\s*\)/;
 const FORM_LIVE_MADE = /private\s+let\s+live\s*=\s*LiveFetcher\s*\(\s*\)/;
 const FORM_LIVE_SHOW = /live\s*\.\s*show\s*\(\s*RootView\s*\.\s*readsLive\s*\?\s*schools\s*\.\s*chosen\s*\.\s*home\s*:\s*nil\s*\)/;
 /** With no school picked the live files are read for two things alone. */
-const FORM_READS_COUNTRY = /private\s+var\s+readsCountry\s*:\s*Bool\s*\{\s*seesCountry\s*\|\|\s*\(\s*opensLink\s*&&\s*schools\.chosen\.home\s*==\s*nil\s*\)\s*\}/;
-const FORM_LIVE_COUNTRY = /live\s*\.\s*country\s*\(\s*RootView\s*\.\s*readsLive\s*&&\s*readsCountry\s*\)/;
+const FORM_READS_COUNTRY = /private\s+var\s+readsCountry\s*:\s*Bool\s*\{\s*seesCountry\s*\|\|\s*\(\s*schools\.chosen\.hasNone\s*&&\s*\(\s*opensLink\s*\|\|\s*!showsPick\s*\)\s*\)\s*\}/;
+const FORM_LIVE_COUNTRY = /live\s*\.\s*country\s*\(\s*RootView\s*\.\s*readsLive\s*&&\s*readsCountry\s*,\s*page\s*:\s*opensPage\s*\)/;
 const FORM_READS_LIVE = /private\s+static\s+var\s+readsLive\s*:\s*Bool\s*\{\s*#if\s+DEBUG\s+return\s+TourPlan\s*\.\s*ofThisLaunch\s*==\s*nil\s+#else\s+return\s+true\s+#endif\s*\}/;
 /** What no file of Net/ may do: write anything anywhere (rule net.log). */
 const NET_LOG = [
@@ -2784,11 +2784,11 @@ function checkCallers(path, swift, hit) {
     once(makes('SiteFetcher'), /let\s+reader\s*=\s*SiteFetcher\s*\(\s*\)/, 'the one site fetcher (let reader = SiteFetcher())');
     once(makes('LiveSchool'), /_live\s*=\s*StateObject\s*\(\s*wrappedValue\s*:\s*LiveSchool\s*\(\s*site\s*:\s*reader\s*\)\s*\)/, 'the one live school (_live = StateObject(wrappedValue: LiveSchool(site: reader)))');
     once(/(?<![A-Za-z0-9_])live\s*\.\s*show\s*\(/, FORM_LIVE_SHOW, 'the one place the live school is shown a school (live.show(RootView.readsLive ? schools.chosen.home : nil))');
-    once(/(?<![A-Za-z0-9_])live\s*\.\s*country\s*\(/, FORM_LIVE_COUNTRY, 'the one place the live school is told of the country\'s map (live.country(RootView.readsLive && readsCountry))');
+    once(/(?<![A-Za-z0-9_])live\s*\.\s*country\s*\(/, FORM_LIVE_COUNTRY, 'the one place the live school is told of the country\'s map (live.country(RootView.readsLive && readsCountry, page: opensPage))');
     // Pick comes back over the map where the directory has lost the school kept, and showing the live
     // school that very school makes it look anew: told from there, the two would turn for ever.
     never(/onChange\s*\(\s*of\s*:\s*readsCountry(?!\)\s*\{\s*showCountry\(\)\s*\})/, 'the country\'s map seen or not tells the live school of the map alone (.onChange(of: readsCountry) { showCountry() })');
-    once(/(?:let|var|func)\s+readsCountry(?![A-Za-z0-9_])/, FORM_READS_COUNTRY, 'readsCountry, for the country\'s map or a page a live update opened with no school picked (seesCountry || (opensLink && schools.chosen.home == nil))');
+    once(/(?:let|var|func)\s+readsCountry(?![A-Za-z0-9_])/, FORM_READS_COUNTRY, 'readsCountry, for the country\'s map or a page a live update opened with no school picked (seesCountry || (schools.chosen.hasNone && (opensLink || !showsPick)))');
     once(/(?:let|var|func)\s+readsLive(?![A-Za-z0-9_])/, FORM_READS_LIVE, 'readsLive, false on a launch of the tour (#if DEBUG return TourPlan.ofThisLaunch == nil #else return true #endif)');
     return;
   }
@@ -2911,7 +2911,7 @@ function checkMapHost(path, swift, hit) {
   starts.forEach((found, index) => {
     const at = found.match.index;
     if (index > 0 || path !== ROOT_VIEW || !spans.some(([from, to]) => at >= from && at < to)) {
-      hit('map.host', path, found.line, 'the map feed started other than once, in the root view, with a school chosen or the country behind Pick, and never on a launch of the picture tour');
+      hit('map.host', path, found.line, 'the map feed started other than once, in the root view, with a school chosen or the country with none, and never on a launch of the picture tour');
     }
   });
 }
@@ -3658,7 +3658,7 @@ const MAP_TOUR = 'ios/SnowlightKit/Sources/SnowlightKit/Tour/SampleMap.swift';
 const MAP_FILE = 'ios/SnowlightKit/Sources/SnowlightKit/Map/Sample.swift';
 const ROOT_VIEW = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift';
 /** The clean root view: the map's host as the tour makes it, and the one live school, shown a school in its one form. */
-const ROOT_VIEW_CLEAN = 'import SwiftUI\nstruct RootView: View {\n    init() {\n        let reader = SiteFetcher()\n        _live = StateObject(wrappedValue: LiveSchool(site: reader))\n    }\n    private var readsCountry: Bool {\n        seesCountry || (opensLink && schools.chosen.home == nil)\n    }\n    private static var readsLive: Bool {\n        #if DEBUG\n        return TourPlan.ofThisLaunch == nil\n        #else\n        return true\n        #endif\n    }\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            MapHost(sources: Tour.mapSources)\n            #else\n            Color.clear\n            #endif\n        }\n        .onChange(of: schools.chosen, initial: true) {\n            live.show(RootView.readsLive ? schools.chosen.home : nil)\n            live.country(RootView.readsLive && readsCountry)\n            if RootView.readsLive, schools.chosen.home != nil || readsCountry {\n                maps.start(site: site, school: live, atOnce: isOpen)\n            }\n        }\n        .onChange(of: scenePhase, initial: true) {\n            live.front(scenePhase == ScenePhase.active)\n        }\n    }\n}\n';
+const ROOT_VIEW_CLEAN = 'import SwiftUI\nstruct RootView: View {\n    init() {\n        let reader = SiteFetcher()\n        _live = StateObject(wrappedValue: LiveSchool(site: reader))\n    }\n    private var readsCountry: Bool {\n        seesCountry || (schools.chosen.hasNone && (opensLink || !showsPick))\n    }\n    private static var readsLive: Bool {\n        #if DEBUG\n        return TourPlan.ofThisLaunch == nil\n        #else\n        return true\n        #endif\n    }\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            MapHost(sources: Tour.mapSources)\n            #else\n            Color.clear\n            #endif\n        }\n        .onChange(of: schools.chosen, initial: true) {\n            live.show(RootView.readsLive ? schools.chosen.home : nil)\n            live.country(RootView.readsLive && readsCountry, page: opensPage)\n            if RootView.readsLive, schools.chosen.home != nil || readsCountry {\n                maps.start(site: site, school: live, atOnce: isOpen || readsCountry)\n            }\n        }\n        .onChange(of: scenePhase, initial: true) {\n            live.front(scenePhase == ScenePhase.active)\n        }\n    }\n}\n';
 const KIT_MANIFEST = `// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(\n    name: "SnowlightKit",\n    dependencies: [\n        .package(path: "../SnowlightCore"),\n        // .package(url: "https://example.com/other", exact: "1.0.0"),\n        ${MAP_PACKAGE_LINE}\n    ]\n)\n`;
 const CORE_FILE = 'ios/SnowlightCore/Sources/SnowlightCore/Days/Sample.swift';
 const SCREEN_FILE = 'ios/SnowlightCore/Sources/SnowlightCore/Screens/Sample.swift';
@@ -4766,7 +4766,7 @@ SAMPLES.push(
   { name: 'SnowlightMapView( in Map/MapScreen.swift', rules: ['map.host'], files: [[MAP_SCREEN, 'import SwiftUI\nfunc made(_ text: String) -> SnowlightMapView {\n    SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n}\n']] },
   { name: 'a third map host in Map/MapFeed.swift', rules: ['map.host'], files: [[MAP_FEED, MAP_FEED_CLEAN.replace('    func start', '    let third = MapHost(sources: sources)\n    func start')]] },
   { name: 'the map feed started on every launch', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    func show() {\n        maps.start(site: site, school: live, atOnce: isOpen)\n    }\n}\n']] },
-  { name: 'the map feed started in another view', rules: ['map.host'], files: [[VIEW, view('if RootView.readsLive, schools.chosen.home != nil || readsCountry {\n        maps.start(site: site, school: live, atOnce: isOpen)\n    }')]] },
+  { name: 'the map feed started in another view', rules: ['map.host'], files: [[VIEW, view('if RootView.readsLive, schools.chosen.home != nil || readsCountry {\n        maps.start(site: site, school: live, atOnce: isOpen || readsCountry)\n    }')]] },
   { name: 'another host for the street tiles in Map/MapNames.swift', rules: ['map.address'], files: [[MAP_NAMES, mapNames('static let streets = "https://tiles.example.com/planet"')]] },
   { name: 'the tiles address moved on the site', rules: ['map.address'], files: [['web/src/map/basemap/openfreemap.ts', "const TILEJSON_URL = 'https://tiles.example.com/planet';\n"]] },
   { name: 'an address in Map/MapStyles.swift', rules: ['words.literal', 'view.network'], files: [[MAP_STYLES_FILE, 'enum MapStyles {\n    static let streets = "https://tiles.openfreemap.org/planet"\n}\n']] },
@@ -5024,7 +5024,7 @@ SAMPLES.push(
   { name: "a page the site's own list no longer has", rules: ['core.address'], files: [[SITE_PAGES_SITE, LEGAL_TS_CLEAN.replace(", 'how'", '')]], says: "does not have 'how'" },
 );
 const SHOW_LINE = '            live.show(RootView.readsLive ? schools.chosen.home : nil)\n';
-const COUNTRY_LINE = '            live.country(RootView.readsLive && readsCountry)\n';
+const COUNTRY_LINE = '            live.country(RootView.readsLive && readsCountry, page: opensPage)\n';
 SAMPLES.push(
   { name: 'a second live fetcher in Net/LiveSchool.swift', rules: ['net.caller'], files: [[LIVE_SCHOOL, altered(LIVE_SCHOOL_CLEAN, '    init(site', '    private let other = LiveFetcher()\n    init(site')]] },
   { name: 'the site fetcher made in a view', rules: ['net.caller'], files: [[VIEW, view('let site = SiteFetcher()')]] },
@@ -5033,11 +5033,11 @@ SAMPLES.push(
   { name: 'the live school shown a school on every launch', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, SHOW_LINE, '            live.show(schools.chosen.home)\n')]] },
   { name: 'the live school shown a school twice', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, SHOW_LINE, `${SHOW_LINE}${SHOW_LINE}`)]] },
   { name: 'the map feed started with nothing to show', rules: ['map.host'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'if RootView.readsLive, schools.chosen.home != nil || readsCountry {', 'if RootView.readsLive {')]] },
-  { name: "the live school told of the country's map on every launch", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, COUNTRY_LINE, '            live.country(readsCountry)\n')]] },
+  { name: "the live school told of the country's map on every launch", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, COUNTRY_LINE, '            live.country(readsCountry, page: opensPage)\n')]] },
   { name: "the live school told of the country's map twice", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, COUNTRY_LINE, `${COUNTRY_LINE}${COUNTRY_LINE}`)]] },
   { name: "the live school shown its school again as the country's map comes", rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, '        .onChange(of: scenePhase, initial: true) {', '        .onChange(of: readsCountry) {\n            showSchool()\n        }\n        .onChange(of: scenePhase, initial: true) {')]] },
   { name: "the live school told of the country's map in another view", rules: ['net.caller'], files: [[VIEW, view('live.country(true)')]] },
-  { name: 'the live files read with no school and nothing that shows them', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'seesCountry || (opensLink && schools.chosen.home == nil)', 'true')]] },
+  { name: 'the live files read with no school and nothing that shows them', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'seesCountry || (schools.chosen.hasNone && (opensLink || !showsPick))', 'true')]] },
   { name: 'readsLive true on a launch of the tour', rules: ['net.caller'], files: [[ROOT_VIEW, altered(ROOT_VIEW_CLEAN, 'return TourPlan.ofThisLaunch == nil', 'return true')]] },
   { name: 'the live school shown a school in another view', rules: ['net.caller'], files: [[VIEW, view('live.show(school)')]] },
   { name: 'the live school asked for lost schools in another view', rules: ['net.caller'], files: [[VIEW, view('live.seek([school])')]] },
