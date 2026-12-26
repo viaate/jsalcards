@@ -73,6 +73,8 @@ NOTE: Final = "note.json"
 SAID: Final = "said.txt"
 MOST_FILE_BYTES: Final = 1_000_000
 """A weather file is about 180 KB (now) or 320 KB (two bus hours)."""
+REST: Final = timedelta(minutes=59)
+"""How long the files rest after a commit with them in it was refused."""
 BUS_EVERY: Final = timedelta(minutes=59)
 """Bus hours go up at most once an hour (a minute less, so a pass on the hour's grid that starts a
 second early does not wait for the next)."""
@@ -347,11 +349,19 @@ _SNOW: Final = re.compile(r"(?:\+|-)?(?:SH|TS)?(?:SN|SG)(?:[A-Z]{2})*")
 heavy, in showers or with thunder, with or without another kind after it. Not snow in the wind
 (``BLSN``, ``DRSN``), near the airport only (``VCSH``), over (``RESN``), or behind rain or ice
 (``RASN``)."""
+_WET: Final = re.compile(r"(?:\+|-)?(?:SH|TS|FZ)?(?:DZ|RA|PL|UP)(?:[A-Z]{2})*")
+"""A weather group whose first kind is falling rain, drizzle or ice, or not known (``UP``)."""
 
 
 def reports_snow(groups: str) -> bool:
-    """Whether a report's weather groups say that snow is falling at the station."""
-    return any(_SNOW.fullmatch(group) for group in groups.split())
+    """Whether a report's weather groups say that snow is falling at the station, with no rain or
+    ice named before it (the feed gives ``-RASN`` as ``-RA -SN``, in the report's own order)."""
+    for group in groups.split():
+        if _SNOW.fullmatch(group):
+            return True
+        if _WET.fullmatch(group):
+            return False
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -465,6 +475,23 @@ def bus_times(days: Sequence[date], zones: Sequence[str], now: datetime) -> dict
         if ahead:
             found[day] = ahead
     return found
+
+
+def one_read_a_head(read: ndfd.Ranged) -> ndfd.Ranged:
+    """``read``, asked once for each message's head. :func:`ndfd.walk` asks for a head's bytes at
+    the frame before the message, then again at the message, 40 bytes on; this reads twice as many
+    the first time and answers the second from them, so a walk of 40 heads makes 40 requests."""
+    at, held = 0, b""
+
+    def once(offset: int, size: int) -> bytes:
+        nonlocal at, held
+        if size != ndfd.HEAD_BYTES:
+            return read(offset, size)
+        if not at <= offset <= offset + size <= at + len(held):
+            at, held = offset, read(offset, 2 * size)
+        return held[offset - at : offset - at + size]
+
+    return once
 
 
 def bus_temps(
@@ -682,7 +709,10 @@ class Reading:
             listed += ndfd.parse_aws_listing(page)[0]
         forecast = newest_forecast(listed, now)
         found = bus_temps(
-            self.http.ranged(forecast.url), wanted, self.places, self.http.budget.check
+            one_read_a_head(self.http.ranged(forecast.url)),
+            wanted,
+            self.places,
+            self.http.budget.check,
         )
         if not found:
             raise WeatherError("the forecast has no 7 AM for any school")
@@ -706,6 +736,16 @@ def _verify() -> ssl.SSLContext | bool:  # pragma: no cover - the machine's cert
     return ssl.create_default_context(cafile=bundle) if bundle else True
 
 
+def _most_memory() -> int | None:
+    """The most memory this process held, in MB (``ru_maxrss`` would say the pass's, which a
+    process started from it takes over)."""
+    try:
+        found = re.search(r"VmHWM:\s+(\d+) kB", Path("/proc/self/status").read_text())
+    except OSError:  # pragma: no cover - not Linux
+        return None
+    return None if found is None else int(found[1]) // 1024
+
+
 def read(folder: Path, places: Path, client: Any = None) -> None:
     """Do the job in ``folder``: write the files that are ready there, and a note of what each
     came to, the seconds of work and the most memory."""
@@ -726,20 +766,27 @@ def read(folder: Path, places: Path, client: Any = None) -> None:
         "said": dict(reading.said),
         "seconds": round(job.settings.read_seconds - (job.until - time.monotonic()), 1),
         "cpu": round(used.ru_utime + used.ru_stime, 1),
-        "mb": used.ru_maxrss // 1024,
+        "mb": _most_memory(),
     }
     write_bytes_atomic(folder / NOTE, json.dumps(note).encode())
 
 
+COMMAND: Final = (
+    sys.executable,
+    "-c",
+    "import os, sys; os.nice(10); "  # before the imports: the pass's own work goes first
+    "from snowlight.predict.weather_now import main; main(sys.argv[1:])",
+)
+
+
 def main(argv: Sequence[str]) -> int:
-    """The process: ``python -m snowlight.predict.weather_now FOLDER PLACES``. It ends by its time
-    whatever happens: the alarm's own action, a second after every read must be over, is to end
-    it, also inside a decoder."""
+    """The process (:data:`COMMAND` with FOLDER and PLACES). It ends by its time whatever happens:
+    the alarm's own action, a second after every read must be over, is to end it, also inside a
+    decoder."""
     folder, places = Path(argv[0]), Path(argv[1])
     until = json.loads((folder / JOB).read_bytes())["until"]
     signal.signal(signal.SIGALRM, signal.SIG_DFL)
     signal.setitimer(signal.ITIMER_REAL, max(0.1, until - time.monotonic() + 1.0))
-    os.nice(10)  # the pass's own work goes first
     read(folder, places)
     sys.stdout.flush()
     os._exit(0)  # a read still waiting on a host holds nothing back
@@ -770,7 +817,7 @@ class WeatherReads:
         settings: Settings,
         say: Say,
         warn: Say,
-        command: Sequence[str] = (sys.executable, "-m", "snowlight.predict.weather_now"),
+        command: Sequence[str] = COMMAND,
     ) -> None:
         self.settings = settings
         self._say = say
@@ -782,6 +829,7 @@ class WeatherReads:
         self._folder: Path | None = None
         self._passes = 0
         self._bus_sent: datetime | None = None
+        self._refused: datetime | None = None
 
     def start(
         self,
@@ -795,6 +843,8 @@ class WeatherReads:
         ``days`` are the days a chance is given for."""
         try:
             self._stop()
+            if self._refused is not None and now - self._refused < REST:
+                return
             self._start(content, places, directory, days, now)
         except Exception as error:  # the weather only: never the pass
             self._warn(f"predict: weather: not started ({type(error).__name__})")
@@ -860,9 +910,9 @@ class WeatherReads:
         if not path.exists():
             return None
         try:
+            if path.stat().st_size > MOST_FILE_BYTES:
+                raise WeatherError("too long")
             body = path.read_bytes()
-            if len(body) > MOST_FILE_BYTES:
-                raise WeatherError(f"{len(body)} bytes")
             if model.model_validate_json(body).directory != directory:
                 raise WeatherError("made for another directory")
         except Exception as error:  # this file only
@@ -879,9 +929,14 @@ class WeatherReads:
         last = (folder / SAID).read_text(encoding="utf-8", errors="replace").strip()[-200:]
         return f"not over in time {last}".strip()
 
-    def sent(self, extra: Mapping[str, bytes], now: datetime) -> None:
-        """After an upload: when the bus hours last went up."""
-        if any(key.endswith(f"/weather/{BUS}") for key in extra):
+    def sent(self, files: Mapping[str, bytes], now: datetime, *, taken: bool) -> None:
+        """After an upload: when the bus hours last went up. Files the host did not take
+        (``taken``) rest for a while: were it they that made the commit too large, each pass would
+        go up without its parts."""
+        if files and not taken:
+            self._refused = now
+            self._warn("predict: weather: not taken by the host, left out for an hour")
+        elif any(key.endswith(f"/weather/{BUS}") for key in files):
             self._bus_sent = now
 
     def _stop(self) -> None:
@@ -915,7 +970,3 @@ def make(say: Say, warn: Say, path: Path = CONFIG_PATH) -> WeatherReads | None:
         warn(f"predict: weather: off ({path.name}: {type(error).__name__})")
         return None
     return WeatherReads(settings, say, warn) if settings.enabled else None
-
-
-if __name__ == "__main__":  # pragma: no cover - the process itself (tests run it)
-    sys.exit(main(sys.argv[1:]))

@@ -2408,10 +2408,11 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
             **_stamp(key, data),
             **standing,
             **_trial_extra(run, built, key),
-            **(run.weather.ready(key, directory.stamp) if run.weather is not None else {}),
         }
+        spare = run.weather.ready(key, directory.stamp) if run.weather is not None else {}
         parts = _parts(key, data, directory.district_ids, directory.school_ids)
-        if not upload(run.host, key, data, extra=extra, parts=parts):
+        whole = upload(run.host, key, data, extra=extra, parts=parts, spare=spare)
+        if not whole:
             _warn("predict: the host did not take the parts: this file went up without them")
     except (DarkError, PublishError) as error:
         _err(f"predict: dark ({error})")
@@ -2422,7 +2423,7 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
     _sent_standing(run, made, standing)
     built.uploaded = True
     if run.weather is not None:
-        run.weather.sent(extra, now)
+        run.weather.sent(spare, now, taken=whole)
     _trial_published(run, built)
     _out(f"predict: uploaded {key}")
     _after_publish(run, made, directory, now)

@@ -22,8 +22,10 @@ import pytest
 
 from predict import grib, slow_host, world
 from predict.test_publish import NOW, MemoryHost, make_pass
+from snowlight.live.publishers import HostRefusal, HostRefusedError
 from snowlight.live.versions import live_files
 from snowlight.predict import cli, nbm, ndfd, weather_now
+from snowlight.predict.publish import Mode
 from snowlight.predict.weather_now import (
     BUS,
     NOTE,
@@ -367,6 +369,12 @@ def test_a_square_without_a_value_or_an_odd_one_has_none() -> None:
         ("VCSH", False),
         ("RASN", False),
         ("-FZRASN", False),
+        ("-RA -SN BR", False),
+        ("-FZDZ SN BR", False),
+        ("-PL -SN", False),
+        ("-SN -RA", True),
+        ("FZFG -SN", True),
+        ("SHGS -SN", True),
         ("RESN", False),
         ("UP", False),
         ("PL", False),
@@ -544,6 +552,48 @@ def test_the_bus_hour_is_seven_on_each_schools_own_clock(tmp_path: Path) -> None
     assert "8 on 2027-01-12, 8 on 2027-01-13" in said["bus"]
 
 
+def padded(raw: bytes) -> bytes:
+    """A framed message made 4,000 bytes longer, inside its last section but one (the data)."""
+    start = raw.index(b"GRIB")
+    message = bytearray(raw[start : raw.rindex(b"7777") + 4])
+    at = 16
+    while message[at + 4] != 7:
+        at += int.from_bytes(message[at : at + 4], "big")
+    size = int.from_bytes(message[at : at + 4], "big")
+    message[at : at + 4] = (size + 4000).to_bytes(4, "big")
+    message[at + size : at + size] = bytes(4000)
+    message[8:16] = len(message).to_bytes(8, "big")
+    return raw[:start] + bytes(message) + raw[raw.rindex(b"7777") + 4 :]
+
+
+def test_each_heads_bytes_are_asked_for_once() -> None:
+    run = grib.utc("2027-01-12T10:16")
+    hours = [grib.utc(f"2027-01-12T{hour:02d}:00") for hour in range(12, 15)]
+    # Every message longer than what one read holds, as the real ones are.
+    small = [forecast(run, {at: 20.0}) for at in hours]
+    data = b"".join(padded(raw) for raw in small)
+    asked: list[tuple[int, int]] = []
+
+    def plain(offset: int, size: int) -> bytes:
+        asked.append((offset, size))
+        return data[offset : offset + size]
+
+    heads = list(ndfd.walk(plain))
+    before = len(asked)
+    asked.clear()
+    reader = weather_now.one_read_a_head(plain)
+    assert list(ndfd.walk(reader)) == heads
+    assert len(heads) == len(hours)
+    # One for each head, and what the walk reads at the file's end; without it, one more a head.
+    assert len(asked) == before - len(heads)
+    assert reader(0, len(data)) == data  # a whole message goes straight through
+    end = len(data) - 1500
+    assert reader(end, ndfd.HEAD_BYTES) == data[end:][: ndfd.HEAD_BYTES]
+    cut = weather_now.one_read_a_head(lambda offset, size: data[:-9][offset : offset + size])
+    with pytest.raises(ndfd.HeadError, match="the file ends"):
+        list(ndfd.walk(cut))
+
+
 def test_a_past_seven_has_no_bus_hour(tmp_path: Path) -> None:
     made = Sky()
     run = grib.utc("2027-01-12T13:16")
@@ -682,8 +732,8 @@ class Beside(WeatherReads):
 
     def ready(self, key: str, directory: DirectoryStamp) -> dict[str, bytes]:
         process = self._process
-        assert process is not None
         if self.settle:
+            assert process is not None
             process.wait(self.settle)
         began = time.monotonic()
         found = super().ready(key, directory)
@@ -780,6 +830,66 @@ def test_the_bus_hours_go_up_once_an_hour(made: Path) -> None:
     assert went == [True, False, True, False]
 
 
+class Refusing(MemoryHost):
+    """A host that refuses every commit with a weather file in it, or every first one."""
+
+    def __init__(self, *, first: bool = False) -> None:
+        super().__init__()
+        self.first = first
+        self.tried: list[set[str]] = []
+
+    def write(self, files: Mapping[str, bytes]) -> None:
+        self.tried.append(set(files))
+        if any("/weather/" in key for key in files) or (self.first and len(self.tried) == 1):
+            raise HostRefusedError("write tree", HostRefusal(422, "too large", until=None))
+        super().write(files)
+
+
+@pytest.mark.parametrize("mode", [Mode.ON, Mode.SHADOW])
+def test_a_host_that_refuses_the_weather_still_gets_the_chances(made: Path, mode: Mode) -> None:
+    host = Refusing()
+    run = make_pass(host, mode=mode, directory=world.directory())
+    run.weather = weather = Beside(READY, made, 20.0)
+    key = mode.key
+    assert key is not None
+    went = []
+    try:
+        for minutes in (0, 30, 60):
+            moment = NOW + timedelta(minutes=minutes)
+            run.now = lambda moment=moment: moment  # type: ignore[misc]
+            run.alerts = lambda moment=moment: (  # type: ignore[misc]
+                fresh_feed(moment),
+                True,
+            )
+            weather.settle = 20.0 if minutes != 30 else 0.0
+            host.tried.clear()
+            host.files.clear()
+            assert cli.one_pass(run) == 0
+            assert key in host.files
+            assert not [name for name in host.files if "/weather/" in name]
+            went.append(len(host.tried))
+            if minutes == 0:
+                assert weather._bus_sent is None
+    finally:
+        weather.close()
+    assert went == [2, 1, 2]  # the weather rests for an hour, then is tried again
+    assert weather.warned == ["predict: weather: not taken by the host, left out for an hour"] * 2
+
+
+def test_a_refused_commit_leaves_what_it_leaves_without_the_weather(made: Path) -> None:
+    left = []
+    for script in (None, READY):
+        host = Refusing(first=True)
+        run = make_pass(host, directory=world.directory())
+        run.weather = None if script is None else Beside(script, made, 20.0)
+        assert cli.one_pass(run) == 0
+        assert len(host.tried) == 2
+        left.append(host.files)
+        if run.weather is not None:
+            run.weather.close()
+    assert left[0] == left[1]
+
+
 def fresh_feed(moment: datetime) -> Any:
     from predict.test_publish import feed  # noqa: PLC0415
 
@@ -787,8 +897,6 @@ def fresh_feed(moment: datetime) -> Any:
 
 
 def test_no_reads_start_where_nothing_goes_up(made: Path) -> None:
-    from snowlight.predict.publish import Mode  # noqa: PLC0415
-
     for host, mode in ((MemoryHost(), Mode.OFF), (None, Mode.ON)):
         run = make_pass(host, mode=mode, directory=world.directory())
         run.weather = weather = Beside(READY, made, 0.0)

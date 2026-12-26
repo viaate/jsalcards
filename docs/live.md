@@ -2356,8 +2356,10 @@ left out whole.
 seconds for everything, the lowest claim on the processor and none of the run's secrets. The pass
 starts it once it has the directory, and when its own file goes up it takes what is ready, without
 waiting. What is late, broken or odd is left out, and the file already up stands until it is too
-old. Nothing of it is in `predictions/latest.json`, its digest, or when a pass uploads. The pass's
-log says what each part came to (`predict: weather: ...`).
+old. If the host refuses the commit that carries them, the pass's file goes up in its second try
+without them, as it does without its parts, and the two rest for an hour. Nothing of it is in
+`predictions/latest.json`, its digest, or when a pass uploads. The pass's log says what each part
+came to (`predict: weather: ...`).
 
 **To take it back:** `enabled: false`. The two files stay on the host and get too old by
 themselves; the app then shows what it shows without them. `predict blank` leaves them too.
