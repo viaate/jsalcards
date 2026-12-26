@@ -55,9 +55,27 @@ public struct CardPlan: Sendable {
         return usualWidth * min(max(grown, 1), broadest)
     }
 
+    /// The same in a room this wide. A room with no breadth yet, or one no card can be read in, is no room: iOS may ask before it
+    /// knows the chat's, and a card that asked for nothing would be a bubble with no words.
+    public static func width(in room: Double, grown: Double) -> Double {
+        let own = width(grown: grown)
+        return room >= usualWidth / 2 ? min(own, room) : own
+    }
+
+    /// Whether a room is so low that the words of a card in it could not be read: it then has a few of them alone (`CardHill.few`).
+    /// A room of no height is none yet, and no low one.
+    public static func isLow(_ height: Double) -> Bool {
+        return height >= 1 && height < 100
+    }
+
     /// The card in a room it is given. A bubble that is too low for the text the phone has now takes the largest it has
     /// room for, and one that is too low for the card itself has all of it smaller; one that is higher has more sky.
+    /// With no room at all, as in a first layout, it is the usual card.
     public init(width: Double, height: Double, grown: Double, hasRows: Bool = false) {
+        guard width >= 1, height >= 1 else {
+            self.init(width: CardPlan.usualWidth, grown: 1, hasRows: hasRows)
+            return
+        }
         let steps = Int(((max(grown, 1) - 1) / 0.05).rounded(.up))
         // A point to spare: Messages rounds the height it is given.
         let text = (0 ... max(steps, 0)).lazy.map { max(1, max(grown, 1) - 0.05 * Double($0)) }.first {

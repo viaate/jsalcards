@@ -19,9 +19,11 @@ import UIKit
 final class CardViewController: MSMessagesAppViewController {
     private var store: CardStore?
     private var shown: UIViewController?
-    /// Whether a card or the line of the list of apps is drawn, and for which address.
+    /// Whether a message's card is drawn, and for which address.
     private var address: URL?
     private var hasDrawn = false
+    /// Whether what is drawn is drawn for a bubble; nil until anything is.
+    private var isOfBubble: Bool?
     private var isInFront = false
     /// After a tap, the wait for the app to come.
     private var leaving: Task<Void, Never>?
@@ -41,12 +43,18 @@ final class CardViewController: MSMessagesAppViewController {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(left), name: .NSExtensionHostDidEnterBackground, object: nil)
         center.addObserver(self, selector: #selector(back), name: .NSExtensionHostWillEnterForeground, object: nil)
-        sayToTap()
+        sayFirst()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        sayToTap()
+        sayFirst()
+    }
+
+    /// Before anything is laid out, whatever iOS has called by then, and again where it says only now that this is a bubble.
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        sayFirst()
     }
 
     override func willBecomeActive(with conversation: MSConversation) {
@@ -78,7 +86,6 @@ final class CardViewController: MSMessagesAppViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         come(activeConversation)
-        sayToTap()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -92,6 +99,7 @@ final class CardViewController: MSMessagesAppViewController {
             draw(held)
             answer(held)
         }
+        sayFirst()
         isInFront = true
         store?.start()
     }
@@ -102,10 +110,19 @@ final class CardViewController: MSMessagesAppViewController {
         store?.stop()
     }
 
-    /// A bubble is never empty, not for a moment: iOS can show one and never hand its message over, on the sender's
-    /// phone and on the receiver's. The card takes the place of these words as soon as iOS does.
-    private func sayToTap() {
-        guard presentationStyle == .transcript, !hasDrawn, shown == nil else {
+    /// This part is never empty, not for a moment: iOS can show a bubble and never hand its message over, on the sender's
+    /// phone and on the receiver's. The card takes the place of these words as soon as iOS does. Where iOS says late that this is a
+    /// bubble, its words take the place of those of the list of apps.
+    private func sayFirst() {
+        // Loading the view says the first words by itself (viewDidLoad): only one of the two may.
+        loadViewIfNeeded()
+        let isBubble: Bool = presentationStyle == .transcript
+        guard !hasDrawn, isBubble != isOfBubble else {
+            return
+        }
+        isOfBubble = isBubble
+        guard isBubble else {
+            show(UIHostingController(rootView: HowToText()))
             return
         }
         show(UIHostingController(rootView: CardInBubble(card: LiveCard.untold) { [weak self] in
@@ -146,7 +163,7 @@ final class CardViewController: MSMessagesAppViewController {
         if let held = activeConversation {
             draw(held)
         }
-        sayToTap()
+        sayFirst()
         // iOS rounds what it gives, so it is asked for a hundred times as much.
         let grown: CGFloat = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 100, compatibleWith: traitCollection) / 100
         return LiveCardView.size(in: size.width, grown: grown)
@@ -155,18 +172,26 @@ final class CardViewController: MSMessagesAppViewController {
     private func draw(_ conversation: MSConversation) {
         let message: URL? = conversation.selectedMessage?.url
         let isBubble: Bool = presentationStyle == .transcript
-        // A bubble whose message has not come yet has nothing to draw but the words that say to tap it.
-        guard !hasDrawn || message != address, message != nil || !isBubble else {
+        guard isBubble || conversation.selectedMessage != nil else {
+            // Messages' own list of apps: no card, and the words that say where one is sent from.
+            if hasDrawn {
+                forget()
+            }
+            sayFirst()
             return
         }
+        // A bubble whose message has not come, or came with no address, keeps what it says: a card, or the words that say to
+        // tap it. Over the chat such a message is one this copy of the app cannot read, and its card says so.
+        guard message != nil || !isBubble else {
+            return
+        }
+        guard !hasDrawn || message != address || isBubble != isOfBubble else {
+            return
+        }
+        forget()
         hasDrawn = true
+        isOfBubble = isBubble
         address = message
-        store?.stop()
-        store = nil
-        guard message != nil else {
-            show(UIHostingController(rootView: HowToText()))
-            return
-        }
         let made = CardStore(address: message)
         store = made
         show(UIHostingController(rootView: LiveBubble(store: made, isBubble: isBubble) { [weak self] in
@@ -175,6 +200,15 @@ final class CardViewController: MSMessagesAppViewController {
         if isInFront {
             made.start()
         }
+    }
+
+    /// The card there was is over; what it drew stands until the next takes its place.
+    private func forget() {
+        store?.stop()
+        store = nil
+        address = nil
+        hasDrawn = false
+        isOfBubble = nil
     }
 
     /// The school's page in the app: iOS opens nothing else from here, no page of the web either. A tap in the bubble
