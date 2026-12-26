@@ -1695,6 +1695,8 @@ export type AlertKind =
   | 'blizzard_warning'
   | 'extreme_cold_warning';
 
+export type AlertRecordState = 'MO' | 'IL' | 'ND' | 'OH' | 'RI' | 'SC';
+
 /** Where the chance starts, before any reason. */
 export type Base =
   | AlertBase
@@ -2325,8 +2327,11 @@ export type StateCode = string;
 export interface StateRecordBase {
   readonly kind: 'state_record';
   readonly points: Percent;
-  /** The state whose own school records the days are (MO: Missouri's). */
-  readonly state: RecordState;
+  /**
+   * The state whose own school records the days are (MO: Missouri's). Another state than Missouri
+   * names its own alert days only, never the day after or a floor from it.
+   */
+  readonly state: AlertRecordState;
   /** The days counted are alert days right after a day the district had no school. */
   readonly after?: boolean;
   /**

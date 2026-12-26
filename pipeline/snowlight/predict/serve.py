@@ -43,6 +43,7 @@ from snowlight.predict import (
     forecast_adjust,
     forecast_values,
     own_part,
+    state_levels,
     trial_guard,
 )
 from snowlight.predict import standing as standing_file
@@ -139,6 +140,7 @@ from snowlight.schemas.predictions import (
     MAX_ZONES,
     AfterHighBase,
     AlertFrom,
+    AlertRecordState,
     ClassBase,
     DaysOffBase,
     DaysOffStorm,
@@ -542,7 +544,7 @@ class AlertLevel:
     before); the chance and late start it publishes before any forecast term, and the record's
     days it is said over (``closed`` of ``days``)."""
 
-    state: RecordState
+    state: AlertRecordState
     weather: WeatherClass
     later: bool
     level: float
@@ -550,8 +552,12 @@ class AlertLevel:
     p: float
     q: float
     q_rate: float
-    closed: int
+    closed: float
     days: int
+    counted: bool = True
+    """``closed`` of ``days`` is what the record counts (Missouri's). ``False``: another state's
+    own level (:mod:`snowlight.predict.state_levels`), leaned toward its class's: ``closed`` is
+    what the level gives over its ``days``, never said in words."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -717,12 +723,15 @@ class ServeModel:
     the same model without them: what every fit and score reads (the frozen record's ``prb``),
     what a no-alert day and the A that C reads are worked out on where there is no
     ``earlier_model``, and what serves a district the morning after its own day without school
-    where its part would lower it (:func:`_as_served`). ``None``: no part is in."""
+    where its part would lower it (:func:`served_from`). ``None``: no part is in."""
     part_note: str | None = None
     """What the districts' own parts moved, one log line (``None``: none was given)."""
     part_error: str | None = None
     """Why no part is in though some were given (a check it did not pass, or a failure): the
     pass says so and serves the chances without it."""
+    level_error: str | None = None
+    """Why no state's own level is in though some were given
+    (:mod:`snowlight.predict.state_levels`): the pass says so and serves the class levels."""
 
     def drop_earlier(self, why: str) -> None:
         """Serve without ``earlier_model`` from here on, as where it did not build: it failed on
@@ -887,6 +896,53 @@ def days_off_records(
     return found
 
 
+def _own_levels(
+    deployed: Sequence[str],
+    q_rate: npt.NDArray[np.float64],
+    settings: Settings,
+    class_p: npt.NDArray[np.float64],
+    levels: Mapping[str, state_levels.StateCounts],
+) -> dict[int, dict[tuple[int, bool], AlertLevel]]:
+    """The districts of the states whose own level is switched on, each with its state's
+    (:func:`snowlight.predict.state_levels.levels_of`), in the form of Missouri's record: advisory
+    days and winter storm warning days, first and later apart. The class level a state's leans
+    toward is the mean of its deployed districts' own."""
+    found: dict[int, dict[tuple[int, bool], AlertLevel]] = {}
+    names = np.array([(state_of_leaid(leaid) or "").lower() for leaid in deployed], dtype=np.str_)
+    for state, records in levels.items():
+        rows = np.flatnonzero(names == state)
+        for klass, weather in (
+            ("advisory", WeatherClass.ADVISORY),
+            ("warning", WeatherClass.SNOW_WARNING),
+        ):
+            if not rows.size:
+                continue
+            level = float(class_p[rows, CLASSES.index(klass)].mean())
+            both = state_levels.levels_of(records, cast("state_levels.LevelClass", klass), level)
+            if both is None:
+                continue
+            for later, mine in zip((False, True), both, strict=True):
+                k = SITUATION_POSITION[Situation.of(weather, later).key]
+                for index in rows.tolist():
+                    late = float(q_rate[index, k])
+                    p, q = publish_rates(
+                        np.array([mine.level]), np.array([late]), settings.floor, settings.ceiling
+                    )
+                    found.setdefault(index, {})[int(weather), later] = AlertLevel(
+                        state=state_levels.postal(state),
+                        weather=weather,
+                        later=later,
+                        level=mine.level,
+                        p=float(p[0]),
+                        q=float(q[0]),
+                        q_rate=late,
+                        closed=mine.level * mine.days,
+                        days=mine.days,
+                        counted=False,
+                    )
+    return found
+
+
 def alert_records(  # noqa: PLR0912, PLR0913, PLR0917 - the districts, the config, G6's inputs
     deployed: Sequence[str],
     q_rate: npt.NDArray[np.float64],
@@ -895,23 +951,25 @@ def alert_records(  # noqa: PLR0912, PLR0913, PLR0917 - the districts, the confi
     anchor: Anchor | None,
     class_p: npt.NDArray[np.float64],
     days: npt.NDArray[np.float64],
+    levels: Mapping[str, state_levels.StateCounts] | None = None,
 ) -> tuple[dict[int, dict[tuple[int, bool], AlertLevel]], RecordCheck | None]:
     """Each deployed district's state record of its alert days (``model.alert_levels``), its
     chances published as the chain's are (:func:`publish_rates`, with the district's class delay
     share in ``q_rate``, one row per district by situation), and G6 with them
     (:class:`RecordCheck`: ``class_p`` the districts' class levels and ``days`` their days a
-    winter, both by :data:`CLASSES`, NaN where not known). Where G6 fails, none.
+    winter, both by :data:`CLASSES`, NaN where not known). Where G6 fails, none. ``levels``: the
+    counts of the states whose own level is switched on (:func:`_own_levels`), beside it.
 
     Raises:
         ServeError: a record's share as the website says it is not true of its days.
     """
     found: dict[int, dict[tuple[int, bool], AlertLevel]] = {}
-    levels = config.model.alert_levels
-    if not levels or anchor is None:
+    kept_levels = config.model.alert_levels
+    if (not kept_levels and not levels) or anchor is None:
         return found, None
     for index, leaid in enumerate(deployed):
         state = state_of_leaid(leaid)
-        record = levels.get(state.lower()) if state is not None else None
+        record = kept_levels.get(state.lower()) if state is not None else None
         if state is None or record is None:
             continue
         mine: dict[tuple[int, bool], AlertLevel] = {}
@@ -938,9 +996,11 @@ def alert_records(  # noqa: PLR0912, PLR0913, PLR0917 - the districts, the confi
                 )
         if mine:
             found[index] = mine
+    if levels:
+        found |= _own_levels(deployed, q_rate, settings, class_p, levels)
     if not found:
         return found, None
-    cells = [level for mine in found.values() for level in mine.values()]
+    cells = [level for mine in found.values() for level in mine.values() if level.counted]
     true = says_true(
         points_of(np.array([c.p for c in cells])),
         np.array([float(c.closed) for c in cells]),
@@ -1308,7 +1368,7 @@ def _private_model(  # noqa: PLR0913 - the served schools, both chains and the m
     )
 
 
-def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in order
+def build_model(  # noqa: PLR0913 - the model's inputs
     directory: DeployedDirectory,
     artifact: ModelArtifact,
     config: PredictConfig,
@@ -1319,6 +1379,7 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
     full: Mapping[str, Mapping[str, FullRow]] | None = None,
     steps: bool = True,
     own: own_part.Parts | None = None,
+    levels: Mapping[str, state_levels.StateCounts] | None = None,
 ) -> ServeModel:
     """Every deployed district's rates per situation (see the module docstring), and every
     private school's of the contiguous states (:class:`PrivateServe`).
@@ -1338,10 +1399,51 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
     deployed districts' own parts, which move the chance of a snow or ice alert day at the
     strengths of ``own_part:`` (:func:`_with_parts`); the model without them is kept beside it
     (:attr:`ServeModel.plain`). Where they fail a check, or fail at all, no part is in and
-    ``part_error`` says why. ``None``: no part (every model but the served one).
+    ``part_error`` says why. ``None``: no part (every model but the served one). ``levels``: the
+    records of the states whose own level is switched on (:mod:`snowlight.predict.state_levels`);
+    where they fail a national check no state has one, Missouri keeps its record, and
+    ``level_error`` says why.
 
     Raises:
         ServeError: a deployed district has no time zone.
+    """
+    error: str | None = None
+    if levels:
+        try:
+            return _build_model(
+                directory, artifact, config, zone_fallback, learned, anchor=anchor, full=full,
+                steps=steps, own=own, levels=levels,
+            )  # fmt: skip
+        except state_levels.StateLevelError as failed:
+            error = str(failed)
+    if config.own_part.state_level:  # none of them is in, so none counts as switched on
+        kept = config.own_part.model_copy(update={"state_level": ()})
+        config = config.model_copy(update={"own_part": kept})
+    model = _build_model(
+        directory, artifact, config, zone_fallback, learned, anchor=anchor, full=full,
+        steps=steps, own=own, levels=None,
+    )  # fmt: skip
+    model.level_error = error
+    return model
+
+
+def _build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in order
+    directory: DeployedDirectory,
+    artifact: ModelArtifact,
+    config: PredictConfig,
+    zone_fallback: Callable[[float, float], str | None],
+    learned: Learned | None,
+    *,
+    anchor: Anchor | None,
+    full: Mapping[str, Mapping[str, FullRow]] | None,
+    steps: bool,
+    own: own_part.Parts | None,
+    levels: Mapping[str, state_levels.StateCounts] | None,
+) -> ServeModel:
+    """:func:`build_model`'s one build.
+
+    Raises:
+        StateLevelError: a national check fails with the states' own levels in.
     """
     points = directory.points
     lon = points.lon_e6.astype(np.float64) * _E6
@@ -1463,7 +1565,10 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
         ).reshape(len(deployed), len(CLASSES))
         if anchor is not None and units
         else np.full((len(deployed), len(CLASSES)), np.nan),
+        levels,
     )
+    if levels and record_check is not None and record_check.failing:
+        raise state_levels.StateLevelError(f"it fails {', '.join(record_check.failing)}")
     # The class levels before the record, which a no-alert day's raise is still capped at.
     class_rate = np.array(p_rate, copy=True) if alert_record else None
     for index, by_day in alert_record.items():
@@ -1540,6 +1645,8 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
             class_cause,
         )
         if _failing(adjust_check) != _failing(class_check):
+            if levels:
+                raise state_levels.StateLevelError(f"it changes {ADJUST_CLAUSE}")
             alert_record = {}
             if record_check is not None:
                 record_check = replace(record_check, failing=(*record_check.failing, ADJUST_CLAUSE))
@@ -1747,17 +1854,20 @@ def _history(
     return rows, starts
 
 
-def with_earlier(
+def with_earlier(  # noqa: PLR0913 - the model and what it was built from
     model: ServeModel,
     anchor: Anchor | None,
     config: PredictConfig,
     zone_fallback: Callable[[float, float], str | None],
     learned: Learned | None = None,
+    *,
+    levels: Mapping[str, state_levels.StateCounts] | None = None,
 ) -> None:
     """Give ``model`` its model at the earlier levels (:attr:`ServeModel.earlier_model`): built
     once more by :func:`build_model` from ``anchor``
     (:func:`snowlight.predict.anchor_labels.earlier_anchor`) on the same directory, rates,
-    learned file and time zones, with no standing file (no why names its levels). ``anchor``
+    learned file and time zones, with no standing file (no why names its levels), and with the
+    states' own levels where ``model`` has them (``levels``), as with Missouri's. ``anchor``
     ``None``: nothing keeps other levels. It never raises: a build that fails leaves none and
     says why, and the pass serves."""
     if anchor is None:
@@ -1765,7 +1875,7 @@ def with_earlier(
     try:
         model.earlier_model = build_model(
             model.directory, model.artifact, config, zone_fallback, learned, anchor=anchor,
-            steps=False,
+            steps=False, levels=levels if model.level_error is None else None,
         )  # fmt: skip
     except Exception as error:  # nothing in the second model may darken a pass
         model.earlier_error = type(error).__name__
@@ -4856,7 +4966,7 @@ class _Cell:
     lent: bool = False
     """With ``after``: the record is lent to a district of another state (its base says
     ``borrowed``)."""
-    alert_record: tuple[RecordState, bool] | None = None
+    alert_record: tuple[AlertRecordState, bool] | None = None
     """The rates are this state's own record of the day's alert class, its later days where
     the flag is set (its base says so: :func:`~snowlight.predict.why.base_for`)."""
     record_floor: bool = False

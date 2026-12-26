@@ -101,6 +101,7 @@ from snowlight.predict import (
     record,
     state_highs,
     state_history,
+    state_levels,
     terms_cli,
     terms_file,
     train,
@@ -1406,6 +1407,10 @@ class Pass:
     anchor: Anchor | None = None
     """The storm classes' levels (``serve.anchor``, :mod:`snowlight.predict.anchor`), fitted
     once a process on the live labels of the read record; ``None``: the served chain."""
+    levels: Mapping[str, state_levels.StateCounts] = field(default_factory=dict)
+    """The records of the states whose own level is switched on (``own_part.state_level``,
+    :func:`snowlight.predict.state_levels.load`); empty: every state but Missouri has the class
+    levels."""
     own: OwnParts | None = None
     """Each district's own history for the levels (``own_part``, :func:`own_parts`), asked once
     per serving model; ``None``: off, or its file can't be used, and every chance is without it."""
@@ -1561,9 +1566,16 @@ class Pass:
                 full=standing_full_records(_warn),
                 earlier=earlier,
                 own=own,
+                levels=self.levels,
             )
             if why is not None:
                 _warn(why)
+            if built.level_error is not None:
+                _warn(
+                    f"{state_levels.OFF} ({built.level_error}); every state keeps its class levels"
+                )
+            elif self.levels:
+                _out(f"predict: states at their own level: {', '.join(sorted(self.levels))}")
             if built.part_error is not None:
                 _warn(f"{own_part.OFF} ({built.part_error}); every chance is served without it")
             elif built.part_note is not None:
@@ -1649,6 +1661,7 @@ class Pass:
                 self.zone_fallback,
                 anchor=self.anchor,
                 full=standing_full_records(_warn),
+                levels=self.levels,
             )
             if why is not None:
                 _warn(f"outlook: v3 rates: {why}")
@@ -4518,6 +4531,7 @@ def make_pass(  # pragma: no cover
         learned=learned,
         anchor=anchor,
         own=own_parts(config, host, mode) if serving else None,
+        levels=own_levels(config) if serving else {},
         anchor_report=ANCHOR_REPORT if anchor is not None else None,
         state=load_state(args.state),
         write=args.write,
@@ -5155,6 +5169,13 @@ def served_learned(
     if why is not None:
         _warn(f"{why}; serving the committed model")
     return found
+
+
+def own_levels(config: PredictConfig) -> Mapping[str, state_levels.StateCounts]:
+    """The records of the states whose own level is switched on (``own_part.state_level``), from
+    the pinned file of the checkout: none where no state is, or where the file can't be used
+    (said in one loud line)."""
+    return state_levels.load(config.own_part, _warn, own_part.FOLDER)
 
 
 def own_parts(

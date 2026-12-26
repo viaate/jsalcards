@@ -44,6 +44,7 @@ from snowlight.schemas.predictions import (
     AfterHighBase,
     AlertBase,
     AlertKind,
+    AlertRecordState,
     Base,
     ClassBase,
     CountedWeather,
@@ -175,7 +176,7 @@ def base_for(  # noqa: PLR0913 - the counted days, the chance, where it comes fr
     whole: bool = False,
     thin: bool = False,
     after: RecordState | None = None,
-    alert_record: tuple[RecordState, bool] | None = None,
+    alert_record: tuple[AlertRecordState, bool] | None = None,
     record_floor: bool = False,
     lent: bool = False,
     after_floor: bool = False,
@@ -322,7 +323,7 @@ def class_base(  # noqa: PLR0913 - the day, its chance and what its sentence say
 
 
 def _record_base(
-    asked: Situation, points: int, alert_record: tuple[RecordState, bool], *, floor: bool
+    asked: Situation, points: int, alert_record: tuple[AlertRecordState, bool], *, floor: bool
 ) -> StateRecordBase:
     """A state record's alert day (:func:`base_for` ``alert_record``): it names the alert, or
     the weather of a class that mixes codes; with ``floor``, an ice storm or blizzard warning
@@ -422,7 +423,7 @@ def why_for(  # noqa: PLR0913 - as base_for
     usual: float | None = None,
     tropical: bool = False,
     after: RecordState | None = None,
-    alert_record: tuple[RecordState, bool] | None = None,
+    alert_record: tuple[AlertRecordState, bool] | None = None,
     record_floor: bool = False,
     lent: bool = False,
     after_floor: bool = False,

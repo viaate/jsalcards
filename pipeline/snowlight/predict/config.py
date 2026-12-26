@@ -514,6 +514,9 @@ def each_school_sha256(config: "PredictConfig") -> str:
 OWN_REFUSED: Final = frozenset({"wv", "nm"})
 """The two states whose records are kept for a test and never read (docs/predict.md, "Each
 district's own history"): the own part and the state levels take no setting for them."""
+OWN_LEVEL_STATES: Final = frozenset({"il", "nd", "oh", "ri", "sc"})
+"""The states whose own level may be served in place of the class level (``state_level``): those
+with whole records and a name for it in the published files."""
 _STATE_NAME: Final = r"^[a-z]{2}$"
 
 
@@ -584,6 +587,9 @@ class OwnPartSettings(_Settings):
             raise ValueError(f"own_part.state_level: {refused} are never read")
         if "mo" in self.state_level:
             raise ValueError("own_part.state_level: Missouri has its own (model.alert_levels)")
+        unknown = sorted(set(self.state_level) - OWN_LEVEL_STATES)
+        if unknown or len(set(self.state_level)) != len(self.state_level):
+            raise ValueError(f"own_part.state_level: no level of its own for {unknown}, or twice")
         return self
 
     @property

@@ -120,6 +120,17 @@
       ],
       "type": "string"
     },
+    "AlertRecordState": {
+      "enum": [
+        "MO",
+        "IL",
+        "ND",
+        "OH",
+        "RI",
+        "SC"
+      ],
+      "type": "string"
+    },
     "Base": {
       "description": "Where the chance starts, before any reason.",
       "discriminator": {
@@ -1580,8 +1591,8 @@
           "$ref": "#/$defs/Percent"
         },
         "state": {
-          "$ref": "#/$defs/RecordState",
-          "description": "The state whose own school records the days are (MO: Missouri's)."
+          "$ref": "#/$defs/AlertRecordState",
+          "description": "The state whose own school records the days are (MO: Missouri's). Another state than Missouri names its own alert days only, never the day after or a floor from it."
         },
         "weather": {
           "anyOf": [

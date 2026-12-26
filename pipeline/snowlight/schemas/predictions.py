@@ -535,6 +535,14 @@ Missouri's record of the day after only as far as ``model.day_after_lent`` lends
 (``borrowed``)."""
 
 
+type AlertRecordState = Literal["MO", "IL", "ND", "OH", "RI", "SC"]
+"""A state whose districts start an alert day from its own school records: Missouri's
+(``config/predict.yaml`` ``model.alert_levels``), or one whose own level is switched on
+(``own_part.state_level``, off as committed). Another state's level is its share leaned toward the
+storm class's level where its records hold few storms, so its ``points`` are no count of its days:
+words that say "about N in 100" are Missouri's alone."""
+
+
 type RecordWeather = Literal["advisory", "cold"]
 """The weathers a state's record names its alert days by (``config/predict.yaml``
 ``model.alert_levels``): advisory and cold days mix alert codes."""
@@ -559,8 +567,11 @@ class StateRecordBase(CompactModel):
 
     kind: Literal["state_record"]
     points: Percent
-    state: RecordState = Field(
-        description="The state whose own school records the days are (MO: Missouri's)."
+    state: AlertRecordState = Field(
+        description=(
+            "The state whose own school records the days are (MO: Missouri's). Another state than"
+            " Missouri names its own alert days only, never the day after or a floor from it."
+        )
     )
     alert: AlertKind | None = Field(
         default=None,
@@ -605,6 +616,8 @@ class StateRecordBase(CompactModel):
         named = self.alert is not None or self.weather is not None
         if self.alert is not None and self.weather is not None:
             raise ValueError("a state record names its days by alert or by weather, not both")
+        if self.state != "MO" and (not named or self.floor == "day_after" or self.borrowed):
+            raise ValueError("only Missouri's records count the day after a closing")
         if self.after and not named:
             raise ValueError("only an alert day of a state record is after a closing")
         if self.borrowed and named and self.floor != "day_after":
