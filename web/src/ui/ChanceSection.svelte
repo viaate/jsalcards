@@ -1,8 +1,3 @@
-<script module lang="ts">
-  /** Each section's habit box on the page, so its group names its own title. */
-  let made = 0;
-</script>
-
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Snippet } from 'svelte';
@@ -20,9 +15,6 @@
   }
 
   let { chance, after }: Props = $props();
-
-  made += 1;
-  const habitId = `why-habit-${String(made)}`;
 
   /** The glyph's class for a status, as the legend draws each status. */
   const GLYPHS = {
@@ -195,7 +187,7 @@
     </svelte:boundary>
   {/if}
   {#if parts.why !== null}
-    <WhyBuild why={parts.why} {habitId} />
+    <WhyBuild why={parts.why} />
   {/if}
 </section>
 

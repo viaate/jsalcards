@@ -11,7 +11,7 @@
 
   interface Props {
     ask: HabitAsk;
-    /** The school's name, for the picture and the message. */
+    /** The school's or the district's name, for the picture and the message. */
     name: string;
     link?: (() => string | null) | undefined;
     loadCards?: () => Promise<typeof HabitCards>;
@@ -29,7 +29,6 @@
     };
   });
 
-  const whose = $derived(ask.private ? ('private' as const) : ('public' as const));
   const phrase = $derived.by(() => {
     if (habit === null) return '';
     const { tier, part } = habit;
@@ -38,7 +37,7 @@
   });
   /** Its two sentences, each on a line of its own, with its counts apart so the eye finds them. */
   const lines = $derived(
-    habit === null ? [] : proofParts(whose, habit.none, habit.days, habit.home, habit.near),
+    habit === null ? [] : proofParts(ask.whose, habit.none, habit.days, habit.home, habit.near),
   );
 
   /* The scene, in units of a card 360 wide. */
@@ -78,7 +77,7 @@
     sharer ??= (await loadCards()).createHabitSharer({
       id: ask.id,
       name,
-      whose,
+      whose: ask.whose,
       habit,
       url: () => link?.() ?? null,
     });
@@ -120,9 +119,9 @@
 </script>
 
 <!--
-  How easily the school closes next to those nearby, said the way a friend would: a big phrase, the
+  How easily the school or the district closes next to those nearby, said the way a friend would: a big phrase, the
   counts behind it, and the snowflake standing on its place along the hill. Nothing at all, no box
-  and no words, until the school's own row is read, and for good where there is none.
+  and no words, until its own row is read, and for good where there is none.
 -->
 {#if habit !== null}
   <section

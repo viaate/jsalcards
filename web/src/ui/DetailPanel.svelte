@@ -184,7 +184,7 @@
 
   /** The habit block's code, asked for only by a school that may have one. */
   let HabitCard = $state.raw<typeof HabitCardType | null>(null);
-  const mayHabit = $derived(view.habit !== undefined && view.habit !== null);
+  const mayHabit = $derived(view.habit !== undefined);
   $effect(() => {
     if (!mayHabit || HabitCard !== null) return;
     import('./HabitCard.svelte')
@@ -244,7 +244,7 @@
 </script>
 
 {#snippet habit()}
-  {#if HabitCard !== null && view.habit !== undefined && view.habit !== null}
+  {#if HabitCard !== null && view.habit !== undefined}
     {#key view.id}
       <HabitCard ask={view.habit} name={view.name} {link} />
     {/key}

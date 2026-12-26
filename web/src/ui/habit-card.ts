@@ -34,6 +34,7 @@ import {
   offsets,
   reader,
   row,
+  wrap,
 } from './share-card';
 import type { Face, Row } from './share-card';
 import { canShareFile, save } from './share-cards';
@@ -158,7 +159,9 @@ export function drawHabit(
       const found = even(read, text, r, size, most);
       if (found !== null && fine(size, found)) return { size, lines: found };
     }
-    return { size: least, lines: even(read, text, r, least, most + 1) ?? [text] };
+    // A word longer than the picture is broken, never run off it.
+    const cut = (): string[] => wrap(text, RIGHT - LEFT, (line) => wide(line, r, least));
+    return { size: least, lines: even(read, text, r, least, most + 1) ?? cut() };
   };
 
   // The snow's words from the bottom up: what they need says where the hill stands.
@@ -318,8 +321,13 @@ export function drawHabit(
     say(text, COUNT, count, from, countsAt, i === 0 ? INK.own : INK.big);
     say(of, ENDS, LEAST, from, namesAt, INK.small);
   });
-  say(habitCopy.ask, ASK, plan.ask, LEFT, plan.bottom, INK.big);
-  say(picture.host, NAME, 42, RIGHT - wide(picture.host, NAME, 42), plan.bottom, INK.big);
+  // The two on one line, clear of each other in whatever face the browser has.
+  const site = RIGHT - wide(picture.host, NAME, 42);
+  const asked = lines(habitCopy.ask, ASK, plan.ask, 42, 1, (size) => {
+    return LEFT + wide(habitCopy.ask, ASK, size) + 28 < site;
+  });
+  say(habitCopy.ask, ASK, asked.size, LEFT, plan.bottom, INK.big);
+  say(picture.host, NAME, 42, site, plan.bottom, INK.big);
 }
 
 export async function renderHabit(picture: HabitPicture, kind: HabitKind): Promise<Blob> {

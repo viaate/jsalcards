@@ -39,10 +39,11 @@ Under the map link, a school's page and its district's page have a section heade
 (`history.ts`): what that standing file says of the district (a private school's own row), in the
 words the school panel's why gives it (`app/steps.ts`): for each kind of alert (winter advisory,
 storm warning, cold warning), how often it comes here and the snow usual on its days (the place
-row's title and count, and the snow row's usual), then the district's past days of the kind (the
-habit box's title, key, lead and text). The parts that speak of a day's chance (the place row's
-last sentence, the habit box's ending) are left out, so the section reads the same from build to
-build until the predictions file names a new standing file. It gives pages that otherwise differ
+row's title and count, and the snow row's usual), then the district's past days of the kind: a
+title, the days with no school, with school at home and with school, and how many days with none the
+districts near it had. They are plain counts, with no verdict on the district. The part that speaks
+of a day's chance (the place row's last sentence) is left out, so the section reads the same from
+build to build until the predictions file names a new standing file. It gives pages that otherwise differ
 only in their names and addresses facts of their own (Search Console's "Crawled - currently not
 indexed", Dec 5). There is no section where the standing file could not be read, is for another
 directory than the predictions file's (or that file for another than the pages'), or says
@@ -185,7 +186,7 @@ for the map's code, the directory and the whole chances file. It now opens in th
    school's, a district's or a ZIP code's: the day may be called off, and a chance alone would say
    it is not. The file is asked for again after 1, 2, 4, 8 and 16 seconds.
    On a storm's day the standing file, which changes the numbers of the chance's rows, is read with
-   the answer; on any other day it waits with the rest.
+   the answer; on any other day no panel asks for it.
 2. **The map around it**, made at the place where its small file said in time where that is
    (`web/src/app/near-tiles.ts` asks for its street tiles as the last of the map's code comes);
    else it starts on the country and goes there, as before.
