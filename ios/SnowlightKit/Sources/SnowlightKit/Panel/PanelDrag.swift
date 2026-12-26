@@ -31,7 +31,7 @@ final class FingerPan: UIPanGestureRecognizer {
         if let touch = touches.first {
             lastMove = touch.timestamp
             #if DEBUG
-            Tour.noteTouch(down: true, at: touch.location(in: nil))
+            Tour.noteTouch(down: true, at: touch.location(in: nil), made: touch.timestamp)
             #endif
         }
         super.touchesBegan(touches, with: event)
@@ -49,7 +49,7 @@ final class FingerPan: UIPanGestureRecognizer {
         if let touch = touches.first {
             stood = touch.timestamp - lastMove
             #if DEBUG
-            Tour.noteTouch(down: false, at: touch.location(in: nil))
+            Tour.noteTouch(down: false, at: touch.location(in: nil), made: touch.timestamp)
             #endif
         }
         super.touchesEnded(touches, with: event)
@@ -57,7 +57,7 @@ final class FingerPan: UIPanGestureRecognizer {
 
     #if DEBUG
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        Tour.noteTouch(down: false, at: nil)
+        Tour.noteTouch(down: false, at: nil, made: event.timestamp)
         super.touchesCancelled(touches, with: event)
     }
     #endif

@@ -14,7 +14,7 @@ is in the log ("PROOF not ..."), and the pictures are for a person to look at.
 - `card/`: the live card in the simulator's own Messages, sent and received, before it is told anything, live, closed, without a network, light and
   dark, on an iPhone (`phone`) and an iPad (`ipad`). The few lines of the app it changes are in `change.py`. `run.sh small`, which the workflow
   does not start, does the same on a small iPhone and then takes the app away.
-- `tap/`: the UI tests that tap the map, twelve times over, with what the app heard of the taps on the saved schools' grabber.
+- `tap/`: the UI tests that tap the map, each time on a simulator just made, on a calm Mac and on a busy one, with what the app heard of each finger.
 - `friends/`: friends in Call it, for the branch side/real-friends alone, by `.github/workflows/friends-proof.yml`: two simulators and the server's own
   code (`api/`, from side/real-back) on that Mac, whose clock is set to the made-up game's evening. One makes a group, the other joins by its link, both
   pick, one looks, the server goes away and comes back, and both leave: then the server's tables of friends must be empty (`server`); and the pictures the
