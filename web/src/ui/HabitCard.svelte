@@ -267,6 +267,14 @@
     letter-spacing: -0.042em;
   }
 
+  /* "about snow days" keeps to one line on the narrowest phones. */
+  @media (max-width: 345px) {
+    .phrase:not(.is-short) {
+      font-size: 32px;
+      line-height: 34px;
+    }
+  }
+
   .proof {
     margin-top: 10px;
     font: 500 14px / 20px var(--font-sans);

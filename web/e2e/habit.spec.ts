@@ -601,3 +601,24 @@ test('a school of a district listed next door keeps its own row, and a pick move
   );
   await other.context.close();
 });
+
+test('every phrase keeps to two lines, down to the narrowest phone', async ({ browser }) => {
+  const { context, page, block } = await visit(browser, 'phone', LINKS[0].link, {});
+  await expect(block).toBeVisible(WAIT);
+  const all = [...Object.values(habitCopy.phrases).flat(), ...Object.values(habitCopy.closedToday)];
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 667 });
+    const long = await block.locator('.phrase').evaluate(
+      (line, phrases) =>
+        phrases.filter((phrase) => {
+          line.textContent = phrase;
+          line.classList.toggle('is-short', phrase.length <= 16); // As HabitCard.svelte does.
+          const lines = line.clientHeight / parseFloat(getComputedStyle(line).lineHeight);
+          return lines > 2.1 || line.scrollWidth > line.clientWidth;
+        }),
+      all,
+    );
+    expect(long, `at ${String(width)} px`).toEqual([]);
+  }
+  await context.close();
+});
