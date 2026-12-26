@@ -286,6 +286,9 @@ let tabBarY = 94
 /// The points of a My School picture drawn from a tour fixture, <look>-myschool-<variant>
 /// (M1 5.4), in its look; empty for a variant whose places are not written here.
 func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
+    if variant.hasPrefix("now-") {
+        return outsideNowPoints(look: dark, variant: String(variant.dropFirst(4)))
+    }
     if ["chance", "chance-delay", "night", "calm"].contains(variant) {
         // The line under the chance: 543 to 563, or 567 to 587 under the late start's; on the calm
         // day, whose number stands higher with no badge over it, it has no point.
@@ -452,6 +455,37 @@ func closedDayPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         NamedPoint(x: box.x, y: box.y, expect: .awayFrom(box.ground, 60),
                    what: box.what + " drawn: ink somewhere in the box to " + String(box.toX) + "%, " + String(box.toY) + "%", judged: placesMeasuredHere,
                    runTo: box.toY, run: .someAwayFrom(box.ground, 60), runAcrossTo: box.toX)
+    }
+}
+
+/// The points of what is outside the school now (<look>-myschool-now-<variant>; MySchool/WeatherBlock.swift, ChanceBlock.swift,
+/// WhyPage.swift, Schools/SavedDaysList.swift), measured on iOS app run 52003496403: each a box with some point in it at
+/// least 60 from the panel's sheet.
+func outsideNowPoints(look dark: Bool, variant: String) -> [NamedPoint] {
+    let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
+    let boxes: [(x: Int, y: Int, toX: Int, toY: Int, what: String)]
+    switch variant {
+    case "closed":
+        boxes = [(75, 41, 94, 43, "the degrees beside the big word"), (62, 45, 94, 45, "the town under them"), (5, 51, 60, 53, "the day's snow, the first gray line")]
+    case "delayed":
+        boxes = [(75, 41, 94, 43, "the degrees beside the big word"), (74, 45, 94, 45, "the short title under them"), (5, 55, 60, 56, "the day's snow, the first gray line")]
+    case "nothing":
+        boxes = [(77, 42, 94, 45, "the degrees beside the line"), (65, 47, 94, 47, "the town under them")]
+    case "chance":
+        boxes = [(74, 51, 94, 53, "the bus hour's degrees beside the chance"), (69, 56, 94, 56, "the bus hour under them"), (83, 75, 86, 75, "the bus before 7 AM")]
+    case "why":
+        boxes = [(15, 74, 32, 75, "the bus hour's row"), (5, 87, 80, 90, "what the bus hour is")]
+    case "others":
+        boxes = [(82, 71, 94, 72, "the degrees at the end of a saved school's row")]
+    default:
+        return []
+    }
+    let base = variant == "others" ? mySchoolPoints(look: dark, variant: "others")
+        : [NamedPoint(x: 3, y: 60, expect: .near(sheet, 8), what: "the panel's ground, sheet " + sheet.hex, judged: placesMeasuredHere)]
+    return base + boxes.map { box in
+        NamedPoint(x: box.x, y: box.y, expect: .awayFrom(sheet, 60),
+                   what: box.what + " drawn: ink somewhere in the box to " + String(box.toX) + "%, " + String(box.toY) + "%", judged: placesMeasuredHere,
+                   runTo: box.toY, run: .someAwayFrom(sheet, 60), runAcrossTo: box.toX)
     }
 }
 
@@ -1681,9 +1715,10 @@ struct ShadeBox {
     }
 }
 
-/// The boxes at the foot of Settings, whose last row stands at the same place in every iPhone picture of it
-/// (iOS app run 51257986225: the app's mark 20 to 54 across and 728 to 762 down, its name's ink to 745, the
-/// links' from 750 to 763):
+/// The boxes at the foot of Settings, whose last row stands at the same place in every iPhone picture of it but
+/// -install (worked out from iOS app run 52003496403, whose sentence under the links stood 20 lower: the ring's straight part
+/// 689 to 706 down, the links' ink from 703 to 716). On -install the page is longer than the screen, so its row stands
+/// lower, the ring from 726 to 743 and the links' ink from 740 to 753, as measured there:
 ///   - the ring round the mark, left of it: the drawing's half point in `line`, 25 from the dark page, where
 ///     the mark's own night sky is 9 from it;
 ///   - the two links, no stronger than `ink2`, which is 164 from the page in light and 157 in dark; the name's
@@ -1694,15 +1729,16 @@ func settingsFootBoxes(for picture: String) -> [ShadeBox] {
     guard let page = pageShade(for: picture)?.shade else {
         return []
     }
+    let isLong = picture == "light-settings-install"
     var boxes = [
-        ShadeBox(what: "the ring round the app's mark, at least 16 from the page", top: 738, bottom: 752, left: 19, right: 20, from: page, least: 16),
-        ShadeBox(what: "the last row's links, no stronger than ink2: at most 170 from the page", top: 749, bottom: 764, left: 66, right: 330, from: page, most: 170),
+        ShadeBox(what: "the ring round the app's mark, at least 16 from the page", top: isLong ? 728 : 691, bottom: isLong ? 742 : 705, left: 19, right: 20, from: page, least: 16),
+        ShadeBox(what: "the last row's links, no stronger than ink2: at most 170 from the page", top: isLong ? 739 : 702, bottom: isLong ? 754 : 717, left: 66, right: 330, from: page, most: 170),
     ]
-    if picture == "light-settings-install" {
+    if isLong {
         boxes += [
-            ShadeBox(what: "the bell before the button's words, at least 60 from the page", top: 664, bottom: 688, left: 20, right: 42, from: page, least: 60),
-            ShadeBox(what: "between the bell and the words: the page", top: 664, bottom: 688, left: 43, right: 53, from: page, most: 8),
-            ShadeBox(what: "the line's second line, longer than its time alone: at least 60 from the page", top: 636, bottom: 646, left: 120, right: 180, from: page, least: 60),
+            ShadeBox(what: "the bell before the button's words, at least 60 from the page", top: 654, bottom: 678, left: 20, right: 42, from: page, least: 60),
+            ShadeBox(what: "between the bell and the words: the page", top: 654, bottom: 678, left: 43, right: 53, from: page, most: 8),
+            ShadeBox(what: "the line's second line, longer than its time alone: at least 60 from the page", top: 626, bottom: 636, left: 120, right: 180, from: page, least: 60),
         ]
     }
     return boxes
@@ -1941,9 +1977,9 @@ func noSchoolPoints(_ page: Shade) -> [NamedPoint] {
 /// The pictures of the largest text size that have points of their own, from before the rest had one.
 let largestWithPoints = ["light-myschool-closed-ax5", "light-myschool-closed-next-ax5", "light-callit-first-ax5"]
 
-/// Whether a picture is one of the others at the largest text size (tools/tour.sh, the map list).
+/// Whether a picture is one of the others at the largest text size, or at the first of the accessibility sizes (tools/tour.sh, the map list).
 func isLargest(_ picture: String) -> Bool {
-    picture.hasSuffix("-ax5") && !largestWithPoints.contains(picture)
+    picture.hasSuffix("-ax1") || picture.hasSuffix("-ax5") && !largestWithPoints.contains(picture)
 }
 
 /// The points of a picture at the largest text size, light, judged by eye but for its ground, where no text
@@ -1959,10 +1995,10 @@ func largestPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix("light-pick") {
         return [NamedPoint(x: 90, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere)]
     }
-    if picture.hasPrefix("light-myschool-") && !picture.hasPrefix("light-myschool-why") {
+    let isWhy = picture.hasPrefix("light-myschool-why") || picture.hasPrefix("light-myschool-now-why")
+    if picture.hasPrefix("light-myschool-") && !isWhy {
         return [NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere)]
     }
-    let isWhy = picture.hasPrefix("light-myschool-why")
     return [NamedPoint(x: 2, y: isWhy ? 90 : 60, expect: .near(page, 8), what: "the page's ground at its left edge " + page.hex, judged: placesMeasuredHere)]
 }
 
@@ -2017,7 +2053,7 @@ func namedPoints(for picture: String) -> [NamedPoint] {
         // The open Duo's room drawn small on this iPhone: judged by eye and by its facts.
         return [NamedPoint(x: 50, y: 48, expect: .awayFrom(page.shade, 3), what: "the map in the open room, not the page", judged: false)]
     }
-    if screen == "map" && parts.count > 2 && parts[2] == "saved" {
+    if screen == "map" && (parts.dropFirst(2).first == "saved" || parts.dropFirst(2) == ["now", "saved"]) {
         return savedPoints(look: page.shade.hex == Wanted.pageDark.hex)
     }
     if screen == "map" {
@@ -2026,7 +2062,7 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     if picture == "light-search-open-saved" {
         return searchOpenPoints()
     }
-    if screen == "search" && parts.count > 2 && parts[2] == "saved" {
+    if screen == "search" && (parts.dropFirst(2).first == "saved" || parts.dropFirst(2) == ["now", "saved"]) {
         return searchSavedPoints(page: page.shade)
     }
     if parts.count > 3 && parts[2] == "open" && ["pick", "town", "found", "first"].contains(parts[3]) {

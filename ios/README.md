@@ -506,8 +506,8 @@ left and the top:
 | settings but `-saved` and `-install` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
 | `light-settings-install` (the `map` job: the same, and when this copy stops opening) | as `-saved`; and x 14% to 50%, some point from 71% to 75%, from 76% to 79% and from 83% to 88% | the same; and at least 60 from the `page` color: the line, the button under it and the last row's words |
-| every `<look>-settings*` on the iPhone, at its last row | the boxes from 19, 738 to 20, 752 pt and from 66, 749 to 330, 764 pt | at least 16 from the `page` color: the thin ring round the app's mark; at most 170 from it: the two links, no stronger than `ink2` |
-| `light-settings-install` | the boxes from 20 and 43 to 42 and 53 across, 664 to 688 pt; from 120, 636 to 180, 646 pt | the bell before the button's words, and the page between them; the end of the line over it, whose second line has the date with the time |
+| every `<look>-settings*` on the iPhone, at its last row | the boxes from 19, 691 to 20, 705 pt and from 66, 702 to 330, 717 pt; on `-install`, whose page is longer than the screen, 37 lower | at least 16 from the `page` color: the thin ring round the app's mark; at most 170 from it: the two links, no stronger than `ink2` |
+| `light-settings-install` | the boxes from 20 and 43 to 42 and 53 across, 654 to 678 pt; from 120, 626 to 180, 636 pt | the bell before the button's words, and the page between them; the end of the line over it, whose second line has the date with the time |
 | `light-settings-forced-row` | the same run as on the plain ones | must FAIL: the tour shows the row on this iPhone for this one picture (`-tour.row shown`), the negative sample that shows the run can find a row |
 | `dark-probe` | 10%, 25% | `#12a594`, printed yes or no and never a failure |
 | `duo-closed-*` (the Duo, closed; My School drawn from a fixture below) | 40%, 60% (75% on Call it, which has no school there), but not on the map; on the other tab screens also 25%, 94% | the `page` color: the content left of the system's side controls, and no tab bar along the bottom; 90%, 66% (the side tab platter's glass) printed yes or no |
@@ -541,6 +541,8 @@ left and the top:
 | `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot (printed only on `-closed-next`, whose panel is as high as its room); the panel's words |
 | `light-myschool-open-closed-next` (a closed day with all its cards in that room) | the points above; across y 57% from x 3% to 25% | as above; some point at least 60 from `mapBg`: the marks of the school year's strip |
 | `light-myschool-open-others` (the same rows in that room) | the points above; the boxes from x 3% to 25% at y 49% to 50%, 51% to 52% and 54% to 55% | as above; the heading and the two names, at least 60 from `mapBg` |
+| `<look>-myschool-now-*` (the `map` job: what is outside now) | 3%, 60%; the boxes of `outsideNowPoints` in `tools/pixels.swift` | `sheet` within 8; the degrees, what stands under them, the day's snow, the bus hour's row and its sentence, and the bus before 7 AM: each at least 60 from `sheet` |
+| `<look>-map-now-saved`, `<look>-search-now-saved` | `-map-saved`'s and `-search-saved`'s | the same |
 | `light-map-card` (the `map` job: a tapped school's card) | 9%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8, so the two stand side by side; the ring round the school's light, in ink, at least 150 from the map |
 | `<look>-map-saved` (the `map` job: the saved schools' days, R39) | 97%, 86%; 50%, 54%; across x 5% to 50% at y 63%, 70%, 77% and 85%; the boxes from 5%, 64% and 71% to 7%, 2% lower; the box from 16%, 91% to 24%, 92%; down x 70% from 25% to 28% | `sheet` within 8, over the tab bar; the grabber within 16; each row's name and "Add a school", and the first two's status shapes, at least 60 from `sheet`; the tab bar's glass within 14 of `sheet` all over, so no row shows through it; the lights over the sheet at least 60 from `mapBg` |
 | `light-map-saved-open` (the same in the open Duo's room) | 47%, 60% and 21%, 62%; down x 44% and 90% from y 42% to 62%; the boxes from x 3% to 25% at y 38%, 41% and 44%, 1% high | the map beside the panel and under its foot, `mapBg` within 8; the bare map all the way, within 16, so the country keeps clear of the panel and of the side controls; each row's words at least 60 from it |
@@ -1663,8 +1665,9 @@ phone, and how a read of one goes never changes which of the two live roots the 
 Settings says where it comes from, under the links to the page about the guesses and the privacy policy (`Screens/SettingsFoot.swift`).
 Tests: `WeatherFilesTests`, `WeatherRunTests`, over files the pipeline's own code made of made-up schools
 (`Fixtures/weather/`, `Fixtures/tour/tour-now-*.json`). Pictures, all of the `map` job: `<look>-myschool-now-closed`, `-delayed`,
-`-nothing`, `-chance`, `-why` and `-others`, `<look>-map-now-saved` and `<look>-search-now-saved`; and at the largest text all of
-those, light, but `-others` and Search's.
+`-nothing`, `-chance`, `-why` and `-others`, `<look>-map-now-saved` and `<look>-search-now-saved`; and at the largest text
+Closed's, the chance's, the Why page's and the Map tab's, light. There the weather lies under the bar on My School, so Closed's, the late
+start's, the chance's and nothing's are also taken at the first of the accessibility sizes (`-ax1`).
 
 ### What the renders add to a status's page
 

@@ -142,7 +142,14 @@ final class TourWordsTests: XCTestCase {
     func testWhatIsOutsideNow() throws {
         for (name, files) in Self.now {
             let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/\(name).json"), viewerZone: nil), name)
-            try hold(files, to: name == "tour-now-chance" ? try live(name) : mySchoolModel(input))
+            let model = name == "tour-now-chance" ? try live(name) : mySchoolModel(input)
+            // Under a status of the day the schools around come after the page's own words, as the tour writes them.
+            if case .posted = model.lead {
+                let around = try XCTUnwrap(MapLiveInput.around(input, town: try FixtureFile.data("tour/tour-map-town.json")))
+                try hold(files, to: model, try XCTUnwrap(nearby(mapLive(around), under: model)))
+            } else {
+                try hold(files, to: model)
+            }
         }
     }
 

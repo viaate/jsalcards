@@ -568,12 +568,9 @@ if [ "$TOUR_SET" = map ]; then
   # word leaves room for the short title alone, a day with nothing posted, a chance with the bus hour's temperature and
   # its Why page, and the saved schools' rows with theirs, in the Map tab's sheet, at My School's foot and in
   # Search (-tour.weather shown, Tour/TourDays.swift), each in both looks. Here for the time this job has left.
-  status_bar_at "8:20"
+  status_bar_at "8:14"
   for mode in light dark; do
     shoot "$mode" "$mode-myschool-now-closed" myschool diff -tour.fixture tour-now-closed
-  done
-  status_bar_at "6:55"
-  for mode in light dark; do
     shoot "$mode" "$mode-myschool-now-delayed" myschool diff -tour.fixture tour-now-delayed
   done
   status_bar_at "10:12"
@@ -653,14 +650,23 @@ if [ "$TOUR_SET" = map ]; then
   large light-school-page settings -tour.page tour-details
   # What is outside now, at that size.
   large light-map-now-saved map -tour.camera national -tour.lights storm -tour.schools storm -tour.weather shown
-  large light-myschool-now-delayed myschool -tour.fixture tour-now-delayed
-  status_bar_at "8:20"
-  large light-myschool-now-closed myschool -tour.fixture tour-now-closed
-  status_bar_at "10:12"
-  large light-myschool-now-nothing myschool -tour.fixture tour-now-nothing
   status_bar_at "8:14"
+  large light-myschool-now-closed myschool -tour.fixture tour-now-closed
   large light-myschool-now-chance myschool -tour.fixture tour-now-chance -tour.read live
   large light-myschool-now-why myschool -tour.fixture tour-now-chance -tour.read live -tour.why open
+  # There the weather lies under the bar, so it is pictured at the first of the accessibility sizes too, where the page
+  # is laid out in the same way: <picture>-ax1.
+  larger() {
+    local name=$1; shift
+    WORDS_OF=$name
+    shoot light "$name-ax1" myschool diff "$@" -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityM
+    WORDS_OF=""
+  }
+  larger light-myschool-now-closed -tour.fixture tour-now-closed
+  larger light-myschool-now-delayed -tour.fixture tour-now-delayed
+  larger light-myschool-now-chance -tour.fixture tour-now-chance -tour.read live
+  status_bar_at "10:12"
+  larger light-myschool-now-nothing -tour.fixture tour-now-nothing
   exit $FAILED
 fi
 

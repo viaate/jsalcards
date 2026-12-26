@@ -121,7 +121,7 @@ private struct SavedDayLabel: View {
             weather.symbol.image
                 .resizable()
                 .scaledToFit()
-                .frame(width: sign, height: sign)
+                .frame(width: weather.signWidth(sign), height: sign)
                 .accessibilityHidden(true)
             ShownLabel(weather.value)
                 .typeStyle(.textStrong)

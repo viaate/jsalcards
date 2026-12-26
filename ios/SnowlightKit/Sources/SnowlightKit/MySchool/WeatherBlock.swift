@@ -58,7 +58,7 @@ struct WeatherBlock: View {
             weather.symbol.image
                 .resizable()
                 .scaledToFit()
-                .frame(width: sign, height: sign)
+                .frame(width: weather.signWidth(sign), height: sign)
                 .accessibilityHidden(true)
             ShownLabel(weather.value)
                 .typeStyle(.weatherValue)
@@ -78,6 +78,12 @@ struct WeatherBlock: View {
 }
 
 extension MySchoolModel.Weather {
+    /// How wide its sign is in a place `side` high: a thermometer is as wide as it is drawn, so that it stands as near
+    /// its number as the cloud does.
+    func signWidth(_ side: CGFloat) -> CGFloat? {
+        kind == .mild ? nil : side
+    }
+
     /// Its sign.
     var symbol: SymbolName {
         switch kind {
