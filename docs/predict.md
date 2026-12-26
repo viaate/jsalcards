@@ -4748,14 +4748,16 @@ runs out of time fails as one from a dead host does.
 | Outlook's forecast; the newest run between passes | 10 s a step | 90 s; 15 s | a skipped sample; no extra pass |
 | Active alerts | 30 s | one try | the pass is dark, the next check tries again in 5 minutes |
 | Alert history, up to 40 pages | 30 s a page | 120 s | as in item 8 above |
-| The deployed directory | 60 s | 150 s of asking, 60 s of it kept for the site itself; the waits for a deploy (4 minutes at most) and for a new copy on the site (2 minutes) apart | GitHub's small artifact, then its whole one, then the site's own files; dark when none reads |
+| The deployed directory | 60 s | 300 s of asking, 150 s of it kept for the site itself; the waits for a deploy (4 minutes at most) and for a new copy on the site (2 minutes) apart | GitHub's small artifact, then its whole one, then the site's own files; dark when none reads |
 | Zone and county map, at a run's start | 60 s | 120 s | the saved copy |
 | The live host (reads, the upload) | 60 s | 3 tries at an upload | as before; the upload is tried at the next pass |
 | Notifications, the evidence, the heights | 30 s; 60 s; 60 s | as before | as before |
 
 The limits come from real sizes. The active alerts were 0.3 MB in 0.5 s and a page of 500 alerts 2.1 s
 on Dec 25, 2026; the chances' commit is 18 MB at its widest, which 60 s carry at 0.3 MB/s. A whole
-pass took 16 to 42 s that day, and 84 s at a run's start. No answer is kept past 64 MB as sent (512 MB for
+pass took 16 to 42 s that day, and 84 s at a run's start. The deployed directory is 92 small
+requests one after another, 10 to 12 s of asking on Dec 26, 2026: it still reads when they take ten
+times as long. No answer is kept past 64 MB as sent (512 MB for
 the site's whole artifact, 140 MB now, which is read only when the small one does not read).
 
 **What is left.** GitHub is asked several times a pass, and each of those may take its own 60 s: a

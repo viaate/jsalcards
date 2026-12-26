@@ -2,6 +2,7 @@
 loop, on a real socket, against the made-up hosts of :mod:`predict.slow_host`. The live limits are
 cut to about a second; a reader with no limit on the whole answer fails here at :data:`ENDS`."""
 
+import functools
 import sys
 import threading
 from collections.abc import Callable
@@ -36,6 +37,12 @@ SECONDS = 1.0
 FORECAST_SECONDS = 1.5
 """More, since the next pass's whole read of a well host must fit in it on a loaded machine."""
 ENDS = 5.0
+LIVE_LIMITS = {
+    name: getattr(inputs, name) for name in ("DIRECTORY_SECONDS", "SITE_SECONDS", "WHOLE_SECONDS")
+}
+"""The directory's limits as a pass has them, before the tests cut them."""
+GITHUB_ASKING, SITE_ASKING = 3.1, 9.0
+"""The seconds one read of the live directory asked GitHub, then the site, on Dec 26, 2026."""
 DAY = date(2026, 1, 7)
 AT = world.utc("2026-01-07T03:30:00")
 
@@ -284,6 +291,54 @@ def test_a_slow_small_artifact_leaves_the_whole_one_its_time(
         )
     assert not isinstance(found, BaseException), found
     assert found.stamp == deployed_site.NEW.stamp()
+
+
+@pytest.mark.parametrize("artifact", [True, False], ids=["artifact", "no artifact"])
+def test_the_directory_is_read_from_hosts_ten_times_slower(
+    artifact: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The live limits, on a clock of the test's own that every answer moves on. With no artifact
+    the site is read twice."""
+    pages = _site(monkeypatch)
+    for name, seconds in LIVE_LIMITS.items():
+        monkeypatch.setattr(inputs, name, seconds)
+    edition = deployed_site.NEW.to_json_bytes()
+    pages.archive = deployed_site._artifact(
+        deployed_site._site(deployed_site.NEW_META, edition=edition)
+    )
+    now, costs, asked = [0.0], {"api": 0.0, "cdn": 0.0}, {"api": 0, "cdn": 0}
+
+    def moved(host: str, answer: Callable[[httpx.Request], httpx.Response]) -> Any:
+        def one(request: httpx.Request) -> httpx.Response:
+            asked[host] += 1
+            now[0] += costs[host]
+            return answer(request)
+
+        return one
+
+    monkeypatch.setattr(pages, "api", moved("api", pages.api))
+    monkeypatch.setattr(pages, "cdn", moved("cdn", pages.cdn))
+    limit = functools.partial(
+        bounded.Limit,
+        clock=lambda: now[0],
+        pause=lambda seconds: now.__setitem__(0, now[0] + seconds),
+    )
+    monkeypatch.setattr(bounded, "Limit", limit)
+
+    def read() -> object:
+        return inputs.read_deployed(deployed_site.SITE, deployed_site.REPO, "token").stamp
+
+    held = [
+        {"name": name, "expired": False, "archive_download_url": f"{inputs.GITHUB_API}/download"}
+        for name in (DIRECTORY_ARTIFACT, PAGES_ARTIFACT)
+    ]
+    pages.artifacts = held
+    assert read() == deployed_site.NEW.stamp()  # how many answers one read is on this site
+    costs |= {"api": 10 * GITHUB_ASKING / asked["api"], "cdn": 10 * SITE_ASKING / asked["cdn"]}
+    pages.artifacts = held if artifact else []
+    before = now[0]
+    assert read() == deployed_site.NEW.stamp()
+    assert now[0] - before >= 10 * SITE_ASKING * (1 if artifact else 1.9)
 
 
 def test_a_forecast_answer_past_its_bytes_is_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:
