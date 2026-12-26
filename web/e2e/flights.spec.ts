@@ -158,12 +158,14 @@ interface OwnTime {
 
 /**
  * Keeps the page's own time: the milliseconds it had to itself, told on every BEAT_MS by its real
- * timers. A frame that holds the page counts as two beats at most, however long the hold: without
- * a graphics card the map's first frame over streets holds it for 7 s and more on a busy machine
- * (e2e/app.spec.ts FIRST_FLIGHT_MS), and every timer of the page's with it, which no phone does. A
- * wait of the page's own counts in full. It notes when each of `marks` (a selector, and the whole
- * text it must have) is first there. Called before anything sets the page's clock, so its timers
- * are the browser's own.
+ * timers. A frame counts as two beats at most, however long it holds the page and however late the
+ * browser gives it: without a graphics card the map's first frame over streets holds the page for
+ * 7 s and more on a busy machine (e2e/app.spec.ts FIRST_FLIGHT_MS), and every timer of the page's
+ * with it, or keeps the next frame from it as long, which no phone does. A wait of the page's own
+ * counts in full, but for the part of it that falls in such a frame. It notes when each of `marks`
+ * (a selector, and the whole text it must have) is first there. Only for a page whose date is fixed
+ * by fixDate below, never by page.clock, which can make a wait of the page's longer than the page
+ * asked for.
  */
 async function keepOwnTime(
   page: Page,
@@ -175,13 +177,38 @@ async function keepOwnTime(
       const now = performance.now.bind(performance);
       let last = now();
       let told = 0;
-      const ran = (): number => told + Math.min(now() - last, 2 * beat);
-      const tick = (): void => {
+      /** When each frame the page waits for was asked for, the longest wait first. */
+      const frames = new Map<number, number>();
+      const ran = (): number => {
+        const [asked = Infinity] = frames.values();
+        return told + Math.max(0, Math.min(now(), last + 2 * beat, asked + 2 * beat) - last);
+      };
+      const tell = (): void => {
         told = ran();
         last = now();
+      };
+      const tick = (): void => {
+        tell();
         wait(tick, beat);
       };
       wait(tick, beat);
+      const ask = window.requestAnimationFrame.bind(window);
+      const cancel = window.cancelAnimationFrame.bind(window);
+      window.requestAnimationFrame = (draw) => {
+        tell();
+        const id = ask((time) => {
+          tell();
+          frames.delete(id);
+          draw(time);
+        });
+        frames.set(id, now());
+        return id;
+      };
+      window.cancelAnimationFrame = (id) => {
+        tell();
+        frames.delete(id);
+        cancel(id);
+      };
       const seen: Partial<Record<string, number>> = {};
       new MutationObserver(() => {
         for (const [name, [selector, text]] of Object.entries(wanted)) {
@@ -210,6 +237,31 @@ async function cameAt(page: Page, name: string, timeout?: number): Promise<numbe
     { polling: 100, timeout: timeout ?? 30_000 },
   );
   return (await at.jsonValue()) ?? Infinity;
+}
+
+/**
+ * Stops the page's calendar at `now`, before it opens or while it is open, and nothing else (as
+ * app.spec.ts fixDate): its timers and frames stay the browser's own. For a check that holds the
+ * page to seconds. page.clock runs both itself, and where a frame has held the page it sets its
+ * own time back by as long as that hold lasted: a timer the page set just as the hold ended then
+ * runs that much late. So the page's 2 s wait after a failed read took 10 s where the map had held
+ * the page for 8, and all 10 counted as the page's own (CI run 51986053723).
+ */
+async function fixDate(page: Page, now: Date): Promise<void> {
+  const fix = (time: number): void => {
+    class FixedDate extends Date {
+      constructor(...args: unknown[]) {
+        super(...((args.length === 0 ? [time] : args) as [number]));
+      }
+
+      static override now(): number {
+        return time;
+      }
+    }
+    globalThis.Date = FixedDate as unknown as DateConstructor;
+  };
+  await page.addInitScript(fix, now.getTime());
+  await page.evaluate(fix, now.getTime());
 }
 
 /** The tags the map's overlay shows now, each with its look (layer.ts writes them on it). */
@@ -2062,7 +2114,7 @@ test('reads the flight chances again within seconds of a first read that failed'
     failed: ['.fl-updated', 'We could not read the flight chances just now.'],
     read: ['.fl-updated', 'Updated 5 min ago'],
   });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let asked = 0;
   await page.route('**/data/flights/latest.json', async (route) => {
@@ -2093,7 +2145,7 @@ test('asks for the flight chances again within seconds while the waivers file ne
     failed: ['.fl-updated', 'We could not read the flight chances just now.'],
     read: ['.fl-updated', 'Updated 5 min ago'],
   });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let waivers = 0;
   await page.route('**/data/flights/waivers.json', () => {
@@ -2158,7 +2210,7 @@ test('draws the airports soon after one failed read of their list, with no reloa
     read: ['.fl-updated', 'Updated 5 min ago'],
     airports: ['canvas.flights-airport-tags'],
   });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let asked = 0;
   await page.route('**/flights/airports.json', async (route) => {
@@ -2747,7 +2799,7 @@ test('reads again at once when a phone wakes the next day, never yesterday’s c
 
 test('reads again within seconds when the read as a phone wakes fails', async ({ page }) => {
   await keepOwnTime(page, { today: ['[data-testid="flights-answer"] .fl-hero-number', '2%'] });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000), mciCancel: 300 });
   await page.goto('/?mode=flights&airport=MCI');
   const number = page.getByTestId('flights-answer').locator('.fl-hero-number');
@@ -2763,7 +2815,7 @@ test('reads again within seconds when the read as a phone wakes fails', async ({
     if (reads === 1) await route.fulfill({ status: 503, body: '' });
     else await route.fallback();
   });
-  await page.clock.setFixedTime(nextDay);
+  await fixDate(page, nextDay);
   const wokeAt = await ownTime(page);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   expect((await cameAt(page, 'today')) - wokeAt).toBeLessThan(15_000);
