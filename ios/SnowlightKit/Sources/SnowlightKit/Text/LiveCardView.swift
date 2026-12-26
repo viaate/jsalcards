@@ -36,29 +36,27 @@ struct LiveCardView: View {
 
     var body: some View {
         GeometryReader { room in
-            CardFace(
-                hill: card.hill,
-                plan: CardPlan(width: Double(room.size.width), height: Double(room.size.height), grown: Double(setting) / 100, hasRows: card.hill.isTwoRows)
-            )
-        }
-        .overlay(alignment: .topLeading) {
-            if isPicture {
-                icon
-            }
+            let plan = CardPlan(width: Double(room.size.width), height: Double(room.size.height), grown: Double(setting) / 100, hasRows: card.hill.isTwoRows)
+            CardFace(hill: card.hill, plan: plan)
+                .overlay(alignment: .topLeading) {
+                    if isPicture {
+                        icon(CGFloat(plan.iconShare))
+                    }
+                }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.spoken.text)
     }
 
     /// Under Messages' own icon, which is 31 by 24 points at 5 and 6.
-    private var icon: some View {
+    private func icon(_ share: CGFloat) -> some View {
         GlyphName.appIcon.decorative
             .resizable()
             .scaledToFill()
-            .frame(width: 29, height: 22)
+            .frame(width: 29 * share, height: 22 * share)
             .clipShape(Capsule(style: .continuous))
-            .padding(.leading, 6)
-            .padding(.top, 7)
+            .padding(.leading, 6 * share)
+            .padding(.top, 7 * share)
     }
 
     /// The size it asks for in a room this wide, with text this much larger than usual.

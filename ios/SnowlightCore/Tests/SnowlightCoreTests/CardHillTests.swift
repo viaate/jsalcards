@@ -415,6 +415,9 @@ final class CardHillTests: XCTestCase {
                         let plan = CardPlan(width: wide, height: high, grown: grown, hasRows: hasRows)
                         XCTAssertLessThanOrEqual(plan.height, high + 1.001)
                         XCTAssertGreaterThanOrEqual(plan.height, min(high, asked) - asked * 0.1 - 1)
+                        // The icon the card draws itself ends before the name, on a card pressed low by a keyboard too.
+                        XCTAssertLessThan(35 * plan.iconShare, plan.nameFrom)
+                        XCTAssertEqual(18 * plan.iconShare, plan.nameAt, accuracy: 1e-9)
                         let end = plan.lineAt + plan.lineStep + 0.25 * plan.lineSize
                         XCTAssertLessThan(end, plan.height)
                         XCTAssertGreaterThanOrEqual(plan.hill.top * plan.unit, plan.nameRoom)

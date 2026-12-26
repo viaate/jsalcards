@@ -30,6 +30,8 @@ public struct CardPlan: Sendable {
     public let nameSize: Double
     public let nameAt: Double
     public let nameRoom: Double
+    /// The app's icon beside it, to its usual size, where the card draws that itself: smaller where all of the card is.
+    public let iconShare: Double
     /// The big thing's baseline, and the number's and the word's largest sizes.
     public let bigAt: Double
     public let numberSize: Double
@@ -91,7 +93,8 @@ public struct CardPlan: Sendable {
         self.hasRows = rows
         side = 23.4 * u
         // Beside Messages' own icon, which is no larger on a larger card.
-        nameFrom = min(42.7, 42.7 * u)
+        iconShare = min(1, u)
+        nameFrom = 42.7 * iconShare
         nameTo = width - 14 * u
         nameAt = min(18, 18 * u)
         bigAt = 214 * u + top
