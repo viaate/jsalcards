@@ -26,7 +26,7 @@ public struct HillInk: Equatable, Sendable {
         switch light {
         case .chance:
             return HillInk(
-                sky: [TokenColor(0x0E2E2C), TokenColor(0x143F3C)], dim: TokenColor(0x245F59), light: [TokenColor(0x5FE3CC), TokenColor(0x45D4BD)], snow: white,
+                sky: [TokenColor(0x0E2E2C), TokenColor(0x143F3C)], dim: TokenColor(0x2C736C), light: [TokenColor(0x5FE3CC), TokenColor(0x45D4BD)], snow: white,
                 big: TokenColor(0x5FE3CC), name: TokenColor(0xB4D6D1), ink: TokenColor(0x143F3C), small: TokenColor(0x143F3C)
             )
         case .posted(.closed, isNew: true):
