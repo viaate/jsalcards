@@ -1,8 +1,0 @@
-
-enum ProofLog {
-    static func say(_ line: String) {
-        guard let file = SharedPlace.folder()?.appendingPathComponent("asked.txt") else { return }
-        let all = ((try? String(contentsOf: file, encoding: .utf8)) ?? "") + "\(Date()) " + line + "\n"
-        try? Data(all.utf8).write(to: file, options: .atomic)
-    }
-}
