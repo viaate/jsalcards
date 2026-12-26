@@ -54,6 +54,13 @@ public struct CardHill: Equatable, Sendable {
         return line.isEmpty && !rows.isEmpty
     }
 
+    /// What a room too low for the card has of it: the big thing, or the whole sentence, and the line under it. Never empty.
+    public var few: (big: [ShownText], small: ShownText?) {
+        let under = line.first ?? rows.first?.first
+        let big = [sentence ?? word, sign].compactMap { $0 }
+        return big.isEmpty ? ([under ?? name], nil) : (big, under)
+    }
+
     /// Whether a chance is said.
     var isChance: Bool {
         if case .chance = light {

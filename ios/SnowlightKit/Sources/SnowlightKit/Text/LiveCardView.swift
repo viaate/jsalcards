@@ -37,12 +37,21 @@ struct LiveCardView: View {
     var body: some View {
         GeometryReader { room in
             let plan = CardPlan(width: Double(room.size.width), height: Double(room.size.height), grown: Double(setting) / 100, hasRows: card.hill.isTwoRows)
-            CardFace(hill: card.hill, plan: plan)
-                .overlay(alignment: .topLeading) {
-                    if isPicture {
-                        icon(CGFloat(plan.iconShare))
+            if CardPlan.isLow(Double(room.size.height)) {
+                LowCard(hill: card.hill)
+                    .overlay(alignment: .topLeading) {
+                        if isPicture {
+                            icon(1)
+                        }
                     }
-                }
+            } else {
+                CardFace(hill: card.hill, plan: plan)
+                    .overlay(alignment: .topLeading) {
+                        if isPicture {
+                            icon(CGFloat(plan.iconShare))
+                        }
+                    }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.spoken.text)
@@ -63,6 +72,38 @@ struct LiveCardView: View {
     static func size(in width: CGFloat, grown: CGFloat, hasRows: Bool = false) -> CGSize {
         let own: Double = CardPlan.width(in: Double(width), grown: Double(grown))
         return CGSize(width: CGFloat(own), height: CGFloat(CardPlan.height(width: own, grown: Double(grown), hasRows: hasRows)).rounded(.up))
+    }
+}
+
+/// The card in a bubble Messages keeps too low for the hill: its words alone, in the sky, beside Messages' icon.
+private struct LowCard: View {
+    let hill: CardHill
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                ForEach(hill.few.big.indices, id: \.self) { at in
+                    ShownLabel(hill.few.big[at])
+                }
+                if let day = hill.day {
+                    ShownLabel(day)
+                        .padding(.leading, 5)
+                }
+            }
+            .font(Font.system(size: 15, weight: Font.Weight.bold))
+            .lineLimit(2)
+            if let small = hill.few.small {
+                ShownLabel(small)
+                    .font(Font.system(size: 12, weight: Font.Weight.semibold))
+                    .lineLimit(1)
+            }
+        }
+        .minimumScaleFactor(0.6)
+        .foregroundStyle(Color.fixed(CardPlan.name(hill.light)))
+        .padding(.leading, 43)
+        .padding(.trailing, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Color.fixed(HillInk.of(hill.light).sky[0]))
     }
 }
 

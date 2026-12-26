@@ -62,6 +62,12 @@ public struct CardPlan: Sendable {
         return room >= usualWidth / 2 ? min(own, room) : own
     }
 
+    /// Whether a room is so low that the words of a card in it could not be read: it then has a few of them alone (`CardHill.few`).
+    /// A room of no height is none yet, and no low one.
+    public static func isLow(_ height: Double) -> Bool {
+        return height >= 1 && height < 100
+    }
+
     /// The card in a room it is given. A bubble that is too low for the text the phone has now takes the largest it has
     /// room for, and one that is too low for the card itself has all of it smaller; one that is higher has more sky.
     /// With no room at all, as in a first layout, it is the usual card.

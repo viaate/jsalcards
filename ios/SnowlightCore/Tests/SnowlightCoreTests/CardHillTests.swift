@@ -227,6 +227,9 @@ final class CardHillTests: XCTestCase {
                 XCTAssertEqual(big + lines.compactMap { $0.first.map(plain) }, says, line: line)
             }
             XCTAssertFalse(says.contains(""), line: line)
+            // And in a bubble too low for the hill.
+            let few = card.hill.few
+            XCTAssertEqual((few.big + [few.small].compactMap { $0 }).map(plain), says, line: line)
             XCTAssertEqual(card.hill.name.drawnString, "Snowlight", line: line)
             XCTAssertTrue(plain(card.spoken).hasPrefix("Snowlight. ") && card.spoken.drawnString.count > 12, line: line)
             // Drawn first, it is there whole at once.
@@ -502,6 +505,18 @@ final class CardHillTests: XCTestCase {
                 XCTAssertEqual(plan.hill.width * plan.unit, 240, accuracy: 1e-9)
             }
         }
+    }
+
+    /// A room too low to read the card in has its few words alone; one with no height yet is the usual card's.
+    func testALowRoomHasTheFewWords() throws {
+        XCTAssertEqual([-1, 0, 1, 60, 99, 100, 262, Double.nan].map { CardPlan.isLow($0) }, [false, false, true, true, true, false, false, false])
+        let now = try teller("2027-01-11T22:03:00Z")
+        func few(_ kind: CardWord.Kind) throws -> [String] {
+            let own = now.hill(try word(kind, "2027-01-11T22:02:00Z")).few
+            return (own.big + [own.small].compactMap { $0 }).map(plain)
+        }
+        XCTAssertEqual(try few(.chance(0.41)), ["41", "%", "Chance of no school"])
+        XCTAssertEqual(try few(row(.closed)).first, "Closed")
     }
 
     /// The letters in the snow and in the sky can be read: at least 4.5 to 1 on what is behind them.
