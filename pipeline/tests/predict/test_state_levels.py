@@ -222,10 +222,17 @@ def differs(world: own.World, model: ServeModel, day: date = WEEKDAY) -> set[tup
     return found
 
 
-def test_off_as_committed(world: own.World) -> None:
+def test_the_committed_config_names_no_day_but_the_signed_ones() -> None:
+    """Off, or the first days that the winters before said are better served so (docs/predict.md,
+    "A state's own level"): Ohio's advisory days, and North Dakota's two classes."""
+    committed = PredictConfig.load().own_part.state_level
+    assert committed in ({}, {**OHIO_FIRST, "nd": {"advisory": ("first",), "warning": ("first",)}})
+
+
+def test_off_no_level_is_read_and_the_model_is_the_one_without_it(world: own.World) -> None:
     config = PredictConfig.load()
-    assert config.own_part.state_level == {}
-    assert cli.own_levels(config) == {}
+    off = config.model_copy(update={"own_part": OwnPartSettings()})
+    assert cli.own_levels(off) == {}
     model = built(world, {})
     assert own.same(model, world.plain)
     assert model.level_model is None
@@ -286,14 +293,6 @@ def test_a_first_day_starts_from_the_state_s_share(world: own.World) -> None:
     assert own.same(of_level, world.plain, rows=~ohio)
 
 
-@pytest.mark.parametrize("warned", [False, True])
-def test_an_advisory_day_stays_under_the_district_s_own_warning_day(
-    world: own.World, monkeypatch: pytest.MonkeyPatch, warned: bool
-) -> None:
-    """By the state's share its first advisory days would start over many of its warning days.
-    They stop at those, and then go under them until the forecast can move the day."""
-    first, storms = (4400, 700) if warned else (4950, 980)
-    lines = [line.replace("2700", str(first)).replace("3400", str(first + 700)) for line in OHIO]
 NEAR_WARNING: Final = [line.replace("2700", "4300").replace("3400", "5000") for line in OHIO]
 """Ohio closing on so many first advisory days that they start near many of its warning days."""
 
@@ -367,12 +366,21 @@ def test_a_district_s_own_part_never_takes_the_forecast_out_of_its_days(world: o
     assert (model.p[none, k] > model.plain.p[none, k]).any()
 
 
+@pytest.mark.parametrize("warned", [False, True])
+def test_an_advisory_day_stays_under_the_district_s_own_warning_day(
+    world: own.World, monkeypatch: pytest.MonkeyPatch, warned: bool
+) -> None:
+    """By the state's share its first advisory days would start over many of its warning days.
+    They stop at those, and then go under them until the forecast can move the day."""
+    first, storms = (4400, 700) if warned else (4950, 980)
+    lines = [line.replace("2700", str(first)).replace("3400", str(first + 700)) for line in OHIO]
     lines = [
         line.replace("980,", f"{storms},").replace("1200,", f"{storms + 220},") for line in lines
     ]
     switch: Switch = (
         {"oh": {"advisory": ("first",), "warning": ("first",)}} if warned else OHIO_FIRST
     )
+    ohio, k = world.mine("oh"), SITUATION_POSITION["advisory"]
     of_level = built(world, switch, lines=lines).level_model
     assert of_level is not None
     warning = of_level.p[ohio, SITUATION_POSITION["ice"]]
@@ -383,7 +391,6 @@ def test_a_district_s_own_part_never_takes_the_forecast_out_of_its_days(world: o
     assert before is not None
     assert (before.p[ohio, k] <= warning).all()
     assert (before.p[ohio, k] == warning).any()
-    ohio, k = world.mine("oh"), SITUATION_POSITION["advisory"]
 
 
 def test_the_warnings_are_one_class(world: own.World) -> None:

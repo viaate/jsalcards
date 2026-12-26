@@ -607,7 +607,7 @@ def storm(day: Mapping[str, Any]) -> bool:
         "winter_storm_warning",
         "blizzard_warning",
         "ice_storm_warning",
-        "lake_effect_snow_warning",
+        "lake_snow",
     }
 
 
@@ -706,6 +706,30 @@ def rows_of(folder: Path) -> list[dict[str, Any]]:
     for path in sorted(folder.glob("*.jsonl")):
         found += [json.loads(line) for line in path.read_bytes().splitlines()]
     return found
+
+
+def test_a_day_that_serves_c_shows_the_same_chance_with_the_part_and_without(told: Told) -> None:
+    """C never has the part: where it serves, the day's start moves and C's own step takes it
+    back, so the chance shown is the same one."""
+
+    def step(day: Mapping[str, Any]) -> int | None:
+        found = [r["points"] for r in day.get("why", {}).get("reasons", ()) if r["kind"] == "trial"]
+        return found[0] if found else None
+
+    served = taken_back = 0
+    for without, with_part in told.files():
+        for a, b in zip(without["districts"], with_part["districts"], strict=True):
+            for one, two in zip(a["days"], b["days"], strict=True):
+                if step(one) is None and step(two) is None:
+                    continue
+                served += 1
+                assert one["p_no_school"] == two["p_no_school"]
+                # The late start under C is A's, held under 1 - C.
+                assert abs(one["p_delay"] - two["p_delay"]) < 0.0101
+                moved = two["why"]["base"]["points"] - one["why"]["base"]["points"]
+                taken_back += moved != 0
+    assert served > 0
+    assert taken_back > 0
 
 
 def test_the_frozen_record_keeps_the_chance_without_the_part_for_every_fit(told: Told) -> None:
@@ -954,7 +978,8 @@ def test_the_day_a_changed_counts_only_while_the_part_is_served(
             return fair.a_changed()
 
     try:
-        assert asked(CONFIG) == fair.A_CHANGED
+        never = CONFIG.model_copy(update={"own_part": OwnPartSettings()})
+        assert asked(never) == fair.A_CHANGED
         off = config_of(0.0)
         assert off.own_part.a_changed == date(2027, 1, 3)
         assert asked(off) == fair.A_CHANGED

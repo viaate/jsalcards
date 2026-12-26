@@ -698,7 +698,11 @@ def _close(found: Any, want: Any) -> bool:
     return bool(found == want)
 
 
-def test_the_web_s_golden_fixture_is_the_one_python_makes() -> None:
+def test_the_web_s_golden_fixture_is_the_one_python_makes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The fixture's own day, whatever the committed config serves today.
+    monkeypatch.setattr(fair, "a_changed", lambda: fair.A_CHANGED)
     made = json.loads(json.dumps(golden()))
     if os.environ.get("SNOWLIGHT_WRITE_FIXTURES") == "1":
         GOLDEN.write_text(json.dumps(made, indent=2) + "\n", encoding="utf-8")

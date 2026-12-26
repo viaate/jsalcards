@@ -2854,6 +2854,7 @@ itself. Added whole it made the chance worse, in both states it was developed on
 | The morning after the district itself had no school | the raise only, never lowered |
 | Days with no snow or ice alert, cold days, tropical days, days off, days said open | nothing, byte for byte |
 | Private schools | nothing: no record names them |
+| A day that serves the trial's C | nothing in its chance: C never has the part. The day's start has it, and C's own step takes it back. The late start under C is A's, so that can move by a point |
 | Missouri's days off that its record does not count | nothing |
 | West Virginia and New Mexico (ids from 54 and 35) | nothing: their records are kept for a test, and one row of theirs in the file refuses the whole file |
 | North Dakota and Illinois, on days that start from the class level | 0.33 and 0.60 of the strength: they close far less often than the class level says, so the same move would be too many points |
@@ -2871,7 +2872,8 @@ points of a 25% chance. A district outside the states with records can get its f
 
 **Checked again after the parts are in**, every time the model is built: the national limits, the
 forecast's own check, and each state's average chance, which may not move by more than a tenth of a
-point. If one fails, or the file is missing, cut off or not the pinned one, **no part is served in
+point (before the chances are rounded to whole points: in a small state the rounding can add as much
+again). If one fails, or the file is missing, cut off or not the pinned one, **no part is served in
 that pass** and the log says so in one line that starts with `OWN PART OFF`. The rest of the pass is
 what it is without the part.
 
@@ -2933,12 +2935,16 @@ too many.
 
 | State, once each | Raised, advisory days | Lowered, advisory days | Warning days |
 |---|---|---|---|
-| Ohio, 2021-22 on | real, size not sure | real, size not sure | |
+| Ohio, 2021-22 on | real, size not sure | real, size not sure | weak |
 | North Dakota | good | good | good |
-| Rhode Island | too small to tell | too small to tell | too small to tell |
-| South Carolina (fresh) | too small to tell | too small to tell | too small to tell |
+| Rhode Island | weak | weak | weak |
+| South Carolina (fresh) | too few days to tell | too few days to tell | weak |
 | Illinois | | | |
 | **Together, and the strength served** | | | |
+
+Each verdict is read with the days starting from the state's own level, where a move has its right
+size. From the class level, which is too high for North Dakota, its raises and its lowerings are "real,
+size not sure" (0.79 and 0.55) and its warnings good; that is why its strength is cut there (above).
 
 **This table is not finished. The lead fills in the empty fields, the numbers and the strengths after
 Illinois is scored.** Until then no strength is set, and nothing in the code depends on one.
@@ -2950,13 +2956,20 @@ answer whose whole range is under 0 there goes to its weak strength.
 
 1. The file goes into `pipeline/data/records/own/`, its hash into `own_part.sha256`, the strengths into
    `up`, `down` and `warnings` (a state's own number under `states`). With `serve: 0.0` nothing moves.
+   The hash is of the text, not of the packed file. A wrong one would only show as a warning in the
+   log, so a test reads every file the config pins (`test_own_part.py`).
 2. `serve: 1.0` and `a_changed` (the day before the first day served with it) switch it on.
 3. The pass's log then says how many districts have a part, how many move, the largest moves each way
-   and every state's balance. Stop if a state's average moves by more than 0.3 points, or one chance
-   by more than 13 up or 6 down.
+   and every state's balance. The pass itself takes every part out when a state's average moves by more
+   than a tenth of a point (`OWN PART OFF`). Go back if that line is there, or if the log shows a move
+   of more than 15 points up or 8 down, half of that at half strength: about the most the bounds allow.
+   The log's moves are of a day's level. A chance that follows the snow in the forecast can move a
+   little further: in a made-up storm the file of the first five states moved one by 13 points up and
+   10 down at the most with every strength at 1, and by 7 and 5 at half.
 
 **The way back is `serve: 0.0`.** The next predict run serves the chances without it, at the latest
-after 320 minutes; the files may stay.
+after 320 minutes; the files may stay. The fair board then counts from Dec 22, 2026 again, the days
+that had the part among them.
 
 ### A state's own level (a second switch, off)
 
@@ -2986,6 +2999,11 @@ all days (the file's line `all`). The shares stand in `own-levels-ed<n>.csv`, pi
 - **The same checks hold**: the national limits, at most 6 closings a winter, the forecast's check. If
   one fails, no state's own level is served in that pass and the log says so (`STATE LEVEL OFF`).
   An advisory day never starts over the district's own storm warning day.
+- **The forecast can always move the day.** Where the state's level comes so near the district's
+  warning day that no usual snow fits it, the day would show the same chance for an inch of snow as
+  for a foot. There the level goes back toward the class level, a point at a time, until one fits.
+  In Ohio that is 209 of 1,007 districts: 74 start at 47%, the others at 38% to 43%. The log says how
+  many.
 - **With each district's own history on**, the districts of such a day start from the state's level at
   whole strength; the smaller strength of North Dakota and Illinois is for the days that start from
   the class level.
@@ -2999,11 +3017,6 @@ all days (the file's line `all`). The shares stand in `own-levels-ed<n>.csv`, pi
 - A day in the evening file that turns from a first to a later day goes back to the class level and the
   floor of the day after. In Ohio that is lower than the first day's.
 - The night-before outlook, which is off, does not read it.
-- **The forecast can always move the day.** Where the state's level comes so near the district's
-  warning day that no usual snow fits it, the day would show the same chance for an inch of snow as
-  for a foot. There the level goes back toward the class level, a point at a time, until one fits.
-  In Ohio that is 209 of 1,007 districts: 74 start at 47%, the others at 38% to 43%. The log says how
-  many.
 
 The way back is `state_level: {}`.
 
@@ -3518,7 +3531,7 @@ row the page says nothing: a gap that luck could explain is never called "like t
   and 4 need one that shows, and "like the rest" one that does not, else there is no row.
 - **The filing guard**: a closing nobody filed looks exactly like a strict school. So tiers 1 and 2
   need the same guard that lets a chance go down ("Each district's own history", above). A charter
-  district is never tier 1 or 2.
+  district is never tier 1 or 2. One line in the file that breaks this and none of it is used.
 - **West Virginia and New Mexico have no row**, and neither does any **private school**: the states'
   records don't name them. One district of those two states in the file and none of it is used; the
   schema refuses one as well.

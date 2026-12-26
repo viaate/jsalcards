@@ -10,8 +10,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from snowlight.predict import own_part
-from snowlight.predict.config import OwnPartSettings, OwnStrength, StateLevel
+from snowlight.predict import own_part, state_levels
+from snowlight.predict.config import OwnPartSettings, OwnStrength, PredictConfig, StateLevel
 from snowlight.predict.own_part import OwnPartError, Parts
 
 HEADER = ",".join(own_part.COLUMNS)
@@ -118,6 +118,9 @@ def test_the_file_is_read_as_written() -> None:
         line("9900004", 0.1, rest="0,20,,,,,,"),
         line("9900004", 0.1, rest="4,20,9,2,6,8,5,1"),
         line("9900004", 0.1, rest="0,,,,,,"),
+        line("9900004", -0.9, flags=2, rest="1,20,2,0,8,8,5,0"),
+        line("9900004", -0.9, flags=2, rest="2,20,2,0,8,8,5,0"),
+        line("9900004", -0.9, flags=7, rest="2,20,2,0,8,8,5,1"),
         "9900004,oh,0.1,0.30,8,0.00,3,0,,,,,,,",
         "9900004,oh,nan,0.30,8,0.00,3,0,,,,,,,",
         "9900004,oh,0.10,0.30,-8,0.00,3,0,,,,,,,",
@@ -182,6 +185,43 @@ def test_a_file_that_is_missing_or_wrong_gives_no_part_and_one_loud_line(tmp_pat
     assert len(said) == 5
     assert own_part.load(OwnPartSettings(), said.append, tmp_path) is None
     assert len(said) == 5
+
+
+def unread(settings: OwnPartSettings, root: Path) -> list[str]:
+    """What is wrong with the files ``settings`` pins, switched on or not; nothing where each is
+    there and reads (or none is pinned)."""
+    wrong: list[str] = []
+    for path, sha256, read in (
+        (own_part.path_of(settings.edition, root), settings.sha256, own_part.read),
+        (state_levels.path_of(settings.edition, root), settings.levels_sha256, state_levels.read),
+    ):
+        if sha256 is None:
+            continue
+        try:
+            read(path.read_bytes(), sha256)
+        except (OSError, ValueError) as error:
+            wrong.append(f"{path.name}: {error}")
+    state_levels.load(settings, wrong.append, root)
+    return wrong
+
+
+def test_every_file_the_committed_config_pins_is_in_the_repository_and_reads() -> None:
+    """A wrong pin breaks nothing loudly: a pass warns and serves every chance without the part.
+    So it is found here, before it lands."""
+    assert unread(PredictConfig.load().own_part, own_part.FOLDER) == []
+
+
+def test_a_pin_that_no_file_answers_is_found(tmp_path: Path) -> None:
+    data, sha = packed(GOOD)
+    assert unread(settings(sha256=sha), tmp_path) != []
+    own_part.path_of(1, tmp_path).write_bytes(data)
+    assert unread(settings(sha256=sha), tmp_path) == []
+    # the pin is of the text, not of the packed file
+    assert unread(settings(sha256=hashlib.sha256(data).hexdigest()), tmp_path) != []
+    with_levels = settings(sha256=sha).model_copy(update={"levels_sha256": "0" * 64})
+    assert unread(with_levels, tmp_path) != []
+    state_levels.path_of(1, tmp_path).write_bytes(b"not a file of levels\n")
+    assert unread(with_levels, tmp_path) != []
 
 
 # --- the part that counts -----------------------------------------------------------------------

@@ -90,7 +90,9 @@ _STATE: Final = re.compile(r"[a-z]{2}")
 _MOST: Final = 4.0
 _LINE_MOST: Final = 0.5
 _TIERS: Final = 5
-
+STRICT: Final = frozenset({1, 2})
+"""The tiers that say a district holds out. Like a lowering they need the filing guard: a district
+that forgets to file its closings looks strict too. A charter district is never one of them."""
 
 OFF: Final = "OWN PART OFF"
 """How the log line begins of a pass that should have served the part and did not."""
@@ -181,6 +183,8 @@ def _row(cells: Sequence[str]) -> OwnRow:
         days, none, home, near, seen, winters, whole = (_count(cell) for cell in cells[8:])
         if whole > 1 or bool(whole) != charter:
             raise OwnPartError("a charter mark that is not its flag")
+        if tier in STRICT and (charter or not guard):
+            raise OwnPartError("said to hold out: a charter, or without the filing guard")
         habit = (leaid, tier, days, none, home, near, seen, winters, whole)
     elif any(cells[8:]):
         raise OwnPartError("counts of a district of which nothing is said")

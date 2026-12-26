@@ -110,7 +110,10 @@ def _once[T](factory: pytest.TempPathFactory, name: str, build: Callable[[], T])
 def _ruled(folder: Path) -> Path:
     """The committed config as a file in ``folder``, with the day after a winter closing as ruled
     on Dec 25, 2026 (``model.day_after_high``): the story's Missouri numbers here are that ruling's,
-    whatever January makes of it. CI's own drill (ci.yml) runs the committed file as it is."""
+    whatever January makes of it. They are the model's without any district's own history and
+    without a state's own level too (no ``own_part`` block): the story with those is told in
+    ``test_own_serve`` and ``test_state_levels``. CI's own drill (ci.yml) runs the committed file
+    as it is."""
     text = CONFIG_PATH.read_text(encoding="utf-8")
     start = text.index("\n  day_after_high:\n")
     head, block = text[:start], text[start:]
@@ -125,8 +128,10 @@ def _ruled(folder: Path) -> Path:
             flags=re.MULTILINE,
         )
         assert found == 1
+    text, found = re.subn(r"^own_part:\n(?:[ #].*\n|\n)*", "", head + block, flags=re.MULTILINE)
+    assert found == 1
     path = folder / "predict.yaml"
-    path.write_text(head + block, encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
     return path
 
 
