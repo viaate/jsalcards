@@ -53,7 +53,7 @@ struct AlertsOffer: View {
             asksAge = true
         } label: {
             HStack(spacing: 7) {
-                if desk.model.stage == AlertsModel.Stage.asking {
+                if asksAge || desk.model.stage == AlertsModel.Stage.asking {
                     ProgressView()
                         .controlSize(.small)
                         .accessibilityHidden(true)
@@ -78,6 +78,6 @@ struct AlertsOffer: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(desk.model.stage == AlertsModel.Stage.asking)
+        .disabled(asksAge || desk.model.stage == AlertsModel.Stage.asking)
     }
 }

@@ -17,6 +17,8 @@ sed -i '' 's#^private let siteDataFolder = .*#private let siteDataFolder = "http
 sed -i '' -e 's#^private let firstLiveRoot = .*#private let firstLiveRoot = "http://127.0.0.1:8123/v1/"#' -e 's#^private let secondLiveRoot = .*#private let secondLiveRoot = "http://127.0.0.1:8123/second/v1/"#' "$CORE/LiveAddress.swift"
 [ "$(cat "$ADDRESS" "$CORE/SiteFiles.swift" "$CORE/LiveAddress.swift" | grep -c 'http://127.0.0.1:812')" = 4 ] || { echo "::error::the addresses were not changed"; exit 1; }
 /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" ios/Card/Opens.plist || exit 1
+# iOS may never answer the question about age. How the app goes on then is proven here before the file, which is shared, is changed.
+git apply proof/alerts/age.patch || exit 1
 cp proof/alerts/project-proof.yml ios/
 (cd ios && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project-proof.yml) || exit 1
 xcrun simctl boot "$UDID"
@@ -44,7 +46,10 @@ prove() {
 }
 xcrun simctl ui "$UDID" appearance light
 prove testTurningItOn
-prove testTheNotice testTheSwitch testTheIsland testTheCard
+xcrun simctl spawn "$UDID" log show --last 6m --style compact --predicate 'eventMessage CONTAINS[c] "agerange" OR subsystem CONTAINS[c] "agerange" OR eventMessage CONTAINS[c] "age range"' 2>/dev/null | cut -c1-400 | head -80 > out/age.txt
+prove testTheNotice
+prove testTheAge testTheSwitch
+prove testTheIsland testTheCard
 xcrun simctl ui "$UDID" appearance dark
 prove testTheCardDark
 xcrun simctl ui "$UDID" appearance light

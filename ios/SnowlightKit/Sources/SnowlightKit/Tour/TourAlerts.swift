@@ -127,6 +127,8 @@ enum TourAlerts {
         content.title = "Lincoln High"
         content.body = "2-hour delay today. Buses run snow routes. No breakfast."
         content.userInfo = ["v": 1, "school": id, "name": "Lincoln High", "day": "2027-01-12", "zone": "America/New_York", "kind": "status", "status": "delayed"]
+        let read = AlertPicture.school(of: content)
+        Tour.note("the notice's school was " + (read == nil ? "not read" : "read") + ", its picture " + (read.flatMap { SharedPlace.picture(of: $0) } == nil ? "not there" : "there"))
         let shown = AlertPicture.added(to: content)
         Tour.note("the notice has " + String(shown.attachments.count) + " pictures")
         do {

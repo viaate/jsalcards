@@ -36,6 +36,9 @@ class Answers(BaseHTTPRequestHandler):
                 json.dump(ALERT, file)
             told = subprocess.run(["xcrun", "simctl", "push", UDID, "com.snowlightmap.app", file.name], capture_output=True, text=True, timeout=60)
             return self.answer(200, {"told": (told.stdout + told.stderr).strip()})
+        if self.path == "/stop":
+            subprocess.run(["xcrun", "simctl", "terminate", UDID, "com.snowlightmap.app"], capture_output=True, timeout=60)
+            return self.answer(200, {})
         self.answer(404, {"error": "not_found"})
 
     def do_POST(self):

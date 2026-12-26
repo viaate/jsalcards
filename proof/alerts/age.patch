@@ -1,0 +1,73 @@
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Age/AgeSheet.swift b/ios/SnowlightKit/Sources/SnowlightKit/Age/AgeSheet.swift
+index 38704f5..3d1746d 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/Age/AgeSheet.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Age/AgeSheet.swift
+@@ -89,7 +89,7 @@ private struct AsksAge: ViewModifier {
+     private func ask() async {
+         var answer = Ages.answer
+         if answer == AgeAnswer.unknown, AsksAge.asksThePhone {
+-            answer = await PhonesAge(request: request).ask()
++            answer = await AgeWait.answer(of: PhonesAge(request: request))
+         }
+         guard answer == AgeAnswer.unknown, let next = AgeQuestion(at: DeviceClock.wall(), zone: DeviceClock.zone()) else {
+             end(answer)
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Age/AgeWait.swift b/ios/SnowlightKit/Sources/SnowlightKit/Age/AgeWait.swift
+new file mode 100644
+index 0000000..3894027
+--- /dev/null
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Age/AgeWait.swift
+@@ -0,0 +1,54 @@
++// How long iOS is waited for with the question about age (AgeSheet.swift).
++
++import SnowlightCore
++import UIKit
++
++/// The phone's own answer, or unknown where none comes: iOS may leave the question without one, and then the app asks. While iOS
++/// has a question of its own on the screen it is waited for as long as the person needs.
++@MainActor final class AgeWait {
++    /// Quarters of a second with nothing of iOS's on the screen: six seconds.
++    private static let most = 24
++
++    private var waiting: CheckedContinuation<AgeAnswer, Never>?
++
++    static func answer(of tool: any AgeTool) async -> AgeAnswer {
++        let wait = AgeWait()
++        return await withCheckedContinuation { waiting in
++            wait.waiting = waiting
++            Task {
++                wait.end(await tool.ask())
++            }
++            Task {
++                await wait.watch()
++            }
++        }
++    }
++
++    private func watch() async {
++        let before = AgeWait.depth
++        var quiet = 0
++        while waiting != nil, quiet < AgeWait.most {
++            try? await Task.sleep(for: Duration.milliseconds(250))
++            let isCovered: Bool = AgeWait.depth > before || UIApplication.shared.applicationState != UIApplication.State.active
++            quiet = isCovered ? 0 : quiet + 1
++        }
++        end(AgeAnswer.unknown)
++    }
++
++    private func end(_ answer: AgeAnswer) {
++        waiting?.resume(returning: answer)
++        waiting = nil
++    }
++
++    /// How many screens stand one over the other in the app's window.
++    private static var depth: Int {
++        let scenes: [UIWindowScene] = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
++        var top: UIViewController? = scenes.compactMap(\.keyWindow).first?.rootViewController
++        var count = 0
++        while let next = top?.presentedViewController {
++            top = next
++            count += 1
++        }
++        return count
++    }
++}

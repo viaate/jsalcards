@@ -22,7 +22,7 @@ struct AlertsSection: View {
                     OpensSettings(title: settings)
                 }
                 if let title = desk.model.turnOn {
-                    AlertsRow(title: title, symbol: SymbolName.bell, isBusy: desk.model.stage == AlertsModel.Stage.asking) {
+                    AlertsRow(title: title, symbol: SymbolName.bell, isBusy: asksAge || desk.model.stage == AlertsModel.Stage.asking) {
                         asksAge = true
                     }
                 }

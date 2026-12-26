@@ -28,7 +28,7 @@ struct StormWidget: Widget {
                         .padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    StormBig(face: face, size: 30, isShort: true)
+                    StormBig(face: face, size: 28, isShort: true)
                         .padding(.trailing, StormIsland.side)
                 }
                 DynamicIslandExpandedRegion(.center) {
@@ -37,6 +37,8 @@ struct StormWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     StormStops(face: face, grown: 1, ink: Color.white, small: Color.white.opacity(0.7))
+                        // At its own height: with less, its words would shrink.
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 6)
                         .padding(.horizontal, StormIsland.side)
                         .padding(.bottom, StormIsland.foot)
@@ -107,17 +109,15 @@ private struct StormLarge: View {
                     .frame(width: max(0, room.size.width - CGFloat(StormPlan.side + StormPlan.flakeRoom)), alignment: .leading)
                     .padding(.leading, CGFloat(StormPlan.side))
                     .padding(.top, 13)
-                if !isLarge {
-                    StormStops(face: face, grown: grown, ink: Color.fixed(ink.ink), small: Color.fixed(ink.small))
-                        .padding(.horizontal, CGFloat(StormPlan.side))
-                        .padding(.top, CGFloat(StormPlan.stops))
-                }
+                StormStops(face: face, grown: min(grown, 1.1), ink: Color.fixed(ink.ink), small: Color.fixed(ink.small))
+                    .padding(.horizontal, CGFloat(StormPlan.side))
+                    .padding(.top, CGFloat(StormPlan.stops))
             }
         }
         .frame(height: CGFloat(StormPlan.height))
     }
 
-    /// The largest text sizes have room for the name, the time and the number alone.
+    /// The largest text sizes have no room for the line under the number.
     private var isLarge: Bool {
         textSize.isAccessibilitySize
     }

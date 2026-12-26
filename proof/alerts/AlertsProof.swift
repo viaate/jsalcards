@@ -64,8 +64,9 @@ final class AlertsProof: XCTestCase {
     }
 
     private func tour(_ name: String, _ words: [String], _ seconds: UInt32 = 3) {
-        app.terminate()
-        app.launchArguments = ["-tour.name", name] + words
+        // By simctl: a busy Mac may leave the test's own word to end it without an answer.
+        ask("stop")
+        app.launchArguments = ["-tour.name", "ui-" + name] + words
         app.launch()
         sleep(seconds)
     }
@@ -111,7 +112,35 @@ final class AlertsProof: XCTestCase {
         if menu.exists { menu.tap(); sleep(1); shot("settings-menu") } else { say("not there: the menu"); shot("settings-menu"); print(app.debugDescription) }
     }
 
+    /// The app's own question of age, which every launch of the picture tour asks in place of iOS's.
+    private func age(_ name: String, _ look: String) {
+        tour("age-\(name)", ["-tour.screen", "settings", "-tour.schools", "two", "-tour.appearance", look, "-tour.alerts", "off"])
+        scroll(to: "We keep")
+        app.buttons["Turn on alerts"].firstMatch.tap()
+        let there = app.pickerWheels.firstMatch.waitForExistence(timeout: 10)
+        say("the app's own question of age, \(name): \(there ? "there" : "NOT there")")
+        sleep(1)
+        shot("age-\(name)")
+        if there {
+            pick()
+            shot("age-\(name)-picked")
+        }
+    }
+
+    private func pick() {
+        let wheels = app.pickerWheels
+        wheels.element(boundBy: 0).adjust(toPickerWheelValue: "March")
+        wheels.element(boundBy: 1).adjust(toPickerWheelValue: "1990")
+        sleep(1)
+    }
+
+    func testTheAge() {
+        age("light", "light")
+        age("dark", "dark")
+    }
+
     func testTheSwitchLarge() {
+        age("large", "light")
         for state in ["off", "on"] {
             tour("large-\(state)", ["-tour.screen", "settings", "-tour.schools", "two", "-tour.appearance", "light", "-tour.alerts", state])
             scroll(to: state == "on" ? "Chance alerts" : "We keep")
@@ -126,14 +155,12 @@ final class AlertsProof: XCTestCase {
 
     // The storm card ----------------------------------------------------------------------------------
 
-    private var hasAllowed = false
-
     /// Starts one and photographs the Lock Screen.
     private func card(_ state: String, _ name: String) {
         tour("storm-\(state)", ["-tour.screen", "settings", "-tour.storm", state], 5)
         lock()
-        if state == "stale" { sleep(20) }
-        if !hasAllowed { allow(); hasAllowed = true }
+        if state == "stale" { sleep(75) }
+        allow()
         sleep(1)
         shot("lock-\(name)")
         unlock()
@@ -141,7 +168,7 @@ final class AlertsProof: XCTestCase {
 
     private func end() {
         tour("storm-gone", ["-tour.screen", "settings", "-tour.storm", "gone"], 4)
-        app.terminate()
+        ask("stop")
     }
 
     func testTheCard() {
@@ -161,7 +188,7 @@ final class AlertsProof: XCTestCase {
         for state in ["chance", "closed", "delayed", "none", "stale"] {
             tour("island-\(state)", ["-tour.screen", "settings", "-tour.storm", state], 5)
             XCUIDevice.shared.press(.home)
-            sleep(state == "stale" ? 20 : 4)
+            sleep(state == "stale" ? 75 : 4)
             shot("island-\(state)")
             board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 32)).press(forDuration: 1.2)
             sleep(2)
@@ -183,9 +210,11 @@ final class AlertsProof: XCTestCase {
     // The alert ---------------------------------------------------------------------------------------
 
     func testTheNotice() {
+        // The first is for iOS's own question: its notice comes and goes while that is answered.
+        tour("notice-leave", ["-tour.screen", "settings", "-tour.notice", "plain"], 2)
+        allow()
         for kind in ["plain", "picture"] {
             tour("notice-\(kind)", ["-tour.screen", "settings", "-tour.notice", kind], 2)
-            if kind == "plain" { allow() }
             XCUIDevice.shared.press(.home)
             sleep(1)
             let banner = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Buses run snow routes'")).firstMatch
@@ -203,19 +232,20 @@ final class AlertsProof: XCTestCase {
         sleep(1)
         scroll(to: "Turn on alerts")
         app.buttons["Turn on alerts"].firstMatch.tap()
-        sleep(4)
-        shot("flow-1-age")
-        print(app.debugDescription.prefix(6000))
+        let tapped = Date()
+        sleep(2)
+        shot("flow-0-waits")
         let wheels = app.pickerWheels
-        if wheels.count >= 2 {
-            wheels.element(boundBy: 0).adjust(toPickerWheelValue: "March")
-            wheels.element(boundBy: 1).adjust(toPickerWheelValue: "1990")
-            sleep(1)
+        let isAsked = wheels.firstMatch.waitForExistence(timeout: 60)
+        say("the question of age \(isAsked ? "came" : "did NOT come") \(Int(Date().timeIntervalSince(tapped))) s after the tap")
+        shot("flow-1-age")
+        if isAsked {
+            pick()
             shot("flow-2-age-picked")
             app.buttons["Continue"].firstMatch.tap()
             sleep(2)
         } else {
-            say("not there: the app's own question of age, \(wheels.count) wheels")
+            print(app.debugDescription.prefix(6000))
         }
         shot("flow-3-asks")
         allow()
