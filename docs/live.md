@@ -2313,7 +2313,7 @@ files hold a temperature and a snow bit for every school.
 - `v1/live/hold.json`: the hold, a flag and two times. The web never reads it.
 - `v1/live/season.json`: each school's closed, delayed, remote and early-dismissal days this school year ([The season counts](#the-season-counts)). Written by the reader only, when it changes.
 
-- `v1/weather/now.json` and `v1/weather/bus-hour.json`: the weather beside the school ([The weather files](#the-weather-files)). Written by the forecast pass, in the commit of the chances, never by the reader; only with their switch on.
+- `v1/weather/now.json` and `v1/weather/bus-hour.json`: the weather beside the school ([The weather files](#the-weather-files)). Written by the forecast pass, in the commit of the chances, never by the reader; only with its own switch on.
 
 The files go up in this order: closings, opens, day timelines, season file, index.
 
@@ -2321,9 +2321,10 @@ The files go up in this order: closings, opens, day timelines, season file, inde
 
 For the iPhone app: the temperature outside now, where snow is falling, and the temperature at
 7 AM. One file for every phone, with a value for every school in the order of
-`live/closings.json`, so no phone says which school it asks about. **Off until
-`enabled: true` in `pipeline/config/weather-now.yaml`**, which a forecast run reads once at its
-start (a run lasts up to 320 minutes).
+`live/closings.json`, so no phone says which school it asks about. **Both are off**: each has its
+own switch in `pipeline/config/weather-now.yaml`, `now` and `bus_hour`, in quotes: `"off"`,
+`"shadow"` (the file goes up under `v1-shadow/`, where no app reads it) or `"on"`. A forecast run
+reads them once at its start (a run lasts up to 320 minutes).
 
 - `weather/now.json`: `at` (the map's time), `temp` (base64, one byte a school: whole °F + 100,
   255 for none), `snow_at` (the radar picture's time) and `snow` (base64, one bit a school, lowest
@@ -2369,7 +2370,7 @@ without them, as it does without its parts, and the two rest for an hour. Nothin
 `predictions/latest.json`, its digest, or when a pass uploads. The pass's log says what each part
 came to (`predict: weather: ...`).
 
-**To take it back:** `enabled: false`. The two files stay on the host and get too old by
+**To take it back:** set the switch to `"off"`. The files stay on the host and get too old by
 themselves; the app then shows what it shows without them. `predict blank` leaves them too.
 
 ### When a network blocks the live host
@@ -2654,8 +2655,8 @@ After the `publish` job, the `notify` job sends status notifications from the pu
 from a file older than 20 minutes or for another directory. A status that only leaves the file
 (a held source, a blank) is never sent as lifted; only an open statement lifts one. The job
 never turns the run red. The `phones` job runs beside it, for iPhone alerts and the storm card
-(docs/notify.md, "iPhones"): at most 4 minutes, one line while its switches are off, and no
-other job waits for it. A run ends when its last job does, so a long pass of either one can
+(docs/notify.md, "iPhones"): at most 4 minutes, skipped while its switches are off (the `watch`
+job reads them at its end), and no other job waits for it. A run ends when its last job does, so a long pass of either one can
 hold the next run back to the reader's next check, 5 minutes on.
 
 Both `predict.yml` and `live-ingest.yml` commit to `viaate/snowlight-live`. A commit that loses

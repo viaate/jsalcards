@@ -45,6 +45,7 @@ AT = grib.utc("2027-01-12T11:37").replace(second=40)
 """The made-up pass: 5:37 AM in Chicago, a Tuesday."""
 DAY = date(2027, 1, 12)
 SETTINGS = load_settings()
+ON = SETTINGS.model_copy(update={"now": "on", "bus_hour": "on"})
 SPOTS = (
     (39.10, -94.58, "America/Chicago"),
     (39.11, -94.57, "America/Chicago"),
@@ -250,7 +251,7 @@ def do(  # noqa: PLR0913 - what a test may swap
     days: tuple[date, ...] = (),
     now: datetime = AT,
     seconds: float = 30.0,
-    settings: Settings = SETTINGS,
+    settings: Settings = ON,
     places: Places = PLACES,
 ) -> tuple[WeatherNow | None, BusHour | None, dict[str, str]]:
     """The process's work, in this one, on made-up hosts."""
@@ -287,7 +288,7 @@ def bits(text: str) -> list[int]:
 
 def test_it_ships_switched_off() -> None:
     said: list[str] = []
-    assert not SETTINGS.enabled
+    assert (SETTINGS.now, SETTINGS.bus_hour) == ("off", "off")
     assert weather_now.make(said.append, said.append) is None
     assert cli.make_weather() is None
     assert said == []
@@ -295,15 +296,28 @@ def test_it_ships_switched_off() -> None:
 
 def test_a_config_that_does_not_read_is_off_with_one_warning(tmp_path: Path) -> None:
     path = tmp_path / "weather-now.yaml"
-    for text in ("enabled: maybe", "enabled: true\nsurprise: 1", "[", ""):
+    shipped = weather_now.CONFIG_PATH.read_text()
+    for text in (
+        shipped.replace('now: "off"', "now: maybe"),
+        shipped.replace('now: "off"', "now: on"),  # without quotes YAML reads true
+        shipped + "surprise: 1\n",
+        "[",
+        "",
+    ):
+        assert text != shipped
         path.write_text(text)
         warned: list[str] = []
         assert weather_now.make(warned.append, warned.append, path) is None
         assert len(warned) == 1
-    path.write_text(weather_now.CONFIG_PATH.read_text().replace("enabled: false", "enabled: true"))
-    warned = []
-    assert weather_now.make(warned.append, warned.append, path) is not None
-    assert warned == []
+    for name in ("now", "bus_hour"):
+        for value in ("on", "shadow"):
+            path.write_text(shipped.replace(f'\n{name}: "off"', f'\n{name}: "{value}"'))
+            warned = []
+            weather = weather_now.make(warned.append, warned.append, path)
+            assert weather is not None
+            assert getattr(weather.settings, name) == value
+            assert {weather.settings.now, weather.settings.bus_hour} == {"off", value}
+            assert warned == []
 
 
 def test_no_version_of_the_closings_moves_with_it() -> None:
@@ -623,7 +637,7 @@ def test_a_slow_host_ends_with_the_time(
 ) -> None:
     slow_host.no_proxies(monkeypatch)
     PLACES.save(tmp_path / "places.npz")
-    job = Job(settings=SETTINGS, directory=STAMP, now=AT, days=(DAY,), until=time.monotonic() + 2.0)
+    job = Job(settings=ON, directory=STAMP, now=AT, days=(DAY,), until=time.monotonic() + 2.0)
     (tmp_path / "job.json").write_text(job.model_dump_json())
     with slow_host.host(serve) as url:
         for name, module in (("RTMA_ROOT", weather_now), ("MRMS_ROOT", weather_now)):
@@ -673,8 +687,6 @@ def test_the_process_ends_by_itself_whatever_it_is_stuck_in(tmp_path: Path) -> N
 
 # --- the pass -----------------------------------------------------------------------------------
 
-ON = SETTINGS.model_copy(update={"enabled": True})
-
 
 def made_files(directory: DirectoryStamp) -> tuple[bytes, bytes]:
     """The two files of a made-up directory."""
@@ -721,11 +733,14 @@ CRASHES = "import os; os.abort()"
 class Beside(WeatherReads):
     """The pass's side with a made-up process, given time to come to its end (or to be late)."""
 
-    def __init__(self, script: str, made: Path, settle: float) -> None:
+    def __init__(self, script: str, made: Path, settle: float, settings: Settings = ON) -> None:
         self.said: list[str] = []
         self.warned: list[str] = []
         super().__init__(
-            ON, self.said.append, self.warned.append, (sys.executable, "-c", script, str(made))
+            settings,
+            self.said.append,
+            self.warned.append,
+            (sys.executable, "-c", script, str(made)),
         )
         self.settle = settle
         self.held = 0.0
@@ -793,6 +808,55 @@ def test_the_files_go_up_as_they_were_made(made: Path) -> None:
     assert files["v1/weather/bus-hour.json"] == (made / "bus-hour.json").read_bytes()
     assert weather.said == ["predict: weather: now: made up (0.1 s, 0.1 s of work, 9 MB)"]
     assert weather.warned == []
+
+
+@pytest.mark.parametrize("mode", [Mode.ON, Mode.SHADOW])
+@pytest.mark.parametrize("now", ["off", "shadow", "on"])
+@pytest.mark.parametrize("bus_hour", ["off", "shadow", "on"])
+def test_each_file_has_a_switch_of_its_own(made: Path, mode: Mode, now: str, bus_hour: str) -> None:
+    def go(weather: WeatherReads | None) -> dict[str, bytes]:
+        host = MemoryHost()
+        run = make_pass(host, mode=mode, directory=world.directory())
+        run.weather = weather
+        assert cli.one_pass(run) == 0
+        return host.files
+
+    settings = SETTINGS.model_copy(update={"now": now, "bus_hour": bus_hour})
+    none = now == bus_hour == "off"
+    # The made-up process makes both files whatever it is asked: the pass's side holds the switch.
+    weather = Beside(READY, made, 0.0 if none else 20.0, settings)
+    files = go(weather)
+    if none:
+        assert (weather._home, weather.said) == (None, []), "nothing starts"
+    weather.close()
+    assert mode.key is not None
+    own = mode.key.split("/", 1)[0]
+    root = {"shadow": "v1-shadow", "on": own}
+    wanted = {
+        f"{root[switch]}/weather/{name}"
+        for name, switch in (("now.json", now), ("bus-hour.json", bus_hour))
+        if switch != "off"
+    }
+    assert {key for key in files if "/weather/" in key} == wanted
+    assert {key: body for key, body in files.items() if key not in wanted} == go(None)
+
+
+def test_only_the_files_asked_for_are_read(tmp_path: Path) -> None:
+    made = sky()
+    first, second, said = do(tmp_path, made, settings=ON.model_copy(update={"now": "off"}))
+    assert (first, second, said, made.asked) == (None, None, {}, [])
+    warned: list[str] = []
+    alone = SETTINGS.model_copy(update={"bus_hour": "shadow"})
+    weather = WeatherReads(alone, warned.append, warned.append, (sys.executable, "-c", ""))
+    weather.start("one", lambda: PLACES, STAMP, (DAY,), NOW)
+    folder = weather._folder
+    assert folder is not None
+    assert Job.model_validate_json((folder / "job.json").read_bytes()).days == (DAY,)
+    weather.sent({f"v1-shadow/weather/{BUS}": b""}, NOW, taken=True)
+    weather.start("one", lambda: PLACES, STAMP, (DAY,), NOW + timedelta(minutes=5))
+    assert weather._process is None, "within the hour there is nothing to read"
+    weather.close()
+    assert warned == []
 
 
 def test_a_file_of_another_directory_is_left_out(made: Path) -> None:

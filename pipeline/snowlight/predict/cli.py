@@ -1507,7 +1507,7 @@ class Pass:
     _history: tuple[tuple[datetime, datetime], Sequence[NwsAlert]] | None = None
     weather: "weather_now.WeatherReads | None" = None
     """The weather beside the school (:mod:`snowlight.predict.weather_now`): two files of its own
-    in the same upload; ``None``: its switch is off. No chance reads it."""
+    in the same upload; ``None``: both its switches are off. No chance reads it."""
     trial: trial_serve.TrialRun | None = None
     """C, the trial, on the passes (stage 2, :mod:`snowlight.predict.trial_serve`): its reads,
     held copies, latch and the last file's regime; ``None``: no trial code runs (tests, and
@@ -4448,7 +4448,7 @@ def make_pass(  # pragma: no cover
 
 def make_weather() -> "weather_now.WeatherReads | None":
     """The run's reads of the weather beside the school (``config/weather-now.yaml``), or ``None``
-    with its switch off; a failure is one warning and none."""
+    with both its switches off; a failure is one warning and none."""
     try:
         from snowlight.predict import weather_now  # noqa: PLC0415
 

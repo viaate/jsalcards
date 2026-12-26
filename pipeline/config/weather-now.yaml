@@ -3,9 +3,14 @@
 # snowlight.predict.weather_now once at the start of each forecast run. Nothing here moves a
 # chance: with it on or off, predictions/latest.json is the same to the byte.
 
-# false: no pass reads or writes anything for it. The two files already up get too old by
-# themselves (the app stops using them), and nothing else has to be undone.
-enabled: false
+# One switch for each file, in quotes: "off", "shadow" or "on". off: no pass reads or writes
+# anything for it; a file already up gets too old by itself (the app stops using it), and nothing
+# else has to be undone. shadow: the file goes up under v1-shadow/, where no app reads it. on: it
+# goes up beside the chances.
+# now:      weather/now.json, the temperature outside and where snow is falling.
+# bus_hour: weather/bus-hour.json, the temperature at 7 AM.
+now: "off"
+bus_hour: "off"
 
 read_seconds: 10              # all of a pass's reads for both files end by then; what is late is left out
 temp_max_age_minutes: 60      # the newest temperature map may be this old; an older one is left out

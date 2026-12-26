@@ -39,7 +39,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Literal
 from urllib.parse import quote
 
 import numpy as np
@@ -67,6 +67,7 @@ type Bytes = npt.NDArray[np.uint8]
 CONFIG_PATH: Final = Path(__file__).resolve().parents[2] / "config" / "weather-now.yaml"
 NOW: Final = "now.json"
 BUS: Final = "bus-hour.json"
+SHADOW_ROOT: Final = "v1-shadow"
 JOB: Final = "job.json"
 PLACES: Final = "places.npz"
 NOTE: Final = "note.json"
@@ -110,12 +111,18 @@ class WeatherError(ValueError):
     """A file is missing, late, broken or odd: it is left out."""
 
 
+type Switch = Literal["off", "shadow", "on"]
+"""One file's switch: ``shadow`` puts it up under ``v1-shadow/``, where no app reads it; ``on``
+beside the pass's own file."""
+
+
 class Settings(BaseModel):
     """``config/weather-now.yaml``."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    enabled: bool
+    now: Switch
+    bus_hour: Switch
     read_seconds: float = Field(gt=0, le=30)
     temp_max_age_minutes: int = Field(gt=0, le=90)
     radar_max_age_minutes: int = Field(gt=0, le=30)
@@ -568,7 +575,7 @@ class Job(BaseModel):
     directory: DirectoryStamp
     now: datetime
     days: tuple[date, ...]
-    """The days a chance is given for, when the bus hours are due; else none."""
+    """The days a chance is given for, when the bus hours are on and due; else none."""
     until: float
     """When it must all be over (``time.monotonic``, which every process shares)."""
 
@@ -585,8 +592,10 @@ class Reading:
     """What each part came to, for the pass's log."""
 
     def run(self) -> None:
-        """Read both files side by side; each is written once it is whole."""
-        parts = [threading.Thread(target=self._part, args=("now", self.now), daemon=True)]
+        """Read the files asked for side by side; each is written once it is whole."""
+        parts = []
+        if self.job.settings.now != "off":
+            parts.append(threading.Thread(target=self._part, args=("now", self.now), daemon=True))
         if self.job.days:
             parts.append(threading.Thread(target=self._part, args=("bus", self.bus), daemon=True))
         self._join(parts, self.job.until)
@@ -857,13 +866,17 @@ class WeatherReads:
         days: Sequence[date],
         now: datetime,
     ) -> None:
+        due = self.settings.bus_hour != "off" and (
+            self._bus_sent is None or now - self._bus_sent >= BUS_EVERY
+        )
+        if self.settings.now == "off" and not (due and days):
+            return
         if self._home is None:
             self._home = Path(tempfile.mkdtemp(prefix="snowlight-weather-"))
         if self._places is None or self._places[0] != content:
             path = self._home / PLACES
             places().save(path)
             self._places = (content, path)
-        due = self._bus_sent is None or now - self._bus_sent >= BUS_EVERY
         self._passes += 1
         folder = self._home / f"pass-{self._passes}"
         folder.mkdir()
@@ -892,10 +905,14 @@ class WeatherReads:
             folder = self._folder
             if folder is None:
                 return {}
-            for name, model in ((NOW, WeatherNow), (BUS, BusHour)):
-                body = self._file(folder / name, model, directory)
+            for name, model, switch in (
+                (NOW, WeatherNow, self.settings.now),
+                (BUS, BusHour, self.settings.bus_hour),
+            ):
+                body = self._file(folder / name, model, directory) if switch != "off" else None
                 if body is not None:
-                    found[f"{key.split('/', 1)[0]}/weather/{name}"] = body
+                    root = SHADOW_ROOT if switch == "shadow" else key.split("/", 1)[0]
+                    found[f"{root}/weather/{name}"] = body
             self._say(f"predict: weather: {self._note(folder)}")
             self._stop()
         except Exception as error:  # as above
@@ -962,11 +979,13 @@ class WeatherReads:
 
 
 def make(say: Say, warn: Say, path: Path = CONFIG_PATH) -> WeatherReads | None:
-    """The run's weather reads; ``None`` with the switch off, or a config that does not read (one
+    """The run's weather reads; ``None`` with both switches off, or a config that does not read (one
     warning)."""
     try:
         settings = load_settings(path)
     except Exception as error:  # never the run
         warn(f"predict: weather: off ({path.name}: {type(error).__name__})")
         return None
-    return WeatherReads(settings, say, warn) if settings.enabled else None
+    if settings.now == settings.bus_hour == "off":
+        return None
+    return WeatherReads(settings, say, warn)
