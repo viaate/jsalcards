@@ -470,9 +470,9 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 172 pictures equal
-`tools/tour-words/`, 92 on the app jobs (93 pictures with the probe, whose file is printed only) and 80
-on the `map` job: every picture that came with version 4, the two of a town typed, the two of the map on a quiet day, the eight of
+it is ready; the words of 174 pictures equal
+`tools/tour-words/`, 92 on the app jobs (93 pictures with the probe, whose file is printed only) and 82
+on the `map` job: every picture that came with version 4, the two of a town typed, the two of the map on a quiet day, the map moved to one state with no school and Settings with none, the eight of
 the map with nothing on it or in the open Duo's room with no school, 15 at the largest text
 size, and 21 on an iPad, these last two kinds held to the words file of the same screen's ordinary picture; the pixel
 lines; and, on the `ui` job, the UI tests. The tour also prints, and never judges, the

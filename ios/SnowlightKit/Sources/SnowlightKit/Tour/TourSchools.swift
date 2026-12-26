@@ -2,6 +2,7 @@
 // and of one picture of Settings (R36d). Debug builds only.
 //
 //     -tour.schools none   no school is saved, so the app opens to the Pick screen
+//     -tour.schools later  no school is saved and "Not now" was tapped on Pick; the app opens to the screen named
 //     -tour.schools kept   those the launch before left, and "Not now" where it was tapped: the app starts as
 //                          a person's second start does, whatever screen the launch names
 //     -tour.schools two    two are saved, the first of them the home school
@@ -49,6 +50,11 @@ enum TourSchools {
         TourSchools.store != nil && UserDefaults.standard.string(forKey: "tour.schools") == "storm"
     }
 
+    /// Whether the launch starts as a person's second start does, whatever screen it names.
+    static var isSecondStart: Bool {
+        TourSchools.store != nil && UserDefaults.standard.string(forKey: "tour.schools") == "kept"
+    }
+
     private static var bytes: Data? {
         TourFixtures.bytes(named: "tour-search.bin")
     }
@@ -57,7 +63,7 @@ enum TourSchools {
         guard let plan = TourPlan.ofThisLaunch, let state = UserDefaults.standard.string(forKey: "tour.schools") else {
             return nil
         }
-        guard state == "none" || state == "kept" || state == "two" || state == "lost" || state == "five" || state == "storm" else {
+        guard state == "none" || state == "later" || state == "kept" || state == "two" || state == "lost" || state == "five" || state == "storm" else {
             Tour.note("there is no tour schools state named " + state)
             return nil
         }
@@ -75,6 +81,10 @@ enum TourSchools {
                 schools.add(one.row.school)
                 schools.learn(one.row)
             }
+            schools.keep(in: store)
+        } else if state == "later" {
+            var schools = ChosenSchools.kept(in: store)
+            schools.notNow()
             schools.keep(in: store)
         } else if state != "none" && state != "kept" {
             var schools = ChosenSchools.kept(in: store)

@@ -480,6 +480,11 @@ if [ "$TOUR_SET" = map ]; then
       check_facts "$mode-map-$why"
     done
   done
+  # The same map moved to one state: the corner has the globe that goes back to the whole country.
+  shoot light light-map-moved map diff -tour.camera state -tour.lights country
+  check_facts light-map-moved
+  # Settings with no school, after "Not now": its first row opens Pick.
+  shoot light light-settings-first settings diff -tour.schools later
   shoot light light-map-open map diff -tour.camera national -tour.lights country -tour.room open
   shoot dark dark-map-unreached-open map diff -tour.camera national -tour.lights unreached -tour.room open
   for name in light-map-open dark-map-unreached-open; do

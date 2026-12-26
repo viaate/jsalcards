@@ -2005,6 +2005,14 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     if picture == "light-map-saved-open" {
         return savedOpenPoints()
     }
+    if picture == "light-settings-first" {
+        // Settings with no school: its row that opens Pick stands over the tiles, which lie lower for it. Judged by
+        // eye, and by its last row as every picture of Settings (`settingsFootBoxes`).
+        return [NamedPoint(x: 3, y: 60, expect: .near(page.shade, 8), what: page.name, judged: true)]
+    }
+    if picture == "light-map-moved" {
+        return [NamedPoint(x: 50, y: 48, expect: .awayFrom(page.shade, 3), what: "the map of one state, not the page", judged: false)]
+    }
     if picture == "light-map-open" || picture == "dark-map-unreached-open" {
         // The open Duo's room drawn small on this iPhone: judged by eye and by its facts.
         return [NamedPoint(x: 50, y: 48, expect: .awayFrom(page.shade, 3), what: "the map in the open room, not the page", judged: false)]

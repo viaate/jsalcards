@@ -453,7 +453,7 @@ public struct RootView: View {
     /// The screen the app opens to: My School, or the map once Pick was put off; or the screen a tour launch names.
     private static func firstScreen(_ chosen: ChosenSchools) -> ScreenID {
         #if DEBUG
-        if let screen = TourPlan.ofThisLaunch?.screen, TourSchools.store == nil || !chosen.isLater {
+        if let screen = TourPlan.ofThisLaunch?.screen, !TourSchools.isSecondStart || !chosen.isLater {
             return screen
         }
         #endif

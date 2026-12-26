@@ -48,9 +48,9 @@
 //                                 schools near it and has no count; or first, as the app first
 //                                 opens, with nothing typed (TourPick.swift); no other tour
 //                                 launch shows it, but -tour.schools none
-//     -tour.schools <state>       schools saved in a store of the tour's own, none, two, lost, five or
+//     -tour.schools <state>       schools saved in a store of the tour's own, none, later, two, lost, five or
 //                                 storm, and Pick and Search over the made-up list
-//                                 (TourSchools.swift): the UI tests on them, one picture of Settings,
+//                                 (TourSchools.swift): the UI tests on them, two pictures of Settings,
 //                                 and with storm the pictures of the Map tab's sheet (TourDays.swift)
 //     -tour.recent shown          with -tour.schools: schools were opened from Search before (TourSchools.swift)
 //     -tour.page <fixture>        the page of any school open over the screen named, from a My School
