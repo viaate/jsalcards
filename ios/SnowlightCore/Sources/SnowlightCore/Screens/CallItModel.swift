@@ -1,5 +1,5 @@
 // The model of the Call it screen (R36, lane CALLIT): the owner-approved draft 3's "Call it"
-// (premium/d3t/callit-light.html) for one person, without its Friends and the other players on
+// (premium/d3t/callit-light.html) for one person: its Friends are a model of their own (Screens/FriendsModel.swift), and there are no other players on
 // the map. Top to bottom: the map's callout as My School has it, the title with the flakes and
 // the streak, the result of the school's last pick while it is news, the question for the day picks
 // are open for with its chance and its two tiles, and the school's last picks in the place of the
@@ -237,9 +237,12 @@ public struct CallItModel: Equatable, Sendable {
     }
 
     /// The same page with other words over the school's marker: how many friends picked a side (Screens/FriendsModel.swift).
-    public func over(_ callout: MySchoolModel.Callout) -> CallItModel {
+    public func over(_ count: ShownText?) -> CallItModel {
+        guard let words = count, let had = callout else {
+            return self
+        }
         var page = self
-        page.callout = callout
+        page.callout = MySchoolModel.Callout(name: words, chip: nil, form: had.form)
         return page
     }
 }

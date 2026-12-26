@@ -1,0 +1,373 @@
+// The sheets by which a person comes into a group of friends: what is sent stands on them before anything is (SnowlightCore's
+// FriendsForm), with the made-up name; and once a group is made, its link, which the phone's own share sheet sends. And two
+// small windows that Settings and the Call it page share: the question before a person leaves, and what went wrong.
+
+import SnowlightCore
+import SwiftUI
+
+/// The sheet that is open: a group to be made for a game, or with neither the link of the one there is.
+struct FriendsMake: Identifiable {
+    let game: FriendsGame?
+    let face: FriendFace?
+
+    var id: Bool {
+        game == nil
+    }
+}
+
+struct FriendsMakeSheet: View {
+    private let game: FriendsGame?
+
+    @ObservedObject private var friends = FriendsStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var face: FriendFace?
+    @State private var problem: FriendsProblem?
+    @State private var isBusy = false
+
+    init(make: FriendsMake) {
+        game = make.game
+        _face = State(initialValue: make.face)
+    }
+
+    var body: some View {
+        FriendsSheet {
+            if let ready = FriendsReady(friends.book, at: game.map { own in own.now } ?? DeviceClock.wall()) {
+                FriendsReadyView(ready: ready) {
+                    dismiss()
+                }
+            } else if let shown = face, let own = game {
+                FriendsFormView(form: FriendsForm(making: shown, problem: problem), isBusy: isBusy) {
+                    problem = nil
+                    face = shown.renamed()
+                } go: {
+                    make(own, shown)
+                } notNow: {
+                    dismiss()
+                }
+            }
+        }
+        .interactiveDismissDisabled(isBusy)
+    }
+
+    private func make(_ own: FriendsGame, _ shown: FriendFace) {
+        isBusy = true
+        Task {
+            let said = await friends.make(own, as: shown)
+            problem = said
+            face = shown.answering(said)
+            isBusy = false
+            if said == nil, FriendsReady(friends.book, at: own.now) == nil {
+                dismiss()
+            }
+        }
+    }
+}
+
+struct FriendsJoinSheet: View {
+    let link: JoinLink
+    let desk: AppDesk
+
+    @ObservedObject private var schools: SchoolStore
+    @ObservedObject private var friends = FriendsStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var face: FriendFace?
+    @State private var record: SchoolRecord?
+    @State private var isLost = false
+    @State private var problem: FriendsProblem?
+    @State private var isBusy = false
+
+    init(link: JoinLink, desk: AppDesk) {
+        self.link = link
+        self.desk = desk
+        schools = desk.schools
+        var shown = FriendFace.byChance()
+        #if DEBUG
+        if TourFriends.invitation == link {
+            shown = TourFriends.face
+        }
+        #endif
+        _face = State(initialValue: shown)
+    }
+
+    var body: some View {
+        FriendsSheet {
+            if let shown = face {
+                let form = FriendsForm(
+                    joining: link, record, isLost: isLost, isIn: friends.book.isIn && !isBusy, as: shown, schools.chosen, problem: problem
+                )
+                FriendsFormView(form: form, isBusy: isBusy) {
+                    problem = nil
+                    face = shown.renamed()
+                } go: {
+                    join(form.row, shown)
+                } notNow: {
+                    dismiss()
+                }
+            }
+        }
+        .interactiveDismissDisabled(isBusy)
+        .task {
+            record = await desk.record(link.school)
+            isLost = record == nil
+        }
+    }
+
+    private func join(_ row: PickRow?, _ shown: FriendFace) {
+        isBusy = true
+        Task {
+            let said = await friends.join(link, as: shown)
+            if said == nil {
+                if let school = row {
+                    desk.schools.add(school)
+                }
+                dismiss()
+                return
+            }
+            problem = said
+            face = shown.answering(said)
+            isBusy = false
+        }
+    }
+}
+
+extension FriendFace {
+    /// The person with a name that is free, once theirs was taken in the group.
+    fileprivate func answering(_ problem: FriendsProblem?) -> FriendFace {
+        if case .taken(let free)? = problem {
+            return renamed(free)
+        }
+        return self
+    }
+}
+
+/// The form of these sheets, that of the question about a person's age (Age/AgeSheet.swift).
+private struct FriendsSheet<Content: View>: View {
+    private let content: Content
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// How high the words and buttons are, once they are drawn: the sheet is as high.
+    @State private var height: CGFloat?
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                content
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 32)
+            .padding(.bottom, 12)
+            .frame(maxWidth: CGFloat(ContentLayout.readableLimit))
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { page in
+                page.size.height
+            } action: { now in
+                height = now
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Color.token(.page))
+        .presentationDetents(detents)
+        .presentationDragIndicator(.visible)
+    }
+
+    private var detents: Set<PresentationDetent> {
+        guard let fits = height, !typeSize.isAccessibilitySize else {
+            return [PresentationDetent.large]
+        }
+        return [PresentationDetent.height(fits)]
+    }
+}
+
+/// What a sheet says before anything is sent, the person's name with the button for another, and the two answers.
+struct FriendsFormView: View {
+    let form: FriendsForm
+    let isBusy: Bool
+    let another: () -> Void
+    let go: () -> Void
+    let notNow: () -> Void
+
+    var body: some View {
+        ShownLabel(form.title)
+            .typeStyle(.titleSection)
+            .foregroundStyle(Color.token(.ink))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+        if let school = form.school {
+            ShownLabel(school)
+                .typeStyle(.panelLine)
+                .foregroundStyle(Color.token(.ink))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
+        }
+        note(form.see)
+            .padding(.top, 10)
+        note(form.stays)
+            .padding(.top, 10)
+        person
+            .padding(.top, 24)
+        if let problem = form.problem {
+            ShownLabel(problem)
+                .typeStyle(.panelLine)
+                .foregroundStyle(Color.token(.ink))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 16)
+        }
+        CardButton(words: form.go, act: go)
+            .opacity(form.canGo && !isBusy ? 1 : 0.35)
+            .disabled(!form.canGo || isBusy)
+            .padding(.top, 20)
+        PlainAnswer(words: form.notNow, act: notNow)
+            .disabled(isBusy)
+    }
+
+    /// By which name and letter the others will know the person, and the button for another.
+    private var person: some View {
+        HStack(spacing: 12) {
+            FriendLetter(mark: form.face, size: 44, ground: Color.token(.fill))
+            WordsAndValue(alignment: VerticalAlignment.center) {
+                VStack(alignment: .leading, spacing: 1) {
+                    ShownLabel(form.yourName)
+                        .typeStyle(.sub)
+                        .foregroundStyle(Color.token(.ink2))
+                    ShownLabel(form.name)
+                        .typeStyle(.counts)
+                        .foregroundStyle(Color.token(.ink))
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+            } value: {
+                Button(action: another) {
+                    CardPill(words: form.another, symbol: nil)
+                }
+                .buttonStyle(.plain)
+                .disabled(isBusy)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background {
+            RoundedRectangle(cornerRadius: CallItLength.tileRadius, style: RoundedCornerStyle.continuous)
+                .fill(Color.token(.fill))
+        }
+    }
+
+    private func note(_ words: ShownText) -> some View {
+        ShownLabel(words)
+            .typeStyle(.panelLine)
+            .foregroundStyle(Color.token(.ink2))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A group is made: its link, to be sent.
+struct FriendsReadyView: View {
+    let ready: FriendsReady
+    let done: () -> Void
+
+    var body: some View {
+        SymbolName.friends.image
+            .font(.system(size: 30, weight: .semibold))
+            .foregroundStyle(Color.token(.ink))
+            .frame(width: 72, height: 72)
+            .background {
+                Circle()
+                    .fill(Color.token(.fill))
+            }
+            .accessibilityHidden(true)
+        ShownLabel(ready.title)
+            .typeStyle(.titleSection)
+            .foregroundStyle(Color.token(.ink))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, 16)
+        ShownLabel(ready.text)
+            .typeStyle(.panelLine)
+            .foregroundStyle(Color.token(.ink2))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 8)
+        ShareSheetButton(ready.link) {
+            CardButtonLabel(words: ready.link.button)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 20)
+        PlainAnswer(words: ready.done, act: done)
+    }
+}
+
+/// The grey word under a sheet's button.
+private struct PlainAnswer: View {
+    let words: ShownText
+    let act: () -> Void
+
+    var body: some View {
+        Button(action: act) {
+            ShownLabel(words)
+                .typeStyle(.textStrong)
+                .foregroundStyle(Color.token(.ink2))
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
+    }
+}
+
+/// The question before a person leaves their group, and what went wrong where they could not.
+struct AsksToLeave: ViewModifier {
+    @Binding var isAsking: Bool
+
+    @State private var problem: FriendsProblem?
+    private let asks = FriendsAsks()
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(asks.leave.text, isPresented: $isAsking, titleVisibility: .visible) {
+                Button(role: .destructive) {
+                    Task {
+                        problem = await FriendsStore.shared.leave()
+                    }
+                } label: {
+                    ShownLabel(asks.leave)
+                }
+                Button(role: .cancel) {
+                } label: {
+                    ShownLabel(asks.notNow)
+                }
+            } message: {
+                ShownLabel(asks.leaves)
+            }
+            .modifier(SaysProblem(problem: $problem))
+    }
+}
+
+/// A small window that says why something was not done.
+struct SaysProblem: ViewModifier {
+    @Binding var problem: FriendsProblem?
+
+    private let asks = FriendsAsks()
+
+    func body(content: Content) -> some View {
+        content
+            .alert(asks.title.text, isPresented: $problem.isThere) {
+                Button {
+                } label: {
+                    ShownLabel(asks.done)
+                }
+            } message: {
+                if let words = problem.flatMap({ one in asks.problem(one) }) {
+                    ShownLabel(words)
+                }
+            }
+    }
+}

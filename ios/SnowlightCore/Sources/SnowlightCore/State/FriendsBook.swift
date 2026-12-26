@@ -199,7 +199,8 @@ public struct FriendsGame: Equatable, Sendable {
     let flakes: Int
     /// The reader's clock.
     let viewer: String?
-    let now: Int64
+    /// The moment the page is of.
+    public let now: Int64
 }
 
 extension FriendsGame {
@@ -344,6 +345,11 @@ public struct FriendsBook: Equatable, Sendable {
     /// Whether this phone is in a group.
     public var isIn: Bool {
         return group != nil && school != nil
+    }
+
+    /// "Your friends see you as Frosty Penguin."; nil without a group.
+    public var seenAs: ShownText? {
+        return isIn ? group.map { FriendsLines.seenAs($0.me.name) } : nil
     }
 
     /// Whether a game is the one the group plays: its school is the one shown.
@@ -528,7 +534,7 @@ public struct FriendsBook: Equatable, Sendable {
     }
 
     /// The person's own name for a friend as it is typed; empty for none. It is input, as a search is, and never sent.
-    public func typed(for friend: FriendRef) -> SearchQuery {
+    public func ownName(of friend: FriendRef) -> SearchQuery {
         var typed = SearchQuery()
         typed.typed = names[friend.ref] ?? String()
         return typed
@@ -556,6 +562,9 @@ public struct FriendsBook: Equatable, Sendable {
     static let often: Int64 = 60_000
     static let seldom: Int64 = 300_000
     static let oftenFor: Int64 = 300_000
+
+    /// The least that is waited between two questions, in milliseconds.
+    public static let least: Int64 = 1_000
 
     /// How long to wait before the group is read again, in milliseconds: none for the first time since a day turned, or 9 PM
     /// struck, when everybody's picks show. `askedAt` is the last try, whatever came of it.

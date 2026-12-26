@@ -54,6 +54,8 @@ final class SchoolDays: ObservableObject {
     /// The school whose page is open, and the row it was opened by.
     private var opened: HomeSchool?
     private var row: PickRow?
+    /// A school whose record alone is waited for (`record`).
+    private var named: HomeSchool?
     private var waking: Task<Void, Never>?
     /// Since when the open page has been only shapes, on the clock that only moves forward.
     private var shapesSince: Int64?
@@ -106,6 +108,31 @@ final class SchoolDays: ObservableObject {
         ask()
     }
 
+    /// The record of any school, for its name on a friend's invitation: the one had, or read now. Nil after half a minute
+    /// without it, and for one the site's directory does not have.
+    func record(of school: HomeSchool) async -> SchoolRecord? {
+        named = school
+        ask()
+        defer {
+            named = nil
+            ask()
+        }
+        for _ in 0..<120 {
+            if let found = known?().record(of: school) {
+                return found
+            }
+            if known?().isMissing(school) == true {
+                return nil
+            }
+            do {
+                try await Task.sleep(for: Duration.milliseconds(250))
+            } catch {
+                return nil
+            }
+        }
+        return nil
+    }
+
     func openWhy() {
         keptWhy = KeptScroll()
         showsWhy = true
@@ -134,6 +161,9 @@ final class SchoolDays: ObservableObject {
     func ask() {
         var wanted: [HomeSchool] = []
         if let school = opened {
+            wanted.append(school)
+        }
+        if let school = named, school != opened {
             wanted.append(school)
         }
         if let schools = schools, schools.all.count > 1, tab == ScreenID.mySchool || tab == ScreenID.map || tab == ScreenID.search {

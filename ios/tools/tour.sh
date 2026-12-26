@@ -849,6 +849,16 @@ for mode in light dark; do
 done
 shoot light light-callit-chosen-ax5 callit diff -tour.callit chosen \
   -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+# The friends of a made-up group on it (Tour/TourFriends.swift), the chance at 88%, when no flakes can go on: before a pick,
+# before the others' picks are looked at, looked at in both looks and at the largest text, a group of ten, and the three
+# sheets: a group is made, its link, and an invitation. The same after 9 PM stands with the closed picks below.
+shoot light light-callit-friends-unpicked callit diff -tour.callit unpicked -tour.friends before
+for state in before looked ten make ready join; do
+  shoot light "light-callit-friends-$state" callit diff -tour.callit sure -tour.friends "$state"
+done
+shoot dark dark-callit-friends-looked callit diff -tour.callit sure -tour.friends looked
+shoot light light-callit-friends-looked-ax5 callit diff -tour.callit sure -tour.friends looked \
+  -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
 status_bar_at "8:20"
 for mode in light dark; do
   shoot "$mode" "$mode-callit-on" callit diff -tour.callit on
@@ -862,6 +872,7 @@ status_bar_at "7:05"
 shoot light light-callit-won callit diff -tour.callit won
 status_bar_at "10:05"
 shoot light light-callit-closed callit diff -tour.callit closed
+shoot light light-callit-friends-told callit diff -tour.callit closed -tour.friends told
 status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing

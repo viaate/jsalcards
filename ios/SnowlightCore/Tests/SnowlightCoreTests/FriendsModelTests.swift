@@ -181,10 +181,23 @@ final class FriendsModelTests: XCTestCase {
         XCTAssertEqual(late.look, .none)
     }
 
+    /// Before the page has its own files the rows are the server's, the person's own too, in the same seats on the map.
+    func testBeforeTheGameIsReadTheRowsAreTheServers() throws {
+        let storm = try input("tour-callit-storm")
+        let page = try XCTUnwrap(friendsModel(friends("looked"), nil, saved(school), FriendsNow(now: storm.now)))
+        XCTAssertEqual(page.rows.map { $0.name.drawnString }, ["Snowy Llama", "You", "Lucky Owl", "Sam"])
+        XCTAssertEqual(page.ring.map { $0.isMe }, [true, false, false, false])
+        XCTAssertNil(page.elsewhere)
+        XCTAssertNotNil(friendsModel(try friends("looked"), nil, saved(HomeSchool(id: "000000000004")), FriendsNow(now: storm.now))?.elsewhere)
+        XCTAssertEqual(callItModel(try start(), storm).over(page.count).callout?.name.drawnString, "2 of 3 picked Closed")
+        XCTAssertNil(callItModel(try start(), storm).over(page.count).callout?.chip)
+        XCTAssertEqual(callItModel(try start(), storm).over(nil), callItModel(try start(), storm))
+    }
+
     func testWithNoGroupThereIsOneRow() throws {
         let storm = try input("tour-callit-storm")
         let page = try model(FriendsBook(), start(), storm)
-        XCTAssertEqual(shownTexts(in: page).map { $0.drawnString }, ["Friends", "Play with friends", "Up to ten people, one school."])
+        XCTAssertEqual(shownTexts(in: page).map { $0.drawnString }, ["Play with friends", "Up to ten people, one school."])
         XCTAssertNil(friendsModel(FriendsBook(), nil, ChosenSchools(), FriendsNow(now: 0)))
         var state = FriendsNow(now: storm.now)
         state.isTooYoung = true
@@ -236,16 +249,19 @@ final class FriendsModelTests: XCTestCase {
         XCTAssertEqual(FriendsForm(making: face, problem: .fullHouse).problem?.drawnString, "Friends is full right now.")
         let link = try XCTUnwrap(JoinLink(opened: "snowlight:" + "//join/K7QM2XWD9FTR.000000000002"))
         let record = try input("tour-callit").record
-        let joining = FriendsForm(joining: link, record, isLost: false, as: face, ChosenSchools(), problem: nil)
+        let joining = FriendsForm(joining: link, record, isLost: false, isIn: false, as: face, ChosenSchools(), problem: nil)
         XCTAssertEqual(joining.school?.drawnString, "It calls Synthetic Middle School B.")
         XCTAssertTrue(joining.canGo)
-        XCTAssertFalse(FriendsForm(joining: link, nil, isLost: false, as: face, ChosenSchools(), problem: nil).canGo, "not before its school is named")
-        XCTAssertNotNil(FriendsForm(joining: link, nil, isLost: true, as: face, ChosenSchools(), problem: nil).problem)
+        XCTAssertFalse(FriendsForm(joining: link, nil, isLost: false, isIn: false, as: face, ChosenSchools(), problem: nil).canGo, "not before its school is named")
+        XCTAssertNotNil(FriendsForm(joining: link, nil, isLost: true, isIn: false, as: face, ChosenSchools(), problem: nil).problem)
         let five = saved(HomeSchool(id: "000000000011"), HomeSchool(id: "000000000012"), HomeSchool(id: "000000000013"), HomeSchool(id: "000000000014"), HomeSchool(id: "000000000015"))
-        let full = FriendsForm(joining: link, record, isLost: false, as: face, five, problem: nil)
+        let full = FriendsForm(joining: link, record, isLost: false, isIn: false, as: face, five, problem: nil)
         XCTAssertEqual(full.problem?.drawnString, "You have five schools. Take one out first.")
         XCTAssertFalse(full.canGo)
         let storm = try input("tour-callit-storm")
+        let already = FriendsForm(joining: link, record, isLost: false, isIn: true, as: face, ChosenSchools(), problem: nil)
+        XCTAssertEqual(already.problem?.drawnString, "You’re in a group already. Leave it first.")
+        XCTAssertFalse(already.canGo)
         let ready = try XCTUnwrap(FriendsReady(friends("looked"), at: storm.now))
         XCTAssertEqual(ready.text.drawnString, "Send the link to people you know. It works until Tuesday, Jan\u{00A0}19.")
         for problem in [FriendsProblem.noAnswer, .notNow, .noCode, .full, .fullHouse, .taken(nil), .inGroup, .removed, .slowDown(1), .gone, .looked, .pickFirst, .closedNow] {

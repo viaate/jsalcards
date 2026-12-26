@@ -9,6 +9,9 @@ public enum FriendColors {
         TokenColor(0x8A6099), TokenColor(0xA8614C), TokenColor(0x75793A), TokenColor(0x6E6A64),
     ]
 
+    /// The soft shadow under a letter on the map.
+    public static let shadow: TokenColor = TokenColor(0x263A58, alpha: 77)
+
     /// How many there are, as the server has it.
     public static let count: Int = 8
 

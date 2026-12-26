@@ -23,3 +23,5 @@ A right pick wins them back and more. A wrong one loses them. Until picks close 
 Closed wins if we find your school closed or remote that day. If not, Open wins, even with a late start or an early dismissal. But if we find nothing and there are flakes on your pick, we ask you.
 Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
 The flame is your streak of right picks in a row. Skip a day and it stays.
+Play with friends
+Up to ten people, one school.

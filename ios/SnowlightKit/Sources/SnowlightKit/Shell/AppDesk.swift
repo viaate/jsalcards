@@ -8,6 +8,8 @@ import SwiftUI
 struct AppDesk {
     let schools: SchoolStore
     let callIt: CallItStore
+    /// The record of any school, read now where it is not had; nil where it did not come.
+    let record: @MainActor (HomeSchool) async -> SchoolRecord?
     /// Opens a school's page, or My School for the home school.
     let open: (HomeSchool) -> Void
 }

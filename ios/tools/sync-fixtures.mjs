@@ -98,6 +98,17 @@ const TOUR_WORDS = [
   'light-callit-asks.txt',
   'light-callit-first.txt',
   'light-callit-first-ax5.txt',
+  // The friends on it, every state of -tour.friends.
+  'light-callit-friends-unpicked.txt',
+  'light-callit-friends-before.txt',
+  'light-callit-friends-looked.txt',
+  'dark-callit-friends-looked.txt',
+  'light-callit-friends-looked-ax5.txt',
+  'light-callit-friends-told.txt',
+  'light-callit-friends-ten.txt',
+  'light-callit-friends-make.txt',
+  'light-callit-friends-ready.txt',
+  'light-callit-friends-join.txt',
   'light-search-saved.txt',
   'light-search.txt',
 ];

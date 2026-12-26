@@ -155,7 +155,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    reads those from its next read on. It takes one only where the site's own rule for a root does
    (`liveRootOf`: https, a folder, no query, fragment or credentials), and only in its plainest
    form; `core.address` holds that no other text becomes a root. Five addresses the app reads nothing
-   from are made in three more files. `Files/CardLink.swift` makes the one a live card carries (`core.card`). `Files/SchoolLink.swift` makes two: the site's link to a school,
+   from are made in four more files. `Files/InviteLink.swift` makes two for a group of friends (`core.card`): the invitation a friend is sent, which is only ever text, for the share sheet, and the mail that reports one, to our own address with the server's name for them and nothing else, which iOS opens after a tap. `Files/CardLink.swift` makes the one a live card carries (`core.card`). `Files/SchoolLink.swift` makes two: the site's link to a school,
    which is only ever text, for the
    share sheet, and the call to a school's phone, which iOS opens after a tap (`core.link`: each in one
    form, from an id the site's check takes or ten digits; no other text of the app calls or mails).
@@ -230,10 +230,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1009 today: 1008 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1011 today: 1010 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 48 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 51 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -564,7 +564,9 @@ left and the top:
 | `light-myschool-cant-reach-named` (the `map` job: no network, and copies that say nothing of the day) | the points of `-cant-reach` but its button; 7%, 58%; the district line | as there; the button in `fill` within 8, worked out from the lengths; the line's ink as on `-closed` |
 | `light-myschool-kept` (the `map` job, R39: no network, the page told from the phone's copies) | `-live`'s points and `-closed`'s four ink lines | as on `-live`: its line reads "Offline · Updated 6:50 AM" |
 | `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7), and `light-myschool-delayed-next` (a delay with a forecast and all the cards; its tab points printed only) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed-next` the box x 5% to 35%, y 57% to 60%, some point at least 60 from `sheet`: the forecast under the day; on `-delayed`, `-delayed-next`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
-| `<look>-callit-{picked,chosen,on}`, `light-callit-{free,sold,won,closed,waits,told,asks,first}` (R36) | 5%, 23%; 43%, 17%; 50%, 34%; the four tab points at 94%; and what the state draws: the tiles at 6%, 58% and 93%, 58%; the amounts at 15%, 70% and 42%, 70%; the card's button at 10%, 76% (`-chosen`) or 10%, 73% (`-on`); the card at 93%, 66% (`-sold`); the card over the question at 93%, 45% (`-won`, `-told`, `-asks`); 50%, 86% (`-waits`) | as on `-chance`, the closed marker's dot on `-waits` and `-won`; the bar over the `sheet`, since this page ends at its top edge; the picked tile's and the card's button's `solid`, the other tile's and the cards' `fill`, an amount's `fill2`, and `sheet` inside the ring of the one chosen, each within 8. The two `-ax5`: the first two points alone |
+| `<look>-callit-{picked,chosen,on}`, `light-callit-{free,sold,won,closed,waits,told,asks,first}` (R36) | 5%, 23%; 43%, 17%; 50%, 34%; the four tab points at 94%; and what the state draws: the tiles at 6%, 58% and 93%, 58%; the amounts at 15%, 70% and 42%, 70%; the card's button at 10%, 76% (`-chosen`) or 10%, 73% (`-on`); the card at 93%, 66% (`-sold`); the card over the question at 93%, 45% (`-won`, `-told`, `-asks`); 3%, 86% (`-waits`) | as on `-chance`, the closed marker's dot on `-waits` and `-won`; the bar over the `sheet`, since this page ends at its top edge; the picked tile's and the card's button's `solid`, the other tile's and the cards' `fill`, an amount's `fill2`, and `sheet` inside the ring of the one chosen, each within 8. The two `-ax5`: the first two points alone |
+| `light-callit-friends-{unpicked,before,looked,ten,told}`, `dark-callit-friends-looked` | the same first points and tab points; the tiles at 6%, 58% and, on `-unpicked` and `-before`, 93%, 58% | as above: the picked tile's `solid`; after a look or 9 PM the other tile is drawn paler and not read |
+| `light-callit-friends-{make,ready,join}` | 4%, 75% | the sheet's own `page`, printed |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` but `-myschool-pick-first` and `-myschool-why` (their own rows) | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
@@ -1193,8 +1195,8 @@ the callout (the name, then what its chip means, "62% chance of no school Tuesda
 one element: "62% chance of no school Tuesday" for the number, its sign and the line under them, and, under
 D1b, the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. What is drawn
 short is read whole, "6 to 9 inches" for "6 to 9 in" and "4 hours 46 minutes" for "4h 46m"
-(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (48: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's seven, the eleven on Pick,
+(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (51: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's ten, the eleven on Pick,
 Search, the saved schools and the next day's Why, the seven on the map, the four that drag the panels and the two on an iPad). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line, what happens next, the button "Try again" and the grabber; under the update line, the closed screen's elements and the
@@ -1962,10 +1964,10 @@ taps Search.
 
 ## Call it (R36)
 
-The Call it tab is a small game for one person, all on the phone: call Closed or Open for the
+The Call it tab is a small game on the phone: call Closed or Open for the
 school's next school day the evening before. A pick is free, and on an evening that could go either way
-flakes, points that are worth nothing, can be put on it. No account,
-no friends in it, and nothing sent but what a person sends by their own hand ("Send to a friend" below).
+flakes, points that are worth nothing, can be put on it. No account, and nothing sent but what a person sends by their own
+hand ("Send to a friend" below) and, for a person in a group of friends, what "Friends in Call it" below lists.
 `SnowlightCore/State/CallIt.swift` holds its rules and what it keeps,
 `Screens/CallItModel.swift` the screen, `Words/CallItLines.swift` its lines; the kit draws it in
 `CallIt/`, and `CallItStore` (`Shell/WindowStyle.swift`, the one view file with the settings
@@ -2331,8 +2333,9 @@ that sells is then a scroll away.
 **At the largest text sizes** the chips go under the title, the result's mark over its words, its two buttons one
 under the other (at any size where they do not fit side by side), the bar's two shares and the tiles over each other, the amounts two in a row where they do not fit in one, and what a past pick brought under its day (My School's own rows do the same).
 
-**How it differs from the drawing** (draft 3's `callit-light.html`): no Friends, no other players on the map or in the
-fine print ("not other players" is cut), the school's last five picks in the Friends rows' place with the record over
+**How it differs from the drawing** (draft 3's `callit-light.html`): Friends are a group's own and stand under the fine print, with nobody but them on the map
+("Friends in Call it" below), and none in the
+fine print ("not other players" is cut); the school's last five picks follow them, with the record over
 them (its lines push the rows down by some 28 pt each, so the last row stands lower than drawn), and How it works there
 before the first of them; the result's card under the title while there is one (a tile's fill and corners, the mark of
 the side picked); "Send to a friend", as the Friends pictures draw it; no crest; the map's window, marker and callout are My School's own, and the panel rests where the
@@ -2359,7 +2362,7 @@ Six states are one story, as the pictures with flakes tell it:
 | `won` | `light-callit-won` | Tuesday 7:05 AM (`tour-callit-after`) | the school posted closed: what the pick won, with "Send to a friend", and when the next one shows |
 
 The others are light only, on another week of it: `light-callit-closed`, a pick at 9:05 PM at the school, once picks have closed (the fixture
-`tour-callit-night`); `light-callit-waits`, a school closed today with no chance on file, whose four rows end above the tab bar; `light-callit-told`, Monday's wrong
+`tour-callit-night`); `light-callit-waits`, a school closed today with no chance on file; `light-callit-told`, Monday's wrong
 Closed with its two buttons and the record's second line, as its streak is over; `light-callit-asks`, the question to the person; and
 `light-callit-first`, a new player's first evening with How it works under the question. `light-callit-first-ax5` is the same at the largest text size,
 the tab's longest page: its map and dot, and those of `-chosen-ax5`, are judged by their points, the rest by eye (nothing cut, nothing overlapping, the page
@@ -2370,11 +2373,43 @@ tour launch is the plain one, as it is with no school chosen. The root view tell
 the live school's reads bring (`CallItReads`), whichever tab is shown, and the tab looks at the
 clock again each time it is shown, so tiles that 9 PM has closed are never drawn as open.
 
-Six UI tests (`UITests/CallItTapTests.swift`) tap on those states with a finger: the other tile takes the pick and costs no flakes; an amount brings its button,
+Two more states are for the pictures of friends, on the same Monday at 88% (`tour-callit-sure`), when no flakes can go on: `unpicked` and `sure`.
+
+UI tests (`UITests/CallItTapTests.swift`) tap on those states with a finger: the other tile takes the pick and costs no flakes; an amount brings its button,
 100 go on Closed and leave the balance, the other tile is no button meanwhile, and sold they are back; Monday's wrong Closed keeps its card
 through Tuesday's pick, and "My school was closed" gives back the 100 that an old game had on it; "Yes" answers the question, and the win stands in its place;
 under Monday's card the card with the flakes, an amount chosen, ends over the tab bar; and at the largest text size every button of the page is inside the
 window, a finger high and over no other. None opens the share sheet, whose parts are iOS's own.
+
+### Friends in Call it
+
+A group of two to ten people who call the same school, with no account. It is made by "Play with friends" and joined by a link, by nobody
+else: no contacts, no search, no strangers. `State/FriendsBook.swift` holds what the phone knows of the group, what it may ask of the
+server (docs/accounts.md, `/v1/friends`) and what each answer means; `Screens/FriendsModel.swift` is what is drawn, `Words/FriendsLines.swift` its lines,
+`Words/FriendNames.swift` the server's list of made-up names. In the kit `Friends/FriendsStore.swift` sends, one call after another, and keeps the
+book; `FriendsPart.swift` is the part of the Call it page, `FriendsSheets.swift` the sheets, `FriendsSection.swift` "Leave the group" in
+Settings, and `JoinPlace.swift` answers an invitation wherever the app stands.
+
+- *What is sent.* Without a group, nothing. In one: the pick for the group's school alone, the streak, the right picks of the school year and
+  of how many, and the flakes, under a made-up name and a color; never the school, which stands in the link and stays on the phones. A name a
+  person gives a friend stays on their phone too.
+- *A look.* A person picks first. "See their picks" then shows what the others picked, and that person's side stays for the day (`looked`,
+  `State/CallIt.swift`): the phone locks it only once the server has the look, so without a network nothing is lost and nothing is seen.
+  Who does not look can change until 9 PM at the school, when everybody's picks show.
+- *The order.* By streak, then by right picks; equals share a place. A streak is grey until that friend has picked for the day. "3 of 4 picked
+  Closed" counts those whose side is seen, from two on, and stands over the school in its name's place.
+- *On the map* their letters stand in a fixed ring round the school (`FriendsRing`), the same seat for each whatever the order: where nobody is.
+- *When it asks.* Only while the tab is shown and the app in front: once a minute for five minutes and then every five, at once for a pick or a
+  look, and not before the time the server names where it says to slow down (`FriendsBook.wait`).
+- *When it can't.* The last rows stay, with their time, and the game waits for nothing. A group that is gone (left, taken out, the school year
+  over) is let go with its key. Friends switched off at the server reads "Friends isn't open right now." to who tries to make a group.
+- *Under 13* there is no group: the one question about age is asked before the first sheet, of a person invited too.
+- *A report* is a mail the person sends, with the friend's code at the server; where no app writes mail a small window says what to write.
+
+**Pictures.** `-tour.friends <state>` with a state of `-tour.callit` (`Tour/TourFriends.swift`, whose stand-in answers for the server):
+`light-callit-friends-{unpicked,before,looked,ten,told}`, `-looked` in the dark look and at the largest text size too, and the three sheets,
+`-make`, `-ready` and `-join`. `TourWordsTests` holds their words. Three UI tests make a group and leave it, look at the others' picks, and name a friend.
+`proof/friends/` plays it on two simulators against the server's own code, on a Mac.
 
 ## To the App Store
 
@@ -2812,9 +2847,9 @@ there once:
 | `Files/JoinLink.swift` | A friend's invitation, `snowlight://join/<code>.<school>`, taken only in that very form (`core.card`). |
 | `Shell/AppDesk.swift` | The schools, the picks and the way to a school's page, for the parts that stand on several pages. |
 
-The places for them stand in the pages already and are empty until their part comes: `Alerts/AlertsSection.swift` and
-`Friends/FriendsSection.swift` in Settings, `Alerts/AlertsOffer.swift` on My School, `Friends/FriendsPart.swift` in Call it, and
-`Friends/JoinPlace.swift` over the pages.
+The places for alerts stand in the pages already and are empty until their part comes: `Alerts/AlertsSection.swift` in Settings and
+`Alerts/AlertsOffer.swift` on My School. Those of friends are `Friends/FriendsSection.swift` in Settings, `Friends/FriendsPart.swift` in
+Call it and `Friends/JoinPlace.swift` over the pages ("Friends in Call it").
 
 **What is seen without a server.** `tools/server-check.sh` builds `Net/ServerFetcher.swift` as it is but for one line, which moves
 each call to a server on the same machine, and holds all eleven calls to their method, path, headers and body, and

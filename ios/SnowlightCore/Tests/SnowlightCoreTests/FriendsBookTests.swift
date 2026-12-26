@@ -160,7 +160,7 @@ final class FriendsBookTests: XCTestCase {
         XCTAssertEqual(kept.code, "K7QM2XWD9FTR")
         XCTAssertEqual(kept.missed, "2027-01-11")
         XCTAssertNil(try kept.telling(game(), key: key), "what was sent is kept too")
-        XCTAssertEqual(kept.typed(for: friend), kept.typed(for: friend))
+        XCTAssertEqual(kept.ownName(of: friend), kept.ownName(of: friend))
         XCTAssertFalse(try String(decoding: XCTUnwrap(book.telling(game(streak: 9), key: key)?.body), as: UTF8.self).contains("Best"), "a name of one's own is never sent")
         XCTAssertNil(try made().naming(friend, SearchQuery()).names["m4tb9w"])
         XCTAssertNil(try book.hearing(answer("remove"), at: 9).names["m4tb9w"], "gone with the friend")

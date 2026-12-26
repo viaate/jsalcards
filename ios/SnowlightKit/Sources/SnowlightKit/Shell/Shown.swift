@@ -92,6 +92,11 @@ protocol SharedWords {
 
 extension SchoolShare: SharedWords {}
 
+/// The invitation to a group of friends: one sentence and its link.
+extension FriendInvite: SharedWords {
+    var title: ShownText? { nil }
+}
+
 extension PickShare: SharedWords {
     var title: ShownText? { nil }
 }

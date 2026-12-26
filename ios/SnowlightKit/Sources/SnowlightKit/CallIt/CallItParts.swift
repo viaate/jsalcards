@@ -196,7 +196,7 @@ struct CallItAsks: View {
 }
 
 /// A button on such a card as it is drawn: a chip's height and ends, a finger's reach around it.
-private struct CardPill: View {
+struct CardPill: View {
     let words: ShownText
     let symbol: SymbolName?
     /// The least it is wide, for a word as short as "No"; nil for as wide as its words.
@@ -250,8 +250,40 @@ private struct SendToAFriend<Label: View>: View {
     }
 }
 
+/// "Send to a friend" under the question, as the Friends pictures draw it: one of the list's rows (`CallItRow`) with the share
+/// mark in its disc; all of it can be tapped.
+struct SendRow: View {
+    let send: PickShare
+
+    @Environment(\.onGlass) private var onGlass
+
+    var body: some View {
+        SendToAFriend(send: send) {
+            HStack(spacing: CallItLength.rowGap) {
+                // Raised to look centred in the disc, as on My School's share button.
+                SymbolName.share.image
+                    .font(.system(size: CallItLength.sendMark, weight: .semibold))
+                    .offset(y: -1)
+                    .frame(width: CallItLength.rowMark, height: CallItLength.rowMark)
+                    .background {
+                        Circle()
+                            .fill(Color.panelFill(onGlass: onGlass))
+                    }
+                    .accessibilityHidden(true)
+                ShownLabel(send.button)
+                    .typeStyle(.counts)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(Color.token(.ink))
+            .frame(maxWidth: .infinity, minHeight: CallItLength.row, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+    }
+}
+
 /// The question, its chance as a bar cut in two, its two tiles, the card with the flakes where there is one, the fine
-/// print (C:70-77), and under it, once a pick is made, the row that sends it to a friend.
+/// print (C:70-77).
 struct CallItQuestion: View {
     let question: CallItModel.Question
     /// The page's scroll, which is told where the card ends.
@@ -291,42 +323,12 @@ struct CallItQuestion: View {
                 .foregroundStyle(Color.token(.ink2))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, CallItLength.fineGap)
-            FriendsPart()
-            if let send = question.send {
-                SendToAFriend(send: send) {
-                    sendRow(send)
-                }
-            }
         }
         .sensoryFeedback(SensoryFeedback.selection, trigger: picked)
     }
 
     private var picked: CallSide? {
         question.tiles.first { tile in tile.isPicked }?.side
-    }
-
-    /// The row as the Friends pictures draw it, one of the list's rows (`CallItRow`) with the share mark in its
-    /// disc; all of it can be tapped.
-    private func sendRow(_ send: PickShare) -> some View {
-        HStack(spacing: CallItLength.rowGap) {
-            // Raised to look centred in the disc, as on My School's share button.
-            SymbolName.share.image
-                .font(.system(size: CallItLength.sendMark, weight: .semibold))
-                .offset(y: -1)
-                .frame(width: CallItLength.rowMark, height: CallItLength.rowMark)
-                .background {
-                    Circle()
-                        .fill(Color.panelFill(onGlass: onGlass))
-                }
-                .accessibilityHidden(true)
-            ShownLabel(send.button)
-                .typeStyle(.counts)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(Color.token(.ink))
-        .frame(maxWidth: .infinity, minHeight: CallItLength.row, alignment: .leading)
-        .contentShape(Rectangle())
     }
 
     /// "64% chance of no school" and "36% open" under the bar's two parts (C:73).
@@ -549,7 +551,7 @@ private struct AmountPill: View {
 }
 
 /// The card's one button, filled and as wide as the card.
-private struct CardButton: View {
+struct CardButton: View {
     let words: ShownText
     let act: () -> Void
 
@@ -557,21 +559,30 @@ private struct CardButton: View {
         Button {
             act()
         } label: {
-            ShownLabel(words)
-                .typeStyle(.counts)
-                .foregroundStyle(Color.token(.onSolid))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, CallItLength.chipTrailing)
-                .padding(.vertical, CallItLength.chipGap)
-                .frame(maxWidth: .infinity, minHeight: CallItLength.go)
-                .background {
-                    RoundedRectangle(cornerRadius: CallItLength.go / 2, style: RoundedCornerStyle.circular)
-                        .fill(Color.token(.solid))
-                }
-                .contentShape(Rectangle())
+            CardButtonLabel(words: words)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// That button as it is drawn, for the share sheet's own too.
+struct CardButtonLabel: View {
+    let words: ShownText
+
+    var body: some View {
+        ShownLabel(words)
+            .typeStyle(.counts)
+            .foregroundStyle(Color.token(.onSolid))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, CallItLength.chipTrailing)
+            .padding(.vertical, CallItLength.chipGap)
+            .frame(maxWidth: .infinity, minHeight: CallItLength.go)
+            .background {
+                RoundedRectangle(cornerRadius: CallItLength.go / 2, style: RoundedCornerStyle.circular)
+                    .fill(Color.token(.solid))
+            }
+            .contentShape(Rectangle())
     }
 }
 

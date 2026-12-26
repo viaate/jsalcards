@@ -87,8 +87,10 @@
 //                                 bar's own selection: the one view the host makes is shown
 //                                 in the Map tab's page (M3 2.4 item 2, lead ruling MV-1)
 //     -tour.callit <state>        with -tour.screen callit only: the Call it game on a made-up
-//                                 book and fixture (TourCallIt.swift): free, picked, chosen, on, sold, won,
-//                                 closed, waits, told, asks or first
+//                                 book and fixture (TourCallIt.swift): free, unpicked, sure, picked, chosen, on, sold,
+//                                 won, closed, waits, told, asks or first
+//     -tour.friends <state>       with a state of -tour.callit, or on Settings: a made-up group of friends (TourFriends.swift):
+//                                 before, looked, told, ten, make, ready or join
 //     -tour.install ends          Settings says when this copy of the app stops opening, a made-up
 //                                 end (TourInstall.swift); no other launch of the tour has one
 //     -tour.measure parse         with -tour.screen myschool only, and no fixture, camera,
@@ -852,8 +854,12 @@ enum Tour {
             return
         }
         // The Call it screen on a launch that asks for the game.
-        if screen == ScreenID.callIt, let game = TourCallIt.game?.model?.choosing(TourCallIt.chosen) {
-            Tour.write(shownTexts(in: game).map { $0.drawnString }, for: plan)
+        if screen == ScreenID.callIt, let store = TourCallIt.game, let game = store.model?.choosing(TourCallIt.chosen) {
+            let words: [String] = MainActor.assumeIsolated {
+                let count = TourFriends.store?.model(store.friendsGame, TourFriends.schools)?.count
+                return shownTexts(in: game.over(count)).map { $0.drawnString } + TourFriends.words(store)
+            }
+            Tour.write(words, for: plan)
             return
         }
         // The same model the root view draws: with the Outside screen row only on a phone
@@ -867,7 +873,8 @@ enum Tour {
             texts += shownTexts(in: foot)
         }
         let search: [String] = MainActor.assumeIsolated { Tour.searchLines }
-        Tour.write(texts.map { $0.drawnString } + search, for: plan)
+        let friends: [String] = screen == ScreenID.settings ? MainActor.assumeIsolated { TourFriends.section } : []
+        Tour.write(texts.map { $0.drawnString } + search + friends, for: plan)
     }
 
     /// The words of My School drawn from a fixture, on the main thread: the page's, those of its card of

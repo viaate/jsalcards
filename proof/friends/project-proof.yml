@@ -1,0 +1,26 @@
+include:
+  - project-widget.yml
+name: SnowlightProof
+targets:
+  FriendsProof:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ../proof/friends/FriendsProof.swift
+    dependencies:
+      - target: Snowlight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app.friendsproof
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: ../proof/friends/Test.plist
+        TEST_TARGET_NAME: Snowlight
+schemes:
+  Proof:
+    build:
+      targets:
+        Snowlight: all
+        FriendsProof: [test]
+    test:
+      targets:
+        - FriendsProof

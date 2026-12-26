@@ -1,8 +1,8 @@
 // The Call it tab (R36, lane CALLIT): the owner-approved draft 3's "Call it"
-// (design/app/premium/d3t/callit-light.html, "C" below) for one person: the panel over the map
+// (design/app/premium/d3t/callit-light.html, "C" below): the panel over the map
 // with the title, the flakes and the streak, the question with its chance and its two tiles,
-// and the school's last picks where the draft has Friends. The other players on the map and
-// the crest are left out. Ours are the card under the title that says how the last pick went, while it
+// the friends (Friends/FriendsPart.swift), and under them the school's last picks. The other players on the map stand
+// round the school, and only a group's own; the crest is left out. Ours are the card under the title that says how the last pick went, while it
 // is news, or asks the person about a day nothing was found for, the record, one or two grey lines between
 // the list's title and its rows, and How it works, six lines in the list's place until a person's first pick
 // has settled, and "Send to a friend" (the Friends
@@ -35,12 +35,15 @@ struct CallItPage: View {
     /// The amount of flakes chosen as the page opens: a picture of the tour's alone has one.
     let chosen: Int?
 
+    @ObservedObject private var friends = FriendsStore.shared
+    @Environment(\.appDesk) private var desk
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         if let model = game.model {
             CallItScreen(
                 model: model,
+                friends: desk.flatMap { desk in friends.model(game.friendsGame, desk.schools.chosen) },
                 plain: plain,
                 chosen: chosen,
                 pick: { side in game.pick(side) },
@@ -81,6 +84,8 @@ struct CallItPage: View {
 
 struct CallItScreen: View {
     private let model: CallItModel
+    /// The person's friends, or the row that starts a group; nil where there is neither.
+    private let friends: FriendsModel?
     private let plain: PlainScreenModel
     /// Called with the tile that was tapped.
     private let pick: (CallSide) -> Void
@@ -104,6 +109,7 @@ struct CallItScreen: View {
 
     init(
         model: CallItModel,
+        friends: FriendsModel?,
         plain: PlainScreenModel,
         chosen: Int?,
         pick: @escaping (CallSide) -> Void,
@@ -112,7 +118,9 @@ struct CallItScreen: View {
         answer: @escaping (CallItModel.Ask, Bool) -> Void,
         sayClosed: @escaping () -> Void
     ) {
-        self.model = model
+        // Once two friends' sides are seen, the words over the school say how many picked one.
+        self.model = model.over(friends?.count)
+        self.friends = friends
         self.plain = plain
         self.pick = pick
         self.put = put
@@ -145,6 +153,7 @@ struct CallItScreen: View {
             }
         }
         .environment(\.pageShows, shows)
+        .environment(\.friendsRing, friends?.ring ?? [])
         // An amount is chosen for one side, at one chance and with so many flakes: with another it is chosen no more.
         .onChange(of: model.question?.card?.amounts) {
             chosen = nil
@@ -218,6 +227,10 @@ struct CallItScreen: View {
                 if let next = model.next {
                     under(next)
                 }
+            }
+            FriendsPart(model: friends)
+            if let send = model.question?.send {
+                SendRow(send: send)
             }
             if let title = model.listTitle {
                 heading(title)

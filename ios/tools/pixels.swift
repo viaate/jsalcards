@@ -814,15 +814,24 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
 ///     664.2 pt) on -chosen, at 10%, 73% (638.0 pt) on -on, its `solid`;
 ///   - on -told, -asks and -won, the card over the question, whose top is at 361 pt and which is some 90 high or more:
 ///     at 93%, 45% (373.9, 393.3 pt), in the card's side beside its words, its `fill`, within 8;
-///   - on -waits, whose rows end above the bar (some 46 pt, by the lengths, with the record's one line over
-///     them), the panel's ground at 50%, 86% (201, 751.6 pt: under the last row);
+///   - on -waits, the panel's ground in its margin, at 3%, 86% (12, 751.6 pt): its rows go on under the bar since the
+///     row that starts a group of friends stands over them;
+///   - on the friends' pictures (-friends-<state>, Tour/TourFriends.swift) the map's points and the bar's, and the tiles as the
+///     pick has them: `fill` twice on -unpicked, both on -before, and on -looked, -ten and -told the picked one's alone, since the
+///     other can't be picked after a look or 9 PM; and on the three sheets (-make, -ready, -join) the sheet's
+///     own `page` in its margin at 4%, 75%, printed until it was seen once;
 ///   - on -first-ax5 and -chosen-ax5, the largest text size, the map's ground and the dot alone, as on
 ///     light-myschool-closed-ax5: they stand where they do at the standard size, and the grown text leaves
 ///     no place for the others. The grabber and the tab bar are printed only.
 func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     let states = ["free", "picked", "chosen", "on", "sold", "won", "closed", "waits", "told", "asks", "first"]
     let largest = variant.hasSuffix("-ax5")
-    guard states.contains(variant) || ["first-ax5", "chosen-ax5"].contains(variant) else {
+    let friends = ["friends-unpicked", "friends-before", "friends-looked", "friends-ten", "friends-told"]
+    if ["friends-make", "friends-ready", "friends-join"].contains(variant) {
+        let page = dark ? Wanted.pageDark : Wanted.pageLight
+        return [NamedPoint(x: 4, y: 75, expect: .near(page, 8), what: "the sheet's ground in its margin, page " + page.hex, judged: false)]
+    }
+    guard states.contains(variant) || friends.contains(variant) || ["first-ax5", "chosen-ax5"].contains(variant) else {
         return []
     }
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
@@ -843,18 +852,18 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         points.append(NamedPoint(x: x, y: y, expect: .near(shade, 8), what: what + " " + shade.hex, judged: placesMeasuredHere))
     }
     switch variant {
-    case "picked", "chosen", "on", "sold":
+    case "picked", "chosen", "on", "sold", "friends-before":
         drawn(6, 58, solid, "the picked tile, solid")
         drawn(93, 58, fill, "the other tile, fill")
-    case "closed":
+    case "closed", "friends-looked", "friends-ten", "friends-told":
         drawn(6, 58, solid, "the picked tile, solid")
-    case "free", "first":
+    case "free", "first", "friends-unpicked":
         drawn(6, 58, fill, "the Closed tile, fill")
         drawn(93, 58, fill, "the Open tile, fill")
     case "told", "asks", "won":
         drawn(93, 45, fill, "the card over the question, fill")
     case "waits":
-        drawn(50, 86, sheet, "the panel's ground, sheet")
+        drawn(3, 86, sheet, "the panel's ground, sheet")
     default:
         break
     }

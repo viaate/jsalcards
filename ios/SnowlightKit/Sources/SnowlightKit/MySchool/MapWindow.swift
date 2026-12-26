@@ -52,6 +52,8 @@ struct MapWindow: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.mapBehind) private var mapBehind
     @Environment(\.mapKnowsSchool) private var mapKnowsSchool
+    /// The friends round the school, behind Call it's panel (Friends/FriendsPart.swift).
+    @Environment(\.friendsRing) private var friendsRing
 
     var body: some View {
         let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
@@ -112,13 +114,18 @@ struct MapWindow: View {
     }
 
     private func school(_ form: MySchoolModel.CalloutForm, at point: CGPoint) -> some View {
-        SchoolOnMap(
-            form: form,
-            callout: callout,
-            at: point,
-            from: CGFloat(place.calloutFrom),
-            to: CGFloat(place.calloutTo)
-        )
+        ZStack(alignment: .topLeading) {
+            if !friendsRing.isEmpty {
+                FriendsRing(ring: friendsRing, at: point, room: place.floating == nil ? CGFloat(place.rest) - point.y : CGFloat.infinity)
+            }
+            SchoolOnMap(
+                form: form,
+                callout: callout,
+                at: point,
+                from: CGFloat(place.calloutFrom),
+                to: CGFloat(place.calloutTo)
+            )
+        }
         .allowsHitTesting(false)
     }
 

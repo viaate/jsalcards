@@ -15,3 +15,7 @@ is in the log ("PROOF not ..."), and the pictures are for a person to look at.
   dark, on an iPhone (`phone`) and an iPad (`ipad`). The few lines of the app it changes are in `change.py`. `run.sh small`, which the workflow
   does not start, does the same on a small iPhone and then takes the app away.
 - `tap/`: one UI test, fifty times, with what the app heard of its taps.
+- `friends/`: friends in Call it, for the branch side/real-friends alone, by `.github/workflows/friends-proof.yml`: two simulators and the server's own
+  code (`api/`, from side/real-back) on that Mac, whose clock is set to the made-up game's evening. One makes a group, the other joins by its link, both
+  pick, one looks, the server goes away and comes back, and both leave: then the server's tables of friends must be empty. After it the pictures the
+  tour does not take. What it changes of the app is in `change.py`.
