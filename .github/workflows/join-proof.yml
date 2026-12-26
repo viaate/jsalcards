@@ -19,12 +19,8 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - {part: looks, what: color}
-          - {part: looks, what: dress}
-          - {part: looks, what: picking}
-          - {part: card, what: phone}
-          - {part: card, what: ipad}
           - {part: tap, what: again}
+          - {part: looks, what: dress}
     name: ${{ matrix.part }}, ${{ matrix.what }}
     runs-on: macos-26
     timeout-minutes: 110

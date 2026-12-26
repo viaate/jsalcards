@@ -689,7 +689,8 @@ private struct HomeMark: View {
             case .out:
                 outline(NightColors.gone)
             case .pick:
-                flat(28, 0.7)
+                // Not of the tint's own group, which is painted by itself: the plus could cut nothing out of it.
+                spot(28, 0.7)
                 SymbolName.plus.image
                     .font(Font.system(size: 13 * scale, weight: Font.Weight.heavy))
                     .foregroundStyle(Color.black)
@@ -701,11 +702,15 @@ private struct HomeMark: View {
         .frame(width: 32 * scale, height: 22 * scale)
     }
 
-    private func flat(_ width: CGFloat, _ part: CGFloat = 0.52) -> some View {
+    private func flat(_ width: CGFloat) -> some View {
+        spot(width, 0.52)
+            .widgetAccentable()
+    }
+
+    private func spot(_ width: CGFloat, _ part: CGFloat) -> some View {
         Ellipse()
             .fill(Color.white)
             .frame(width: width * scale, height: width * part * scale)
-            .widgetAccentable()
     }
 
     private func halo(_ color: Color) -> some View {
