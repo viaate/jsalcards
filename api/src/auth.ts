@@ -290,6 +290,45 @@ export async function hits(env: Env, statements: D1PreparedStatement[]): Promise
   return results.map((r) => r.results[0]?.count ?? 1);
 }
 
+/**
+ * Counts one attempt while the bucket is under `limit`, in one atomic statement. Past it nothing
+ * is written, so a flood of refused requests costs reads only. Returns null when it counted, else
+ * the seconds until the window ends.
+ */
+export async function hitUpTo(
+  env: Env,
+  name: string,
+  limit: number,
+  windowMs: number,
+  now: number,
+): Promise<number | null> {
+  const [counted, held] = await env.DB.batch<{ window_start: number }>([
+    env.DB.prepare(
+      `INSERT INTO rate_limits (bucket, count, window_start) VALUES (?1, 1, ?2)
+       ON CONFLICT (bucket) DO UPDATE SET
+         count = CASE WHEN window_start <= ?3 THEN 1 ELSE count + 1 END,
+         window_start = CASE WHEN window_start <= ?3 THEN ?2 ELSE window_start END
+       WHERE window_start <= ?3 OR count < ?4`,
+    ).bind(name, now, now - windowMs, limit),
+    env.DB.prepare('SELECT window_start FROM rate_limits WHERE bucket = ?1').bind(name),
+  ]);
+  if ((counted!.meta.changes ?? 0) > 0) return null;
+  const start = held!.results[0]?.window_start ?? now;
+  return Math.max(1, Math.ceil((start + windowMs - now) / 1000));
+}
+
+/** `hitUpTo`, or a 429 that says when to try again. */
+export async function slowDown(
+  env: Env,
+  name: string,
+  limit: number,
+  windowMs: number,
+  now: number,
+): Promise<void> {
+  const wait = await hitUpTo(env, name, limit, windowMs, now);
+  if (wait !== null) throw new HttpError(429, 'slow_down', { retry_after: wait });
+}
+
 /** Gives back one attempt, for a login that turned out right. */
 export async function refund(env: Env, names: string[]): Promise<void> {
   await env.DB.batch(

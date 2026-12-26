@@ -279,7 +279,8 @@ which runs `sweep()` in api/src/auth.ts). It deletes every session past its 30
 days, the push subscriptions of the browsers those sessions signed in, and every
 held username past its 30 days; names held for good and holds still running
 stay. So a login or a held name is gone within about a day after its 30 days,
-as the privacy page says. A login runs the same clean-up now and then too. A
+as the privacy page says. The same daily run deletes what is old of phones and
+friends (Phones and friends, below). A login runs the first part of the clean-up now and then too. A
 run that fails logs one line without any data, and the next day's run catches
 up. Scheduled runs are part of Cloudflare's free Workers plan (5 per account;
 the status prober uses one, this is the second).
@@ -307,6 +308,57 @@ The admin name is public, so anyone can use up its 10 tries. When that happens:
   unless that network has itself used up 10 tries in the same 15 minutes.
 - A new network is turned away until 15 minutes after the tries began.
 - An admin session that is already open stays open.
+
+## Phones and friends (the iPhone app, no account)
+
+Two parts of the API are for the iPhone app and need no account. Both are built and **switched
+off**: `PHONES` and `FRIENDS` in `api/wrangler.toml` say `"off"`, and only `"on"` turns one on (a
+push of that file deploys it). While one is off, its routes answer 404 as if they were not there.
+Its DELETE routes work all the same, so people can always take their data back.
+
+**Phones** (`api/src/phones.ts`, `0007_phones.sql`): an iPhone that wants alerts sends the address
+Apple gave it, its 1 to 5 schools and its choices, the same ones as the site's notifications. It
+gets an id and a secret back; the server keeps only the secret's SHA-256. The Worker only stores:
+GitHub Actions sends.
+
+- `POST /v1/phones` adds a phone, `PUT /v1/phones/me` changes it (and says "still here" once in 7
+  days), `DELETE /v1/phones/me` takes it all away. The last two carry
+  `Authorization: Bearer <id>.<secret>`; a key that is wrong in any way gets the one answer
+  `no_phone`.
+- The same iPhone again takes its old row's place, and keeps what it was already told (`sent`,
+  which only the sender writes), so nobody is told a thing twice.
+- Limits: 60 new phones an hour from one address, 2,000 a UTC day, 10,000 in all, and 300 changes
+  a UTC day from one address, 3,000 in all (a change can write 20 rows, and the whole site has
+  100,000 a day). A phone not seen for 90 days is deleted.
+
+**Friends** (`api/src/friends.ts`, `0008_friends.sql`): groups of up to 10 people for the game Call
+it, joined with a 12-letter code. A person is a made-up name (two words from
+`api/src/friend-names.json`), a color, their newest pick and four counts. The phone makes its own
+key and the server keeps only its SHA-256. A school is never sent.
+
+- A pick is for tomorrow and is taken from 3:30 PM to 9 PM in the group's time zone, by the
+  server's clock. Another person's pick leaves the server only after you looked (which holds you to
+  your own pick), or from 9 PM. One function has that rule (`groupFor`), and no other answer
+  carries a pick.
+- The one who made the group is its keeper and can remove people. Someone removed cannot come back
+  with the same key, and the invite code ends with the removal, so that a new key cannot use it
+  either; make a new code to invite someone else. When the keeper leaves, whoever joined first
+  takes over.
+- An invite code works for about a week, and a new one ends the one before it.
+- Limits for one address: 20 new groups an hour, 60 people joining an hour, 20 wrong codes in 15
+  minutes. 20 new codes a day for one person. 3,000 people in all.
+- Someone who leaves is deleted at once, a group with its last person. A person not seen for 60
+  days is deleted, and every group on June 30 (a run missed that day is made up on the next).
+- **A report** names someone by their ref, six letters and numbers. As the admin,
+  `DELETE /v1/admin/friends/<ref>` removes that person, and with the body `{"group":true}` their
+  whole group. The admin log keeps the ref and how many people the group had, nothing else.
+
+The totals are one row each in `counters`, moved with every row added or taken away and counted
+again by the daily run, so no request reads a whole table. What each route reads and writes is held
+by `api/test/app-rows.test.ts` with both parts full. `api/test/friends-golden.json` and
+`api/test/phones-golden.json` have one example of every answer, written from the real routes; the
+app's tests read copies. After a change that is meant, write them again with
+`GOLDEN=write node --test test/golden.test.ts`.
 
 ## How it fits together (for whoever works on it next)
 
