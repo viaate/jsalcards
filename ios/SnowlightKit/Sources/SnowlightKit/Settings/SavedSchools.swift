@@ -116,6 +116,8 @@ struct AddSchoolRow: View {
     let left: ShownText?
     /// The row's least height, as its list's drawing has it.
     let height: CGFloat
+    /// Whether it stands under other rows, which its line parts it from.
+    var isUnderRows: Bool = true
     let add: () -> Void
 
     @Environment(\.onGlass) private var onGlass
@@ -151,7 +153,9 @@ struct AddSchoolRow: View {
         }
         .buttonStyle(.plain)
         .overlay(alignment: .top) {
-            Hairline()
+            if isUnderRows {
+                Hairline()
+            }
         }
     }
 }

@@ -303,8 +303,6 @@ struct MapButtons: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(words.locate.text)
-            } else {
-                CountryButton(words: words, country: country, goHome: goHome)
             }
             Button {
                 showsCredit = true
@@ -317,12 +315,15 @@ struct MapButtons: View {
                 MapCreditList(credit: words.credit)
                     .presentationCompactAdaptation(.popover)
             }
+            if !hasSchool {
+                CountryButton(words: words, country: country, goHome: goHome)
+            }
         }
     }
 }
 
 /// Back to the whole country, on a map with no school. While all of it is in view there is nothing to go back
-/// to and no button; its place stays, so the credit's button under it never moves. The one view that hears of
+/// to and no button. It stands under the credit's, so none is missed there and none moves, and its place stays. The one view that hears of
 /// it, so the map's page is not made again.
 private struct CountryButton: View {
     let words: MapControls

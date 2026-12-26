@@ -3342,9 +3342,9 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   phone's copy, or "You’re offline" where nothing was ever read; online, once the first reads have ended and
   the live files or the places could not be read, "Snowlight can’t reach its data right now.". While the first
   reads are on their way it says nothing, and with a light on the map the pill is as ever. It goes by itself.
-- **With no school picked** the map opens on the whole country, the first round button is a globe that goes back there and says so
+- **With no school picked** the map opens on the whole country, the second round button, under the credit's, is a globe that goes back there and says so
   to VoiceOver ("Show the whole country"), and there is no marker. While the whole country is in view there is nothing to go
-  back to and no globe, so none at the start; its place stays empty and the credit's button never moves. In view is: all of the
+  back to and no globe, so none at the start; the credit's button is the first there and never moves. In view is: all of the
   country inside the room the home view fits it in, each side at most 4 points past it (`MapModel.showsWholeCountry`), told as the
   camera comes to rest and not while it moves (`WholeCountry`, `Map/MapHost.swift`). The phone's place is not asked for.
 - The map opens around the chosen school as the site opens around a visitor who gave their place
@@ -3397,7 +3397,7 @@ closings come again after they did not. The places may take three minutes, as th
 has slowed to 128 kbit/s.
 
 **How it differs from the drawing.** The layers button is left out, since the menu it opens is not
-drawn; the locate button (with no school the globe, above) has its place, and under it stands the site's own credit button, which
+drawn; the locate button has its place, and under it stands the site's own credit button (with no school that is the first, and the globe under it, above), which
 the map's data asks for. The pill and the key each take a second line where one has no room for
 their words, and the buttons then stand below the pill's second. Every light on the map is a
 round one in its status's color: the four shapes are the key's. The quiet rings of a later day's

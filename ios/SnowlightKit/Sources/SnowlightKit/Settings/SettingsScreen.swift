@@ -93,7 +93,7 @@ struct SettingsScreen: View {
             if let section = saved {
                 SavedSchoolsList(section: section, actions: schools)
             } else if let pick = model.pick {
-                AddSchoolRow(title: pick, left: nil, height: 52, add: schools.pick)
+                AddSchoolRow(title: pick, left: nil, height: 52, isUnderRows: false, add: schools.pick)
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
             }
