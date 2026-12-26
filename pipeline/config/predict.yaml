@@ -212,8 +212,9 @@ serve:
   neighbors_max_age_minutes: 60  # a closings file older than this says nothing of the districts next door
   feels_7am: true             # how cold it feels at 7 AM, only on days a school of the district is closed; moves no chance. Off: no day says it (docs/predict.md, "How cold it feels at 7 AM")
   # docs/predict.md, "How easily a school closes": the habit files (predictions/habits/<k>.json) and
-  # their stamp in the predictions file. Off, no file is made or named, byte for byte as before; it
-  # moves no chance either way.
+  # their stamp in the predictions file. Their rows stand ready made in own_part's file, so it needs
+  # own_part.sha256 (serve 0 there is fine). Off, no file is made or named, byte for byte as before;
+  # it moves no chance either way.
   habits: false
   # predict-next LIVE-READS (docs/predict.md, "The live proof"): after each pass, the shipped
   # morning record's proofs per district of a class morning, shadow only (one counts line per new
