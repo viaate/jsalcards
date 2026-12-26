@@ -25,6 +25,7 @@ import { themesCopy } from './copy-themes';
 import { shareCopy } from './copy-share';
 import { getCopy } from './copy-get';
 import { postCopy } from './copy-post';
+import { habitCopy } from './copy-habit';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
 import { mapLocale } from './map/basemap/locale';
@@ -4659,8 +4660,8 @@ ${aliases}
     // key line's (src/copy-later.ts), the privacy policy's and terms' (src/copy-legal.ts) and
     // the links to them (src/copy-legal-links.ts), and the page How Snowlight guesses
     // (src/copy-how.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
-    // and Flights trips' (src/copy-trips.ts), the school pages' (src/copy-pages.ts), and the
-    // owner's post page's (src/copy-post.ts).
+    // and Flights trips' (src/copy-trips.ts), the school pages' (src/copy-pages.ts), the
+    // owner's post page's (src/copy-post.ts), and How cooked are you's (src/copy-habit.ts).
     expect(scanned.strings).toBe(
       strings.length +
         copyLeaves(chanceCopy).length +
@@ -4673,6 +4674,7 @@ ${aliases}
         copyLeaves(themesCopy).length +
         copyLeaves(shareCopy).length +
         copyLeaves(getCopy).length +
+        copyLeaves(habitCopy).length +
         copyLeaves(laterCopy).length +
         copyLeaves(postCopy).length +
         copyLeaves(legalCopy).length +

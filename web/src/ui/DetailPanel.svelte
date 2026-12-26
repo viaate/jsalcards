@@ -8,6 +8,7 @@
   import ChanceSection from './ChanceSection.svelte';
   import PanelShell from './PanelShell.svelte';
   import { COPIED_MS } from './share';
+  import type { Snippet } from 'svelte';
   import type HabitCardType from './HabitCard.svelte';
   import type * as ShareCards from './share-cards';
   import type { CardSharer, ShareOutcome } from './share-cards';
@@ -424,7 +425,7 @@
     <p class="block next-chance" data-testid="next-chance">{view.waitLine}</p>
   {/if}
 
-  {#if view.chance === null}{@render habit()}{/if}
+  {#if view.chance === null}{@render (habit as Snippet)()}{/if}
 
   {#if view.season !== undefined && view.season !== null}
     <!-- The school's days this school year, as the season file counts them (data/season.ts). -->

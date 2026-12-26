@@ -365,7 +365,13 @@ function fits(
 }
 
 /** A text on the fewest lines up to `most`, then the most even of those; null where it does not fit. */
-export function even(read: Read, text: string, r: Row, size: number, most: number): string[] | null {
+export function even(
+  read: Read,
+  text: string,
+  r: Row,
+  size: number,
+  most: number,
+): string[] | null {
   const words = text.split(' ').filter((word) => word !== '');
   const width = (line: string): number => (ink(read, line, r) * size) / 100;
   for (let count = 1; count <= most; count++) {

@@ -85,18 +85,23 @@ function near(none: number, days: number, nearby: number): string {
   return `Districts nearby: about ${String(nearby)} of the same ${String(days)}.`;
 }
 
-export function proof(
+/** The proof's two sentences: what it did, and what those nearby did on the same days. */
+export function proofLines(
   who: Whose,
   none: number,
   days: number,
   home: number,
   nearby: number,
-): string {
+): [string, string] {
   const whole = [none, days, home, nearby].every((n) => Number.isInteger(n) && n >= 0);
   if (!whole || days < 6 || none > days || home > none || nearby > days)
     throw new RangeError('copy: a habit row adds up');
-  return `${own(who, none, days, home)} ${near(none, days, nearby)}`;
+  return [own(who, none, days, home), near(none, days, nearby)];
 }
+
+/** The same with every sentence in parts: words, a count, words, so the counts can stand out. */
+export const proofParts = (...row: Parameters<typeof proofLines>): string[][] =>
+  proofLines(...row).map((sentence) => sentence.split(/(\d+(?: of (?:the same )?\d+)?)/u));
 
 export const winters = (n: number): string =>
   `Storm days from ${String(n)} ${n === 1 ? 'winter' : 'winters'}`;

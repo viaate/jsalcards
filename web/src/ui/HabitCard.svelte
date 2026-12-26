@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { habitCopy, ladder, proof } from '../copy-habit';
+  import { tick } from 'svelte';
+  import { habitCopy, ladder, proofParts } from '../copy-habit';
   import { shareCopy } from '../copy-share';
   import { readHabit } from '../data/habit';
   import type { Habit, HabitAsk } from '../data/habit';
@@ -37,11 +38,7 @@
   });
   /** Its two sentences, each on a line of its own, with its counts apart so the eye finds them. */
   const lines = $derived(
-    habit === null
-      ? []
-      : proof(whose, habit.none, habit.days, habit.home, habit.near)
-          .split(/(?<=\.) /u)
-          .map((sentence) => sentence.split(/(\d+(?: of (?:the same )?\d+)?)/u)),
+    habit === null ? [] : proofParts(whose, habit.none, habit.days, habit.home, habit.near),
   );
 
   /* The scene, in units of a card 360 wide. */
@@ -61,7 +58,12 @@
       .map((arm) => `M${arm.map(([a, b]) => `${a.toFixed(2)} ${b.toFixed(2)}`).join('L')}Z`)
       .join(''),
   );
-  const snow = $derived(snowfall(look.falling));
+  /** Half the shared picture's snow, for the panel's strip of night, and none on the snowflake. */
+  const snow = $derived(
+    snowfall(Math.round(look.falling * 0.6)).filter(
+      (flake) => Math.hypot(flake.x * W - x, flake.y * crest - cy) > r * 1.1,
+    ),
+  );
 
   let open = $state(false);
   let sharer: HabitSharer | null = null;
@@ -83,8 +85,12 @@
     return sharer;
   }
 
+  let pills = $state<HTMLElement>();
+
   function show(): void {
     open = true;
+    // The button is gone: a keyboard goes on from the first of the two.
+    void tick().then(() => pills?.querySelector('button')?.focus());
     // Both pictures ahead of the tap: a phone's own sheet opens only within it.
     void made()
       .then((cards) => cards?.prepare())
@@ -167,7 +173,7 @@
           cx={flake.x * W}
           cy={flake.y * crest}
           r={0.6 + flake.size * 1.1}
-          opacity={0.25 + flake.size * 0.5}
+          opacity={(0.25 + flake.size * 0.5) * Math.min(1, 0.15 + 1.6 * flake.y)}
         />
       {/each}
       <g clip-path="url(#habit-over)">
@@ -191,7 +197,7 @@
       </p>
       {#if link !== undefined}
         {#if open}
-          <div class="pills" role="group" aria-label={habitCopy.button}>
+          <div class="pills" role="group" bind:this={pills} aria-label={habitCopy.button}>
             {#each ['story', 'chat'] as const as kind (kind)}
               <button class="pill" type="button" data-habit={kind} onclick={() => void share(kind)}>
                 {words(kind)}
@@ -259,12 +265,13 @@
     margin-top: 10px;
     font: 500 14px / 20px var(--font-sans);
     color: #a9b8c6;
-    text-wrap: pretty;
+    text-wrap: balance;
   }
 
   .proof b {
     font-weight: 600;
     color: #fff;
+    white-space: nowrap;
   }
 
   .sentence {

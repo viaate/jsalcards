@@ -6,7 +6,7 @@
  * and the site's name. No day stands on it: a habit does not go stale overnight. Loaded with the
  * press on "Show a friend", never with the page.
  */
-import { habitCopy, ladder, message, proof, winters } from '../copy-habit';
+import { habitCopy, ladder, message, proofLines, winters } from '../copy-habit';
 import type { Whose } from '../copy-habit';
 import type { Habit } from '../data/habit';
 import {
@@ -80,7 +80,7 @@ export const PLANS: Readonly<Record<HabitKind, Plan>> = Object.freeze({
     drop: 40,
     big: 240,
     name: 58,
-    arm: 206,
+    arm: 178,
     proof: 54,
     first: 2,
     ask: 56,
@@ -171,13 +171,7 @@ export function drawHabit(
   };
 
   // The snow's words from the bottom up: what they need says where the hill stands.
-  const [first = '', second = ''] = proof(
-    whose,
-    habit.none,
-    habit.days,
-    habit.home,
-    habit.near,
-  ).split(/(?<=\.) /u);
+  const [first, second] = proofLines(whose, habit.none, habit.days, habit.home, habit.near);
   const start = lines(first, PROOF, plan.proof, 40, plan.first);
   const then = lines(second, PROOF, start.size, 40, 1);
   const counted = [...start.lines, ...then.lines];
