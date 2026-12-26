@@ -34,6 +34,8 @@ from live.test_live_workflows import (  # noqa: F401 - the stub fixture
     steps,
     stub,
 )
+from snowlight.live.cli import DEFAULT_STATE
+from snowlight.live.publish import Memory, Mode, memory_name
 
 SCRIPT = REPO_ROOT / ".github" / "scripts" / "ingest-start.sh"
 BRANCH = "synthetic-main"
@@ -576,6 +578,89 @@ def test_a_watch_ends_at_the_shared_stop_file(tmp_path: Path, api: Stub) -> None
     code, out = _check(tmp_path, api, "240", "300", "19800", **FAST_SLEEP)
     assert (code, out) == (0, "")
     assert api.seen == []  # it ends before its first check
+
+
+# --- a change of the map (NOTIFY-SOONER) -----------------------------------------------------
+
+
+def _changing(tmp_path: Path, *at: int) -> dict[str, str]:
+    """The reader's publish.json, whose digest is another one from each second ``at`` on of the
+    script's own clock (which its sleeps move), and the sleep that writes it."""
+    kept = tmp_path / "publish.json"
+    kept.write_text('{"last_content": "0", "last_published": "x"}', encoding="utf-8")
+    marks = " ".join(str(second) for second in at)
+    return {
+        "INGEST_START_PUBLISHED": str(kept),
+        "BASH_FUNC_sleep%%": f"""() {{
+  SECONDS=$((SECONDS + $1))
+  export SLEPT=$((${{SLEPT:-0}} + $1))
+  local n=0 mark
+  for mark in {marks}; do if [ "$SECONDS" -ge "$mark" ]; then n=$((n + 1)); fi; done
+  echo "{{\\"last_content\\": \\"$n\\", \\"last_published\\": \\"$SECONDS\\"}}" > "{kept}"
+}}""",
+    }
+
+
+@needs_tools
+def test_a_change_of_the_map_starts_a_run_at_once(tmp_path: Path, api: Stub) -> None:
+    # the newest run is 2 minutes old: the interval's check at 300 s would wait for 4
+    _runs(api, _run(2, created_ago=2))
+    code, out = _check(tmp_path, api, "240", "300", "290", **_changing(tmp_path, 100))
+    assert code == 0
+    assert re.search(r"newest created [345] min ago: dispatched", out), "not at 300 s"
+    assert len(_dispatches(api)) == 1
+    assert len(api.calls("GET")) == 1, "one list, long before the interval's own check"
+
+
+@needs_tools
+def test_the_same_map_published_again_starts_nothing_sooner(tmp_path: Path, api: Stub) -> None:
+    _runs(api, _run(2, status="in_progress", created_ago=1))
+    code, out = _check(tmp_path, api, "240", "300", "1100", **_changing(tmp_path))
+    assert code == 0
+    assert out.count(f"{NAME}: active (1 in_progress)") == 3
+    assert len(api.calls("GET")) == 3
+
+
+@needs_tools
+def test_a_change_during_a_run_is_tried_again_for_four_minutes(tmp_path: Path, api: Stub) -> None:
+    _runs(api, _run(2, status="in_progress", created_ago=1))
+    code, out = _check(tmp_path, api, "240", "900", "910", **_changing(tmp_path, 100))
+    assert code == 0
+    tries = out.count(f"{NAME}: active (1 in_progress)")
+    assert 6 <= tries <= 10, "every 30 s for 4 minutes, and the interval's own"
+    assert _dispatches(api) == []
+
+
+@needs_tools
+def test_two_changes_start_two_runs_a_minute_apart_at_least(tmp_path: Path, api: Stub) -> None:
+    _runs(api, _run(2, created_ago=10))
+    code, out = _check(tmp_path, api, "240", "900", "910", **_changing(tmp_path, 100, 120))
+    assert code == 0
+    assert len(_dispatches(api)) == 2
+    assert "not again before 1 min" in out
+
+
+@needs_tools
+@pytest.mark.parametrize("text", ["", "{", '{"last_content": null}', '{"last_content": 7}', "[]"])
+def test_an_unreadable_digest_keeps_the_interval(tmp_path: Path, api: Stub, text: str) -> None:
+    kept = tmp_path / "publish.json"
+    kept.write_text(text, encoding="utf-8")
+    _runs(api, _run(2, created_ago=10))
+    code, _out = _check(
+        tmp_path, api, "240", "300", "1100", INGEST_START_PUBLISHED=str(kept), **FAST_SLEEP
+    )
+    assert code == 0
+    assert len(_dispatches(api)) == 3
+
+
+def test_the_digest_is_where_the_reader_keeps_it() -> None:
+    """The script's default is the publisher's own memory of the served prefix."""
+    assert "pipeline/out/internal/live/state/publish.json" in SCRIPT.read_text(encoding="utf-8")
+    assert DEFAULT_STATE.relative_to(DEFAULT_STATE.parents[3]).as_posix() == (
+        "out/internal/live/state"
+    )
+    assert memory_name(Mode("on")) == "publish.json"
+    assert "last_content" in Memory().to_json()
 
 
 # --- the chances watch and flights-monthly after a live-ingest 204 (CHANCES-WATCH-START) ---

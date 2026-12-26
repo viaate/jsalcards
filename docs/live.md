@@ -288,6 +288,14 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     created in the last 4 minutes (4, not 5: the watch's own run of 5 minutes ago must not
     hold the next one), and not within 4 minutes of this watch's own last dispatch (the
     list can lag). So a live-ingest run starts about every 5 minutes, as under the timer.
+  - **A closing goes out sooner.** Between its checks the reader's watch looks every 5 s at the
+    digest of what the reader last published (`last_content` in its `state/publish.json`, on
+    the same machine: no call to anyone). When it changes, the next check comes at once and
+    waits only for a run created in the last 60 s, not 4 minutes. While a run is active that
+    check is made again every 30 s, for 4 minutes at most. The 5 minutes start anew after its
+    dispatch, so a storm brings one run for each pass that changed the map, as a rule still
+    about one every 5 minutes. A digest that cannot be read changes nothing: the watch then
+    only keeps its 5 minutes. The Flights loop's fallback has no such file.
   - The Flights loop's `live` job runs the same script with 540: it dispatches only when no
     run was created in the last 9 minutes, which happens only while the reader's watch is
     not running. That is a reader that is down (live-ingest then starts about every 10
@@ -344,9 +352,10 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
     preview's dispatch is bound the same way, last, so it never delays the other two; a check
     that ran short of time skips it (one `::notice::`) and the next live-ingest 204 sends it.
   - About 12 dispatches an hour from the watches, and never two within 4 minutes as the
-    list shows them: each check holds on any run created in the last 4 minutes and on its
-    own watch's dispatch in that time, so at most 15 in any hour (a fallback dispatch at a
-    hand-off can fall between two of the reader's). With the timer back, more (below). API
+    list shows them, but for those a change of the map brings (within 60 s of no other): each
+    check holds on any run created in the last 4 minutes and on its own watch's dispatch in
+    that time, so at most 15 in any hour (a fallback dispatch at a hand-off can fall between
+    two of the reader's), and one more for each pass that changed the map between two checks. With the timer back, more (below). API
     calls an hour: the reader's watch 12 lists and
     at most 12 live-ingest, 12 chances-watch and 12 preview dispatches (at most 15 each in any
     hour), the Flights loop's watch 12 lists (and at most 6 of each dispatch, only while the

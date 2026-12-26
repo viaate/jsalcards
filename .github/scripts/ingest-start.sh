@@ -28,6 +28,15 @@
 # line of codes and counts; an HTTP error or an unreadable answer is one ::notice:: line. It
 # always exits 0. GITHUB_TOKEN is the job's token (actions: write).
 #
+# A closing goes out sooner than the next check: the reader works on the same machine and keeps
+# the digest of what it last published in $INGEST_START_PUBLISHED (its publish.json). A watch
+# looks at it every 5 s between its checks, without a call to anyone. When the digest changes,
+# the next check comes at once and with a shorter QUIET of 60 s, under every other rule above:
+# nothing starts while a run is active, and that check is then made again every 30 s for up to
+# 4 minutes, so a change that came while a run was active is not left for the next one. The
+# interval starts anew after it. With no such file (the Flights loop's fallback) or no digest in
+# it, a watch only keeps its interval.
+#
 # GitHub does not fire workflow_run for a run dispatched with a job's token, so right after a
 # live-ingest dispatch answered 204 (and only then) the check dispatches the two workflows that
 # workflow_run started for each of the owner's timer's runs (docs/live.md, "live-ingest without
@@ -74,6 +83,11 @@ wait="${INGEST_START_WAIT:-20}"     # the list's and the live-ingest dispatch's 
 also="${INGEST_START_ALSO:-10}"     # a follow-up dispatch's time limit
 pages="${INGEST_START_PAGES:-10}"   # the preview dispatch's time limit
 budget="${INGEST_START_BUDGET:-36}" # no follow-up past this long after the check's start
+published="${INGEST_START_PUBLISHED:-pipeline/out/internal/live/state/publish.json}"
+look=5      # seconds between two looks at it
+soon=60     # QUIET of a check a change brings
+again=30    # seconds to that check's next try while a run is active or young
+patient=240 # and how long it is tried
 case "$wait" in '' | *[!0-9]*) wait=20 ;; esac
 case "$also" in '' | *[!0-9]*) also=10 ;; esac
 case "$pages" in '' | *[!0-9]*) pages=10 ;; esac
@@ -227,6 +241,7 @@ check() {
     -H "Authorization: Bearer ${GITHUB_TOKEN:-}" -H "Accept: application/vnd.github+json" \
     -d "$body" "$api/dispatches" 2>/dev/null) || code=000
   if [ "$code" = 204 ]; then
+    started=true
     echo "ingest-start: $name: $seen: dispatched (HTTP 204)"
     follow chances-watch "$now" "$begun" "$also"
     follow flights-monthly "$now" "$begun" "$also" daily
@@ -250,13 +265,48 @@ if [ "$#" -eq 1 ]; then
   exit 0
 fi
 
+digest() { jq -r '.last_content // empty | strings' "$published" 2>/dev/null || true; }
+
 every="$2"
 limit="$3"
 case "$every$limit" in '' | *[!0-9]*) usage ;; esac
 stop="${CROSS_START_STOP:-$temp/cross-start.stop}"
-while [ "$((SECONDS + every))" -le "$limit" ]; do
-  sleep "$every"
-  if [ -e "$stop" ]; then break; fi
+usual="$quiet"
+if [ "$soon" -gt "$usual" ]; then soon="$usual"; fi
+seen=$(digest)
+due=$((SECONDS + every)) # the next check of the interval
+try=0                    # the next try for a change (0: none is waiting)
+since_change=0
+while [ "$SECONDS" -lt "$limit" ]; do
+  nap=$((due - SECONDS))
+  if [ "$nap" -gt "$look" ]; then nap="$look"; fi
+  if [ "$nap" -gt "$((limit - SECONDS))" ]; then nap=$((limit - SECONDS)); fi
+  if [ "$nap" -gt 0 ]; then sleep "$nap"; fi
+  if [ -e "$stop" ] || [ "$SECONDS" -gt "$limit" ]; then break; fi
+  shown=$(digest)
+  if [ -n "$shown" ] && [ "$shown" != "$seen" ]; then
+    # the first digest a watch meets is no change: it is what the map showed all along
+    if [ -n "$seen" ]; then
+      try=$SECONDS
+      since_change=$SECONDS
+    fi
+    seen="$shown"
+  fi
+  if [ "$SECONDS" -ge "$due" ]; then
+    quiet="$usual"
+  elif [ "$try" -gt 0 ] && [ "$SECONDS" -ge "$try" ]; then
+    quiet="$soon"
+  else
+    continue
+  fi
+  started=false
   check
+  if [ "$started" = true ]; then
+    try=0
+  elif [ "$try" -gt 0 ]; then
+    try=$((SECONDS + again))
+    if [ "$((try - since_change))" -gt "$patient" ]; then try=0; fi
+  fi
+  if [ "$started" = true ] || [ "$SECONDS" -ge "$due" ]; then due=$((SECONDS + every)); fi
 done
 exit 0
