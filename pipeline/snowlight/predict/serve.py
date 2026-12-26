@@ -71,6 +71,8 @@ from snowlight.predict.calendar import forecast_days, is_school_day
 from snowlight.predict.config import (
     DayAfterHigh,
     LabelSettings,
+    LevelClass,
+    LevelDay,
     OwnPartSettings,
     PredictConfig,
 )
@@ -542,7 +544,9 @@ class AlertLevel:
     """A deployed district's day of one alert class from its state's own school records
     (``model.alert_levels``): its first days, or its later days (no school the school day
     before); the chance and late start it publishes before any forecast term, and the record's
-    days it is said over (``closed`` of ``days``)."""
+    days it is said over (``closed`` of ``days``). In a :attr:`ServeModel.level_model`: a state's
+    own level (:mod:`snowlight.predict.state_levels`), where ``closed`` is what the level gives
+    over its ``days`` and no word says it."""
 
     state: AlertRecordState
     weather: WeatherClass
@@ -554,10 +558,9 @@ class AlertLevel:
     q_rate: float
     closed: float
     days: int
-    counted: bool = True
-    """``closed`` of ``days`` is what the record counts (Missouri's). ``False``: another state's
-    own level (:mod:`snowlight.predict.state_levels`), leaned toward its class's: ``closed`` is
-    what the level gives over its ``days``, never said in words."""
+    on: bool = True
+    """Whether such a day is served from it; not so: the class's level, for the kind of day of a
+    state's class that is not switched on."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -729,9 +732,24 @@ class ServeModel:
     part_error: str | None = None
     """Why no part is in though some were given (a check it did not pass, or a failure): the
     pass says so and serves the chances without it."""
+    level_model: "ServeModel | None" = None
+    """Where a state's own level is switched on (:mod:`snowlight.predict.state_levels`): the same
+    model with those levels in, in ``alert_record``, which only the days they are switched on for
+    are served from (:func:`served_from`). Every other day, those of the same districts among
+    them, stays this model's. ``None``: no state has one."""
+    level_note: str | None = None
+    """The states' own levels, one log line (``None``: none is in)."""
     level_error: str | None = None
-    """Why no state's own level is in though some were given
-    (:mod:`snowlight.predict.state_levels`): the pass says so and serves the class levels."""
+    """Why no state's own level is in though some were given (a national check it did not pass, or
+    a failure): the pass says so and serves the class levels."""
+    own_level: bool = False
+    """This is a :attr:`level_model`."""
+
+    def first(self, weather: WeatherClass) -> list[int]:
+        """The districts whose first days of ``weather`` are served from their state's own level
+        (of a :attr:`level_model`)."""
+        key = (int(weather), False)
+        return sorted(i for i, mine in self.alert_record.items() if key in mine and mine[key].on)
 
     def drop_earlier(self, why: str) -> None:
         """Serve without ``earlier_model`` from here on, as where it did not build: it failed on
@@ -896,53 +914,6 @@ def days_off_records(
     return found
 
 
-def _own_levels(
-    deployed: Sequence[str],
-    q_rate: npt.NDArray[np.float64],
-    settings: Settings,
-    class_p: npt.NDArray[np.float64],
-    levels: Mapping[str, state_levels.StateCounts],
-) -> dict[int, dict[tuple[int, bool], AlertLevel]]:
-    """The districts of the states whose own level is switched on, each with its state's
-    (:func:`snowlight.predict.state_levels.levels_of`), in the form of Missouri's record: advisory
-    days and winter storm warning days, first and later apart. The class level a state's leans
-    toward is the mean of its deployed districts' own."""
-    found: dict[int, dict[tuple[int, bool], AlertLevel]] = {}
-    names = np.array([(state_of_leaid(leaid) or "").lower() for leaid in deployed], dtype=np.str_)
-    for state, records in levels.items():
-        rows = np.flatnonzero(names == state)
-        for klass, weather in (
-            ("advisory", WeatherClass.ADVISORY),
-            ("warning", WeatherClass.SNOW_WARNING),
-        ):
-            if not rows.size:
-                continue
-            level = float(class_p[rows, CLASSES.index(klass)].mean())
-            both = state_levels.levels_of(records, cast("state_levels.LevelClass", klass), level)
-            if both is None:
-                continue
-            for later, mine in zip((False, True), both, strict=True):
-                k = SITUATION_POSITION[Situation.of(weather, later).key]
-                for index in rows.tolist():
-                    late = float(q_rate[index, k])
-                    p, q = publish_rates(
-                        np.array([mine.level]), np.array([late]), settings.floor, settings.ceiling
-                    )
-                    found.setdefault(index, {})[int(weather), later] = AlertLevel(
-                        state=state_levels.postal(state),
-                        weather=weather,
-                        later=later,
-                        level=mine.level,
-                        p=float(p[0]),
-                        q=float(q[0]),
-                        q_rate=late,
-                        closed=mine.level * mine.days,
-                        days=mine.days,
-                        counted=False,
-                    )
-    return found
-
-
 def alert_records(  # noqa: PLR0912, PLR0913, PLR0917 - the districts, the config, G6's inputs
     deployed: Sequence[str],
     q_rate: npt.NDArray[np.float64],
@@ -951,25 +922,23 @@ def alert_records(  # noqa: PLR0912, PLR0913, PLR0917 - the districts, the confi
     anchor: Anchor | None,
     class_p: npt.NDArray[np.float64],
     days: npt.NDArray[np.float64],
-    levels: Mapping[str, state_levels.StateCounts] | None = None,
 ) -> tuple[dict[int, dict[tuple[int, bool], AlertLevel]], RecordCheck | None]:
     """Each deployed district's state record of its alert days (``model.alert_levels``), its
     chances published as the chain's are (:func:`publish_rates`, with the district's class delay
     share in ``q_rate``, one row per district by situation), and G6 with them
     (:class:`RecordCheck`: ``class_p`` the districts' class levels and ``days`` their days a
-    winter, both by :data:`CLASSES`, NaN where not known). Where G6 fails, none. ``levels``: the
-    counts of the states whose own level is switched on (:func:`_own_levels`), beside it.
+    winter, both by :data:`CLASSES`, NaN where not known). Where G6 fails, none.
 
     Raises:
         ServeError: a record's share as the website says it is not true of its days.
     """
     found: dict[int, dict[tuple[int, bool], AlertLevel]] = {}
-    kept_levels = config.model.alert_levels
-    if (not kept_levels and not levels) or anchor is None:
+    levels = config.model.alert_levels
+    if not levels or anchor is None:
         return found, None
     for index, leaid in enumerate(deployed):
         state = state_of_leaid(leaid)
-        record = kept_levels.get(state.lower()) if state is not None else None
+        record = levels.get(state.lower()) if state is not None else None
         if state is None or record is None:
             continue
         mine: dict[tuple[int, bool], AlertLevel] = {}
@@ -996,11 +965,9 @@ def alert_records(  # noqa: PLR0912, PLR0913, PLR0917 - the districts, the confi
                 )
         if mine:
             found[index] = mine
-    if levels:
-        found |= _own_levels(deployed, q_rate, settings, class_p, levels)
     if not found:
         return found, None
-    cells = [level for mine in found.values() for level in mine.values() if level.counted]
+    cells = [level for mine in found.values() for level in mine.values()]
     true = says_true(
         points_of(np.array([c.p for c in cells])),
         np.array([float(c.closed) for c in cells]),
@@ -1368,7 +1335,7 @@ def _private_model(  # noqa: PLR0913 - the served schools, both chains and the m
     )
 
 
-def build_model(  # noqa: PLR0913 - the model's inputs
+def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in order
     directory: DeployedDirectory,
     artifact: ModelArtifact,
     config: PredictConfig,
@@ -1400,50 +1367,13 @@ def build_model(  # noqa: PLR0913 - the model's inputs
     strengths of ``own_part:`` (:func:`_with_parts`); the model without them is kept beside it
     (:attr:`ServeModel.plain`). Where they fail a check, or fail at all, no part is in and
     ``part_error`` says why. ``None``: no part (every model but the served one). ``levels``: the
-    records of the states whose own level is switched on (:mod:`snowlight.predict.state_levels`);
-    where they fail a national check no state has one, Missouri keeps its record, and
+    records of the states whose own level is switched on for some of their days
+    (``own_part.state_level``), which those days alone are served from (:func:`_with_levels`,
+    :attr:`ServeModel.level_model`); where they fail a check, no state has one and
     ``level_error`` says why.
 
     Raises:
         ServeError: a deployed district has no time zone.
-    """
-    error: str | None = None
-    if levels:
-        try:
-            return _build_model(
-                directory, artifact, config, zone_fallback, learned, anchor=anchor, full=full,
-                steps=steps, own=own, levels=levels,
-            )  # fmt: skip
-        except state_levels.StateLevelError as failed:
-            error = str(failed)
-    if config.own_part.state_level:  # none of them is in, so none counts as switched on
-        kept = config.own_part.model_copy(update={"state_level": ()})
-        config = config.model_copy(update={"own_part": kept})
-    model = _build_model(
-        directory, artifact, config, zone_fallback, learned, anchor=anchor, full=full,
-        steps=steps, own=own, levels=None,
-    )  # fmt: skip
-    model.level_error = error
-    return model
-
-
-def _build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in order
-    directory: DeployedDirectory,
-    artifact: ModelArtifact,
-    config: PredictConfig,
-    zone_fallback: Callable[[float, float], str | None],
-    learned: Learned | None,
-    *,
-    anchor: Anchor | None,
-    full: Mapping[str, Mapping[str, FullRow]] | None,
-    steps: bool,
-    own: own_part.Parts | None,
-    levels: Mapping[str, state_levels.StateCounts] | None,
-) -> ServeModel:
-    """:func:`build_model`'s one build.
-
-    Raises:
-        StateLevelError: a national check fails with the states' own levels in.
     """
     points = directory.points
     lon = points.lon_e6.astype(np.float64) * _E6
@@ -1565,10 +1495,7 @@ def _build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, i
         ).reshape(len(deployed), len(CLASSES))
         if anchor is not None and units
         else np.full((len(deployed), len(CLASSES)), np.nan),
-        levels,
     )
-    if levels and record_check is not None and record_check.failing:
-        raise state_levels.StateLevelError(f"it fails {', '.join(record_check.failing)}")
     # The class levels before the record, which a no-alert day's raise is still capped at.
     class_rate = np.array(p_rate, copy=True) if alert_record else None
     for index, by_day in alert_record.items():
@@ -1645,8 +1572,6 @@ def _build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, i
             class_cause,
         )
         if _failing(adjust_check) != _failing(class_check):
-            if levels:
-                raise state_levels.StateLevelError(f"it changes {ADJUST_CLAUSE}")
             alert_record = {}
             if record_check is not None:
                 record_check = replace(record_check, failing=(*record_check.failing, ADJUST_CLAUSE))
@@ -1683,19 +1608,38 @@ def _build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, i
         )
         if classed.any():
             private = _classed_private(private, p[prow], q[prow], classed, tropical[prow])
-    # The districts' own parts on top (own_part), last: everything above is what it was.
+    # The states' own levels (state_levels) and the districts' own parts (own_part), last and
+    # beside it: everything above is what it was.
+    before = _AtClass(
+        p[rows], q[rows], p_rate[rows], usual_snow, snow_usual, usual_cause, adjust_check
+    )
+    with_levels: _WithLevels | None = None
+    level_error: str | None = None
+    if levels and anchor is not None and unit_rates is not None and usual_snow.size:
+        try:
+            with_levels = _with_levels(
+                anchor, before, q_rate[rows], unit_rates.p[rows], alert_record, climate_places,
+                zones, Grid(settings.floor, settings.ceiling), levels, config.own_part,
+            )  # fmt: skip
+        except Exception as error:  # a level never darkens a pass: the class's is served
+            level_error = f"{type(error).__name__}: {error}"[:200]
     with_parts: _WithParts | None = None
+    level_parts: _WithParts | None = None
     part_error: str | None = None
     if own is not None and anchor is not None and usual_snow.size:
-        before = _AtClass(
-            p[rows], q[rows], p_rate[rows], usual_snow, snow_usual, usual_cause, adjust_check
-        )
         try:
             with_parts = _with_parts(
                 anchor, before, q_rate[rows], alert_record, climate_places, zones,
                 Grid(settings.floor, settings.ceiling), own, config.own_part,
             )  # fmt: skip
+            if with_levels is not None:
+                level_parts = _with_parts(
+                    anchor, with_levels.at, q_rate[rows], {**alert_record, **with_levels.cells},
+                    climate_places, zones, Grid(settings.floor, settings.ceiling),
+                    own.only(with_levels.cells), config.own_part, with_levels.own,
+                )  # fmt: skip
         except Exception as error:  # a part never darkens a pass: today's chance is served
+            with_parts = level_parts = None
             part_error = f"{type(error).__name__}: {error}"[:200]
     standing_built: standing_file.Built | None = None
     steps_error: str | None = None
@@ -1782,11 +1726,42 @@ def _build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, i
             alert_record={},
             record_check=None,
         )
-    model.part_error = part_error
+    model.part_error, model.level_error = part_error, level_error
+    if with_levels is not None:
+        model.level_model = replace(
+            _at(model, with_levels.at),
+            alert_record=with_levels.cells,
+            own_level=True,
+            class_model=None,
+            steps=None,
+        )
+        model.level_note = with_levels.note
     if with_parts is None:
         return model
-    at = with_parts.at
     moved = replace(
+        _at(model, with_parts.at),
+        alert_record=with_parts.alert_record,
+        plain=model,
+        part_note=with_parts.note,
+    )
+    if level_parts is not None and with_levels is not None and model.level_model is not None:
+        moved.level_model = replace(
+            _at(model.level_model, level_parts.at),
+            alert_record={i: level_parts.alert_record[i] for i in with_levels.cells},
+            plain=model.level_model,
+        )
+        moved.part_note = f"{with_parts.note}; on the states' own levels, {level_parts.note}"
+    if standing_built is not None:
+        try:
+            moved.steps = standing_file.with_history(standing_built, *_history(moved))
+        except Exception as error:  # the why's steps only: never the chances
+            moved.steps, moved.steps_error = None, f"{type(error).__name__}: {error}"[:200]
+    return moved
+
+
+def _at(model: ServeModel, at: "_AtClass") -> ServeModel:
+    """``model`` with these rates of its deployed districts."""
+    return replace(
         model,
         p=at.p,
         q=at.q,
@@ -1795,16 +1770,7 @@ def _build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, i
         snow_usual=at.snow_usual,
         usual_cause=at.cause,
         adjust_check=at.check,
-        alert_record=with_parts.alert_record,
-        plain=model,
-        part_note=with_parts.note,
     )
-    if standing_built is not None:
-        try:
-            moved.steps = standing_file.with_history(standing_built, *_history(moved))
-        except Exception as error:  # the why's steps only: never the chances
-            moved.steps, moved.steps_error = None, f"{type(error).__name__}: {error}"[:200]
-    return moved
 
 
 HISTORY_DAY: Final = date(2026, 1, 7)
@@ -1838,8 +1804,9 @@ def _history(
         for weather in HISTORY_WEATHER:
             for after in (False, True):
                 serving = served_from(model, index, HISTORY_DAY, weather, after=after)
+                bare = served_from(plain, index, HISTORY_DAY, weather, after=after)
                 found.append(
-                    points(serving, index, weather, after) - points(plain, index, weather, after)
+                    points(serving, index, weather, after) - points(bare, index, weather, after)
                 )
         if any(found):
             one, two, three, four, five, six = found
@@ -1851,23 +1818,23 @@ def _history(
         ]
     )
     starts[sorted(model.alert_record), 0] = -1
+    if model.level_model is not None:  # these start from their state's own level
+        starts[model.level_model.first(WeatherClass.ADVISORY), 0] = -1
+        starts[model.level_model.first(WeatherClass.ICE), 1] = -1
     return rows, starts
 
 
-def with_earlier(  # noqa: PLR0913 - the model and what it was built from
+def with_earlier(
     model: ServeModel,
     anchor: Anchor | None,
     config: PredictConfig,
     zone_fallback: Callable[[float, float], str | None],
     learned: Learned | None = None,
-    *,
-    levels: Mapping[str, state_levels.StateCounts] | None = None,
 ) -> None:
     """Give ``model`` its model at the earlier levels (:attr:`ServeModel.earlier_model`): built
     once more by :func:`build_model` from ``anchor``
     (:func:`snowlight.predict.anchor_labels.earlier_anchor`) on the same directory, rates,
-    learned file and time zones, with no standing file (no why names its levels), and with the
-    states' own levels where ``model`` has them (``levels``), as with Missouri's. ``anchor``
+    learned file and time zones, with no standing file (no why names its levels). ``anchor``
     ``None``: nothing keeps other levels. It never raises: a build that fails leaves none and
     says why, and the pass serves."""
     if anchor is None:
@@ -1875,7 +1842,7 @@ def with_earlier(  # noqa: PLR0913 - the model and what it was built from
     try:
         model.earlier_model = build_model(
             model.directory, model.artifact, config, zone_fallback, learned, anchor=anchor,
-            steps=False, levels=levels if model.level_error is None else None,
+            steps=False,
         )  # fmt: skip
     except Exception as error:  # nothing in the second model may darken a pass
         model.earlier_error = type(error).__name__
@@ -1912,6 +1879,13 @@ OWN_KINDS: Final[tuple[own_part.Kind, ...]] = (
 )
 """:data:`OWN_COLUMNS`' kinds, and that of the one level that is no situation of its own: a state
 record's storm warning day right after a day without school (``alert_record``)."""
+OWN_WARNINGS: Final = (
+    WeatherClass.SNOW_WARNING,
+    WeatherClass.ICE,
+    WeatherClass.BLIZZARD,
+    WeatherClass.LAKE_SNOW,
+)
+"""The storm warnings of :data:`OWN_COLUMNS`: one class, one level."""
 OWN_LATER: Final = (int(WeatherClass.SNOW_WARNING), True)
 OWN_CLOSE: Final = 0.001
 """How far a state's average may move with its districts' parts, in chance: .1 point."""
@@ -1928,6 +1902,17 @@ class _WithParts:
     note: str
 
 
+def _days_a_winter(anchor: Anchor, places: Sequence[forecast_adjust.Place]) -> Floats:
+    """(districts, classes): each one's days of a class a winter, NaN where not known."""
+    return np.array(
+        [
+            anchor.exposure.of(leaid, county)[0] or (np.nan,) * len(CLASSES)
+            for leaid, county, _ in places
+        ],
+        dtype=np.float64,
+    ).reshape(len(places), len(CLASSES))
+
+
 def _level_days(
     anchor: Anchor,
     p: Floats,
@@ -1937,7 +1922,8 @@ def _level_days(
     """(districts, classes): each class's chance a day, as the national check counts it
     (:func:`_usual_snow`): its highest situation. A district on its state's record counts first
     and later days by the record's own days of each (``later``: its later storm warning days'
-    chance), where that is more."""
+    chance): for a storm warning where that is more than its highest, unless its state's own level
+    is every warning's (:func:`_own_levels`)."""
     found = np.zeros((p.shape[0], len(CLASSES)))
     recorded = np.zeros(p.shape[0], dtype=np.bool_)
     recorded[sorted(record)] = True
@@ -1956,7 +1942,9 @@ def _level_days(
             one, two = mine.get((int(weather), False)), mine.get((int(weather), True))
             if one is not None and two is not None:
                 share = first[index] * one.days + second[index] * two.days
-                found[index, j] = max(found[index, j], share / (one.days + two.days))
+                share /= one.days + two.days
+                whole = weather is WeatherClass.ADVISORY or (int(WeatherClass.ICE), False) in mine
+                found[index, j] = share if whole else max(found[index, j], share)
     return found
 
 
@@ -2010,6 +1998,157 @@ class _Bounds:
         return np.asarray(found)
 
 
+@dataclass(frozen=True, slots=True)
+class _WithLevels:
+    """A model's deployed rows with the states' own levels in them."""
+
+    at: _AtClass
+    cells: dict[int, dict[tuple[int, bool], AlertLevel]]
+    """By district of a state with one: each class it is switched on for, both kinds of day."""
+    own: npt.NDArray[np.bool_]
+    """(districts, :data:`OWN_KINDS`): the levels that are a state's own."""
+    note: str
+
+
+def _own_levels(  # noqa: PLR0913, PLR0917 - the districts, their rates and the states' records
+    leaids: Sequence[str],
+    q_rate: Floats,
+    class_p: Floats,
+    grid: Grid,
+    levels: Mapping[str, state_levels.StateCounts],
+    switched: Mapping[str, Mapping[LevelClass, Sequence[LevelDay]]],
+) -> tuple[dict[int, dict[tuple[int, bool], AlertLevel]], list[str]]:
+    """The districts of the states whose own level is switched on for a class, each with its
+    first and its later days' (:func:`snowlight.predict.state_levels.level_on`), and what they
+    are in words for the log. A kind of day that is not switched on, or has too few storms, keeps
+    the class's level (``on`` false). The class level a state's leans toward is the mean of its
+    districts' own."""
+    found: dict[int, dict[tuple[int, bool], AlertLevel]] = {}
+    said: list[str] = []
+    names = np.array([(state_of_leaid(leaid) or "").lower() for leaid in leaids], dtype=np.str_)
+    for state, records in levels.items():
+        rows = np.flatnonzero(names == state).tolist()
+        for klass, kinds in switched.get(state, {}).items():
+            if not rows:
+                continue
+            j = CLASSES.index(klass)
+            start = float(class_p[rows, j].mean())
+            days_of: tuple[tuple[bool, LevelDay], ...] = ((False, "first"), (True, "later"))
+            own = {
+                later: state_levels.level_on(records, klass, day, start) if day in kinds else None
+                for later, day in days_of
+            }
+            if not any(own.values()):
+                continue
+            said += [
+                f"{state} {klass} {'later' if later else 'first'} days "
+                f"{100 * start:.0f}% to {100 * one.level:.0f}%"
+                for later, one in own.items()
+                if one is not None
+            ]
+            weathers = (WeatherClass.ADVISORY,) if klass == "advisory" else OWN_WARNINGS
+            for later, one in own.items():
+                days = records.counts[klass, "later" if later else "first"].days
+                for weather in weathers:
+                    k = SITUATION_POSITION[Situation.of(weather, later).key]
+                    for index in rows:
+                        level = float(class_p[index, j]) if one is None else one.level
+                        p, q = publish_rates(
+                            np.array([level]), q_rate[index, k : k + 1], grid.floor, grid.ceiling
+                        )
+                        found.setdefault(index, {})[int(weather), later] = AlertLevel(
+                            state=state_levels.postal(state),
+                            weather=weather,
+                            later=later,
+                            level=level,
+                            p=float(p[0]),
+                            q=float(q[0]),
+                            q_rate=float(q_rate[index, k]),
+                            closed=level * days,
+                            days=days,
+                            on=one is not None,
+                        )
+    return found, said
+
+
+def _with_levels(  # noqa: PLR0913, PLR0917 - the model's rows, the records and what is on
+    anchor: Anchor,
+    plain: _AtClass,
+    q_rate: Floats,
+    class_p: Floats,
+    alert_record: Mapping[int, Mapping[tuple[int, bool], AlertLevel]],
+    places: Sequence[forecast_adjust.Place],
+    zones: Sequence[str],
+    grid: Grid,
+    levels: Mapping[str, state_levels.StateCounts],
+    settings: OwnPartSettings,
+) -> _WithLevels | None:
+    """The model ``plain`` with the states' own levels in the place of the class's
+    (:mod:`snowlight.predict.state_levels`) on the days they are switched on for, and each of
+    their districts' usual snow solved again at them, so the forecast moves such a day as it
+    moves any; ``None`` where none is on. Later days of a storm warning have no level of their own
+    in the rates: they are served from the record as it is, as Missouri's are.
+
+    Then what the levels had to pass is asked again with them: the national clauses, the most any
+    of their districts may come to a winter, and the forecast adjustment's own check.
+
+    Raises:
+        StateLevelError: a check fails (no state's own level is then served).
+        OwnPartError: the forecast's check fails without them already.
+    """
+    cells, said = _own_levels(
+        [leaid or "" for leaid, _, _ in places], q_rate, class_p, grid, levels, settings.state_level
+    )
+    if not cells:
+        return None
+    p_rate = np.array(plain.p_rate, copy=True)
+    own = np.zeros((len(places), len(OWN_KINDS)), dtype=np.bool_)
+    for index, mine in cells.items():
+        for (weather, later), cell in mine.items():
+            situation = Situation.of(WeatherClass(weather), later)
+            if not cell.on:
+                continue
+            if situation.after == later:
+                k = SITUATION_POSITION[situation.key]
+                p_rate[index, k] = cell.level
+                own[index, OWN_COLUMNS.index(k)] = True
+            else:
+                own[index, -1] = True
+    p, q = publish_rates(p_rate, q_rate, grid.floor, grid.ceiling)
+    records = {**alert_record, **cells}
+    recorded, mine_ = np.zeros((2, len(places)), dtype=np.bool_)
+    recorded[sorted(records)] = True
+    mine_[sorted(cells)] = True
+    days = _days_a_winter(anchor, places)
+    second = np.array(
+        [records[i][OWN_LATER].p if OWN_LATER in records.get(i, {}) else np.nan
+         for i in range(len(places))]
+    )  # fmt: skip
+    chance = _level_days(anchor, p, second, records)
+    mask, known = np.isfinite(days).all(axis=1), np.nan_to_num(days)
+    rules = anchor.settings.plausibility
+    failing = list(failing_clauses(chance, known, mask, rules))
+    over = mask & mine_ & ((chance * known).sum(axis=1) > rules.district_max + 1e-9)
+    if over.any():
+        failing.append(f"district_max ({int(over.sum())} districts)")
+    if failing:
+        raise state_levels.StateLevelError(f"the national check fails: {', '.join(failing)}")
+    solved, cause = _solved_again(anchor, plain, p, mine_, places, zones, grid, recorded)
+    check = _hold_usual(anchor, solved, days, cause)
+    if check.failing:
+        raise state_levels.StateLevelError(
+            f"the forecast's check fails with it: {', '.join(check.failing)}"
+        )
+    held = int(((cause == 4) & (plain.cause != 4)).any(axis=1).sum())  # noqa: PLR2004
+    return _WithLevels(
+        _AtClass(p, q, p_rate, solved.usual, solved.alone, cause, check),
+        cells,
+        own,
+        f"state levels: {len(cells):,} districts, {', '.join(said)}; {held:,} of them keep it"
+        " whatever the forecast (district_max)",
+    )
+
+
 def _with_parts(  # noqa: PLR0913, PLR0917 - the model's rows, the parts and what they may do
     anchor: Anchor,
     plain: _AtClass,
@@ -2020,11 +2159,13 @@ def _with_parts(  # noqa: PLR0913, PLR0917 - the model's rows, the parts and wha
     grid: Grid,
     parts: own_part.Parts,
     settings: OwnPartSettings,
+    own_level: npt.NDArray[np.bool_] | None = None,
 ) -> _WithParts | None:
     """The model ``plain`` with each district's own part in the level of its snow and ice alert
     days (:func:`snowlight.predict.own_part.moved`), and each one's usual snow solved again at
     its new level, so the forecast moves the day as it did before; ``None`` where no strength is
-    on for any of them.
+    on for any of them. ``own_level`` (districts, :data:`OWN_KINDS`): the levels of ``plain``
+    that are a state's own.
 
     A raise is cut where a district would come to more days without school a winter than
     ``district_max``, or where its advisory day would come over its own warning day, unless it is
@@ -2037,13 +2178,7 @@ def _with_parts(  # noqa: PLR0913, PLR0917 - the model's rows, the parts and wha
     size = plain.p.shape[0]
     recorded = np.zeros(size, dtype=np.bool_)
     recorded[sorted(alert_record)] = True
-    days = np.array(
-        [
-            anchor.exposure.of(leaid, county)[0] or (np.nan,) * len(CLASSES)
-            for leaid, county, _ in places
-        ],
-        dtype=np.float64,
-    ).reshape(size, len(CLASSES))
+    days = _days_a_winter(anchor, places)
     bounds = _Bounds(anchor, plain.p, alert_record, days)
     level = bounds.level
 
@@ -2053,7 +2188,9 @@ def _with_parts(  # noqa: PLR0913, PLR0917 - the model's rows, the parts and wha
     limit = own_part.Limit(over=bounds.over, published=published)
     t = np.array(parts.t, copy=True)
     for _turn in range(OWN_TURNS):
-        moves = own_part.moved(level, replace(parts, t=t), settings, OWN_KINDS, limit)
+        moves = own_part.moved(
+            level, replace(parts, t=t), settings, OWN_KINDS, limit, own_level=own_level
+        )
         if not moves.shift:
             return None
         p_rate = np.array(plain.p_rate, copy=True)
@@ -2171,11 +2308,9 @@ def _moved_record(
     """A state's record of its alert days with its districts' own parts in it: the chance and
     the late start of each day the part moves; every other level is the record's own."""
     column_of = {
-        (int(WeatherClass.ADVISORY), False): 0,
-        (int(WeatherClass.ADVISORY), True): 1,
-        (int(WeatherClass.SNOW_WARNING), False): 2,
-        OWN_LATER: len(OWN_KINDS) - 1,
-    }
+        (int(SITUATIONS[k].weather), SITUATIONS[k].after): column
+        for column, k in enumerate(OWN_COLUMNS)
+    } | {(int(weather), True): len(OWN_KINDS) - 1 for weather in OWN_WARNINGS}
     found: dict[int, dict[tuple[int, bool], AlertLevel]] = {}
     for index, mine in record.items():
         found[index] = dict(mine)
@@ -2634,7 +2769,10 @@ def _classed_private(
 def with_terms(model: ServeModel, terms: TermsModel, announce: Mapping[str, int]) -> None:
     """Give a built model the reasons' terms and each deployed district's usual posting time
     (LEAID to minutes, :mod:`snowlight.predict.announce`)."""
-    for each in (model, model.plain):
+    models = [each for each in (model, model.plain) if each is not None]
+    for one in [each.level_model for each in models]:
+        models += [each for each in (one, one.plain if one is not None else None) if each]
+    for each in models:
         if each is not None:
             each.terms = terms
             each.announce = tuple(announce.get(leaid) for leaid in each.directory.district_ids)
@@ -3385,6 +3523,8 @@ def _moved_classes(  # noqa: PLR0913 - the model, the days and the last file's b
         after = index in after_sets[day]
         k = SITUATION_POSITION[Situation.of(weather, after).key]
         serving = served_from(model, index, day, weather, after=after)
+        if serving.own_level:
+            continue  # served from its state's own level, as from a record
         known = {percent(float(serving.p[index, k]))}
         if stood and model.plain is not None:
             known |= {percent(float(of.p[index, k])) for of in (model, model.plain)}
@@ -3421,6 +3561,19 @@ def _moved_private(
     return frozenset(moved)
 
 
+def _of_level(
+    model: ServeModel, index: int, day: date, weather: WeatherClass, *, after: bool
+) -> ServeModel | None:
+    """The model with the states' own levels (:attr:`ServeModel.level_model`) where the
+    district's day is served from its state's, or ``None``: its class and kind of day is not
+    switched on, or the day is one of the days off no record counts."""
+    own = model.level_model
+    if own is None or not alert_levels.record_day(day):
+        return None
+    cell = own.alert_record.get(index, {}).get((int(weather), after))
+    return own if cell is not None and cell.on else None
+
+
 def _on_day(model: ServeModel, index: int, day: date) -> ServeModel:
     """The model a district's day is served from: a state's record of its alert days serves
     only the days it counts, so on one of its days off (or June to September) the district
@@ -3451,12 +3604,13 @@ class BareDays:
 def served_from(
     model: ServeModel, index: int, day: date, weather: WeatherClass, *, after: bool
 ) -> ServeModel:
-    """The model a district's day is served from (:func:`_on_day`), and where the districts' own
-    parts are in, the one without them (:attr:`ServeModel.plain`) on the morning after a day the
-    district itself had no school (``after``), if its part lowers that morning: a district that
-    has just closed is never said less likely to for how it was in other years. Its warning days
-    count too on an advisory day, which they hold down (the class order)."""
-    serving = _on_day(model, index, day)
+    """The model a district's day is served from (:func:`_of_level`, :func:`_on_day`), and where
+    the districts' own parts are in, the one without them (:attr:`ServeModel.plain`) on the
+    morning after a day the district itself had no school (``after``), if its part lowers that
+    morning: a district that has just closed is never said less likely to for how it was in other
+    years. Its warning days count too on an advisory day, which they hold down (the class
+    order)."""
+    serving = _of_level(model, index, day, weather, after=after) or _on_day(model, index, day)
     plain = serving.plain
     k = SITUATION_POSITION[Situation.of(weather, after).key]
     if plain is None or not after or k not in OWN_COLUMNS:
@@ -3721,7 +3875,8 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
 
     stood = same is not None and same.standing is not None and same.standing == standing
     moved = _moved_classes(model, classes, days, after_sets, bases, stood=stood)
-    records_last = {} if stood and model.plain is None else _record_bases(same)
+    steady = stood and model.plain is None and model.level_model is None
+    records_last = {} if steady else _record_bases(same)
     lined: Container[tuple[int, date]] = trial_guard.lazily(
         "the last file's trial steps", lambda: _stepped_days(same), EVERY, _trial_lined, same
     )
@@ -3764,7 +3919,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         levels = serving.alert_record.get(index)
         alert_level = (
             levels.get((int(weather), index in after_sets[day]))
-            if levels is not None and weather in RECORD_CLASSES
+            if levels is not None and (weather in RECORD_CLASSES or serving.own_level)
             else None
         )
         # A day the record of the day after serves is one, and an alert day from a state's record
@@ -3788,7 +3943,11 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             if adjust
             and fit.reasons
             and line is None
-            and (alert_level is None or weather in ADJUSTED_RECORD)
+            and (
+                alert_level is None
+                or weather in ADJUSTED_RECORD
+                or (serving.own_level and not alert_level.later)
+            )
             else (None, None, None)
         )
         if (
@@ -5000,7 +5159,7 @@ def _record_floor(  # noqa: PLR0913, PLR0917 - the model, the cell and what the 
     if mine is None or weather not in FLOORED_RECORD:
         return None
     advisory = mine.get((int(WeatherClass.ADVISORY), later))
-    if advisory is None:
+    if advisory is None or not advisory.on:
         return None
     if model.plain is not None:
         # A floor stays one: a district's own part raises it with its advisory days, never less.

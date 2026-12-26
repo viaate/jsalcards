@@ -1,12 +1,13 @@
 """A state's own level of its alert days, from its own records (docs/predict.md, "A state's own
-level"): the second switch of ``own_part:`` (``state_level``), state by state, off for every
-state as committed.
+level"): the second switch of ``own_part:`` (``state_level``), by state, class and kind of day,
+off everywhere as committed.
 
 A storm class's level is one number for the nation. A state's own records may say that its schools
-close far more or far less often than that: with the switch on, the districts of the state start an
-alert day from the state's own share instead, as Missouri's do from its record
-(``model.alert_levels``, whose numbers stay what they are), first days and later days (right after a
-day without school) apart.
+close far more or far less often than that: with the switch on, the districts of the state start
+such a day from the state's own share instead, as Missouri's do from its record
+(``model.alert_levels``, whose numbers stay what they are). Advisory days and storm, ice storm,
+blizzard and lake effect warning days are apart, and so are first days and later days (right after a
+day without school). A day whose switch is off is served as if the state had no level at all.
 
 The counts are in ``data/records/own/own-levels-ed<edition>.csv``, pinned by the SHA-256 of its
 bytes (``own_part.levels_sha256``): one line per state, class and kind of day, whole states only, no
@@ -15,9 +16,9 @@ school that the records are known to miss are added, by at most a fifth; and the
 full only with many storms, the class level holding the rest. With fewer than five storms the class
 level stays; later days with fewer than five take the share of all days.
 
-It is never called proven: the states' shares were looked at before the rule was written. A state is
-switched on only after its walk-forward check (each winter from the winters before it) says that it
-is no worse than the class level.
+It is never called proven: the states' shares were looked at before the rule was written. A kind of
+day is switched on only where its walk-forward check (each winter from the winters before it) says
+that it is better than the class level.
 """
 
 import csv
@@ -30,10 +31,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal, cast
 
-from snowlight.predict.config import OWN_LEVEL_STATES, OwnPartSettings
+from snowlight.predict.config import OWN_LEVEL_STATES, LevelClass, LevelDay, OwnPartSettings
 from snowlight.predict.own_part import FOLDER
 
-type LevelClass = Literal["advisory", "warning"]
 type DayKind = Literal["all", "first", "later"]
 
 COLUMNS: Final = ("state", "class", "day", "closed", "days", "storms", "missing")
@@ -147,8 +147,9 @@ def read(data: bytes, sha256: str) -> dict[str, StateCounts]:
 def load(
     settings: OwnPartSettings, warn: Callable[[str], None], root: Path = FOLDER
 ) -> dict[str, StateCounts]:
-    """The counts of the states that are switched on; none where no state is. A file that can't be
-    used is said in one loud line, and every state keeps the class levels. It never raises."""
+    """The counts of the states that are switched on for any day; none where no state is. A file
+    that can't be used is said in one loud line, and every state keeps the class levels. It never
+    raises."""
     if not settings.state_level or settings.levels_sha256 is None:
         return {}
     path = path_of(settings.edition, root)
@@ -187,19 +188,15 @@ def level_of(counted: Counted, missing: float, klass: float) -> float:
     return _sigmoid(start + weight * (_logit(share) - start))
 
 
-def levels_of(found: StateCounts, klass: LevelClass, level: float) -> tuple[Level, Level] | None:
-    """The levels of the class's first and later days in a state, where ``level`` is its class's;
-    ``None``: too few storms, so the class level stays."""
-    first, later = found.counts[klass, "first"], found.counts[klass, "later"]
-    if first.storms < LEAST_STORMS:
+def level_on(found: StateCounts, klass: LevelClass, day: LevelDay, level: float) -> Level | None:
+    """The state's level of the class's first or later days, where ``level`` is the class's;
+    ``None``: too few storms, so the class level stays. Later days with too few of their own take
+    the share of all days."""
+    mine = found.counts[klass, day]
+    counted = mine if mine.storms >= LEAST_STORMS else found.counts[klass, "all"]
+    if counted.storms < LEAST_STORMS or (day == "first" and counted is not mine):
         return None
-    second = later if later.storms >= LEAST_STORMS else found.counts[klass, "all"]
-    if second.storms < LEAST_STORMS:
-        return None
-    return (
-        Level(level_of(first, found.missing, level), first.days),
-        Level(level_of(second, found.missing, level), later.days),
-    )
+    return Level(level_of(counted, found.missing, level), mine.days)
 
 
 def postal(state: str) -> Literal["IL", "ND", "OH", "RI", "SC"]:

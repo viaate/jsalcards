@@ -1574,8 +1574,8 @@ class Pass:
                 _warn(
                     f"{state_levels.OFF} ({built.level_error}); every state keeps its class levels"
                 )
-            elif self.levels:
-                _out(f"predict: states at their own level: {', '.join(sorted(self.levels))}")
+            elif built.level_note is not None:
+                _out(f"predict: {built.level_note}")
             if built.part_error is not None:
                 _warn(f"{own_part.OFF} ({built.part_error}); every chance is served without it")
             elif built.part_note is not None:
@@ -1661,7 +1661,6 @@ class Pass:
                 self.zone_fallback,
                 anchor=self.anchor,
                 full=standing_full_records(_warn),
-                levels=self.levels,
             )
             if why is not None:
                 _warn(f"outlook: v3 rates: {why}")

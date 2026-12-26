@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from snowlight.predict import own_part
-from snowlight.predict.config import OwnPartSettings, OwnStrength
+from snowlight.predict.config import OwnPartSettings, OwnStrength, StateLevel
 from snowlight.predict.own_part import OwnPartError, Parts
 
 HEADER = ",".join(own_part.COLUMNS)
@@ -38,13 +38,12 @@ def packed(lines: Sequence[str], header: str = HEADER) -> tuple[bytes, str]:
     return gzip.compress(raw, mtime=0), hashlib.sha256(raw).hexdigest()
 
 
-def settings(  # noqa: PLR0913 - the block's values
+def settings(
     up: float = 1.0,
     down: float = 1.0,
     warnings: float = 1.0,
     *,
     serve: float = 1.0,
-    state_level: tuple[str, ...] = (),
     sha256: str = "0" * 64,
 ) -> OwnPartSettings:
     return OwnPartSettings(
@@ -52,9 +51,7 @@ def settings(  # noqa: PLR0913 - the block's values
         up=OwnStrength(default=up),
         down=OwnStrength(default=down),
         warnings=OwnStrength(default=warnings),
-        state_level=state_level,
         sha256=sha256,
-        levels_sha256="0" * 64 if state_level else None,
         a_changed=date(2027, 1, 3),
     )
 
@@ -252,13 +249,24 @@ def test_each_direction_and_kind_of_day_has_its_own_strength() -> None:
 
 
 def test_a_state_whose_level_is_far_too_high_takes_less_until_its_level_is_on() -> None:
-    off, on = settings(), settings(state_level=("il", "nd"))
+    off = settings()
     assert own_part.strengths(off, "il", "advisory") == pytest.approx((0.6, 0.6))
     assert own_part.strengths(off, "nd", "advisory") == pytest.approx((0.33, 0.33))
     assert own_part.strengths(off, "nd", "warning") == pytest.approx((0.33, 0.33))
     assert own_part.strengths(off, "oh", "advisory") == (1.0, 1.0)
     for state in ("il", "nd"):
-        assert own_part.strengths(on, state, "advisory") == (1.0, 1.0)
+        assert own_part.strengths(off, state, "advisory", own_level=True) == (1.0, 1.0)
+
+
+def test_the_smaller_strength_counts_on_the_very_days_whose_level_is_off() -> None:
+    """Two districts of North Dakota and one of Ohio; the first starts its advisory days, and only
+    them, from the state's own level."""
+    mine = np.array([[True, False], [False, False], [False, False]])
+    three = parts([1.0, 1.0, 1.0], state=("nd", "nd", "oh"))
+    pushed = own_part.pushes(three, settings(), KINDS, mine)
+    assert pushed[0].tolist() == pytest.approx([0.30, 0.33 * 0.15])
+    assert pushed[1].tolist() == pytest.approx([0.33 * 0.30, 0.33 * 0.15])
+    assert pushed[2].tolist() == pytest.approx([0.30, 0.15])
 
 
 def test_a_charter_takes_half() -> None:
@@ -417,19 +425,29 @@ def test_the_log_says_what_moved() -> None:
 
 def test_the_settings_refuse_what_cannot_be_served() -> None:
     day = date(2027, 1, 20)
+    oh: StateLevel = {"oh": {"advisory": ("first",)}}
     with pytest.raises(ValueError, match="sha256"):
         OwnPartSettings(serve=0.5)
     with pytest.raises(ValueError, match="a_changed"):
         OwnPartSettings(serve=0.5, sha256="0" * 64)
     with pytest.raises(ValueError, match="a_changed"):
-        OwnPartSettings(state_level=("oh",), levels_sha256="0" * 64)
+        OwnPartSettings(state_level=oh, levels_sha256="0" * 64)
     with pytest.raises(ValueError, match="levels_sha256"):
-        OwnPartSettings(state_level=("oh",), a_changed=day)
+        OwnPartSettings(state_level=oh, a_changed=day)
     with pytest.raises(ValueError, match="never read"):
-        OwnPartSettings(state_level=("wv",), levels_sha256="0" * 64, a_changed=day)
+        OwnPartSettings(state_level={"wv": oh["oh"]}, levels_sha256="0" * 64, a_changed=day)
     with pytest.raises(ValueError, match="never read"):
         OwnStrength(states={"nm": 0.5})
     with pytest.raises(ValueError, match="Missouri has its own"):
-        OwnPartSettings(state_level=("mo",), levels_sha256="0" * 64, a_changed=day)
+        OwnPartSettings(state_level={"mo": oh["oh"]}, levels_sha256="0" * 64, a_changed=day)
+    with pytest.raises(ValueError, match="no level of its own"):
+        OwnPartSettings(state_level={"ga": oh["oh"]}, levels_sha256="0" * 64, a_changed=day)
+    for none in ({}, {"advisory": ()}, {"advisory": ("first", "first")}):
+        with pytest.raises(ValueError, match="names no kind of day"):
+            OwnPartSettings.model_validate(
+                {"state_level": {"oh": none}, "levels_sha256": "0" * 64, "a_changed": day}
+            )
+    with pytest.raises(ValueError, match="cold"):
+        OwnPartSettings.model_validate({"state_level": {"oh": {"cold": ["first"]}}})
     with pytest.raises(ValueError, match="less than or equal to 1"):
         OwnStrength(default=1.2)

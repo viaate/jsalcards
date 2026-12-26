@@ -937,7 +937,9 @@ def test_the_day_a_changed_counts_only_while_the_part_is_served(
         early = config_of(1.0).own_part.model_copy(update={"a_changed": date(2026, 12, 1)})
         assert asked(CONFIG.model_copy(update={"own_part": early})) == fair.A_CHANGED
         levels = OwnPartSettings(
-            state_level=("oh",), levels_sha256=NO_FILE, a_changed=date(2027, 1, 20)
+            state_level={"oh": {"advisory": ("first",)}},
+            levels_sha256=NO_FILE,
+            a_changed=date(2027, 1, 20),
         )
         assert asked(CONFIG.model_copy(update={"own_part": levels})) == date(2027, 1, 20)
     finally:

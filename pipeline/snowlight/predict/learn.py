@@ -1142,8 +1142,8 @@ def serving_model(  # noqa: PLR0913 - the model's inputs, as build_model's
     (:func:`snowlight.predict.serve.with_earlier`; ``None``: no second model); ``own``: the
     districts' own parts (:mod:`snowlight.predict.own_part`), which only the pass that serves
     gives: no refit, no score and no second model holds them; ``levels``: the records of the states
-    whose own level is switched on (:mod:`snowlight.predict.state_levels`), which both models
-    take, as they take Missouri's."""
+    whose own level is switched on (:mod:`snowlight.predict.state_levels`), served model only: the
+    A that C reads keeps the levels it was fitted on."""
 
     def built_with(taught: Learned | None) -> ServeModel:
         named = () if taught is None else (taught,)
@@ -1151,7 +1151,7 @@ def serving_model(  # noqa: PLR0913 - the model's inputs, as build_model's
             directory, artifact, config, zone_fallback, *named, anchor=anchor, full=full, own=own,
             levels=levels,
         )  # fmt: skip
-        with_earlier(built, earlier, config, zone_fallback, taught, levels=levels)
+        with_earlier(built, earlier, config, zone_fallback, taught)
         return built
 
     if learned is not None:

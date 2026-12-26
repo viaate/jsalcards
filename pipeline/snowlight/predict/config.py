@@ -542,6 +542,14 @@ class OwnStrength(_Settings):
 
 
 class OwnPartSettings(_Settings):
+type LevelClass = Literal["advisory", "warning"]
+type LevelDay = Literal["first", "later"]
+"""A day the district had school before, or one right after a day without."""
+type StateLevel = dict[
+    Annotated[str, Field(pattern=_STATE_NAME)], dict[LevelClass, tuple[LevelDay, ...]]
+]
+
+
     """The ``own_part:`` block (docs/predict.md, "Each district's own history"): how a district's
     own record of storm days moves its chance on a snow or ice alert day, and the switch of the
     state levels. It stands outside :data:`EACH_SCHOOL_SHA256` and :data:`LIVE_SCORE_SHA256`: it
@@ -557,9 +565,10 @@ class OwnPartSettings(_Settings):
     warnings: OwnStrength = OwnStrength()
     """The strength on a storm, ice storm, blizzard or lake effect warning day, never more than
     the same direction's on an advisory day."""
-    state_level: tuple[Annotated[str, Field(pattern=_STATE_NAME)], ...] = ()
-    """The states whose districts start an alert day from the state's own records
-    (:mod:`snowlight.predict.state_levels`), by postal code: none, the class levels as before."""
+    state_level: StateLevel = Field(default_factory=dict)
+    """The days a state's districts start from the state's own records
+    (:mod:`snowlight.predict.state_levels`): by its postal code and the class of the day, the
+    kinds of day. Empty: every day starts from the class levels as before."""
     edition: int = Field(default=1, ge=1)
     """The files' edition: ``data/records/own/own-ed<edition>.csv.gz`` and
     ``own-levels-ed<edition>.csv``."""
@@ -588,8 +597,13 @@ class OwnPartSettings(_Settings):
         if "mo" in self.state_level:
             raise ValueError("own_part.state_level: Missouri has its own (model.alert_levels)")
         unknown = sorted(set(self.state_level) - OWN_LEVEL_STATES)
-        if unknown or len(set(self.state_level)) != len(self.state_level):
-            raise ValueError(f"own_part.state_level: no level of its own for {unknown}, or twice")
+        if unknown:
+            raise ValueError(f"own_part.state_level: no level of its own for {unknown}")
+        for state, classes in self.state_level.items():
+            if not classes or any(len(set(k)) != len(k) or not k for k in classes.values()):
+                raise ValueError(
+                    f"own_part.state_level: {state} names no kind of day, or one twice"
+                )
         return self
 
     @property

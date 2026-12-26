@@ -337,7 +337,7 @@ own_part:
   up: {default: 0.0}              # a raise on an advisory day; a state's own number: states: {oh: 0.5}
   down: {default: 0.0}            # a lowering on an advisory day
   warnings: {default: 0.0}        # a storm, ice, blizzard or lake effect warning day, never over the same direction's above
-  state_level: []                 # the states whose own records give the level itself (own-levels-ed1.csv), e.g. [oh]
+  state_level: {}                 # the days a state's own records give the level itself (own-levels-ed1.csv), e.g. {oh: {advisory: [first]}}
   edition: 1
   sha256: null                    # own-ed1.csv.gz, its uncompressed bytes; null: there is no file yet
   levels_sha256: null             # own-levels-ed1.csv

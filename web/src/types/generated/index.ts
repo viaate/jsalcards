@@ -2354,7 +2354,8 @@ export interface StateRecordBase {
   /**
    * The weather of the days counted, for a class whose alerts mix codes: advisory, cold; with the
    * day_after floor, the weather of the day itself (lake_snow and tropical too), whose day starts
-   * no lower than the days counted.
+   * no lower than the days counted. In another state than Missouri lake_snow too, its storm warning
+   * days being counted as one.
    */
   readonly weather?: CountedWeather | null;
 }

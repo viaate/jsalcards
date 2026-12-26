@@ -888,9 +888,10 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
         for shadow, models, other in arms:
             if klass not in shadow.classes:
                 continue
+            # The arms stand on the class's levels: a day from its state's own has none.
             values = (
                 None
-                if models is None
+                if models is None or model.own_level
                 else _arm_values(
                     inputs, shadow, models, bare.detail if bare else detail, (i, k, day), other
                 )

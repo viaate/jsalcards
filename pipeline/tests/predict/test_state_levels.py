@@ -1,24 +1,29 @@
 """A state's own level of its alert days (docs/predict.md, "A state's own level"): the file, the
 arithmetic, and what the switch moves. Every count here is made up."""
 
+import ast
+import dataclasses
 import hashlib
+import inspect
+import json
 import math
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import numpy as np
 import pytest
 
 from predict import test_own_serve as own
-from snowlight.predict import cli, serve, state_levels
-from snowlight.predict.anchor import failing as clauses_failing
+from snowlight.predict import artifact, cli, drill, exposure, own_part, serve, state_levels
 from snowlight.predict.artifact import SITUATION_KEYS
-from snowlight.predict.config import OwnPartSettings, PredictConfig
+from snowlight.predict.config import LevelClass, LevelDay, OwnPartSettings, PredictConfig
+from snowlight.predict.geography import state_of_leaid
 from snowlight.predict.own_part import Parts
 from snowlight.predict.serve import SITUATION_POSITION, ServeModel
-from snowlight.predict.situations import WeatherClass
-from snowlight.predict.state_levels import Counted, StateLevelError, level_of, levels_of, read
+from snowlight.predict.situations import Situation, WeatherClass
+from snowlight.predict.state_levels import Counted, StateLevelError, level_of, level_on, read
 from snowlight.schemas.predictions import StateRecordBase
 
 HEADER: Final = "state,class,day,closed,days,storms,missing"
@@ -46,9 +51,21 @@ def packed(*lines: str, header: str = HEADER) -> tuple[bytes, str]:
     return data, hashlib.sha256(data).hexdigest()
 
 
+type Switch = Mapping[str, Mapping[LevelClass, tuple[LevelDay, ...]]]
+
+
 def settings(*states: str, sha256: str = "0" * 64) -> OwnPartSettings:
-    return OwnPartSettings(
-        state_level=states, levels_sha256=sha256, a_changed=date(2027, 1, 20) if states else None
+    return switched({state: {"advisory": ("first",)} for state in states}, sha256)
+
+
+def switched(switch: Switch, sha256: str = "0" * 64) -> OwnPartSettings:
+    """The committed settings with these days of these states switched on."""
+    return own.CONFIG.own_part.model_copy(
+        update={
+            "state_level": switch,
+            "levels_sha256": sha256,
+            "a_changed": date(2027, 1, 20) if switch else None,
+        }
     )
 
 
@@ -133,149 +150,415 @@ def test_fewer_than_five_storms_say_nothing_and_few_later_days_take_them_all() -
     ohio, dakota = (
         read(*packed(*lines))[state] for state, lines in (("oh", OHIO), ("nd", NORTH_DAKOTA))
     )
-    assert levels_of(dakota, "warning", 0.5) is None
-    first, later = levels_of(ohio, "warning", 0.5) or (None, None)
+    assert level_on(dakota, "warning", "first", 0.5) is None
+    assert level_on(dakota, "warning", "later", 0.5) is None
+    first = level_on(ohio, "warning", "first", 0.5)
     assert first is not None
-    assert later is not None
     assert first.level == level_of(Counted(980, 1700, 20), 0.07, 0.5)
+    # Four storms' later days: the share of all its days, the file's line "all".
+    later = level_on(ohio, "warning", "later", 0.5)
+    assert later is not None
     assert later.level == level_of(Counted(1200, 2000, 20), 0.07, 0.5)
     assert later.days == 300
-    own_later = levels_of(ohio, "advisory", 0.25)
+    own_later = level_on(ohio, "advisory", "later", 0.25)
     assert own_later is not None
-    assert own_later[1].level == level_of(Counted(700, 1000, 30), 0.07, 0.25)
+    assert own_later.level == level_of(Counted(700, 1000, 30), 0.07, 0.25)
 
 
-def built(world: own.World, *states: str, parts: Parts | None = None) -> ServeModel:
-    found = read(*packed(*NORTH_DAKOTA, *OHIO))
+OHIO_ALL: Final[Switch] = {"oh": {"advisory": ("first", "later"), "warning": ("first", "later")}}
+OHIO_FIRST: Final[Switch] = {"oh": {"advisory": ("first",)}}
+WARNING_KINDS: Final = (
+    WeatherClass.SNOW_WARNING,
+    WeatherClass.ICE,
+    WeatherClass.BLIZZARD,
+    WeatherClass.LAKE_SNOW,
+)
+WEEKDAY, BREAK_DAY = date(2027, 1, 13), date(2026, 12, 29)
+
+
+def built(
+    world: own.World, switch: Switch, parts: Parts | None = None, lines: Sequence[str] = ()
+) -> ServeModel:
+    found = read(*packed(*(lines or (*NORTH_DAKOTA, *OHIO))))
     config = own.config_of() if parts is not None else own.CONFIG
-    switched = config.own_part.model_copy(
-        update={"state_level": states, "levels_sha256": "0" * 64, "a_changed": date(2027, 1, 20)}
+    mine = config.own_part.model_copy(
+        update={"state_level": switch, "levels_sha256": "0" * 64, "a_changed": date(2027, 1, 20)}
     )
     return serve.build_model(
         world.directory,
         world.committed,
-        config.model_copy(update={"own_part": switched}),
+        config.model_copy(update={"own_part": mine}),
         lambda _x, _y: None,
         anchor=world.anchor,
         own=parts,
-        levels={state: found[state] for state in states},
+        levels={state: found[state] for state in switch},
     )
 
 
-def test_off_as_committed() -> None:
+def differs(world: own.World, model: ServeModel, day: date = WEEKDAY) -> set[tuple[str, str, bool]]:
+    """The state, weather and kind (later or not) of every day that is served from other numbers
+    than the committed model's."""
+    found = set()
+    for i, state in enumerate(world.state):
+        for weather in WeatherClass:
+            for after in (False, True):
+                if serve.served_from(model, i, day, weather, after=after) is not model:
+                    found.add((state, weather.name.lower(), after))
+    return found
+
+
+def test_off_as_committed(world: own.World) -> None:
     config = PredictConfig.load()
-    assert config.own_part.state_level == ()
+    assert config.own_part.state_level == {}
     assert cli.own_levels(config) == {}
-
-
-def test_only_the_switched_state_starts_from_its_own_records(world: own.World) -> None:
-    model = built(world, "oh")
+    model = built(world, {})
+    assert own.same(model, world.plain)
+    assert model.level_model is None
+    assert model.level_note is None
     assert model.level_error is None
-    ohio = world.mine("oh")
-    assert own.same(model, world.plain, rows=~ohio)
-    for i, mine in world.plain.alert_record.items():
-        assert model.alert_record[i] == mine  # Missouri's record, to the bit
-    kept = [k for k, key in enumerate(SITUATION_KEYS) if key in {"cold", "none", "ice"}]
-    assert own.same(model, world.plain, rows=ohio, columns=kept)
-    level = float(world.plain.p[ohio, SITUATION_POSITION["advisory"]].mean())
-    wanted = level_of(Counted(2700, 9000, 70), 0.07, level)
-    first = model.p[ohio, SITUATION_POSITION["advisory"]]
-    assert np.unique(first).tolist() == [pytest.approx(round(wanted, 2), abs=0.0101)]
-    assert model.p[ohio, SITUATION_POSITION["advisory_after"]].min() > first.max()
-    for i in np.flatnonzero(ohio).tolist():
-        level_ = model.alert_record[i][int(WeatherClass.SNOW_WARNING), False]
-        assert level_.state == "OH"
-        assert not level_.counted
-    # With no state in, it is the model it was.
-    assert own.same(built(world), world.plain)
 
 
-def test_a_state_with_too_few_warning_storms_keeps_the_class_level_there(world: own.World) -> None:
-    model = built(world, "nd")
+@pytest.mark.parametrize(
+    ("switch", "days"),
+    [
+        (OHIO_FIRST, {("oh", "advisory", False)}),
+        ({"oh": {"advisory": ("later",)}}, {("oh", "advisory", True)}),
+        (
+            {"oh": {"warning": ("first",)}},
+            {("oh", kind.name.lower(), False) for kind in WARNING_KINDS},
+        ),
+        (
+            {"oh": {"warning": ("later",)}, "nd": {"advisory": ("first",)}},
+            {("nd", "advisory", False)}
+            | {("oh", kind.name.lower(), True) for kind in WARNING_KINDS},
+        ),
+        # North Dakota's warnings had four storms: too few, so the class level stays.
+        ({"nd": {"warning": ("first", "later")}}, set()),
+    ],
+)
+def test_only_the_switched_days_are_served_from_the_state_s_own(
+    world: own.World, switch: Switch, days: set[tuple[str, str, bool]]
+) -> None:
+    model = built(world, switch)
     assert model.level_error is None
-    dakota = world.mine("nd")
-    warning = [SITUATION_POSITION["snow_warning"]]
-    assert np.array_equal(model.p[dakota][:, warning], world.plain.p[dakota][:, warning])
-    before = world.plain.p[dakota, SITUATION_POSITION["advisory"]]
-    assert (model.p[dakota, SITUATION_POSITION["advisory"]] < before - 0.1).all()
+    # The model every other day is served from is the one it was, Missouri's record in it.
+    assert own.same(model, world.plain)
+    assert model.alert_record == world.plain.alert_record
+    assert differs(world, model) == days
+    # A day in the winter break no record counts: nothing of it, as with Missouri's.
+    assert {found for found in differs(world, model, BREAK_DAY) if found[0] != "mo"} == set()
+
+
+def test_a_first_day_starts_from_the_state_s_share(world: own.World) -> None:
+    model = built(world, OHIO_FIRST)
+    of_level = model.level_model
+    assert of_level is not None
+    ohio, k = world.mine("oh"), SITUATION_POSITION["advisory"]
+    before = world.plain.p[ohio, k]
+    wanted = level_of(Counted(2700, 9000, 70), 0.07, float(before.mean()))
+    assert np.unique(of_level.p[ohio, k]).tolist() == [pytest.approx(wanted, abs=0.0101)]
+    assert model.level_note is not None
+    assert f"oh advisory first days {100 * before.mean():.0f}% to {100 * wanted:.0f}%" in (
+        model.level_note
+    )
+    # Its usual snow is solved again at the new level: the forecast's own check holds.
+    assert of_level.adjust_check is not None
+    assert not of_level.adjust_check.failing
+    assert not np.array_equal(of_level.usual_snow[ohio, k], world.plain.usual_snow[ohio, k])
+    # The rest of it is never served, and is the class's.
+    others = [n for n in range(len(SITUATION_KEYS)) if n != k]
+    assert np.array_equal(of_level.p[:, others], world.plain.p[:, others])
+    assert own.same(of_level, world.plain, rows=~ohio)
+
+
+def test_the_warnings_are_one_class(world: own.World) -> None:
+    model = built(world, {"oh": {"warning": ("first",)}})
+    assert model.level_model is not None
+    ohio = np.flatnonzero(world.mine("oh"))
+    chances = {
+        round(served_level(model, int(i), weather, after=False), 6)
+        for i in ohio
+        for weather in WARNING_KINDS
+    }
+    assert len(chances) == 1
+
+
+def served_level(model: ServeModel, i: int, weather: WeatherClass, *, after: bool) -> float:
+    """The chance a district's day starts from before the forecast, as :func:`serve.day_call`
+    looks it up."""
+    serving = serve.served_from(model, i, WEEKDAY, weather, after=after)
+    cell = serving.alert_record.get(i, {}).get((int(weather), after))
+    if cell is not None:
+        return cell.p
+    return float(serving.p[i, SITUATION_POSITION[Situation.of(weather, after).key]])
 
 
 def test_a_state_that_would_close_too_often_is_not_served(world: own.World) -> None:
-    """Half its advisory days without school is over 6.0 days a winter for a district with many."""
-    many = tuple(line.replace("2700", "5000").replace("3400", "5700") for line in OHIO)
-    found = read(*packed(*many))
-    model = serve.build_model(
-        world.directory,
-        world.committed,
-        own.CONFIG,
-        lambda _x, _y: None,
-        anchor=world.anchor,
-        levels=found,
-    )
+    """Half its advisory days and two of three warning days without school are over 6.0 days a
+    winter for a district with many storms."""
+    many = tuple(line.replace("2700", "4500").replace("3400", "5200") for line in OHIO)
+    model = built(world, OHIO_ALL, lines=many)
     assert model.level_error is not None
     assert "district_max" in model.level_error
     assert own.same(model, world.plain)
+    assert model.level_model is None
+    assert differs(world, model) == set()
 
 
-def test_a_level_that_fails_a_national_check_leaves_every_state_as_it_was(
-    world: own.World, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("name", ["failing_clauses", "_hold_usual", "_own_levels"])
+def test_a_level_that_fails_a_check_leaves_every_state_as_it_was(
+    world: own.World, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    real = clauses_failing
-    calls: list[int] = []
+    real = getattr(serve, name)
+    inside: list[bool] = []
 
-    def failing(*args: object) -> tuple[str, ...]:
-        calls.append(1)
-        return ("advisory_mean",) if len(calls) == 1 else real(*args)  # type: ignore[arg-type]
+    def planted(*args: object, **more: object) -> object:
+        if not inside or name == "_own_levels":
+            return real(*args, **more) if name != "_own_levels" else 1 / 0
+        if name == "failing_clauses":
+            return ("advisory_mean",)
+        return dataclasses.replace(real(*args, **more), failing=("planted",))
 
-    monkeypatch.setattr(serve, "failing_clauses", failing)
-    model = built(world, "oh")
+    levels = serve._with_levels
+
+    def with_levels(*args: Any) -> object:
+        inside.append(True)
+        try:
+            return levels(*args)
+        finally:
+            inside.clear()
+
+    monkeypatch.setattr(serve, name, planted)
+    monkeypatch.setattr(serve, "_with_levels", with_levels)
+    model = built(world, OHIO_FIRST)
     assert model.level_error is not None
-    assert "advisory_mean" in model.level_error
+    assert model.level_model is None
     assert own.same(model, world.plain)
     assert model.alert_record == world.plain.alert_record  # Missouri keeps its record
 
 
 def test_a_district_s_own_part_starts_from_its_state_s_level(world: own.World) -> None:
     parts = own.parts_for(world)
-    alone, model = built(world, "oh"), built(world, "oh", parts=parts)
+    alone, model = built(world, OHIO_FIRST), built(world, OHIO_FIRST, parts)
     assert model.part_error is None
-    assert model.plain is not None
-    assert own.same(model.plain, alone)
+    assert alone.level_model is not None
+    assert model.level_model is not None
+    assert model.level_model.plain is not None
+    assert own.same(model.level_model.plain, alone.level_model)
+    # Every other day has the part it has without the switch.
+    without = world.build(parts, own.config_of())
+    assert own.same(model, without)
     mine = world.mine("oh") & np.isfinite(parts.t) & ~parts.charter
-    for key in ("advisory", "advisory_after", "snow_warning", "ice"):
+    k = SITUATION_POSITION["advisory"]
+    change = model.level_model.p_rate[mine, k] - alone.level_model.p[mine, k]
+    assert abs(float(change.mean())) <= 0.001
+    assert float(np.abs(change).max()) > 0.01
+
+
+def test_the_standing_file_says_the_part_s_points_on_the_state_s_own_level(
+    world: own.World,
+) -> None:
+    parts = own.parts_for(world)
+    alone = built(world, OHIO_FIRST)
+    assert alone.steps is not None
+    assert world.plain.steps is not None  # a level of its own is no district's part
+    assert alone.steps.file.to_json_bytes() == world.plain.steps.file.to_json_bytes()
+    model = built(world, OHIO_FIRST, parts)
+    assert model.steps is not None
+    assert model.level_model is not None
+    assert model.level_model.plain is not None
+    assert own.problems_of(world, model.steps) == []
+    history = {row[0]: row for row in model.steps.file.history}
+    k = SITUATION_POSITION["advisory"]
+    change = np.round(100 * (model.level_model.p - model.level_model.plain.p)).astype(int)[:, k]
+    ohio = np.flatnonzero(world.mine("oh")).tolist()
+    assert [history.get(i, (i, 0))[1] for i in ohio] == change[ohio].tolist()
+    assert change[ohio].any()
+
+
+def test_a_state_s_smaller_strength_is_for_the_days_whose_level_is_off(world: own.World) -> None:
+    """North Dakota's raise is cut to a third while its level is too high: its first advisory days
+    start from its own level here and take it whole, its later ones and its warnings do not."""
+    parts = own.parts_for(world)
+    model = built(world, {"nd": {"advisory": ("first",)}}, parts)
+    assert model.level_model is not None
+    assert model.level_model.plain is not None
+    dakota = world.mine("nd") & np.isfinite(parts.t) & ~parts.charter
+
+    def spread(of: ServeModel, key: str) -> float:
+        assert of.plain is not None
         k = SITUATION_POSITION[key]
-        change = model.p_rate[mine, k] - alone.p[mine, k]
-        assert abs(float(change.mean())) <= 0.001
-        assert float(np.abs(change).max()) > 0.01
+        after, before = of.p_rate[dakota, k], of.plain.p[dakota, k]
+        odds = np.log(after / (1 - after)) - np.log(before / (1 - before))
+        return float(odds.max() - odds.min())
+
+    whole, third = spread(model.level_model, "advisory"), spread(model, "advisory")
+    assert third == pytest.approx(0.33 * whole, rel=0.1)
+    assert spread(model, "advisory_after") == pytest.approx(third, rel=0.1)
 
 
-def test_the_strength_of_a_state_counts_whole_only_where_its_level_is_in(
+def test_parts_that_fail_on_the_state_s_own_levels_are_in_nowhere(
     world: own.World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """North Dakota's raise is cut to a third while its level is too high: also where its level
-    was asked for and could not be used."""
+    real, calls = serve._with_parts, []
+
+    def second_fails(*args: Any) -> object:
+        calls.append(1)
+        if len(calls) == 2:
+            raise ValueError("planted")
+        return real(*args)
+
+    monkeypatch.setattr(serve, "_with_parts", second_fails)
     parts = own.parts_for(world)
-    dakota = world.mine("nd") & np.isfinite(parts.t)
-    k = SITUATION_POSITION["ice"]
+    model = built(world, OHIO_FIRST, parts)
+    assert len(calls) == 2
+    assert model.part_error == "ValueError: planted"
+    assert model.plain is None
+    assert own.same(model, world.plain)
+    assert model.level_model is not None  # the state's own level is its own switch
+    assert model.level_model.plain is None
 
-    def most(model: ServeModel) -> float:
-        assert model.plain is not None
-        return float(np.abs(model.p_rate[dakota, k] - model.plain.p[dakota, k]).max())
 
-    whole = most(built(world, "nd", parts=parts))
-    monkeypatch.setattr(
-        serve,
-        "_own_levels",
-        lambda *_args: (_ for _ in ()).throw(StateLevelError("planted")),
-    )
-    without = built(world, "nd", parts=parts)
-    assert without.level_error == "planted"
-    assert most(without) < whole / 2
+def test_what_c_reads_has_no_state_s_own_level() -> None:
+    """The states' records are an argument of the pass's own build alone, as the part is: the A
+    that C reads (:func:`snowlight.predict.serve.with_earlier`) is never given them."""
+    given: list[str] = []
+    for path in sorted(Path(inspect.getfile(serve)).parent.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and any(k.arg == "levels" for k in node.keywords):
+                named = node.func
+                name = named.attr if isinstance(named, ast.Attribute) else ""
+                given.append(f"{path.name}:{named.id if isinstance(named, ast.Name) else name}")
+    models = {"build_model", "serving_model", "with_earlier", "Pass"}
+    assert sorted(g for g in given if g.split(":")[1] in models) == [
+        "cli.py:Pass",
+        "cli.py:serving_model",
+        "drill.py:Pass",
+        "drill.py:Pass",
+        "learn.py:build_model",
+    ]
+
+
+# --- a whole story ----------------------------------------------------------------------------
+
+STORY: Final[Switch] = {
+    "oh": {"advisory": ("first",), "warning": ("first",)},
+    "nd": {"warning": ("first",)},
+}
+DAKOTA_WARNINGS: Final = (
+    "nd,warning,all,120,300,30,0.14",
+    "nd,warning,first,80,250,30,0.14",
+    "nd,warning,later,40,50,9,0.14",
+)
+type Files = list[tuple[dict[str, Any], dict[str, Any]]]
+
+
+@dataclasses.dataclass(frozen=True)
+class Told:
+    """The drill's scripted storm with every switch off and with :data:`STORY`."""
+
+    runs: tuple[drill.StoryRun, drill.StoryRun]
+    frozen: tuple[Path, Path]
+
+    def files(self) -> Files:
+        one, two = (dict(run.host.uploads()) for run in self.runs)
+        assert set(one) == set(two)
+        return [(json.loads(one[at]), json.loads(two[at])) for at in sorted(one)]
+
+
+@pytest.fixture(scope="module")
+def told(tmp_path_factory: pytest.TempPathFactory) -> Told:
+    committed, exposed = artifact.load(), exposure.load()
+    data, sha256 = packed(*NORTH_DAKOTA[:3], *DAKOTA_WARNINGS, *OHIO)
+    root = tmp_path_factory.mktemp("levels")
+    state_levels.path_of(1, root).write_bytes(data)
+    runs: list[drill.StoryRun] = []
+    kept: list[Path] = []
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(own_part, "FOLDER", root)
+        for switch in ({}, STORY):
+            temp = tmp_path_factory.mktemp("story")
+            (temp / "labels").mkdir()
+            config = own.CONFIG.model_copy(update={"own_part": switched(switch, sha256)})
+            run = drill.story_drill(
+                config, committed, exposed, temp / "labels", temp / "frozen", trial_mode="served"
+            )
+            assert not run.dark
+            runs.append(run)
+            kept.append(temp / "frozen")
+    return Told((runs[0], runs[1]), (kept[0], kept[1]))
+
+
+def test_only_the_storm_days_of_the_switched_states_change(told: Told) -> None:
+    off, on = told.runs
+    assert any("state levels: 8 districts" in line for line in on.out)
+    assert not any("state levels" in line for line in off.out + off.err)
+    states = [str(state_of_leaid(leaid)) for leaid in on.world.leaids]
+    changed: set[str] = set()
+    same = moved = 0
+    for before, after in told.files():
+        for key in set(before) - {"districts", "standing", "schools", "generated_at"}:
+            assert before[key] == after[key], key
+        pairs = zip(states, before["districts"], after["districts"], strict=True)
+        for state, one, two in pairs:
+            for a, b in zip(one["days"], two["days"], strict=True):
+                if json.dumps(a) == json.dumps(b):
+                    same += 1
+                    continue
+                assert state == "ND"  # the story's storm in a switched state: a blizzard
+                base = b["why"]["base"]
+                changed.add(str(base.get("alert") or base.get("weather")))
+                assert base["kind"] == "state_record"
+                assert base["state"] == state
+                assert not base.get("after")
+                assert a["why"]["base"]["kind"] != "state_record"
+                moved += a["p_no_school"] != b["p_no_school"]
+    assert same > 1000
+    assert changed == {"blizzard_warning"}
+    assert moved > 0
+
+
+def test_the_frozen_record_keeps_that_day_s_chance_and_no_shadow_arm(told: Told) -> None:
+    """The shadow arms stand on the class's levels, so a day from its state's own has none."""
+    off, on = ([row for row in own.rows_of(folder) if "l" in row] for folder in told.frozen)
+    assert len(off) == len(on) > 0
+    changed = 0
+    for before, after in zip(off, on, strict=True):
+        if before == after:
+            continue
+        changed += 1
+        assert str(state_of_leaid(after["l"])) == "ND"
+        assert before["pr"] != after["pr"]
+        assert not after.get("v")
+    assert changed > 0
+
+
+def test_c_and_every_other_public_file_are_the_same(told: Told) -> None:
+    logs = [{(at, key): data for at, key, data in run.host.log} for run in told.runs]
+    held = ("latest.json", "/parts/", "/standing/", "trial-pass.json")
+    others = [{k: v for k, v in log.items() if not any(n in k[1] for n in held)} for log in logs]
+    assert others[0]
+    assert others[0] == others[1]
+    trials = [
+        [json.loads(data) for (_, key), data in sorted(log.items()) if key.endswith(held[3])]
+        for log in logs
+    ]
+    assert len(trials[0]) == len(trials[1]) > 0
+    for one, two in zip(*trials, strict=True):
+        assert {k: v for k, v in one.items() if k != "districts"} == {
+            k: v for k, v in two.items() if k != "districts"
+        }
+        for a, b in zip(one.get("districts", ()), two.get("districts", ()), strict=True):
+            assert [a[0], *a[2:]] == [b[0], *b[2:]]  # [district, A as published, C, ...]
 
 
 def test_the_day_names_its_state_and_no_other_kind_of_day() -> None:
     day = StateRecordBase(kind="state_record", points=35, state="OH", weather="advisory")
     assert day.state == "OH"
+    lake = {"kind": "state_record", "points": 35, "weather": "lake_snow"}
+    assert StateRecordBase.model_validate({**lake, "state": "OH"}).weather == "lake_snow"
+    with pytest.raises(ValueError, match="advisory or cold days"):
+        StateRecordBase.model_validate({**lake, "state": "MO"})
     for wrong in (
         {},
         {"weather": "advisory", "borrowed": True},

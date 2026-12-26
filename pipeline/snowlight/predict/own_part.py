@@ -27,9 +27,9 @@ import io
 import math
 import re
 import zlib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 from typing import Final, Literal
@@ -305,6 +305,13 @@ class Parts:
         """The districts with a part."""
         return int(np.isfinite(self.t).sum())
 
+    def only(self, indexes: Iterable[int]) -> "Parts":
+        """The parts of these districts alone."""
+        t = np.full(self.t.shape, np.nan)
+        kept = sorted(indexes)
+        t[kept] = self.t[kept]
+        return replace(self, t=t)
+
 
 @dataclass(frozen=True, slots=True)
 class Standing:
@@ -376,9 +383,13 @@ def parts_of(
 # --- its strength -------------------------------------------------------------------------------
 
 
-def strengths(settings: OwnPartSettings, state: str, kind: Kind) -> tuple[float, float]:
-    """How much of a raise and of a lowering is served in ``state`` on such a day, 0 to 1."""
-    off = 1.0 if state in settings.state_level else LEVEL_OFF.get(state, 1.0)
+def strengths(
+    settings: OwnPartSettings, state: str, kind: Kind, *, own_level: bool = False
+) -> tuple[float, float]:
+    """How much of a raise and of a lowering is served in ``state`` on such a day, 0 to 1.
+    ``own_level``: the day starts from the state's own level
+    (:mod:`snowlight.predict.state_levels`), so :data:`LEVEL_OFF` does not count for it."""
+    off = 1.0 if own_level else LEVEL_OFF.get(state, 1.0)
     up, down = settings.up.of(state) * off, settings.down.of(state) * off
     if kind == "warning":
         most = settings.warnings.of(state)
@@ -386,8 +397,11 @@ def strengths(settings: OwnPartSettings, state: str, kind: Kind) -> tuple[float,
     return settings.serve * up, settings.serve * down
 
 
-def pushes(parts: Parts, settings: OwnPartSettings, kinds: Sequence[Kind]) -> Floats:
-    """(districts, levels): ``kappa x strength x t``, before the balance; 0 with no part."""
+def pushes(
+    parts: Parts, settings: OwnPartSettings, kinds: Sequence[Kind], own_level: Bools | None = None
+) -> Floats:
+    """(districts, levels): ``kappa x strength x t``, before the balance; 0 with no part.
+    ``own_level`` (districts, levels): where the level is the state's own (``None``: nowhere)."""
     found = np.zeros((len(parts.state), len(kinds)))
     t = np.nan_to_num(parts.t)
     share = np.where(parts.charter, CHARTER_SHARE, 1.0)
@@ -395,9 +409,12 @@ def pushes(parts: Parts, settings: OwnPartSettings, kinds: Sequence[Kind]) -> Fl
     for state in sorted(set(parts.state) - {""}):
         mine = names == state
         for column, kind in enumerate(kinds):
-            up, down = strengths(settings, state, kind)
-            pushed = KAPPA[kind] * np.where(t > 0, up, down) * t * share
-            found[mine, column] = pushed[mine]
+            of_state = np.zeros(len(mine), np.bool_) if own_level is None else own_level[:, column]
+            for own in (False, True):
+                up, down = strengths(settings, state, kind, own_level=own)
+                pushed = KAPPA[kind] * np.where(t > 0, up, down) * t * share
+                here = mine & (of_state == own)
+                found[here, column] = pushed[here]
     return found
 
 
@@ -474,22 +491,24 @@ def _solve(
     return move, found
 
 
-def moved(
+def moved(  # noqa: PLR0913 - the levels, the parts and what they may do
     level: Floats,
     parts: Parts,
     settings: OwnPartSettings,
     kinds: Sequence[Kind],
     limit: Limit | None = None,
+    *,
+    own_level: Bools | None = None,
 ) -> Moved:
     """``level`` (districts by levels: the chances without the part, NaN where a district has no
-    such level) with each district's part in it.
+    such level) with each district's part in it. ``own_level``: as :func:`pushes`.
 
     The balance is worked out per state and level over its regular districts with a part, once the
     strengths are in: a charter takes the number and does not set it. Two rules come after it and
     are then worked into it, so the average still holds: a district that may not be lowered and
     would be by the balance alone has no part; and a move the ``limit`` refuses is cut short, at
     worst to nothing."""
-    push = pushes(parts, settings, kinds)
+    push = pushes(parts, settings, kinds, own_level)
     # A district with no part takes no balance either: its chance is what it was.
     group = np.where(np.isfinite(parts.t), np.array(parts.state, dtype=np.str_), "")
     # A state none of whose strengths is on has no part at all: not even a balance.

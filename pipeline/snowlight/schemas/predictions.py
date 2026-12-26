@@ -585,7 +585,8 @@ class StateRecordBase(CompactModel):
         description=(
             "The weather of the days counted, for a class whose alerts mix codes: advisory, cold;"
             " with the day_after floor, the weather of the day itself (lake_snow and tropical"
-            " too), whose day starts no lower than the days counted."
+            " too), whose day starts no lower than the days counted. In another state than"
+            " Missouri lake_snow too, its storm warning days being counted as one."
         ),
     )
     after: bool = Field(
@@ -630,7 +631,8 @@ class StateRecordBase(CompactModel):
             or (self.alert is not None and self.alert not in _WARNING_ALERTS)
         ):
             raise ValueError("only an alert class day after a winter closing takes its floor")
-        if self.floor != "day_after" and self.weather not in (None, *_RECORD_WEATHERS):
+        own = _RECORD_WEATHERS if self.state == "MO" else _RECORD_WEATHERS | {"lake_snow"}
+        if self.floor != "day_after" and self.weather not in (None, *own):
             raise ValueError("a state record's own alert days are advisory or cold days")
         return self
 
