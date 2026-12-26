@@ -2,8 +2,8 @@
 # The app for the App Store and TestFlight, built and sent on a Mac GitHub runs (.github/workflows/ios-store.yml; who does
 # what first is in ios/README.md, "To the App Store").
 #
-#   store.sh archive   builds the app for iPhones with its parts for other places in it, the Lock Screen's widgets
-#                      and the live card in Messages (project-widget.yml), unsigned, looks at what came out, and
+#   store.sh archive   builds the app for iPhones with its parts for other places in it, the Lock Screen's widgets,
+#                      the live card in Messages and what alerts need (project-alerts.yml), unsigned, looks at what came out, and
 #                      writes in it what each part is allowed. It needs no account and no secret, so
 #                      tools/build.sh runs it on every push too.
 #   store.sh upload    signs that archive for the App Store and sends it to Apple.
@@ -15,11 +15,11 @@
 # for one, and a new account has none; a signature for the App Store wants no phone.
 #
 # An unsigned app does not say what it is allowed, and the export goes by what it says: so the archive is given a
-# signature of nobody ("-"), which needs no account and holds the app group. The upload puts the real one in its place.
+# signature of nobody ("-"), which needs no account and holds the app group and what alerts need. The upload puts the real one in its place.
 #
 # STORE_CARD says whether the live card in Messages goes with it: "with" or "without". ios-store.yml gives it in one
-# line, and that line is the switch. Without the card the project is made from a copy of project-widget.yml that lacks
-# the line "- project-card.yml"; the widgets, the version, the build number and all else are as before, and this script
+# line, and that line is the switch. Without the card the project is made from copies of the two files that lack
+# the line "- project-card.yml" of project-widget.yml; the widgets, the alerts, the version, the build number and all else are as before, and this script
 # looks for no card. Not given, it goes by what project-widget.yml has.
 #
 # The upload reads four values from its environment, which the workflow fills from GitHub's secrets:
@@ -41,9 +41,12 @@ DD="$RUNNER_TEMP/dd"
 ARCHIVE="$RUNNER_TEMP/Snowlight.xcarchive"
 APP="$ARCHIVE/Products/Applications/Snowlight.app"
 KEY_FOLDER="$RUNNER_TEMP/store-key"
-SPEC=ios/project-widget.yml
-# The copy without the card, beside it since its paths begin there. It is made for the build and removed.
+SPEC=ios/project-alerts.yml
+# What that file adds its own part to, and what says whether the live card is there.
+BASE=ios/project-widget.yml
+# The copies without the card, beside them since their paths begin there. They are made for the build and removed.
 CARDLESS=ios/project-store.yml
+CARDLESS_BASE=ios/project-store-widget.yml
 GROUP="group.$APP_ID"
 
 stop() {
@@ -65,7 +68,8 @@ must() {
 # parts: the extensions the store's build has, a name and the end of its identifier a line.
 parts() {
   echo "SnowlightWidget widget"
-  if grep -qxE '  - project-card\.yml' "$SPEC"; then echo "SnowlightCard card"; fi
+  if grep -qxE '  - project-card\.yml' "$BASE"; then echo "SnowlightCard card"; fi
+  echo "SnowlightAlerts alerts"
 }
 
 # private_as <part> <file>: that a part holds its privacy file as it is written.
@@ -97,12 +101,15 @@ choose_card() {
   case "${STORE_CARD:-}" in
     '') ;;
     with)
-      if ! grep -q '^SnowlightCard ' <<< "$(parts)"; then stop "STORE_CARD is 'with', and $SPEC does not name the live card (- project-card.yml)."; fi
+      if ! grep -q '^SnowlightCard ' <<< "$(parts)"; then stop "STORE_CARD is 'with', and $BASE does not name the live card (- project-card.yml)."; fi
       ;;
     without)
-      trap 'rm -f "$CARDLESS"' EXIT
-      grep -vxE '  - project-card\.yml' "$SPEC" > "$CARDLESS"
+      trap 'rm -f "$CARDLESS" "$CARDLESS_BASE"' EXIT
+      grep -vxE '  - project-card\.yml' "$BASE" > "$CARDLESS_BASE"
+      sed "s/^  - ${BASE##*/}\$/  - ${CARDLESS_BASE##*/}/" "$SPEC" > "$CARDLESS"
+      if ! grep -qx "  - ${CARDLESS_BASE##*/}" "$CARDLESS"; then stop "$SPEC does not begin with ${BASE##*/}."; fi
       SPEC=$CARDLESS
+      BASE=$CARDLESS_BASE
       ;;
     *) stop "STORE_CARD is '$STORE_CARD', not 'with' or 'without'." ;;
   esac
@@ -111,7 +118,7 @@ choose_card() {
 
 archive() {
   local version="" number=${STORE_BUILD_NUMBER:-1} log="$RUNNER_TEMP/xcodebuild-archive.log" pretty=cat
-  local sdk="" icon="" part="" end="" key="" rights="$RUNNER_TEMP/rights.plist" one=""
+  local sdk="" icon="" part="" end="" key="" rights="$RUNNER_TEMP/rights.plist" app_rights="$RUNNER_TEMP/app-rights.plist" one=""
   version=$(sed -n 's/^    MARKETING_VERSION: "\([0-9][0-9.]*\)"$/\1/p' ios/project.yml)
   case "$version" in
     ''|*[!0-9.]*) stop "The app's version could not be read from ios/project.yml (MARKETING_VERSION)." ;;
@@ -120,7 +127,10 @@ archive() {
     ''|*[!0-9.]*|.*|*.|*..*) stop "The build number '$number' is not whole numbers with dots between them." ;;
   esac
   choose_card
-  # What is allowed is written in below, from this one file: the group and nothing else.
+  # What is allowed is written in below, from these two files: the parts get the group and nothing else, and the app what
+  # alerts need too, with everybody's service of Apple's to send them.
+  sed -e "s/\$(SNOWLIGHT_APP_ID)/$APP_ID/" -e 's/$(SNOWLIGHT_PUSH)/production/' ios/App/Push.entitlements > "$app_rights"
+  if grep -qF '$(' "$app_rights"; then stop "ios/App/Push.entitlements holds a setting that is not filled in."; fi
   sed "s/\$(SNOWLIGHT_APP_ID)/$APP_ID/" ios/Widget/AppGroup.entitlements > "$rights"
   if [ "$(grep -c '<string>' "$rights")" -ne 1 ] || ! grep -qF "<string>$GROUP</string>" "$rights"; then
     stop "ios/Widget/AppGroup.entitlements asks for something else than the one app group $GROUP."
@@ -129,7 +139,7 @@ archive() {
   if command -v xcbeautify >/dev/null 2>&1; then pretty=xcbeautify; fi
   rm -rf "$ARCHIVE"
   if ! xcodebuild archive \
-    -project ios/SnowlightWithWidget.xcodeproj -scheme Snowlight -configuration Release \
+    -project ios/SnowlightWithAlerts.xcodeproj -scheme Snowlight -configuration Release \
     -destination 'generic/platform=iOS' \
     -derivedDataPath "$DD" -archivePath "$ARCHIVE" \
     CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO CURRENT_PROJECT_VERSION="$number" \
@@ -174,19 +184,25 @@ archive() {
     for key in CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
       must "$key in $part, as in the app," "$(held "$key" "$one")" "$(held "$key")"
     done
-    case "$end" in widget) private_as "$one" ios/Widget/PrivacyInfo.xcprivacy ;; card) private_as "$one" ios/Card/PrivacyInfo.xcprivacy ;; esac
+    case "$end" in widget) private_as "$one" ios/Widget/PrivacyInfo.xcprivacy ;; card) private_as "$one" ios/Card/PrivacyInfo.xcprivacy ;; alerts) private_as "$one" ios/Alerts/PrivacyInfo.xcprivacy ;; esac
     echo "  the privacy file of $part is in it"
   done < <(parts)
   must "the name of the shared folder" "$(held SnowlightGroup)" "$GROUP"
-  must "the name of the shared folder in SnowlightWidget" "$(held SnowlightGroup "$APP/PlugIns/SnowlightWidget.appex")" "$GROUP"
+  for part in SnowlightWidget SnowlightAlerts; do
+    must "the name of the shared folder in $part" "$(held SnowlightGroup "$APP/PlugIns/$part.appex")" "$GROUP"
+  done
+  must "whether it may show the storm card" "$(held NSSupportsLiveActivities)" true
   # From the inside out: a signature covers what is in it.
   for one in "$APP"/Frameworks/*; do
     if [ -e "$one" ]; then allow "$one"; fi
   done
   while read -r part end; do
-    case "$end" in widget) allow "$APP/PlugIns/$part.appex" "$rights" ;; *) allow "$APP/PlugIns/$part.appex" ;; esac
+    case "$end" in widget|alerts) allow "$APP/PlugIns/$part.appex" "$rights" ;; *) allow "$APP/PlugIns/$part.appex" ;; esac
   done < <(parts)
-  allow "$APP" "$rights"
+  allow "$APP" "$app_rights"
+  if ! grep -qE '<key>aps-environment</key>[[:space:]]*<string>production</string>' <<< "$(codesign --display --entitlements - --xml "$APP" 2>/dev/null | tr -d '\n')"; then
+    stop "The app does not say that it may get alerts: the export would leave it out."
+  fi
   echo "The app is built for the App Store, with no signature of anybody's: version $version, build $number."
 }
 
@@ -289,9 +305,11 @@ why() {
   elif said 'redundant binary|bundle version.*(already been used|must be higher|higher than)|already been uploaded'; then
     echo "Apple has a build with this number or a larger one. Run it again for a larger number; if .github/workflows/ios-store.yml was renamed, its numbers began again at 1 (ios/README.md, \"To the App Store\")."
   elif said 'app identifier.*(not available|cannot be registered)|failed registering bundle identifier|bundle identifier.*not available'; then
-    echo "An identifier of the app is not in this account. The Account Holder registers $APP_ID, $APP_ID.widget and $APP_ID.card at developer.apple.com/account (Identifiers), then push again; if Apple says one is taken, another account has it."
+    echo "An identifier of the app is not in this account. The Account Holder registers $APP_ID, $APP_ID.widget, $APP_ID.card and $APP_ID.alerts at developer.apple.com/account (Identifiers), then push again; if Apple says one is taken, another account has it."
+  elif said 'aps-environment|push notifications|time.sensitive|declared.age'; then
+    echo "A capability that alerts need is not ticked for the app. The Account Holder opens $APP_ID at developer.apple.com/account (Identifiers), turns on Push Notifications, Time Sensitive Notifications and Declared Age Range, then push again."
   elif said 'app.?group|application-groups'; then
-    echo "The app group is not in this account, or not ticked for both identifiers. The Account Holder registers $GROUP (Identifiers, App Groups) and turns App Groups on, with that group, for $APP_ID and $APP_ID.widget, then push again."
+    echo "The app group is not in this account, or not ticked for each identifier. The Account Holder registers $GROUP (Identifiers, App Groups) and turns App Groups on, with that group, for $APP_ID, $APP_ID.widget and $APP_ID.alerts, then push again."
   elif said 'maximum number of.*certificates|certificate limit'; then
     echo "The account has as many distribution certificates as Apple allows. Remove one that is not used at developer.apple.com/account (Certificates), then push again."
   elif said 'network connection was lost|timed out|could not connect|internet connection|status code:? 5[0-9][0-9]|service unavailable|try again later'; then

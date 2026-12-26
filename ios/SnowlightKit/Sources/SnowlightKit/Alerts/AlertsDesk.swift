@@ -278,7 +278,8 @@ final class AlertsDesk: ObservableObject {
     }
 
     private func send(_ call: ServerCall) async {
-        switch book.hear(await AlertsDesk.reply(to: call), to: call, at: DeviceClock.wall()) {
+        let answer: PhoneBook.Reply = await AlertsDesk.reply(to: call)
+        switch book.hear(answer, to: call, at: DeviceClock.wall()) {
         case .stays:
             break
         case .goes:

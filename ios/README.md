@@ -17,9 +17,9 @@ below).
 | `App/` | The app's entry point, five lines. |
 | `project.yml` | The XcodeGen spec. The `.xcodeproj` is made from it on the Mac runner and never committed. |
 | `Card/` | The app's part in Messages: the live card, an extension that draws a texted school's day in the chat and keeps it up to date ("The live card in Messages" below). |
-| `Widget/`, `project-widget.yml` | The widgets of the Lock Screen and of the Home Screen, and the spec that builds the app with both extensions, for a phone and for the App Store. `project.yml` names none of it ("The Lock Screen's widgets" and "The Home Screen's widget" below). |
+| `Widget/`, `project-widget.yml` | The widgets of the Lock Screen and of the Home Screen, and the spec that builds the app with both extensions, for a phone. `project.yml` names none of it ("The Lock Screen's widgets" and "The Home Screen's widget" below). |
 | `project-card.yml` | The live card's own part of that spec, taken in by one line of it. Without that line the app has no card and no button for one. |
-| `Alerts/`, `project-alerts.yml` | The part of the app that iOS hands an alert to before it shows it, and the outermost spec: `project-widget.yml` with this part, the rights alerts need (`App/Push.entitlements`) and the storm card ("Alerts and friends: what they share" below). |
+| `Alerts/`, `project-alerts.yml` | The part of the app that iOS hands an alert to before it shows it, and the outermost spec, which the App Store's build is made of: `project-widget.yml` with this part, the rights alerts need (`App/Push.entitlements`) and the storm card ("Alerts and friends: what they share" below). |
 | `App.xcconfig` | The app target's settings file (M6): the real identifier where signing is off, and the git-ignored `Local.xcconfig` where it exists. |
 | `open.command`, `ON-YOUR-IPHONE.md` | M6: on the Mac, make the project and open it in Xcode; the owner's one-page guide. |
 | `tools/` | The scripts the workflows run, and the files they compare against; `tools/phone.sh` puts the app on the owner's phone (M6); `tools/store.sh` sends it to Apple ("To the App Store"). |
@@ -230,7 +230,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 986 today: 985 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1009 today: 1008 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 48 today, since they run on the `ui` job only). A test asks
@@ -2486,9 +2486,9 @@ account of one person has that person's name as its team. No artifact and no cac
 lists a phone, and a new account has none. A signature for the App Store lists none.
 
 **What each part is allowed.** An unsigned archive does not say it, and the export goes by what the archive says, so
-the app group would be missing without a word. So once the archive has been looked at, `store.sh` gives each part in
-it a signature of nobody (`codesign --sign -`), which needs no account: the app and the widgets with the app group from
-`Widget/AppGroup.entitlements`, the card with nothing. It reads the group back from both and stops where it is not
+the app group and the leave to get alerts would be missing without a word. So once the archive has been looked at, `store.sh` gives each part in
+it a signature of nobody (`codesign --sign -`), which needs no account: the app with `App/Push.entitlements`, the widgets and the alerts' part
+with the app group from `Widget/AppGroup.entitlements`, the card with nothing. It reads the group back from the three, and Apple's service for alerts from the app, and stops where it is not
 there. The upload puts the real signature in its place. That Apple takes the result is **not proven** until the first
 real upload. On a Mac at GitHub, Xcode 26.6 was asked to export this archive with a made-up team and no account: it asked for
 that team's certificate and for a profile for each of the three identifiers, and did not say "No Team Found in Archive", as
@@ -2496,13 +2496,14 @@ one public report of a Mac app's archive signed by nobody has it. The version, t
 `PrivacyInfo.xcprivacy`. What the app and the widgets share is files, not settings, so Apple's reason `1C8F.1` is not
 needed.
 
-**What the App Store looks at in the app.** `App/PrivacyInfo.xcprivacy`: no tracking, nothing collected, and
+**What the App Store looks at in the app.** `App/PrivacyInfo.xcprivacy`: no tracking; what alerts and friends have the
+server keep once a person turns them on (Device ID, User ID, Gameplay Content and Other Data, for what the app does alone); and
 the two kinds of system call Apple wants a reason for, the app's own settings (`CA92.1`) and the time since the
-phone started (`35F9.1`, `Net/DeviceClock.swift`). The card's says the same, and the widgets' the second alone. A new use of such a call is added there in the same commit.
+phone started (`35F9.1`, `Net/DeviceClock.swift`). The card's has those two and nothing collected, the widgets' the second alone, and the alerts' part's neither. A new use of such a call is added there in the same commit.
 `ITSAppUsesNonExemptEncryption` is NO: the app has only iOS's own https. `App/MapLibre-LICENSE.txt` is the map
 engine's license, which must travel with it. At the foot of Settings: whose app this is, and the ways to
 Support and to the app's own privacy policy, `?app-privacy` ("When this copy stops opening", below); the site's
-policy speaks of accounts and alerts, which the app does not have. The page in the App Store gives the same
+policy speaks of accounts, which the app does not have, and of alerts by e-mail. The page in the App Store gives the same
 address. A copy from TestFlight or the App
 Store never says that it stops opening.
 
@@ -2812,9 +2813,8 @@ there once:
 | `Files/JoinLink.swift` | A friend's invitation, `snowlight://join/<code>.<school>`, taken only in that very form (`core.card`). |
 | `Shell/AppDesk.swift` | The schools, the picks and the way to a school's page, for the parts that stand on several pages. |
 
-The places for them stand in the pages already and are empty until their part comes: `Alerts/AlertsSection.swift` and
-`Friends/FriendsSection.swift` in Settings, `Alerts/AlertsOffer.swift` on My School, `Friends/FriendsPart.swift` in Call it, and
-`Friends/JoinPlace.swift` over the pages.
+The places for friends stand in the pages already and are empty until their part comes: `Friends/FriendsSection.swift` in Settings,
+`Friends/FriendsPart.swift` in Call it, and `Friends/JoinPlace.swift` over the pages.
 
 **What is seen without a server.** `tools/server-check.sh` builds `Net/ServerFetcher.swift` as it is but for one line, which moves
 each call to a server on the same machine, and holds all eleven calls to their method, path, headers and body, and
@@ -2824,7 +2824,28 @@ what the app makes of a refusal, a redirect (not followed), a page of another's,
 `App/Push.entitlements` (alerts, those that may show at once, the age range and the widgets' group) and the storm card.
 `alerts.part` holds it line by line. A free account can sign none of that, so `tools/phone.sh` stays with `project-widget.yml`; an app
 without the part finds none in itself (`ThisApp.hasAlerts`), shows no switch and asks for nothing. The map job builds this form, unsigned
-(`tools/widget-check.sh`). What signing it for the App Store needs of the Apple account is not proven yet.
+(`tools/widget-check.sh`), and `store.sh` makes the App Store's build of it. What signing it needs of the Apple account is not proven yet.
+
+### Alerts and the storm card
+
+**The switch** stands in Settings after Saved schools (`Alerts/AlertsSection.swift`) and, until alerts are on or a person said not now, on
+My School (`Alerts/AlertsOffer.swift`). A tap asks for the age, then iOS asks whether alerts may be shown, then Apple gives
+the phone's address, and only then does the server hear of the phone. Where one of these says no, alerts are off and the line says why
+(`AlertsModel`): off in iPhone Settings, for people of 13 and older, or not possible now.
+
+| Piece | What it is |
+|---|---|
+| `State/PhoneBook.swift` (core) | Which call goes to the server and when: the phone made known, a change, "still here" after 7 days, and forgotten. It keeps what the server last took, so nothing goes twice, waits as long as the server asks, and says what is still owed. |
+| `State/AlertChoices.swift`, `Screens/AlertsModel.swift` (core) | What a person wants to be told, and the words and rows of the section. |
+| `Alerts/AlertsDesk.swift` | The one that holds it while the app runs, asks iOS and sends (`alerts.desk`). |
+| `Alerts/PhoneNotices.swift` | Everything asked of iOS about alerts, and the app's own object that hears of one. An alert shows while the app is open too, and a tap opens its school (`alerts.notices`). |
+| `Alerts/AlertPicture.swift`, `ios/Alerts/AlertPart.swift` | The school's own picture beside an alert, where a person added one. Without one, or where anything fails, the alert shows as it came. |
+| `State/StormMorning.swift`, `Screens/StormFace.swift`, `State/StormPlan.swift` (core), `Widget/StormCard.swift` | The storm card on the Lock Screen, in the Dynamic Island, on a watch and in a car. |
+| `Alerts/StormCards.swift` | What the phone does for it: it tells the server Apple's address to start one, ends the older of two for one school and day, and ends all where they are off. The app itself starts none (`alerts.storm`). |
+
+The bodies the app sends are held to the server's own (`Fixtures/phones/phones-golden.json`, a copy of `api/test/phones-golden.json`; `PhoneBookTests`).
+No number stands on the app's icon. In an app without the alerts' part none of this is there. For pictures the tour has `-tour.alerts`,
+`-tour.storm` and `-tour.notice` (`Tour/TourAlerts.swift`).
 
 ### The Home Screen's widget
 

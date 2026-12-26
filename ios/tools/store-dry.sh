@@ -40,17 +40,17 @@ if [ "$1" = archive ]; then
     asks) asks=true ;;
     number) number=7 ;;
   esac
-  printf 'CFBundleIdentifier\t%s\nCFBundleShortVersionString\t%s\nCFBundleVersion\t%s\nITSAppUsesNonExemptEncryption\t%s\nUIDeviceFamily\t%s\nCFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName\tAppIcon\nDTPlatformVersion\t%s\nMinimumOSVersion\t26.0\nSnowlightGroup\tgroup.com.snowlightmap.app\n' \
+  printf 'CFBundleIdentifier\t%s\nCFBundleShortVersionString\t%s\nCFBundleVersion\t%s\nITSAppUsesNonExemptEncryption\t%s\nUIDeviceFamily\t%s\nCFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName\tAppIcon\nDTPlatformVersion\t%s\nMinimumOSVersion\t26.0\nNSSupportsLiveActivities\ttrue\nSnowlightGroup\tgroup.com.snowlightmap.app\n' \
     "$id" "$STAND_VERSION" "$number" "$asks" "$family" "$sdk" > "$app/Info.plist"
   printf 'ApplicationProperties.CFBundleIdentifier\t%s\n' "$id" > "$(value -archivePath "$@")/Info.plist"
   [ "${STAND_BREAK:-}" = privacy ] || cp ios/App/PrivacyInfo.xcprivacy "$app/"
   [ "${STAND_BREAK:-}" = license ] || cp ios/App/MapLibre-LICENSE.txt "$app/"
   [ "${STAND_BREAK:-}" != profile ] || touch "$app/embedded.mobileprovision"
   [ "${STAND_BREAK:-}" != tour ] || echo 'tour.name' > "$app/Snowlight"
-  # Its parts, as project-widget.yml has them.
-  for part in SnowlightWidget:widget:Widget SnowlightCard:card:Card; do
+  # Its parts, as project-alerts.yml and the files under it have them.
+  for part in SnowlightWidget:widget:Widget SnowlightCard:card:Card SnowlightAlerts:alerts:Alerts; do
     name=${part%%:*}; end=${part#*:}; folder=${end#*:}; end=${end%%:*}
-    if [ "$end" = card ] && ! grep -qx '  - project-card.yml' "$SPEC_MADE"; then continue; fi
+    if [ "$end" = card ] && ! grep -qx '  - project-card.yml' "$SPEC_MADE.base"; then continue; fi
     if [ "$end" = widget ] && [ "${STAND_BREAK:-}" = part ]; then continue; fi
     mkdir -p "$app/PlugIns/$name.appex"
     [ "${STAND_BREAK:-}" = partid ] && end=other
@@ -93,15 +93,21 @@ if [ "$1" = --display ]; then cat "$note"; exit 0; fi
 : > "$note"
 echo "${part##*/}" >> "$SIGNED/order"
 if [ "$4" = --entitlements ] && [ "${STAND_BREAK:-}" != group ]; then cp "$5" "$note"; fi
+if [ "${STAND_BREAK:-}" = push ] && [ "${part##*/}" = Snowlight.app ]; then sed 's/production/development/' "$note" > "$note.other"; mv "$note.other" "$note"; fi
 X
 cat > "$RUNNER_TEMP/xcodegen/bin/xcodegen" <<'X'
 #!/bin/bash
 case "$*" in
-  "generate --spec ios/project-widget.yml") ;;
-  # The copy without the card is the project whole but for that one line.
-  "generate --spec ios/project-store.yml") [ "$(diff ios/project-widget.yml ios/project-store.yml | grep '^[<>]')" = "$(grep -x '  - project-card.yml' ios/project-widget.yml | sed 's/^/< /')" ] || exit 9 ;;
+  "generate --spec ios/project-alerts.yml") base=ios/project-widget.yml ;;
+  # The copies without the card are the project whole but for that one line, and the line that names the copy.
+  "generate --spec ios/project-store.yml")
+    base=ios/project-store-widget.yml
+    [ "$(diff ios/project-widget.yml "$base" | grep '^[<>]')" = "$(grep -x '  - project-card.yml' ios/project-widget.yml | sed 's/^/< /')" ] || exit 9
+    [ "$(diff ios/project-alerts.yml ios/project-store.yml | grep '^[<>]')" = "$(printf '< %s\n> %s' '  - project-widget.yml' '  - project-store-widget.yml')" ] || exit 9 ;;
   *) exit 9 ;;
 esac
+grep -qx "  - ${base##*/}" "$3" || exit 9
+cp "$base" "$SPEC_MADE.base"
 cp "$3" "$SPEC_MADE"
 X
 chmod +x "$RUNNER_TEMP/xcodegen/bin/xcodegen"
@@ -141,7 +147,7 @@ export STORE_BUILD_NUMBER=12.1
 # Two copies of what the script reads, one with the live card and one without, whichever the repository has now.
 for form in with without; do
   mkdir -p "$WORK/$form/ios"
-  cp -R ios/project.yml ios/project-widget.yml ios/App ios/Widget ios/Card ios/tools "$WORK/$form/ios/"
+  cp -R ios/project.yml ios/project-widget.yml ios/project-alerts.yml ios/App ios/Widget ios/Card ios/Alerts ios/tools "$WORK/$form/ios/"
   ln -s "$PWD/ios/SnowlightKit" "$PWD/ios/SnowlightCore" "$WORK/$form/ios/"
   awk -v form="$form" '$0 != "  - project-card.yml" { print } $0 == "  - project.yml" && form == "with" { print "  - project-card.yml" }' \
     ios/project-widget.yml > "$WORK/$form/ios/project-widget.yml"
@@ -151,21 +157,24 @@ cd "$WORK/with"
 for fault in "build|The build for the App Store failed" "id|identifier" "family|the kinds of device" "sdk|takes 26 or newer" \
   "asks|the answer on encryption" "number|the build number" "privacy|PrivacyInfo.xcprivacy" "license|license" \
   "profile|holds a profile" "tour|launch key tour.name" "part|the number of its parts" "partid|the identifier of SnowlightWidget" \
-  "partnumber|CFBundleVersion in SnowlightWidget" "partprivacy|ios/Widget/PrivacyInfo.xcprivacy" "group|does not say that it is allowed the app group"; do
+  "partnumber|CFBundleVersion in SnowlightWidget" "partprivacy|ios/Widget/PrivacyInfo.xcprivacy" "group|does not say that it is allowed the app group" \
+  "push|does not say that it may get alerts"; do
   STAND_BREAK=${fault%%|*} run "a build with a wrong ${fault%%|*} stops" 1 "${fault#*|}" archive
 done
 STORE_BUILD_NUMBER='1.2; x' run "a build number that is none stops" 1 "is not whole numbers" archive
 rm -f "$SIGNED/order"
 run "a right build passes" 0 "build 12.1." archive
 # Each part before the app they are in, whose signature covers them; and the card, which shares no folder, asks for nothing.
-[ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex SnowlightCard.appex Snowlight.app " ] || wrong "the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
+[ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex SnowlightCard.appex SnowlightAlerts.appex Snowlight.app " ] || wrong "the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
+! grep -q 'aps-environment' "$SIGNED/SnowlightWidget.appex" "$SIGNED/SnowlightAlerts.appex" || wrong "a part of the app is allowed to get alerts itself"
+grep -q 'declared-age-range' "$SIGNED/Snowlight.app" || wrong "the app is not allowed what App/Push.entitlements has"
 [ ! -s "$SIGNED/SnowlightCard.appex" ] || wrong "the live card is allowed something"
 # no_card <what>: what holds after a build without the live card.
 no_card() {
-  [ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex Snowlight.app " ] || wrong "$1: the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
+  [ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex SnowlightAlerts.appex Snowlight.app " ] || wrong "$1: the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
   if grep -q SnowlightCard "$WORK/log"; then wrong "$1: it looks for a card"; fi
   grep -qxF "This build has no live card in Messages." "$WORK/log" || wrong "$1: it does not say so"
-  [ ! -e ios/project-store.yml ] || wrong "$1: the project's copy is still there"
+  [ ! -e ios/project-store.yml ] && [ ! -e ios/project-store-widget.yml ] || wrong "$1: the project's copy is still there"
 }
 # The switch, on the project as it is: with the card, without it, and a word that is neither.
 rm -f "$SIGNED/order"
@@ -253,6 +262,7 @@ answer 'error: The bundle version must be higher than the previously uploaded ve
 answer "error: Invalid Pre-Release Train. The train version '1.0.0' is closed for new build submissions" 'Raise MARKETING_VERSION'
 answer "error: Failed Registering Bundle Identifier. The app identifier cannot be registered to your development team." 'is not in this account'
 answer "error: exportArchive Provisioning profile doesn't support the group.com.snowlightmap.app App Group." 'The app group is not in this account'
+answer "error: exportArchive Provisioning profile doesn't include the aps-environment entitlement." 'turns on Push Notifications'
 answer 'error: This request is forbidden: you do not have permission. (status code: 403)' 'may not do this'
 answer "error: exportArchive No profiles for 'com.snowlightmap.app' were found" 'could not sign'
 answer 'error: The network connection was lost.' 'Run it again'

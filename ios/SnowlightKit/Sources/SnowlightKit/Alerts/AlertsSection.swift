@@ -112,7 +112,7 @@ struct AlertsRow: View {
 /// What a person can choose while alerts are on.
 private struct AlertsChoiceRows: View {
     let rows: AlertsModel.Rows
-    let desk: AlertsDesk
+    @ObservedObject var desk: AlertsDesk
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

@@ -3,6 +3,7 @@ SnowlightWithWidget.xcodeproj/
 out/
 .build/
 project-store.yml
+project-store-widget.yml
 DerivedData/
 .swiftpm/
 Local.xcconfig*

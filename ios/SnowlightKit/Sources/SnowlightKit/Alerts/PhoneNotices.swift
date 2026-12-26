@@ -66,18 +66,25 @@ public final class SnowlightPhone: NSObject, UIApplicationDelegate, UNUserNotifi
 
     /// One comes while the app is open: it shows all the same, and the files are read again. The phone's own notice does not,
     /// as before there was any other.
-    public func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+    public func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
         guard AlertPicture.school(of: notification.request.content) != nil else {
-            return []
+            completionHandler([])
+            return
         }
         AlertsDesk.shared.cameIn()
-        return [.banner, .list, .sound]
+        completionHandler([.banner, .list, .sound])
     }
 
     /// A tap opens its school.
-    public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    public func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         if let school = AlertPicture.school(of: response.notification.request.content) {
             AlertsDesk.shared.open(school)
         }
+        completionHandler()
     }
 }
