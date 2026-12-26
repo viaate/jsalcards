@@ -232,7 +232,10 @@
     margin-top: var(--section);
     overflow: hidden;
     color: #fff;
-    background: linear-gradient(var(--night-top), var(--night-low) 62%);
+    /* Snow under its lowest corners too: night there would edge them dark on a light panel. */
+    background:
+      linear-gradient(#bdd9ee, #bdd9ee) bottom / 100% 28px no-repeat,
+      linear-gradient(var(--night-top), var(--night-low) 62%);
     border-radius: 24px;
     isolation: isolate;
   }
