@@ -103,6 +103,7 @@ export const COPY_MODULES = [
   'src/copy-legal-links.ts',
   'src/copy-support.ts',
   'src/copy-app-privacy.ts',
+  'src/copy-join.ts',
   'src/copy-modes.ts',
   'src/copy-flights.ts',
   'src/copy-trips.ts',
@@ -5892,7 +5893,7 @@ function htmlCode(tree) {
 
 const PLACEHOLDER = /%copy\.[A-Za-z0-9_.]+%/gu;
 /** The pages at the web root that Vite builds, filled in from the copy modules. */
-export const PAGES = ['index.html', 'privacy.html', 'post.html', 'get/index.html'];
+export const PAGES = ['index.html', 'privacy.html', 'post.html', 'join.html', 'get/index.html'];
 const MANIFEST_FILE = /(?:\.webmanifest|(?:^|[/\\])manifest\.json)$/u;
 
 /**
@@ -6193,14 +6194,15 @@ export async function lintProject({ root: given = WEB_ROOT, dist } = {}) {
   let copyTree = {};
   if (existsSync(project.copyFile)) {
     await project.loadCopy();
-    // Pages fill placeholders from copy.ts's tree, with the waitlist's words under `waitlist` and
-    // the getsnowlight landing's under `get`.
+    // Pages fill placeholders from copy.ts's tree, with the waitlist's words under `waitlist`,
+    // the getsnowlight landing's under `get` and the invite page's under `join`.
     const exported = project.copyRuntime?.exports;
     copyTree = isFields(exported?.copy)
       ? pageCopy(
           exported.copy,
           isFields(exported.waitlistCopy) ? exported.waitlistCopy : undefined,
           isFields(exported.getCopy) ? exported.getCopy : undefined,
+          isFields(exported.joinCopy) ? exported.joinCopy : undefined,
         )
       : exported?.copy;
     for (const [file, name, owner] of project.copyRuntime?.clashes ?? []) {

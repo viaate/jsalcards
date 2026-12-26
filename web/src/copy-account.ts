@@ -1130,6 +1130,8 @@ function action(code: string): string {
     rename_user: 'Renamed an account',
     add_term: 'Added a blocked word',
     remove_term: 'Removed a blocked word',
+    delete_friend: 'Removed a person from a friends group',
+    delete_friend_group: 'Deleted a friends group',
   };
   return words[code] ?? 'Other change';
 }

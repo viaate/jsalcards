@@ -1,7 +1,8 @@
 /**
  * The privacy policy and the terms of use (ui/LegalPage.svelte, at ?privacy and ?terms): the
- * owner's approved text, word for word (the draft's rev 14 of Nov 9, 2026, filled in on the
- * owner's "just fill it in"). It loads with the page that shows it, never with the page's first
+ * owner's approved text, word for word (the draft's rev 14 of Nov 9, 2026). PENDING OWNER: what it
+ * says of the iPhone app's alerts and of its game with friends, which are built and switched off
+ * (docs/accounts.md, Phones and friends). It loads with the page that shows it, never with the page's first
  * script. `npm run lint:copy` reads it as the site's copy (scripts/check-copy.mjs COPY_MODULES);
  * the few places the approved words step outside the house style are listed there, for this file
  * alone (LEGAL_MODULE). Change no word here without the owner.
@@ -63,7 +64,7 @@ const privacy: LegalDocument = {
   title: 'Privacy policy',
   blocks: [
     {
-      p: 'You can use Snowlight’s map and snow-day chances without an account, and we collect nothing about you to do that. We collect personal information only when you make an account or turn on alerts, and only what each of those needs.',
+      p: 'You can use Snowlight’s map and snow-day chances without an account, and we collect nothing about you to do that. We collect personal information only when you make an account, turn on alerts, join the waitlist or play with friends in the iPhone app, and only what each of those needs. The iPhone app also has a privacy policy of its own, at snowlightmap.com/?app-privacy.',
     },
   ],
   sections: [
@@ -90,14 +91,19 @@ const privacy: LegalDocument = {
                 'So you don’t log in every time',
               ],
               [
-                'You turn on alerts',
+                'You turn on alerts on this website',
                 'Your browser’s push address, your alert settings (which kinds, your chance threshold, your evening check time, quiet hours) and a log of alerts sent',
                 'To send the alerts you chose, and never the same one twice',
               ],
               [
-                'You play Call it',
-                'Your calls, your flakes and your streak, shown with your username',
-                'To run the game and its leaderboards',
+                'You turn on alerts in the iPhone app',
+                'Your iPhone’s address for alerts, up to 5 saved schools, your alert settings, the last day the app checked in and a log of the newest alerts. No name and no account',
+                'To send the alerts you chose, and not the same one twice',
+              ],
+              [
+                'You play Call it with friends in the iPhone app',
+                'A made-up name and a color, your newest pick, your streak, your flakes, how many picks were right and the last day the app checked in. Not your school, and no account',
+                'To show your group how everyone is doing',
               ],
               [
                 'You join the waitlist',
@@ -107,7 +113,9 @@ const privacy: LegalDocument = {
             ],
           },
         },
-        { p: 'Your username and join number are public. Your name and email are not.' },
+        {
+          p: 'Your username and join number are public. Your name and email are not. The game in the app never shows your username.',
+        },
       ],
     },
     {
@@ -145,7 +153,10 @@ const privacy: LegalDocument = {
           ],
         },
         {
-          p: 'Like any website, each of them sees the internet address your device connects from. We use that address only briefly, to stop repeated sign-in or sign-up attempts. We never sell your information or share it for anyone else’s advertising.',
+          p: 'The iPhone app’s alerts go the same way, and its groups of friends are in the same database.',
+        },
+        {
+          p: 'Like any website, each of them sees the internet address your device connects from. We use that address only to stop anyone from asking too often, such as with many sign-ins, and keep a scrambled form of it for up to 2 days. We never sell your information or share it for anyone else’s advertising.',
         },
       ],
     },
@@ -166,13 +177,16 @@ const privacy: LegalDocument = {
           ],
         },
         { p: 'Your join number is never given to anyone else.' },
+        {
+          p: 'What the iPhone app’s alerts need goes at once when you turn them off in the app, or else 90 days after the app last checked in. Your place in a group of friends goes at once when you leave, or else 60 days after the app last checked in, and every group ends on June 30. Deleting the app does not do this at once.',
+        },
       ],
     },
     {
       heading: 'Children',
       blocks: [
         {
-          p: 'Accounts, alerts and the waitlist are for people 13 or older, and the sign-up form asks. If we learn that someone under 13 has given us personal information, we delete it.',
+          p: 'Accounts, alerts, the waitlist and playing with friends are for people 13 or older. The sign-up form asks, and so does the app. If we learn that someone under 13 has given us personal information, we delete it.',
         },
       ],
     },
@@ -183,6 +197,9 @@ const privacy: LegalDocument = {
           list: [
             {
               text: 'Turn alerts off at any time in Settings, or in your phone’s or browser’s settings.',
+            },
+            {
+              text: 'In the iPhone app, turn alerts off or leave your group of friends at any time. Do it before you delete the app.',
             },
             { text: 'Change your account details in Settings.' },
             { text: 'Delete your account in Settings, or ask us to.' },
@@ -244,7 +261,9 @@ const terms: LegalDocument = {
       blocks: [
         {
           list: [
-            { text: 'You must be 13 or older to make an account.' },
+            {
+              text: 'You must be 13 or older to make an account, to turn on alerts or to play with friends in the iPhone app.',
+            },
             {
               text: 'Keep your password to yourself. You are responsible for what happens under your account.',
             },
@@ -265,10 +284,10 @@ const terms: LegalDocument = {
               text: 'Flakes are points for fun in the Call it game. They have no cash value and can’t be bought. You can’t sell, trade or exchange them for money, prizes or anything else outside the game.',
             },
             {
-              text: 'The odds in Call it come from the forecast, not from other players. Calls never change a school’s chance or status.',
+              text: 'What a pick in Call it can win comes from the forecast, not from other players. Picks never change a school’s chance or status.',
             },
             {
-              text: 'We may reset, adjust or remove flakes, calls or streaks to fix mistakes or stop cheating.',
+              text: 'We may remove a person or a group from our server, with their picks, flakes and streaks, to fix mistakes, to stop cheating or to keep people safe.',
             },
           ],
         },

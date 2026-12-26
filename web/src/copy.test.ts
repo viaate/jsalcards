@@ -31,6 +31,7 @@ import { mapLocale } from './map/basemap/locale';
 import { daysOffCopy, howCopy, nextDayCopy } from './copy-how';
 import { supportCopy } from './copy-support';
 import { appPrivacyCopy } from './copy-app-privacy';
+import { joinCopy } from './copy-join';
 import { legalLinksCopy } from './copy-legal-links';
 import { waitlistCopy } from './copy-waitlist';
 import { oldNames } from './admin/tests/names';
@@ -3154,6 +3155,8 @@ describe('account copy (src/copy-account.ts)', () => {
     expect(accountFormat.age(90 * 60_000)).toBe('2 h');
     expect(accountFormat.age(3 * 24 * 3_600_000)).toBe('3 d');
     expect(accountFormat.action('set_status')).toBe('Set a status');
+    expect(accountFormat.action('delete_friend')).toBe('Removed a person from a friends group');
+    expect(accountFormat.action('delete_friend_group')).toBe('Deleted a friends group');
     expect(accountFormat.accounts(1)).toBe('1 account');
     // Names people type or schools carry are theirs, cased as they are: the words around them are
     // checked here with lowercase stand-ins.
@@ -4661,7 +4664,7 @@ ${aliases}
     // key line's (src/copy-later.ts), the privacy policy's and terms' (src/copy-legal.ts) and
     // the links to them (src/copy-legal-links.ts), and the page How Snowlight guesses
     // (src/copy-how.ts), the Support page's (src/copy-support.ts), the iPhone app's privacy policy's
-    // (src/copy-app-privacy.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
+    // (src/copy-app-privacy.ts), the invite page's (src/copy-join.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
     // and Flights trips' (src/copy-trips.ts), the school pages' (src/copy-pages.ts), and the
     // owner's post page's (src/copy-post.ts).
     expect(scanned.strings).toBe(
@@ -4683,6 +4686,7 @@ ${aliases}
         copyLeaves(howCopy).length +
         copyLeaves(supportCopy).length +
         copyLeaves(appPrivacyCopy).length +
+        copyLeaves(joinCopy).length +
         copyLeaves(daysOffCopy).length +
         copyLeaves(nextDayCopy).length +
         copyLeaves(modesCopy).length +

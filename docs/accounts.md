@@ -360,12 +360,23 @@ key and the server keeps only its SHA-256. A school is never sent.
   `DELETE /v1/admin/friends/<ref>` removes that person, and with the body `{"group":true}` their
   whole group. The admin log keeps the ref and how many people the group had, nothing else.
 
-**Before a switch goes on**: the privacy page (`web/src/copy-legal.ts`) must say what the part
-keeps. Today it names only accounts and browsers; it says Call it shows your username, which
-friends don't use, and that we use an address only for sign-in and sign-up limits, while these
-parts count by a scrambled form of it for up to two days too. Before `FRIENDS`, the admin log also needs
-words for `delete_friend` and `delete_friend_group` (`web/src/copy-account.ts`; it says "Other
-change" until then).
+**What people are told**: the app's privacy policy (`?app-privacy`, `web/src/copy-app-privacy.ts`) says
+what both parts keep, for how long and who carries it; the site's (`?privacy`, `web/src/copy-legal.ts`)
+says it in short, and Support (`?support`, `web/src/copy-support.ts`) says how to end each. They are
+written to be true before a switch goes on and after. `web/src/app/tests/support.test.ts` holds their
+numbers to this code and fails when a table gets a new column: say it there first. No switch goes on
+before these pages are live.
+
+### The invite page
+
+An invite is `https://snowlightmap.com/join/#<code>.<school id>`. On an iPhone with the app, its button
+opens `snowlight://join/<code>.<school id>`. The page (`web/join.html`, words in `web/src/copy-join.ts`)
+has a build of its own, `npm run build:join` (`web/vite.join.config.ts`), into the same `dist/` after the
+map's, in a step of its own in `preview.yml`. It loads one font and one icon. What stands after `#` is
+read in the browser, never shown and never sent: its own policy lets it ask no server, and
+`web/e2e/join.spec.ts` watches every request. A link that is not whole asks for a new one, and any other
+device than an iPhone or iPad is told to open it there. The way to the App Store shows once the
+repository variable `APP_STORE_URL` is set (docs/getsnowlight.md).
 
 The totals are one row each in `counters`, moved with every row added or taken away and counted
 again by the daily run, so no request reads a whole table. What each route reads and writes is held
