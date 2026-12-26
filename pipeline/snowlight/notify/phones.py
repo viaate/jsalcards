@@ -421,7 +421,7 @@ class Pass:
     """Took an alert after refusals."""
     left: set[str] = field(default_factory=set)
     """The schools with an alert still to send."""
-    held: bool = False
+    resting: bool = False
     """Apple took nothing at the last passes: no phone is read yet."""
     cards_left: bool = False
     kept_card: str = ""
@@ -890,7 +890,7 @@ class Pass:
         seen, unix = self.seen, int(self.now.timestamp())
         refused = self.apple.refuses() or self.alerts_gone.hopeless()
         if not refused and not self.apple.left_alone():
-            if self.apple.taken or not self.held:
+            if self.apple.taken or not self.resting:
                 seen.trouble = seen.hold = 0
             return
         seen.trouble += 1
@@ -934,7 +934,7 @@ class Pass:
             parts.append(", ".join(f"{word} {count}" for word, count in sorted(one.said.items())))
         parts.append(f"{self.apple.requests} requests to Apple")
         parts.append(f"{self.db.rows_read} database rows read, {self.spent():.0f} s")
-        if self.held:
+        if self.resting:
             parts.insert(0, "Apple took nothing at the last passes, so no phone is read yet")
         return "; ".join(parts)
 
@@ -1006,7 +1006,7 @@ def _look(run: Pass) -> _Look:
         file = public.forecast.generated_at.isoformat()
     alerts, cards = run.switches.alerts, run.switches.card
     facts = run.facts() if alerts else None
-    full = not run.held and (
+    full = not run.resting and (
         (alerts and seen.facts is None and facts is not None)
         or file != seen.file
         or not 0 <= unix - seen.full_at < FULL_EVERY.total_seconds()
@@ -1017,7 +1017,7 @@ def _look(run: Pass) -> _Look:
     phones: list[Phone] = []
     if full:
         phones = store.read_all(run.db)
-    elif alerts and schools and not run.held:
+    elif alerts and schools and not run.resting:
         phones = store.read_of_schools(run.db, schools)
     return _Look(phones, full, facts, schools, file)
 
@@ -1047,11 +1047,11 @@ async def _work(run: Pass) -> None:
         seen.again = frozenset(run.left)
         if look.facts is not None:
             seen.facts = look.facts
-        if look.facts is None or run.held:  # not looked at yet
+        if look.facts is None or run.resting:  # not looked at yet
             seen.again |= look.schools
     if look.full:
         seen.full_at, seen.file = int(run.now.timestamp()), look.file
-    seen.cards_again = run.cards_left or (run.held and seen.cards_again)
+    seen.cards_again = run.cards_left or (run.resting and seen.cards_again)
     run.look_back()
     run.save_card()
     try:
@@ -1160,7 +1160,7 @@ def _with_turn(  # noqa: PLR0913, PLR0917 - the pass's parts
                 lease=int(now.timestamp()) + TURN,
                 spent=lambda: world.monotonic() - began,
                 kept_card=kept or "",
-                held=0 < seen.hold - int(now.timestamp()) <= HOLD.total_seconds(),
+                resting=0 < seen.hold - int(now.timestamp()) <= HOLD.total_seconds(),
             )
             await _work(one)
             return one

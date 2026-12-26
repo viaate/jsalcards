@@ -32,6 +32,12 @@ BODY_MOST: Final = 4 * 1024 * 1024
 """More than the longest answer (every channel of the app)."""
 _HEAD: Final = 9
 _GOAWAY: Final = 7
+_OF_A_STREAM: Final = (
+    h2.events.ResponseReceived,
+    h2.events.DataReceived,
+    h2.events.StreamEnded,
+    h2.events.StreamReset,
+)
 
 
 class UnsentError(Exception):
@@ -236,7 +242,9 @@ class Line(asyncio.Protocol):
             # Taken off the window also when nobody waits for it any more.
             number = event.stream_id or 0
             self._h2.acknowledge_received_data(event.flow_controlled_length or 0, number)
-        stream = self._open.get(getattr(event, "stream_id", None) or 0)
+        if not isinstance(event, _OF_A_STREAM):
+            return
+        stream = self._open.get(event.stream_id or 0)
         if stream is None or stream.done.done():
             return
         if isinstance(event, h2.events.ResponseReceived):
