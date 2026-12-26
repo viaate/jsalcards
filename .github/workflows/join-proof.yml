@@ -16,7 +16,7 @@ jobs:
   proof:
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 6
       matrix:
         include:
           - {part: looks, what: color}
@@ -24,6 +24,7 @@ jobs:
           - {part: looks, what: picking}
           - {part: card, what: phone}
           - {part: card, what: ipad}
+          - {part: tap, what: again}
     name: ${{ matrix.part }}, ${{ matrix.what }}
     runs-on: macos-26
     timeout-minutes: 110

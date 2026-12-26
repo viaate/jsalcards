@@ -1,6 +1,6 @@
 # The Mac's proof of the widgets and the live card
 
-No part of the app. For the branch side/app-join alone, by `.github/workflows/join-proof.yml`: five jobs beside each other on GitHub's
+No part of the app. For the branch side/app-join alone, by `.github/workflows/join-proof.yml`: six jobs beside each other on GitHub's
 Macs, on a push that changes a file under `ios/` or `proof/`. The app reads its files from a server on that Mac with made-up schools, on a
 simulator, and each job keeps its pictures for seven days. A job is red where its test did not pass or the app crashed; what a step did not find
 is in the log ("PROOF not ..."), and the pictures are for a person to look at.
@@ -14,3 +14,4 @@ is in the log ("PROOF not ..."), and the pictures are for a person to look at.
 - `card/`: the live card in the simulator's own Messages, sent and received, before it is told anything, live, closed, without a network, light and
   dark, on an iPhone (`phone`) and an iPad (`ipad`). The few lines of the app it changes are in `change.py`. `run.sh small`, which the workflow
   does not start, does the same on a small iPhone and then takes the app away.
+- `tap/`: one UI test, fifty times, with what the app heard of its taps.

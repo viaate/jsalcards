@@ -30,6 +30,9 @@ final class FingerPan: UIPanGestureRecognizer {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         if let touch = touches.first {
             lastMove = touch.timestamp
+            #if DEBUG
+            Tour.noteTouch(down: true, at: touch.location(in: nil))
+            #endif
         }
         super.touchesBegan(touches, with: event)
     }
@@ -45,9 +48,19 @@ final class FingerPan: UIPanGestureRecognizer {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         if let touch = touches.first {
             stood = touch.timestamp - lastMove
+            #if DEBUG
+            Tour.noteTouch(down: false, at: touch.location(in: nil))
+            #endif
         }
         super.touchesEnded(touches, with: event)
     }
+
+    #if DEBUG
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        Tour.noteTouch(down: false, at: nil)
+        super.touchesCancelled(touches, with: event)
+    }
+    #endif
 }
 
 /// The drag that moves a panel.
@@ -228,6 +241,9 @@ struct PanelGripButton<Mark: View>: View {
 
     var body: some View {
         Button {
+            #if DEBUG
+            Tour.noteGrabberTap(lowers: lowers, isHeld: kept.isHeld)
+            #endif
             // The end of a drag that began on the grabber is no tap on it.
             if kept.isHeld {
                 return

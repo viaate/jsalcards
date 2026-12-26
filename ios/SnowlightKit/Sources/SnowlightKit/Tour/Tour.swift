@@ -786,6 +786,24 @@ enum Tour {
         note("a panel let go: \(way) pt from where it was taken, \(speed) pt a second, \(stood) s after its last move")
     }
 
+    /// Writes that a touch on a panel began or ended, and where, or with no place that the system took it back; and
+    /// that its grabber heard a tap (Panel/PanelDrag.swift). Where a test's tap did nothing, these say whether the app
+    /// was told of it.
+    static func noteTouch(down: Bool, at place: CGPoint?) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        let said: String = place.map { at in "\(at.x), \(at.y)" } ?? "no place: the system took it back"
+        note("a panel's touch: \(down ? "down" : "up") at \(said)")
+    }
+
+    static func noteGrabberTap(lowers: Bool, isHeld: Bool) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        note("a panel's touch: a tap on the grabber, which \(lowers ? "lowers" : "raises") it; held by a finger: \(isHeld)")
+    }
+
     /// Writes where the whole country stands beside a panel, in points (Pick/CountryMap.swift).
     static func noteCountry(_ place: CountryPlace) {
         guard TourPlan.ofThisLaunch != nil else {
