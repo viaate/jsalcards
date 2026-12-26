@@ -36,6 +36,7 @@ from snowlight.notify.apns import CARD_TOPIC, Answer, Apple, Key, Said
 from snowlight.schemas.vocab import Status
 
 COUNT = 10_000
+"""Twice as many as the API takes to start with (``MAX_PHONES`` in api/src/phones.ts)."""
 SCHOOLS = (LINCOLN, PINE, FIR, OAK)
 
 
@@ -106,9 +107,9 @@ class Count:
 class Storm(Night):
     """10,000 phones with two schools each, nine of ten with the card."""
 
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, phones: int = COUNT) -> None:
         super().__init__(database(), FakeApple(folder=tmp_path))
-        for n in range(COUNT):
+        for n in range(phones):
             home, other = SCHOOLS[n % 4], ELM if n % 2 else SCHOOLS[(n + 1) % 4]
             add_phone(self.fake, f"p{n:05}", home, other, card=n % 10 > 0, chance=1,
                       night_before=1, commit=False)  # fmt: skip
@@ -145,9 +146,15 @@ def kinds(asked: list[Any]) -> Counter[str]:
     )
 
 
-def test_a_storm_day_stays_within_the_free_plan(storm: Storm) -> None:
+@pytest.mark.parametrize(
+    ("count", "most_read", "most_written"), [(5000, 375_000, 32_000), (COUNT, 750_000, 65_000)]
+)
+def test_a_storm_day_stays_within_the_free_plan(
+    tmp_path: Path, count: int, most_read: int, most_written: int
+) -> None:
     """A chance the evening before, a rise, the evening check, a delay, a closing and the card.
     D1's free plan: 5 million rows read and 100,000 written a day, for the whole site."""
+    storm = Storm(tmp_path, count)
     evening = DAY - timedelta(1)
     storm.chances = {0: 55, 1: 55, 2: 55}
     alerts = 0
@@ -163,11 +170,11 @@ def test_a_storm_day_stays_within_the_free_plan(storm: Storm) -> None:
     ):
         change()
         alerts += kinds(storm.run(at))["alert"]
-    assert alerts > 6 * COUNT
-    whole = 51 * COUNT  # every phone at each forecast file and each mark of the day
+    assert alerts > 6 * count
+    whole = 51 * count  # every phone at each forecast file and each mark of the day
     read = storm.count.read.total() - storm.count.read["phones"] + whole
-    assert read < 750_000, storm.count.read
-    assert storm.count.wrote.total() < 65_000, storm.count.wrote
+    assert read < most_read, storm.count.read
+    assert storm.count.wrote.total() < most_written, storm.count.wrote
 
 
 def test_one_pass_sends_everything_in_few_statements(storm: Storm) -> None:

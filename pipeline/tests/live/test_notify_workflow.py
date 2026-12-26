@@ -269,14 +269,16 @@ def phones_job() -> dict[str, object]:
 def test_the_phones_job_holds_nothing_else_back() -> None:
     jobs = yaml.safe_load(LIVE.read_text(encoding="utf-8"))["jobs"]
     job = phones_job()
-    assert job["needs"] == ["check", "publish"]
-    assert job["if"] == notify_job()["if"]
+    assert job["needs"] == ["check", "publish", "watch"]
+    assert job["if"] == f"{notify_job()['if']} && needs.watch.outputs.phones == 'on'"
     assert job["continue-on-error"] is True, "a problem with Apple never fails the run"
     assert job["timeout-minutes"] == 4
     assert job["permissions"] == notify_job()["permissions"]
     assert "environment" not in job
     for name, other in jobs.items():
-        assert "phones" not in other.get("needs", []), f"{name} waits for the phones"
+        needs = other.get("needs", [])
+        assert "phones" not in needs, f"{name} waits for the phones"
+        assert name == "phones" or "watch" not in needs, f"{name} waits for the switches"
         if name != "phones":
             assert "APNS" not in json.dumps(other), name
 
@@ -312,10 +314,73 @@ def test_only_the_sending_step_gets_apples_key() -> None:
             assert "APNS_" not in workflow.read_text(encoding="utf-8"), workflow.name
 
 
+def run_switches(tmp_path: Path, stub: Cloudflare) -> tuple[str, str]:
+    """The watch job's last step, which says whether the phones job is wanted."""
+    watch = yaml.safe_load(LIVE.read_text(encoding="utf-8"))["jobs"]["watch"]
+    assert watch["continue-on-error"] is True
+    assert watch["outputs"] == {"phones": "${{ steps.phones.outputs.phones }}"}
+    step = watch["steps"][-1]
+    assert (step["id"], step["if"], step["timeout-minutes"]) == ("phones", "always()", 1)
+    outputs = tmp_path / "outputs"
+    outputs.write_text("", encoding="utf-8")
+    done = subprocess.run(  # noqa: S603 - the workflow's own script, in a temporary folder
+        ["bash", "-e", "-c", str(step["run"])],  # noqa: S607 - bash from PATH
+        cwd=tmp_path,
+        env={
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": str(tmp_path),
+            "NO_PROXY": "*",
+            "GITHUB_OUTPUT": str(outputs),
+            "GITHUB_API_URL": f"{stub.url}/gh",
+            "GITHUB_REPOSITORY": "o/r",
+            "GITHUB_SHA": "abc123",
+            "GH_TOKEN": "cf-token",
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    out = done.stdout + done.stderr
+    assert out.count("\n") == 1, "one line"
+    return out, outputs.read_text(encoding="utf-8")
+
+
+@needs_tools
+@pytest.mark.parametrize(
+    ("answer", "says", "wanted"),
+    [
+        ((200, OFF), "phones: both switches are off: nothing to send\n", "off"),
+        ((200, "alerts: on\ncard: true\n"), "phones: both switches are off", "off"),
+        ((200, '# alerts: "on"\n'), "phones: both switches are off", "off"),
+        ((200, ""), "phones: both switches are off", "off"),
+        ((200, ON), "phones: switched on\n", "on"),
+        ((200, CARD_ON), "phones: switched on\n", "on"),
+        ((404, ""), "::warning::phones: the switches cannot be read (HTTP 404)", "off"),
+        ((503, ""), "::warning::phones: the switches cannot be read (HTTP 503)", "off"),
+    ],
+)
+def test_no_machine_is_asked_for_while_both_switches_are_off(
+    tmp_path: Path, cloudflare: Cloudflare, answer: tuple[int, str], says: str, wanted: str
+) -> None:
+    assert ON != OFF != CARD_ON
+    cloudflare.answers = {SWITCHES: answer}
+    out, outputs = run_switches(tmp_path, cloudflare)
+    assert out.startswith(says)
+    assert outputs == f"phones={wanted}\n"
+
+
+@needs_tools
+def test_github_that_does_not_answer_asks_for_no_machine(tmp_path: Path) -> None:
+    out, outputs = run_switches(tmp_path, Cloudflare(url="http://127.0.0.1:9"))
+    assert out.startswith("::warning::phones: the switches cannot be read (HTTP 000)")
+    assert outputs == "phones=off\n"
+
+
 @pytest.fixture
 def host(cloudflare: Cloudflare) -> Cloudflare:
-    """The same stub, for GitHub's API too (it answers a request with either token)."""
-    cloudflare.answers = {SWITCHES: (200, ON), LIST: FOUND, QUERY: count(1)}
+    cloudflare.answers = {LIST: FOUND, QUERY: count(1)}
     return cloudflare
 
 
@@ -332,10 +397,6 @@ def run_phones(tmp_path: Path, stub: Cloudflare, **env: str) -> tuple[str, str]:
             "HOME": str(tmp_path),
             "NO_PROXY": "*",
             "GITHUB_OUTPUT": str(outputs),
-            "GITHUB_API_URL": f"{stub.url}/gh",
-            "GITHUB_REPOSITORY": "o/r",
-            "GITHUB_SHA": "abc123",
-            "GITHUB_TOKEN": "cf-token",
             "CLOUDFLARE_API_URL": f"{stub.url}/cf",
             "CLOUDFLARE_API_TOKEN": "cf-token",
             "CLOUDFLARE_ACCOUNT_ID": "acct",
@@ -360,9 +421,6 @@ def run_phones(tmp_path: Path, stub: Cloudflare, **env: str) -> tuple[str, str]:
         ({"APNS_KEY": "false"}, {}, "phones: no key for Apple's push service"),
         ({"CLOUDFLARE_API_TOKEN": ""}, {}, "phones: no Cloudflare secrets"),
         ({"CLOUDFLARE_ACCOUNT_ID": ""}, {}, "phones: no Cloudflare secrets"),
-        ({}, {SWITCHES: (200, OFF)}, "phones: both switches are off"),
-        ({}, {SWITCHES: (200, "alerts: on\ncard: true\n")}, "phones: both switches are off"),
-        ({}, {SWITCHES: (404, "")}, "::warning::phones: the switches cannot be read (HTTP 404)"),
         (
             {},
             {LIST: (200, '{"success": true, "result": []}')},
@@ -394,11 +452,7 @@ def test_the_phones_job_stops_before_any_setup(
 
 
 @needs_tools
-@pytest.mark.parametrize("switches", [ON, CARD_ON])
-def test_one_phone_or_a_channel_left_over_is_enough(
-    tmp_path: Path, host: Cloudflare, switches: str
-) -> None:
-    host.answers[SWITCHES] = (200, switches)
+def test_one_phone_or_a_channel_left_over_is_enough(tmp_path: Path, host: Cloudflare) -> None:
     out, outputs = run_phones(tmp_path, host)
     assert out == "phones: there are phones to send to\n"
     assert outputs == "send=true\n"

@@ -10,7 +10,8 @@
 #   run;
 # - `watch` (a few seconds, no checkout): reads the served file of the reader's prefix through
 #   the CDN (v1-shadow in shadow, v1 in on, nothing in off) and says when it is over 15 minutes
-#   old, missing or over 60 s ahead: one annotation in shadow, one issue in on;
+#   old, missing or over 60 s ahead: one annotation in shadow, one issue in on. Its second step
+#   says whether the phones job is wanted;
 # - `check`, `publish` and `notify` as below. While LIVE_PUBLISH is not on, the publish job
 #   writes the admin's statuses to v1 exactly as before; in on the reader writes v1 (with the
 #   admin's statuses in every pass) and the publish job is skipped.
@@ -43,8 +44,9 @@
 # Then the notify job sends the status notifications (docs/notify.md): one line and nothing
 # else while no browser gets notifications.
 # The phones job, beside it, sends iPhone alerts and the storm card through Apple
-# (docs/notify.md, "iPhones"): one line and nothing else while both switches in
-# pipeline/config/phones.yaml are off, a key of Apple's is missing or no phone is registered.
+# (docs/notify.md, "iPhones"). It is skipped, with no machine asked for, while both switches in
+# pipeline/config/phones.yaml are off (`watch` reads them), and says one line and nothing else
+# while a key of Apple's is missing or no phone is registered.
 name: live-ingest
 
 on:
@@ -161,6 +163,8 @@ jobs:
     permissions:
       contents: read
       issues: write # the stale issue, in on only
+    outputs:
+      phones: ${{ steps.phones.outputs.phones }}
     steps:
       - name: Check the served live file
         env:
@@ -234,6 +238,31 @@ jobs:
             body=$(jq -cn --arg b "still $state at $(date -u +%H:%MZ)${age:+: ${age} s old}" '{body: $b}')
             call POST "$repo/issues/$number/comments" out.json "$body" > /dev/null
           fi
+          exit 0
+
+      # Whether the phones job is wanted, so that it asks for no machine while both its switches
+      # are off. It is here because this job runs in every run and only that one waits for it.
+      - id: phones
+        name: Read the switches of the iPhone alerts and the storm card
+        if: always()
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          phones=off
+          code=$(curl -sS --max-time 10 --retry 2 --retry-max-time 25 -o phones.yaml -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw+json" \
+            "${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY/contents/pipeline/config/phones.yaml?ref=$GITHUB_SHA" 2>/dev/null || true)
+          if [ "$code" != 200 ]; then
+            echo "::warning::phones: the switches cannot be read (HTTP ${code:-000}): nothing is sent"
+          elif grep -Eq '^(alerts|card): "on"' phones.yaml; then
+            phones=on
+            echo "phones: switched on"
+          else
+            echo "phones: both switches are off: nothing to send"
+          fi
+          echo "phones=$phones" >> "$GITHUB_OUTPUT"
           exit 0
 
   check:
@@ -544,9 +573,10 @@ jobs:
         run: uv run snowlight notify status
 
   # iPhone alerts and the storm card (docs/notify.md, "iPhones"). No other job waits for it.
+  # Skipped, with no machine asked for, while the watch job says that both switches are off.
   phones:
-    needs: [check, publish]
-    if: always() && (needs.check.result == 'success' || needs.check.result == 'failure')
+    needs: [check, publish, watch]
+    if: always() && (needs.check.result == 'success' || needs.check.result == 'failure') && needs.watch.outputs.phones == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     # As for notify: nothing here turns the closings run red.
@@ -567,7 +597,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # Whether Apple's key is there; the key itself goes to the last step alone.
           APNS_KEY: ${{ secrets.APNS_KEY_ID != '' && secrets.APNS_KEY_P8 != '' && secrets.APNS_TEAM_ID != '' }}
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           send=false
@@ -578,17 +607,6 @@ jobs:
           fi
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "phones: no Cloudflare secrets: nothing to send"
-            exit 0
-          fi
-          code=$(curl -sS --max-time 20 -o phones.yaml -w '%{http_code}' \
-            -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.raw+json" \
-            "${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY/contents/pipeline/config/phones.yaml?ref=$GITHUB_SHA" 2>/dev/null || true)
-          if [ "$code" != "200" ]; then
-            echo "::warning::phones: the switches cannot be read (HTTP $code): nothing is sent"
-            exit 0
-          fi
-          if ! grep -Eq '^(alerts|card): "on"' phones.yaml; then
-            echo "phones: both switches are off: nothing to send"
             exit 0
           fi
           api="${CLOUDFLARE_API_URL:-https://api.cloudflare.com/client/v4}/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"

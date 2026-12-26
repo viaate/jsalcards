@@ -1209,8 +1209,12 @@ def test_no_new_secret_variable_or_environment() -> None:
 def test_live_ingest_changes_only_its_group() -> None:
     workflow = load("live-ingest.yml")
     assert workflow["concurrency"] == {"group": "live-ingest-2", "cancel-in-progress": False}
-    # The iPhones' job stands beside the others (test_notify_workflow.py): they are as they were.
-    assert workflow["jobs"].pop("phones")["needs"] == ["check", "publish"]
+    # The iPhones' job stands beside the others (test_notify_workflow.py), and the watch says at
+    # its end whether it is wanted: but for that, they are as they were.
+    assert workflow["jobs"].pop("phones")["needs"] == ["check", "publish", "watch"]
+    watch = workflow["jobs"]["watch"]
+    assert watch.pop("outputs") == {"phones": "${{ steps.phones.outputs.phones }}"}
+    assert watch["steps"].pop()["id"] == "phones"
     jobs = json.dumps(workflow["jobs"], sort_keys=True).encode()
     assert hashlib.sha256(jobs).hexdigest() == INGEST_JOBS
     rest = {str(key): value for key, value in workflow.items() if key != "concurrency"}
