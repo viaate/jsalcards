@@ -15,8 +15,9 @@ no_tour() {
   # tour adds is looked for with no edit here. The check fails if the list is empty or has
   # no tour.name, so it cannot pass by finding nothing.
   keys=$(grep -rhoE '"tour\.[A-Za-z]+"' "$code" | tr -d '"' | LC_ALL=C sort -u || true)
+  # Handed over whole, not by a pipe: a grep -q ends at its first find, and pipefail takes the writer's end for a miss.
   key_count=$(printf '%s\n' "$keys" | grep -c . || true)
-  if [ "$key_count" -eq 0 ] || ! printf '%s\n' "$keys" | grep -qxF tour.name; then
+  if [ "$key_count" -eq 0 ] || ! grep -qxF tour.name <<< "$keys"; then
     echo "::error::The tour's launch keys could not be read from $code (found $key_count, tour.name among them: no), so the Release app could not be looked at for them."
     return 1
   fi

@@ -329,7 +329,7 @@ bar_gone() {
   echo "$name: $line"
   if [ -z "$line" ]; then
     fail "$name: the app wrote no geometry line."
-  elif echo "$line" | grep -q '[ ,]UITabBar at '; then
+  elif grep -q '[ ,]UITabBar at ' <<< "$line"; then
     fail "$name: a tab bar stands behind Pick your school, whose Continue has the side column to itself."
   else
     say "$name: no tab bar in the window: ok"

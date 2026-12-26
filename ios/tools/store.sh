@@ -77,11 +77,13 @@ private_as() {
   fi
 }
 
+# A grep -q ends at its first find, and what still writes to it then fails, which pipefail takes for "not found":
+# so what is looked through here is handed over whole (<<<), never by a pipe.
 # allow <what it is> <rights file or nothing>: a signature of nobody, with what it is allowed written in it.
 allow() {
   if [ -n "${2:-}" ]; then
     codesign --force --sign - --entitlements "$2" --generate-entitlement-der "$1"
-    if ! codesign --display --entitlements - --xml "$1" 2>/dev/null | grep -qF "<string>$GROUP</string>"; then
+    if ! grep -qF "<string>$GROUP</string>" <<< "$(codesign --display --entitlements - --xml "$1" 2>/dev/null)"; then
       stop "${1##*/} does not say that it is allowed the app group $GROUP: the export would leave it out."
     fi
     echo "  ${1##*/} asks for the app group $GROUP"
@@ -95,7 +97,7 @@ choose_card() {
   case "${STORE_CARD:-}" in
     '') ;;
     with)
-      if ! parts | grep -q '^SnowlightCard '; then stop "STORE_CARD is 'with', and $SPEC does not name the live card (- project-card.yml)."; fi
+      if ! grep -q '^SnowlightCard ' <<< "$(parts)"; then stop "STORE_CARD is 'with', and $SPEC does not name the live card (- project-card.yml)."; fi
       ;;
     without)
       trap 'rm -f "$CARDLESS"' EXIT
@@ -104,7 +106,7 @@ choose_card() {
       ;;
     *) stop "STORE_CARD is '$STORE_CARD', not 'with' or 'without'." ;;
   esac
-  if parts | grep -q '^SnowlightCard '; then echo "This build has the live card in Messages."; else echo "This build has no live card in Messages."; fi
+  if grep -q '^SnowlightCard ' <<< "$(parts)"; then echo "This build has the live card in Messages."; else echo "This build has no live card in Messages."; fi
 }
 
 archive() {
@@ -337,7 +339,7 @@ upload() {
   ( umask 077; mkdir "$KEY_FOLDER"; write_key "$key" )
   # From here on no program that starts gets the key but by its file.
   unset APP_STORE_KEY_P8 APP_STORE_KEY_ID APP_STORE_ISSUER_ID APPLE_TEAM_ID
-  if ! openssl pkey -in "$key" -noout -text_pub 2>/dev/null | grep -q prime256v1; then
+  if ! grep -q prime256v1 <<< "$(openssl pkey -in "$key" -noout -text_pub 2>/dev/null)"; then
     stop "APP_STORE_KEY_P8 is not a whole key. Open the .p8 file and paste all of its text, from the line with BEGIN to the line with END."
   fi
 

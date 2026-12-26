@@ -643,7 +643,7 @@ team() {
     fi
     free_teams
     if [ "$DRY" = 1 ]; then return 0; fi
-    if [ -n "$TEAMS" ] && ! printf '%s\n' "$TEAMS" | grep -qxF "$TEAM"; then
+    if [ -n "$TEAMS" ] && ! grep -qxF "$TEAM" <<< "$TEAMS"; then
       stop "ios/Local.xcconfig on the Mac names a team that is not the free personal team Xcode now holds: delete it (rm ios/Local.xcconfig) and run this again."
     fi
     say "the team and the separate identifier: from $LOCAL"
