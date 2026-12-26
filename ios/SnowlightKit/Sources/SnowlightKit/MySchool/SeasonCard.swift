@@ -10,6 +10,9 @@
 // card, the line breaks between its parts and never inside one ("since Oct 27" whole on the second
 // line), but at the accessibility text sizes, where a part can be wider than the card.
 //
+// A school with no such day has a plain sentence in the counts' place, "No closed, late or remote days found since Oct
+// 26", all of it regular, over a strip with no pin in it.
+//
 // Under the line stands the draft's strip of school days with its months, as the Closed screen's renders
 // draw it, 6 below (MySchool/SeasonStripView.swift), where the season file says on which days it counted;
 // with a file of counts only the card ends at its line and is 54 points shorter (RD-10). The card sits
@@ -52,7 +55,8 @@ struct SeasonCard: View {
 
     /// The card's line: the counts and since as two runs of one text.
     private func line(tight: Bool) -> Text {
-        let counts: Text = (tight ? season.counts.tight : season.counts).text
+        // A school with none has a sentence, which no weight needs to hold together; it breaks at any space.
+        let counts: Text = (tight && !season.isNone ? season.counts.tight : season.counts).text.fontWeight(season.isNone ? .regular : nil)
         guard let since = season.since else {
             return counts
         }

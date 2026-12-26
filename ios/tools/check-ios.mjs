@@ -1242,6 +1242,9 @@ const WIDGET_PROJECT = 'ios/project-widget.yml';
 const CARD_PROJECT = 'ios/project-card.yml';
 const SHARED_PLACE = `${NET_DIR}SharedPlace.swift`;
 const PICTURE_DIR = 'ios/SnowlightKit/Sources/SnowlightKit/Picture/';
+/** The pictures as the pages draw them, which alone asks whether this build has the shared folder. */
+const SCHOOL_PICTURES = `${PICTURE_DIR}SchoolPictures.swift`;
+const FORM_CAN_KEEP = /^SharedPlace\.folder\(\) != nil(?![^\n])/;
 const LOCK_WIDGETS = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/LockWidgets.swift';
 const NIGHT_FILES = `${NET_DIR}NightFiles.swift`;
 const NIGHT_PICTURES = 'ios/SnowlightKit/Sources/SnowlightKit/Map/NightPictures.swift';
@@ -2513,6 +2516,8 @@ function checkWidget(files, hit) {
           // A person's own picture of a school is read wherever it is drawn, and put there by Settings' one row.
           const rest = swift.code.slice(found.match.index);
           if (/^SharedPlace\.picture\(of:/.test(rest) || (path.startsWith(PICTURE_DIR) && /^SharedPlace\.put\(picture:/.test(rest))) continue;
+          // And whether there is a folder to keep one in, for the one store of them.
+          if (path === SCHOOL_PICTURES && FORM_CAN_KEEP.test(rest)) continue;
           hit('widget.lock', path, found.line, 'the folder shared with the widgets, used outside Net/KeptFiles.swift and Shell/LockWidgets.swift');
         }
       }
@@ -5347,6 +5352,8 @@ SAMPLES.push(
   { name: "the alerts' part with the app's own rights", rules: ['alerts.part'], files: [[ALERTS_PROJECT, altered(ALERTS_CLEAN.get(ALERTS_PROJECT), 'Widget/AppGroup.entitlements', 'App/Push.entitlements')]] },
   { name: 'the alerts in the plain project', rules: ['widget.lock'], files: [['ios/project.yml', 'targets:\n  SnowlightAlerts:\n    platform: iOS\n']] },
   { name: 'the part for alerts looked for under another name', rules: ['alerts.part', 'words.literal'], files: [[THIS_APP, altered(THIS_APP_CLEAN, ALERTS_BUNDLE, 'Other.appex')]] },
+  { name: 'the shared folder asked for by the pictures in another way', rules: ['widget.lock'], files: [[SCHOOL_PICTURES, view('let folder = SharedPlace.folder() != nil ? more : none')]] },
+  { name: 'whether the shared folder is there, asked by another file of the pictures', rules: ['widget.lock'], files: [[`${PICTURE_DIR}PicturePicker.swift`, view('let canKeep = SharedPlace.folder() != nil')]] },
   { name: "a school's picture put there by another view", rules: ['widget.lock'], files: [[VIEW, view('let kept = SharedPlace.put(picture: nil, of: school)')]] },
   { name: 'a second root that does not serve the openings', rules: ['net.site'], says: 'live/opens.json', files: [[SITE_LIVE.proxy, altered(PROXY_CLEAN, 'live\\/opens\\.json|', '')]] },
 );

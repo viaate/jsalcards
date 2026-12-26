@@ -126,7 +126,9 @@ public struct LiveAsk: Equatable, Sendable {
             return SeasonFile.decode(data).map { LiveBrought(what: .season($0)) }
         case .live(.day(let day)):
             return DayFile.decode(data, of: day).map { LiveBrought(what: .day($0)) }
-        case .live(.part), .live(.opens), .live(.weatherNow), .live(.busHour):
+        case .live(.opens):
+            return OpensFile.decode(data).map { LiveBrought(what: .opens($0)) }
+        case .live(.part), .live(.weatherNow), .live(.busHour):
             return nil
         case .list:
             return SiteFiles.decode(data).map { LiveBrought($0) }
@@ -148,6 +150,7 @@ public struct LiveBrought: Equatable, Sendable {
         case predictions(PredictionsFile)
         case season(SeasonFile)
         case day(DayFile)
+        case opens(OpensFile)
         case list(SiteFiles)
         case index(DetailsIndex)
         /// A shard's directory, and the record of the school asked for; nil where it has none.
@@ -280,6 +283,8 @@ public struct LiveRun {
     /// Whether the whole country's map is seen, and a school's page over it (`country`).
     private var seesCountry = false
     private var opensPage = false
+    /// What the schools that said they are open have said: another run's reads (State/OpensRun.swift), for the page.
+    var opens: OpensWord?
     private var list: SiteFiles?
     private var index: DetailsIndex?
     private var recordHeld: SchoolRecord?
@@ -807,7 +812,7 @@ public struct LiveRun {
                 how = hold.take(predictions: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
             case .season(let next):
                 how = hold.take(season: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
-            case .day, .list, .index, .shard:
+            case .day, .opens, .list, .index, .shard:
                 break
             }
         case .unchanged:
@@ -1321,7 +1326,8 @@ public struct LiveRun {
 
     /// The page this launch's own reads give, the phone's copies aside.
     private mutating func ownPage(_ record: SchoolRecord, viewerZone viewer: String?, at now: LiveMoment) -> MySchoolModel {
-        let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: [copies.predictions?.file].compactMap { $0 })
+        var input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: [copies.predictions?.file].compactMap { $0 })
+        input.opens = opens
         let model = mySchoolModel(input)
         switch model.lead {
         case .loading:

@@ -151,15 +151,39 @@ final class GlanceTests: XCTestCase {
     func testAPostedClosing() throws {
         let plan = glancePlan(try input(closings("2027-01-12T10:52:00Z", tuesday, 0), chances("2027-01-12T10:50:00Z", tuesday, 0.41, 0.07)), now: try at("2027-01-12T10:55:00Z"))
         XCTAssertEqual(try turns(plan), [
-            "2027-01-12 5:55 AM 100|Closed|TUE|Closed today|Posted 5:42 AM|Maple Street School",
+            // Tomorrow has a chance: it stands in the second line, while both files are young enough for one.
+            "2027-01-12 5:55 AM 100|Closed|TUE|Closed today|Tomorrow 7%|Maple Street School",
+            "2027-01-12 7:20 AM 100|Closed|TUE|Closed today|Posted 5:42 AM|Maple Street School",
             // No file has said it again for 90 minutes: it stands, with the time it was last known and no ring.
             "2027-01-12 7:22 AM -|Closed|TUE|Closed today|Updated 5:52 AM|Maple Street School",
             // It stands for its own day, as on My School, and nothing of it stays after that.
             "2027-01-13 12:00 AM -|-|No data|No update|since Tue 5:52 AM|Maple Street School",
         ])
-        XCTAssertEqual(plain(plan.entries[0].glance.spoken), "Closed today, Posted 5:42 AM, Maple Street School")
+        XCTAssertEqual(plain(plan.entries[0].glance.spoken), "Closed today, 7 percent chance of no school tomorrow, Maple Street School")
+        XCTAssertEqual(plain(plan.entries[1].glance.spoken), "Closed today, Posted 5:42 AM, Maple Street School")
         XCTAssertEqual(plan.entries[0].glance.kind, .posted(.closed, isOld: false))
-        XCTAssertEqual(plan.entries[1].glance.kind, .posted(.closed, isOld: true))
+        XCTAssertEqual(plan.entries[2].glance.kind, .posted(.closed, isOld: true))
+    }
+
+    /// The second line beside a status: tomorrow's chance where there is one, at each length it can have; else as before.
+    /// A late start keeps the hour it begins at, and a status of tomorrow has no chance beside it.
+    func testTomorrowsChanceBesideAStatus() throws {
+        let now = "2027-01-12T10:55:00Z"
+        for (chance, line) in [(0.41, "Tomorrow 41%"), (0.01, "Tomorrow 1%"), (0.99, "Tomorrow 99%")] {
+            let read = try chances("2027-01-12T10:50:00Z", tuesday, 0.9, chance)
+            XCTAssertEqual(try first(now, input(closings("2027-01-12T10:52:00Z", tuesday, 0), read)), "100|Closed|TUE|Closed today|\(line)|Maple Street School")
+            XCTAssertEqual(try first(now, input(closings("2027-01-12T10:52:00Z", tuesday, 2), read)), "-|Remote|TUE|Remote learning today|\(line)|Maple Street School")
+            XCTAssertEqual(try first(now, input(closings("2027-01-12T10:52:00Z", tuesday, 1), read)), "-|Delayed|TUE|Delayed start|Today, 10:00 AM|Maple Street School")
+        }
+        // No chance for tomorrow, and one of a file too old to tell a chance from.
+        let none = try chances("2027-01-12T10:50:00Z", tuesday, 0.9, nil)
+        let old = try chances("2027-01-12T09:20:00Z", tuesday, 0.9, 0.41)
+        for read in [none, old] {
+            XCTAssertEqual(try first(now, input(closings("2027-01-12T10:52:00Z", tuesday, 0), read)), "100|Closed|TUE|Closed today|Posted 5:42 AM|Maple Street School")
+        }
+        XCTAssertEqual(
+            try first("2027-01-12T03:00:00Z", input(closings("2027-01-12T02:55:00Z", tuesday, 0), chances("2027-01-12T02:50:00Z", monday, nil, 0.88))).hasPrefix("100|Closed|TUE|Closed tomorrow|Posted "), true
+        )
     }
 
     /// Posted the evening before: "tomorrow", then "today" from the school's midnight on, with the evening's day beside
@@ -196,7 +220,7 @@ final class GlanceTests: XCTestCase {
         // Monday is closed; from 3:30 PM the widget is of Tuesday, whose chance is given.
         let made = try input(closings("2027-01-11T20:00:00Z", monday, 0), chances("2027-01-11T20:00:00Z", monday, 0.9, 0.41))
         XCTAssertEqual(Array(try turns(glancePlan(made, now: try at("2027-01-11T20:20:00Z"))).prefix(2)), [
-            "2027-01-11 3:20 PM 100|Closed|MON|Closed today|Posted 2:50 PM|Maple Street School",
+            "2027-01-11 3:20 PM 100|Closed|MON|Closed today|Tomorrow 41%|Maple Street School",
             "2027-01-11 3:30 PM 41|41%|TUE|41% tomorrow|Chance of no school|Maple Street School",
         ])
         // Wednesday closed, on Tuesday morning before its own call: Tuesday's chance leads.
@@ -307,7 +331,7 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(try turns(glancePlan(late, now: try at("2027-01-12T07:55:00Z")), pacific).prefix(2).map { $0.prefix(30) }, ["2027-01-11 11:55 PM 41|41%|TUE", "2027-01-12 12:00 AM 41|41%|TUE"])
         // Posted at 5:42 AM in California reads 8:42 AM on a phone in New York.
         let posted = try input(closings("2027-01-12T13:52:00Z", tuesday, 0), chances("2027-01-12T13:50:00Z", tuesday, 0.4, 0.1, zone: pacific), state: "CA")
-        XCTAssertEqual(try first("2027-01-12T13:55:00Z", posted), "100|Closed|TUE|Closed today|Posted 8:42 AM|Maple Street School")
+        XCTAssertEqual(try first("2027-01-12T13:55:00Z", posted), "100|Closed|TUE|Closed today|Tomorrow 10%|Maple Street School")
         for viewer in ["America/St_Johns", "Pacific/Kiritimati", nil] {
             let there = try input(closings("2027-01-11T23:00:00Z"), chances("2027-01-11T22:55:00Z", monday, nil, 0.41), viewer: viewer)
             // The day is the school's wherever the phone is.

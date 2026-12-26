@@ -57,7 +57,7 @@ struct SavedSchoolsList: View {
             List {
                 ForEach(section.rows, id: \.school) { row in
                     HStack(alignment: .center, spacing: 0) {
-                        PicturePicker(school: row.school)
+                        RowPicture(school: row.school)
                         Button {
                             actions.open(row.school)
                         } label: {
@@ -71,6 +71,11 @@ struct SavedSchoolsList: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(row.isHome ? .isSelected : [])
+                        PicturePicker(school: row.school)
+                        SymbolName.grip.image
+                            .font(.system(size: 14, weight: .regular))
+                            .foregroundStyle(Color.token(.ring))
+                            .accessibilityHidden(true)
                     }
                     .overlay(alignment: .top) {
                         if row.school != section.rows.first?.school {
@@ -198,10 +203,6 @@ struct SavedSchoolLabel: View {
                 }
             }
             Spacer(minLength: 0)
-            SymbolName.grip.image
-                .font(.system(size: 14, weight: .regular))
-                .foregroundStyle(Color.token(.ring))
-                .accessibilityHidden(true)
         }
         .contentShape(Rectangle())
     }

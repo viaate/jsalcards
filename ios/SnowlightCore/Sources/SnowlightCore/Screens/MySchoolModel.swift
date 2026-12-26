@@ -226,6 +226,8 @@ public struct MySchoolModel: Equatable, Sendable {
         public let form: CalloutForm
         /// The day the chip is of; nil with no chip.
         var day: CalloutDay? = nil
+        /// Whose name it is, for a person's own picture of it (State/OwnPicture.swift); nil for a school not picked yet.
+        public var school: HomeSchool? = nil
 
         /// What VoiceOver reads for the chip: "Closed today", or "62% chance of no school Tuesday"; nil
         /// with no chip. It is no field of the model: nothing draws it.
@@ -276,6 +278,8 @@ public struct MySchoolModel: Equatable, Sendable {
         /// The campus the site cuts off the name, "North Campus" (school.ts `splitName`), drawn
         /// under it (sheet D's D8); nil for none.
         public let campus: ShownText?
+        /// Whose name it is, for a person's own picture of it (State/OwnPicture.swift).
+        public let school: HomeSchool
     }
 
     /// What leads the panel: the big status, the chance (in `chance`), the first reads on
@@ -443,6 +447,8 @@ public struct MySchoolModel: Equatable, Sendable {
         public let counts: ShownText
         /// "since Oct 27"; nil where the days are counted from the school year's first.
         public let since: ShownText?
+        /// Whether none were found: the line is then a plain sentence, with no number to stand out.
+        public let isNone: Bool
     }
 
     /// Why nothing of the school's day is said: its page stands without a status (D3's, but for
@@ -608,7 +614,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     if named == nil {
         held.append(MySchoolModel.HeldPart.name)
     }
-    let header = MySchoolModel.Header(districtLine: SchoolLines.districtLine(record), name: named?.name, campus: named?.campus)
+    let header = MySchoolModel.Header(districtLine: SchoolLines.districtLine(record), name: named?.name, campus: named?.campus, school: HomeSchool(id: record.id))
 
     var callout: MySchoolModel.Callout?
     let lit = litStatus(input.closings, directory: record.directory, school: input.school, zone: zone, now: input.now)
@@ -651,6 +657,14 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         told = headline
     }
 
+    // The school said itself that it is open today: no chance of no school stands against its own word, and tomorrow's
+    // keeps its place.
+    let saysOpen = saysOpenToday(input, status, zone: zone)
+    if saysOpen, let today = schoolToday(input.now, zone), chance?.day == today {
+        chance = nil
+        told = nil
+    }
+
     // With no closings file had, nothing of the school's day can be said: unless the chance
     // leads, the screen says it cannot reach its data (D5).
     var lead = MySchoolModel.Lead.cantReach(AppWords.cantReach)
@@ -687,11 +701,12 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             // `waits`): no chance, no row for any day, and the file holding no school day ahead.
             let waits = !anyRow
                 && waitsForNextDay(outlook, decidedToday: decided.today, decidedTomorrow: decided.tomorrow, now: input.now)
+            let isOpen = saysOpen && statusDay == schoolToday(input.now, zone)
             lead = MySchoolModel.Lead.nothing(MySchoolModel.Nothing(
-                line: CardLines.nothing(on: statusDay),
+                line: isOpen ? SiteWords.openToday : CardLines.nothing(on: statusDay),
                 day: day,
                 wait: waits ? ChanceLines.waitLine(outlook, now: input.now) : nil,
-                off: offDay(statusDay, today: schoolToday(input.now, zone))
+                off: isOpen ? nil : offDay(statusDay, today: schoolToday(input.now, zone))
             ))
             cardDay = nextCardDay(input)
         }
@@ -717,6 +732,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
 
     // A season file the site's reader throws on gives no card, as it gives the site no line.
     var season = try? SchoolLines.seasonCard(input.season, record: record, now: input.now)
+    if season?.isNone == true, status.today != nil {
+        // The file counts a day once it is over: that none was found would stand under the first one.
+        season = nil
+    }
     var strip: SeasonStrip?
     if season != nil, let file = input.season, let today = schoolToday(input.now, zone) {
         strip = seasonStrip(
@@ -756,8 +775,11 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     var unposted: ShownText?
     if lead == MySchoolModel.Lead.chance {
         bands = others.map { bandOf($0) }
-        // Only by a file known to be new, only on a day the forecast holds for a school day, and never "open".
-        if saysTheDay, isLive, status.today == nil, let day = chance?.day, let today = schoolToday(input.now, zone), day > today,
+        // Only by a file known to be new, only on a day the forecast holds for a school day; "Open today" only by the
+        // school's own word.
+        if saysOpen, mapDay(input.now, zone) == schoolToday(input.now, zone) {
+            unposted = SiteWords.openToday
+        } else if saysTheDay, isLive, status.today == nil, let day = chance?.day, let today = schoolToday(input.now, zone), day > today,
            mapDay(input.now, zone) == today, case .some(.forecast) = outlook.map({ $0.today }) {
             unposted = GlanceLines.nothingToday
         }
@@ -809,6 +831,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         waitCard = MySchoolModel.WaitCard(key: SiteWords.chanceNoSchool, line: line)
     }
 
+    callout?.school = HomeSchool(id: record.id)
     return MySchoolModel(
         tabs: tabs,
         callout: callout,
@@ -839,6 +862,14 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             chance?.details?.nextChange
         )
     )
+}
+
+/// Whether the school said itself that it is open on its own today, with nothing posted for it (Files/OpensFile.swift).
+private func saysOpenToday(_ input: MySchoolInput, _ status: SchoolStatus, zone: String?) -> Bool {
+    guard status.today == nil, let word = input.opens, let closings = input.closings, let today = schoolToday(input.now, zone) else {
+        return false
+    }
+    return word.says(input.school, on: today, directory: input.record.directory, beside: closings)
 }
 
 /// Whether a Saturday or a Sunday the app says "No school" of is the school's today or its tomorrow; nil for any

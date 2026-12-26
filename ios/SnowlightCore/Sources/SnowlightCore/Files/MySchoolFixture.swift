@@ -15,6 +15,7 @@ import Foundation
 //   predictions    predictions/latest.json as an object, or null or left out for none (from
 //                  route step 1b; a fixture that has one gives as `school_zone` the zone the
 //                  panel tells from it, `toldSchoolZone`, which MySchoolChanceTests holds).
+//   opens          live/opens.json as an object, or left out for none.
 //
 // Every zone is checked as every zone of the app is (`isTimeZone`): a name off the app's list
 // makes the whole fixture refused, so the tour fails rather than show a guessed clock. A
@@ -59,7 +60,7 @@ extension MySchoolInput {
         if let file = fields["predictions"], file != JSONValue.null {
             predictions = parsePredictions(file)
         }
-        return MySchoolInput(
+        var input = MySchoolInput(
             closings: parseClosings(closings),
             predictions: predictions,
             season: seasonFile,
@@ -69,6 +70,8 @@ extension MySchoolInput {
             viewerZone: viewerName,
             now: now
         )
+        input.opens = OpensFile(fields["opens"]).map { OpensWord(file: $0, isRenewing: false) }
+        return input
     }
 
     /// A shown name: the text, or nil for null or no entry, wrapped; nil itself for any other

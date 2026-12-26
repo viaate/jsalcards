@@ -240,20 +240,32 @@ func lastDayOver(_ now: Int64) throws -> String {
     return day
 }
 
+/// Whether the file says anything of the directory's schools at `now`: not one for another directory, nor one emptied or
+/// stale. It throws where `schoolSeason` does.
+private func seasonHolds(_ file: SeasonFile, directory: DirectoryStamp, now: Int64) throws -> Bool {
+    guard isSiteTime(now), file.contentSha256 != nil, sameStamp(file.directory, directory) else {
+        return false
+    }
+    return try file.through >= lastDayOver(now - seasonGraceMs)
+}
+
+/// The day since which the file has found nothing for a school it does not list, which is how it says so; nil where it
+/// lists the school, and where it says nothing of any (the app's own rule: the site has no line for such a school).
+func seasonNoneSince(_ file: SeasonFile, school: Int, directory: DirectoryStamp, now: Int64) throws -> String? {
+    guard try seasonHolds(file, directory: directory, now: now), school >= 0, school < directory.schools,
+          try schoolSeason(file, school: school, directory: directory, now: now) == nil else {
+        return nil
+    }
+    return file.since
+}
+
 /// The school's days this school year, from a checked file, or nil when the file is for
 /// another directory, emptied or stale at `now`, or does not list the school
 /// (season.ts `schoolSeason`). A `now` no JavaScript Date holds is the site's invalid
 /// date: nil. It throws where the site's does (an instant at the very edge of what a Date
 /// holds, an hour before which is not one).
 func schoolSeason(_ file: SeasonFile, school: Int, directory: DirectoryStamp, now: Int64) throws -> SchoolSeason? {
-    guard isSiteTime(now) else {
-        return nil
-    }
-    guard file.contentSha256 != nil, sameStamp(file.directory, directory) else {
-        return nil
-    }
-    let lastOver = try lastDayOver(now - seasonGraceMs)
-    if file.through < lastOver {
+    guard try seasonHolds(file, directory: directory, now: now) else {
         return nil
     }
     var index = -1
@@ -277,11 +289,13 @@ func schoolSeason(_ file: SeasonFile, school: Int, directory: DirectoryStamp, no
 }
 
 /// The days counted for the school, first to last, exactly where the file says its counts
-/// (`schoolSeason`) and has the days behind them; nil elsewhere. It throws where that throws.
+/// (`schoolSeason`) and has the days behind them, and none for a school it has found nothing for; nil elsewhere. It throws where that throws.
 func seasonMarks(_ file: SeasonFile, school: Int, directory: DirectoryStamp, now: Int64) throws -> [SeasonMark]? {
-    guard try schoolSeason(file, school: school, directory: directory, now: now) != nil,
-          let marks = file.marks, let first = siteDayStart(file.since) else {
+    guard let marks = file.marks, let first = siteDayStart(file.since) else {
         return nil
+    }
+    guard try schoolSeason(file, school: school, directory: directory, now: now) != nil else {
+        return try seasonNoneSince(file, school: school, directory: directory, now: now) == nil ? nil : []
     }
     var index = -1
     var at = 0

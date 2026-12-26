@@ -45,6 +45,9 @@ enum SiteWords {
     /// `copy.legend.label`
     static let legendLabel = ShownText("Legend")
 
+    /// `copy.open.today`: said of a school that said so itself (Files/OpensFile.swift).
+    static let openToday = ShownText("Open today")
+
     // Status names: `copy.status.*`.
 
     /// `copy.status.closed`

@@ -9,8 +9,10 @@
 //
 // M1 has no outlook, so no line names what districts nearby said: the site's view gives
 // nothing there without one (school.ts `nearbySaid`). That comes with the predictions port.
-// Nor is there an "Open today" line: the site says it only where live/covered.json says the
-// school's closings were checked, and that file is not published (Days/SchoolDay.swift).
+// Nor is there an "Open today" among the status lines: the site says it only where live/covered.json
+// says the school's closings were checked, and that file is not published (Days/SchoolDay.swift). The
+// app says it where the school said so itself (Files/OpensFile.swift), in the place of the line that
+// nothing is posted (Screens/MySchoolModel.swift).
 //
 // Not public: no code outside SnowlightCore can name this table.
 
@@ -289,12 +291,16 @@ enum SchoolLines {
         return try? SeasonWords.line(found.days, since: found.since)
     }
 
-    /// The school's season card, or nil exactly where the site has no season line
-    /// (`seasonLine`). It throws where `seasonLine` throws.
+    /// The school's season card: the site's counts (`seasonLine`), or for a school the file has nothing for, that
+    /// nothing was found since it began to count, which the site's panel does not say. Nil where the file says nothing
+    /// that holds now. It throws where `seasonLine` throws.
     static func seasonCard(_ file: SeasonFile?, record: SchoolRecord, now: Int64) throws -> MySchoolModel.Season? {
         guard let season = file,
               let found = try schoolSeason(season, school: record.index, directory: record.directory, now: now) else {
-            return nil
+            guard let empty = file, let since = try seasonNoneSince(empty, school: record.index, directory: record.directory, now: now) else {
+                return nil
+            }
+            return MySchoolModel.Season(key: SeasonWords.key, counts: AppFormat.seasonNone, since: try AppFormat.seasonSince(since), isNone: true)
         }
         return seasonCard(found.days, since: found.since)
     }
@@ -316,7 +322,7 @@ enum SchoolLines {
             }
             from = told
         }
-        return MySchoolModel.Season(key: SeasonWords.key, counts: counts, since: from)
+        return MySchoolModel.Season(key: SeasonWords.key, counts: counts, since: from, isNone: false)
     }
 
     // Names ----------------------------------------------------------------------------

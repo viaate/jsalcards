@@ -120,4 +120,5 @@ if [ "$FAILED" -ne 0 ]; then
   ls -R "$APP/PlugIns" | head -40 || true
   exit 1
 fi
+bash "$(dirname "$0")/picture-check.sh"
 echo "The app was built, unsigned, with ${#PARTS[@]} of its three extensions."

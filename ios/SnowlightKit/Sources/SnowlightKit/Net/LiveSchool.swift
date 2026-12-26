@@ -35,6 +35,8 @@ final class LiveSchool: ObservableObject {
     @Published private(set) var season: SeasonFile?
     /// What is known of the days the game asked for (`want`).
     @Published private(set) var days = DayWords()
+    /// What the schools that said they are open have said, for the rows, cards and pages of the other schools.
+    @Published private(set) var opens: OpensWord?
     /// The record of the school shown; nil until it is read.
     @Published private(set) var record: SchoolRecord?
     /// What the site's directory says of the saved schools: that it does not have the one shown, or
@@ -280,6 +282,9 @@ final class LiveSchool: ObservableObject {
         }
         if days != run.dayWords {
             days = run.dayWords
+        }
+        if opens != run.opens {
+            opens = run.opens
         }
         if record != run.record {
             record = run.record

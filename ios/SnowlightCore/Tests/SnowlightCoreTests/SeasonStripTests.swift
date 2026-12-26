@@ -56,7 +56,11 @@ final class SeasonStripTests: XCTestCase {
             for school in 0..<file.directory.schools {
                 let counted = try schoolSeason(file, school: school, directory: file.directory, now: input.now)
                 let marks = try seasonMarks(file, school: school, directory: file.directory, now: input.now)
-                XCTAssertEqual(marks == nil, counted == nil, "\(name), school \(school)")
+                if counted == nil {
+                    // A school the file does not list has none, and that is known.
+                    XCTAssertEqual(marks, [], "\(name), school \(school)")
+                    XCTAssertEqual(try seasonNoneSince(file, school: school, directory: file.directory, now: input.now), file.since)
+                }
                 guard let season = counted, let found = marks else {
                     continue
                 }

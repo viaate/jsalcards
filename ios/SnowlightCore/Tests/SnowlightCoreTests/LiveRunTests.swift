@@ -158,7 +158,9 @@ final class LiveRunTests: XCTestCase {
         /// The second root's, by the file's name.
         var second: [String: Reply] = [:]
         /// Every read asked for: its name and when. One of the second root is "second " and its name.
+        /// Those of the open schools' file, which a run of its own reads beside the rest, are in `askedOpens` (OpensTests).
         private(set) var asked: [(name: String, at: Int64)] = []
+        private(set) var askedOpens: [(name: String, at: Int64)] = []
         /// The requests stopped, by the same names, and when.
         private(set) var stopped: [(name: String, at: Int64)] = []
         /// The hosts each live file was asked of, each named once, in order.
@@ -218,7 +220,7 @@ final class LiveRunTests: XCTestCase {
 
         /// The times each read of a name was asked for.
         func times(_ name: String) -> [Int64] {
-            return asked.filter { $0.name == name }.map { $0.at }
+            return (asked + askedOpens).filter { $0.name == name }.map { $0.at }
         }
 
         /// Shows a school as the kit does, with the record the app has of it from elsewhere, if any, and the phone's
@@ -262,7 +264,11 @@ final class LiveRunTests: XCTestCase {
                 let ask = request.ask
                 let file = World.name(of: ask)
                 let name = request.place == .second ? "second " + file : file
-                asked.append((name, now))
+                if file == "opens" {
+                    askedOpens.append((name, now))
+                } else {
+                    asked.append((name, now))
+                }
                 XCTAssertNil(open[request.id], "no two requests have the same number")
                 open[request.id] = name
                 if request.sendsTag {

@@ -148,6 +148,8 @@ import SnowlightCore
 
     /// Kept on the phone, then shown.
     private func put(_ next: ChosenSchools) {
+        // A school taken off, by hand or for a sixth, takes the picture its owner gave it with it.
+        SchoolPictures.shared.forget(chosen.all.filter { school in !next.all.contains(school) })
         next.keep(in: store)
         chosen = next
     }

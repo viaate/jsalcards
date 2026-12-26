@@ -106,6 +106,8 @@ final class MapFeed: ObservableObject {
     private var kept: KeptPages?
     /// Whether the chances of the predictions file are over.
     private var chanceIsOver = false
+    /// What the schools that said they are open have said.
+    private var opens: OpensWord?
     /// What may be said of the files held.
     private var before = FilesFromBefore()
     private var said = Said(settled: false, nothing: false)
@@ -287,9 +289,11 @@ final class MapFeed: ObservableObject {
             changed = true
         }
         let isNew: Bool = changed || said != self.said || season != school.season || kept != school.keptPages || chanceIsOver != school.chanceIsOver
+            || opens != school.opens
         if isNew {
             self.said = said
             chanceIsOver = school.chanceIsOver
+            opens = school.opens
             kept = school.keptPages
             season = school.season
             before.hold(closings: closings, predictions: predictions)
@@ -522,7 +526,7 @@ final class MapFeed: ObservableObject {
 
     private func files() -> SchoolPageInput {
         let said: Said = toSay()
-        let files = MapCardInput(
+        var files = MapCardInput(
             closings: closings,
             predictions: predictions,
             zone: DeviceClock.zone(),
@@ -533,6 +537,7 @@ final class MapFeed: ObservableObject {
             forward: DeviceClock.forward(),
             chanceIsOver: chanceIsOver
         )
+        files.opens = opens
         return SchoolPageInput(
             files: files,
             season: season,

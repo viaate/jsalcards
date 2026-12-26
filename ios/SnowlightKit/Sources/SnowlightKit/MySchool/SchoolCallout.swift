@@ -3,7 +3,8 @@
 // as the lead ruled: the system's Liquid Glass, not the draft's imitation of it).
 //
 // The capsule is 38 high and rounded 19, its two words 8 apart, with 14 before the name
-// (the draft's own form with no crest, JS:178), 1 after it (CSS:243) and 5 after the chip
+// (the draft's own form with no crest, JS:178; with a picture a person added in Settings, that 26 high, 7 in and 8 before
+// the name), 1 after it (CSS:243) and 5 after the chip
 // (CSS:240). The name is drawn in `mapInk` (CSS:175). The chip is 26 high, rounded 13, 10
 // in from each side, its word in `closedOn` on `closedChip` (CSS:244-245). Neither word
 // wraps (`white-space: nowrap`). A delay, remote learning and an early dismissal have the same chip
@@ -42,6 +43,19 @@ import SwiftUI
 
 struct SchoolCallout: View {
     let callout: MySchoolModel.Callout
+
+    @ObservedObject private var pictures = SchoolPictures.shared
+
+    /// The side of a person's own picture of the school in the capsule, whose round end its corners keep clear of.
+    static let picture: CGFloat = 26
+
+    init(callout: MySchoolModel.Callout) {
+        self.callout = callout
+    }
+
+    private var hasPicture: Bool {
+        callout.school.flatMap { school in pictures.picture(of: school) } != nil
+    }
 
     var body: some View {
         // At its own width the first form is drawn, the draft's: neither word wraps
@@ -108,6 +122,20 @@ struct SchoolCallout: View {
 
     /// The name and the chip in the capsule of glass.
     private func capsule(narrowed: Bool) -> some View {
+        HStack(spacing: 0) {
+            SchoolPicture(school: callout.school, size: SchoolCallout.picture, gap: 8)
+            words(narrowed: narrowed)
+        }
+        .padding(.leading, hasPicture ? 7 : CGFloat(Bands.length(Band.calloutLeading)))
+        .padding(.trailing, CGFloat(Bands.length(callout.chip == nil ? Band.calloutTrailingNoChip : Band.calloutTrailing)))
+        .frame(minHeight: CGFloat(Bands.length(Band.calloutHeight)))
+        .glassEffect(
+            Glass.regular,
+            in: RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.calloutRadius)), style: RoundedCornerStyle.circular)
+        )
+    }
+
+    private func words(narrowed: Bool) -> some View {
         HStack(spacing: CGFloat(Bands.length(Band.calloutGap))) {
             if narrowed {
                 ShownLabel(callout.name)
@@ -127,13 +155,6 @@ struct SchoolCallout: View {
             }
             chip
         }
-        .padding(.leading, CGFloat(Bands.length(Band.calloutLeading)))
-        .padding(.trailing, CGFloat(Bands.length(callout.chip == nil ? Band.calloutTrailingNoChip : Band.calloutTrailing)))
-        .frame(minHeight: CGFloat(Bands.length(Band.calloutHeight)))
-        .glassEffect(
-            Glass.regular,
-            in: RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.calloutRadius)), style: RoundedCornerStyle.circular)
-        )
     }
 }
 

@@ -370,8 +370,20 @@ struct LiveRoots: Equatable {
         }
     }
 
+    /// Whether a file's reads say which root to read from. The one of the open schools does not: it is read beside the
+    /// others, and a host that lacks it alone must not turn them to the other root, or off it.
+    private static func tells(_ file: LiveFile) -> Bool {
+        return file != .opens
+    }
+
     /// The root whose answer is taken is remembered (`took`, and the second's 404 or 410).
     private mutating func took(_ file: LiveFile, _ place: RootPlace, _ said: RootSaid, at now: LiveMoment) {
+        guard LiveRoots.tells(file) else {
+            if place == .second {
+                given[file] = Given(at: now.wall, said: said)
+            }
+            return
+        }
         switch place {
         case .first:
             // The live host's error is its answer, and says nothing of where to read.
@@ -396,7 +408,7 @@ struct LiveRoots: Equatable {
         }
         read.isSecondOut = true
         // Nothing is remembered of a read the app was put away during, or of other roots than these.
-        guard !read.wasAway, read.pair == pair else {
+        guard !read.wasAway, read.pair == pair, LiveRoots.tells(read.file) else {
             return
         }
         secondSince = nil

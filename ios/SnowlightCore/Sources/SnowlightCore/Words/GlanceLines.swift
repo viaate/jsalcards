@@ -23,10 +23,11 @@ enum GlanceLines {
         )
     }
 
-    /// "Closed today", "Posted 5:42 AM", the school; the other statuses in the same way.
+    /// "Closed today", "Posted 5:42 AM", the school; the other statuses in the same way. With a chance for the day after
+    /// (`next`), "Tomorrow 41%" stands in the second line, but not in the place of when a late start begins.
     static func posted(
         _ row: StatusRow, day: String, which: PostedDay, school: HomeSchool, name: ShownText?, made: Int64?, isOld: Bool, viewer: String?, now: Int64,
-        around: NightPosted? = nil
+        around: NightPosted? = nil, next: MySchoolModel.Chance? = nil
     ) -> Glance? {
         guard let tag = tag(day), let dayLine = try? AppFormat.dayLine(day) else {
             return nil
@@ -37,6 +38,7 @@ enum GlanceLines {
         let isClosed = key == .closed
         let line = which == .today ? words.today : words.tomorrow
         var second: [ShownText] = []
+        var secondSpoken: ShownText?
         var firsts = [line, spaced(short, which == .today ? AppWords.today : AppWords.tomorrow)] + (isClosed ? [] : [spaced(short, dayName(tag))])
         if isOld {
             second = made.map { stamped(SiteWords.liveUpdated, $0, viewer: viewer, now: now) } ?? []
@@ -45,6 +47,9 @@ enum GlanceLines {
             // The day stands in the second line, so the first is the status alone, whole: "Early tomorrow" would say another
             // thing, and the day twice would leave the sign no room.
             firsts = [words.on]
+        } else if let coming = next {
+            second = [spaced(capital(.tomorrow), joined(coming.number, coming.percent))]
+            secondSpoken = spaced(percent(coming.number), lowered(SiteWords.chanceNoSchool), AppWords.tomorrow)
         } else if let at = row.announcedAt {
             second = stamped(SiteWords.detailPosted, at, viewer: viewer, now: now)
         }
@@ -55,7 +60,7 @@ enum GlanceLines {
             kind: .posted(key, isOld: isOld),
             round: Glance.Round(ring: isClosed && !isOld ? 1 : nil, word: short, tag: tag),
             lines: Glance.Lines(first: firsts, second: second, third: third(name, day)),
-            spoken: spoken([firsts.first, second.first, name]),
+            spoken: spoken([firsts.first, secondSpoken ?? second.first, name]),
             school: name, day: dayLine, made: made, opens: school,
             night: NightLines.posted(
                 key, word: short, when: which == .today ? AppWords.today : AppWords.tomorrow, time: nightTime(row),

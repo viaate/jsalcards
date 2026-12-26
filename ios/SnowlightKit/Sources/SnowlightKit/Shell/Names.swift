@@ -45,6 +45,11 @@ struct SymbolName {
     /// A saved school's grip.
     static let grip = SymbolName(name: "line.3.horizontal")
 
+    // A person's own picture of a school, in Settings (Picture/PicturePicker.swift).
+    static let more = SymbolName(name: "ellipsis")
+    static let photo = SymbolName(name: "photo")
+    static let trash = SymbolName(name: "trash")
+
     /// The map's locate button: the drawing's own arrow (d3t/app.js `locate`), which is the
     /// system's.
     static let locate = SymbolName(name: "location.fill")

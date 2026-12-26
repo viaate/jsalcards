@@ -115,6 +115,7 @@ final class MySchoolModelTests: XCTestCase {
         var nothings = 0
         var unsaid = 0
         var seasonCards = 0
+        var noneCards = 0
         // ["case", closings, school, schoolZone, viewerZone, now, season, record, answer]
         for entries in read.cases {
             differences.compared()
@@ -235,6 +236,14 @@ final class MySchoolModelTests: XCTestCase {
                     allowed.insert(from.drawnString)
                 }
             }
+            // The app's own card for a school the file has nothing for, where the site has no line.
+            var noneCard: MySchoolModel.Season?
+            if let file = season, model.lead != .cantReach(AppWords.cantReach),
+               let since = try? seasonNoneSince(file, school: school, directory: made.directory, now: now), let from = try? AppFormat.seasonSince(since),
+               schoolStatus(school: school, directory: made.directory, closings: accepted, now: now, zone: zone).today == nil {
+                noneCard = MySchoolModel.Season(key: SeasonWords.key, counts: AppFormat.seasonNone, since: from, isNone: true)
+                allowed.formUnion([SeasonWords.key.drawnString, AppFormat.seasonNone.drawnString, from.drawnString])
+            }
             for word in words where allowed.contains(word) == false {
                 differences.note("\(here): the model offers a word that is not the site's, a status's, a tab's, a name or an app format's: '\(word)'")
             }
@@ -327,11 +336,18 @@ final class MySchoolModelTests: XCTestCase {
             }
             cards += model.cards.count
 
-            // (4) Nothing drawn where the site's panel has no line; a season card exactly where it has one.
+            // (4) Nothing drawn where the site's panel has no line; a season card where it has one, and the app's own
+            // where the file has nothing for the school.
             if siteLines.isEmpty, case .posted = model.lead {
                 differences.note("\(here): a posted status where the site has no line")
             }
-            if (model.season == nil) != (siteSeason == nil) {
+            if siteSeason == nil, model.season != noneCard {
+                differences.note("\(here): the season card \(String(describing: model.season)), not \(String(describing: noneCard))")
+            }
+            if siteSeason == nil, noneCard != nil {
+                noneCards += 1
+            }
+            if siteSeason != nil, model.season == nil {
                 differences.note("\(here): the season card \(String(describing: model.season)), the site's line \(String(describing: siteSeason))")
             }
             let underTheDay = model.posted?.note != nil || model.posted?.details != nil
@@ -341,7 +357,7 @@ final class MySchoolModelTests: XCTestCase {
             }
 
             // (5) The season card's one form (AppFormatTests holds its words) and the ruled district line.
-            if let card = model.season, let found = caseDays {
+            if siteSeason != nil, let card = model.season, let found = caseDays {
                 seasonCards += 1
                 if card != SchoolLines.seasonCard(found.days, since: found.since) {
                     differences.note("\(here): the season card \(card) is not the one of the school's own days")
@@ -367,6 +383,7 @@ final class MySchoolModelTests: XCTestCase {
         XCTAssertGreaterThan(nothings, 100, "the model says that nothing is posted in many cases")
         XCTAssertGreaterThan(unsaid, 0, "a day that cannot be told is somewhere")
         XCTAssertGreaterThan(seasonCards, 100, "the model draws a season card in many cases")
+        XCTAssertGreaterThan(noneCards, 100, "the model says in many cases that no day was found")
     }
 
     private func status(of key: StatusKey) -> ClosingStatus {

@@ -255,3 +255,10 @@ pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age b
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Month
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Year
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Next
+approved	the lead, Dec 26, 2026, in the brief of the page's app: the season card of a school with no day counted, before "since Oct 26"	No closed, late or remote days found
+approved	the lead, Dec 26, 2026, in the brief of the page's app: a person's own picture of a school, in Settings	Add a picture
+approved	the lead, Dec 26, 2026, in the brief of the page's app: a person's own picture of a school, in Settings	Remove picture
+approved	the lead, Dec 26, 2026, in the brief of the page's app: a person's own picture of a school, in Settings	Only on this iPhone. We never see it.
+pending	proposed by lane real-page, Dec 26, 2026: a person's own picture: in the place of "Add a picture" where there is one	Change picture
+pending	proposed by lane real-page, Dec 26, 2026: a person's own picture: what VoiceOver calls the small menu on the row	Picture
+pending	proposed by lane real-page, Dec 26, 2026: a person's own picture: a photo that cannot be opened	That picture can’t be used. Try another one.

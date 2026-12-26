@@ -547,4 +547,18 @@ enum AppWords {
     static let ageMonth = ShownText("Month")
     static let ageYear = ShownText("Year")
     static let ageGo = ShownText("Next")
+
+    // My School's season card, for a school with no day counted.
+    /// The brief's.
+    static let noDaysFound = ShownText("No closed, late or remote days found")
+
+    // A person's own picture of a school, in Settings (Screens/PictureMenu.swift).
+    /// The three are the brief's.
+    static let addPicture = ShownText("Add a picture")
+    static let removePicture = ShownText("Remove picture")
+    static let pictureStays = ShownText("Only on this iPhone. We never see it.")
+    /// Pending: with a picture there, in the place of the first; what VoiceOver calls the menu; and for a photo that cannot be opened.
+    static let changePicture = ShownText("Change picture")
+    static let picture = ShownText("Picture")
+    static let pictureFailed = ShownText("That picture can’t be used. Try another one.")
 }

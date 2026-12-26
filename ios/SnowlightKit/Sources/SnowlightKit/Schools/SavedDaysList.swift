@@ -7,8 +7,8 @@
 // foot (lead ruling R39), and in Search while nothing is typed, where the schools last searched have them with
 // their towns (Shell/SearchStartList.swift).
 //
-// How they differ from the drawing: the crests and the weather are left out, as everywhere in the app; the
-// home school has the glyph Settings marks it with; a chance has its pie in the shape's place; and a line
+// How they differ from the drawing: the weather is left out, as everywhere in the app; where a crest is
+// drawn stands the picture a person added of their own (Picture/), and with none the name begins at the edge; a chance has its pie in the shape's place; and a line
 // that is longer than its room, as a late start's, goes on under itself, so no word of a day is ever cut. So
 // does a name, on a second line, and at the accessibility sizes on as many as it takes: it ends with the
 // campus, by which alone two schools of one name differ.
@@ -81,29 +81,32 @@ private struct SavedDayLabel: View {
     /// The line box of the day's first line, which its mark is centred on.
     @ScaledMetric(relativeTo: .footnote) private var lineBox: CGFloat = CGFloat(Bands.length(Band.bandLine))
 
+    /// A person's own picture of the school.
+    @ScaledMetric(relativeTo: .headline) private var picture: CGFloat = 34
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 6) {
-                if let name = row.name {
-                    // One line, as drawn, where it fits; the whole name at the accessibility text sizes.
-                    ShownLabel(name)
-                        .typeStyle(.textStrong)
-                        .lineLimit(textSize.isAccessibilitySize ? nil : 2)
-                }
-                if row.isHome {
-                    GlyphName.schoolFill.decorative
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 16, height: 16)
-                }
-            }
-            .foregroundStyle(Color.token(.ink))
-            day
+        HStack(alignment: .center, spacing: 0) {
+            SchoolPicture(school: row.school, size: picture, gap: 12)
+            told
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    private var told: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let name = row.name {
+                // One line, as drawn, where it fits; the whole name at the accessibility text sizes. Nothing stands
+                // beside it, for the home school neither: it is the first.
+                ShownLabel(name)
+                    .typeStyle(.textStrong)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                    .foregroundStyle(Color.token(.ink))
+            }
+            day
+        }
     }
 
     @ViewBuilder private var day: some View {
