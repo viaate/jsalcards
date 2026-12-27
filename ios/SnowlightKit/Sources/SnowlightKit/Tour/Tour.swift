@@ -53,6 +53,8 @@
 //                                 (TourSchools.swift): the UI tests on them, two pictures of Settings,
 //                                 and with storm the pictures of the Map tab's sheet (TourDays.swift)
 //     -tour.weather shown         with -tour.schools storm: the weather outside those schools (TourDays.swift)
+//     -tour.alerts <state>, -tour.storm <state>, -tour.notice <kind>
+//                                 the switch for alerts, a storm card and an alert (TourAlerts.swift)
 //     -tour.recent shown          with -tour.schools: schools were opened from Search before (TourSchools.swift)
 //     -tour.page <fixture>        the page of any school open over the screen named, from a My School
 //                                 fixture (TourDays.swift); over -tour.fixture, once the app is back
@@ -707,6 +709,9 @@ enum Tour {
         }
         if let fixture = plan.fixture {
             Tour.note("read the My School fixture " + fixture.name + fixture.zoneNote + " for the picture " + plan.name)
+        }
+        Task { @MainActor in
+            TourAlerts.begin()
         }
         if plan.makesMap {
             // The map's files the tour hands the style, written at launch, before the map.

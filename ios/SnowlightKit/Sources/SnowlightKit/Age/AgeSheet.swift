@@ -1,12 +1,14 @@
 // The one question about a person's age, for alerts and for friends, which are for people of 13 and older.
 //
 // iOS is asked first, where it has an answer to give (Apple's Declared Age Range, which hands over a range and no date, and
-// asks the person or a parent itself). Where it says nothing, the app asks "When were you born?", a month and a year, with
-// nothing picked at first and no word of why it matters. The answer alone is kept, yes or no; the month and the year are
-// let go. Once there is an answer nobody is asked again: a second try would only teach what to say.
+// asks the person or a parent itself). Where it says nothing, or gives no answer for a while (SnowlightCore's AgeTalk), the app
+// asks "When were you born?", a month and a year, with nothing picked at first and no word of why it matters. The answer alone
+// is kept, yes or no; the month and the year are let go. Once there is an answer nobody is asked again: a second try would only
+// teach what to say.
 //
-// A view that turns such a thing on has `.asksAge(isAsking: $asks) { answer in ... }`. It hears `unknown` where the person
-// closed the question, and may ask again another time.
+// A view that turns such a thing on has `.asksAge(isAsking: $asks) { answer in ... }`. It hears `unknown` where the person closed
+// the question, and may ask again another time. It may hear `young` once more after another answer, where iOS said so late: what
+// was turned on then goes off again.
 
 import DeclaredAgeRange
 import Foundation
@@ -62,42 +64,68 @@ private struct AsksAge: ViewModifier {
     let done: (AgeAnswer) -> Void
 
     @Environment(\.requestAgeRange) private var request
+    @State private var talk = AgeTalk()
     @State private var question: AgeQuestion?
     @State private var showsQuestion = false
-    /// What the person said on the sheet, told once it has gone, so that what comes next can open.
-    @State private var said = AgeAnswer.unknown
 
     func body(content: Content) -> some View {
         content
             .task(id: isAsking) {
-                if isAsking {
+                if isAsking, !showsQuestion {
                     await ask()
                 }
             }
             .sheet(isPresented: $showsQuestion) {
-                end(said)
+                go(on: talk.gone())
             } content: {
                 if let asked = question {
                     AgeSheet(question: asked) { answer in
-                        said = answer
-                        showsQuestion = false
+                        go(on: talk.hear(person: answer))
                     }
                 }
             }
     }
 
     private func ask() async {
-        var answer = Ages.answer
-        if answer == AgeAnswer.unknown, AsksAge.asksThePhone {
-            answer = await PhonesAge(request: request).ask()
-        }
-        guard answer == AgeAnswer.unknown, let next = AgeQuestion(at: DeviceClock.wall(), zone: DeviceClock.zone()) else {
-            end(answer)
+        guard Ages.answer == AgeAnswer.unknown else {
+            end(Ages.answer)
             return
         }
-        said = AgeAnswer.unknown
-        question = next
-        showsQuestion = true
+        talk = AgeTalk()
+        guard let asked = tool else {
+            go(on: talk.hear(phone: AgeAnswer.unknown))
+            return
+        }
+        let wait = AgeWait()
+        // iOS is heard whenever it answers, also long after the app asked itself.
+        Task {
+            let answer: AgeAnswer = await asked.ask()
+            go(on: talk.hear(phone: answer))
+        }
+        while talk.isWaiting {
+            guard (try? await Task.sleep(for: Duration.milliseconds(AgeTalk.quarterMs))) != nil else {
+                return
+            }
+            go(on: talk.waited(isCovered: wait.isCovered))
+        }
+    }
+
+    private func go(on step: AgeTalk.Step) {
+        switch step {
+        case .nothing:
+            break
+        case .opens:
+            question = AgeQuestion(at: DeviceClock.wall(), zone: DeviceClock.zone())
+            if question == nil {
+                go(on: talk.gone())
+            } else {
+                showsQuestion = true
+            }
+        case .closes:
+            showsQuestion = false
+        case .tells(let answer):
+            end(answer)
+        }
     }
 
     private func end(_ answer: AgeAnswer) {
@@ -106,13 +134,14 @@ private struct AsksAge: ViewModifier {
         done(answer)
     }
 
-    /// Every launch but the picture tour's, whose pictures are the app's own.
-    private static var asksThePhone: Bool {
+    /// iOS, on every launch but the picture tour's, whose pictures are the app's own.
+    private var tool: (any AgeTool)? {
         #if DEBUG
-        return TourPlan.ofThisLaunch == nil
-        #else
-        return true
+        guard TourPlan.ofThisLaunch == nil else {
+            return TourAge.tool
+        }
         #endif
+        return PhonesAge(request: request)
     }
 }
 
@@ -201,23 +230,25 @@ struct AgeSheet: View {
         month != 0 && year != 0
     }
 
+    /// Until both are picked it is grey on grey and still to be read, as Pick's own.
     private var go: some View {
-        Button {
+        let word: Token = isPicked ? .onSolid : .ink3
+        let ground: Token = isPicked ? .solid : .fill2
+        return Button {
             answered(AgeAnswer(month: month, year: year, at: DeviceClock.wall(), zone: DeviceClock.zone()))
         } label: {
             ShownLabel(question.go)
                 .typeStyle(.textStrong)
-                .foregroundStyle(Color.token(.onSolid))
+                .foregroundStyle(Color.token(word))
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .background {
                     Capsule()
-                        .fill(Color.token(.solid))
+                        .fill(Color.token(ground))
                 }
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .opacity(isPicked ? 1 : 0.35)
+        .buttonStyle(AsDrawnButtonStyle())
         .disabled(!isPicked)
     }
 }

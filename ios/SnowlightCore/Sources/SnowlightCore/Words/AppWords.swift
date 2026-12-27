@@ -599,7 +599,7 @@ enum AppWords {
     /// Pending: the question.
     static let ageAsks = ShownText("When were you born?")
     /// Pending: the line under it.
-    static let ageNote = ShownText("This stays on your iPhone. We don’t keep the date or send it anywhere.")
+    static let ageNote = ShownText("This stays on your iPhone.")
     /// Pending: the two fields with nothing picked, and the button.
     static let ageMonth = ShownText("Month")
     static let ageYear = ShownText("Year")
@@ -632,6 +632,7 @@ enum AppWords {
     static let changePicture = ShownText("Change picture")
     static let picture = ShownText("Picture")
     static let pictureFailed = ShownText("That picture can’t be used. Try another one.")
+
     // Friends in Call it (Screens/FriendsModel.swift, Words/FriendsLines.swift).
     /// Approved: the friends in Call it: the list's title.
     static let friends = ShownText("Friends")
@@ -726,4 +727,74 @@ enum AppWords {
     static let friendsRemoved = ShownText("You can’t join this group again.")
     /// Pending: too many tries.
     static let friendsSlowDown = ShownText("Too many tries. Try again later.")
+
+    // Alerts (Screens/AlertsModel.swift) and the storm card (Screens/StormFace.swift).
+    /// Pending: Settings: the section's heading.
+    static let alertsTitle = ShownText("Alerts")
+    /// Pending: the button, in Settings and on My School (the brief's words).
+    static let alertsTurnOn = ShownText("Turn on alerts")
+    /// Pending: the one line under it, before iOS asks.
+    static let alertsNote = ShownText("We keep your schools, not your name.")
+    /// Pending: the whole of it, behind the "?" (the brief's words).
+    static let alertsKept = ShownText("We keep an address for your iPhone and your schools on our server to send these. No name, no account.")
+    /// Pending: the "?", as VoiceOver says it.
+    static let alertsMore = ShownText("More about alerts")
+    /// Pending: the server or Apple gave no answer, or no place (the brief's words).
+    static let alertsCant = ShownText("Alerts can’t be turned on right now. Try again later.")
+    /// Pending: for somebody younger.
+    static let alertsYoung = ShownText("Alerts are for people 13 and older.")
+    /// Pending: iOS lets the app show none, over "Open Settings".
+    static let alertsBlocked = ShownText("Off in iPhone Settings.")
+    /// Pending: a choice (the site's words, copy-notify.ts).
+    static let alertsPosted = ShownText("Closings and delays")
+    /// Pending: a choice (the site's words).
+    static let alertsChance = ShownText("Chance alerts")
+    /// Pending: the three steps under it.
+    static let alertsReach = ShownText("When it reaches")
+    /// Pending: the same for VoiceOver (the site's words).
+    static let alertsReachSpoken = ShownText("Alert when the chance reaches")
+    /// Pending: a choice (the site's words).
+    static let alertsEvening = ShownText("Evening check")
+    /// Pending: its time (the site's words).
+    static let alertsSendAt = ShownText("Send at")
+    /// Pending: the heading of the two times (the site's words).
+    static let alertsQuiet = ShownText("Quiet hours")
+    /// Pending: what they hold back, behind the "?".
+    static let alertsQuietHolds = ShownText("No chance alerts in your quiet hours. Closings still come.")
+    /// Pending: the first of the two times.
+    static let alertsQuietFrom = ShownText("From")
+    /// Pending: the same for VoiceOver (the site's words).
+    static let alertsQuietFromSpoken = ShownText("Quiet hours start")
+    /// Pending: the second.
+    static let alertsQuietTo = ShownText("To")
+    /// Pending: the same for VoiceOver (the site's words).
+    static let alertsQuietToSpoken = ShownText("Quiet hours end")
+    /// Pending: a choice (the brief's words).
+    static let alertsStorm = ShownText("Storm mornings")
+    /// Pending: the line under it.
+    static let alertsStormNote = ShownText("On your Lock Screen from 5 AM")
+    /// Pending: when one comes, behind the "?".
+    static let alertsStormMore = ShownText("Storm mornings are for your home school, when its chance is 30% or more.")
+    /// Pending: the button that ends them.
+    static let alertsTurnOff = ShownText("Turn off alerts")
+    /// Pending: a change that did not reach the server.
+    static let alertsNotSaved = ShownText("Not saved yet. We’ll try again.")
+    /// Pending: off, and the server could not be told yet.
+    static let alertsNotGone = ShownText("Still turning off. We’ll try again.")
+    /// Pending: the whole of it, behind the "?".
+    static let alertsNotGoneMore = ShownText("Alerts are off. Our server still has your iPhone’s address. Snowlight tries again when you open it.")
+    /// Pending: an alert on a Lock Screen that hides what alerts say (the brief's words).
+    static let alertsHidden = ShownText("School alert")
+    /// Pending: the storm card's line, before its time (the brief's words).
+    static let stormMorning = ShownText("Storm morning")
+    /// Pending: the storm card, from two on (the brief's words).
+    static let stormNearby = ShownText("Nearby districts are posting closings.")
+    /// Pending: the storm card's stops (the brief's words).
+    static let stormEvening = ShownText("Evening")
+    /// Pending: the storm card's stops (the brief's words).
+    static let stormMidnight = ShownText("Midnight")
+    /// Pending: the storm card's stops (the brief's words).
+    static let stormNow = ShownText("Now")
+    /// Pending: the storm card's stops (the brief's words).
+    static let stormCall = ShownText("School’s call")
 }

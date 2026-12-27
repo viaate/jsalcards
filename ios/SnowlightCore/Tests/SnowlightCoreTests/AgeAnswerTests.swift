@@ -40,7 +40,6 @@ final class AgeAnswerTests: XCTestCase {
         XCTAssertEqual(AgeAnswer(month: 2, year: 2027, at: now, zone: zone), .unknown)
         XCTAssertEqual(AgeAnswer(month: 0, year: 2000, at: now, zone: zone), .unknown)
         XCTAssertEqual(AgeAnswer(month: 13, year: 2000, at: now, zone: zone), .unknown)
-        XCTAssertEqual(AgeAnswer(month: 1, year: 2000, at: now, zone: Data("Nowhere".utf8)), .unknown)
     }
 
     func testOnlyYesOrNoIsKeptAndAnAnswerNotKnownChangesNothing() throws {
@@ -66,7 +65,19 @@ final class AgeAnswerTests: XCTestCase {
         XCTAssertEqual(question.years.first?.text.drawnString, "2027")
         XCTAssertEqual(question.years.last?.number, 1_917)
         XCTAssertFalse([question.title, question.note, question.month, question.year, question.go].contains { $0.drawnString.contains("13") })
-        XCTAssertNil(AgeQuestion(at: now, zone: Data("Nowhere".utf8)))
+    }
+
+    /// A phone set to a zone the site's list does not have still asks, and takes the answer.
+    func testAZoneThatIsNotOnTheListIsReadAsUTC() throws {
+        for name in ["GMT", "Etc/UTC", "GMT-0500", "Asia/Kolkata", "US/Eastern", "Nowhere", ""] {
+            let zone = Data(name.utf8)
+            let question = try XCTUnwrap(AgeQuestion(at: now, zone: zone), name)
+            XCTAssertEqual(question.years.first?.number, 2_027, name)
+            XCTAssertEqual(AgeAnswer(month: 12, year: 2013, at: now, zone: zone), .old, name)
+            XCTAssertEqual(AgeAnswer(month: 1, year: 2014, at: now, zone: zone), .young, name)
+            XCTAssertEqual(AgeAnswer(month: 2, year: 2027, at: now, zone: zone), .unknown, name)
+        }
+        XCTAssertNotNil(AgeQuestion(at: now, zone: Data([0xFF])))
     }
 
     func testAStoreWithoutTheMarkIsAFreshInstall() throws {

@@ -277,6 +277,11 @@ func giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownT
     content.body = text.drawnString
 }
 
+/// What iOS writes on a Lock Screen that hides what alerts say (Alerts/PhoneNotices.swift).
+func giveNoticeName(_ text: ShownText) -> String {
+    text.drawnString
+}
+
 /// Gives a live update's message the words of a `LiveText`: under the picture, the school with what is true of the day,
 /// then when it was so and where the latest is; in the list of chats, the same; and for VoiceOver, the card's own line.
 func giveCardWords(to message: MSMessage, _ layout: MSMessageTemplateLayout, from text: LiveText) {

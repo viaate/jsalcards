@@ -5,6 +5,8 @@ import SwiftUI
 
 @main
 struct SnowlightApp: App {
+    @UIApplicationDelegateAdaptor(SnowlightPhone.self) private var phone
+
     var body: some Scene {
         WindowGroup {
             RootView()

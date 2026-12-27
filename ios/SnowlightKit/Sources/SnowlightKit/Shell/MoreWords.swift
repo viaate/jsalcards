@@ -5,7 +5,7 @@ import SnowlightCore
 import SwiftUI
 
 struct MoreWords: View {
-    /// What VoiceOver calls it: "What friends see".
+    /// What VoiceOver calls it: "What friends see", "More about alerts".
     let name: ShownText
     let words: [ShownText]
 
@@ -19,6 +19,7 @@ struct MoreWords: View {
             HelpMark()
         }
         .buttonStyle(.plain)
+        .fixedSize()
         .accessibilityLabel(name.text)
         .popover(isPresented: $isOpen) {
             if textSize.isAccessibilitySize {

@@ -16,6 +16,8 @@ Four folders arrive here with the tools that make them, and none is edited by ha
 
 Beside them:
 
+- `phones/`: `phones-golden.json`, a byte-for-byte copy of the server's own examples of the calls about
+  alerts (`api/test/phones-golden.json`), which PhoneBookTests holds the app's bodies to.
 - `tour/`: the picture tour's fixtures, each a school, its record and its live files, made
   once from the pipeline's synthetic files (M1 5.1; `tour-chance.json`, route step 1b, holds
   the examples predictions file too; those of My School's other states, route step 9 on, are

@@ -67,6 +67,13 @@ private struct FriendsList: View {
         }
         .asksAge(isAsking: $asksAge) { answer in
             friends.isTooYoung = answer == AgeAnswer.young
+            if answer == AgeAnswer.young {
+                // Said late by iOS, it ends what was begun since.
+                sheet = nil
+                Task {
+                    await friends.endForAge()
+                }
+            }
             if answer == AgeAnswer.old, let own = game.friendsGame, let face = FriendFace.byChance() {
                 sheet = FriendsMake(game: own, face: face)
             }

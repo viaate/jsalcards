@@ -60,8 +60,22 @@ final class FriendsStore: ObservableObject {
         return FriendsStore()
     }
 
+    /// Whether a group can be started or joined with this copy of the app: one built with what alerts and friends share, iOS's
+    /// word on an age among it (project-alerts.yml). In another the page has no word of friends.
+    static var isThere: Bool {
+        #if DEBUG
+        if TourPlan.ofThisLaunch != nil {
+            return true
+        }
+        #endif
+        return ThisApp.hasAlerts
+    }
+
     /// What the page says of them, with the game it shows.
     func model(_ game: FriendsGame?, _ schools: ChosenSchools) -> FriendsModel? {
+        guard book.isIn || FriendsStore.isThere else {
+            return nil
+        }
         var state = FriendsNow(now: game.map { own in own.now } ?? DeviceClock.wall())
         state.isOffline = isOffline
         state.isOver = isOver
@@ -91,6 +105,14 @@ final class FriendsStore: ObservableObject {
         }
         guard let key = line.key() else {
             end()
+            return
+        }
+        // Somebody iOS says is under 13 is in no group, once the server can be told.
+        guard Ages.answer != AgeAnswer.young else {
+            if await gone(key) == nil {
+                clear()
+                isTooYoung = true
+            }
             return
         }
         let game = callIt.friendsGame
@@ -194,6 +216,14 @@ final class FriendsStore: ObservableObject {
                 self.clear()
             }
             return problem
+        }
+    }
+
+    /// The same where iOS says late that the person is under 13. Where the server can't be told now, it is when the group is next
+    /// asked about.
+    func endForAge() async {
+        if await leave() == nil {
+            isTooYoung = true
         }
     }
 
