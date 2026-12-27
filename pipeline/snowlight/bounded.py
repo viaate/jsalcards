@@ -147,12 +147,12 @@ class DeadlineBackend(httpcore.NetworkBackend):
 
     def _addresses(self, host: str, port: int, limit: float | None) -> list[str]:
         found: list[str] = []
-        failed: list[OSError] = []
+        failed: list[Exception] = []
 
         def look() -> None:
             try:
                 found.extend(self._lookup(host, port))
-            except OSError as error:
+            except Exception as error:  # the caller's to raise, never lost with this thread
                 failed.append(error)
 
         thread = threading.Thread(target=look, name="bounded-lookup", daemon=True)
@@ -160,6 +160,8 @@ class DeadlineBackend(httpcore.NetworkBackend):
         thread.join(limit)
         if thread.is_alive():
             raise httpcore.ConnectTimeout(f"{host}: no address in time")
+        if failed and not isinstance(failed[0], OSError):
+            raise failed[0]  # a name no lookup can be made for (UnicodeError), as httpx raises it
         if failed or not found:
             raise httpcore.ConnectError(f"{host}: {failed[0] if failed else 'no address'}")
         return found

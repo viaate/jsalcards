@@ -66,16 +66,18 @@ was waited for already."""
 HISTORY_SECONDS: Final = 120.0
 """The most every page of one alert history read may take together: :data:`HISTORY_PAGES` pages at
 the 2.1 s one took are 84 s."""
-DIRECTORY_SECONDS: Final = 150.0
+DIRECTORY_SECONDS: Final = 300.0
 """The most the requests of one read of the deployed directory may take together, with their retries
 and the pauses between them (the waits for a deploy under way and for the CDN's next copy are apart,
-:data:`~snowlight.directory.deployed.DEPLOY_WAIT` and :data:`EDITION_WAIT`). A whole pass, this
-read in it, takes 16 to 42 s."""
-SITE_SECONDS: Final = 60.0
+:data:`~snowlight.directory.deployed.DEPLOY_WAIT` and :data:`EDITION_WAIT`). It is some 92 small
+requests one after another, 10 to 12 s of asking on Dec 26, 2026, and without it a pass is dark: so
+hosts ten times slower than that are still read, even when no artifact is and the site is read
+twice."""
+SITE_SECONDS: Final = 150.0
 """What GitHub always leaves of :data:`DIRECTORY_SECONDS` to the site itself (its CDN), which has
 the directory too: so a slow GitHub download does not make a pass dark by itself. One read of the
-page, its scripts and its directory files was 87 requests in 8 s on Dec 25, 2026; the site is read
-so twice when no artifact is, and a silent answer (30 s) fits beside them."""
+page, its scripts and its directory files was 87 requests in 9 s on Dec 26, 2026; the site is read
+so twice when no artifact is."""
 WHOLE_SECONDS: Final = 30.0
 """What the small directory artifact leaves to the whole one, before the site's own. At 10 MB/s
 the 140 MB need 14 s; when the small one failed at once, the whole one has its time as well."""

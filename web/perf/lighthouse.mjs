@@ -52,10 +52,11 @@
  * --theme=<id> measures the site with that theme kept on the device, as a
  * returning visitor who has put it on: built with VITE_THEMES_PREVIEW naming
  * it (so a theme waiting for approval, such as Snowball, can be measured
- * before it is released) into dist-theme/, each run's browser keeping the id
- * before the page loads, report in perf/raw/lighthouse-theme-<id>.json. The
- * gates are the site's. CI's perf job measures Snowball so, the one theme a
- * kept device fetches a style sheet for before its first paint.
+ * before it is released) into dist-theme/, each run's tab keeping the id
+ * before the page's first script runs, report in
+ * perf/raw/lighthouse-theme-<id>.json. The gates are the site's. CI's perf job
+ * measures Snowball so, the one theme a kept device fetches a style sheet for
+ * before its first paint.
  *
  * WebGL runs wherever Chrome can run it. On a machine without a GPU that is
  * SwiftShader, a software renderer, which makes every map frame much slower
@@ -77,6 +78,7 @@ import { chromium } from '@playwright/test';
 import lighthouse from 'lighthouse';
 import desktopConfig from 'lighthouse/core/config/desktop-config.js';
 import prettier from 'prettier';
+import puppeteer from 'puppeteer-core';
 
 import { writeFlightsFixture } from './flights-fixture.mjs';
 
@@ -354,20 +356,17 @@ async function audit(config, settings) {
   /** @type {import('lighthouse').Result | null} */
   let lhr = null;
   try {
-    if (THEME !== null) await keepTheme(chrome.port, THEME);
+    const page = THEME === null ? undefined : await tabWithTheme(chrome.port, THEME);
     const running = lighthouse(
       URL_UNDER_TEST,
-      {
-        port: chrome.port,
-        output: 'json',
-        logLevel: 'error',
-        // The kept theme stays: the browser is new each run, so nothing else is kept.
-        ...(THEME === null ? {} : { disableStorageReset: true }),
-        ...settings,
-      },
+      { port: chrome.port, output: 'json', logLevel: 'error', ...settings },
       config,
+      page,
     );
     const result = await Promise.race([running, lost.promise]);
+    // Lighthouse closes a tab it opened itself; this one is ours to close. A navigation that was
+    // never answered has failed before this: it ends as Lighthouse lets go of the tab.
+    await Promise.race([page?.close(), lost.promise]);
     if (result === undefined) throw new Error('Lighthouse returned no result');
     lhr = result.lhr;
   } catch (error) {
@@ -393,10 +392,11 @@ async function audit(config, settings) {
 }
 
 /**
- * Whether the run ended with its navigation unanswered and the tab closed. It happened twice: the
- * tab went silent, Lighthouse ran out its own timeouts one after the other and then closed the tab
- * itself, after 632 s in CI run 46575537659 (the waitlist's desktop #1) and 663 s in 51673088569
- * (the site's desktop #2).
+ * Whether the run ended with its navigation unanswered. On GitHub's machines that happened in 5 of
+ * some 11,700 runs up to December 26, 2026, on the site and on the waitlist, mobile and desktop; what
+ * held them is not known. Lighthouse then runs out its own timeouts one after the other and lets go
+ * of the tab, which ends the navigation: after 632 s in CI run 46575537659 (the waitlist's desktop
+ * #1) and 663 s in 51673088569 (the site's desktop #2).
  *
  * @param {unknown} error
  */
@@ -420,25 +420,28 @@ async function serverAnswers() {
 }
 
 /**
- * Keeps theme `id` on the site in the browser at `port`, as the page does
- * (src/theme/engine.ts), from a page of the site that loads none of the app.
+ * A tab for Lighthouse in the browser at `port`, opened the way Lighthouse opens its own, with theme
+ * `id` kept on the site as the page keeps it (src/theme/engine.ts). It is written as the page
+ * arrives, before any script of the page runs, so a run opens the site once, in the tab Lighthouse
+ * watches, and a navigation never answered there is the one navigationClosed knows. (Until CI run
+ * 52014481586 a second tab wrote it from robots.txt, and there that tab did not load it in 30 s.)
  *
  * @param {number} port
  * @param {string} id
  */
-async function keepTheme(port, id) {
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${String(port)}`);
-  try {
-    const context = browser.contexts()[0] ?? (await browser.newContext());
-    const page = await context.newPage();
-    await page.goto(`${ORIGIN}/robots.txt`);
-    await page.evaluate((kept) => {
-      globalThis.localStorage.setItem('snowlight:theme', JSON.stringify({ id: kept }));
-    }, id);
-    await page.close();
-  } finally {
-    await browser.close();
-  }
+async function tabWithTheme(port, id) {
+  const browser = await puppeteer.connect({
+    browserURL: `http://127.0.0.1:${String(port)}`,
+    defaultViewport: null,
+  });
+  const page = await browser.newPage();
+  // A string, as the scripts' tsconfig has no DOM types. Lighthouse's blank page comes first, and
+  // has no storage to write to.
+  await page.evaluateOnNewDocument(
+    `if (origin === ${JSON.stringify(ORIGIN)}) ` +
+      `localStorage.setItem('snowlight:theme', ${JSON.stringify(JSON.stringify({ id }))});`,
+  );
+  return page;
 }
 
 /**

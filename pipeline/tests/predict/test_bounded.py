@@ -107,6 +107,13 @@ def test_an_upload_the_host_does_not_take_ends_in_its_time() -> None:
     assert isinstance(error, httpx.WriteTimeout), error
 
 
+def test_a_name_no_lookup_can_be_made_for_is_raised_as_httpx_raises_it() -> None:
+    # A label over 63 characters: the lookup refuses it before it asks anyone. The sender of the
+    # notifications drops such an address for good (UnicodeError), and must still see it.
+    with client() as http, pytest.raises(UnicodeError):
+        http.get("https://" + "a" * 64 + ".weather.test/")
+
+
 def test_an_answer_past_its_bytes_is_not_kept() -> None:
     with slow_host.host(slow_host.answers(b"x" * 200_000)) as base:
         with client(seconds=20.0, most=100_000) as http, pytest.raises(httpx.ReadError):

@@ -93,6 +93,9 @@ A test that fails only because its machine was busy holds up a fix. So:
   `web/e2e/waits.ts` waits for the fonts this way.
 - When speed is what the test proves, give it its own limit and say so. Read the time where a busy
   machine does not stretch it: the page's own clock, CPU time, or the best of several runs.
+- In such a test, fix the date alone (`fixDate` in `web/e2e/flights.spec.ts`), not with Playwright's
+  `page.clock`. That clock runs the page's timers too, and when the map holds the page for 8 s, a
+  timer set right after it can run 8 s late.
 - Set the clock and the time zone when a date matters. Never count on the day being the same at the
   end of a test as at its start.
 - After changing a test, break the code on purpose and see the test fail. Then put it back.
