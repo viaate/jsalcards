@@ -95,11 +95,11 @@
     {
       "row": "7",
       "piece": "the dust, every school's dot from points.bin, drawn by the same custom layer from zoom 5 to 10 (dots.ts)",
-      "why": "the same; and the app draws the whole country by its schools, where the site has none from zoom 5 out",
-      "replacement": "one circle layer at every zoom, right under the archive's own, over the source school-dust, which the app puts its own in the place of (Map/SchoolDots.swift); the site's curve, with the app's own numbers further out; and the archive's dots come in from nothing between zoom 9 and 9.5, since this engine adds up what the site's layer takes the brighter of",
+      "why": "the same; and the app draws the whole country by its schools, where the site's fade away toward zoom 5",
+      "replacement": "one circle layer at every zoom, right under the archive's own, over the source school-dust, which the app puts its own in the place of (Map/SchoolDots.swift); the site's curve from zoom 9 in, with the app's own numbers further out and the country's lines quieter under them; and the archive's dots come in from nothing between zoom 9 and 9.5, since this engine adds up what the site's layer takes the brighter of",
       "proof": "the check (every piece read); the pictures light-map-dots, dark-map-dots, light-myschool-dots and dark-myschool-dots",
       "part": 2,
-      "layers": ["school-light", "school-dots"],
+      "layers": ["school-light", "school-dots", "us-states-simple", "us-outline-simple"],
       "newSources": ["school-dust"],
       "newLayers": ["school-dust"]
     },

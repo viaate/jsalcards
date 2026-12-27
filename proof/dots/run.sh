@@ -1,6 +1,5 @@
 #!/bin/bash
-# A try, on one branch only: run.sh tour (the tour's own pictures with the dots, and the archive over the network, also
-# with the engine as it was) or run.sh real (the app on the real site, and what the dots cost). All of it is in out/.
+# A try, on one branch only: run.sh tour (the tour's whole map list) or run.sh real (the app on the real site, and what the dots cost). All of it is in out/.
 # It ends well whatever it finds: what it found is in the log and in out/.
 set -uo pipefail
 PART=${1:?tour or real}
@@ -28,21 +27,12 @@ engine_of_now() { git checkout -q -- ios/SnowlightKit/Sources/SnowlightKit/Map/M
 
 if [ "$PART" = tour ]; then
   build Debug debug || exit 0
-  # The tour's map list, but for the pictures this is about.
-  node proof/dots/few.mjs
   xcrun swiftc -O ios/tools/pixels.swift -o "$RUNNER_TEMP/pixels" || true
   TOUR_SET=map bash ios/tools/tour.sh > "$OUT/tour.log" 2>&1; say "the tour ended with $?"
   grep -E "::error|::warning|dots from the archive|every school's dot|seconds to idle|identity|gzip" "$OUT/tour.log" | head -60
   cp -R ios/out/full "$OUT/full"; cp -R ios/out/words "$OUT/words"; cp -R ios/out/logs "$OUT/logs"
   "$RUNNER_TEMP/pixels" ios/out/full > "$OUT/pixels.txt" 2>&1; say "the points ended with $?"
-  grep -E "dots|archive|lights|WRONG" "$OUT/pixels.txt" | head -60
-  # The same check with the engine as it was: it must find it out.
-  rm -rf ios/out
-  engine_as_it_was
-  build Debug debug-as-it-was || exit 0
-  ONLY=map-archive TOUR_SET=map bash ios/tools/tour.sh > "$OUT/tour-as-it-was.log" 2>&1; say "with the engine as it was, the tour ended with $?"
-  grep -E "map-archive|dots from the archive|gzip" "$OUT/tour-as-it-was.log" | head -30
-  mkdir -p "$OUT/was"; cp -R ios/out/full/dark "$OUT/was/" 2>/dev/null
+  grep -E "map-dots|myschool-dots|archive|national|WRONG" "$OUT/pixels.txt" | head -80
   exit 0
 fi
 

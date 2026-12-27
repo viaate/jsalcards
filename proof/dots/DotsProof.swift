@@ -215,6 +215,7 @@ import UIKit
 extension MapHostWatch {
     @objc(mapViewDidFinishRenderingFrame:fullyRendered:renderingStats:)
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
-        DotsProof.frame(renderingStats.encodingTime * 1000, renderingStats.renderingTime * 1000, fullyRendered)
+        let encoding = renderingStats.encodingTime * 1000, rendering = renderingStats.renderingTime * 1000
+        MainActor.assumeIsolated { DotsProof.frame(encoding, rendering, fullyRendered) }
     }
 }

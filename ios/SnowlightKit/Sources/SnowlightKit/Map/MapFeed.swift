@@ -6,7 +6,7 @@
 // The live files are the live school's own reads: the feed asks for none of its own. What it
 // reads itself is the site's: its list of files, and from it the schools' places (points.bin,
 // 13 bytes a school), once a run and again when the live files come of another edition of the
-// directory; the school archive the map engine reads by that list's name. Neither is asked for
+// directory, for the lights and for every school's dot (Map/SchoolDots.swift); the school archive the map engine reads by that list's name. Neither is asked for
 // before a school is shown or the country's map is, and a read that fails is tried again while the app is in front,
 // each wait twice the last, from 5 seconds to 4 minutes.
 //
@@ -25,16 +25,16 @@
 // rows, a school's page and a card are made again at every step of the live school's, as My School is.
 //
 // The map behind the panels waits for nothing. It opens as the strip of map around one school, so it is
-// made at once, without the archive that holds the dots of every school there is, and it stands at the
+// made at once, without the archive that holds every school's dot and name for a closer look, and it stands at the
 // school from the first page on: where that is, is kept with the school from the time it was picked
-// (`expect`). Its lights come when the files have, and every school's dot once the list says where the archive
+// (`expect`). Its lights and dots come when the files have, and the archive's own once the list says where it
 // is, since a hand can move it to any place and a dot on it can be tapped: its style is then loaded again.
 // On the open iPhone Duo the bundled outline of the country is what the app opens on, whatever the network
 // does, and the feed starts with no school, behind Pick your school (Pick/CountryMap.swift). On every phone it
 // does so too once Pick was put off: the Map tab's map is then the whole country's.
 //
 // The Map tab's is the whole map. It is made once the list says where the archive is, so that it loads its
-// style once; after two seconds without it, and at once on the open Duo or with no school picked, it is made with no school dots,
+// style once; after two seconds without it, and at once on the open Duo or with no school picked, it is made without it,
 // and the style is loaded again when the archive's address comes. Its view is made when that tab is
 // opened, and never for My School.
 //

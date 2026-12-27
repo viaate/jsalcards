@@ -454,10 +454,22 @@ function sizeAt(value, zoom) {
 }
 
 /**
- * Row 7's sizes and strengths further out than the site's own, by zoom: the app draws the whole country by its
- * schools, where the site has none from zoom 5 out. Found by eye on a phone's window, with every school there is.
+ * Row 7's dots further out than the archive's, by zoom: the app draws the whole country by its schools, where the
+ * site's fade away and are gone at zoom 5. Found by eye on a phone's window, with every school there is. The sizes are
+ * the site's own from zoom 6; the strengths meet its curve at zoom 9, since on the way out from there the site's go
+ * down to nothing. Where schools stand close their strengths add up, so far out the color is held at a gray: a
+ * crowded city ends at that gray and never at white. The country's own lines are quieter under them until zoom 5.5.
  */
-const FAR_DOTS = { radius: [[3, 0.5]], opacity: [[3, 0.2]] };
+const FAR_DOTS = {
+  radius: [[2, 0.48], [3, 0.52], [4, 0.56], [5, 0.62]],
+  opacity: {
+    dark: [[2, 0.27], [3, 0.3], [4, 0.34], [5, 0.38], [6, 0.42], [7, 0.47], [8, 0.56]],
+    light: [[2, 0.34], [3, 0.36], [4, 0.39], [5, 0.42], [6, 0.45], [7, 0.49], [8, 0.57]],
+  },
+  color: { dark: [[2, '#c8c8c8'], [5, '#dcdcdc']], light: [[2, '#7d858f'], [5, '#646c76']] },
+  colorWhole: 7,
+  lines: [3, 0.6],
+};
 
 /** Holds a table of SnowlightCore's State/MapMarks.swift to a mark's radius and ring as drawn, from the first zoom it is drawn at. */
 function heldMarks(name, radius, ring) {
@@ -633,18 +645,17 @@ const REPLACE = {
   /**
    * Row 7: every school's dot from the app's own list of their places, which the app puts in (Map/SchoolDots.swift):
    * one circle layer from the national view in, right under the archive's own dots, which the site's tiles hold from
-   * zoom 9. One curve for both, the site's (dots.ts), from the first zoom at which it draws anything; FAR_DOTS further
-   * out. The site keeps the brighter of a dot drawn twice; this engine adds the two up, so the archive's come in from
+   * zoom 9. One curve for both, the site's (dots.ts) from there in and FAR_DOTS further out. The site keeps the brighter of a dot drawn twice; this engine adds the two up, so the archive's come in from
    * nothing at the site's own first zoom to whole where the dots are whole, and no dot jumps as its tile comes.
    */
-  7(style, row, site) {
+  7(style, row, site, geo, appearance) {
     const { SCHOOL_DOT_RADIUS, SCHOOL_DOT_OPACITY, SCHOOL_DOTS_FROM, dotAt } = site['map/basemap/dots.ts'];
-    const [below, dots] = row.layers.map((id) => layerOf(style, id, row.row));
+    const [below, dots, ...lines] = row.layers.map((id) => layerOf(style, id, row.row));
     const [source] = row.newSources;
-    const drawn = SCHOOL_DOT_OPACITY.filter(([, value]) => value > 0);
+    const joined = (far, site) => [...far, ...site.filter(([zoom]) => zoom > far.at(-1)[0])];
     const curves = {
-      radius: [...FAR_DOTS.radius, ...SCHOOL_DOT_RADIUS],
-      opacity: [...FAR_DOTS.opacity, ...drawn],
+      radius: joined(FAR_DOTS.radius, SCHOOL_DOT_RADIUS),
+      opacity: joined(FAR_DOTS.opacity[appearance], SCHOOL_DOT_OPACITY),
     };
     for (const [name, stops] of Object.entries(curves)) {
       if (stops.some(([zoom, value], i) => i > 0 && (zoom <= stops[i - 1][0] || value < stops[i - 1][1]))) throw new Stop(EXIT_DIFFERS, `row 7: the dots' ${name} goes back on its way in: ${JSON.stringify(stops)}`);
@@ -655,8 +666,18 @@ const REPLACE = {
       id: row.newLayers[0],
       type: 'circle',
       source,
-      paint: { 'circle-radius': byZoom(...curves.radius.flat()), 'circle-color': dots.paint['circle-color'], 'circle-opacity': byZoom(...curves.opacity.flat()), 'circle-pitch-alignment': 'map' },
+      paint: {
+        'circle-radius': byZoom(...curves.radius.flat()),
+        'circle-color': byZoom(...FAR_DOTS.color[appearance].flat(), FAR_DOTS.colorWhole, dots.paint['circle-color']),
+        'circle-opacity': byZoom(...curves.opacity.flat()),
+        'circle-pitch-alignment': 'map',
+      },
     });
+    for (const line of lines) {
+      const value = line.paint['line-opacity'];
+      if (!sameJson(value, byZoom(5.5, 1, 6, 0))) throw new Stop(EXIT_DIFFERS, `row 7: '${line.id}' does not go as the app's quieter one starts from: ${JSON.stringify(value)}`);
+      value.splice(3, 0, ...FAR_DOTS.lines);
+    }
     for (const key of ['circle-opacity', 'circle-stroke-opacity']) {
       const value = dots.paint[key];
       if (value[3] !== dots.minzoom || value[4] !== dotAt(SCHOOL_DOT_OPACITY, dots.minzoom) || value[5] !== SCHOOL_DOTS_FROM || value[6] !== 1) throw new Stop(EXIT_DIFFERS, `row 7: '${dots.id}' does not start with the site's own curve in its ${key}: ${JSON.stringify(value)}`);
