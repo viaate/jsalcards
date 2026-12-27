@@ -509,7 +509,7 @@ left and the top:
 | `<look>-map` (no school picked), `<look>-map-offline`, `-updated`, `-unreached` (nothing on the map, and why) | 91%, 52% | the map's ground within 8, at the Atlantic: `mapBg` light, `#000000` dark. That it is the map of the whole country its facts say |
 | `<look>-myschool`, `-callit` (no school picked) | the boxes from 42% to 58% across: 39% to 43%, 46% to 51%, 56% to 59% | at least 40, 60 and 60 from the `page` color: the tab's glyph, its words, the button that opens Pick |
 | settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
-| settings but `-saved` and `-install` | x 50%, every point from 37% to 41% | the `page` color: no Outside screen row on an iPhone |
+| settings but `-saved` and `-install` | x 60%, every point from 37% to 41% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
 | `light-settings-install` (the `map` job: the same, and when this copy stops opening) | as `-saved`; and x 14% to 50%, some point from 71% to 75%, from 76% to 79% and from 83% to 88% | the same; and at least 60 from the `page` color: the line, the button under it and the last row's words |
 | every `<look>-settings*` on the iPhone, at its last row | the boxes from 19, 434 to 20, 448 pt and from 66, 445 to 330, 460 pt; lower where more stands over the last lines: on `-first` 53, `-forced-row` 141.5, `-saved` and `-picture` 196, `-install` 294 | at least 16 from the `page` color: the thin ring round the app's mark; at most 170 from it: the two links, no stronger than `ink2` |
@@ -524,7 +524,7 @@ left and the top:
 | `<look>-myschool-closed-next`, `<look>-myschool-closed-friday`, `light-myschool-closed-first`, `light-myschool-closed-cold` (a closed day with all its cards) | `<look>-myschool-closed`'s points, the ground at 3% across, the tab points printed only (a card may lie behind the bar's glass); on `-next`, `-first` and `-cold` the first three ink lines | as on `-closed` |
 | the same | the boxes x 65% to 94%, y 43% to 45% and x 72% to 94%, y 47% to 48%; on `-next` x 10% to 90%, y 66% to 68% and y 83% to 85%; on `-friday` x 10% to 90%, y 75% to 77%; on `-first` and `-cold` x 9% to 50%, y 74% to 75%; on `-cold` x 85% to 94%, y 43% to 45% | some point of each at least 60 from the ground it lies on, `sheet` for the first two and `fill` for the rest: the day's forecast beside the big word, and its title; the bars of the night and the marks of the school year's strip; those marks; a dot for each school around; how cold it feels, right of its sign. Worked out from the lengths, and so drawn in run 51722281669, and `-cold` in run 51740269524 |
 | `<look>-myschool-map` (the `map` job: the same day over a made-up town) | `-closed-next`'s points but 5%, 23%; 82%, 9% and 59%, 20%; the boxes x 22% to 50%, y 22% to 25% and x 70% to 95%, y 27% to 28% | as there; two schools of the town, lit, at least 60 from `mapBg`; its streets, some point at least 24 from it; whose map it is, some point at least 120 from it |
-| `<look>-callit-town` (the `map` job: Call it over that same town) | `<look>-callit-picked`'s points but 5%, 23%, and the town's own of the line above | as there |
+| `<look>-callit-town` (the `map` job: Call it over that same town) | `<look>-callit-picked`'s points but 5%, 23%, and the town's own of the line above, its last box from y 30% to 31% | as there, but the two schools within 12 of `mapBg`: after 3:30 PM the map is tomorrow's, and nobody has posted for it |
 | `light-myschool-moved`, `dark-myschool-away` (the `map` job: that town moved by a hand) | `-closed-next`'s points but 5%, 23% and 43%, 17%; on `-moved` 26%, 21% and 41%, 24%; on `-away` 20%, 14% | as there; the closed marker's core within 12 where the map took it, and a school of the town, lit, at least 60 from `mapBg`; on `-away` the other of the two. The round button that goes back to the school is judged by eye |
 | `light-myschool-closed-ax5`, `light-myschool-closed-next-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
 | `light-*-ax5` of the `map` job (the largest text size, "At the largest text sizes" below) | 90%, 23% on Pick; 5%, 23% on My School; 2%, 90% on its Why page; 2%, 60% on Search, Settings and a school's page; 3%, 60% on the map | `mapBg` on the first two and white on the third, each within 8: the ground, where no text stands at any size; on the map printed only. The rest is judged by eye |
@@ -1390,6 +1390,7 @@ Duo `duo-closed-light-myschool-why` (`tour-chance`). The last four were first dr
 no school) what is scrolled up fades out before it reaches the clock and the battery (`Panel/ClockVeil.swift`): the page's own color lies
 behind them once the page is scrolled, and nothing of it is there at rest.
 
+The Why page has such a color behind its bar too, the map's, down to under the title's second line: iOS's own fade let the big title run into the day.
 Under the Why page's bar the page asks for iOS's soft fade (`.scrollEdgeEffectStyle(.soft, for: .top)`).
 iOS 26 fades there by itself; iOS 27, left to itself, drew a flat band that ended in a line 115.7 pt down,
 on all three of its Why pictures. With the soft fade there is no line: on the three of iOS app run 51689163344
@@ -2060,7 +2061,7 @@ page, and on the `map` job `light-search-saved`, `dark-search-saved` and, in the
 `light-search-open-saved` (`-tour.schools storm -tour.recent shown`: three schools saved, with their days, and three
 opened before); no tour launch reads the site's list.
 
-**The UI tests** (`UITests/SchoolsTapTests.swift`, eleven, on the `ui` job, in the map's group, which
+**The UI tests** (`UITests/SchoolsTapTests.swift`, twelve, on the `ui` job, in the map's group, which
 has the time for them) do it by hand: Pick opens, a made-up name is typed, its school tapped,
 Continue lands on My School and Settings lists it as home; in Search a tap opens a school's page, which
 offers it as home or saved, then, saved, as home only, and changes nothing when it is closed; with the field emptied again the school opened
@@ -2536,7 +2537,7 @@ clock again each time it is shown, so tiles that 9 PM has closed are never drawn
 
 Two more states are for the pictures of friends, on the same Monday at 88% (`tour-callit-sure`), when no flakes can go on: `unpicked` and `sure`.
 
-Seven UI tests (`UITests/CallItTapTests.swift`) tap on those states with a finger: the other tile takes the pick and costs no flakes; the "?" opens How it works with "no cash value" in view, and All rules behind it; an amount brings its button,
+Nine UI tests (`UITests/CallItTapTests.swift`) tap on those states with a finger: the other tile takes the pick and costs no flakes; the "?" opens How it works with "no cash value" in view, and All rules behind it; an amount brings its button,
 100 go on Closed and leave the balance, the other tile is no button meanwhile, and sold they are back; Monday's wrong Closed keeps its card
 through Tuesday's pick, and "My school was closed" in the opened card gives back the 100 that an old game had on it; "Yes" answers the question, and the win stands in its place;
 under Monday's card the button of an amount chosen, and the line under it, end over the tab bar; and at the largest text size every button of the page is inside the
