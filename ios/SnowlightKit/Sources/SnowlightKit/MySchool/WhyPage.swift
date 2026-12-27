@@ -618,13 +618,15 @@ private struct WhyArrow: View {
     }
 }
 
-/// The words a tap on a row opens, under it.
+/// The words a tap on a row opens, under it. A count in them stands on one line, but at the accessibility text sizes.
 private struct WhyRest: View {
     let words: ShownText?
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         if let said = words {
-            ShownLabel(said)
+            ShownLabel(textSize.isAccessibilitySize ? said : said.counted)
                 .typeStyle(.sub)
                 .foregroundStyle(Color.token(.ink2))
                 .fixedSize(horizontal: false, vertical: true)
