@@ -1119,7 +1119,8 @@ spec's section 3; LEAD-RULINGS R17 to R23), and nothing else:
   line is "Tuesday, January 12" (the site's weekday, the app's month table, approved through
   the draft).
 - **What the system draws:** the callout's glass (Liquid Glass), the tab bar with only the
-  draft's four icons, the search button with the system's magnifier, the status bar (the
+  draft's four icons and the chosen one's ink (black on light glass, white on dark, whichever look the app is in:
+  iOS turns the glass by what lies under it; `RootView.colorTabs`), the search button with the system's magnifier, the status bar (the
   tour's override: 6:55, or 4:15 for tomorrow), the scroll edge effect above the tab bar
   (a faint neutral grey over the panel near the bar), the home indicator (never in a
   simulator picture); on the closed Duo the system's side column, icons only. The panel is
