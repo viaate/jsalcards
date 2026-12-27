@@ -114,9 +114,12 @@ public struct PanelHeights: Equatable, Sendable {
     }
 
     /// My School's panel over the one map: its page's `rest`, the saved schools' `list` (`mapSheetPlace`'s highest; nil with fewer than two), and
-    /// the row (`lowered`). A list too near to the page or to the row to be a place of its own is left out, never the row for it.
+    /// the row (`lowered`). The row is never left out, or the panel could not be let down: with a low rest and very large text on a small
+    /// phone it stands `least` under the page, in whole points, and its last words may then lie under the tab bar; but never lower than the
+    /// bar's own top, where nothing of it would be seen. A list too near to the page or to the row to be a place of its own is left out.
     public static func onMap(rest: Double, list: Double?, row: Double, windowHeight: Double, bottomInset: Double) -> PanelHeights {
-        let low = lowered(row: row, windowHeight: windowHeight, bottomInset: bottomInset)
+        let under = min((rest + least).rounded(.up), windowHeight - bottomInset)
+        let low = max(lowered(row: row, windowHeight: windowHeight, bottomInset: bottomInset), under)
         let between = list.flatMap { low - $0 >= least ? $0 : nil }
         return PanelHeights(highest: rest, others: [between, low].compactMap { $0 })
     }

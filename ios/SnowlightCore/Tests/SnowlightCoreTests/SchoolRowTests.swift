@@ -55,6 +55,42 @@ final class SchoolRowTests: XCTestCase {
         XCTAssertEqual(remote.status, StatusKey.remote)
     }
 
+    /// From 3:30 PM on the page's own day is tomorrow: what was posted for today then has its day's name before it, and after it
+    /// how late, when it ends or when it was posted, as tomorrow's has.
+    func testTodayOnceThePagesOwnDayIsTomorrow() throws {
+        let turn = "2027-01-12T20:30:00Z"
+        for (fixture, before, after) in [
+            ("tour-closed", ["(clock) Posted 5:42\u{00A0}AM", "Closed"], ["Today · Posted 5:42\u{00A0}AM", "Closed"]),
+            ("tour-remote", ["(clock) Posted 6:05\u{00A0}AM", "Remote"], ["Today · Posted 6:05\u{00A0}AM", "Remote"]),
+            ("tour-delayed", ["2-hour delay · Starts at 10:00\u{00A0}AM", "Delayed"], ["Today · 2-hour delay", "Delayed"]),
+            ("tour-early", ["Dismissal at 12:30\u{00A0}PM · 2 hours early", "Early"], ["Today · Dismissal at 12:30\u{00A0}PM", "Early"]),
+        ] {
+            let morning = mySchoolModel(try seen(fixture, at: "2027-01-12T20:29:59Z"))
+            guard case .posted(let own) = morning.lead else {
+                XCTFail("\(fixture): \(morning.lead)")
+                continue
+            }
+            XCTAssertEqual(own.which, PostedDay.today, fixture)
+            XCTAssertEqual(said(schoolRow(morning, kept: kept, offline: nil)), before, fixture)
+            let model = mySchoolModel(try seen(fixture, at: turn))
+            guard case .other(let shown) = model.lead else {
+                XCTFail("\(fixture): \(model.lead)")
+                continue
+            }
+            XCTAssertEqual(shown.which, PostedDay.today, fixture)
+            let row = schoolRow(model, kept: kept, offline: nil)
+            XCTAssertEqual(said(row), after, fixture)
+            XCTAssertEqual(row.status, shown.status, fixture)
+            XCTAssertFalse(row.clock, fixture)
+        }
+        // Posted the evening before, as most are: the time names its own day, and has no room after another.
+        func evening(_ now: String) throws -> SchoolRow {
+            return schoolRow(mySchoolModel(try seen("tour-closed", at: now, posted: [83, 680, nil, 710, 5])), kept: kept, offline: nil)
+        }
+        XCTAssertEqual(said(try evening("2027-01-12T20:29:59Z")), ["(clock) Posted Mon, Jan 11, 7:30\u{00A0}PM", "Closed"])
+        XCTAssertEqual(said(try evening(turn)), ["Today", "Closed"])
+    }
+
     /// Posted at 7 in the evening for tomorrow, which is the page's own day by then: "Closed" alone would be read as today.
     func testClosedTomorrowAsThePagesOwnDay() throws {
         let model = mySchoolModel(try input("tour-tomorrow"))
@@ -79,6 +115,56 @@ final class SchoolRowTests: XCTestCase {
         }
         XCTAssertEqual(shown.which, PostedDay.tomorrow)
         XCTAssertEqual(said(schoolRow(model, kept: kept, offline: nil)), ["Tomorrow · Posted 12:58\u{00A0}PM", "Closed"])
+    }
+
+    /// Posted before today began, for tomorrow: "Posted Fri, Jan 15, 7:12 PM" has no room after the day's name, so that stands
+    /// alone; how late a late start is still follows it.
+    func testTomorrowPostedOnAnEarlierDay() throws {
+        for (fixture, isOwn) in [("tour-tomorrow", true), ("tour-early-posted", false)] {
+            let input = try self.input(fixture)
+            let made = try XCTUnwrap(input.closings).generatedAtMs
+            let midnight = try XCTUnwrap(parseInstant("2027-01-12T05:00:00Z"))
+            let since = Double((made - midnight) / 60_000)
+            var seen: Set<String> = []
+            for (ago, line) in [
+                (since - 1, "Tomorrow · Posted 12:01\u{00A0}AM"), (since, "Tomorrow · Posted 12:00\u{00A0}AM"), (since + 1, "Tomorrow"),
+                (since + 288, "Tomorrow"), (since + 3 * 1_440, "Tomorrow"),
+            ] {
+                let model = mySchoolModel(try self.input(fixture) { fields in
+                    fields["closings"] = Self.postedAll(ago, of: "2027-01-13", in: fields["closings"])
+                })
+                let what = "\(fixture), \(ago) minutes before"
+                switch model.lead {
+                case .posted(let shown):
+                    XCTAssertTrue(isOwn, what)
+                    XCTAssertEqual(shown.which, PostedDay.tomorrow, what)
+                    seen.insert(shown.posted?.drawnString ?? "none")
+                case .other(let shown):
+                    XCTAssertFalse(isOwn, what)
+                    XCTAssertEqual(shown.which, PostedDay.tomorrow, what)
+                    seen.insert(shown.posted?.drawnString ?? "none")
+                default:
+                    XCTFail("\(what): \(model.lead)")
+                }
+                XCTAssertEqual(said(schoolRow(model, kept: kept, offline: nil)), [line, "Closed"], what)
+            }
+            // The page itself says all of it.
+            XCTAssertTrue(seen.contains("Posted Mon, Jan 11, 11:59\u{00A0}PM"), "\(seen)")
+            XCTAssertEqual(seen.count, 5, "\(seen)")
+        }
+        // The day is the one of the clock the time is told by, the viewer's: midnight in New York is the evening before in Honolulu.
+        let far = try row("tour-early-posted") { fields in
+            fields["viewer_zone"] = .string("Pacific/Honolulu")
+            fields["closings"] = Self.postedAll(780, of: "2027-01-13", in: fields["closings"])
+        }
+        XCTAssertEqual(said(far), ["Tomorrow", "Closed"])
+        let late = try row("tour-tomorrow") { fields in
+            fields["closings"] = Self.setting("statuses", of: 1, to: [0, 1, 0], in: fields["closings"])
+            fields["closings"] = Self.setting("shifts", of: 1, to: [120], in: fields["closings"])
+            fields["closings"] = Self.setting("clocks", of: 1, to: [600], in: fields["closings"])
+            fields["closings"] = Self.postedAll(3_000, of: "2027-01-13", in: fields["closings"])
+        }
+        XCTAssertEqual(said(late), ["Tomorrow · 2-hour delay", "Delayed"])
     }
 
     /// A late start tomorrow: the day and how late. When it starts has no room after them, and is on the page.
@@ -129,21 +215,32 @@ final class SchoolRowTests: XCTestCase {
         XCTAssertEqual(said(row), [chance.meaning.drawnString, chance.spoken.drawnString])
         XCTAssertEqual(said(row), ["Chance of no school Tuesday", "62%"])
         XCTAssertNil(row.status)
+        // The calm evening leads with one too.
+        XCTAssertEqual(said(try self.row("tour-calm")), ["Chance of no school Tuesday", "2%"])
     }
 
+    /// In these very words, each as the list of saved schools says it.
     func testNothingPosted() throws {
         let weekend = try row("tour-nothing")
         XCTAssertEqual(said(weekend), ["No school today", nil])
         XCTAssertEqual(weekend.spoken.drawnString, "Synthetic Middle School B · No school today")
-        // As the list of saved schools says it.
-        for fixture in ["tour-nothing", "tour-calm", "tour-open", "tour-now-nothing"] {
-            let model = mySchoolModel(try input(fixture))
+        let school = try input("tour-open")
+        // The same school day with no word of the school's own that it is open.
+        let unsaid = try input("tour-open") { $0["opens"] = nil }
+        for (what, input, words) in [
+            ("tour-nothing", try input("tour-nothing"), "No school today"), ("tour-now-nothing", try input("tour-now-nothing"), "No school today"),
+            ("tour-open", school, "Open today"), ("tour-open, unsaid", unsaid, "No closing or delay on file"),
+        ] {
+            let model = mySchoolModel(input)
             guard case .nothing(let shown) = model.lead else {
+                XCTFail("\(what): \(model.lead)")
                 continue
             }
             let row = schoolRow(model, kept: kept, offline: nil)
-            XCTAssertEqual(row.line, CardLines.nothing(shown.line, off: shown.off), fixture)
-            XCTAssertNil(row.word, fixture)
+            XCTAssertEqual(said(row), [words, nil], what)
+            XCTAssertEqual(row.line, CardLines.nothing(shown.line, off: shown.off), what)
+            XCTAssertNil(row.status, what)
+            XCTAssertFalse(row.clock, what)
         }
     }
 
@@ -173,18 +270,24 @@ final class SchoolRowTests: XCTestCase {
         XCTAssertEqual(schoolRow(model, kept: nil, offline: nil).name, AppWords.yourSchool)
     }
 
-    /// Out of reach it says the page's own line; where the pill over the map has it already, the town.
+    /// Out of reach it says the page's own line; where the pill over the map tells of the connection, in whatever words, the
+    /// town: never a second sentence about it.
     func testNothingIsSaidTwice() throws {
         let model = mySchoolModel(try input("tour-closed").reading(LiveReads(settled: true, online: false, closingsHeldMs: 0)).withNoLiveFile())
         guard case .cantReach(let line) = model.lead else {
             return XCTFail("\(model.lead)")
         }
         XCTAssertEqual(said(schoolRow(model, kept: kept, offline: nil)), [line.drawnString, nil])
-        XCTAssertEqual(said(schoolRow(model, kept: kept, offline: AppWords.today)), [line.drawnString, nil])
-        XCTAssertEqual(said(schoolRow(model, kept: kept, offline: line)), ["Sampleton, MI", nil])
-        // What the pill says changes no other row.
-        let closed = mySchoolModel(try input("tour-closed"))
-        XCTAssertEqual(schoolRow(closed, kept: kept, offline: line), schoolRow(closed, kept: kept, offline: nil))
+        XCTAssertEqual(line.drawnString, "Snowlight can\u{2019}t reach its data right now.")
+        for pill in [AppWords.youreOffline, AppWords.cantReach, line] {
+            XCTAssertEqual(said(schoolRow(model, kept: kept, offline: pill)), ["Sampleton, MI", nil], pill.drawnString)
+            XCTAssertNil(schoolRow(model, kept: nil, offline: pill).line, "no town is known, and it is not said twice for that")
+            // What the pill says changes no other row: none of them is about the connection.
+            for fixture in ["tour-closed", "tour-delayed", "tour-tomorrow", "tour-early-posted", "tour-chance", "tour-nothing", "tour-open"] {
+                let other = mySchoolModel(try input(fixture))
+                XCTAssertEqual(schoolRow(other, kept: kept, offline: pill), schoolRow(other, kept: kept, offline: nil), fixture)
+            }
+        }
     }
 
     func testNoSchool() {
@@ -194,6 +297,25 @@ final class SchoolRowTests: XCTestCase {
     }
 
     // The closings file of a fixture with one thing of it changed ------------------------------------------------
+
+    /// A fixture as it is seen at another moment, its file as old as that makes it; `posted`: how long before the file each closing of its first day was posted.
+    private func seen(_ fixture: String, at now: String, posted: [Double?]? = nil) throws -> MySchoolInput {
+        return try input(fixture) { fields in
+            fields["now"] = .string(now)
+            if let minutes = posted {
+                fields["closings"] = Self.setting("announced", of: 0, to: minutes, in: fields["closings"])
+            }
+        }
+    }
+
+    /// Every closing of a day posted so many minutes before the file was made.
+    private static func postedAll(_ ago: Double, of day: String, in file: JSONValue?) -> JSONValue? {
+        guard let days = file?.fields?["days"]?.items, let at = days.firstIndex(where: { $0.fields?["day"]?.text == day }),
+              let count = days[at].fields?["statuses"]?.items?.count else {
+            return nil
+        }
+        return setting("announced", of: at, to: Array(repeating: ago, count: count), in: file)
+    }
 
     private static func changing(_ day: Int, in file: JSONValue?, _ change: (inout [String: JSONValue]) -> Void) -> JSONValue? {
         guard var fields = file?.fields, var days = fields["days"]?.items, days.indices.contains(day), var one = days[day].fields else {

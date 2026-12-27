@@ -215,6 +215,62 @@ final class PanelHeightsTests: XCTestCase {
         }
     }
 
+    /// The smallest iPhone with its display zoomed, a chance leading, which rests lowest, and the largest text: the row would stand
+    /// 47 under the rest, too near to be a place, and the panel could not be let down. It stands 60 under it instead.
+    func testTheRowIsNeverLeftOut() throws {
+        func onMap(_ rest: Double, list: Double? = nil, box: Double, _ height: Double = 568, _ bottom: Double = 49) -> PanelHeights {
+            return PanelHeights.onMap(rest: rest, list: list, row: PanelRow.height(box: box), windowHeight: height, bottomInset: bottom)
+        }
+        // By the page's own place there.
+        let rests = [MySchoolModel.PanelRest.statusOnly, .details, .chance].map {
+            panelPlace(shape: .bottomBar, rest: $0, windowHeight: 568, bottomInset: 49, safeWidth: 320)?.clear(ofTop: 20).rest
+        }
+        XCTAssertEqual(rests, [205, 196, 237])
+        XCTAssertEqual([203, 260].map { PanelHeights.lowered(row: PanelRow.height(box: $0), windowHeight: 568, bottomInset: 49) }, [284, 284])
+        for box in [203.0, 260] {
+            for list: Double? in [nil, 260, 284, 290, 297, 350] {
+                let all = onMap(237, list: list, box: box)
+                XCTAssertEqual(all.tops, [237, 297], "\(box), \(String(describing: list))")
+                XCTAssertTrue(all.moves)
+                XCTAssertEqual(PanelStop.allCases.map { all.top(of: $0) }, [237, 297, 297])
+                XCTAssertEqual([all.stop(at: 237), all.stop(at: 297)], [PanelStop.page, PanelStop.row])
+                XCTAssertEqual([all.turned(from: 237), all.turned(from: 297)], [297, 237])
+                let up = all.shown(at: 237)
+                let down = all.shown(at: 297)
+                XCTAssertEqual([up.page, up.row, down.page, down.row], [1, 0, 0, 1], "each whole at its own place")
+            }
+        }
+        // Where the row has its room it stands as it did, and the list between.
+        XCTAssertEqual(onMap(237, list: 300, box: 38).tops, [237, 300, 425])
+        XCTAssertEqual(onMap(237, box: 190).tops, [237, 297])
+        XCTAssertEqual(onMap(237, box: 189).tops, [237, 298])
+        // In whole points, as its height is, and so never a hair too near.
+        for rest in stride(from: 224.0, through: 290, by: 0.1) {
+            let all = onMap(rest, box: 260)
+            XCTAssertEqual(all.tops.count, 2, "\(rest)")
+            XCTAssertEqual(all.lowest, max(284, (rest + 60).rounded(.up)), "\(rest)")
+        }
+        // Never under the tab bar's own top, where nothing of it would be seen: no window the app has is so short.
+        XCTAssertEqual(onMap(455, box: 260).tops, [455, 515])
+        XCTAssertEqual(onMap(459, box: 260).tops, [459, 519])
+        XCTAssertEqual(onMap(470, box: 260).tops, [470])
+        // On every phone, by the page's own three rests and however large the text, there is a row, and it is in the window.
+        for phone in MapSheetPlaceTests.phones {
+            for kind in [MySchoolModel.PanelRest.statusOnly, .details, .chance] {
+                let rest = try XCTUnwrap(panelPlace(
+                    shape: phone.shape, rest: kind, windowHeight: phone.height, bottomInset: phone.bottom, safeWidth: phone.width - phone.trailing
+                )?.clear(ofTop: phone.top).rest)
+                for box in stride(from: 38.0, through: 900, by: 7) {
+                    let all = onMap(rest, box: box, phone.height, phone.bottom)
+                    let what = "\(phone.width) x \(phone.height), \(kind), \(box)"
+                    XCTAssertEqual(all.tops.count, 2, what)
+                    XCTAssertGreaterThanOrEqual(all.lowest, rest + 60, what)
+                    XCTAssertLessThanOrEqual(all.lowest, phone.height - phone.bottom - 94, what)
+                }
+            }
+        }
+    }
+
     /// Which place it is at; and after a fold, or with one school left, a list that is not there is the row.
     func testAMissingListIsTheRow() {
         let two = PanelHeights.onMap(rest: 260, list: nil, row: 94, windowHeight: 874, bottomInset: 83)
