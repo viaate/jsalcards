@@ -1,5 +1,5 @@
-// Settings' section on alerts, after Saved schools: the button that turns them on, over one short line of what
-// the server keeps for it, and once they are on what a person wants to be told. It says at all times what is so (SnowlightCore's AlertsModel). No
+// Settings' section on alerts, after Saved schools: the button that turns them on, over one short line of what the server keeps
+// for it, and once they are on what a person wants to be told. It says at all times what is so (SnowlightCore's AlertsModel). No
 // drawing has it: its heading, its rows and its links are the page's own.
 
 import SnowlightCore
@@ -157,8 +157,8 @@ private struct AlertsChoiceRows: View {
         ShownLabel(rows.quiet)
             .typeStyle(.textStrong)
             .foregroundStyle(Color.token(.ink))
-        .padding(.top, 13)
-        .padding(.bottom, 4)
+            .padding(.top, 13)
+            .padding(.bottom, 4)
         times(rows.quietFrom, rows.quietFromSpoken, rows.hours, desk.choices.quietFrom) { $0.setQuiet(from: $1) }
         times(rows.quietTo, rows.quietToSpoken, rows.hours, desk.choices.quietTo) { $0.setQuiet(to: $1) }
     }

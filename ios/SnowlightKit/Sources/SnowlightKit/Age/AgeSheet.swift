@@ -2,13 +2,13 @@
 //
 // iOS is asked first, where it has an answer to give (Apple's Declared Age Range, which hands over a range and no date, and
 // asks the person or a parent itself). Where it says nothing, or gives no answer for a while (SnowlightCore's AgeTalk), the app
-// asks "When were you born?", a month and a year, with
-// nothing picked at first and no word of why it matters. The answer alone is kept, yes or no; the month and the year are
-// let go. Once there is an answer nobody is asked again: a second try would only teach what to say.
+// asks "When were you born?", a month and a year, with nothing picked at first and no word of why it matters. The answer alone
+// is kept, yes or no; the month and the year are let go. Once there is an answer nobody is asked again: a second try would only
+// teach what to say.
 //
-// A view that turns such a thing on has `.asksAge(isAsking: $asks) { answer in ... }`. It hears `unknown` where the person
-// closed the question, and may ask again another time. It may hear `young` once more after another answer, where iOS said so late:
-// what was turned on then goes off again.
+// A view that turns such a thing on has `.asksAge(isAsking: $asks) { answer in ... }`. It hears `unknown` where the person closed
+// the question, and may ask again another time. It may hear `young` once more after another answer, where iOS said so late: what
+// was turned on then goes off again.
 
 import DeclaredAgeRange
 import Foundation
