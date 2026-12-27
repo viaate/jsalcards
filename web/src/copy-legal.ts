@@ -97,7 +97,7 @@ const privacy: LegalDocument = {
                 'To send the alerts you chose, and never the same one twice',
               ],
               [
-                'You save a trip in Flights',
+                'You save a flight on this website',
                 'The flight, its day, its airports and times, your ticket type, when you need to be there, which flight alerts you want, and a log of the ones sent',
                 'To show how the flight looks and send the alerts you chose',
               ],
@@ -139,7 +139,7 @@ const privacy: LegalDocument = {
       heading: 'What stays on your device',
       blocks: [
         {
-          p: 'Your browser keeps a few things on your device so the site remembers them: the school you pinned, your theme, whether you last looked at Schools or Flights, and your login token. Clearing your site data removes them.',
+          p: 'Your browser keeps a few things on your device so the site remembers them: the school you pinned, your theme, whether you last looked at schools or flights, and your login token. Clearing your site data removes them.',
         },
       ],
     },
@@ -170,7 +170,7 @@ const privacy: LegalDocument = {
       heading: 'How long we keep it',
       blocks: [
         {
-          p: 'We keep your account until you delete it. Deleting it, in Settings, removes your name, email, username, saved schools, saved trips, keys, sessions, push addresses, alert settings and alert log at once. Two traces remain for a short time:',
+          p: 'We keep your account until you delete it. Deleting it, in Settings, removes your name, email, username, saved schools, saved flights, keys, sessions, push addresses, alert settings and alert log at once. Two traces remain for a short time:',
         },
         {
           list: [
@@ -183,7 +183,9 @@ const privacy: LegalDocument = {
           ],
         },
         { p: 'Your join number is never given to anyone else.' },
-        { p: 'We keep a trip you save in Flights until you remove it, or for 14 days after its day.' },
+        {
+          p: 'We keep a flight you save until you remove it, or for 14 days after its day.',
+        },
         {
           p: 'What the iPhone app’s alerts need goes at once when you turn them off in the app, or else 90 days after the app last checked in. Your place in a group of friends goes at once when you leave, or else 60 days after the app last checked in, and every group ends on June 30. Deleting the app does not do this at once.',
         },

@@ -512,7 +512,7 @@ left and the top:
 | settings but `-saved` and `-install` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
 | `light-settings-install` (the `map` job: the same, and when this copy stops opening) | as `-saved`; and x 14% to 50%, some point from 71% to 75%, from 76% to 79% and from 83% to 88% | the same; and at least 60 from the `page` color: the line, the button under it and the last row's words |
-| every `<look>-settings*` on the iPhone, at its last row | the boxes from 19, 679 to 20, 693 pt and from 66, 690 to 330, 705 pt; on `-install`, whose page is longer than the screen, 49 lower | at least 16 from the `page` color: the thin ring round the app's mark; at most 170 from it: the two links, no stronger than `ink2` |
+| every `<look>-settings*` on the iPhone, at its last row | the boxes from 19, 697 to 20, 711 pt and from 66, 708 to 330, 723 pt; on `-install`, whose page is longer than the screen, 31 lower | at least 16 from the `page` color: the thin ring round the app's mark; at most 170 from it: the two links, no stronger than `ink2` |
 | `light-settings-install` | the boxes from 20 and 43 to 42 and 53 across, 654 to 678 pt; from 120, 626 to 180, 636 pt | the bell before the button's words, and the page between them; the end of the line over it, whose second line has the date with the time |
 | `light-settings-forced-row` | the same run as on the plain ones | must FAIL: the tour shows the row on this iPhone for this one picture (`-tour.row shown`), the negative sample that shows the run can find a row |
 | `dark-probe` | 10%, 25% | `#12a594`, printed yes or no and never a failure |
@@ -2961,7 +2961,9 @@ there once:
 | `Shell/AppDesk.swift` | The schools, the picks and the way to a school's page, for the parts that stand on several pages. |
 
 The places of friends are `Friends/FriendsSection.swift` in Settings, `Friends/FriendsPart.swift` in
-Call it and `Friends/JoinPlace.swift` over the pages ("Friends in Call it").
+Call it and `Friends/JoinPlace.swift` over the pages ("Friends in Call it"). A group is started or joined only in the form of the
+app with alerts (`FriendsStore.isThere`), the one with the right to ask iOS for an age: in another Call it has no word of friends, and
+an invitation that opens it says "Friends isn't open right now.".
 
 **What is seen without a server.** `tools/server-check.sh` builds `Net/ServerFetcher.swift` as it is but for one line, which moves
 each call to a server on the same machine, and holds all eleven calls to their method, path, headers and body, and
@@ -2970,7 +2972,7 @@ what the app makes of a refusal, a redirect (not followed), a page of another's,
 **The form of the app with alerts.** `project-alerts.yml` is `project-widget.yml` whole, and adds the part in `Alerts/`, the rights in
 `App/Push.entitlements` (alerts, those that may show at once, the age range and the widgets' group) and the storm card.
 `alerts.part` holds it line by line. A free account can sign none of that, so `tools/phone.sh` stays with `project-widget.yml`; an app
-without the part finds none in itself (`ThisApp.hasAlerts`), shows no switch and asks for nothing. The map job builds this form, unsigned
+without the part finds none in itself (`ThisApp.hasAlerts`), shows no switch, starts no group and asks for nothing. The map job builds this form, unsigned
 (`tools/widget-check.sh`), and `store.sh` makes the App Store's build of it. What signing it needs of the Apple account is not proven yet.
 
 ### Alerts and the storm card
