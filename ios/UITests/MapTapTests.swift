@@ -291,7 +291,7 @@ extension MapTapTests {
         let app = launch(name, schools: "none", lights: lights)
         let leave = button("Not now", in: app)
         expect(leave, "with no school saved the app opens to Pick, which can be left")
-        XCTAssertTrue(leave.isHittable, "Not now can be tapped")
+        expectTappable(leave, "Not now can be tapped")
         leave.tap()
         expectGone(button("Continue", in: app), "Not now closes Pick")
         return app
@@ -375,6 +375,19 @@ extension MapTapTests {
     @MainActor
     private func expect(_ element: XCUIElement, _ what: String) {
         let holds = element.waitForExistence(timeout: MapTapTests.patience)
+        print("ui-read\tmap-tap\t\(what): \(holds ? "yes" : "no")")
+        if !holds {
+            XCUIApplication().tell(what, [("what was waited for", element)])
+        }
+        XCTAssertTrue(holds, "not so: \(what)")
+    }
+
+    /// XCTest asks the app what lies under the button's middle and takes a slow answer for a no, so one no is not the end: it
+    /// is asked again within the time every other step has. A button that something covers stays a no, and fails.
+    @MainActor
+    private func expectTappable(_ element: XCUIElement, _ what: String) {
+        let free = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element)
+        let holds = element.isHittable || XCTWaiter().wait(for: [free], timeout: MapTapTests.patience) == XCTWaiter.Result.completed
         print("ui-read\tmap-tap\t\(what): \(holds ? "yes" : "no")")
         if !holds {
             XCUIApplication().tell(what, [("what was waited for", element)])
