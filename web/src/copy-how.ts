@@ -168,13 +168,13 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
   ],
   sections: [
     section('Days with a storm alert', [
-      'Each kind of alert day has its own start. Every district starts at the same chance for the same kind of day. The school’s page shows it.',
+      'Each kind of alert day has its own start. In most states, every district starts at the same chance for the same kind of day. The school’s page shows it.',
       'We first set these starts from past school closing lists. Most of those lists were kept on storm mornings, so they made days off look too common. We fixed that. The start for a cold warning day still comes from them.',
       'This winter we raised two of the starts. The one for a winter advisory day went from 10% to 25%. The one for a storm warning day went from 45% to 57%.',
       'We did this because Missouri sent us its list of school days lost to weather. It covers all school days, not only storm mornings. On both kinds of day, schools there were off far more often than our old starts said.',
       'Ohio’s list backs both changes. Rhode Island’s list backs only the one for storm warning days. Only about 12% of its winter advisory days had no school.',
       'This winter’s storms can still move these starts. If they do, the school’s page says so.',
-      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. A day right after a day with no school starts higher. How often storms come does not change these starts. On a day with an advisory there, the forecast can still change the chance. On a winter storm or cold warning day there, it does not. When the test step below is on, it can change those days too. Some days have an ice storm or blizzard warning. They start at least as high as a day with an advisory. The list leaves out days most schools there have off, like the winter break. On those days, we start as we do in other states.',
+      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. How often storms come does not change these. On a day with an advisory there, the forecast can still change the chance.',
     ]),
     section('How often storms come', [
       'Places that get lots of storm alerts start lower. Places that get few start higher. A place used to storms closes less for each one.',

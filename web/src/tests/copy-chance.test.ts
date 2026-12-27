@@ -1685,16 +1685,16 @@ describe('the page How Snowlight guesses', () => {
   it('says which of Missouri’s alert days the forecast changes, true before and after a switch', () => {
     const storm = howCopy.sections.find((section) => section.heading === 'Days with a storm alert');
     const said = (storm?.blocks ?? []).flatMap((block) => ('p' in block ? [block.p] : []));
-    const missouri = said.find((text) => text.startsWith('Missouri is different.'));
-    // "A winter storm warning", never "a storm warning": the page counts an ice storm warning
-    // as one, and the forecast does change those days there (pipeline predict/serve.py
-    // ADJUSTED_RECORD, FLOORED_RECORD). The test step can change the other days, so it is named:
-    // each sentence here stays at grade 6, which the weather service's full name is over.
-    expect(missouri).toContain(
-      'On a day with an advisory there, the forecast can still change the chance. On a winter storm or cold warning day there, it does not. When the test step below is on, it can change those days too.',
+    // "Winter storm", never "storm": the page counts an ice storm warning as a storm warning, and
+    // the forecast does change those days there (pipeline predict/serve.py ADJUSTED_RECORD,
+    // FLOORED_RECORD). It says of no other day of the list that the forecast never moves it: the
+    // test step can.
+    expect(said).toContain(
+      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. How often storms come does not change these. On a day with an advisory there, the forecast can still change the chance.',
     );
-    expect(missouri).toContain(
-      'Some days have an ice storm or blizzard warning. They start at least as high as a day with an advisory.',
+    // So the first sentence of the section does not speak for every state.
+    expect(said[0]).toContain(
+      'In most states, every district starts at the same chance for the same kind of day.',
     );
   });
 

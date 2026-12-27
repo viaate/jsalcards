@@ -309,11 +309,11 @@ export const IOS_NAMES = [
 
 /**
  * Names that keep their capitals only as the whole name: the agency whose forecast the chance's
- * forecast step reads, named apart from the test step's (DECISIONS2 12), and the state whose
- * districts' calendars the How page names (src/copy-how.ts). "Weather", "Service" or "Island"
+ * forecast step reads, named apart from the test step's (DECISIONS2 12), and the states whose
+ * own lists the How page names (src/copy-how.ts). "Weather", "Service", "Island" or "Dakota"
  * alone is still Title Case.
  */
-export const WHOLE_NAMES = ['National Weather Service', 'Rhode Island'];
+export const WHOLE_NAMES = ['National Weather Service', 'Rhode Island', 'North Dakota'];
 
 // Whole words by Unicode letters and digits, not just ASCII \b.
 const BEFORE = '(?<![\\p{L}\\p{N}_])';
