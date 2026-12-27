@@ -39,6 +39,7 @@ import {
   SITEMAP_BYTES,
   SITEMAP_URLS,
   openRobots,
+  sitemapFiles,
 } from '../src/pages/site-files';
 import {
   districtPath,
@@ -1538,6 +1539,35 @@ describe('sitemaps, links and titles', () => {
     }
     expect([...locs].sort()).toEqual([...pages, `${SITE}/`].sort());
     expect(new Set(locs).size).toBe(locs.length);
+  });
+
+  it('has a sitemap for each state’s districts and schools, the lists and the districts first', () => {
+    const files = build();
+    const index = files.get('sitemap.xml') ?? '';
+    expect(
+      [...index.matchAll(/\/sitemaps\/([^<]+)\.xml<\/loc>/gu)].map((match) => match[1]),
+    ).toEqual(['states', 'districts-ks', 'districts-mo', 'schools-ks', 'schools-mo']);
+    expect(files.get('sitemaps/states.xml')).toContain(`<loc>${SITE}/</loc>`);
+    expect(files.get('sitemaps/states.xml')).toContain(`<loc>${SITE}/schools/mo/</loc>`);
+    for (const state of ['ks', 'mo']) {
+      for (const group of ['schools', 'districts']) {
+        const xml = files.get(`sitemaps/${group}-${state}.xml`) ?? '';
+        const found = [...xml.matchAll(/<loc>([^<]+)<\/loc>/gu)].map((match) => match[1] ?? '');
+        expect(found.length).toBeGreaterThan(0);
+        for (const url of found) expect(url).toContain(`${SITE}/${group}/${state}/`);
+      }
+    }
+  });
+
+  it('goes on in a second file where a state has more pages than one sitemap holds', () => {
+    const pages = Array.from({ length: SITEMAP_URLS + 1 }, (_, i) => ({
+      path: `/schools/ks/x-${String(i)}/`,
+      modified: null,
+    }));
+    expect(sitemapFiles('schools-ks', pages).map(({ path: file, urls }) => [file, urls])).toEqual([
+      ['sitemaps/schools-ks.xml', SITEMAP_URLS],
+      ['sitemaps/schools-ks-2.xml', 1],
+    ]);
   });
 
   it('links every school from its district or state, every district from its state, every state from /schools/', () => {

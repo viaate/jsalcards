@@ -233,8 +233,8 @@ test.describe('the open site', () => {
 
   test('the sitemaps, robots.txt and llms.txt are served', async ({ request }) => {
     const index = await (await request.get(`${site}/sitemap.xml`)).text();
-    expect(index).toContain('<loc>https://snowlightmap.com/sitemaps/schools-1.xml</loc>');
-    const schools = await (await request.get(`${site}/sitemaps/schools-1.xml`)).text();
+    expect(index).toContain('<loc>https://snowlightmap.com/sitemaps/schools-ks.xml</loc>');
+    const schools = await (await request.get(`${site}/sitemaps/schools-ks.xml`)).text();
     expect(schools).toContain(`<loc>https://snowlightmap.com${EAST}</loc>`);
     const robots = await (await request.get(`${site}/robots.txt`)).text();
     expect(robots).toContain('User-agent: GPTBot\n');
@@ -421,7 +421,8 @@ test('the locked site serves no school page, list, sitemap, llms.txt or 404 page
     '/schools/',
     EAST,
     '/sitemap.xml',
-    '/sitemaps/schools-1.xml',
+    '/sitemaps/states.xml',
+    '/sitemaps/schools-ks.xml',
     '/llms.txt',
     '/schools/ks/names/sh.txt',
     '/schools/ids/2011640.txt',
