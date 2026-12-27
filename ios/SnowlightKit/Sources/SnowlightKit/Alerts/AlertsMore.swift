@@ -32,6 +32,7 @@ struct AlertsMore: View {
                     }
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
+                    .presentationBackground(Color.token(.page))
                     .presentationCompactAdaptation(.sheet)
                 } else {
                     words

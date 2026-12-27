@@ -230,23 +230,25 @@ struct AgeSheet: View {
         month != 0 && year != 0
     }
 
+    /// Until both are picked it is grey on grey and still to be read, as Pick's own.
     private var go: some View {
-        Button {
+        let word: Token = isPicked ? .onSolid : .ink3
+        let ground: Token = isPicked ? .solid : .fill2
+        return Button {
             answered(AgeAnswer(month: month, year: year, at: DeviceClock.wall(), zone: DeviceClock.zone()))
         } label: {
             ShownLabel(question.go)
                 .typeStyle(.textStrong)
-                .foregroundStyle(Color.token(.onSolid))
+                .foregroundStyle(Color.token(word))
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .background {
                     Capsule()
-                        .fill(Color.token(.solid))
+                        .fill(Color.token(ground))
                 }
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .opacity(isPicked ? 1 : 0.35)
+        .buttonStyle(AsDrawnButtonStyle())
         .disabled(!isPicked)
     }
 }

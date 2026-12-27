@@ -542,7 +542,7 @@ struct PickField: View {
 
 /// A label as it is drawn, a little paler only while a finger is on it: the plain style also pales
 /// the whole of a button that waits, whose own colors already say so.
-private struct AsDrawnButtonStyle: ButtonStyle {
+struct AsDrawnButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.75 : 1)
