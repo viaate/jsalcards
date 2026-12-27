@@ -8,6 +8,7 @@ struct AlertsOffer: View {
     @ObservedObject private var desk = AlertsDesk.shared
     @State private var asksAge = false
     @Environment(\.onGlass) private var onGlass
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         if desk.isOffered {
@@ -19,6 +20,8 @@ struct AlertsOffer: View {
                 HStack(spacing: 4) {
                     if let title = desk.model.turnOn {
                         turnOn(title)
+                    } else if let title = desk.model.openSettings {
+                        opensSettings(title)
                     }
                     Button {
                         desk.putOff()
@@ -26,7 +29,7 @@ struct AlertsOffer: View {
                         ShownLabel(desk.model.notNow)
                             .typeStyle(.subStrong)
                             .foregroundStyle(Color.token(.ink2))
-                            .padding(.horizontal, desk.model.turnOn == nil ? 0 : 12)
+                            .padding(.horizontal, desk.model.turnOn == nil && desk.model.openSettings == nil ? 0 : 12)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -39,9 +42,6 @@ struct AlertsOffer: View {
                             MoreWords(name: desk.model.moreName, words: desk.model.more)
                         }
                     }
-                }
-                if let settings = desk.model.openSettings {
-                    OpensSettings(title: settings)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,7 +56,7 @@ struct AlertsOffer: View {
         Button {
             asksAge = true
         } label: {
-            HStack(spacing: 7) {
+            pill(HStack(spacing: 7) {
                 if asksAge || desk.model.stage == AlertsModel.Stage.asking {
                     ProgressView()
                         .controlSize(.small)
@@ -68,7 +68,31 @@ struct AlertsOffer: View {
                 ShownLabel(title)
                     .typeStyle(.subStrong)
                     .fixedSize(horizontal: false, vertical: true)
+            })
+        }
+        .buttonStyle(.plain)
+        .disabled(asksAge || desk.model.stage == AlertsModel.Stage.asking)
+    }
+
+    /// "Open Settings", where iOS shows no alerts of the app: in the first button's place, as it is what helps.
+    private func opensSettings(_ title: ShownText) -> some View {
+        Button {
+            if let page = PhoneSettings.page {
+                openURL(page)
             }
+        } label: {
+            pill(
+                ShownLabel(title)
+                    .typeStyle(.subStrong)
+                    .fixedSize(horizontal: false, vertical: true)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The first button's look, 36 points high.
+    private func pill(_ words: some View) -> some View {
+        words
             .foregroundStyle(Color.token(.ink))
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
@@ -80,8 +104,5 @@ struct AlertsOffer: View {
             // A finger's height around the drawn 36.
             .padding(.vertical, 4)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(asksAge || desk.model.stage == AlertsModel.Stage.asking)
     }
 }

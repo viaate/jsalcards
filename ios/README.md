@@ -794,7 +794,9 @@ no bar stands there, and nothing moved. The app's line tells the two places apar
 any other fails it. What only an open Duo shows: the system's side controls and time
 there, the glass over the town's live map, a real fold, and the step from Pick to My School.
 Every picture with a map is taken until two in a row are the same: a slow simulator can show a map's last
-frame seconds after the map says it is idle (run 51761092669 had half of a town's streets).
+frame seconds after the map says it is idle (run 51761092669 had half of a town's streets). In run 52053824261 the last
+frame never came: the engine had said it was drawn in full, and the two lower tiles stayed away in pictures 8 seconds apart. So the
+app draws a map once again a second after it first comes to rest (`Map/MapHost.swift`).
 So is the picture of a look switched in code: iOS turns its tab bar over some time later (run 52005964199 had it half way).
 
 **How it differs from the drawings.** The crests and the snowfall are not in the app on any phone; the weather is the day's forecast: its snow, else its ice, else how cold it feels ("What the renders add to a status's

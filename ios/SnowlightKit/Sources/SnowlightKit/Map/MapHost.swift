@@ -618,6 +618,8 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// The model of the window whose limits the hand is kept to; nil for none.
     private var limited: MapModel?
     let track = MapTrack()
+    /// Whether the map has come to rest once.
+    private var hasRested = false
     /// On the Map tab, the place it is to open at, and how close, until something else moves it.
     private var asked: (middle: MapPlace, zoom: Double)?
     /// Where the school of the open card is.
@@ -1250,6 +1252,24 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
     }
 
+    /// The map has all it needs and draws no more. The first time, it draws once again a second later: its last frame can
+    /// get lost on the way to a busy screen, and a map at rest would stay half drawn until a finger moves it.
+    func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
+        #if DEBUG
+        if isPictured {
+            Tour.noteMapIdle()
+        }
+        #endif
+        guard !hasRested else {
+            return
+        }
+        hasRested = true
+        Task { @MainActor [weak mapView] in
+            try? await Task.sleep(for: .seconds(1))
+            mapView?.triggerRepaint()
+        }
+    }
+
     #if DEBUG
     /// On a launch that asks for it, moves the map as a finger would, once it stands at the school: right after the
     /// page is laid out, as the page is then told of it.
@@ -1279,12 +1299,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
         if isPictured {
             Tour.noteMapRendered(fully: fullyRendered)
-        }
-    }
-
-    func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
-        if isPictured {
-            Tour.noteMapIdle()
         }
     }
 
