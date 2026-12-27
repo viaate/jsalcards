@@ -331,8 +331,9 @@ change rarely.
   `app (xcode-27, may fail)`, the same steps on the newer image with its default Xcode and
   an iOS 27 simulator, allowed to fail while that image is marked a preview, but for the core tests, which
   there run in the fifth, `duo (xcode-27, may fail)`, after the iPhone Duo's tour (below). The two app jobs took
-  23:45 and 28:07 in run 51215714686, 3 minutes of the second the core tests, which it then still had; their limit is
-  40 and only ends a job that hangs. An app job runs the
+  23:45 and 28:07 in run 51215714686, 3 minutes of the second the core tests, which it then still had; with more
+  pictures since, 37:34 and 36:42 in run 52040856447 (the 19 pictures of Call it added then are 2 minutes of each). Their limit is
+  40 and is there to end a job that hangs: the next pictures need it higher. An app job runs the
   core tests on Apple's Foundation, fetches XcodeGen (pinned by version and checksum),
   generates the project, builds Debug and Release unsigned for the simulator (and, on macos-26, the app
   as the App Store gets it, unsigned, with every check of `tools/store.sh`), takes the
