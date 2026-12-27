@@ -56,8 +56,7 @@ platform:
     is one, so a quiet read is one request and says nothing is listed. Each row names its own day and
     lights that day alone (snowlight.live.provenance.BOARD_ROW_DATES). Their silence says nothing of a
     district (snowlight.predict.labels.SILENT_LISTS): a newsroom may write no article, or name a district
-    in words the adapter does not believe. KMVT''s rows light nothing yet
-    (snowlight.live.provenance.NOT_YET_LIT_SOURCES).'
+    in words the adapter does not believe. KMVT''s rows light nothing yet (snowlight.live.provenance.NOT_YET_LIT_SOURCES).'
   shared_paths: []
 stations:
 - id: station-articles-krgv
@@ -99,12 +98,12 @@ stations:
     2020 to 2026 (cold, storms, floods, power cuts, water, threats, elections, summer school): 144 rows
     from seven lists, each compared with its text, none wrong; 68 districts were named and left without
     a row. The first version of the adapter had closed four summer schools and one district that opened
-    late. The market''s one closure event of the
-    last winters (2025-01-21) had its article. KVEO, the market''s other station, answers 403 (not worked
-    around). Not proven: each of its lists was published days before the storm''s warning day (2021-02-12,
-    2022-01-19, 2024-01-13, 2025-01-19, 2026-01-22; the site gives no time of a change), and the rule
-    for a past post asks for a warning on the post''s own school day (snowlight.sources.stations.notices.history_row_proves).
-    So it counts for no school in the gate until an archived capture or a read in a storm shows it filled.'
+    late. The market''s one closure event of the last winters (2025-01-21) had its article. KVEO, the
+    market''s other station, answers 403 (not worked around). Not proven: each of its lists was published
+    days before the storm''s warning day (2021-02-12, 2022-01-19, 2024-01-13, 2025-01-19, 2026-01-22;
+    the site gives no time of a change), and the rule for a past post asks for a warning on the post''s
+    own school day (snowlight.sources.stations.notices.history_row_proves). So it counts for no school
+    in the gate until an archived capture or a read in a storm shows it filled.'
   list_files: []
   page_check: null
   robots:
@@ -151,11 +150,10 @@ stations:
   evidence: 'First-hand checks of 2026-12-26. The station has no closings page (scripps-kris in scripps.yaml
     has the looks at it). Its news sitemap (HTTP 200, 8,488 bytes) lists two days of articles; none was
     a closings article, so the read is empty. Its three articles of January 2025 and January 2026 were
-    read by hand and by the adapter: a district''s name, then sentences with a weekday and a date.
-    Second check of 2026-12-27, on 141 of its stories of 2020 to 2026 (cold, hurricanes, floods, power
-    cuts, water, threats): 50 rows from three lists, each compared with its text, none wrong; 76 districts
-    were named and left without a row. KIII, the market''s other station,
-    answers 403 (not worked around).'
+    read by hand and by the adapter: a district''s name, then sentences with a weekday and a date. Second
+    check of 2026-12-27, on 141 of its stories of 2020 to 2026 (cold, hurricanes, floods, power cuts,
+    water, threats): 50 rows from three lists, each compared with its text, none wrong; 76 districts were
+    named and left without a row. KIII, the market''s other station, answers 403 (not worked around).'
   list_files: []
   page_check: null
   robots:
@@ -202,8 +200,7 @@ stations:
     latest closure event, names the closed schools in one sentence with its weekday; the adapter reads
     it. It is the only story in this form that has been seen, and it says ''so far'': others may have
     closed that it did not name. So its rows are read and light nothing, and it counts for no school in
-    the coverage, until three of its stories have been read right on different days
-    (snowlight.live.provenance.NOT_YET_LIT_SOURCES).'
+    the coverage, until three of its stories have been read right on different days (snowlight.live.provenance.NOT_YET_LIT_SOURCES).'
   list_files: []
   page_check: null
   robots:
