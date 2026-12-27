@@ -2,11 +2,16 @@
 each school's chance from its district or, for a private school, its own (S7-2). The files
 are the schemas' SYNTHETIC examples."""
 
+import json
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
+from snowlight.live.publish import blank_files
 from snowlight.notify.rules import Shown
 from snowlight.notify.sources import (
+    emptied,
     fresh,
     open_days,
     outlooks,
@@ -15,7 +20,7 @@ from snowlight.notify.sources import (
     why_not_known,
 )
 from snowlight.schemas.directory import DirectoryStamp
-from snowlight.schemas.live import ClosingsFile, OpensFile
+from snowlight.schemas.live import ClosingsFile, OpensFile, SeasonFile
 from snowlight.schemas.predictions import PredictionsFile
 from snowlight.schemas.vocab import Status
 
@@ -83,6 +88,35 @@ def test_freshness() -> None:
     assert not fresh(made, made + timedelta(minutes=21))
     assert fresh(made, made - timedelta(seconds=60))
     assert not fresh(made, made - timedelta(seconds=61))
+
+
+def test_a_blank_is_told_by_the_season_file_alone() -> None:
+    """A blanked closings file is one of a quiet day to the byte; the season file beside it says
+    which it is, also to a reader that does not know all its keys."""
+    file = closings()
+    stamp, made = file.directory, file.generated_at
+    blank = blank_files(stamp, made, [date(2027, 1, 12)])
+    quiet = ClosingsFile.encode((), generated_at=made, directory=stamp).to_json_bytes()
+    assert blank["live/closings.json"] == quiet
+    assert why_not_known(ClosingsFile.from_json_bytes(quiet), stamp, made) is None
+    assert emptied(blank["live/season.json"])
+    more = json.loads(blank["live/season.json"]) | {"x_later": 1}
+    assert emptied(json.dumps(more).encode())
+    assert not emptied((EXAMPLES / "synthetic-live-season.json").read_bytes())
+    # No school counted yet: the reader's own first file of a school year.
+    first = SeasonFile.encode(
+        {},
+        season="2026-2027",
+        since=date(2026, 7, 1),
+        through=date(2026, 7, 1),
+        directory=stamp,
+        content_sha256="0" * 64,
+    )
+    assert not emptied(first.to_json_bytes())
+    assert not emptied(None), "a blank always writes one"
+    for bad in (b"", b"[]", b"{}", b"null"):
+        with pytest.raises((KeyError, TypeError, ValueError)):
+            emptied(bad)
 
 
 def test_status_days_only_from_a_current_file_of_this_directory() -> None:

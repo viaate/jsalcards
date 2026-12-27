@@ -5,8 +5,8 @@ Both fail dark and stay quiet:
 * no ``CLOUDFLARE_API_TOKEN`` or ``CLOUDFLARE_ACCOUNT_ID``: one line, nothing sent, exit 0;
 * the notification tables are not there yet, no browser gets notifications, or no VAPID key
   pair yet: one line, exit 0;
-* the closings file is missing, stale, for another directory or does not read: no status is
-  sent, and no chance either (a school may have closed), exit 0;
+* the closings file is missing, stale, for another directory, blanked or does not read: no
+  status is sent, and no chance either (a school may have closed), exit 0;
 * the database cannot be read or written, or anything else goes wrong: one warning line
   (the error's type and, for the database, its HTTP status; never a value), exit 0.
 
@@ -40,6 +40,7 @@ from snowlight.notify.rules import (
     status_pushes,
 )
 from snowlight.notify.sources import (
+    emptied,
     fresh,
     open_days,
     outlooks,
@@ -376,6 +377,8 @@ class ChanceNotifier:
     secrets: Secrets
     client: httpx.Client
     closings: Callable[[], bytes | None]
+    season: Callable[[], bytes | None]
+    """The season file beside it, which says whether both were blanked (:func:`emptied`)."""
     parse: Callable[[bytes], ClosingsFile] = ClosingsFile.from_json_bytes
     """How the closings bytes are read: strictly unless the chance job hands its own reader
     (:func:`snowlight.predict.host_files.closings`, which drops keys this code does not know;
@@ -385,7 +388,7 @@ class ChanceNotifier:
     deadline: Callable[[], Clock] = Clock
     _kept: Kept | None = field(init=False, default=None)
     _held: str | None = field(init=False, default=None)
-    """Why the last pass sent nothing: how the closings file was then (``None``: it read)."""
+    """Why the last pass sent nothing: how the closings file was (``None``: they were known)."""
 
     def _hold(self, why: str) -> str:
         """The line of a pass that sends nothing because the closings are not known: said when
@@ -393,10 +396,18 @@ class ChanceNotifier:
         before, self._held = self._held, why
         if why == before:
             return ""
-        return (
-            "::warning::notify chance: nothing is sent while the closings are not known: "
-            f"the closings file {why}"
-        )
+        return f"::warning::notify chance: nothing is sent while the closings are not known: {why}"
+
+    def _emptied(self) -> str | None:
+        """Why a closings file that reads still says nothing (``None``: it does): the live files
+        were blanked, or the season file, the one that tells, did not read."""
+        try:
+            return "the live files were blanked" if emptied(self.season()) else None
+        except Exception as error:
+            return (
+                "the season file, which says whether the live files were blanked, "
+                f"did not read ({_unread(error)})"
+            )
 
     def __call__(
         self, file: "PredictionsFile", directory: "DeployedDirectory", now: datetime
@@ -424,12 +435,15 @@ class ChanceNotifier:
             None if int(value) == NO_DISTRICT else int(value)
             for value in directory.points.district.tolist()
         ]
+        shown, unknown = None, None
         try:
             data = self.closings()
             shown = None if data is None else self.parse(data)
-            why = why_not_known(shown, directory.stamp, now)
+            unknown = why_not_known(shown, directory.stamp, now)
         except Exception as error:
-            shown, why = None, f"did not read ({_unread(error)})"
+            unknown = f"did not read ({_unread(error)})"
+        # The season file is read last, so a blank that comes between the two is seen.
+        why = self._emptied() if unknown is None else f"the closings file {unknown}"
         if why is not None:
             return self._hold(why)
 
@@ -474,7 +488,7 @@ class ChanceNotifier:
         kept.sent = {key: value for key, value in kept.sent.items() if key.kind != "status"}
         self._kept = kept
         warning = "::warning::" if report.errors else ""
-        again = "" if self._held is None else "; the closings file reads again"
+        again = "" if self._held is None else "; the closings are known again"
         self._held = None
         said = f"{warning}notify chance: {report.line()}"
         return f"{said}; {db.rows_read} database rows read{again}"
@@ -484,6 +498,7 @@ def chance_notifier(
     env: Env,
     client: httpx.Client,
     closings: Callable[[], bytes | None],
+    season: Callable[[], bytes | None],
     parse: Callable[[bytes], ClosingsFile] = ClosingsFile.from_json_bytes,
 ) -> ChanceNotifier | None:
     """The predictions loop's notifier, or ``None`` without the Cloudflare secrets. ``parse``
@@ -491,7 +506,9 @@ def chance_notifier(
     secrets = Secrets.from_env(env)
     if secrets is None:
         return None
-    return ChanceNotifier(secrets=secrets, client=client, closings=closings, parse=parse)
+    return ChanceNotifier(
+        secrets=secrets, client=client, closings=closings, season=season, parse=parse
+    )
 
 
 def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:

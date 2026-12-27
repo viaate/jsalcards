@@ -22,6 +22,7 @@ from notify.test_cli import (
     CLOSINGS,
     IDS,
     MADE,
+    SEASON,
     blank,
     database,
     directory,
@@ -620,6 +621,7 @@ def test_the_loop_keeps_the_accounts_in_memory_and_checks_who_it_sends_to() -> N
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake, push),
         closings=lambda: shows(now),
+        season=lambda: SEASON,
         pause=0,
     )
 
@@ -673,6 +675,7 @@ def test_a_status_told_between_two_full_reads_holds_the_chance_back_until_it_is_
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake, push),
         closings=lambda: shows(now),  # the closing is off the map for a pass
+        season=lambda: SEASON,
         pause=0,
     )
     assert "0 due" in notifier(file, directory(), now)
@@ -718,6 +721,7 @@ def test_someone_who_signs_up_just_before_quiet_hours_is_told_that_evening() -> 
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake, push),
         closings=lambda: shows(evening),
+        season=lambda: SEASON,
         pause=0,
     )
     sign_up("u1")

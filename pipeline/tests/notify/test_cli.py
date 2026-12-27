@@ -15,7 +15,7 @@ import functools
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +43,7 @@ from snowlight import cli as main_cli
 from snowlight.directory.points import NO_DISTRICT, decode, encode
 from snowlight.live.cli import DEFAULT_CONFIG
 from snowlight.live.overrides import DeployedSchools
+from snowlight.live.publish import blank_files
 from snowlight.live.publishers import GitHubPublisher
 from snowlight.notify import cli
 from snowlight.notify.d1 import Secrets
@@ -61,6 +62,8 @@ CHICAGO = "America/Chicago"
 ENV = {"CLOUDFLARE_API_TOKEN": "tok", "CLOUDFLARE_ACCOUNT_ID": "acct", "CLOUDFLARE_API_URL": API}
 CLOSINGS = (EXAMPLES / "synthetic-closings.json").read_bytes()
 OPENS = (EXAMPLES / "synthetic-opens.json").read_bytes()
+SEASON = (EXAMPLES / "synthetic-live-season.json").read_bytes()
+"""A season file as the reader writes it, never as a blank does."""
 MADE = datetime(2027, 1, 12, 13, 5, tzinfo=UTC)  # 07:05 in Chicago
 
 
@@ -556,6 +559,7 @@ def test_chance_notifier_end_to_end(push: PushService) -> None:
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake),
         closings=lambda: shows(evening),
+        season=lambda: SEASON,
         pause=0,
         loopback=True,
     )
@@ -588,7 +592,7 @@ def test_chance_notifier_end_to_end(push: PushService) -> None:
 
 @dataclass(frozen=True)
 class Host:
-    """The live files the chance job reads, as its own reader of GitHub gets them:
+    """The two live files the chance job reads, as its own reader of GitHub gets them:
     ``answers`` gives each by name at a time (``None``: not there), or an error status, or
     raises as the transport does."""
 
@@ -610,12 +614,24 @@ class Host:
 
 
 def closings_only(gives: Callable[[datetime], bytes | int | None]) -> Host:
-    """The closings file as ``gives`` says."""
-    return Host(lambda _name, at: gives(at))
+    """The closings file as ``gives`` says, and the season file as the reader writes it."""
+    return Host(lambda name, at: gives(at) if name == "closings" else SEASON)
+
+
+def season_only(gives: Callable[[], bytes | int | None]) -> Host:
+    """A closings file with no status in it, and the season file as ``gives`` says."""
+    return Host(lambda name, at: shows(at) if name == "closings" else gives())
 
 
 def no_answer(*_at: datetime) -> bytes | None:
     raise httpx.ReadTimeout("the host said nothing")
+
+
+def blanked(name: str, at: datetime) -> bytes:
+    """The files of ``live blank``, or of a new deploy that cannot be read, a minute on."""
+    made = at - timedelta(minutes=1)
+    stamp = ClosingsFile.from_json_bytes(CLOSINGS).directory
+    return blank_files(stamp, made, [date(2027, 1, 12)])[f"live/{name}.json"]
 
 
 def another_code(at: datetime) -> bytes:
@@ -630,6 +646,7 @@ def another_edition(at: datetime) -> bytes:
     return json.dumps(value).encode()
 
 
+SEASON_UNREAD = "the season file, which says whether the live files were blanked, did not read"
 UNKNOWN: dict[str, tuple[Host, str]] = {
     "no answer": (closings_only(no_answer), "the closings file did not read (ReadTimeout)"),
     "an error": (
@@ -653,6 +670,10 @@ UNKNOWN: dict[str, tuple[Host, str]] = {
         closings_only(another_edition),
         "the closings file is for another directory",
     ),
+    "a blank": (Host(blanked), "the live files were blanked"),
+    "no answer for the season": (season_only(no_answer), f"{SEASON_UNREAD} (ReadTimeout)"),
+    "half a season": (season_only(lambda: SEASON[:-40]), f"{SEASON_UNREAD} (JSONDecodeError)"),
+    "a season without its digest": (season_only(lambda: b"{}"), f"{SEASON_UNREAD} (KeyError)"),
 }
 """The ways a pass cannot tell which schools have a status, and how the log says each."""
 
@@ -689,6 +710,7 @@ def test_no_chance_is_sent_while_the_closings_are_not_known(
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake),
         closings=closings,
+        season=lambda: host.read("season", now),
         parse=functools.partial(host_files.closings, where="v1/live/closings.json"),
         pause=0,
         loopback=True,
@@ -721,7 +743,7 @@ def test_no_chance_is_sent_while_the_closings_are_not_known(
     said = a_pass()
     due = 0 if closed else 2
     assert said.startswith(f"notify chance: {due} due, {due} sent")
-    assert said.endswith("; the closings file reads again")
+    assert said.endswith("; the closings are known again")
     told = {path for path, _headers, _body in push.received}
     assert told == (set() if closed else {"/push/night", "/push/chance"})
     kinds = fake.rows("SELECT user_id, kind FROM notify_sent ORDER BY user_id, kind")
@@ -780,6 +802,7 @@ def test_the_chance_notifier_reads_a_grown_closings_file(push: PushService, caps
             secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
             client=routed(fake),
             closings=lambda: data,
+            season=lambda: grown(SEASON)[0],
             pause=0,
             loopback=True,
             **how,
@@ -842,6 +865,7 @@ def test_a_chance_push_that_breaks_the_sender_is_said_as_a_warning(
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake),
         closings=lambda: shows(EVENING),
+        season=lambda: SEASON,
         pause=0,
         loopback=True,
     )
@@ -870,6 +894,7 @@ def test_the_chance_notifier_is_handed_its_reader(push: PushService) -> None:
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake),
         closings=broken,
+        season=lambda: SEASON,
         pause=0,
         loopback=True,
     )
@@ -878,10 +903,10 @@ def test_the_chance_notifier_is_handed_its_reader(push: PushService) -> None:
     assert push.received == []
     # The loop's notifier is given the reader it is handed, and reads strictly by default.
     tolerant = functools.partial(host_files.closings, where="v1/live/closings.json")
-    handed = cli.chance_notifier(ENV, routed(fake), lambda: None, parse=tolerant)
+    handed = cli.chance_notifier(ENV, routed(fake), lambda: None, lambda: None, parse=tolerant)
     assert handed is not None
     assert handed.parse is tolerant
-    default = cli.chance_notifier(ENV, routed(fake), lambda: None)
+    default = cli.chance_notifier(ENV, routed(fake), lambda: None, lambda: None)
     assert default is not None
     assert default.parse == ClosingsFile.from_json_bytes
 

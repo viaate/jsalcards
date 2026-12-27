@@ -8,9 +8,11 @@
 A file is read only when it is the deployed directory's (its stamp) and fresh: a status
 older than :data:`FRESH` is never sent as current (the page stops calling the file live
 then too). A closings file that is neither says nothing of any school
-(:func:`status_days`): that is never read as "no school has a status".
+(:func:`status_days`): that is never read as "no school has a status". Nor is one that was
+emptied (:func:`emptied`), which looks like a quiet day's.
 """
 
+import json
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Final
@@ -120,6 +122,20 @@ def why_not_known(
     if not fresh(closings.generated_at, now):
         return f"is not from the last {FRESH // timedelta(minutes=1)} minutes"
     return None
+
+
+def emptied(season: bytes | None) -> bool:
+    """Whether the live files were blanked (``live blank``, or a new deploy that could not be
+    read) and the reader has not filled them since, by the season file's bytes. A blank writes
+    a closings file like a quiet day's: fresh, this directory's, no status in it. Only the files
+    beside it tell: a blank leaves the season file's ``content_sha256`` null, which no upload of
+    the reader's does, and its first one after a blank writes that file anew. Only that key is
+    read, so one this code does not know hides nothing.
+
+    Raises:
+        KeyError, TypeError, ValueError: it does not read, so nobody can tell.
+    """
+    return season is not None and json.loads(season)["content_sha256"] is None
 
 
 def status_days(

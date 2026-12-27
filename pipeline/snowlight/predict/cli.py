@@ -5104,11 +5104,13 @@ def _make_notifier(  # pragma: no cover - the real world
     key = mode.key
     if host is None or key is None or mode is not Mode.ON:
         return None
-    closings_key = f"{key.split('/', 1)[0]}/live/closings.json"
+    live = f"{key.split('/', 1)[0]}/live"
+    closings_key = f"{live}/closings.json"
     notifier = chance_notifier(
         env,
         notify_client(),
         closings=lambda: host.read(closings_key),
+        season=lambda: host.read(f"{live}/season.json"),
         parse=functools.partial(host_files.closings, where=closings_key),
     )
     if notifier is None:
