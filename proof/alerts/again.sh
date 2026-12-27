@@ -9,7 +9,7 @@ bash ios/tools/get-xcodegen.sh || exit 1
 python3 - <<'PY'
 p = "ios/UITests/MapTapTests.swift"
 s = open(p).read()
-a = '        XCTAssertTrue(leave.isHittable, "Not now can be tapped")\n'
+a = '        expectTappable(leave, "Not now can be tapped")\n'
 assert s.count(a) == 1
 s = s.replace(a, '''        let began = Date()
         var looks = 0
