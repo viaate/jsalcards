@@ -1,17 +1,20 @@
 /**
  * A page's past winters (render.ts pastSection): what the standing file the predictions file
- * names (data/standing.ts) says of a school's district, or of a private school itself, in the
- * school panel's own words for it in its why's build-up (app/steps.ts). For each kind of alert:
+ * names (data/standing.ts) says of a school's district, or of a private school itself. For each
+ * kind of alert:
  *
  * - how often it comes here, as the panel's place row says it (its title and its count, after
  *   whose county it counts for a private school or a district of charter and online schools
- *   alone), and the snow usual here on its days, as the panel's snow row says it;
- * - the unit's past days of the kind, as the panel's habit box says them (its title, its key, its
- *   lead and its text).
+ *   alone), and the snow usual here on its days, as the panel's snow row says it (app/steps.ts);
+ * - the unit's past days of the kind as plain counts: from a state's complete record, its days
+ *   closed, at home and with school, and on about how many of them the districts near it had no
+ *   school; from closing lists alone, what those lists show. Nothing here says that a district
+ *   closes easily or not: only the panel's habit block does (data/habit.ts), from the pipeline's
+ *   own word for it.
  *
  * None of it is a day's forecast: the place row's last sentence, which says how its part moved a
- * day's chance, and the habit box's ending, which names a day's chance, are left out. So a page
- * says the same from build to build until the predictions file names another standing file.
+ * day's chance, is left out. So a page says the same from build to build until the predictions
+ * file names another standing file.
  *
  * Whose they are is found as the panel's chance finds them (lines.ts stepsOf): the school's
  * district, or the private school by its place in the predictions file's schools. There are none
@@ -21,8 +24,8 @@
  * rather than a wrong one.
  */
 
-import { CLASSES, habitView, unitOf, usualOf } from '../app/steps.ts';
-import type { StepsSource } from '../app/steps.ts';
+import { CLASSES, unitOf, usualOf } from '../app/steps.ts';
+import type { StepsSource, Unit } from '../app/steps.ts';
 import { chanceFormat } from '../copy-chance.ts';
 import type { StepClass } from '../copy-chance.ts';
 import { sameStamp } from '../data/school-day.ts';
@@ -32,12 +35,12 @@ import type { LiveContext } from './lines.ts';
 
 const { build, row } = chanceFormat.plain;
 
-/** One part of a page's past winters: the panel's title for it, then what it says under it. */
+/** One part of a page's past winters: its title, then what it says under it. */
 export interface PastPart {
   readonly title: string;
-  /** The habit box's key, a label for each kind of day it has ("Closed 2"); empty for a row. */
+  /** A count for each kind of day a complete record has ("Closed 2"); empty for any other part. */
   readonly key: readonly string[];
-  /** The habit box's lead, in strong type before its first line, or null. */
+  /** A complete record's no-school days ("No school on 7 of 13."), in strong type, or null. */
   readonly lead: string | null;
   /** Its sentences, a paragraph each. */
   readonly lines: readonly string[];
@@ -105,17 +108,37 @@ function kindParts(source: StepsSource, klass: StepClass, name: string): PastPar
       ],
     });
   }
-  // The habit box, with no ending: the panel shows it only with a lead or a text to say.
-  const habit = habitView(unit, klass, null, unit.name);
-  if (habit.lead !== null || habit.text !== null) {
-    parts.push({
-      title: habit.title,
-      key: habit.key.map((item) => item.label),
-      lead: habit.lead,
-      lines: habit.text === null ? [] : [habit.text],
-    });
-  }
+  const past = pastDays(unit, klass);
+  if (past !== null) parts.push(past);
   return parts;
+}
+
+/** The unit's past days of the kind as plain counts, or null where the file holds none. */
+function pastDays(unit: Unit, klass: StepClass): PastPart | null {
+  const title = build.recordTitle(unit.name, klass);
+  if (unit.full !== null) {
+    const { noSchool, home, of, same100 } = unit.full;
+    const closed = noSchool - home;
+    const school = of - noSchool;
+    return {
+      title,
+      key: [
+        ...(closed > 0 ? [build.keyClosed(closed)] : []),
+        ...(home > 0 ? [build.keyRemote(home)] : []),
+        ...(school > 0 ? [build.keySchool(school)] : []),
+      ],
+      lead: build.recordLead(noSchool, of),
+      lines: [build.recordNear(of, same100 / 100)],
+    };
+  }
+  const { record } = unit;
+  if (record === null || record.of <= 0) return null;
+  return {
+    title,
+    key: [],
+    lead: null,
+    lines: [build.recordLists(unit.name, record.closed, record.of)],
+  };
 }
 
 // Each unit's rows, found once a file ----------------------------------------------------------

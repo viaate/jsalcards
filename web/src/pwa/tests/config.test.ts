@@ -218,6 +218,8 @@ describe('routeFor', () => {
       flightsReplayIndex: 'data',
       flightsRoutes: 'data',
       flightsTrackRecord: 'data',
+      // How easily a district closes, one of 127 small files.
+      habits: 'data',
       liveDay: 'data',
       liveDays: 'data',
       liveSeason: 'data',

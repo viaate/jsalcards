@@ -3,9 +3,7 @@
    * The Why card as the build-up (WHY-V2, Direction A; app/steps.ts): "Why 56%", then one bar a
    * step on one 0 to 100 scale, from the start to "All together": gray is what came before a
    * step, white is what it adds, and hatching is what it takes away. Only a part that moved the
-   * chance gets a row; one quiet line says the rest. Then the district's past days of the kind
-   * as squares in the map's own colors (closed blue, remote purple, school a hollow mark) with a
-   * counted key, what is different first, and the link to "How Snowlight guesses".
+   * chance gets a row; one quiet line says the rest. Then the link to "How Snowlight guesses".
    */
   import type { PlainWhyView } from '../app/steps';
   import { chanceCopy, chanceFormat } from '../copy-chance';
@@ -14,11 +12,9 @@
 
   interface Props {
     why: PlainWhyView;
-    /** The habit box's title id, so its group names it. */
-    habitId: string;
   }
 
-  let { why, habitId }: Props = $props();
+  let { why }: Props = $props();
 
   const scale = chanceFormat.plain.build.scale();
   const percent = $derived(why.rows.reduce((sum, one) => sum + one.points, 0));
@@ -98,34 +94,6 @@
     {#if why.still !== null}<p class="quiet">{why.still}</p>{/if}
   </div>
 
-  <!--
-    The past days, a box of their own under the build-up's hairline: only with something of the
-    record to say (app/steps.ts habitView), never a box that says there is none.
-  -->
-  {#if why.habit.lead !== null || why.habit.text !== null}
-    <div class="habit" role="group" aria-labelledby={habitId}>
-      <h4 class="habit-title" id={habitId}>{why.habit.title}</h4>
-      {#if why.habit.days !== null && why.habit.days.length > 0}
-        <div class="cells" aria-hidden="true">
-          {#each why.habit.days as mark, i (i)}<span class="cell is-{mark}"></span>{/each}
-        </div>
-      {/if}
-      {#if why.habit.key.length > 0}
-        <p class="habit-key">
-          {#each why.habit.key as item (item.mark)}
-            <span class="key-item"
-              ><span class="key is-{item.mark}" aria-hidden="true"></span>{item.label}</span
-            >
-          {/each}
-        </p>
-      {/if}
-      <p class="habit-text">
-        {#if why.habit.lead !== null}<strong>{why.habit.lead}</strong>{/if}
-        {#if why.habit.text !== null}{why.habit.text}{/if}
-      </p>
-      {#if why.habit.end !== null}<p class="habit-end">{why.habit.end}</p>{/if}
-    </div>
-  {/if}
   <div class="how">
     <LegalLinks pages={['how']} />
   </div>
@@ -134,7 +102,6 @@
 <style>
   p,
   h3,
-  h4,
   ol {
     margin: 0;
     padding: 0;
@@ -277,91 +244,6 @@
     color: var(--text-2);
   }
 
-  /* The district's past days of the kind. */
-  .habit {
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid var(--border-1);
-  }
-
-  .habit-title {
-    font: var(--type-strong);
-    color: var(--text-1);
-  }
-
-  /* Status marks, in the map's own colors for the same meanings. */
-  .is-closed {
-    --mark: var(--status-closed);
-  }
-
-  .is-remote {
-    --mark: var(--status-remote);
-  }
-
-  .cells {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin: 10px 0;
-  }
-
-  .cell {
-    width: 20px;
-    height: 20px;
-    background: var(--mark, transparent);
-    border-radius: 5px;
-  }
-
-  .cell.is-school {
-    box-shadow: inset 0 0 0 1.5px var(--text-3);
-  }
-
-  .habit-key {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    margin: -2px 0 8px;
-    font: var(--type-small);
-    color: var(--text-2);
-  }
-
-  .key-item {
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
-  }
-
-  .key {
-    width: 10px;
-    height: 10px;
-    background: var(--mark, transparent);
-    border-radius: 3px;
-  }
-
-  .key.is-school {
-    box-shadow: inset 0 0 0 1.5px var(--text-3);
-  }
-
-  .habit-text {
-    margin-top: 4px;
-    font: var(--why-type);
-    color: var(--text-1);
-  }
-
-  .habit-key + .habit-text {
-    margin-top: 0;
-  }
-
-  strong {
-    font-weight: 600;
-  }
-
-  .habit-end {
-    margin-top: 6px;
-    font: var(--type-small);
-    color: var(--text-2);
-  }
-
   .how {
     margin-top: 10px;
   }
@@ -379,7 +261,7 @@
 
   /*
     A contrast theme (Windows) takes every fill away: the bars are outlined and filled in the
-    theme's own inks, and the days' marks keep their own.
+    theme's own inks.
   */
   @media (forced-colors: active) {
     .track {
@@ -392,11 +274,6 @@
 
     .seg.is-up {
       background: CanvasText;
-    }
-
-    .cell,
-    .key {
-      forced-color-adjust: none;
     }
   }
 </style>

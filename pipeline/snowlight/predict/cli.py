@@ -83,6 +83,7 @@ from snowlight.predict import (
     forecast_adjust_cli,
     forecast_history,
     frozen,
+    habit_files,
     host_files,
     inputs,
     learn,
@@ -93,11 +94,14 @@ from snowlight.predict import (
     ndfd,
     night_replay,
     outlook_cli,
+    own_part,
+    own_winter,
     pool,
     read_cli,
     record,
     state_highs,
     state_history,
+    state_levels,
     terms_cli,
     terms_file,
     train,
@@ -223,6 +227,7 @@ from snowlight.predict.serve import (
     NO_ALERTS_OUT,
     NO_ALERTS_OVER,
     NO_WATCHES,
+    BareDays,
     DeployedDirectory,
     EarlierModelError,
     Fit,
@@ -1376,6 +1381,10 @@ def save_state(path: Path, state: State) -> None:
     write_bytes_atomic(path, json.dumps(state.as_json(), sort_keys=True).encode())
 
 
+type OwnParts = Callable[[DeployedDirectory, date], own_part.Parts | None]
+"""The districts' own parts on a directory, as of a UTC date (:func:`own_parts`)."""
+
+
 @dataclass(slots=True)
 class Pass:
     """Everything a pass needs from the world, as callables (tests replace them)."""
@@ -1396,6 +1405,13 @@ class Pass:
     anchor: Anchor | None = None
     """The storm classes' levels (``serve.anchor``, :mod:`snowlight.predict.anchor`), fitted
     once a process on the live labels of the read record; ``None``: the served chain."""
+    levels: Mapping[str, state_levels.StateCounts] = field(default_factory=dict)
+    """The records of the states whose own level is switched on (``own_part.state_level``,
+    :func:`snowlight.predict.state_levels.load`); empty: every state but Missouri has the class
+    levels."""
+    own: OwnParts | None = None
+    """Each district's own history for the levels (``own_part``, :func:`own_parts`), asked once
+    per serving model; ``None``: off, or its file can't be used, and every chance is without it."""
     anchor_report: Path | None = None
     """Where the private class-anchor report goes (``anchor.json``), rewritten with what the
     plausibility check did each time the serving model is built; ``None``: not kept."""
@@ -1423,15 +1439,19 @@ class Pass:
     """The forecast highs of the days right after a winter closing (``model.day_after_high``,
     :mod:`snowlight.predict.forecast_high`); ``None``: its switch is off, or a test's pass."""
     adjust_reads: dict[datetime, frozenset[tuple[int, date]]] = field(default_factory=dict)
+    """The district-days whose forecast this process's last pass read for the adjustment, by
+    the time its file was made (:func:`snowlight.predict.serve.forecast_file`'s
+    ``read_last``); empty after a restart, when it is not known."""
     standing_sent: str | None = None
     """The stamp of the standing file this process last put up (WHY-TRANSPARENT): a file
     names a stamp only once its file is up or goes up with it."""
     standing_checked: dict[int, tuple[str, bytes] | None] = field(default_factory=dict)
     """Per model built, its standing file's stamp and bytes once its guard passed, or
     ``None`` (refused: no file names a stamp)."""
-    """The district-days whose forecast this process's last pass read for the adjustment, by
-    the time its file was made (:func:`snowlight.predict.serve.forecast_file`'s
-    ``read_last``); empty after a restart, when it is not known."""
+    habits_made: dict[int, habit_files.Habits | None] = field(default_factory=dict)
+    """Per model built, its habit files (``serve.habits``), or ``None``: nothing to say."""
+    habits_sent: str | None = None
+    """The stamp of the habit files this process put up or found up."""
     night: Callable[[ServeModel, frozenset[date], datetime], NightValues] | None = None
     """The night chart's blend reads for the gate's days (:class:`NightReader`,
     :mod:`snowlight.predict.nbm`); ``None``: no chart (``serve.chart`` off reads nothing either
@@ -1536,6 +1556,7 @@ class Pass:
         if self._built is None or self._built[0] != directory.stamp:
             artifact = self.model()
             earlier, failed = self._earlier_levels(artifact)
+            own = self._own_parts(directory)
             built, why = learn.serving_model(
                 directory,
                 artifact,
@@ -1545,9 +1566,21 @@ class Pass:
                 anchor=self.anchor,
                 full=standing_full_records(_warn),
                 earlier=earlier,
+                own=own,
+                levels=self.levels,
             )
             if why is not None:
                 _warn(why)
+            if built.level_error is not None:
+                _warn(
+                    f"{state_levels.OFF} ({built.level_error}); every state keeps its class levels"
+                )
+            elif built.level_note is not None:
+                _out(f"predict: {built.level_note}")
+            if built.part_error is not None:
+                _warn(f"{own_part.OFF} ({built.part_error}); every chance is served without it")
+            elif built.part_note is not None:
+                _out(f"predict: {built.part_note}")
             most = self.config.serve.capped_most
             said_plausible(built, capped_most=most, report=self.anchor_report)
             built.earlier_error = failed or built.earlier_error
@@ -1571,6 +1604,20 @@ class Pass:
                     _warn(refused)
             self._built = (directory.stamp, built)
         return self._built[1]
+
+    def _own_parts(self, directory: DeployedDirectory) -> own_part.Parts | None:
+        """The districts' own parts on this directory, or ``None``, never quietly where the config
+        serves them: the outlook on has its own chances, and a part that fails is no part."""
+        if self.own is None:
+            return None
+        if self.outlook_mode is OutlookMode.ON:
+            _warn(f"{own_part.OFF} (the outlook is on); every chance is served without it")
+            return None
+        try:
+            return self.own(directory, self.now().astimezone(UTC).date())
+        except Exception as error:  # the part never darkens a pass
+            _warn(f"{own_part.OFF} ({type(error).__name__}); every chance is served without it")
+            return None
 
     def _earlier_levels(
         self, artifact: artifact_module.ModelArtifact
@@ -1942,6 +1989,8 @@ class _Made:
     adjusted: bool = False
     """Whether the file applied the forecast adjustment: adjusting, the reasons' terms off, no
     outlook, at a fit with reasons (the frozen record's inputs)."""
+    bare: BareDays = field(default_factory=BareDays)
+    """The file's days without the districts' own parts (the frozen record's inputs)."""
     maker: str = "model"
     """What made the file's chances: ``model`` or ``outlook`` (the frozen record's)."""
     uploaded: bool = False
@@ -2258,6 +2307,7 @@ def _record_frozen(  # noqa: PLR0913, PLR0917 - the pass, what it served and mad
                 "the frozen header's trial", "C unread" if kept else None, _trial_frozen, built
             ),
             trial_a=kept,
+            bare=built.bare,
         )
         started = time.monotonic()
         taken = frozen.record(inputs, run.frozen)
@@ -2403,10 +2453,12 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
         return 0
     try:
         standing = _standing_extra(run, key, made)
+        habits = _habits_extra(run, key, made)
         extra = {
             **(_shadow_summary(run, key, now) or {}),
             **_stamp(key, data),
             **standing,
+            **habits,
             **_trial_extra(run, built, key),
         }
         spare = run.weather.ready(key, directory.stamp) if run.weather is not None else {}
@@ -2421,6 +2473,8 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
     run.state.uploaded_at = now
     run.state.alerts_digest = handled
     _sent_standing(run, made, standing)
+    if habits:
+        run.habits_sent = made.habits
     built.uploaded = True
     if run.weather is not None:
         run.weather.sent(spare, now, taken=whole)
@@ -2538,6 +2592,60 @@ def _sent_standing(run: Pass, made: PredictionsFile, standing: Mapping[str, byte
         run.standing_sent = made.standing
     elif made.standing is not None and made.standing != run.standing_sent:
         _warn(f"predict: standing: {made.standing} named but its file is not in hand")
+
+
+def _habits(run: Pass, model: ServeModel, now: datetime) -> str | None:
+    """The stamp of the habit files (``serve.habits``, :mod:`snowlight.predict.habit_files`),
+    made once per model, or ``None``: the file then names none and no page says how easily a
+    school closes. A failure here is one warning; it touches neither the pass nor its chances."""
+    if not run.config.serve.habits:
+        return None
+    key = id(model)
+    if key not in run.habits_made:
+        run.habits_made = {key: None}
+        try:
+            made = habit_files.build(
+                run.config.own_part,
+                model.directory.district_ids,
+                now.astimezone(UTC).date(),
+                own_part.FOLDER,
+            )
+        except own_part.OwnPartError as error:
+            _warn(f"predict: habits: none this model ({error})")
+        except Exception as error:  # the habit files only: never the pass
+            _warn(f"predict: habits: none this model ({type(error).__name__})")
+        else:
+            run.habits_made[key] = made
+            if made is None:
+                _out("predict: habits: nothing to say")
+            else:
+                size = sum(len(data) for data in made.files.values())
+                _out(f"predict: habits {made.stamp}, {made.rows} rows, {size:,} bytes")
+    found = run.habits_made.get(key)
+    return None if found is None else found.stamp
+
+
+def _habits_extra(run: Pass, key: str, made: PredictionsFile) -> dict[str, bytes]:
+    """The habit files the pass's file names, all of them, to go up in the same commit where
+    this process has not put them up yet and the host's are of another stamp. Where the host
+    cannot be read, they go up."""
+    stamp = made.habits
+    if stamp is None or stamp == run.habits_sent or run.host is None:
+        return {}
+    host = run.host
+    found = next((one for one in run.habits_made.values() if one and one.stamp == stamp), None)
+    if found is None:
+        _warn(f"predict: habits: {stamp} named but its files are not in hand")
+        return {}
+    try:
+        up = habit_files.stamp_on(lambda name: host.read(beside(key, name)))
+    except PublishError:
+        up = None
+    if up == stamp:
+        run.habits_sent = stamp
+        _out(f"predict: habits {stamp} already up")
+        return {}
+    return {beside(key, name): data for name, data in found.files.items()}
 
 
 def _held_by_host(run: Pass, path: str) -> bool:
@@ -2997,6 +3105,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     reasons = serve.reasons and outlook is None
     adjust = outlook is None and _adjusting(model)
     fits: dict[int, Fit] = {}
+    bares: dict[int, BareDays] = {}
     trial_run = run.trial
     plan = _trial_plan(run, model, now) if outlook is None else None
     current: list[trial_serve.Plan | None] = [plan]
@@ -3040,6 +3149,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         out: list[tuple[int, int, int]],
         kept: dict[tuple[int, date], ServedForecast],
         reads: TrialReads | None,
+        bare: BareDays | None = None,
     ) -> PredictionsFile:
         """One build of the file. Where the model at the earlier levels fails on a no-alert day,
         that model is dropped and the whole file made again on the served one alone, with no
@@ -3068,6 +3178,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
                 read_last=run.adjust_reads.get(last.generated_at) if last is not None else None,
                 noted=noted_here,
                 standing=_standing(run, model, now),
+                habits=_habits(run, model, now),
                 trial=plan,
                 trial_last=trial_run.last if trial_run is not None else None,
                 trial_out=out if plan is not None else None,
@@ -3080,6 +3191,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
                 alert_over=over,
                 alert_from=late,
                 watches=watches,
+                bare=bare,
             )
 
         try:
@@ -3095,10 +3207,11 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         kept: dict[tuple[int, date], ServedForecast] = {}
         used = current[0]
         reads = TrialReads(kept=kept_reads) if reading else None
-        found = _with_feels(make_with(fit, nights, used, noted, out, kept, reads), cold)
+        bare = BareDays()
+        found = _with_feels(make_with(fit, nights, used, noted, out, kept, reads, bare), cold)
         if model.earlier_error is not None:
             used, reads = None, None  # the A that C reads is not known: no trial in this file
-        fits[id(found)] = fit
+        fits[id(found)], bares[id(found)] = fit, bare
         outs[id(found)] = (out, used, kept, reads)
         return found
 
@@ -3117,6 +3230,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         if found is made:
             return None
         fits[id(found)], outs[id(found)] = fits[id(made)], outs[id(made)]
+        bares[id(found)] = bares[id(made)]
         return found
 
     def kept_a(made: PredictionsFile) -> dict[tuple[int, date], ServedForecast]:
@@ -3131,6 +3245,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
             "noted": noted,
             "adjusted": applied,
             "maker": "model" if outlook is None else "outlook",
+            "bare": bares.get(id(made), BareDays()),
         }
 
     def trial_of(made: PredictionsFile, built: _Made, nights: Nights) -> _Made:
@@ -4416,6 +4531,8 @@ def make_pass(  # pragma: no cover
         model=lambda: committed,
         learned=learned,
         anchor=anchor,
+        own=own_parts(config, host, mode) if serving else None,
+        levels=own_levels(config) if serving else {},
         anchor_report=ANCHOR_REPORT if anchor is not None else None,
         state=load_state(args.state),
         write=args.write,
@@ -5066,6 +5183,49 @@ def served_learned(
     if why is not None:
         _warn(f"{why}; serving the committed model")
     return found
+
+
+def own_levels(config: PredictConfig) -> Mapping[str, state_levels.StateCounts]:
+    """The records of the states whose own level is switched on (``own_part.state_level``), from
+    the pinned file of the checkout: none where no state is, or where the file can't be used
+    (said in one loud line)."""
+    return state_levels.load(config.own_part, _warn, own_part.FOLDER)
+
+
+def own_parts(
+    config: PredictConfig, host: Host | None, mode: Mode, root: Path | None = None
+) -> OwnParts | None:
+    """Each district's own history for this run's levels (docs/predict.md, "Each district's own
+    history"): the pinned file of the checkout, with this winter's finished storms from the host's
+    labels (``predictions/learn.json``, read here once: a run is one night at the most). ``None``
+    where ``own_part.serve`` is 0, or the file can't be used (said in one loud line). Labels that
+    do not read leave the file alone, and are said."""
+    settings = config.own_part
+    file = own_part.load(settings, _warn, root or own_part.FOLDER) if settings.on else None
+    if file is None:
+        return None
+    store: learn.LearnStore | None = None
+    key = mode.key
+    if host is not None and key is not None:
+        path = f"{key.split('/', 1)[0]}/{learn.LEARN_PATH}"
+        try:
+            data = host.read(path)
+            store = None if data is None else learn.LearnStore.from_bytes(data)
+        except (PublishError, ValueError) as error:
+            _warn(
+                f"own part: {path} unreadable ({type(error).__name__}): none of this winter's "
+                "storms are in"
+            )
+    excluded = frozenset(config.each_school.own_excluded)
+    known = own_part.standings(file)
+
+    def parts(directory: DeployedDirectory, today: date) -> own_part.Parts:
+        ids = directory.district_ids
+        winter = own_winter.of_winter(known, store, ids, directory.points, excluded, today)
+        _out(f"predict: {winter.line()}")
+        return own_part.parts_of(ids, winter.known, excluded)
+
+    return parts
 
 
 def served_switch(  # noqa: PLR0913 - the config, the host, the mode, the key, the date, the folder

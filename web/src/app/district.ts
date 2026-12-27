@@ -29,7 +29,8 @@
  *
  * Every word comes from the copy modules (src/copy.ts, src/copy-format.ts,
  * src/copy-area.ts, src/copy-chance.ts); the panel says what the district is
- * in its page's own words (src/copy-pages.ts).
+ * in its page's own words (src/copy-pages.ts). How easily the district closes next to those nearby
+ * comes with the panel's own late part (ui/HabitCard.svelte); this only says what to ask with.
  */
 
 import { STATUS_KEYS, copy } from '../copy';
@@ -40,6 +41,7 @@ import { litStatus } from '../data/closings';
 import type { DetailsSource, SchoolRecord } from '../data/details';
 import type { Directory } from '../data/directory';
 import type { DataFiles } from '../data/files';
+import type { HabitAsk, HabitPlace } from '../data/habit';
 import {
   LIVE_POLL_MS,
   LIVE_SIDE_POLL_MS,
@@ -75,16 +77,20 @@ import type { AreaCountView } from './area';
 import { chanceView, latestZone, nextTurn, waitLine, waitsForNextDay } from './chance';
 import type { ChanceView, Names } from './chance';
 import {
-  classDay,
+  closedNow,
   districtShown,
   earlier,
+  habitFits,
+  habitsRoot,
   kindOf,
   missingLive,
   namesOf,
   ownDistrict,
   partInUse,
   partStands,
+  pastSteps,
   readLiveFiles,
+  readPast,
   schoolLines,
   shownName,
   soon,
@@ -159,6 +165,12 @@ export interface DistrictView {
    * of its own).
    */
   readonly page?: string;
+  /**
+   * What the district's habit is asked for with (data/habit.ts), as a school's panel asks: absent on
+   * a past day, while the predictions file names no habit files, and on a day the block has no place
+   * on (school.ts habitFits).
+   */
+  readonly habit?: HabitAsk;
 }
 
 export interface DistrictInput {
@@ -184,6 +196,8 @@ export interface DistrictInput {
   readonly told?: ToldZones;
   /** The standing file the predictions file names, once read, with the district's steps. */
   readonly steps?: StepsSource | null;
+  /** The folder of the habit files, where the predictions file names them (school.ts habitsRoot). */
+  readonly habits?: string | null;
   readonly now: Date;
   /** The viewer's time zone, for posted times and the chance's clock. */
   readonly timeZone: string;
@@ -385,7 +399,7 @@ export function districtView(input: DistrictInput): DistrictView | null {
       record !== null && record.index === member.index && sameStamp(record.directory, stamp)
         ? kindOf(record)
         : null;
-    return { member, lines, tone, kind, posted: postedAny(status) };
+    return { member, status, lines, tone, kind, posted: postedAny(status) };
   });
 
   // The same lines at every school: said once, with each school's posted time in its row where
@@ -410,6 +424,20 @@ export function districtView(input: DistrictInput): DistrictView | null {
     today: rows.length > 0 && rows.every((row) => row.lines.decided.today),
     tomorrow: rows.length > 0 && rows.every((row) => row.lines.decided.tomorrow),
   };
+  const statuses = rows.map((row) => row.status);
+  const place = habitPlace(input, id);
+  const fits =
+    place === null || rows.length === 0
+      ? false
+      : habitFits({
+          statuses,
+          outlook,
+          closings: live.closings,
+          names,
+          own: district,
+          zone: latestZone(state ?? ''),
+          now,
+        });
   const chance =
     replay !== null || rows.length === 0
       ? null
@@ -422,7 +450,7 @@ export function districtView(input: DistrictInput): DistrictView | null {
           names,
           now,
           timeZone,
-          steps: input.steps ?? null,
+          steps: pastSteps(input.steps ?? null, place, fits),
         });
   // No chance only because the file holds no school day ahead yet, and no school of it posted.
   const waits =
@@ -448,6 +476,8 @@ export function districtView(input: DistrictInput): DistrictView | null {
     const n = rows.filter((row) => row.tone === status).length;
     if (n > 0) counts.push({ status, text: areaFormat.statusCount(status, n) });
   }
+  const habit: HabitAsk | null =
+    place !== null && fits === true ? { ...place, closedToday: closedNow(statuses) } : null;
   const count = members.length;
   return {
     id,
@@ -473,7 +503,17 @@ export function districtView(input: DistrictInput): DistrictView | null {
     schools,
     loading: false,
     ...(folder === null || members.length === 0 ? {} : { page: districtPath(folder, name, id) }),
+    ...(habit === null ? {} : { habit }),
   };
+}
+
+/** Whose row its habit is, or null where the page says nothing of it: no file, or a past day. */
+function habitPlace(
+  { habits, replay }: Pick<DistrictInput, 'habits' | 'replay'>,
+  id: DistrictId,
+): HabitPlace | null {
+  if (habits === undefined || habits === null || (replay ?? null) !== null) return null;
+  return { root: habits, id, whose: 'district', charter: false };
 }
 
 /**
@@ -588,6 +628,7 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
       shipped: files.has(PUBLISHED_PATHS.predictions),
       told: found === null ? null : toldZones(files, stampOf(found), predictions),
       steps: found === null ? null : stepsOf(found),
+      habits: habitsRoot(files, predictions),
       now: at,
       timeZone: timeZone(),
       replay,
@@ -602,21 +643,20 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     const predictions = part ?? live.predictions;
     onView(districtView(input));
     if (replay !== null || directory === null) return;
-    // A day's why: the standing file its predictions file names, read once.
+    // A storm day's why: the standing file its predictions file names, read once.
     const named = predictions?.standing ?? null;
     const district = directory.districtIndex(id);
-    if (
-      steps === null &&
-      named !== null &&
-      district >= 0 &&
-      classDay(outlookOf(district, directory, input)) &&
-      awaitStanding(files, named)
-    ) {
-      void (stormDay(outlookOf(district, directory, input)) ? Promise.resolve() : later)
-        .then(() => (stopped ? null : readStanding(files, named)))
-        .then((found) => {
-          if (found !== null && !stopped) show();
-        });
+    const storm = district >= 0 && stormDay(outlookOf(district, directory, input));
+    if (steps === null && named !== null && storm && awaitStanding(files, named)) {
+      void readStanding(files, named).then((found) => {
+        if (found !== null && !stopped) show();
+      });
+    }
+    // The counts its own row can show, where a day of it has one.
+    if (storm) {
+      readPast(steps, habitPlace(input, id), () => {
+        if (!stopped) show();
+      });
     }
     turn.set(districtTurn(input), at);
   };

@@ -1,10 +1,6 @@
-<script module lang="ts">
-  /** Each section's habit box on the page, so its group names its own title. */
-  let made = 0;
-</script>
-
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { Snippet } from 'svelte';
 
   import type { ChanceView } from '../app/chance';
   import { chartFailed, chartShown } from '../app/chart-shown';
@@ -14,12 +10,11 @@
 
   interface Props {
     chance: ChanceView;
+    /** What stands right after the chance itself, before what explains it. */
+    after?: Snippet | undefined;
   }
 
-  let { chance }: Props = $props();
-
-  made += 1;
-  const habitId = `why-habit-${String(made)}`;
+  let { chance, after }: Props = $props();
 
   /** The glyph's class for a status, as the legend draws each status. */
   const GLYPHS = {
@@ -156,6 +151,8 @@
     </div>
   </div>
 
+  {@render after?.()}
+
   {#if parts.moments.length > 0}
     <div class="block">
       <ol class="rows moments">
@@ -190,7 +187,7 @@
     </svelte:boundary>
   {/if}
   {#if parts.why !== null}
-    <WhyBuild why={parts.why} {habitId} />
+    <WhyBuild why={parts.why} />
   {/if}
 </section>
 

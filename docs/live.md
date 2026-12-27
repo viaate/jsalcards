@@ -2383,7 +2383,9 @@ first root is the owner's own, as it serves that one alone). It is a read-only p
 project (`status/shared/live-proxy.ts`, `status/page/functions/api/live/v1/[[path]].ts`, under
 `/api/` so the page's Function routes are as they were): GET or HEAD of `live/closings.json`,
 `predictions/latest.json`, one of its 127 parts (`predictions/parts/0.json` to `126.json`, and no
-other name there: docs/predict.md, "The parts"), `live/season.json`, `live/opens.json`,
+other name there: docs/predict.md, "The parts"), one of the 127 habit files
+(`predictions/habits/0.json` to `126.json`: docs/predict.md, "How easily a school closes"),
+`live/season.json`, `live/opens.json`,
 `weather/now.json`, `weather/bus-hour.json` (these three for the iPhone app) or
 `live/days/<YYYY-MM-DD>.json` (the iPhone app reads one while a pick of its game waits for that
 day, ios/README.md "Call it (R36)"; nothing on the page reads a day file yet) answers with the live

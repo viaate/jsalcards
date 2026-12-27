@@ -316,7 +316,11 @@ class State:
             found["trial_health"] = self.trial_health
         if self.trial_reads:
             found["trial_reads"] = self.trial_reads
-        kept = {"evidence": self.evidence, "tables": self.tables, "carried": self.carried}
+        kept = {
+            "evidence": self.evidence,
+            "tables": self.tables,
+            "carried": self.carried,
+        }
         found.update({name: value for name, value in kept.items() if value})
         if self.chart_health:
             found["chart_health"] = self.chart_health

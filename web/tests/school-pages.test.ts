@@ -1083,10 +1083,84 @@ function districtOf(files: Map<string, string>, id: string): string {
 }
 
 describe('a page’s past winters (src/pages/history.ts)', () => {
+  /** The parts under "Shawnee Mission’s past winter advisory days", from this row of its record. */
+  const advisoryDays = (full: readonly number[], lists: readonly number[] = []) => {
+    const file = standingFile({
+      record: { advisory: lists.length === 0 ? [] : [lists], warning: [], cold: [] },
+      record_full: { advisory: full.length === 0 ? [] : [full], warning: [], cold: [] },
+    });
+    const context = liveContext(
+      {
+        closings: null,
+        predictions: parsePredictions(naming(STANDING)),
+        standing: standingFor(file, STANDING),
+        builtAt: new Date(MORNING),
+      },
+      STAMP,
+    );
+    return pastWinters(context, BELINDER, 0, 'Shawnee Mission')?.find((part) =>
+      part.title.endsWith('past winter advisory days'),
+    );
+  };
+
+  it('says a complete record as its own days and the districts’ near it, each a plain count', () => {
+    // [unit, no school, at home, short, days, the districts near it (hundredths), winters].
+    const near = (n: number, of: number): string =>
+      `Districts near it had no school on about ${String(n)} of those ${String(of)} days.`;
+    for (const [row, key, lead, line] of [
+      [
+        [0, 7, 2, 1, 13, 719, 5],
+        ['Closed 5', 'Remote 2', 'School 6'],
+        'No school on 7 of 13.',
+        near(7, 13),
+      ],
+      // Rows an earlier rule judged "closes easily" and "holds out": the same plain words.
+      [[0, 8, 0, 0, 9, 454, 5], ['Closed 8', 'School 1'], 'No school on 8 of 9.', near(5, 9)],
+      [
+        [0, 3, 1, 0, 6, 576, 5],
+        ['Closed 2', 'Remote 1', 'School 3'],
+        'No school on 3 of 6.',
+        near(6, 6),
+      ],
+      [[0, 6, 2, 0, 6, 597, 5], ['Closed 4', 'Remote 2'], 'No school on all 6.', near(6, 6)],
+      [[0, 0, 0, 0, 5, 100, 5], ['School 5'], 'School on all 5.', near(1, 5)],
+      [
+        [0, 1, 0, 0, 1, 80, 5],
+        ['Closed 1'],
+        'No school on 1 of 1.',
+        'Most districts near it had no school that day.',
+      ],
+    ] as const) {
+      expect(advisoryDays(row)).toEqual({
+        title: 'Shawnee Mission’s past winter advisory days',
+        key,
+        lead,
+        lines: [line],
+      });
+    }
+  });
+
+  it('says the complete record in place of the lists, and nothing of a row that does not add up', () => {
+    const lists = [0, 12, 0, 12];
+    expect(advisoryDays([0, 7, 2, 1, 13, 719, 5], lists)?.lead).toBe('No school on 7 of 13.');
+    // More days at home than with no school: no complete record, so what the lists show.
+    expect(advisoryDays([0, 2, 3, 0, 6, 300, 5], lists)).toEqual({
+      title: 'Shawnee Mission’s past winter advisory days',
+      key: [],
+      lead: null,
+      lines: [
+        'Past closing lists show 12 of these days. Shawnee Mission closed on all 12. Those lists show mostly days off.',
+      ],
+    });
+    expect(advisoryDays([0, 2, 3, 0, 6, 300, 5])).toBeUndefined();
+    // More closings than days in the lists: left out rather than said wrong.
+    expect(advisoryDays([], [0, 4, 0, 3])).toBeUndefined();
+  });
+
   const withStanding = (overrides: Partial<RawInputs> = {}): Map<string, string> =>
     build({ predictions: naming(STANDING), standing: standingFile(), ...overrides });
 
-  it('says what the standing file gives of the district, in the school panel’s words', () => {
+  it('says what the standing file gives of the district: plain counts, and no verdict on them', () => {
     const files = withStanding();
     const district = pastOf(districtOf(files, '2011640'));
     expect(district).not.toBeNull();
@@ -1103,7 +1177,7 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
         '<p>About 2.1 inches is usual here on days like this.</p>',
         '<h3>Shawnee Mission’s past winter advisory days</h3>',
         '<p class=key>Closed 6 · Remote 1 · School 2</p>',
-        '<p><strong>No school on 7 of 9.</strong> It tends to close easily. Districts near it had no school on about 2 of those 9 days.</p>',
+        '<p><strong>No school on 7 of 9.</strong> Districts near it had no school on about 2 of those 9 days.</p>',
         '<h3>Storm warnings are common here</h3>',
         '<p>About 3 school days a winter. That is twice as many as a typical district gets.</p>',
         '<p>About 1.2 to 4.6 inches is usual here on days like this.</p>',
@@ -1113,27 +1187,22 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
         '<p>Almost none in 10 winters. That is less than the 3 a typical district gets.</p>',
       ].join(''),
     );
-    // The panel's own words for them: its place row and habit box on a storm warning day and on
-    // an advisory day, and its usual snow, from the same file.
+    // The panel's own words for how often they come: its place row on a storm warning day and on an
+    // advisory day, and its usual snow, from the same file. The panel says nothing of its past days.
     for (const why of [WARNING, SUN]) {
       const panel = panelWhy(why, 0.3);
       const place = panel?.rows.find((one) => one.key === 'place');
       expect(place).toBeDefined();
       expect(district).toContain(`<h3>${place?.title ?? ''}</h3><p>${place?.text ?? ''}</p>`);
-      const habit = panel?.habit;
-      expect(district).toContain(`<h3>${habit?.title ?? ''}</h3>`);
-      for (const text of [habit?.lead, habit?.text, ...(habit?.key ?? []).map((k) => k.label)]) {
-        if (text !== null && text !== undefined) expect(district).toContain(text);
-      }
-      // The box's ending names a day's chance, which this section never does.
-      expect(habit?.end).toMatch(/%/u);
-      expect(district).not.toContain(habit?.end ?? '');
+      expect(JSON.stringify(panel)).not.toMatch(/past .+ days|No school on|closing lists/u);
     }
     expect(district).toContain(`<p>${row.usual(2.1, null)}</p>`);
     expect(district).toContain(`<p>${row.usual(4.6, 1.2)}</p>`);
     expect(district).toContain(`<p>${words.placeCount(0, 0.3)}</p>`);
     // Nothing of a day: no chance, no forecast, no today or tomorrow.
     expect(visible(district ?? '')).not.toMatch(/%|forecast|\b(?:today|tomorrow)\b/iu);
+    // Never that it closes easily or not: only counts.
+    expect(visible(district ?? '')).not.toMatch(/tends to|easily|hold out|a bit (?:fewer|more)/iu);
     // Kansas City 33, of which the file says nothing: no section, on its page or its school's.
     expect(pastOf(districtOf(files, '2916400'))).toBeNull();
     expect(pastOf(schoolOf(files, BORDER_STAR))).toBeNull();

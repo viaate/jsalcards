@@ -71,6 +71,9 @@ test('an allowlisted file is read from the live host and passed on with its head
     'predictions/parts/7.json',
     'predictions/parts/99.json',
     'predictions/parts/126.json',
+    'predictions/habits/0.json',
+    'predictions/habits/33.json',
+    'predictions/habits/126.json',
     'predictions/standing/7c4cc6e710a6.json',
     'live/season.json',
     'live/opens.json',
@@ -104,15 +107,18 @@ test('an allowlisted file is read from the live host and passed on with its head
   }
 });
 
-test('the parts of the chances are allowed from 0 to 126, and no other number', () => {
-  const allowed: number[] = [];
-  for (let k = -10; k <= 2000; k += 1) {
-    if (LIVE_PATHS.test(`predictions/parts/${k}.json`)) allowed.push(k);
+test('the parts of the chances and the habit files are allowed from 0 to 126, and no other number', () => {
+  for (const folder of ['parts', 'habits']) {
+    const allowed: number[] = [];
+    for (let k = -10; k <= 2000; k += 1) {
+      if (LIVE_PATHS.test(`predictions/${folder}/${k}.json`)) allowed.push(k);
+    }
+    assert.deepEqual(
+      allowed,
+      Array.from({ length: 127 }, (_, k) => k),
+      folder,
+    );
   }
-  assert.deepEqual(
-    allowed,
-    Array.from({ length: 127 }, (_, k) => k),
-  );
 });
 
 test('the Pages Function answers with the live host it reads through fetch', async () => {
@@ -165,6 +171,17 @@ test('any other path is a 404 that never reaches the live host', async () => {
     'predictions/parts/7.json/',
     'predictions/parts/7/x.json',
     'predictions/parts7.json',
+    'predictions/habits',
+    'predictions/habits/',
+    'predictions/habits/127.json',
+    'predictions/habits/007.json',
+    'predictions/habits/-1.json',
+    'predictions/habits/index.json',
+    'predictions/habits/7.jsonx',
+    'predictions/habits/7.json/',
+    'predictions/habits/7/x.json',
+    'predictions/habits7.json',
+    'predictions/habit/7.json',
     'predictions/standing/7C4CC6E710A6.json',
     'predictions/standing/7c4cc6e710a.json',
     'v1/live/closings.json',

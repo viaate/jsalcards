@@ -327,6 +327,11 @@ class ServeSettings(_Settings):
     sits outside ``live_score``, so the scoring rules' sha256 does not move."""
     neighbors_max_age_minutes: int = Field(default=60, ge=1)
     """A closings file older than this says nothing of the districts next door."""
+    habits: bool = False
+    """How easily each district closes beside the districts around it
+    (:mod:`snowlight.predict.habit_files`), by the ready made rows of ``own_part``'s file: it
+    needs ``own_part.sha256``. Off, the predictions file names no habit files and none is made.
+    It moves no chance."""
     feels_7am: bool = False
     """How cold it feels at 7 AM on a district's day that a school of it is closed on
     (:mod:`snowlight.predict.feels`). Off, no day says it. It moves no chance."""
@@ -507,6 +512,107 @@ def each_school_sha256(config: "PredictConfig") -> str:
     ).hexdigest()
 
 
+OWN_REFUSED: Final = frozenset({"wv", "nm"})
+"""The two states whose records are kept for a test and never read (docs/predict.md, "Each
+district's own history"): the own part and the state levels take no setting for them."""
+OWN_LEVEL_STATES: Final = frozenset({"il", "nd", "oh", "ri", "sc"})
+"""The states whose own level may be served in place of the class level (``state_level``): those
+with whole records and a name for it in the published files."""
+_STATE_NAME: Final = r"^[a-z]{2}$"
+
+
+class OwnStrength(_Settings):
+    """How much of an own part is served, 0 to 1: ``default`` for every state, and a state's own
+    number by its postal code (``oh``) where it has one."""
+
+    default: float = Field(default=0.0, ge=0.0, le=1.0)
+    states: dict[
+        Annotated[str, Field(pattern=_STATE_NAME)], Annotated[float, Field(ge=0.0, le=1.0)]
+    ] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _known(self) -> "OwnStrength":
+        refused = sorted(OWN_REFUSED & set(self.states))
+        if refused:
+            raise ValueError(f"own_part: {refused} are never read, so they have no strength")
+        return self
+
+    def of(self, state: str) -> float:
+        """The strength in ``state`` (its postal code, small letters)."""
+        return self.states.get(state, self.default)
+
+
+type LevelClass = Literal["advisory", "warning"]
+type LevelDay = Literal["first", "later"]
+"""A day the district had school before, or one right after a day without."""
+type StateLevel = dict[
+    Annotated[str, Field(pattern=_STATE_NAME)], dict[LevelClass, tuple[LevelDay, ...]]
+]
+
+
+class OwnPartSettings(_Settings):
+    """The ``own_part:`` block (docs/predict.md, "Each district's own history"): how a district's
+    own record of storm days moves its chance on a snow or ice alert day, and the switch of the
+    state levels. It stands outside :data:`EACH_SCHOOL_SHA256` and :data:`LIVE_SCORE_SHA256`: it
+    changes no rule either holds. With ``serve`` 0 and no state in ``state_level`` nothing reads
+    the files and every public byte is what it was without this block."""
+
+    serve: float = Field(default=0.0, ge=0.0, le=1.0)
+    """What every strength is multiplied by: 0, the part is off."""
+    up: OwnStrength = OwnStrength()
+    """The strength of a raise on an advisory day."""
+    down: OwnStrength = OwnStrength()
+    """The strength of a lowering on an advisory day."""
+    warnings: OwnStrength = OwnStrength()
+    """The strength on a storm, ice storm, blizzard or lake effect warning day, never more than
+    the same direction's on an advisory day."""
+    state_level: StateLevel = Field(default_factory=dict)
+    """The days a state's districts start from the state's own records
+    (:mod:`snowlight.predict.state_levels`): by its postal code and the class of the day, the
+    kinds of day. Empty: every day starts from the class levels as before."""
+    edition: int = Field(default=1, ge=1)
+    """The files' edition: ``data/records/own/own-ed<edition>.csv.gz`` and
+    ``own-levels-ed<edition>.csv``."""
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    """The SHA-256 of the own file's uncompressed bytes; ``None``: there is no file yet."""
+    levels_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    """The SHA-256 of the state levels file's bytes; ``None``: there is no file yet."""
+    a_changed: date | None = None
+    """The last day before the A served now, for the fair board (:func:`snowlight.competitor.
+    fair.a_changed`): the day before the first one served with a part or a state's own level, and
+    after a way back the last day served with it. ``None``: neither was ever served."""
+
+    @model_validator(mode="after")
+    def _files(self) -> "OwnPartSettings":
+        if self.serve > 0 and self.sha256 is None:
+            raise ValueError("own_part.serve needs own_part.sha256: there is no file without it")
+        if self.serve > 0 and self.a_changed is None:
+            raise ValueError("own_part.serve needs own_part.a_changed: the day A changed")
+        if self.state_level and self.a_changed is None:
+            raise ValueError("own_part.state_level needs own_part.a_changed: the day A changed")
+        if self.state_level and self.levels_sha256 is None:
+            raise ValueError("own_part.state_level needs own_part.levels_sha256")
+        refused = sorted(OWN_REFUSED & set(self.state_level))
+        if refused:
+            raise ValueError(f"own_part.state_level: {refused} are never read")
+        if "mo" in self.state_level:
+            raise ValueError("own_part.state_level: Missouri has its own (model.alert_levels)")
+        unknown = sorted(set(self.state_level) - OWN_LEVEL_STATES)
+        if unknown:
+            raise ValueError(f"own_part.state_level: no level of its own for {unknown}")
+        for state, classes in self.state_level.items():
+            if not classes or any(len(set(k)) != len(k) or not k for k in classes.values()):
+                raise ValueError(
+                    f"own_part.state_level: {state} names no kind of day, or one twice"
+                )
+        return self
+
+    @property
+    def on(self) -> bool:
+        """Whether any part can move a chance."""
+        return self.serve > 0
+
+
 LIVE_SCORE_SHA256: Final = "69a690bffb9179a59af6054b4e9e2b8f310e88f686d00553ddb9f72b1e030eba"
 """The sha256 of the pre-registered scoring rules (:func:`live_score_sha256`: the
 ``live_score`` block, the ``labels`` and ``weather`` blocks and ``learn.snapshot_slack_minutes``),
@@ -548,10 +654,18 @@ class PredictConfig(_Settings):
     learn: LearnSettings
     each_school: EachSchoolSettings = EachSchoolSettings()
     """Each school's own record (``each_school:``, each-school 10.4)."""
+    own_part: OwnPartSettings = OwnPartSettings()
+    """Each district's own history in its chance (``own_part:``)."""
     live_score: dict[str, dict[str, ScoreValue]]
     """The live scoring rules, pre-registered (advisory-sane L0): the class anchor
     (:mod:`snowlight.predict.anchor`) serves by them with ``serve.anchor`` on, and the live
     scorer scores by them; neither changes them."""
+
+    @model_validator(mode="after")
+    def _check_habits(self) -> "PredictConfig":
+        if self.serve.habits and self.own_part.sha256 is None:
+            raise ValueError("serve.habits needs own_part.sha256: their rows stand in that file")
+        return self
 
     @model_validator(mode="after")
     def _check_call_time(self) -> "PredictConfig":

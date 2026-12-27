@@ -664,10 +664,10 @@ def test_the_standing_file_fits_its_budgets_at_its_widest() -> None:
 
 
 def _rule() -> str:
-    """The habit rule as the How Snowlight guesses page says it (web/src/copy-how.ts, the section
-    "A district's habit"): the panel itself leaves it there (WHY-PLAIN)."""
+    """The counting rule as the How Snowlight guesses page says it (web/src/copy-how.ts, the
+    section "How we count past days"): the panel itself leaves it there (WHY-PLAIN)."""
     words = (WEB / "copy-how.ts").read_text()
-    found = re.search(r"section\('A district\u2019s habit', \[\n(.*?)\n    \]\)", words, re.S)
+    found = re.search(r"section\('How we count past days', \[\n(.*?)\n    \]\)", words, re.S)
     assert found
     return found[1]
 
@@ -677,7 +677,7 @@ SHARE_WORDS = {0.5: "half", 0.1: "1 in 10"}
 
 
 def test_own_rule_says_what_the_labels_count() -> None:
-    """The habit rule's words (the How page) state ``labels.outcome_of``'s shares and
+    """The counting rule's words (the How page) state ``labels.outcome_of``'s shares and
     ``weather_positive``'s reasons:
     no school at ``no_school_share`` closed or remote (25% closed + 25% remote + 50% late is no
     school), a late start at ``delayed_share`` (a named non-weather late start is left out),

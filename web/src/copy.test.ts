@@ -26,6 +26,7 @@ import { shareCopy } from './copy-share';
 import { getCopy } from './copy-get';
 import { postCopy } from './copy-post';
 import { frontLinksCopy } from './copy-front-links';
+import { habitCopy } from './copy-habit';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
 import { mapLocale } from './map/basemap/locale';
@@ -4672,7 +4673,7 @@ ${aliases}
     // (src/copy-app-privacy.ts), the invite page's (src/copy-join.ts), and the mode switch's
     // (src/copy-modes.ts), Flights mode's (src/copy-flights.ts) and Flights trips' (src/copy-trips.ts),
     // the school pages' and /?near's (src/copy-pages.ts), the owner's post page's (src/copy-post.ts),
-    // and the front page's links' (src/copy-front-links.ts).
+    // the front page's links' (src/copy-front-links.ts), and How cooked are you's (src/copy-habit.ts).
     expect(scanned.strings).toBe(
       strings.length +
         copyLeaves(chanceCopy).length +
@@ -4685,6 +4686,7 @@ ${aliases}
         copyLeaves(themesCopy).length +
         copyLeaves(shareCopy).length +
         copyLeaves(getCopy).length +
+        copyLeaves(habitCopy).length +
         copyLeaves(laterCopy).length +
         copyLeaves(postCopy).length +
         copyLeaves(frontLinksCopy).length +
