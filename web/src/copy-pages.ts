@@ -74,6 +74,11 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   notFoundAll: 'Every state, district and school:',
 });
 
+/** The map's search field where /?near has no place to show (app/near-link.ts). */
+export const nearCopy = /* @__PURE__ */ deepFreeze({
+  typeTown: 'Type your town or ZIP code',
+});
+
 export type PagesCopy = typeof pagesCopy;
 
 /** What kind of school a page is for. */

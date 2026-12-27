@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { grantedPlace, opensNearby } from '../nearby';
+import { askPlace, grantedPlace, opensNearby } from '../nearby';
 import type { Locator } from '../nearby';
 
 /** A browser whose viewer has, or has not, let the site know, and a phone that answers so. */
@@ -38,6 +38,19 @@ function locator(
 afterEach(() => {
   vi.useRealTimers();
   document.documentElement.style.removeProperty('--home-view');
+});
+
+describe('askPlace', () => {
+  it('hands over the place, or null where there is none to have', () => {
+    const answers: unknown[] = [];
+    const ask = (from: Locator): void => {
+      askPlace({}, (place) => answers.push(place), from);
+    };
+    ask(locator('prompt', 'kansas-city').locator);
+    ask(locator('prompt', 'error').locator);
+    ask({});
+    expect(answers).toEqual([{ lat: 39.0997, lon: -94.5786 }, null, null]);
+  });
 });
 
 describe('grantedPlace', () => {

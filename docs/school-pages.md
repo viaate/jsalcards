@@ -226,6 +226,18 @@ came after 1.9 seconds (11.1 before), its map after 7.8 (24.5) and the country's
 (18.3). Where the live host has no small chance files, the answer comes after 7.9 seconds. The map
 opened without a link took what it took before: 4.4 seconds, and 20.2 to its counts.
 
+## /?near
+
+`/?near` is the map's own "Show my area" button as a link (`web/src/app/near-link.ts`, loaded for
+that address alone: 811 B). The browser asks the person where they are, as the button does, and the
+map goes to their area at the button's zoom. A no, a place off the continental US, or a phone that
+does not know leaves the country, and the search field takes the focus with the hint "Type your
+town or ZIP code". So does 8 seconds without an answer, though an answer that comes later still
+counts. Someone who typed or opened a school meanwhile is left alone. The pinned school does not
+open. `near` leaves the address at once, so a reload asks nothing; the place is in no address, in
+no request and kept nowhere. A link with a school, a district, a ZIP code or a view beside it opens
+that instead.
+
 ## The lock
 
 Nothing is written, and `robots.txt` stays `User-agent: *` / `Allow: /`, while the site is

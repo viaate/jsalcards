@@ -48,6 +48,7 @@ import SEARCH_RESULTS_FILES from 'virtual:snowlight/files/search-results';
 import SCHOOL_FILES from 'virtual:snowlight/files/school';
 
 import type { Basemap, MapView } from '../map/basemap';
+import type { Place } from '../map/basemap/limits';
 import type { Glow } from '../map/glow-mount';
 import { keepClicks } from '../map/kept-clicks';
 import type { SchoolHit, SchoolTaps } from '../map/school-taps';
@@ -157,6 +158,11 @@ export interface BootOptions {
   readonly listId: string;
   /** The newest text's results as options, or null to show nothing. */
   readonly onResults: (options: readonly SearchOption[] | null) => void;
+  /**
+   * The locate button's own ask for where the person is, for an address that asks for their area
+   * (/?near, near-link.ts): `done` gets the place, or null. Without it such an address asks nothing.
+   */
+  readonly locate?: (done: (place: Place | null) => void) => void;
   /** The generated_at of the live file the map shows, for the update time; null when none is. */
   readonly onUpdated?: (generatedAt: UtcInstant | null) => void;
   /**
@@ -476,6 +482,27 @@ export function boot(options: BootOptions): Services {
 
   // A link opens as sent; a plain visit opens the pinned school, without a history entry.
   const open = (): void => {
+    const ask = options.locate;
+    if (
+      ask !== undefined &&
+      /[?&]near(?:[=&]|$)/u.test(location.search) &&
+      links.state.selection === null &&
+      links.state.view === null
+    ) {
+      // The person's own area, not the pinned school: that is what they asked for.
+      void import('./near-link')
+        .then(({ startNear }) => {
+          if (signal.aborted) return;
+          startNear({
+            locate: ask,
+            showNear: async (place) => (await options.map)?.showNear(place) === true,
+            opened: () => links.state.selection !== null,
+            signal,
+          });
+        })
+        .catch(() => undefined);
+      return;
+    }
     const first = startupSelection(links.state, pins.school);
     if (first !== null && links.state.selection === null) {
       links.select(first, { replace: true });

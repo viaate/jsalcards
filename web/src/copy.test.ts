@@ -13,7 +13,7 @@ import { areaFormat } from './copy-area';
 import { chanceCopy, chanceFormat } from './copy-chance';
 import { flightsCopy } from './copy-flights';
 import { tripsCopy } from './copy-trips';
-import { pagesCopy } from './copy-pages';
+import { nearCopy, pagesCopy } from './copy-pages';
 import { modesCopy } from './copy-modes';
 import type { BaseInput, ReasonInput, Zones } from './copy-chance';
 import { format } from './copy-format';
@@ -4611,8 +4611,8 @@ ${aliases}
     // key line's (src/copy-later.ts), the privacy policy's and terms' (src/copy-legal.ts) and
     // the links to them (src/copy-legal-links.ts), and the page How Snowlight guesses
     // (src/copy-how.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
-    // and Flights trips' (src/copy-trips.ts), the school pages' (src/copy-pages.ts), and the
-    // owner's post page's (src/copy-post.ts).
+    // and Flights trips' (src/copy-trips.ts), the school pages' and /?near's (src/copy-pages.ts),
+    // and the owner's post page's (src/copy-post.ts).
     expect(scanned.strings).toBe(
       strings.length +
         copyLeaves(chanceCopy).length +
@@ -4633,7 +4633,8 @@ ${aliases}
         copyLeaves(modesCopy).length +
         copyLeaves(flightsCopy).length +
         copyLeaves(tripsCopy).length +
-        copyLeaves(pagesCopy).length,
+        copyLeaves(pagesCopy).length +
+        copyLeaves(nearCopy).length,
     );
     expect(scanned.svelte).toBeGreaterThan(0);
     // The whole site read as one program: about 37 s of one core with the chance section (50 s
