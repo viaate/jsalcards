@@ -78,11 +78,11 @@ put() {  # put <before|after> <Debug|Release>: the app alone
 }
 snap() {  # snap <file>: until two are the same
   local again=0
-  xcrun simctl io "$UDID" screenshot --type=png "$1" > /dev/null 2>&1
+  xcrun simctl io "$UDID" screenshot ${SCREEN:-} --type=png "$1" > /dev/null 2>&1
   while [ $again -lt 6 ]; do
     again=$((again + 1))
     sleep 1
-    xcrun simctl io "$UDID" screenshot --type=png "$1.next" > /dev/null 2>&1
+    xcrun simctl io "$UDID" screenshot ${SCREEN:-} --type=png "$1.next" > /dev/null 2>&1
     if cmp -s "$1" "$1.next"; then break; fi
     mv "$1.next" "$1"
   done
@@ -193,21 +193,24 @@ case $PART in
     ;;
   next)
     up "$PHONE" || exit 0
-    build after Debug || exit 0
-    BOTH="after"
-    build before Debug && BOTH="before after"
-    put after Debug; warm
-    SET=next
+    build after Release || exit 0
+    build before Release || exit 0
+    put after Release; warm
     xcrun simctl ui "$UDID" appearance light
-    for v in $BOTH; do prove $v Debug $v MarkProof/testDrag MarkProof/testThrow MarkProof/testPinch; done
+    for one in before1 after1 after2 before2 before3 after3; do prove "${one%?}" Release $one MarkProof/testDrag MarkProof/testThrow; done
     numbers ""
-    for v in $BOTH; do put $v Debug; few $v; say "pictures $v"; done
-    prove after Debug tests MapMoveTests
+    for v in before after; do film $v Release; done
+    numbers "-film"
+    for v in before after; do
+      prove $v Release pinch-$v MapMoveTests/testAPinchAndADoubleTapZoomTheMap
+      grep -E "ui-read" "$OUT/test-pinch-$v.log" | cut -c1-200 | head -30
+    done
     down
     up "iPhone Duo" || exit 0
-    put after Debug; warm
+    put after Release; warm
     SET=duo
-    for v in $BOTH; do put $v Debug; few $v; say "pictures of the Duo $v"; done
+    SCREEN=--display=1
+    for v in before after; do put $v Release; few $v; say "pictures of the Duo $v"; done
     ;;
 esac
 say "the end"

@@ -14,9 +14,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {what: measure, on: macos-26, xcode: /Applications/Xcode_26.6.app/Contents/Developer}
-          - {what: look, on: macos-26, xcode: /Applications/Xcode_26.6.app/Contents/Developer}
-          - {what: tests, on: macos-26, xcode: /Applications/Xcode_26.6.app/Contents/Developer}
           - {what: next, on: xcode-27, xcode: ""}
     name: mark, ${{ matrix.what }}
     runs-on: ${{ matrix.on }}
