@@ -72,7 +72,9 @@ public struct MapLive: Equatable, Sendable {
     /// The key under the map.
     public internal(set) var key: Key
     /// The chosen school's place and its light, or nil where it is not known.
-    public let school: School?
+    public internal(set) var school: School?
+    /// What the map of tomorrow's chances says beside the chosen school's name; nil on the map of the closings.
+    var tomorrow: Tomorrow?
     /// The directory the lights' schools are of; nil until the schools' places are had.
     let directory: DirectoryStamp?
     /// The next instant the model changes with no new file: a clock's 3:30 PM or midnight, or
@@ -84,6 +86,21 @@ public struct MapLive: Equatable, Sendable {
     /// network: there the pill itself says so at once (`linePill`).
     public var slow: ShownText? {
         return waits ? AppWords.stillLoading : nil
+    }
+
+    /// The chip beside the chosen school's name on the map of tomorrow's chances, and the day it is of.
+    struct Tomorrow: Equatable, Sendable {
+        var chip: ShownText?
+        var form = MySchoolModel.CalloutForm.unlit
+        var day: MySchoolModel.CalloutDay?
+    }
+
+    /// My School's callout as it stands on this map: its chip is of the day the map shows.
+    public func name(_ callout: MySchoolModel.Callout) -> MySchoolModel.Callout {
+        guard let said = tomorrow else {
+            return callout
+        }
+        return MySchoolModel.Callout(name: callout.name, chip: said.chip, form: said.form, day: said.day, school: callout.school)
     }
 
     /// The schools of one status.
@@ -148,9 +165,9 @@ public struct MapLive: Equatable, Sendable {
         /// Its light's status, or nil where it has none.
         public let status: StatusKey?
 
-        /// The same with no light.
-        var unlit: School {
-            return School(id: id, index: index, place: place, status: nil)
+        /// The same with another light, or none.
+        func lit(_ status: StatusKey?) -> School {
+            return School(id: id, index: index, place: place, status: status)
         }
     }
 

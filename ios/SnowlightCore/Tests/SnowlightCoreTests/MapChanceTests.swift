@@ -8,7 +8,7 @@ final class MapChanceTests: XCTestCase {
 
     /// Five schools of three districts and a private one, made up, at 6 AM on a Tuesday in New York.
     private func input(chances: [Double], now: String = "2027-01-12T11:00:00Z", made: String = "2027-01-12T10:30:00Z", posted: Object? = nil,
-                       online: Bool = true, settled: Bool = true, has: Bool = true) throws -> MapLiveInput {
+                       online: Bool = true, settled: Bool = true, has: Bool = true, home: Int? = nil) throws -> MapLiveInput {
         let stamp: Object = ["generated_on": "2027-01-10", "schools": 5, "districts": 3]
         func day(_ chance: Double) -> Object {
             chance == 0 ? ["state": "no_threat"] : ["state": "forecast", "p_no_school": chance, "p_delay": 0, "reasons": [0]]
@@ -28,7 +28,7 @@ final class MapChanceTests: XCTestCase {
             closings: try XCTUnwrap(parseClosings(try read(closings))),
             predictions: has ? try XCTUnwrap(parsePredictions(try read(predictions))) : nil,
             points: MapLiveInput.placesOf(numbers, directory: directory, districts: [0, 0, 1, 2, -1]),
-            record: nil,
+            record: try home.map { index in try XCTUnwrap(recordOf(row, index: index, directory: directory, shown: nil, districtShown: nil)) },
             zone: Data("America/New_York".utf8),
             now: try XCTUnwrap(parseInstant(now)),
             online: online,
@@ -36,6 +36,9 @@ final class MapChanceTests: XCTestCase {
             settled: settled
         )
     }
+
+    private let row: JSONValue = .array([.string("999999000001"), .string("Synthetic School 2"), .number(0), .number(0), .string("9999900"), .string("Synthetic District 1"),
+                                         .null, .null, .string("NY"), .null, .null, .null, .null, .null, .null, .array([])])
 
     private func map(_ input: MapLiveInput) -> MapLive {
         mapChance(input, over: mapLive(input))
@@ -89,6 +92,32 @@ final class MapChanceTests: XCTestCase {
         // What is posted for today is not tomorrow's.
         let today: Object = ["day": "2027-01-12", "gaps": [1], "statuses": [0], "announced": [5], "reasons": [0], "shifts": [Any](), "clocks": [Any](), "manual": [Any](), "details": [Any]()]
         XCTAssertEqual(map(try input(chances: [0.62, 0.34, 0.1], posted: today)).lights, [])
+    }
+
+    /// The chosen school's name has the chip of the day the map shows: its chance for tomorrow, however small, what it has
+    /// posted for tomorrow, or none; never today's.
+    func testTheNameSaysTomorrow() throws {
+        let today = MySchoolModel.Callout(name: AppWords.mySchool, chip: SiteWords.status(.closed), form: .status(.closed), day: .today, school: HomeSchool(id: "999999000001"))
+        let some = try input(chances: [0.62, 0.34, 0.04], home: 2)
+        XCTAssertEqual(mapLive(some).name(today), today, "the map of the closings")
+        let chance = map(some).name(today)
+        XCTAssertEqual(chance.chip?.drawnString, "34%")
+        XCTAssertEqual(chance.form, .chance(0.34))
+        XCTAssertEqual(chance.said?.drawnString, "34% chance of no school Wednesday")
+        XCTAssertEqual(chance.name, today.name)
+        XCTAssertEqual(chance.school, today.school)
+        XCTAssertEqual(map(try input(chances: [0.62, 0.34, 0.04], home: 3)).name(today).chip?.drawnString, "4%")
+
+        let posted: Object = ["day": "2027-01-13", "gaps": [1], "statuses": [0], "announced": [5], "reasons": [0], "shifts": [Any](), "clocks": [Any](), "manual": [Any](), "details": [Any]()]
+        let decided = map(try input(chances: [0.62, 0.34, 0.1], posted: posted, home: 1))
+        XCTAssertEqual(decided.name(today).chip?.drawnString, "Closed")
+        XCTAssertEqual(decided.name(today).said?.drawnString, "Closed tomorrow")
+        XCTAssertEqual(decided.school?.status, .closed)
+
+        for none in [try input(chances: [0.62, 0, 0.1], home: 2), try input(chances: [0.62, 0.34, 0.1], has: false, home: 2)] {
+            XCTAssertNil(map(none).name(today).chip)
+            XCTAssertEqual(map(none).name(today).form, .unlit)
+        }
     }
 
     /// After midnight in New York and before it in Chicago, each school's tomorrow is its own.

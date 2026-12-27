@@ -57,12 +57,16 @@ extension MapLive {
 /// A school's or a district's tomorrow: its day and its chance.
 private struct Tomorrow {
     let day: String
-    let step: ChanceStep?
+    let chance: Double?
+    var step: ChanceStep? {
+        return chance.flatMap { ChanceStep.of($0) }
+    }
 }
 
 /// The map of tomorrow's chances, over the map of the closings made from the same input.
 public func mapChance(_ input: MapLiveInput, over live: MapLive) -> MapLive {
-    var made = MapLive(lights: [], pill: nil, key: chanceKey(lit: [:]), school: live.school.map { $0.unlit }, directory: live.directory, nextChange: live.nextChange, waits: false)
+    var made = MapLive(lights: [], pill: nil, key: chanceKey(lit: [:]), school: live.school.map { $0.lit(nil) }, directory: live.directory, nextChange: live.nextChange, waits: false)
+    made.tomorrow = MapLive.Tomorrow()
     let age = input.predictions.map { input.now - $0.generatedAtMs } ?? Int64.max
     let points = input.points
     guard let file = input.predictions, age <= predictionsFreshMs, age >= -predictionsAheadMs else {
@@ -90,9 +94,9 @@ public func mapChance(_ input: MapLiveInput, over live: MapLive) -> MapLive {
             return nil
         }
         guard let at = file.days.firstIndex(of: day), case .forecast(let forecast)? = forecasts(at) else {
-            return Tomorrow(day: day, step: nil)
+            return Tomorrow(day: day, chance: nil)
         }
-        return Tomorrow(day: day, step: ChanceStep.of(forecast.noSchool))
+        return Tomorrow(day: day, chance: forecast.noSchool)
     }
     var ofDistrict: [Int: Tomorrow] = [:]
     for entry in file.districts {
@@ -134,6 +138,17 @@ public func mapChance(_ input: MapLiveInput, over live: MapLive) -> MapLive {
                     posted[school] = status
                 }
             }
+        }
+    }
+
+    // The chosen school's own, beside its name.
+    if let own = made.school, own.index < held.count {
+        if let status = posted[own.index] {
+            made.tomorrow = MapLive.Tomorrow(chip: SiteWords.status(status), form: .status(lightKey(status)), day: .tomorrow)
+            made.school = own.lit(lightKey(status))
+        } else if let next = ofDistrict[Int(held.districts[own.index])] ?? ofSchool[own.index], let chance = next.chance,
+                  let word = try? SiteFormat.chance(chance) {
+            made.tomorrow = MapLive.Tomorrow(chip: word, form: .chance(chance), day: .dated(next.day))
         }
     }
 

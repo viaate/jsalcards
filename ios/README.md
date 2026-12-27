@@ -230,7 +230,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1025 today: 1024 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1026 today: 1025 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 50 today, since they run on the `ui` job only). A test asks
@@ -3485,7 +3485,8 @@ Nothing more is read for any of it.
 - *Chance for tomorrow* (`Screens/MapChance.swift`) lights each school whose chance for tomorrow, on its own clock, is 10% or more as
   the site rounds it, in three steps (10%, 30%, 60%), from the predictions file the app has already. A school that has posted for
   tomorrow has its status's light in its place, and that status joins the key. The pill says tomorrow's date and when the chances were
-  made. A tap opens a school as ever, and only this map changes: the one behind My School, the schools around and the saved
+  made, and the chip beside the home school's name is of that day too: its chance, or what it has posted for tomorrow.
+  A tap opens a school as ever, and only this map changes: the one behind My School, the schools around and the saved
   schools' days stay on what is posted. With no file, or one too old for My School, no school is lit and nothing is said of a chance.
 - *Roads* hides the street tiles' roads, bridges, tunnels and their names (`MapNames.roadLayers`), and shows again just those the
   style itself had in sight.
