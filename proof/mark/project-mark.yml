@@ -1,0 +1,29 @@
+include:
+  - project.yml
+name: SnowlightMarkProof
+targets:
+  MarkProof:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ../proof/mark/MarkProof.swift
+      - path: UITests
+      - path: tools/tour-words
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: Snowlight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app.markproof
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: Snowlight
+schemes:
+  MarkProof:
+    build:
+      targets:
+        Snowlight: all
+        MarkProof: [test]
+    test:
+      targets:
+        - MarkProof

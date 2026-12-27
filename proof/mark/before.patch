@@ -1,0 +1,1457 @@
+diff --git a/ios/App/Info.plist b/ios/App/Info.plist
+deleted file mode 100644
+index 11845e1da..000000000
+--- a/ios/App/Info.plist
++++ /dev/null
+@@ -1,8 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+-<plist version="1.0">
+-<dict>
+-	<key>CADisableMinimumFrameDurationOnPhone</key>
+-	<true/>
+-</dict>
+-</plist>
+diff --git a/ios/Card/Opens.plist b/ios/Card/Opens.plist
+index 19ed1db0d..52786ed99 100644
+--- a/ios/Card/Opens.plist
++++ b/ios/Card/Opens.plist
+@@ -17,7 +17,5 @@
+ 	</array>
+ 	<key>SnowlightGroup</key>
+ 	<string>group.$(SNOWLIGHT_APP_ID)</string>
+-	<key>CADisableMinimumFrameDurationOnPhone</key>
+-	<true/>
+ </dict>
+ </plist>
+diff --git a/ios/README.md b/ios/README.md
+index b9e43fe95..69c5d1ca1 100644
+--- a/ios/README.md
++++ b/ios/README.md
+@@ -2991,7 +2991,7 @@ no school is picked.
+ `project.yml` whole (XcodeGen's `include`) with the targets of the two extensions, the widgets' and, from
+ `project-card.yml`, the live card's ("The live card in Messages" below), and adds to the app's own target
+ four things: the two extensions, the entitlements file with the group, and the app's own address and the group's name
+-(`Card/Opens.plist`, which stands in for `App/Info.plist` and so says its one key too). It makes a project of its own,
++(`Card/Opens.plist`). It makes a project of its own,
+ `ios/SnowlightWithWidget.xcodeproj` (git-ignored). `widget.lock` holds all of that line by line. In an app without
+ that Info.plist line there is no shared folder, and nothing of this is done.
+ 
+@@ -3223,7 +3223,7 @@ has no entitlement and asks for no permission. A tap opens its own school in the
+ | `Text/LiveCardView.swift` | the card, 240 points broad and 262 high, the same in a light and a dark chat. It keeps one height through all it says and gets higher with the phone's text; from the accessibility sizes on, what is one line in the snow stands in two. Messages keeps the height a bubble once had: where the text was made larger since, the card takes the largest size it has room for there (`CardPlan`) |
+ | `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
+ | `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads of each school with a card, the drawings |
+-| `Card/Opens.plist` | the app's own address, for the tap; and the one key of `App/Info.plist`, whose place it takes |
++| `Card/Opens.plist` | the app's own address, for the tap |
+ 
+ **What the simulator showed, and what it cannot.** On a Mac at GitHub (iOS 26.5, a made-up school, files served there):
+ 
+@@ -3587,8 +3587,7 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
+ | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
+ | `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
+ | `Screens/MapZoomed.swift` | where the pins of the schools found stand over the country behind a panel once a tap has zoomed it in |
+-| `State/MapMoved.swift`, `Map/MapPad.swift` | the map behind a panel once a hand has moved it: how far the map has carried the school's marker, the camera kept for another window, and the round button back; and the piece of a phone's page through which that map hears the fingers |
+-| `Map/MapCarried.swift`, `Map/MapHomeName.swift` | what a page draws at the school, carried by the map: My School's and Call it's marker with its stem, its callout and the friends round it; and the Map tab's name over its marker |
++| `State/MapMoved.swift`, `Map/MapPad.swift` | the map behind a panel once a hand has moved it: where the school's marker and callout then are, the camera kept for another window, and the round button back; and the piece of a phone's page through which that map hears the fingers |
+ | `Map/MapTaps.swift`, `Map/MapCards.swift`, `Map/MapCardView.swift` | the tap, the open card, and the card drawn |
+ | `Map/MapScreen.swift`, `Map/MapControls.swift`, `Map/SchoolMap.swift` | the Map tab's page, its fades, pill, buttons and key; the map behind My School and Call it |
+ 
+@@ -3645,31 +3644,11 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
+   fingers and a double tap zoom it, with the engine's own recognizers and so the same speed, glide and limits; it turns and tilts
+   no more than the Map tab's. The page's scroll lies over it, so its empty top is a view that hands the map its
+   fingers and lets no drag of the scroll or the panel begin with one of them (`Map/MapPad.swift`). The school's marker and
+-  callout are the page's, not the map's, and the map carries them (next), so they slide under the panel and out of the
+-  window with it.
+-- *What is drawn at the school stands still on the map*, not one frame behind a finger, a throw or a pinch. The page draws the
+-  marker, its stem, its callout and the friends round it once, at its own point for the school, in a view of its own
+-  (`MapCarried`). As the engine starts to draw a frame, on the main thread, the host asks it where the school is in that very
+-  frame and moves the view by the whole way, in whole pixels (`MapHost.carry`, `CarriedWay`): one layer has another place, and
+-  nothing is published, laid out or drawn again. What kept the callout between the window's edges at rest goes along as it is.
+-  At rest the way is nothing, so the drawing is to the pixel where the page has it, also before the map has drawn. The Map tab's
+-  name goes the same way.
+-- *The map and those views reach the screen together.* On its own the engine shows a frame as soon as the GPU has it, one frame before
+-  or after the views. While it has an annotation view of its own it waits, and shows its Metal layer in the views' transaction
+-  (`presentsWithTransaction`; MapLibre 7.1.0, `updatePresentsWithTransaction` in `MLNMapView.mm`), and it has no other switch for
+-  that. So the host gives it one, empty and out of every tap's reach, at a place no map here shows (`MapHost.tie`). The price: the main thread
+-  waits each frame until the GPU has taken the work. The engine turns it off while its view is in no window, and on again, itself.
+-  The drawing itself is no annotation view: those lie under the fade at the window's top and out of VoiceOver's
+-  sight, and are found by a query of what is drawn, which fails now and then and has nothing before the style is read.
+-- *What the pages still hear of a moved map* (`MapTrack`): that it is moved, and where the marker is each time the map has come to
+-  rest. Both are for the button back alone. Nothing is told per frame.
+-- *120 frames a second.* An iPhone gives an app 60 unless its Info.plist says `CADisableMinimumFrameDurationOnPhone`. Xcode has
+-  no setting for that key, so it is in `App/Info.plist`, which Xcode's own keys are added to, and in `Card/Opens.plist`, which takes its place
+-  in the projects with the extensions (`check-ios`, rule `map.rate`; `tools/build.sh` and `tools/widget-check.sh` read it in the
+-  built app). The engine asks for frames also while nothing moves, so the host has it ask for all the display has only while the
+-  map moves, and for 60 at rest (`MapHostWatch.pace`).
++  callout are the page's, not the map's: they are placed anew from the camera of each frame the map draws
++  (`MapTrack`, `MovedMarker`), and slide under the panel and out of the window with it. No page is made
++  again for that, and nothing is told or drawn while the map rests.
+ - *The way back* is one round button, with the locate mark, over the credit at the right ("Back to your school" for
+-  VoiceOver). It is there only while a hand has moved the map, stands over the callout where that has come to rest at its place
++  VoiceOver). It is there only while a hand has moved the map, steps over the callout where that comes by
+   (`MapBack`), and flies the map back, or cuts for a person who asked for less motion. A moved place is kept while the app
+   runs, over the tabs and a fold; another home school or a new start begins at the school.
+ - *A tap on the map behind My School* that means a school opens its card, or comes closer to several, as on the
+@@ -3702,7 +3681,7 @@ credit is the second, and the globe under it, above), which the map's data asks
+ their words, and the buttons then stand below the pill's second. Every light on the map is a
+ round one in its status's color: the four shapes are the key's. The quiet rings of a later day's
+ closings, the states' names and the schools' names are not drawn. On the Map tab the chosen school has its marker and,
+-over it, its name with the same chip My School's map has (`Map/MapHomeName.swift`), which the map carries with the marker (above) and which takes no touch;
++over it, its name with the same chip My School's map has (`Map/MapHomeName.swift`), which goes where the map carries the marker and takes no touch;
+ it is hidden while it would run under the pill, the key or the sheet, and beside the round buttons it slides aside and ends before
+ them (`MapNameRoom`).
+ 
+@@ -3799,7 +3778,7 @@ finger (`-tour.moved <down>,<left>`): `light-myschool-moved`, the marker and cal
+ `dark-myschool-away`, the school out of sight, each with the button back. `UITests/MapMoveTests.swift` moves it by
+ hand: a drag on the map, one right over the panel's edge and one by the grabber, a pinch and a double tap, the
+ button, a tap on a school and on empty map, the other tabs and Call it, each time asking where the
+-callout and the panel then are; and after the drag it taps a light where it is only if it has gone as far as the callout. A
++callout and the panel then are. A
+ fifth test in `MapTapTests` taps the ground over the panel where there is no live map, then the card of the schools around: each
+ opens the Map tab. No picture shows the real tiles: only a phone does.
+ 
+diff --git a/ios/SnowlightCore/Sources/SnowlightCore/Screens/MapNameRoom.swift b/ios/SnowlightCore/Sources/SnowlightCore/Screens/MapNameRoom.swift
+index 3c8fd6eda..a0832a9fa 100644
+--- a/ios/SnowlightCore/Sources/SnowlightCore/Screens/MapNameRoom.swift
++++ b/ios/SnowlightCore/Sources/SnowlightCore/Screens/MapNameRoom.swift
+@@ -46,14 +46,6 @@ public struct MapNameRoom: Equatable, Sendable {
+         return to - taken * max(0, 1 - max(0, away - MapCardPlace.gap) / MapNameRoom.slide)
+     }
+ 
+-    /// How wide a name of that width is over a school at that height, and where it starts: over the middle of its school,
+-    /// moved in from the room's ends.
+-    public func name(width: Double, x: Double, y: Double) -> (width: Double, start: Double) {
+-        let end = self.end(y: y)
+-        let whole = min(width, max(0, end - from))
+-        return (width: whole, start: max(from, min(end - whole, x - whole / 2)))
+-    }
+-
+     /// Whether a school at that point has its name over it.
+     public func holds(x: Double, y: Double) -> Bool {
+         let over = Bands.length(Band.calloutLift) + Bands.length(Band.calloutHeight)
+diff --git a/ios/SnowlightCore/Sources/SnowlightCore/State/MapMoved.swift b/ios/SnowlightCore/Sources/SnowlightCore/State/MapMoved.swift
+index d42fee53a..b3aa28c2e 100644
+--- a/ios/SnowlightCore/Sources/SnowlightCore/State/MapMoved.swift
++++ b/ios/SnowlightCore/Sources/SnowlightCore/State/MapMoved.swift
+@@ -1,10 +1,9 @@
+ import Foundation
+ 
+ // The map behind a panel once a hand has moved it (Map/MapHost.swift in the kit): where it was moved to,
+-// how far it has taken the school's marker from the page's own point for it, and where the round button that brings
+-// the map back goes. The marker, its stem and its callout are drawn once, where they stand with the map at rest; the
+-// map then carries that drawing as it is, by the way worked out here for the very frame it is about to draw
+-// (Map/MapCarried.swift in the kit).
++// where the school's marker then stands, and where the round button that brings the map back goes. The
++// marker, its stem and its callout are drawn by the page over the map, at a point worked out for the camera
++// the map's last frame was drawn with, so they stand over the school's true place on every frame.
+ //
+ // Kept is not the camera but the place under the marker's own point. The map behind a panel is drawn in
+ // windows of several heights (a strip while the panel is at its rest, the whole window once it has been let
+@@ -79,47 +78,35 @@ extension MapModel {
+     }
+ }
+ 
+-/// Where the school's marker stands on a map that is moved.
++/// The school's marker over a map that is moved.
+ public struct MovedMarker: Equatable, Sendable {
+     /// The marker's middle, in points from the window's top leading corner; also outside the window.
+     public let x: Double
+     public let y: Double
+-
+-    /// `width` and `height` are the map's own. Nil where nothing of the marker or its callout can be in the window
+-    /// any more.
+-    public init?(x: Double, y: Double, width: Double, height: Double) {
+-        guard x.isFinite, y.isFinite, x > -width, x < 2 * width,
+-              y > -MapBack.beside, y < height + MapBack.over + MapBack.tall else {
++    /// What its callout is kept between. On the map it is the page's own room; where the marker leaves that
++    /// at a side the callout leaves with it, never farther from it than its stem.
++    public let calloutFrom: Double
++    public let calloutTo: Double
++
++    /// How far from the end of the callout its stem stands at the least: the callout's round end, and a little.
++    static let stem = 24.0
++
++    /// Nil where nothing of the marker or its callout can be in the window any more.
++    public init?(of school: MapPlace, on sight: MapSight, from: Double, to: Double) {
++        let at = sight.point(of: school)
++        guard at.x.isFinite, at.y.isFinite, at.x > -sight.width, at.x < 2 * sight.width,
++              at.y > -MapBack.beside, at.y < sight.height + MapBack.over + MapBack.tall else {
+             return nil
+         }
+-        self.x = x
+-        self.y = y
++        x = at.x
++        y = at.y
++        calloutFrom = min(from, at.x - MovedMarker.stem)
++        calloutTo = max(to, at.x + MovedMarker.stem)
+     }
+-}
+-
+-/// How far the map has taken what a page draws at the school from the page's own point for it. The callout goes by the
+-/// same way as its marker, so what kept it between the window's edges at rest goes along.
+-public struct CarriedWay: Equatable, Sendable {
+-    public let dx: Double
+-    public let dy: Double
+-
+-    /// At the page's own point.
+-    public static let none: CarriedWay = CarriedWay(dx: 0, dy: 0)
+ 
+-    private init(dx: Double, dy: Double) {
+-        self.dx = dx
+-        self.dy = dy
+-    }
+-
+-    /// From the page's point to where the map has the school, both from the window's top leading corner, in whole
+-    /// pixels of a screen with so many to a point: the words stay as sharp as they were drawn, and a map at rest, whose
+-    /// own sums end a hair beside that point, moves nothing.
+-    public init(from rest: (x: Double, y: Double), to at: (x: Double, y: Double), pixels: Double) {
+-        func whole(_ way: Double) -> Double {
+-            return way.isFinite && pixels > 0 ? (way * pixels).rounded() / pixels : 0
+-        }
+-        dx = whole(at.x - rest.x)
+-        dy = whole(at.y - rest.y)
++    /// Whether the marker itself is in the part of the map that is seen: VoiceOver reads its callout only then.
++    public func isSeen(width: Double, foot: Double) -> Bool {
++        return x >= 0 && x <= width && y >= 0 && y <= foot
+     }
+ }
+ 
+diff --git a/ios/SnowlightCore/Sources/SnowlightCore/State/PanelPlace.swift b/ios/SnowlightCore/Sources/SnowlightCore/State/PanelPlace.swift
+index da3ff4b3f..02172bd48 100644
+--- a/ios/SnowlightCore/Sources/SnowlightCore/State/PanelPlace.swift
++++ b/ios/SnowlightCore/Sources/SnowlightCore/State/PanelPlace.swift
+@@ -119,13 +119,6 @@ extension PanelPlace {
+         }
+         return rest + 2 * Bands.length(Band.panelCorner)
+     }
+-
+-    /// Whether that point of the map is seen: beside the panel that floats over it, or over the panel's top edge, until
+-    /// that panel is first taken off its rest. VoiceOver finds the school's callout only while its marker is there.
+-    public func sees(x: Double, y: Double, isFree: Bool) -> Bool {
+-        let foot = floating == nil && !isFree ? rest : Double.infinity
+-        return x >= (floating?.end ?? 0) && x <= calloutTo + Bands.length(Band.calloutEdge) && y >= 0 && y <= foot
+-    }
+ }
+ 
+ extension PanelPlace {
+diff --git a/ios/SnowlightCore/Tests/SnowlightCoreTests/MapMovedTests.swift b/ios/SnowlightCore/Tests/SnowlightCoreTests/MapMovedTests.swift
+index 3c33240de..a36df9509 100644
+--- a/ios/SnowlightCore/Tests/SnowlightCoreTests/MapMovedTests.swift
++++ b/ios/SnowlightCore/Tests/SnowlightCoreTests/MapMovedTests.swift
+@@ -1,9 +1,9 @@
+ import XCTest
+ @testable import SnowlightCore
+ 
+-/// The map behind a panel once a hand has moved it (State/MapMoved.swift): the marker carried to the school's true
+-/// place at every camera on the way, its callout with it, the moved place kept through windows of other sizes, and the
+-/// button back clear of the callout. The places are made up; the windows are an iPhone 17 Pro's strip and whole
++/// The map behind a panel once a hand has moved it (State/MapMoved.swift): the marker over the school's true
++/// place at every camera on the way, the moved place kept through windows of other sizes, and the button
++/// back clear of the callout. The places are made up; the windows are an iPhone 17 Pro's strip and whole
+ /// window behind My School, and the open iPhone Duo's.
+ final class MapMovedTests: XCTestCase {
+     private let school = MapPlace(lat: 41.5, lon: -83.25)
+@@ -24,45 +24,19 @@ final class MapMovedTests: XCTestCase {
+         return MapView(lat: place.lat, lon: place.lon, zoom: camera.zoom)
+     }
+ 
+-    /// The marker where a map with that camera has the school.
+-    private func marker(_ camera: MapView) -> MovedMarker? {
+-        let at = sight(camera, strip).point(of: school)
+-        return MovedMarker(x: at.x, y: at.y, width: strip.width, height: strip.height)
+-    }
+-
+     /// Frame by frame of a drag the marker is as far from its own point as the finger is from where it went down.
+     func testTheMarkerGoesWithTheFinger() throws {
+         let start = model(strip).placing(school, x: 175, y: 229, columns: Columns.one)
+         for step in 0...40 {
+             let dx = Double(step) * 5.5
+             let dy = Double(step) * -3.25
+-            let marker = try XCTUnwrap(self.marker(dragged(start, dx: dx, dy: dy, in: strip)), "step \(step)")
++            let camera = dragged(start, dx: dx, dy: dy, in: strip)
++            let marker = try XCTUnwrap(MovedMarker(of: school, on: sight(camera, strip), from: 16, to: 386), "step \(step)")
+             XCTAssertEqual(marker.x, 175 + dx, accuracy: 1e-6)
+             XCTAssertEqual(marker.y, 229 + dy, accuracy: 1e-6)
+         }
+     }
+ 
+-    /// What is drawn at the school is carried there within half a pixel, and in whole pixels, so its words stay sharp;
+-    /// at rest it stands at the page's own point to the last digit, though the map's sums end a hair beside it.
+-    func testTheDrawingIsCarriedInWholePixels() {
+-        let rest = (x: 175.0, y: 229.4)
+-        let start = model(strip).placing(school, x: rest.x, y: rest.y, columns: Columns.one)
+-        for pixels in [2.0, 3] {
+-            XCTAssertEqual(CarriedWay(from: rest, to: sight(start, strip).point(of: school), pixels: pixels), CarriedWay.none)
+-            XCTAssertEqual(CarriedWay(from: rest, to: (x: rest.x + 1e-7, y: rest.y - 1e-7), pixels: pixels), CarriedWay.none)
+-            for step in 1...60 {
+-                let at = sight(dragged(start, dx: Double(step) * 1.37, dy: Double(step) * -0.61, in: strip), strip).point(of: school)
+-                let way = CarriedWay(from: rest, to: at, pixels: pixels)
+-                XCTAssertEqual(rest.x + way.dx, at.x, accuracy: 0.5 / pixels + 1e-9)
+-                XCTAssertEqual(rest.y + way.dy, at.y, accuracy: 0.5 / pixels + 1e-9)
+-                XCTAssertEqual((way.dx * pixels).rounded(), way.dx * pixels, accuracy: 1e-9)
+-                XCTAssertEqual((way.dy * pixels).rounded(), way.dy * pixels, accuracy: 1e-9)
+-            }
+-        }
+-        XCTAssertEqual(CarriedWay(from: rest, to: (x: Double.nan, y: Double.infinity), pixels: 3), CarriedWay.none, "nowhere: it stays")
+-        XCTAssertEqual(CarriedWay(from: rest, to: (x: 300, y: 300), pixels: 0), CarriedWay.none, "on no screen yet")
+-    }
+-
+     /// While two fingers pinch, the marker goes straight away from the point they hold, by as much as the map grows.
+     func testTheMarkerGoesWithAPinch() throws {
+         let start = model(strip).placing(school, x: 175, y: 229, columns: Columns.one)
+@@ -71,7 +45,7 @@ final class MapMovedTests: XCTestCase {
+             let zoom = 11 + Double(step) * 0.1 - 1
+             let camera = viewPlacing(held, dx: 100 - 201, dy: 150 - 223, zoom: zoom)
+             let grown = pow(2, zoom - 11)
+-            let marker = self.marker(camera)
++            let marker = MovedMarker(of: school, on: sight(camera, strip), from: 16, to: 386)
+             if 100 + 75 * grown < 804 && 150 + 79 * grown < 500 {
+                 XCTAssertEqual(try XCTUnwrap(marker).x, 100 + 75 * grown, accuracy: 1e-6)
+                 XCTAssertEqual(try XCTUnwrap(marker).y, 150 + 79 * grown, accuracy: 1e-6)
+@@ -79,28 +53,28 @@ final class MapMovedTests: XCTestCase {
+         }
+     }
+ 
+-    /// The callout leaves the map with its marker, and VoiceOver finds it only while that is on the part of the map
+-    /// that is seen.
++    /// The callout stays in the page's room as long as its marker does, and leaves the map with it.
+     func testTheCalloutLeavesWithTheMarker() throws {
+-        let place = try XCTUnwrap(panelPlace(shape: .bottomBar, rest: .details, windowHeight: 874, bottomInset: 83, safeWidth: 402))
+-        let start = model(strip).placing(school, x: place.markerX, y: place.markerY, columns: Columns.one)
+-        func isSeen(dx: Double, dy: Double, isFree: Bool = false) throws -> Bool {
+-            let at = try XCTUnwrap(marker(dragged(start, dx: dx, dy: dy, in: strip)))
+-            return place.sees(x: at.x, y: at.y, isFree: isFree)
++        let start = model(strip).placing(school, x: 175, y: 229, columns: Columns.one)
++        func marker(dx: Double, dy: Double) -> MovedMarker? {
++            return MovedMarker(of: school, on: sight(dragged(start, dx: dx, dy: dy, in: strip), strip), from: 16, to: 386)
+         }
+-        XCTAssertTrue(try isSeen(dx: 0, dy: 0))
+-        XCTAssertTrue(try isSeen(dx: 40, dy: 0))
+-        XCTAssertFalse(try isSeen(dx: 300, dy: 0))
+-        XCTAssertFalse(try isSeen(dx: -200, dy: 0))
+-        let under = place.rest - place.markerY + 1
+-        XCTAssertTrue(try isSeen(dx: 0, dy: under - 2))
+-        XCTAssertFalse(try isSeen(dx: 0, dy: under), "under the panel")
+-        XCTAssertTrue(try isSeen(dx: 0, dy: under, isFree: true), "with the panel let down")
+-        XCTAssertFalse(try isSeen(dx: 0, dy: -place.markerY - 1), "over the window's top")
+-        XCTAssertNil(marker(dragged(start, dx: 0, dy: -place.markerY - 31, in: strip)), "over the window's top, callout and all")
+-        XCTAssertNil(marker(dragged(start, dx: 0, dy: strip.height + 87, in: strip)), "far under the panel")
+-        XCTAssertNil(marker(dragged(start, dx: 900, dy: 0, in: strip)))
+-        XCTAssertNil(MovedMarker(x: Double.nan, y: 0, width: 402, height: 446))
++        let near = try XCTUnwrap(marker(dx: 40, dy: 0))
++        XCTAssertEqual(near.calloutFrom, 16)
++        XCTAssertEqual(near.calloutTo, 386)
++        XCTAssertTrue(near.isSeen(width: 402, foot: 370))
++        let right = try XCTUnwrap(marker(dx: 300, dy: 0))
++        XCTAssertEqual(right.calloutTo, 475 + MovedMarker.stem, accuracy: 1e-6)
++        XCTAssertEqual(right.calloutFrom, 16)
++        XCTAssertFalse(right.isSeen(width: 402, foot: 370))
++        let left = try XCTUnwrap(marker(dx: -200, dy: 0))
++        XCTAssertEqual(left.calloutFrom, -25 - MovedMarker.stem, accuracy: 1e-6)
++        XCTAssertFalse(left.isSeen(width: 402, foot: 370))
++        XCTAssertFalse(try XCTUnwrap(marker(dx: 0, dy: 160)).isSeen(width: 402, foot: 370), "under the panel")
++        XCTAssertNil(marker(dx: 0, dy: -260), "over the window's top")
++        XCTAssertNil(marker(dx: 0, dy: 320), "far under the panel")
++        XCTAssertNil(marker(dx: 900, dy: 0))
++        XCTAssertNil(MovedMarker(of: MapPlace(lat: Double.nan, lon: 0), on: sight(start, strip), from: 16, to: 386))
+     }
+ 
+     /// The strip over a panel at rest and the whole window once it is let down show one map: every place
+@@ -161,7 +135,8 @@ final class MapMovedTests: XCTestCase {
+             var aside = 0
+             for y in stride(from: -60.0, through: rest + 160, by: 1) {
+                 for x in [-300.0, 20, 175, width - 40, width + 60] {
+-                    guard let marker = MovedMarker(x: x, y: y, width: width, height: rest + 118) else {
++                    let sight = MapSight(camera: MapView(lat: 41, lon: -84, zoom: 11), width: width, height: rest + 118)
++                    guard let marker = MovedMarker(of: sight.place(x: x, y: y), on: sight, from: 16, to: width - 16) else {
+                         continue
+                     }
+                     let back = MapBack(rest: rest, top: top, leading: leading, marker: marker)
+@@ -181,7 +156,7 @@ final class MapMovedTests: XCTestCase {
+     /// With the map as it opens, or moved a little, the button is in its own place.
+     func testTheButtonStandsByThePanelsEdgeAtFirst() throws {
+         let start = model(strip).placing(school, x: 175, y: 229, columns: Columns.one)
+-        let marker = try XCTUnwrap(self.marker(dragged(start, dx: 20, dy: -10, in: strip)))
++        let marker = try XCTUnwrap(MovedMarker(of: school, on: sight(dragged(start, dx: 20, dy: -10, in: strip), strip), from: 16, to: 386))
+         let back = MapBack(rest: 328, top: 62, leading: 340, marker: marker)
+         XCTAssertEqual(back.foot, 328)
+         XCTAssertFalse(back.isAside)
+diff --git a/ios/SnowlightCore/Tests/SnowlightCoreTests/MapNameRoomTests.swift b/ios/SnowlightCore/Tests/SnowlightCoreTests/MapNameRoomTests.swift
+index bc9749bb2..03eddc78c 100644
+--- a/ios/SnowlightCore/Tests/SnowlightCoreTests/MapNameRoomTests.swift
++++ b/ios/SnowlightCore/Tests/SnowlightCoreTests/MapNameRoomTests.swift
+@@ -22,23 +22,6 @@ final class MapNameRoomTests: XCTestCase {
+         }
+     }
+ 
+-    /// The name is over the middle of its school, moved in from the room's ends; one wider than the room fills it.
+-    func testTheNameIsKeptBetweenTheRoomsEnds() {
+-        let room = MapNameRoom(windowWidth: 402, windowHeight: 874, safeTop: 62, leading: 0, bottom: 83, trailing: 0, panelEnd: nil, sheetTop: nil, buttonsFoot: 264)
+-        func start(_ width: Double, _ x: Double) -> [Double] {
+-            let name = room.name(width: width, x: x, y: 437)
+-            return [name.width, name.start]
+-        }
+-        XCTAssertEqual(start(200, 201), [200, 101])
+-        XCTAssertEqual(start(200, 60), [200, 16])
+-        XCTAssertEqual(start(200, 380), [200, 186])
+-        XCTAssertEqual(start(500, 201), [370, 16])
+-        // Beside the round buttons, at 128 to 264, the room ends 58 sooner.
+-        let beside = room.name(width: 200, x: 300, y: 220)
+-        XCTAssertEqual(beside.start, 128)
+-        XCTAssertEqual(beside.width, 200)
+-    }
+-
+     /// The closed iPhone Duo's map over its sheet, where the school stands beside the round buttons: the name ends before
+     /// them, 12 clear, and slides back to the room's end under them, by at most a little more than the map moves.
+     func testTheNameEndsBeforeTheButtons() {
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCarried.swift b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCarried.swift
+deleted file mode 100644
+index 197c59548..000000000
+--- a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCarried.swift
++++ /dev/null
+@@ -1,178 +0,0 @@
+-// What a page draws over the map at the chosen school, carried by the map itself: under a hand it stands still ON THE MAP,
+-// not one frame behind. My School and Call it have their marker, its stem, its callout and the friends round it here
+-// (MySchool/MapWindow.swift), and the Map tab the school's name over the marker the map draws there (Map/MapHomeName.swift).
+-//
+-// The page draws as before, in SwiftUI, at its own point for the school. That drawing lies in a view of its own, and the
+-// map moves the view: as the engine starts to draw a frame, on the main thread, the host says where the school stands in
+-// that very frame (MapHost.swift, `mapViewWillStartRenderingFrame`), and the view is set there, as it is. Nothing is
+-// published, nothing is laid out or drawn again: one layer has another place. Both reach the screen together, because the
+-// engine then shows its Metal layer in the same transaction as the views (`MapHost.tie`).
+-//
+-// Not in the engine's own annotation views, though they are placed at the same moment: those lie inside the map view,
+-// so under the fade at the window's top and out of VoiceOver's sight (Map/SnowlightMapView.swift hides all of it); the
+-// engine finds the ones to move by a query of what it has drawn, which its own source says fails now and then, and has
+-// none before its style is read; and one view would have to go from page to page with the map. Here the drawing keeps
+-// its place in the page, over the fade and under the panel, and is there with the page's first frame, also with no map yet.
+-//
+-// At rest the view is where the page has it, to the pixel (SnowlightCore's CarriedWay). VoiceOver reads the callout in it
+-// as one element, while its marker is on the part of the map that is seen. It takes no touch: a tap there is the map's.
+-
+-import SnowlightCore
+-import SwiftUI
+-import UIKit
+-
+-/// A view that goes with a map.
+-class MapRider: UIView {
+-    /// The map that moves it; it knows the view as long as there is one.
+-    weak var host: MapHost?
+-
+-    /// The school stands at `point` in the frame that is drawn now, from the map's top leading corner; `rest` is where the
+-    /// page that has the map now has the school, nil on the Map tab.
+-    func goes(to point: CGPoint, from rest: CGPoint?) {}
+-
+-    /// Its page comes into the window: the map may have moved since, behind another one.
+-    override func didMoveToWindow() {
+-        super.didMoveToWindow()
+-        if window != nil {
+-            host?.carry(self)
+-        }
+-    }
+-}
+-
+-/// A page's own drawing of the school, carried whole. It fills the room it is given, which begins at the map's top
+-/// leading corner.
+-struct MapCarried<Content: View>: UIViewControllerRepresentable {
+-    let host: MapHost
+-    /// Where the page has the school and what of the map is seen beside its panel, and whether that is off its rest.
+-    let place: PanelPlace
+-    let isFree: Bool
+-    let content: Content
+-
+-    init(by host: MapHost, place: PanelPlace, isFree: Bool, @ViewBuilder content: () -> Content) {
+-        self.host = host
+-        self.place = place
+-        self.isFree = isFree
+-        self.content = content()
+-    }
+-
+-    func makeUIViewController(context: Context) -> MapCarriedController<Content> {
+-        let made = MapCarriedController<Content>()
+-        updateUIViewController(made, context: context)
+-        return made
+-    }
+-
+-    func updateUIViewController(_ controller: MapCarriedController<Content>, context: Context) {
+-        controller.show(content, at: place, isFree: isFree, on: host)
+-    }
+-}
+-
+-final class MapCarriedController<Content: View>: UIViewController {
+-    private let rider = MapCarriedView()
+-    private var drawing: UIHostingController<Content>?
+-
+-    override func loadView() {
+-        view = rider
+-    }
+-
+-    func show(_ content: Content, at place: PanelPlace, isFree: Bool, on host: MapHost) {
+-        if let drawing = drawing {
+-            drawing.rootView = content
+-        } else {
+-            let made = UIHostingController(rootView: content)
+-            join(made, in: rider.carrier)
+-            drawing = made
+-        }
+-        rider.stand(at: place, isFree: isFree)
+-        if rider.host !== host {
+-            rider.host = host
+-            host.carry(rider)
+-        }
+-    }
+-}
+-
+-extension UIViewController {
+-    /// Takes in a drawing that lies over the map, in a view of its own: clear, blind to touches, and laid out in the room it
+-    /// is given alone, no safe area taken off, since it goes about the window with the map.
+-    func join<Content: View>(_ drawing: UIHostingController<Content>, in room: UIView) {
+-        guard let picture = drawing.view else {
+-            return
+-        }
+-        drawing.safeAreaRegions = []
+-        picture.backgroundColor = UIColor.clear
+-        addChild(drawing)
+-        picture.frame = room.bounds
+-        picture.autoresizingMask = [UIView.AutoresizingMask.flexibleWidth, UIView.AutoresizingMask.flexibleHeight]
+-        room.addSubview(picture)
+-        drawing.didMove(toParent: self)
+-    }
+-}
+-
+-final class MapCarriedView: MapRider {
+-    /// What the map moves: the drawing fills it.
+-    let carrier = UIView()
+-    private var place: PanelPlace?
+-    private var isFree = false
+-    /// How far from the page's own point for the school the map has taken it.
+-    private var way = CarriedWay.none
+-
+-    override init(frame: CGRect) {
+-        super.init(frame: frame)
+-        isUserInteractionEnabled = false
+-        carrier.frame = bounds
+-        addSubview(carrier)
+-    }
+-
+-    @available(*, unavailable)
+-    required init?(coder: NSCoder) {
+-        return nil
+-    }
+-
+-    /// Where the page has the school, from now on, and what of the map is seen there.
+-    func stand(at place: PanelPlace, isFree: Bool) {
+-        self.place = place
+-        self.isFree = isFree
+-        tellSight()
+-    }
+-
+-    /// The way is the same on every page: each shows the same map with the same place under its own point for the school. So
+-    /// a page behind the one that has the map is right too, for the moment it is shown before it has the map again.
+-    override func goes(to point: CGPoint, from rest: CGPoint?) {
+-        guard let rest = rest else {
+-            return
+-        }
+-        let next = CarriedWay(
+-            from: (x: Double(rest.x), y: Double(rest.y)),
+-            to: (x: Double(point.x), y: Double(point.y)),
+-            pixels: Double(traitCollection.displayScale)
+-        )
+-        if next != way {
+-            way = next
+-            put()
+-            tellSight()
+-        }
+-    }
+-
+-    /// VoiceOver passes over what the map has taken out of sight.
+-    private func tellSight() {
+-        guard let place = place else {
+-            return
+-        }
+-        let isAway: Bool = way != CarriedWay.none && !place.sees(x: place.markerX + way.dx, y: place.markerY + way.dy, isFree: isFree)
+-        if isAway != carrier.accessibilityElementsHidden {
+-            carrier.accessibilityElementsHidden = isAway
+-        }
+-    }
+-
+-    override func layoutSubviews() {
+-        super.layoutSubviews()
+-        if carrier.bounds.size != bounds.size {
+-            carrier.bounds = CGRect(origin: CGPoint.zero, size: bounds.size)
+-        }
+-        put()
+-    }
+-
+-    /// Its size never changes for the map, so nothing in it is laid out again.
+-    private func put() {
+-        carrier.center = CGPoint(x: bounds.midX + CGFloat(way.dx), y: bounds.midY + CGFloat(way.dy))
+-    }
+-}
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapControls.swift b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapControls.swift
+index c36394333..004b10e64 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapControls.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapControls.swift
+@@ -432,8 +432,8 @@ struct MapButtons: View {
+ }
+ 
+ /// Back to the school from where a hand has moved the map behind a panel (SnowlightCore's MapBack), there only once
+-/// one has: over the credit at the map's trailing edge, and over the school's callout where that has come to rest there; it
+-/// stays while the map moves. Laid out over the map, whose leading and top edges are its own.
++/// one has: over the credit at the map's trailing edge, and over the school's callout where that comes by. Laid out
++/// over the map, whose leading and top edges are its own; the one view that hears of the map's frames for it.
+ struct MapBackButton: View {
+     let host: MapHost
+     @ObservedObject var track: MapTrack
+@@ -492,7 +492,7 @@ struct MapBackButton: View {
+             rest: Double(creditFoot - creditTall) - MapBands.length(MapBand.buttonGap),
+             top: Double(top),
+             leading: place.calloutTo - side,
+-            marker: track.marker
++            marker: track.marker(from: place.calloutFrom, to: place.calloutTo)
+         )
+     }
+ }
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapHomeName.swift b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapHomeName.swift
+index 455c0c52e..888c44bfb 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapHomeName.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapHomeName.swift
+@@ -1,139 +1,64 @@
+ // The home school's name on the Map tab: My School's callout with its chip (MySchool/SchoolCallout.swift) on its stem, over
+-// the marker the map itself draws there. The map carries it (Map/MapCarried.swift), so it goes with its school under a hand,
+-// and it is gone where its school is, or where it would run under the day pill, the key or the sheet; beside the round
+-// buttons it ends before them (SnowlightCore's MapNameRoom). What is drawn stays as it is while the map moves: the stem and
+-// the callout are two views, and only their places change.
++// the marker the map itself draws there. It goes with the map under a hand and is gone where its school is, or where it
++// would run under the day pill, the key or the sheet; beside the round buttons it ends before them (SnowlightCore's MapNameRoom).
+ //
+ // It takes no touch: a tap there is the map's. VoiceOver reads it as on My School, one element.
++//
++// The map says where the school stands, at every frame it moves (Map/MapHost.swift), and this is the one view that hears
++// it, so the page is not made again for it.
+ 
++import Combine
+ import SnowlightCore
+ import SwiftUI
+-import UIKit
+-
+-struct MapHomeName: UIViewControllerRepresentable {
+-    let callout: MySchoolModel.Callout
+-    let room: MapNameRoom
+-    let host: MapHost
+-
+-    func makeUIViewController(context: Context) -> MapHomeNameController {
+-        let made = MapHomeNameController()
+-        updateUIViewController(made, context: context)
+-        return made
+-    }
+ 
+-    func updateUIViewController(_ controller: MapHomeNameController, context: Context) {
+-        controller.show(callout, in: room, on: host)
+-    }
+-}
+-
+-final class MapHomeNameController: UIViewController {
+-    private let rider = MapHomeNameView()
+-    private let stem = UIHostingController(rootView: HomeStem())
+-    private var name: UIHostingController<SchoolCallout>?
+-
+-    override func loadView() {
+-        view = rider
+-    }
++/// Where the home school stands on the Map tab's map, in points from the window's top leading corner; nil for nowhere.
++final class HomeSpot: ObservableObject {
++    @Published private(set) var at: CGPoint?
++    private var told: CGPoint?
+ 
+-    func show(_ callout: MySchoolModel.Callout, in room: MapNameRoom, on host: MapHost) {
+-        if let name = name {
+-            name.rootView = SchoolCallout(callout: callout)
+-        } else {
+-            let made = UIHostingController(rootView: SchoolCallout(callout: callout))
+-            // It says so when its own size is another: a larger text, a picture of the school.
+-            made.sizingOptions = UIHostingControllerSizingOptions.preferredContentSize
+-            join(stem, in: rider.stem)
+-            join(made, in: rider.name)
+-            name = made
++    /// `isLater` where the map is set as a page is laid out, when nothing may be published: it is published right after.
++    func tell(_ point: CGPoint?, isLater: Bool) {
++        guard point != told else {
++            return
++        }
++        told = point
++        guard isLater else {
++            at = point
++            return
++        }
++        Task { @MainActor [weak self] in
++            self?.publish()
+         }
+-        rider.host = host
+-        rider.room = room
+-        measure()
+-    }
+-
+-    override func preferredContentSizeDidChange(forChildContentContainer container: any UIContentContainer) {
+-        super.preferredContentSizeDidChange(forChildContentContainer: container)
+-        measure()
+-    }
+-
+-    override func viewDidLayoutSubviews() {
+-        super.viewDidLayoutSubviews()
+-        measure()
+     }
+ 
+-    /// The callout's own size, on one line however long it is; and it is set there anew.
+-    private func measure() {
+-        let all = CGFloat.greatestFiniteMagnitude
+-        rider.size = name?.sizeThatFits(in: CGSize(width: all, height: all)) ?? CGSize.zero
+-        rider.host?.carry(rider)
++    @MainActor
++    private func publish() {
++        if at != told {
++            at = told
++        }
+     }
+ }
+ 
+-/// The stem, in the look it is drawn in.
+-struct HomeStem: View {
++struct MapHomeName: View {
++    let callout: MySchoolModel.Callout
++    let room: MapNameRoom
++    @ObservedObject var spot: HomeSpot
++
+     @Environment(\.colorScheme) private var colorScheme
+ 
+     var body: some View {
+-        SchoolStem(look: HomeStem.look(colorScheme))
+-    }
+-
+-    private static func look(_ scheme: ColorScheme) -> ResolvedAppearance {
+-        scheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
+-    }
+-}
+-
+-final class MapHomeNameView: MapRider {
+-    /// What the map moves: the stem fills the one and the callout the other.
+-    let stem = UIView()
+-    let name = UIView()
+-    var room: MapNameRoom?
+-    /// The callout's own.
+-    var size = CGSize.zero
+-
+-    override init(frame: CGRect) {
+-        super.init(frame: frame)
+-        isUserInteractionEnabled = false
+-        for view in [stem, name] {
+-            view.isHidden = true
+-            addSubview(view)
+-        }
+-    }
+-
+-    @available(*, unavailable)
+-    required init?(coder: NSCoder) {
+-        return nil
+-    }
+-
+-    override func goes(to point: CGPoint, from rest: CGPoint?) {
+-        guard let room = room else {
+-            return
+-        }
+-        let isHeld: Bool = size.width > 0 && room.holds(x: Double(point.x), y: Double(point.y))
+-        if stem.isHidden == isHeld {
+-            stem.isHidden = !isHeld
+-            name.isHidden = !isHeld
+-        }
+-        guard isHeld else {
+-            return
+-        }
+-        // In whole pixels, as the engine places its own views, so the words are as sharp as they were drawn.
+-        let scale = CGFloat(max(1, traitCollection.displayScale))
+-        func whole(_ length: CGFloat) -> CGFloat {
+-            (length * scale).rounded() / scale
+-        }
+-        let look = traitCollection.userInterfaceStyle == UIUserInterfaceStyle.dark ? ResolvedAppearance.dark : ResolvedAppearance.light
+-        let wide = CGFloat(Bands.length(Band.stemWidth))
+-        let foot: CGFloat = whole(point.y - CGFloat(Bands.length(Band.calloutLift)))
+-        MapHomeNameView.put(stem, in: CGRect(x: whole(point.x - wide / 2), y: foot, width: wide, height: SchoolStem.height(in: look)))
+-        let place = room.name(width: Double(size.width), x: Double(point.x), y: Double(point.y))
+-        MapHomeNameView.put(name, in: CGRect(x: whole(CGFloat(place.start)), y: foot - size.height, width: CGFloat(place.width), height: size.height))
+-    }
+-
+-    /// Only what is another is set: the callout keeps its size while the map moves, so it is not laid out again.
+-    private static func put(_ view: UIView, in frame: CGRect) {
+-        if view.bounds.size != frame.size {
+-            view.bounds = CGRect(origin: CGPoint.zero, size: frame.size)
++        let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
++        let lift = CGFloat(Bands.length(Band.calloutLift))
++        ZStack(alignment: .topLeading) {
++            if let at = spot.at, room.holds(x: Double(at.x), y: Double(at.y)) {
++                SchoolStem(look: look)
++                    .position(x: at.x, y: at.y - lift + SchoolStem.height(in: look) / 2)
++                CalloutPlacement(centreX: at.x, bottomY: at.y - lift, from: CGFloat(room.from), to: CGFloat(room.end(y: Double(at.y)))) {
++                    SchoolCallout(callout: callout)
++                }
++            }
+         }
+-        view.center = CGPoint(x: frame.midX, y: frame.midY)
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++        .allowsHitTesting(false)
+     }
+ }
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapHost.swift b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapHost.swift
+index 68ffa2147..6d8a0e7f0 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapHost.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapHost.swift
+@@ -61,19 +61,9 @@
+ // fingers through the page's own piece of the scroll there (Map/MapPad.swift). Where the page shows the whole
+ // country (Pick and Search on the open Duo) no hand moves it. What is kept of a moved map is the place under the
+ // marker's own point (SnowlightCore's MapMoved): every page and every window shows that again, until another school is
+-// made home, the round button takes the map back (`goBack`), or the app is opened anew. The pages hear only that it
+-// is moved, and where the marker is each time the map has come to rest, for that button (`MapTrack`).
+-//
+-// What a page draws at the school the map carries (Map/MapCarried.swift): as the engine starts to draw a frame, those views
+-// are set where that frame has the school (`carry`). The engine shows a frame as soon as the GPU has it, and the views come
+-// with the next transaction, so on its own its picture would be ahead of them now and then. It waits for the views, both in
+-// one transaction (the Metal layer's presentsWithTransaction), as long as it has a view of its own to move, and has no other
+-// switch for that: so it is given one, empty, at a place no map here shows (`tie`). It costs the main thread the time until
+-// the GPU has taken a frame's work. The engine turns it off itself while the map is in no window, and on again.
+-//
+-// The display link of the engine asks for the display's full rate: 120 frames a second, where the app's Info.plist lets an
+-// iPhone have them (CADisableMinimumFrameDurationOnPhone). It never stops, also with nothing to draw, so a map at rest asks
+-// for 60, as before that key, and the display is not kept at 120 for a picture that stands still (`pace`).
++// made home, the round button takes the map back (`goBack`), or the app is opened anew. While it is moved, or on its
++// way back, the camera of each frame goes to the page as the engine starts to draw it (`MapTrack`), and the page
++// draws the marker there. At the school nothing is told, and a map that stands still draws nothing.
+ //
+ // A tap that could mean several schools zooms the map in toward them (`zoomIn`; lead ruling R38), by
+ // the same flight as every other of the app's, or at once where the person asked for less motion. On the
+@@ -114,6 +104,10 @@ final class MapHost {
+     var wholeCountry: WholeCountry {
+         watch.wholeCountry
+     }
++    /// Where the home school stands on the Map tab's map.
++    var homeSpot: HomeSpot {
++        watch.homeSpot
++    }
+     /// The view every slot shows: the map view and the one element over it, filling it.
+     private var holder: UIView?
+     /// Hears the taps on the map view, once it is made.
+@@ -130,7 +124,7 @@ final class MapHost {
+         set { watch.cameBack = newValue }
+     }
+ 
+-    /// Behind a panel, whether a hand has moved the map, and where the school's marker then is at rest.
++    /// Behind a panel, the camera of the map while it is not at its page's own place.
+     var track: MapTrack {
+         watch.track
+     }
+@@ -205,7 +199,6 @@ final class MapHost {
+         // Its style is loaded already (MLNMapView's setStyleJSON: reads it before it returns),
+         // before there was a delegate to hear it.
+         watch.fill()
+-        watch.tie()
+         holder.addSubview(map)
+         guard place == Place.tab else {
+             // Behind the panel no hand moves it before it stands at the school; a tap on it is heard.
+@@ -296,12 +289,6 @@ final class MapHost {
+         watch.marker != nil
+     }
+ 
+-    /// Moves that view with the school's place on the map, from now on and right now; said again, right now.
+-    @MainActor
+-    func carry(_ rider: MapRider) {
+-        watch.carry(rider)
+-    }
+-
+     /// Whether the person asked for less motion, as the slot that shows the map hears it.
+     @MainActor
+     func keepStill(_ still: Bool) {
+@@ -420,30 +407,21 @@ struct MapEmptyTap {
+     let act: (() -> Void)?
+ }
+ 
+-/// What a page hears of the map behind the panels, for the button back: whether a hand has moved it, and where the school's
+-/// marker stands each time it has come to rest, nil at the page's own point or nowhere near. Nothing is told for the frames
+-/// between. The map may come to rest as a page is laid out, when nothing may be published: it is published right after.
++/// The camera of the map behind the panels, frame by frame, while a hand has moved it or it is on its way
++/// back; nil while it stands where its page has it. And whether a hand has moved it, for the button back.
+ final class MapTrack: ObservableObject {
++    @Published fileprivate(set) var sight: MapSight?
+     @Published fileprivate(set) var isMoved = false
+-    @Published private(set) var marker: MovedMarker?
+-    /// As last told.
+-    private var told: MovedMarker?
+-
+-    fileprivate func tell(_ marker: MovedMarker?) {
+-        guard marker != told else {
+-            return
+-        }
+-        told = marker
+-        Task { @MainActor [weak self] in
+-            self?.publish()
+-        }
+-    }
++    /// Where the school is whose marker the page draws.
++    fileprivate var school: MapPlace?
+ 
+-    @MainActor
+-    private func publish() {
+-        if marker != told {
+-            marker = told
++    /// Where that marker stands on the frame; nil where nothing of it is on the map, or while it stands at the
++    /// page's own point.
++    func marker(from: Double, to: Double) -> MovedMarker? {
++        guard let sight = sight, let school = school else {
++            return nil
+         }
++        return MovedMarker(of: school, on: sight, from: from, to: to)
+     }
+ }
+ 
+@@ -611,10 +589,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+     weak var map: SnowlightMapView?
+     /// The one element over it, which VoiceOver finds.
+     weak var element: UIView?
+-    /// What the pages draw at the school, as long as they have it.
+-    private let riders = NSHashTable<MapRider>.weakObjects()
+-    /// Whether the engine's frames wait for them.
+-    private var isTied = false
+     /// The app's look, resolved, whose style is loaded.
+     var appearance = ResolvedAppearance.dark
+     /// The window and insets last measured.
+@@ -663,6 +637,8 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+     private let hand = MapHand()
+     /// Whether the whole country is in view, on the Map tab.
+     let wholeCountry = WholeCountry()
++    /// Where the home school stands in the window, on the Map tab.
++    let homeSpot = HomeSpot()
+     /// The chosen school's place the map last went to.
+     private var stood: MapPlace?
+     /// Behind a panel, whether the map stands at the whole country, and the camera last asked for.
+@@ -701,8 +677,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+                 heading = nil
+             }
+             stand(sameSize: sameSize)
+-            carry(map)
+-            tellTrack(map)
+             #if DEBUG
+             if isPictured {
+                 Tour.noteMapCamera(map, model: made)
+@@ -725,7 +699,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+             giveVoiceOverLabel(to: element, from: made.mapLabel)
+         }
+         tellCountry(map)
+-        carry(map)
++        tellSpot(map, isLater: true)
+         #if DEBUG
+         if isPictured {
+             Tour.noteMapCamera(map, model: made)
+@@ -743,73 +717,15 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+         )
+     }
+ 
+-    // What goes with the map -------------------------------------------------------------
+-
+-    /// Where the school stands on the map, from its top leading corner: in the frame it is about to draw, where it is asked
+-    /// then. Nil before the map is set for its window, and with no school: what is drawn there stays where its page has it.
+-    private func school(on map: MLNMapView) -> CGPoint? {
+-        guard applied != nil, let school = place == MapHost.Place.tab ? live.school?.place : schoolAt else {
+-            return nil
+-        }
+-        return map.convert(CLLocationCoordinate2D(latitude: school.lat, longitude: school.lon), toPointTo: map)
+-    }
+-
+-    func carry(_ rider: MapRider) {
+-        riders.add(rider)
+-        tie()
+-        if let map = map, let at = school(on: map) {
+-            MainActor.assumeIsolated {
+-                rider.goes(to: at, from: appliedMarker)
+-            }
+-        }
+-    }
+-
+-    /// Everything the map carries stands where the school does.
+-    private func carry(_ map: MLNMapView) {
+-        guard isTied, let at = school(on: map) else {
+-            return
+-        }
+-        MainActor.assumeIsolated {
+-            for rider in riders.allObjects {
+-                rider.goes(to: at, from: appliedMarker)
+-            }
+-        }
+-    }
+-
+-    /// Has the engine show each frame in one transaction with the views, once there is one to carry: with a view of its own
+-    /// on the map it does (MLNMapView.mm, updatePresentsWithTransaction, at ios-v7.1.0). That one is empty and takes no tap.
+-    func tie() {
+-        guard !isTied, let map = map, riders.anyObject != nil else {
++    /// Says where the home school stands in the window (Map/MapHomeName.swift).
++    private func tellSpot(_ map: MLNMapView, isLater: Bool) {
++        guard place == MapHost.Place.tab else {
+             return
+         }
+-        isTied = true
+-        let knot = MLNPointAnnotation()
+-        knot.coordinate = CLLocationCoordinate2D(latitude: -80, longitude: 0)
+-        map.addAnnotation(knot)
+-    }
+-
+-    func mapView(_ mapView: MLNMapView, viewFor annotation: any MLNAnnotation) -> MLNAnnotationView? {
+-        let view = MLNAnnotationView(annotation: annotation, reuseIdentifier: nil)
+-        view.isEnabled = false
+-        view.isHidden = true
+-        return view
+-    }
+-
+-    /// The engine's own pace: the display's full one while the map moves, 60 frames a second at rest.
+-    private func pace(_ map: MLNMapView, moves: Bool) {
+-        map.preferredFramesPerSecond = moves ? MLNMapViewPreferredFramesPerSecond.maximum : MLNMapViewPreferredFramesPerSecond(rawValue: 60)
+-    }
+-
+-    /// Behind a panel, says where the marker is on a map that a hand has moved, where the camera now rests.
+-    private func tellTrack(_ map: MLNMapView) {
+-        guard place == MapHost.Place.panel else {
+-            return
++        let at: CGPoint? = live.school.map { school in
++            map.convert(CLLocationCoordinate2D(latitude: school.place.lat, longitude: school.place.lon), toPointTo: map)
+         }
+-        guard moved != nil, let at = school(on: map) else {
+-            track.tell(nil)
+-            return
+-        }
+-        track.tell(MovedMarker(x: Double(at.x), y: Double(at.y), width: Double(map.bounds.width), height: Double(map.bounds.height)))
++        homeSpot.tell(at, isLater: isLater)
+     }
+ 
+     /// Says whether the whole country is in view, where the camera now rests.
+@@ -913,7 +829,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+         let camera = model.placing(school, x: Double(point.x), y: Double(point.y), columns: columns)
+         heading = camera
+         move(map, to: camera, animated: mayFly)
+-        tellTrack(map)
++        rest(map)
+     }
+ 
+     /// Behind a panel, another school is made home. A page may be laid out just now, when nothing may be
+@@ -932,7 +848,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+                 return
+             }
+             self.track.isMoved = false
+-            self.track.tell(nil)
++            self.track.sight = nil
+         }
+     }
+ 
+@@ -950,6 +866,13 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+         move(map, to: there, animated: false)
+     }
+ 
++    /// Behind a panel, a map that no hand has moved and that is on no flight is at its page's own place.
++    private func rest(_ map: MLNMapView) {
++        if moved == nil && flight == nil && track.sight != nil {
++            track.sight = nil
++        }
++    }
++
+     /// Zooms in toward the schools a tap could mean. On the Map tab, and behind a panel at the school, it is as if
+     /// a hand had moved the map; on the country behind a panel the map stays there until its page has it stand
+     /// elsewhere, or again (`standAgain`).
+@@ -1062,9 +985,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+         if marker != nil {
+             stand(sameSize: true)
+         }
+-        if let map = map {
+-            carry(map)
+-        }
+     }
+ 
+     /// What the live files put on the map, from now on.
+@@ -1077,11 +997,8 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+         }
+         if school {
+             fillSchool()
+-        }
+-        // A school's place moved by its record: what is drawn there goes to it, once the map has gone too.
+-        defer {
+-            if school, let map = map {
+-                carry(map)
++            if let map = map {
++                tellSpot(map, isLater: true)
+             }
+         }
+         if place == MapHost.Place.panel {
+@@ -1245,7 +1162,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+         }
+     }
+ 
+-    /// The chosen school's point. Behind My School its marker is drawn by the page instead
++    /// The chosen school's point. Behind My School its marker is drawn over the map instead
+     /// (MySchool/MapWindow.swift).
+     private func fillSchool() {
+         guard place == MapHost.Place.tab, let source = liveSource(MapNames.chosenSchool) else {
+@@ -1277,14 +1194,10 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+         return gestures.contains { gesture in reason.contains(gesture) }
+     }
+ 
+-    func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+-        pace(mapView, moves: true)
+-    }
+-
+     /// While the camera moves, frame by frame.
+     func mapView(_ mapView: MLNMapView, regionIsChangingWith reason: MLNCameraChangeReason) {
+         movedAt = DeviceClock.forward()
+-        pace(mapView, moves: true)
++        tellSpot(mapView, isLater: false)
+         if MapHostWatch.byHand(reason) {
+             flight = nil
+             asked = nil
+@@ -1292,10 +1205,16 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+         }
+     }
+ 
+-    /// A frame is about to be drawn, on the main thread, with the camera the map has now: what goes with the map goes to
+-    /// where that frame has the school, and is shown with it.
++    /// A frame of a map behind a panel is about to be drawn: what the page draws over it goes with it.
+     func mapViewWillStartRenderingFrame(_ mapView: MLNMapView) {
+-        carry(mapView)
++        guard moved != nil || (flight != nil && track.sight != nil) else {
++            return
++        }
++        let seen = MapHostWatch.sight(of: mapView, at: MapHostWatch.camera(of: mapView))
++        track.school = schoolAt
++        if seen != track.sight {
++            track.sight = seen
++        }
+     }
+ 
+     /// When a flight is over: it is there, unless the engine says that a touch, or the next move, stopped
+@@ -1307,17 +1226,19 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+             flight = nil
+         }
+         tellCountry(mapView)
++        tellSpot(mapView, isLater: true)
+         #if DEBUG
+         if let model = model, place == MapHost.Place.tab || takesHand {
+             Tour.noteMapRest(mapView, byHand: byHand, isWhole: model.showsWholeCountry(MapHostWatch.camera(of: mapView)))
+         }
+         #endif
+         let seen = MapHostWatch.camera(of: mapView)
+-        if place == MapHost.Place.panel, !byHand, !isMoving, flight != nil {
+-            keep(seen, on: mapView)
+-        }
+-        defer {
+-            tellTrack(mapView)
++        if place == MapHost.Place.panel, !byHand, !isMoving {
++            if flight != nil {
++                keep(seen, on: mapView)
++            } else {
++                rest(mapView)
++            }
+         }
+         guard byHand, let model = model, place == MapHost.Place.tab || (takesHand && !isMoving) else {
+             return
+@@ -1334,7 +1255,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
+     /// The map has all it needs and draws no more. The first time, it draws once again a second later: its last frame can
+     /// get lost on the way to a busy screen, and a map at rest would stay half drawn until a finger moves it.
+     func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
+-        pace(mapView, moves: false)
+         #if DEBUG
+         if isPictured {
+             Tour.noteMapIdle()
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapScreen.swift b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapScreen.swift
+index be26e5cd0..d5f14b70d 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapScreen.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapScreen.swift
+@@ -105,7 +105,7 @@ struct MapScreen: View {
+             .allowsHitTesting(false)
+             if let live = live, live.school != nil, let name = name, let room = nameRoom {
+                 GeometryReader { _ in
+-                    MapHomeName(callout: live.name(name), room: room, host: host)
++                    MapHomeName(callout: live.name(name), room: room, spot: host.homeSpot)
+                 }
+                 .ignoresSafeArea()
+             }
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/MySchool/MapWindow.swift b/ios/SnowlightKit/Sources/SnowlightKit/MySchool/MapWindow.swift
+index d91e41b41..910babc1e 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/MySchool/MapWindow.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/MySchool/MapWindow.swift
+@@ -8,9 +8,9 @@
+ // It is the one full-bleed surface (R15 rule 2): it runs to every edge of the window,
+ // under the status bar, the system's bars and, on the closed iPhone Duo, its side column
+ // (M1 2.5, D2). A hand moves the live map as it does the Map tab's (Map/MapHost.swift): on the open Duo right
+-// here, and over a panel at the window's foot through that page's scroll (Map/MapPad.swift). The map then carries the
+-// school's marker, its stem and its callout as they are drawn here, in the very frame (Map/MapCarried.swift), and one
+-// round button takes it back. All but that button and the callout is hidden from VoiceOver (M1 6.1).
++// here, and over a panel at the window's foot through that page's scroll (Map/MapPad.swift). The school's marker,
++// its stem and its callout then go with the map, frame by frame, and one round button takes it back. All
++// but that button and the callout is hidden from VoiceOver (M1 6.1).
+ //
+ // The map's look follows the app's look through the pairing the app ships with (State/
+ // MapLook.swift: matched, the pale map in the light look and the dark map in the dark). The
+@@ -82,14 +82,14 @@ struct MapWindow: View {
+             }
+             if let form = marker, mapKnowsSchool {
+                 if let host = mapBehind {
+-                    // Under a hand it goes with the map: under the panel and out of the window, as the map does, and VoiceOver
+-                    // passes over it once it is out of sight.
+-                    MapCarried(by: host, place: place, isFree: isFree) {
+-                        school(form)
++                    // A hand may have moved the map: the marker goes with it.
++                    OverMovedMap(track: host.track, from: place.calloutFrom, to: place.calloutTo) { isMoved, marker in
++                        if !isMoved || marker != nil {
++                            school(form, on: marker)
++                        }
+                     }
+-                    .allowsHitTesting(false)
+                 } else {
+-                    school(form)
++                    school(form, on: nil)
+                 }
+             }
+             if place.floating != nil && mapBehind != nil {
+@@ -122,9 +122,11 @@ struct MapWindow: View {
+         }
+     }
+ 
+-    /// The school's marker, at the panel's own point for it, with the friends round it.
+-    private func school(_ form: MySchoolModel.CalloutForm) -> some View {
+-        let point = CGPoint(x: place.markerX, y: place.markerY)
++    /// The school's marker: at the panel's own point for it or, over a map that a hand has moved, where the
++    /// school has gone. There it slides under the panel and out of the window as the map does, and VoiceOver
++    /// passes over it once it is out of sight.
++    private func school(_ form: MySchoolModel.CalloutForm, on moved: MovedMarker?) -> some View {
++        let point = CGPoint(x: moved?.x ?? place.markerX, y: moved?.y ?? place.markerY)
+         return ZStack(alignment: .topLeading) {
+             if !friendsRing.isEmpty {
+                 FriendsRing(ring: friendsRing, at: point, room: place.floating == nil ? CGFloat(place.rest) - point.y : CGFloat.infinity)
+@@ -133,11 +135,19 @@ struct MapWindow: View {
+                 form: form,
+                 callout: callout,
+                 at: point,
+-                from: CGFloat(place.calloutFrom),
+-                to: CGFloat(place.calloutTo)
++                from: CGFloat(moved?.calloutFrom ?? place.calloutFrom),
++                to: CGFloat(moved?.calloutTo ?? place.calloutTo)
+             )
+         }
+         .allowsHitTesting(false)
++        .accessibilityHidden(moved.map { at in !isSeen(at) } ?? false)
++    }
++
++    /// Whether a marker is on the part of the map that no panel covers.
++    private func isSeen(_ marker: MovedMarker) -> Bool {
++        let edge = Bands.length(Band.calloutEdge)
++        let foot = place.floating == nil && !isFree ? place.rest : Double.infinity
++        return marker.x >= (place.floating?.end ?? 0) && marker.isSeen(width: place.calloutTo + edge, foot: foot)
+     }
+ 
+     /// Where the card of a school tapped on the open Duo's map stands: beside the panel, under the
+@@ -166,6 +176,20 @@ struct MapWindow: View {
+     }
+ }
+ 
++/// What a page draws over a map that a hand may have moved: the one view that hears of the map's frames, so
++/// that none of the page is made again for them. Handed whether the map is away from the page's own point for the
++/// school, and where the marker then stands, nil once it has left the map.
++private struct OverMovedMap<Content: View>: View {
++    @ObservedObject var track: MapTrack
++    let from: Double
++    let to: Double
++    @ViewBuilder let content: (Bool, MovedMarker?) -> Content
++
++    var body: some View {
++        content(track.sight != nil, track.marker(from: from, to: to))
++    }
++}
++
+ /// A school on the map: its marker, the stem over it and its name in the callout. It fills the
+ /// window it is laid out over, and its points are the window's.
+ struct SchoolOnMap: View {
+diff --git a/ios/UITests/MapMoveTests.swift b/ios/UITests/MapMoveTests.swift
+index e0b5629af..64687101e 100644
+--- a/ios/UITests/MapMoveTests.swift
++++ b/ios/UITests/MapMoveTests.swift
+@@ -45,14 +45,6 @@ final class MapMoveTests: XCTestCase {
+         XCTAssertLessThanOrEqual(back(app).frame.maxY, panel, "over the panel")
+         XCTAssertFalse(back(app).frame.intersects(down), "clear of the callout")
+ 
+-        // The callout and the lights are one map: a light has gone exactly as far as the callout.
+-        let light = CGVector(dx: MapMoveTests.light.dx + down.midX - start.midX, dy: MapMoveTests.light.dy + down.midY - start.midY)
+-        spot(light, in: app).tap()
+-        XCTAssertTrue(saying("Synthetic Town School 2", in: app).waitForExistence(timeout: 20), "a light is as far from the callout as before")
+-        let close = app.buttons["Close"].firstMatch
+-        close.tap()
+-        goes(close, "its card is closed again")
+-
+         back(app).tap()
+         let again = moves(app, from: down, "a tap on it takes the map back to the school") { now in abs(now.midY - start.midY) < 1 }
+         XCTAssertEqual(again.midX, start.midX, accuracy: 1)
+diff --git a/ios/project.yml b/ios/project.yml
+index b290b54f4..a29e7a8c2 100644
+--- a/ios/project.yml
++++ b/ios/project.yml
+@@ -31,8 +31,6 @@ targets:
+     platform: iOS
+     sources:
+       - path: App
+-        excludes:
+-          - Info.plist
+     dependencies:
+       - package: SnowlightKit
+       - package: SnowlightCore
+@@ -46,10 +44,6 @@ targets:
+         PRODUCT_NAME: Snowlight
+         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+         GENERATE_INFOPLIST_FILE: "YES"
+-        # The one key Xcode has no setting for: the map may draw 120 frames a second on an iPhone that shows as many
+-        # (CADisableMinimumFrameDurationOnPhone). Card/Opens.plist, which takes this file's place in project-widget.yml,
+-        # says it too (tools/check-ios.mjs, rule map.rate).
+-        INFOPLIST_FILE: App/Info.plist
+         INFOPLIST_KEY_CFBundleDisplayName: Snowlight
+         # What iOS asks with after a tap on "Use my location" (Pick/PhoneLocation.swift): the
+         # one location key, held word for word by tools/check-ios.mjs (rule map.location).
+diff --git a/ios/tools/build.sh b/ios/tools/build.sh
+index 5299e770d..89d1f8d28 100644
+--- a/ios/tools/build.sh
++++ b/ios/tools/build.sh
+@@ -55,11 +55,6 @@ fi
+ # What was built, for whoever reads the log: its size and the settings file Xcode made.
+ du -sh "$APP" || true
+ plutil -p "$APP/Info.plist" || true
+-# Without it an iPhone that can show 120 frames a second gives the map 60.
+-if [ "$(plutil -extract CADisableMinimumFrameDurationOnPhone raw "$APP/Info.plist" 2>/dev/null || true)" != true ]; then
+-  echo "::error::The app's Info.plist does not let the map draw 120 frames a second (CADisableMinimumFrameDurationOnPhone)."
+-  exit 1
+-fi
+ # On the iOS 27 leg the app must be built with the iOS 27.1 SDK or newer: only an app built
+ # with it is given the whole of the iPhone Duo's screens.
+ if [ "${SIM_OS_PREFIX:-}" = "iOS 27." ]; then
+diff --git a/ios/tools/check-ios.mjs b/ios/tools/check-ios.mjs
+index 084d01cb1..d0147df0d 100644
+--- a/ios/tools/check-ios.mjs
++++ b/ios/tools/check-ios.mjs
+@@ -83,9 +83,7 @@
+ //       the app's own page in iOS Settings, whose address Pick/PhoneSettings.swift alone makes,
+ //       in one form (view.settings); and the profile inside the app and a notice of the phone's own,
+ //       which Shell/ThisInstall.swift alone reads and makes, each in one form, so the one notice is
+-//       the one that says this copy of the app stops opening (phone.install); and the one key with
+-//       which an iPhone gives the map 120 frames a second, in each file an app's own Info.plist is
+-//       made of (map.rate);
++//       the one that says this copy of the app stops opening (phone.install);
+ //   (h) what keeps an ordinary iPhone upright and still gives the open iPhone Duo its whole inner
+ //       screen: project.yml's one orientation line, upright alone, and nowhere the key that asks
+ //       for the full screen, with which the Duo draws the app scaled (duo.window);
+@@ -1244,7 +1242,7 @@ const CARD_NEVER = [
+   [/(?<![A-Za-z0-9_])(?:recipients|didStartSending|didReceive|didCancelSending)(?![A-Za-z0-9_])/, 'who a message goes to, or that one was sent', 'sheet.recipients = names'],
+ ];
+ /** Every key and value of the file that gives the app its address, and of the card's own Info.plist, in order. */
+-const CARD_OPENS_HOLDS = 'CFBundleURLTypes CFBundleTypeRole Viewer CFBundleURLName school CFBundleURLSchemes snowlight SnowlightGroup group.$(SNOWLIGHT_APP_ID) CADisableMinimumFrameDurationOnPhone';
++const CARD_OPENS_HOLDS = 'CFBundleURLTypes CFBundleTypeRole Viewer CFBundleURLName school CFBundleURLSchemes snowlight SnowlightGroup group.$(SNOWLIGHT_APP_ID)';
+ const CARD_PLIST_HOLDS = 'NSExtension NSExtensionPointIdentifier com.apple.message-payload-provider NSExtensionPrincipalClass CardViewController';
+ 
+ /**
+@@ -2456,7 +2454,6 @@ function checkTree(files, banned) {
+ 
+   checkIgnored(files, hit);
+   checkDuoWindow(files, hit);
+-  checkMapRate(files, hit);
+   checkWidget(files, hit);
+   checkCard(files, hit);
+   checkAlertsPart(files, hit);
+@@ -2570,26 +2567,6 @@ function checkDuoWindow(files, hit) {
+   }
+ }
+ 
+-/** The app's own Info.plist where project.yml builds it: this key and no other, since Xcode has no setting for it. With the
+- * extensions CARD_OPENS takes its place, and says the key too. */
+-const APP_PLIST = `${APP}Info.plist`;
+-const RATE_KEY = 'CADisableMinimumFrameDurationOnPhone';
+-const APP_PLIST_LINE = 'INFOPLIST_FILE: App/Info.plist';
+-
+-/** (g) Rule map.rate. */
+-function checkMapRate(files, hit) {
+-  for (const path of [APP_PLIST, CARD_OPENS]) {
+-    const text = files.get(path);
+-    if (typeof text !== 'string') continue;
+-    if (!new RegExp(`<key>${RATE_KEY}</key>\\s*<true\\s*/>`).test(text)) hit('map.rate', path, 0, `it does not say ${RATE_KEY}, so an iPhone draws the map 60 times a second`);
+-    if (path === APP_PLIST && text.split('<key>').length !== 2) hit('map.rate', path, 0, `it says more than ${RATE_KEY}: every other key is a setting in project.yml`);
+-  }
+-  const project = files.get('ios/project.yml');
+-  if (typeof project === 'string' && withoutComments('ios/project.yml', project).split(APP_PLIST_LINE).length !== 2) {
+-    hit('map.rate', 'ios/project.yml', 0, `the app's own Info.plist is not there once: ${APP_PLIST_LINE}`);
+-  }
+-}
+-
+ /** (i) Rule widget.lock. */
+ function checkWidget(files, hit) {
+   for (const [path, text] of files) {
+@@ -4379,7 +4356,7 @@ const PROXY_CLEAN = String.raw`export const LIVE_PATHS =
+ const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';\n";
+ const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n  habits: 'predictions/habits/{id}.json',\n  standing: 'predictions/standing/{id}.json',\n} as const;\n";
+ 
+-const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${PHOTO_SENTENCE}\n  ${ORIENTATION_LINE}\n  ${APP_PLIST_LINE}\n`;
++const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${PHOTO_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
+ /** Shell/Shown.swift, with the one share sheet and the one notice's words. */
+ const SHARE_CARD_SHEET = 'UIActivityViewController(activityItems: [SharedCard(share: share, post: post, story: story), share.text.drawnString], applicationActivities: nil)';
+ const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc open(_ share: SchoolShare, post: UIImage, story: UIImage) -> UIViewController {\n    ' + SHARE_CARD_SHEET + '\n}\nprivate final class SharedCard: NSObject, UIActivityItemSource {\n    func activityViewControllerPlaceholderItem(_ sheet: UIActivityViewController) -> Any {\n        post\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\nextension ShownText {\n' + nightForms(SHOWN) + '}\n';
+@@ -4438,8 +4415,7 @@ const CARD_CLEAN = new Map([
+   [CARD_PICTURES, 'import Foundation\n\nextension Bundle {\n    static var module: Bundle {\n        Bundle.main\n    }\n}\n'],
+ ]);
+ const CARD_PLIST_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>NSExtension</key>\n\t<dict>\n\t\t<key>NSExtensionPointIdentifier</key>\n\t\t<string>com.apple.message-payload-provider</string>\n\t\t<key>NSExtensionPrincipalClass</key>\n\t\t<string>CardViewController</string>\n\t</dict>\n</dict>\n</plist>\n';
+-const CARD_OPENS_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Viewer</string>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>school</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>snowlight</string>\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n\t<key>SnowlightGroup</key>\n\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n\t<key>CADisableMinimumFrameDurationOnPhone</key>\n\t<true/>\n</dict>\n</plist>\n';
+-const APP_PLIST_CLEAN = '<plist version="1.0">\n<dict>\n\t<key>CADisableMinimumFrameDurationOnPhone</key>\n\t<true/>\n</dict>\n</plist>\n';
++const CARD_OPENS_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Viewer</string>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>school</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>snowlight</string>\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n\t<key>SnowlightGroup</key>\n\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n</dict>\n</plist>\n';
+ const THIS_APP_CLEAN = `import Foundation\n\nenum ThisApp {\n    static let hasCard: Bool = {\n        guard let parts = Bundle.main.builtInPlugInsURL else {\n            return false\n        }\n        return (try? parts.appending(component: "${CARD_BUNDLE}").checkResourceIsReachable()) == true\n    }()\n    static let hasAlerts: Bool = Bundle.main.object(forInfoDictionaryKey: "${STORM_SETTING}") as? Bool == true\n}\n`;
+ /** (k) The clean files of what is sent and kept: their imports, and their pieces one after another. */
+ const SENT_CLEAN = new Map([
+@@ -4576,7 +4552,6 @@ const CLEAN = new Map([
+   ...ALERTS_CLEAN,
+   [CARD_PLIST, CARD_PLIST_CLEAN],
+   [CARD_OPENS, CARD_OPENS_CLEAN],
+-  [APP_PLIST, APP_PLIST_CLEAN],
+   [THIS_APP, THIS_APP_CLEAN],
+   ...WIDGET_CLEAN,
+   [WIDGET_PLIST, WIDGET_PLIST_CLEAN],
+@@ -5110,10 +5085,6 @@ SAMPLES.push(
+   { name: 'the app turned on its side on every iPhone', rules: ['duo.window'], files: [[PROJECT, PROJECT_CLEAN.replace(ORIENTATION_LINE, `${ORIENTATION_LINE} UIInterfaceOrientationLandscapeRight`)]], says: "is not the app's one orientation line" },
+   { name: 'no orientation line in project.yml', rules: ['duo.window'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${ORIENTATION_LINE}\n`, '')]], says: 'is not there once' },
+   { name: 'the full screen asked for in project.yml', rules: ['duo.window'], files: [[PROJECT, `${PROJECT_CLEAN}  INFOPLIST_KEY_UIRequiresFullScreen: "YES"\n`]], says: 'draws the app scaled' },
+-  { name: "no 120 frames a second in the app's Info.plist", rules: ['map.rate'], files: [[APP_PLIST, APP_PLIST_CLEAN.replace('<true/>', '<false/>')]], says: '60 times a second' },
+-  { name: 'no 120 frames a second with the extensions', rules: ['map.rate'], files: [[CARD_OPENS, CARD_OPENS_CLEAN.replace('<true/>', '<false/>')]], says: '60 times a second' },
+-  { name: "another key in the app's Info.plist", rules: ['map.rate'], files: [[APP_PLIST, APP_PLIST_CLEAN.replace('<dict>', '<dict>\n\t<key>UIFileSharingEnabled</key>\n\t<true/>')]], says: 'a setting in project.yml' },
+-  { name: 'no Info.plist in project.yml', rules: ['map.rate'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${APP_PLIST_LINE}\n`, '')]], says: 'is not there once' },
+   { name: "another address than the app's page in Pick/PhoneSettings.swift", rules: ['view.settings'], files: [[PHONE_SETTINGS, SETTINGS_CLEAN.replace('openSettingsURLString', 'openNotificationSettingsURLString')]] },
+   { name: "the app asked for its icon in Pick/PhoneSettings.swift", rules: ['view.settings'], files: [[PHONE_SETTINGS, SETTINGS_CLEAN.replace('enum PhoneSettings {\n', 'enum PhoneSettings {\n    static let app = UIApplication.shared\n')]] },
+   { name: 'a request made in Pick/PhoneSettings.swift', rules: ['view.network'], files: [[PHONE_SETTINGS, SETTINGS_CLEAN.replace('enum PhoneSettings {\n', 'enum PhoneSettings {\n    static let session = URLSession.shared\n')]] },
+@@ -5573,7 +5544,7 @@ const RULES = [
+   'tour.debug',
+   'glyph.flat',
+   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
+-  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'map.rate', 'duo.window', 'widget.lock', 'card.extension', 'alerts.part', 'alerts.notices', 'alerts.desk', 'alerts.storm', 'phone.keys', 'phone.age',
++  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'duo.window', 'widget.lock', 'card.extension', 'alerts.part', 'alerts.notices', 'alerts.desk', 'alerts.storm', 'phone.keys', 'phone.age',
+   'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online', 'net.kept', 'net.server',
+ ];
+ 
+diff --git a/ios/tools/test-count.txt b/ios/tools/test-count.txt
+index de439d056..fdab865fb 100644
+--- a/ios/tools/test-count.txt
++++ b/ios/tools/test-count.txt
+@@ -1 +1 @@
+-1146
++1144
+diff --git a/ios/tools/widget-check.sh b/ios/tools/widget-check.sh
+index b029be9cb..d4d4aeb3e 100644
+--- a/ios/tools/widget-check.sh
++++ b/ios/tools/widget-check.sh
+@@ -60,7 +60,6 @@ holds() {
+ }
+ holds "the app's identifier" "$APP/Info.plist" CFBundleIdentifier com.snowlightmap.app
+ holds "the app's own address" "$APP/Info.plist" CFBundleURLTypes.0.CFBundleURLSchemes.0 snowlight
+-holds "that the map may draw 120 frames a second" "$APP/Info.plist" CADisableMinimumFrameDurationOnPhone true
+ holds "the widget's identifier" "$WIDGET/Info.plist" CFBundleIdentifier com.snowlightmap.app.widget
+ holds "that the app may have a card on the Lock Screen" "$APP/Info.plist" NSSupportsLiveActivities true
+ holds "what the widget is" "$WIDGET/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.widgetkit-extension
