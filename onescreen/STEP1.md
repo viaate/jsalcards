@@ -9,7 +9,7 @@ two/RowWordsTests.swift is now the form with the real row (+2 to the count).
 1. **`PanelHeights.onMap`:** the row stands at least rest + 60, rounded up to whole points, and never lower than the tab bar's top.
    - On 320 x 568 with rest 237, a box of 203 and one of 260 both give [237, 297]. A list that lies between is left out.
    - In a window with less than 60 between the rest and the bar there is still one place only. None of the 13 test phones, nor 320 x 568, is that short.
-   - At 297 a box of 203 ends 13 points under the bar's top, so its last words can be covered.
+   - At 297 a box of 203 ends 1 point under the bar's top and one of 260 ends 58 under it: at the largest text the last line or two can be covered. Step 5 looks at that picture.
 2. **Tomorrow, posted on an earlier day:** "Tomorrow" alone. "Earlier" goes by the viewer's clock, the same one the posted time is told by. A late start keeps "Tomorrow · 2-hour delay".
 3. **Offline:** any `offline` that is not nil turns the "can't reach" line into the town.
    - `offline` must now be only what the pill says about the connection. Step 4 must pass nil when the pill shows just the day.
