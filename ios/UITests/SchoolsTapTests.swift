@@ -420,12 +420,12 @@ final class SchoolsTapTests: XCTestCase {
         fold(app)
         expect(found, State.tappable, "folded, the schools are still there")
         holdsOneField(app, "folded")
-        XCTAssertGreaterThan(field.frame.width, 200, "the page is the closed phone's")
+        XCTAssertGreaterThan(stillWidth(field), 200, "the page is the closed phone's")
 
         fold(app)
         expect(found, State.there, "and opened again")
         holdsOneField(app, "opened again")
-        XCTAssertLessThan(field.frame.width, 200, "the page is the open phone's")
+        XCTAssertLessThan(stillWidth(field), 200, "the page is the open phone's")
         app.terminate()
     }
 }
@@ -481,6 +481,22 @@ extension SchoolsTapTests {
             || app.state == XCUIApplication.State.runningBackgroundSuspended)
         app.activate()
         XCTAssertTrue(app.wait(for: XCUIApplication.State.runningForeground, timeout: SchoolsTapTests.patience))
+    }
+
+    /// How wide a field is once it stands still. As the phone is opened again it passes, for less than half a second,
+    /// through widths that neither page has (115, 267, 115 on a busy Mac).
+    @MainActor
+    private func stillWidth(_ field: XCUIElement) -> CGFloat {
+        var last: CGFloat = -1
+        for _ in 1...30 {
+            let now: CGFloat = field.exists ? field.frame.width : -1
+            if now >= 0 && abs(now - last) < 0.5 {
+                return now
+            }
+            last = now
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return last
     }
 
     /// One search field, the system's or ours, with the name typed in it.
