@@ -253,11 +253,10 @@ def _habits(host: MemoryHost) -> dict[str, bytes]:
     }
 
 
-def test_the_switch_is_off_in_the_committed_config_and_needs_the_file() -> None:
+def test_the_switch_is_on_in_the_committed_config_and_needs_the_file() -> None:
     config = PredictConfig.load()
-    assert config.serve.habits is False
+    assert config.serve.habits is True
     settings = config.model_dump()
-    settings["serve"]["habits"] = True
     settings["own_part"]["sha256"] = "0" * 64
     assert PredictConfig.model_validate(settings).serve.habits
     settings["own_part"] = OwnPartSettings().model_dump()

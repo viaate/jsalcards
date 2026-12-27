@@ -3605,10 +3605,10 @@ panel opens, and tries a failed read once more a minute on.
 ## How easily a school closes
 
 `predictions/habits/<k>.json` says how easily each district closes beside the districts around it,
-in one of five tiers, for the "How cooked are you" part of a school's page. **It is off**
-(`serve.habits: false`): no file is made, `predictions/latest.json` names none, and every public
-file is what it was without it, byte for byte. **No chance reads it**, on or off. The files are made
-by `pipeline/snowlight/predict/habit_files.py`, their shape is
+in one of five tiers, for the "How cooked are you" part of a school's page. **It is on**
+(`serve.habits: true`). Off (`false`), no file is made, `predictions/latest.json` names none, and every
+public file is what it was without it, byte for byte. **No chance reads it**, on or off. The files are
+made by `pipeline/snowlight/predict/habit_files.py`, their shape is
 `pipeline/snowlight/schemas/habits.py`.
 
 **The rows come ready made.** The tier and the counts of each district stand in the last eight columns
