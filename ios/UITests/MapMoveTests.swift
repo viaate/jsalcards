@@ -86,8 +86,9 @@ final class MapMoveTests: XCTestCase {
         app.terminate()
     }
 
-    /// Two fingers, and a double tap, over a panel let down: the middle of the screen, where XCTest puts the
-    /// fingers of a pinch, is map then.
+    /// Two fingers, and a double tap, over a panel let down. The pinch is made on the callout, which lets touches
+    /// through to the map: one made on the whole app can put a finger on the tab bar. The school stands under the
+    /// callout, so it comes up to the fingers.
     @MainActor
     func testAPinchAndADoubleTapZoomTheMap() throws {
         let app = start("ui-move-pinch")
@@ -97,8 +98,8 @@ final class MapMoveTests: XCTestCase {
         XCTAssertTrue(raise.waitForExistence(timeout: 20), "the panel is let down")
         let low: CGFloat = stillTop(raise)
 
-        app.pinch(withScale: 0.7, velocity: -0.7)
-        let far = moves(app, from: start, "a pinch zooms the map out, and the school comes nearer the fingers") { now in now.midY - start.midY > 20 }
+        callout(app).pinch(withScale: 0.5, velocity: -0.7)
+        let far = moves(app, from: start, "a pinch zooms the map out, and the school comes nearer the fingers") { now in now != .zero && start.midY - now.midY > 20 }
         XCTAssertTrue(back(app).waitForExistence(timeout: 10), "the button back is there")
         XCTAssertEqual(raise.frame.minY, low, accuracy: 0.5, "the panel stays")
         back(app).tap()
