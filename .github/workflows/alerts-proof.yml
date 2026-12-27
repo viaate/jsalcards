@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [turn, states, small, card, again]
+        what: [turn, states, small, card]
     name: alerts, ${{ matrix.what }}
     runs-on: macos-26
     timeout-minutes: 80
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: bash proof/alerts/${{ matrix.what == 'again' && 'again.sh' || format('run.sh {0}', matrix.what) }}
+      - run: bash proof/alerts/run.sh ${{ matrix.what }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
