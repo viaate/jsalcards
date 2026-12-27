@@ -1613,8 +1613,6 @@ describe('the page How Snowlight guesses', () => {
     const said = (habit?.blocks ?? []).flatMap((block) => ('p' in block ? [block.p] : []));
     expect(said).toEqual([
       'When we know enough storms at a school, we compare its district with districts nearby on the same storm days. We count the days with no school, and days with school at home count too. The numbers are the whole district’s, or a private school’s own. They tell about past storms and are not a promise about the next one.',
-      // True until the forecast uses a habit: the change that makes it do so tells this anew.
-      'On storm days, the chance does not use a district’s habit yet. We are testing that now.',
     ]);
     for (const sentence of (said.join(' ').match(/[^.]+\./gu) ?? []).map((x) => x.trim())) {
       const { grade, longest } = measure(sentence, []);

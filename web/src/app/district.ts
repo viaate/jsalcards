@@ -41,7 +41,7 @@ import { litStatus } from '../data/closings';
 import type { DetailsSource, SchoolRecord } from '../data/details';
 import type { Directory } from '../data/directory';
 import type { DataFiles } from '../data/files';
-import type { HabitAsk } from '../data/habit';
+import type { HabitAsk, HabitPlace } from '../data/habit';
 import {
   LIVE_POLL_MS,
   LIVE_SIDE_POLL_MS,
@@ -87,7 +87,9 @@ import {
   ownDistrict,
   partInUse,
   partStands,
+  pastSteps,
   readLiveFiles,
+  readPast,
   schoolLines,
   shownName,
   soon,
@@ -412,6 +414,20 @@ export function districtView(input: DistrictInput): DistrictView | null {
     today: rows.length > 0 && rows.every((row) => row.lines.decided.today),
     tomorrow: rows.length > 0 && rows.every((row) => row.lines.decided.tomorrow),
   };
+  const statuses = rows.map((row) => row.status);
+  const place = habitPlace(input, id);
+  const fits =
+    place === null || rows.length === 0
+      ? false
+      : habitFits({
+          statuses,
+          outlook,
+          closings: live.closings,
+          names,
+          own: district,
+          zone: latestZone(state ?? ''),
+          now,
+        });
   const chance =
     replay !== null || rows.length === 0
       ? null
@@ -424,7 +440,7 @@ export function districtView(input: DistrictInput): DistrictView | null {
           names,
           now,
           timeZone,
-          steps: input.steps ?? null,
+          steps: pastSteps(input.steps ?? null, place, fits),
         });
   // No chance only because the file holds no school day ahead yet, and no school of it posted.
   const waits =
@@ -450,23 +466,8 @@ export function districtView(input: DistrictInput): DistrictView | null {
     const n = rows.filter((row) => row.tone === status).length;
     if (n > 0) counts.push({ status, text: areaFormat.statusCount(status, n) });
   }
-  const statuses = rows.map((row) => row.status);
-  const root = input.habits ?? null;
   const habit: HabitAsk | null =
-    root !== null &&
-    replay === null &&
-    rows.length > 0 &&
-    habitFits({
-      statuses,
-      outlook,
-      closings: live.closings,
-      names,
-      own: district,
-      zone: latestZone(state ?? ''),
-      now,
-    }) === true
-      ? { root, id, whose: 'district', charter: false, closedToday: closedNow(statuses) }
-      : null;
+    place !== null && fits === true ? { ...place, closedToday: closedNow(statuses) } : null;
   const count = members.length;
   return {
     id,
@@ -493,6 +494,15 @@ export function districtView(input: DistrictInput): DistrictView | null {
     loading: false,
     ...(habit === null ? {} : { habit }),
   };
+}
+
+/** Whose row its habit is, or null where the page says nothing of it: no file, or a past day. */
+function habitPlace(
+  { habits, replay }: Pick<DistrictInput, 'habits' | 'replay'>,
+  id: DistrictId,
+): HabitPlace | null {
+  if (habits === undefined || habits === null || (replay ?? null) !== null) return null;
+  return { root: habits, id, whose: 'district', charter: false };
 }
 
 /**
@@ -625,15 +635,16 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     // A storm day's why: the standing file its predictions file names, read once.
     const named = predictions?.standing ?? null;
     const district = directory.districtIndex(id);
-    if (
-      steps === null &&
-      named !== null &&
-      district >= 0 &&
-      stormDay(outlookOf(district, directory, input)) &&
-      awaitStanding(files, named)
-    ) {
+    const storm = district >= 0 && stormDay(outlookOf(district, directory, input));
+    if (steps === null && named !== null && storm && awaitStanding(files, named)) {
       void readStanding(files, named).then((found) => {
         if (found !== null && !stopped) show();
+      });
+    }
+    // The counts its own row can show, where a day of it has one.
+    if (storm) {
+      readPast(steps, habitPlace(input, id), () => {
+        if (!stopped) show();
       });
     }
     turn.set(districtTurn(input), at);

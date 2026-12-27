@@ -2891,8 +2891,8 @@ what it is without the part.
 - **The fair board** starts anew on `own_part.a_changed` (docs/competitor.md). That date does
   nothing while the strength is 0.
 
-What the part adds to each district's day, in points, stands in the standing file (`history`), so a
-page can say it in a row of its own ("The why, step by step", below). `latest.json` keeps its form.
+What the part adds to each district's day, in points, stands in the standing file (`history`), and the
+page says it in a row of its own ("The why, step by step", below). `latest.json` keeps its form.
 
 ### The files
 
@@ -3056,7 +3056,8 @@ all days (the file's line `all`). The shares stand in `own-levels-ed<n>.csv`, pi
 - **With each district's own history on**, the districts of such a day start from the state's level at
   whole strength; the smaller strength of North Dakota and Illinois is for the days that start from
   the class level.
-- **The why** names the state's own records as the day's start (`state_record`, as Missouri's).
+- **The why** names the state's own records as the day's start (`state_record`, as Missouri's). The
+  page says how the state's days compare with most states', never a count ("The why, step by step").
 - **It is never called proven.** The states' shares were looked at before this rule was written. A class
   of days may be switched on, and its first days only, where a check of each winter by the winters
   before it says the state's share is better than the class level. The table has the change in Brier
@@ -3378,10 +3379,12 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   look at the day after a day off for winter weather. No winter alert was out on those days.
   School was off again on more than 3 in 10 of them." (where a late alert is named: "No winter
   alert was out before school on those days.")
-* **A place's past days are not in the why.** The why holds only what the chance is made of. How
-  often a district had no school in past storms stands after it, in a block of its own ("How easily a
-  school closes", below); a school page's "Past winters" (docs/school-pages.md) shows the
-  plain counts of the standing file's `record` and `record_full`.
+* **A place's past days are in the why only where they are in the chance.** The why holds only what
+  the chance is made of. How often a district had no school in past storms stands right after the
+  day's answer, in a block of its own ("How easily a school closes", below); a school page's "Past
+  winters" (docs/school-pages.md) shows the plain counts of the standing file's `record` and
+  `record_full`. Where the district's own history moves the day, that is a row of the why ("Each
+  district's own history", under the steps' two files below).
 * **The rows**: the start (`levels.now`, and `prior` where it moved); the place (standing,
   region and held parts summed, with "also" or "But" by the region part's sign against the
   standing part's, and "So the chance goes down/up" by the row's sum); the forecast. At `held`
@@ -3402,7 +3405,7 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   add, the start row is the published base ("For {district}, days like that start at 31%."), the
   forecast rows follow without the usual snow.
   Where neither adds to the chance, the panel shows no why. The standing file is read only where
-  today or tomorrow is a storm-class day: no other why uses it.
+  today or tomorrow is a storm-class day, or an alert day of a state's own record: no other why uses it.
 * **Shares at the ends**: a published 1% base is a record under 1 in 20 with no school
   (`almost_share`), so the row says "Fewer than 1 in 20 of them had no school." (99%: "More than
   19 in 20").
@@ -3468,12 +3471,47 @@ history" (above) is off, and the note says so first.
 
 **Each district's own history** (`history`, off while that switch is off): one row for every district
 whose part moves a day by a point or more, `[district, advisory, advisory the day after, storm
-warning, storm warning the day after, another warning, another warning the day after]`, in the points
-the pass publishes, before the forecast. They are already in the day's base, so a page takes them out
-of the "place" step and gives them a row of their own. The chance on the morning after a day the
-district itself had no school is never lowered, so those columns are never under 0. With no part there
+warning, storm warning the day after, another warning, another warning the day after, advisory start,
+warning start]`. The first six are in the points the pass publishes, before the forecast. They are
+already in the day's base, so a page takes them out of the "place" step and gives them a row of their
+own. The chance on the morning after a day the district itself had no school is never lowered, so
+those columns are never under 0. The last two are where the district's class days start without its
+own history. A day of a state's own record says which of the six it has, by its alert and its
+`after`; a `class` day does not say whether it comes right after a day without school, nor whether
+its state's record leaves it out, so there the page takes the start from the base. With no part there
 is no `history` at all, and the file is byte for byte what it was. The guard below checks each row
 against the starts the pass serves.
+
+What the panel says of it (`pastPoints` and the functions after it in `web/src/app/steps.ts`; the
+words are `build.history...` and `headline.history` in `web/src/copy-chance.ts`), all of it only
+where the file has a row for the district, so the page follows the data with the switch on or off:
+
+- **Its row** stands right after how often the alerts come here: "What Maple Street Schools did
+  before", with the points, and "No school on 6 of 8 storm days. Nearby: about 3 of the same 8." The
+  counts are the ones of "How easily a school closes" (below), and they stand here only where they are
+  known, bear out the way the chance moved by that section's rule for a difference that shows, and are
+  not in the block above on the same panel. Everywhere else it is one short sentence: "Its past storm
+  days raise this chance." or "... lower this chance."
+- **No row** for a move under a point, on a cold or tropical day, for a private school or for a
+  district without a part.
+- **The headline** names it only where it moved the chance more than every other row after the start:
+  "Maple Street Schools had no school more often than districts near it. So the chance goes up." where
+  the counts bear it out, else "What Maple Street Schools did on past storm days moves this the most."
+- **A class day whose base is none of the row's own starts** has no steps at all: the start is said as
+  published ("The fallback", above). A wrong split is never shown.
+- **Until the standing file is read**, an alert day of a state's own record says only where it starts.
+  How much of it is the district's own is not known then, so the page does not say it as a share of
+  the state's days.
+
+**An alert day of another state's own level** (`state_record` with a state other than Missouri; off
+while `own_part.state_level` is empty): "In Ohio, days like this close more schools than in most
+states. So the chance starts at 48%.", or "fewer", or "about as many", by its start without the
+district's own history against the class's level in the standing file (`levels.<class>.now`). Such a
+level leans toward the class level, so it is no share of days, and the page never counts with it:
+"about 27 in 100 of them had no school" is Missouri's alone. The page keeps the two apart from the
+moment it reads the file (`state_level` in `web/src/data/forecast-detail.ts`). An ice storm or blizzard
+warning day held up by the state's advisory days says so: "In Ohio, winter advisory days close more
+schools than in most states. They start at 48%, so this day does too."
 
 The guard (`standing.guard`): before a pass names a stamp it recomputes every deployed
 district's and private row's start from the file's own `alpha`, `tau`, `nodes`,
@@ -3593,7 +3631,7 @@ row of its own would be told about the school itself. No file has such a row tod
 every other word are in `web/src/copy-habit.ts` and nowhere else. The tier comes ready-made: the page
 works out nothing, and gives no rank and no number for it.
 `web/src/data/habit.ts` reads the row; its number of the file is held equal to `data/open-address.ts`
-by a test.
+by a test. The six numbers of the two counts are in `web/src/data/past.ts`, which the why reads too.
 
 The page says "had no school", never "closed": a day of school at home counts. A row that is not
 of this form, or that the pipeline would refuse (two counts that do not bear its tier out, a charter

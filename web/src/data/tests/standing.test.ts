@@ -122,4 +122,24 @@ describe('the standing file', () => {
     prefetchStanding(files(), school, later);
     expect(asked).toHaveLength(2);
   });
+
+  it('is started for an alert day of a state’s own record that it says more of', () => {
+    const asked: (() => void)[] = [];
+    const later = (run: () => void) => asked.push(run);
+    const started = (base: Record<string, unknown>): boolean => {
+      const before = asked.length;
+      const day = { why: { base: { kind: 'state_record', ...base } } };
+      const file = { standing: STAMP, districts: [{ days: [day] }], outlooks: [] };
+      prefetchStanding(files(), file as unknown as PredictionsFile, later);
+      return asked.length > before;
+    };
+    expect(started({ state: 'MO', weather: 'advisory' })).toBe(true);
+    expect(started({ state: 'MO', alert: 'winter_storm_warning', after: true })).toBe(true);
+    expect(started({ state: 'MO', alert: 'blizzard_warning', floor: 'advisory' })).toBe(true);
+    expect(started({ state: 'OH', weather: 'cold' })).toBe(true);
+    // Missouri's day after and its cold days hold nothing that the file tells apart.
+    expect(started({ state: 'MO' })).toBe(false);
+    expect(started({ state: 'MO', weather: 'cold' })).toBe(false);
+    expect(started({ state: 'MO', alert: 'winter_storm_warning', floor: 'day_after' })).toBe(false);
+  });
 });

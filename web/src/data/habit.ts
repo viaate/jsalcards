@@ -15,9 +15,10 @@ import type { Tier, Whose } from '../copy-habit';
 import { READ_TIMEOUT_MS, readJsonFile } from './files';
 import type { Fetch } from './files';
 import { liveFetch } from './live-roots';
+import { borneOut } from './past';
 
-/** What a panel asks with (app/school.ts habitAsk). */
-export interface HabitAsk {
+/** Whose row, and where it is (app/school.ts habitPlace). */
+export interface HabitPlace {
   /** The folder the files are in, beside predictions/latest.json. */
   readonly root: string;
   /** Its district's id, or a private school's own. */
@@ -25,6 +26,10 @@ export interface HabitAsk {
   /** A school by its district's row, the district itself, or a private school by its own. */
   readonly whose: Whose;
   readonly charter: boolean;
+}
+
+/** What the block on a panel asks with (app/school.ts habitAsk). */
+export interface HabitAsk extends HabitPlace {
   /** Closed today for snow, ice, cold or no named reason (a district: every school of it). */
   readonly closedToday: boolean;
 }
@@ -59,30 +64,10 @@ const MOST = 9999;
 /** The two states whose records are kept for a test, by a district's id: no row of theirs is read. */
 const SEALED = /^(?:54|35)/;
 
-/** At least this many days, and those this share in 100 of the storm days or of the nearby number. */
-type Gap = readonly [days: number, ofDays: number, ofNear: number];
-/**
- * How far apart a row's two counts must be for its tier. These are the pipeline's numbers, and there
- * they rule: SHOWS and BIG in pipeline/snowlight/schemas/habits.py. A row the pipeline would refuse
- * is never read here: tests/habit.test.ts holds both to one file, row by row.
- */
-const SHOWS: Gap = [2, 5, 15];
-const BIG: Gap = [3, 10, 30];
-
-function reaches(more: number, days: number, near: number, [least, ofDays, ofNear]: Gap): boolean {
-  return more >= least && (100 * more >= ofDays * days || 100 * more >= ofNear * near);
-}
-
-/** Whether the two counts under the big words carry them (schemas/habits.py borne_out). */
-export function borneOut(tier: number, days: number, none: number, near: number): boolean {
-  if (tier === 3) return !reaches(Math.abs(none - near), days, near, SHOWS);
-  return reaches(tier > 3 ? none - near : near - none, days, near, tier % 4 === 1 ? BIG : SHOWS);
-}
-
 /** The place's row of its file, or null where there is none or it does not add up. */
 export function habitOf(
   file: unknown,
-  ask: Pick<HabitAsk, 'id' | 'whose' | 'charter'>,
+  ask: Pick<HabitPlace, 'id' | 'whose' | 'charter'>,
 ): Habit | null {
   if (typeof file !== 'object' || file === null) return null;
   const part = habitPart(ask.id);
@@ -116,6 +101,8 @@ export const HABIT_RETRY_MS = 60_000;
 
 /** Each file as this visit read it: asked for once, and once more where it got no answer. */
 const held = new Map<string, Promise<unknown>>();
+/** The same once it is in (null: it could not be read). */
+const known = new Map<string, unknown>();
 
 function read(url: string, fetchImpl: Fetch): Promise<unknown> {
   const once = (): Promise<unknown> =>
@@ -126,18 +113,32 @@ function read(url: string, fetchImpl: Fetch): Promise<unknown> {
   });
 }
 
+/** Where the place's file is, or null for an id with none. */
+function habitUrl(ask: HabitPlace): string | null {
+  const part = habitPart(ask.id);
+  return Number.isInteger(part) ? `${ask.root}${String(part)}.json` : null;
+}
+
 /** The place's habit, or null where it is not known. */
 export async function readHabit(
-  ask: HabitAsk,
+  ask: HabitPlace,
   fetchImpl: Fetch = liveFetch,
 ): Promise<Habit | null> {
-  const part = habitPart(ask.id);
-  if (!Number.isInteger(part)) return null;
-  const url = `${ask.root}${String(part)}.json`;
+  const url = habitUrl(ask);
+  if (url === null) return null;
   let file = held.get(url);
   if (file === undefined) {
     file = read(url, fetchImpl);
     held.set(url, file);
+    void file.then((found) => known.set(url, found));
   }
   return habitOf(await file, ask);
+}
+
+/** The place's habit where this visit has read its file: null where it is not known, undefined
+ * where the file is not in yet. */
+export function heldHabit(ask: HabitPlace): Habit | null | undefined {
+  const url = habitUrl(ask);
+  if (url === null) return null;
+  return known.has(url) ? habitOf(known.get(url), ask) : undefined;
 }

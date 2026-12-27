@@ -273,7 +273,8 @@ export interface ChanceInput {
   /**
    * The standing file the predictions file names, once read, and whose steps (the school's
    * district, or the private school itself): a storm-class day then shows its steps
-   * (WHY-TRANSPARENT). Null or absent: today's why.
+   * (WHY-TRANSPARENT). Null: not read, so nothing is said that only it could prove. Absent: today's
+   * why.
    */
   readonly steps?: StepsSource | null;
   /** Whether the moved line ("Up from 15% yesterday") is left out where this view shows, as a
@@ -1496,6 +1497,7 @@ export function whyView(input: {
     state,
     zones,
     source: input.steps ?? null,
+    unread: input.steps === null,
     lines,
     helps,
     now,

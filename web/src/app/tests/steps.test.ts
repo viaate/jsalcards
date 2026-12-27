@@ -8,6 +8,7 @@ import type { Zones } from '../../copy-chance';
 import { NO_DETAIL } from '../../data/forecast-detail';
 import type { ForecastDetail, ReasonDetail, WhyDetail } from '../../data/forecast-detail';
 import type { StandingFile } from '../../types/generated';
+import type { Habit } from '../../data/habit';
 import { amountOf, pickOf, stepsView } from '../steps';
 import type { PlainWhyView, StepsInput, StepsSource } from '../steps';
 import { bannedIn, measure, unnamedDenials } from './plain-reading';
@@ -29,6 +30,9 @@ const NAMES = [
   'National Weather Service',
   // The state the test step's row names (stage 2).
   'California',
+  // States whose own level an alert day can start from.
+  'North Dakota',
+  'South Carolina',
 ];
 /** The copy rules' problems with a text, a name read as "the district" (a name keeps its case). */
 function rules(text: string): string[] {
@@ -2003,6 +2007,7 @@ describe('the truth of every row', () => {
             snow: sumOf('snow_total'),
             ice: sumOf('ice'),
             cold: sumOf('wind_chill'),
+            history: 0,
             saidOpen: 0,
           },
           f: base.winter[0] ?? 0,
@@ -2902,5 +2907,393 @@ describe('the starts raised on Dec 22, 2026 (25% and 57%)', () => {
       expect(view?.still).not.toContain('no past');
       if (view !== null) readsPlain(view);
     }
+  });
+});
+
+describe('what the district itself did before', () => {
+  // District 0's own points: 6 on an advisory day (4 right after a day off), 9 on a storm warning
+  // day (7), 5 on another warning's (3); its class days start at 10 and 45 without them.
+  const raised = [0, 6, 4, 9, 7, 5, 3, 10, 45] as const;
+  const lowered = [0, -4, 0, -9, 0, -5, 0, 10, 45] as const;
+  const fileOf = (row: readonly number[]): StandingFile =>
+    ({ ...FILE, history: [row] }) as unknown as StandingFile;
+  const habit = (over: Partial<Habit> = {}): Habit => ({
+    part: 1,
+    tier: 4,
+    days: 8,
+    none: 6,
+    home: 0,
+    near: 3,
+    storms: 7,
+    winters: 5,
+    ...over,
+  });
+  const strict = habit({ tier: 2, none: 2, near: 5 });
+  const view = (
+    why: WhyDetail,
+    chance: number,
+    row: readonly number[],
+    more: Partial<StepsSource> = {},
+  ): PlainWhyView | null => {
+    const found = stepsView(input(why, chance, { file: fileOf(row), ...more }));
+    if (found !== null) {
+      readsPlain(found);
+      expectNoTwoAlike(found);
+      expect(found.rows.reduce((sum, one) => sum + one.points, 0)).toBe(Math.round(chance * 100));
+    }
+    return found;
+  };
+  const rowOf = (found: PlainWhyView | null) => found?.rows.find((one) => one.key === 'history');
+
+  it('stands in a row of its own, right after how often the alerts come, which no longer holds it', () => {
+    // District 0's place takes 3 points and its own past gives 9: 45 - 3 + 9.
+    const base = [0, 0, 0, 9, 7, 5, 3, 10, 42] as const;
+    const found = view(classDay(51, [], WAIT), 0.51, base);
+    expect(found?.rows.map((one) => [one.key, one.points])).toEqual([
+      ['start', 45],
+      ['place', -3],
+      ['history', 9],
+    ]);
+    expect(rowOf(found)).toEqual({
+      key: 'history',
+      number: '+9',
+      points: 9,
+      title: 'What Tahoe-Truckee did before',
+      text: 'Its past storm days raise this chance.',
+      parts: null,
+    });
+    // The same day with no such row in the file says what it said before.
+    const before = stepsView(input(classDay(42, [], WAIT), 0.42));
+    expect(before?.rows[1]?.key).toBe('place');
+    expect(found?.rows[1]?.text).toContain('school days a winter');
+    expect(before?.rows[1]?.number).toBe('−3');
+  });
+
+  it('says how often the alerts come does not change the chance where only its own past did', () => {
+    const found = view(classDay(54, [], WAIT), 0.54, raised);
+    expect(found?.rows.map((one) => one.key)).toEqual(['start', 'history']);
+    expect(found?.still).toContain('How often storm warnings come here does not change');
+  });
+
+  it('gives its counts where they bear out the way it moved, and heads the day with it', () => {
+    const up = view(classDay(54, [], WAIT), 0.54, raised, { habit: habit() });
+    expect(rowOf(up)?.text).toBe('No school on 6 of 8 storm days. Nearby: about 3 of the same 8.');
+    expect(up?.headline).toBe(
+      'Tahoe-Truckee had no school more often than districts near it. So the chance goes up.',
+    );
+    const down = view(classDay(36, [], WAIT), 0.36, lowered, { habit: strict });
+    expect(rowOf(down)?.text).toBe(
+      'No school on 2 of 8 storm days. Nearby: about 5 of the same 8.',
+    );
+    expect(down?.headline).toBe(
+      'Tahoe-Truckee had no school less often than districts near it. So the chance goes down.',
+    );
+  });
+
+  it('gives no count that does not bear it out, and says only that it moves the chance', () => {
+    const cases: [number, readonly number[], Habit | null][] = [
+      [54, raised, null],
+      // The other way, the same on both sides, one day apart, two of many.
+      [54, raised, strict],
+      [54, raised, habit({ tier: 3, none: 4, near: 4 })],
+      [54, raised, habit({ tier: 3, none: 5, near: 4 })],
+      [54, raised, habit({ tier: 3, days: 90, none: 42, near: 40 })],
+      [36, lowered, habit()],
+    ];
+    for (const [points, row, found] of cases) {
+      const shown = view(classDay(points, [], WAIT), points / 100, row, { habit: found });
+      expect(rowOf(shown)?.text).toBe(
+        `Its past storm days ${points > 45 ? 'raise' : 'lower'} this chance.`,
+      );
+      expect(shown?.headline).toBe(
+        'What Tahoe-Truckee did on past storm days moves this the most.',
+      );
+    }
+  });
+
+  it('says the counts once: where the block above has them its row is short', () => {
+    const found = view(classDay(54, [], WAIT), 0.54, raised, { habit: habit(), told: true });
+    expect(rowOf(found)?.text).toBe('Its past storm days raise this chance.');
+    expect(found?.headline).toContain('had no school more often than districts near it.');
+  });
+
+  it('says every, none, almost none and nearly all, and days with school at home', () => {
+    const said = (over: Partial<Habit>, up = true) =>
+      rowOf(
+        view(classDay(up ? 54 : 36, [], WAIT), up ? 0.54 : 0.36, up ? raised : lowered, {
+          habit: habit(over),
+        }),
+      )?.text;
+    expect(said({ none: 8, near: 5 })).toBe(
+      'No school on all 8 storm days. Nearby: about 5 of the same 8.',
+    );
+    expect(said({ none: 4, near: 0 })).toBe(
+      'No school on 4 of 8 storm days. Nearby: almost none of them.',
+    );
+    expect(said({ home: 2 })).toBe(
+      'No school in the building on 6 of 8 storm days. Nearby: about 3 of the same 8.',
+    );
+    expect(said({ none: 0, near: 8 }, false)).toBe(
+      'School was on for all 8 storm days. Nearby: nearly all of them.',
+    );
+  });
+
+  it('never heads a day another part moved as much, or a row did', () => {
+    const read = { fc: null, snow: 10, feels: null, ice: 0, held: null } as const;
+    const all = { habit: habit() };
+    const tie = view(classDay(54, [snow(9)], read), 0.63, raised, all);
+    expect(tie?.headline).toBe(
+      'The forecast has more snow than usual here, so the chance goes up.',
+    );
+    // Snow 6 and ice 4 are one row of 10, over its own 9.
+    const both = view(
+      classDay(54, [snow(6), ice(4)], { ...read, ice: 0.12, held: 'floor' }),
+      0.64,
+      raised,
+      all,
+    );
+    expect(both?.rows.map((one) => one.points)).toEqual([45, 9, 10]);
+    expect(both?.headline).toContain('The parts below add up to this chance.');
+    const less = view(classDay(54, [snow(8)], read), 0.62, raised, all);
+    expect(less?.headline).toContain('Tahoe-Truckee had no school more often');
+  });
+
+  it('keeps the chance where it is under a line that says the other way', () => {
+    const found = stepsView({
+      ...input(classDay(54, [], WAIT), 0.54, { file: fileOf(raised), habit: habit() }),
+      moved: 'down',
+    });
+    expect(found?.headline).toBe(
+      'Tahoe-Truckee had no school more often than districts near it. That keeps the chance up.',
+    );
+  });
+
+  it('knows a day right after a day off by its start, and one with nothing of it in', () => {
+    const after = view(classDay(52, [], WAIT), 0.52, raised);
+    expect(rowOf(after)?.points).toBe(7);
+    const none = view(classDay(45, [], WAIT), 0.45, raised);
+    expect(rowOf(none)).toBeUndefined();
+    const light = view(classDay(16, [], WAIT, { alert: 'winter_weather_advisory' }), 0.16, raised);
+    expect(rowOf(light)?.points).toBe(6);
+    const icy = view(classDay(50, [], WAIT, { alert: 'ice_storm_warning' }), 0.5, raised);
+    expect(rowOf(icy)?.points).toBe(5);
+    // A start the file's numbers do not give: the published start alone, never a wrong row.
+    const odd = stepsView(input(classDay(47, [], WAIT), 0.47, { file: fileOf(raised) }));
+    expect(odd?.rows.map((one) => one.key)).toEqual(['start']);
+    expect(odd?.rows[0]?.number).toBe('47%');
+  });
+
+  it('has no part in a cold day, a private school’s day or a hurricane’s', () => {
+    const cold = view(classDay(45, [], WAIT, { alert: 'extreme_cold_warning' }), 0.45, raised);
+    expect(rowOf(cold)).toBeUndefined();
+    const school = stepsView(
+      input(classDay(45, [], WAIT, { of: 'private_schools' }), 0.45, {
+        file: fileOf(raised),
+        unit: { kind: 'school', index: 0 },
+        habit: habit(),
+      }),
+    );
+    expect(school).not.toBeNull();
+    expect(rowOf(school)).toBeUndefined();
+    const why = classDay(45, [], WAIT);
+    const storm = stepsView(
+      input(
+        {
+          ...why,
+          base: { ...why.base, alert: null, weather: 'tropical' },
+        } as unknown as WhyDetail,
+        0.45,
+        { file: fileOf(raised) },
+      ),
+    );
+    expect(storm).not.toBeNull();
+    expect(rowOf(storm)).toBeUndefined();
+  });
+
+  it('keeps its row where the district said school is on, and before the test step', () => {
+    const open = { kind: 'said_open', points: -53 } as unknown as ReasonDetail;
+    const found = view(classDay(54, [open], WAIT), 0.01, raised, { habit: habit() });
+    expect(rowOf(found)?.points).toBe(9);
+    expect(found?.headline).toBe('Tahoe-Truckee said school is on, so the chance is low.');
+  });
+
+  describe('on Missouri’s own record of alert days', () => {
+    const record = (base: object, reasons: readonly ReasonDetail[] = []): WhyDetail =>
+      ({
+        base: { kind: 'state_record', state: 'MO', borrowed: false, live: false, ...base },
+        reasons,
+      }) as unknown as WhyDetail;
+    const line = 'The forecast has more snow than usual here, so the chance goes up.';
+
+    it('takes its points out of the count of the state’s days, and heads the day with it', () => {
+      const found = view(record({ points: 45, weather: 'advisory' }), 0.45, raised, {
+        habit: habit(),
+      });
+      expect(found?.rows.map((one) => [one.key, one.points])).toEqual([
+        ['start', 39],
+        ['history', 6],
+      ]);
+      expect(found?.rows[0]?.text).toContain('School was off on more than 1 in 3 of them.');
+      expect(found?.headline).toContain('had no school more often than districts near it.');
+    });
+
+    it('takes each kind of day’s own points', () => {
+      const own = (base: object, points: number) =>
+        rowOf(view(record({ points, ...base }), points / 100, raised))?.points;
+      expect(own({ weather: 'advisory', after: true }, 60)).toBe(4);
+      expect(own({ alert: 'winter_storm_warning' }, 60)).toBe(9);
+      expect(own({ alert: 'winter_storm_warning', after: true }, 60)).toBe(7);
+      // Held up by the advisory days' number, its advisory days' points: never lower for them.
+      expect(own({ alert: 'ice_storm_warning', floor: 'advisory' }, 60)).toBe(6);
+      const low = view(
+        record({ points: 60, alert: 'ice_storm_warning', floor: 'advisory' }),
+        0.6,
+        lowered,
+      );
+      expect(rowOf(low)).toBeUndefined();
+      expect(own({ weather: 'cold' }, 60)).toBeUndefined();
+      expect(own({ alert: 'winter_storm_warning', floor: 'day_after' }, 60)).toBeUndefined();
+    });
+
+    it('says what the state’s days say where another line moved it as much', () => {
+      const found = stepsView({
+        ...input(record({ points: 45, weather: 'advisory' }, [snow(6)]), 0.51, {
+          file: fileOf(raised),
+        }),
+        lines: [line],
+      });
+      expect(found?.headline).toBe(
+        'A winter advisory is out. In Missouri, more than 1 in 3 districts have no school on days like this.',
+      );
+      expect(found?.rows.map((one) => one.points)).toEqual([39, 6, 6]);
+    });
+
+    it('says that the alert is over where the headline does not', () => {
+      const why = { ...record({ points: 45, weather: 'advisory' }), alertOver: true as const };
+      const found = view(why, 0.45, raised);
+      expect(found?.rows[0]?.text).toMatch(
+        /^This alert is over now, but the chance still starts at 39%\. This chance comes from/u,
+      );
+    });
+
+    it('counts nothing while the file that tells its own part apart is not read', () => {
+      const given = input(record({ points: 45, weather: 'advisory' }), 0.45);
+      const found = stepsView({ ...given, source: null, unread: true });
+      expect(found?.rows).toHaveLength(1);
+      expect(found?.rows[0]?.text).toBe(
+        'A winter advisory is out for Thursday. For Tahoe-Truckee, days like that start at 45%.',
+      );
+      expect(found?.headline).toBe('A winter advisory is out for Thursday. That sets this chance.');
+      if (found !== null) readsPlain(found);
+      // A cold day holds nothing of it: its count stands.
+      const cold = input(record({ points: 77, weather: 'cold' }), 0.77);
+      expect(stepsView({ ...cold, source: null, unread: true })?.headline).toContain(
+        'more than 3 in 4 districts',
+      );
+    });
+  });
+});
+
+describe('another state’s own level', () => {
+  const level = (base: object, reasons: readonly ReasonDetail[] = []): WhyDetail =>
+    ({
+      base: { kind: 'state_level', state: 'OH', borrowed: false, live: false, ...base },
+      reasons,
+    }) as unknown as WhyDetail;
+  const plainly = (why: WhyDetail, chance: number, more: Partial<StepsInput> = {}) => {
+    const found = stepsView({ ...input(why, chance), state: 'OH', ...more });
+    if (found !== null) readsPlain(found);
+    return found;
+  };
+
+  it('says how its days compare with most states’, by its start against the storm class’s', () => {
+    const more = plainly(level({ points: 48, weather: 'advisory' }), 0.48);
+    expect(more?.rows).toEqual([
+      {
+        key: 'start',
+        number: '48%',
+        points: 48,
+        title: 'Winter advisory',
+        text: 'In Ohio, days like this close more schools than in most states. So the chance starts at 48%.',
+        parts: null,
+      },
+    ]);
+    expect(more?.headline).toBe('A winter advisory is out for Thursday. That sets this chance.');
+    const fewer = plainly(level({ state: 'ND', points: 8, weather: 'advisory' }), 0.08);
+    expect(fewer?.rows[0]?.text).toBe(
+      'In North Dakota, days like this close fewer schools than in most states. So the chance starts at 8%.',
+    );
+    const same = plainly(level({ state: 'SC', points: 45, alert: 'winter_storm_warning' }), 0.45);
+    expect(same?.rows[0]?.text).toBe(
+      'In South Carolina, days like this close about as many schools as in most states. So the chance starts at 45%.',
+    );
+    for (const alert of ['ice_storm_warning', 'blizzard_warning']) {
+      expect(plainly(level({ state: 'ND', points: 40, alert }), 0.4)?.rows[0]?.text).toContain(
+        'close fewer schools',
+      );
+    }
+    expect(
+      plainly(level({ state: 'ND', points: 40, weather: 'lake_snow' }), 0.4)?.rows[0]?.title,
+    ).toBe('Lake effect snow warning');
+  });
+
+  it('never counts its days', () => {
+    for (const points of [8, 33, 48]) {
+      const found = plainly(level({ points, weather: 'advisory' }), points / 100);
+      expect(found === null ? '' : strings(found).join(' ')).not.toMatch(/\d+ in \d+|half/u);
+    }
+  });
+
+  it('says a warning day held up by its advisory days starts where they do', () => {
+    const found = plainly(
+      level({ points: 48, alert: 'ice_storm_warning', floor: 'advisory' }),
+      0.48,
+    );
+    expect(found?.rows[0]?.text).toBe(
+      'In Ohio, winter advisory days close more schools than in most states. They start at 48%, so this day does too.',
+    );
+  });
+
+  it('puts the district’s own past and the forecast’s lines after its start, which they are not in', () => {
+    const file = {
+      ...FILE,
+      history: [[0, 6, 4, 9, 7, 5, 3, 10, 45]],
+    } as unknown as StandingFile;
+    const source: StepsSource = { file, unit: { kind: 'district', index: 0 }, forecastCheck: [] };
+    const line = 'The forecast has less snow than usual here, so the chance goes down.';
+    const why = level({ points: 54, weather: 'advisory' }, [snow(-3)]);
+    const found = plainly(why, 0.51, { source, lines: [line] });
+    expect(found?.rows.map((one) => [one.key, one.points])).toEqual([
+      ['start', 48],
+      ['history', 6],
+      ['line-0-snow_total', -3],
+    ]);
+    expect(found?.rows[0]?.text).toContain('So the chance starts at 48%.');
+    expect(found?.headline).toBe('What Tahoe-Truckee did on past storm days moves this the most.');
+    const other = plainly(level({ points: 54, weather: 'advisory' }, [snow(-7)]), 0.47, {
+      source,
+      lines: [line],
+    });
+    expect(other?.headline).toBe(line);
+  });
+
+  it('says only its start while the standing file is not read, and that an alert is over', () => {
+    const why = level({ points: 48, weather: 'advisory' });
+    const unread = plainly(why, 0.48, { source: null, unread: true });
+    expect(unread?.rows[0]?.text).toBe(
+      'A winter advisory is out for Thursday. For Tahoe-Truckee, days like that start at 48%.',
+    );
+    const over = plainly({ ...why, alertOver: true }, 0.48);
+    expect(over?.headline).toContain('It is over now');
+    expect(over?.rows[0]?.text).toContain('So the chance starts at 48%.');
+    const less = 'The forecast has less snow than usual here, so the chance goes down.';
+    const moved = plainly(
+      { ...level({ points: 48, weather: 'advisory' }, [snow(-3)]), alertOver: true },
+      0.45,
+      { lines: [less] },
+    );
+    expect(moved?.rows[0]?.text).toBe(
+      'This alert is over now, but the chance still starts at 48%. In Ohio, days like this close more schools than in most states.',
+    );
   });
 });

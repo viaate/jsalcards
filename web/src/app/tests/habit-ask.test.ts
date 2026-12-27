@@ -360,12 +360,19 @@ describe('a panel kept open', () => {
     districts: [{ district: 0, time_zone: ZONE, neighbors: [1], days: [QUIET, QUIET] }],
     ...over,
   });
-  /** The network, with these two files; every address asked for. */
-  function network(file: unknown, chances: unknown): string[] {
+  /** The network, with these two files and any other by a part of its address; every address asked
+   * for. */
+  function network(
+    file: unknown,
+    chances: unknown,
+    others: Readonly<Record<string, unknown>> = {},
+  ): string[] {
     const asked: string[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation((request) => {
       const url = request instanceof Request ? request.url : request.toString();
       asked.push(url);
+      const other = Object.keys(others).find((part) => url.includes(part));
+      if (other !== undefined) return Promise.resolve(jsonResponse(others[other]));
       return Promise.resolve(jsonResponse(url.includes('predictions') ? chances : file));
     });
     return asked;
@@ -439,5 +446,158 @@ describe('a panel kept open', () => {
       expect(views.at(-1)?.habit !== undefined).toBe(shown);
       stop();
     }
+  });
+
+  describe('where the district’s own past moves its chance', () => {
+    const FILE = '7c4cc6e710a6';
+    const level = (now: number) => ({
+      prior: now,
+      fit: now,
+      now,
+      storms: 0,
+      q: 0.1,
+      alpha: 0,
+      tau: 1,
+    });
+    const none = { advisory: [], warning: [], cold: [] };
+    const columns = [null, null, null];
+    /** SYNTHETIC: a standing file that gives district 0 nine points on a storm warning day. */
+    const standing = (history: readonly (readonly number[])[]) => ({
+      schema_version: 1,
+      directory: STAMP,
+      stamp: FILE,
+      ref: { advisory: 4, warning: 1.4, cold: 0.3 },
+      levels: { advisory: level(25), warning: level(57), cold: level(77) },
+      winter: columns,
+      flags: [0, 0, 0],
+      usual: { advisory: columns, warning: columns },
+      alone: { advisory: columns, warning: columns },
+      region: none,
+      held: none,
+      record: none,
+      record_sum: { advisory: [0, 0, 0], warning: [0, 0, 0], cold: [0, 0, 0] },
+      private: { rows: [], of: [], record: none, held: none },
+      ...(history.length === 0 ? {} : { history }),
+    });
+    const OWN = [0, 6, 4, 9, 7, 5, 3, 25, 57];
+    const stormy = (points: number, base: Record<string, unknown> = {}) => ({
+      standing: FILE,
+      habits: '0a1b2c3d4e5f',
+      districts: [
+        {
+          district: 0,
+          time_zone: ZONE,
+          neighbors: [1],
+          days: [
+            QUIET,
+            {
+              state: 'forecast',
+              p_no_school: points / 100,
+              p_delay: 0.1,
+              reasons: [WINTER],
+              why: {
+                base: { kind: 'class', points, alert: 'winter_storm_warning', ...base },
+                fc: 0,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    /** SYNTHETIC: the habit file of 9900048's part, with its row. */
+    const habits = {
+      schema_version: 1,
+      part: 9900048 % 127,
+      parts: 127,
+      districts: [['9900048', 4, 8, 6, 0, 3, 7, 5, 0]],
+      schools: [],
+    };
+    const pastOf = (seen: SchoolView | DistrictView | null | undefined) =>
+      seen?.chance?.why?.rows.find((one) => one.key === 'history');
+    const COUNTS = 'No school on 6 of 8 storm days. Nearby: about 3 of the same 8.';
+    const SHORT = 'Its past storm days raise this chance.';
+
+    it('reads its counts once, and says them where the block above does not', async () => {
+      // A flood next door hides the block; its own row still says what it did.
+      for (const [rows, text, block] of [
+        [[], SHORT, true],
+        [[[2, FLOOD]], COUNTS, false],
+      ] as const) {
+        const asked = network(closings({ [TODAY]: rows }), predictions(stormy(66)), {
+          '/standing/': standing([OWN]),
+          '/habits/': habits,
+        });
+        const { views, stop } = watch(() => Promise.resolve(DIRECTORY));
+        await vi.waitFor(() => {
+          expect(pastOf(views.at(-1))?.text).toBe(text);
+          expect(views.at(-1)?.habit !== undefined).toBe(block);
+          expect(views.at(-1)?.chance?.why?.headline).toContain('had no school more often than');
+        }, WAIT);
+        expect(pastOf(views.at(-1))?.number).toBe('+9');
+        expect(asked.filter((url) => url.includes('/habits/')).length).toBeLessThanOrEqual(1);
+        stop();
+
+        const seen: (DistrictView | null)[] = [];
+        const stopDistrict = watchDistrict({
+          files: filesOf(),
+          directory: () => Promise.resolve(DIRECTORY),
+          id: '9900048',
+          onView: (next) => seen.push(next),
+          now: () => NOON,
+          timeZone: () => ZONE,
+        });
+        await vi.waitFor(() => {
+          expect(pastOf(seen.at(-1))?.text).toBe(text);
+          expect(seen.at(-1)?.habit !== undefined).toBe(block);
+        }, WAIT);
+        stopDistrict();
+      }
+    });
+
+    it('says it without counts where the predictions file names no habit files', async () => {
+      const asked = network(closings({}), predictions({ ...stormy(66), habits: undefined }), {
+        '/standing/': standing([OWN]),
+        '/habits/': habits,
+      });
+      const { views, stop } = watch(() => Promise.resolve(DIRECTORY));
+      await vi.waitFor(() => {
+        expect(pastOf(views.at(-1))?.text).toBe(SHORT);
+      }, WAIT);
+      expect(asked.some((url) => url.includes('/habits/'))).toBe(false);
+      expect(views.at(-1)?.habit).toBeUndefined();
+      stop();
+    });
+
+    it('has no such row, and reads no counts for one, where the standing file has none', async () => {
+      const asked = network(closings({}), predictions(stormy(57)), {
+        '/standing/': standing([]),
+        '/habits/': habits,
+      });
+      const { views, stop } = watch(() => Promise.resolve(DIRECTORY));
+      await vi.waitFor(() => {
+        expect(views.at(-1)?.chance?.why?.rows.map((one) => one.key)).toEqual(['start']);
+        expect(asked.some((url) => url.includes('/standing/'))).toBe(true);
+      }, WAIT);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(asked.some((url) => url.includes('/habits/'))).toBe(false);
+      stop();
+    });
+
+    it('reads the standing file for an alert day of a state’s own record too', async () => {
+      const base = { kind: 'state_record', state: 'OH', alert: undefined, weather: 'advisory' };
+      const asked = network(closings({}), predictions(stormy(54, base)), {
+        '/standing/': standing([OWN]),
+        '/habits/': habits,
+      });
+      const { views, stop } = watch(() => Promise.resolve(DIRECTORY));
+      await vi.waitFor(() => {
+        expect(pastOf(views.at(-1))?.number).toBe('+6');
+      }, WAIT);
+      expect(asked.some((url) => url.includes('/standing/'))).toBe(true);
+      expect(views.at(-1)?.chance?.why?.rows[0]?.text).toBe(
+        'In Ohio, days like this close more schools than in most states. So the chance starts at 48%.',
+      );
+      stop();
+    });
   });
 });

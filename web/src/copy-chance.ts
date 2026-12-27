@@ -227,6 +227,21 @@ function recordName(state: RecordState): string {
   return RECORD_STATE_NAMES[checkKey(RECORD_STATE_NAMES, state, 'state')];
 }
 
+/** A state by its code, "Ohio". */
+function stateSaid(state: string): string {
+  const named = STATES.find(([code]) => code === state)?.[1];
+  if (named === undefined) throw new RangeError(`copy: no state ${state}`);
+  return named;
+}
+
+/** Whether a state's days of a kind close more or fewer schools than in most states, or as many. */
+export type LevelSide = 'more' | 'fewer' | 'same';
+const LEVEL_SAID = {
+  more: 'more schools than in most states',
+  fewer: 'fewer schools than in most states',
+  same: 'about as many schools as in most states',
+} as const satisfies Record<LevelSide, string>;
+
 function recordDays(named: RecordAlert | RecordWeather): string {
   return RECORD_DAYS[checkKey(RECORD_DAYS, named, 'alert')];
 }
@@ -800,9 +815,7 @@ function neighborPosted(name: string, status: PostedKey, localDate: string): str
 
 /** A district next door in another state, by its state: "Teton County in Wyoming". */
 function inState(name: string, state: string): string {
-  const named = STATES.find(([code]) => code === state)?.[1];
-  if (named === undefined) throw new RangeError(`copy: no state ${state}`);
-  return `${name} in ${named}`;
+  return `${name} in ${stateSaid(state)}`;
 }
 
 /** A district known by its number alone: "District 300". */
@@ -1926,6 +1939,12 @@ const headline = {
   cold: (day: string, against = false) =>
     andMoves(`It will be very cold at 7 AM${day}`, true, against),
   saidOpen: (d: string) => `${d} said school is on, so the chance is low.`,
+  /** What the district itself did on past storm days. `shown`: the two counts beside it bear it
+   * out; else only that it moves the chance, never which way the district went. */
+  history: (d: string, up: boolean, shown: boolean, against = false) =>
+    shown
+      ? `${d} had no school ${up ? 'more' : 'less'} often than districts near it. ${moves(up, against)}`
+      : `What ${d} did on past storm days moves this the most.`,
   start: (alert: string, day: string, over = false) =>
     over
       ? `${anAlert(alertOf(alert))} was out for ${day}. It is over now, but it still sets this chance.`
@@ -2263,6 +2282,18 @@ const row = {
    * days ("We look at winter advisory days, right after a day with no school."). */
   ordRecordAlert: (state: RecordState, named: RecordAlert | RecordWeather, after: boolean) =>
     `This chance comes from ${recordName(state)}’s own list of school days lost to weather. We look at ${recordDays(named)}${after ? ', right after a day with no school' : ''}.`,
+  /** An alert day from another state's own school records: how its days compare, then the start.
+   * No share of its days: the number leans toward the other states' where its records hold few.
+   * `floor`: an ice storm or blizzard warning day at the state's winter advisory days' start.
+   * `over`: the alert is over and the headline does not say so. */
+  ordLevel: (state: string, side: LevelSide, p: number, floor: boolean, over = false) => {
+    const days = floor ? 'winter advisory days' : 'days like this';
+    const said = `In ${stateSaid(state)}, ${days} close ${LEVEL_SAID[checkKey(LEVEL_SAID, side, 'side')]}.`;
+    if (over) return `${row.startOver(p)} ${said}`;
+    return floor
+      ? `${said} They start at ${startLabel(p)}, so this day does too.`
+      : `${said} So the chance starts at ${startLabel(p)}.`;
+  },
   /** How many of the days a state's list counts had no school, after the sentences that name
    * them. `again`: they are days right after a day off. */
   ordRecordShare: (points: number, again: boolean) =>
@@ -2843,6 +2874,30 @@ const build = {
     const other = typicalDays(ref, own.over);
     if (other === own.n) return than(own.n === 0 ? 'about the same as' : `a bit ${side}`);
     return than(side, other === null || other === 0 ? '' : `the ${String(other)} `);
+  },
+  /** What the district itself did on past storm days, beside the districts near it. */
+  historyTitle: (d: string) => `What ${d} did before`,
+  historyLine: (up: boolean) => `Its past storm days ${up ? 'raise' : 'lower'} this chance.`,
+  /** The same with its counts: its storm days with no school (`home`: some of them at home), then
+   * about how many of the same days the districts near it had none. */
+  historyCounts: (none: number, days: number, home: number, near: number) => {
+    const whole = [none, days, home, near].every((n) => Number.isInteger(n) && n >= 0);
+    if (!whole || days < 2 || none > days || home > none || near > days)
+      throw new RangeError('copy: a district’s past days add up');
+    const off = `No school${home > 0 ? ' in the building' : ''}`;
+    const own =
+      none === 0
+        ? `School was on for all ${String(days)} storm days.`
+        : none === days
+          ? `${off} on all ${String(days)} storm days.`
+          : `${off} on ${String(none)} of ${String(days)} storm days.`;
+    const nearby =
+      near === 0
+        ? 'almost none of them'
+        : near === days
+          ? 'nearly all of them'
+          : `about ${String(near)} of the same ${String(days)}`;
+    return `${own} Nearby: ${nearby}.`;
   },
   regionTitle: 'This part of the country',
   heldTitle: (up: boolean) => (up ? 'Nearer to a typical district' : 'A limit on days off'),

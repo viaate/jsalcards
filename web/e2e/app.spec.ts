@@ -56,6 +56,7 @@ import { laterCopy, laterFormat } from '../src/copy-later';
 import { THEME_STORAGE_KEY } from '../src/theme/event';
 import { DEFAULT_THEME, THEME_IDS, THEMES_UNRELEASED } from '../src/theme/ids';
 import { shareCopy } from '../src/copy-share';
+import { partOf } from '../src/data/open-address';
 import { OPEN_SETTLE_ZOOM } from '../src/map/basemap/flight';
 import { COPIED_MS } from '../src/ui/share';
 
@@ -6515,6 +6516,151 @@ test.describe('with data staged', () => {
         console.warn(`steps quiet ${scheme}: ${String(Math.round(height))} px`);
       }
       expect(height).toBeLessThanOrEqual(1250);
+      expect(problems).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('what the district did before stands in a row of its own at 390 px, right after how often the alerts come, the panel’s top to the How link still at most 1,250 px', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    // SYNTHETIC: Olathe's fullest day (the Sierra-shaped advisory) with 4 points of its own past in
+    // its start, its made-up counts beside it; the same without counts, 6 points down and the most
+    // of all; and an advisory day of a made-up record of Ohio's, whose level is over most states'.
+    const OWN_STAMP = '0a1b2c3d4e5f';
+    const { plain } = chanceFormat;
+    const row = plain.build;
+    const olathe = 'Olathe';
+    const cases = [
+      {
+        name: 'counts',
+        scheme: 'dark',
+        base: { kind: 'class', points: 16, weather: 'advisory' },
+        lines: true,
+        history: [0, 4, 2, 0, 0, 0, 0, 12, 45],
+        counts: true,
+        // A flood that day hides the block above: the row says the counts itself.
+        block: false,
+        amounts: ['10%', '\u22121', '+4', '+3', '+6', '+1'],
+        at: 2,
+        says: row.historyCounts(6, 8, 0, 3),
+        reason: null,
+      },
+      {
+        name: 'short',
+        scheme: 'light',
+        base: { kind: 'class', points: 6, weather: 'advisory' },
+        lines: false,
+        history: [0, -6, -3, 0, 0, 0, 0, 12, 45],
+        counts: false,
+        block: false,
+        amounts: ['10%', '\u22121', '\u22126', '+3'],
+        at: 2,
+        says: row.historyLine(false),
+        reason: plain.headline.history(olathe, false, false),
+      },
+      {
+        name: 'state',
+        scheme: 'dark',
+        base: { kind: 'state_record', points: 33, state: 'OH', weather: 'advisory' },
+        lines: true,
+        history: [0, 5, 2, 0, 0, 0, 0, 12, 45],
+        counts: true,
+        // The same counts never stand twice right under each other: the block has them.
+        block: true,
+        amounts: ['28%', '+5', '+6', '+1'],
+        at: 1,
+        says: row.historyLine(true),
+        reason: null,
+      },
+    ] as const;
+    for (const one of cases) {
+      const predictions = JSON.parse(sierraPredictions(BEFORE_UNDER_WAY_FILES, 'advisory')) as {
+        districts: { district: number; days: Record<string, unknown>[] }[];
+      };
+      const days = predictions.districts.find((entry) => entry.district === 0)?.days;
+      const wednesday = days?.[1] as { why: Record<string, unknown> } | undefined;
+      if (days === undefined || wednesday === undefined) throw new Error('no Olathe');
+      const points = one.base.points + (one.lines ? 7 : 0);
+      days[1] = {
+        ...wednesday,
+        p_no_school: points / 100,
+        p_delay: 0.1,
+        why: { ...wednesday.why, base: one.base, ...(one.lines ? {} : { reasons: [], fc: 0 }) },
+      };
+      const { context, page, problems } = await sierraPage(
+        browser,
+        one.scheme,
+        JSON.stringify({ ...predictions, ...(one.counts ? { habits: OWN_STAMP } : {}) }),
+        JSON.stringify({
+          ...(JSON.parse(sierraStanding()) as Record<string, unknown>),
+          history: [one.history],
+        }),
+      );
+      const part = partOf('2010140');
+      await page.route('**/data/predictions/habits/*.json*', (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({
+            schema_version: 1,
+            part,
+            parts: 127,
+            stamp: OWN_STAMP,
+            made_on: '2026-01-03',
+            districts: [['2010140', 4, 8, 6, 0, 3, 7, 5, 0]],
+            schools: [],
+          }),
+        }),
+      );
+      if (one.counts && !one.block) {
+        const morning = JSON.parse(morningClosings(BEFORE_UNDER_WAY_FILES)) as {
+          days: { reasons: number[] }[];
+        };
+        for (const day of morning.days) day.reasons = day.reasons.map(() => 3);
+        await page.route('**/data/live/closings.json*', (route) =>
+          route.fulfill({ contentType: 'application/json', body: JSON.stringify(morning) }),
+        );
+      }
+      const panel = page.locator('aside.detail');
+      const section = panel.locator('.chance');
+      await page.goto(`${site}?school=201014000137`);
+      const rows = section.locator('.why .sum > li');
+      await expect(rows.locator('.amount'), one.name).toHaveText(one.amounts, { timeout: 60_000 });
+      const own = rows.nth(one.at);
+      await expect(own.locator('.name')).toHaveText(row.historyTitle(olathe));
+      await expect(own.locator('.says')).toHaveText(one.says);
+      const block = panel.getByTestId('habit');
+      if (one.block) await expect(block).toBeVisible({ timeout: 60_000 });
+      else await expect(block).toHaveCount(0);
+      await expect(section.getByText('of the same 8')).toHaveCount(one.counts ? 1 : 0);
+      if (one.reason !== null) await expect(section.locator('.reason')).toHaveText(one.reason);
+      if (one.name === 'state') {
+        await expect(rows.first().locator('.says')).toHaveText(
+          plain.row.ordLevel('OH', 'more', 28, false),
+        );
+        await expect(section).not.toContainText(/in 100|Missouri/u);
+      }
+      const fit = await own.evaluate((node) => ({
+        wide: node.scrollWidth - node.clientWidth,
+        inside: node.getBoundingClientRect().right <= document.documentElement.clientWidth,
+      }));
+      expect(fit.wide).toBeLessThanOrEqual(0);
+      expect(fit.inside).toBe(true);
+      // The block is no part of the why: it stands above it, as the night does.
+      const tall = one.block
+        ? await block.evaluate((node) => node.getBoundingClientRect().height)
+        : 0;
+      const height = await whyHeight(panel);
+      if (process.env.SNOWLIGHT_STEPS_SHOT !== undefined) {
+        await section.screenshot({
+          path: `${process.env.SNOWLIGHT_STEPS_SHOT}-own-${one.name}.png`,
+        });
+        console.warn(
+          `steps own ${one.name}: ${String(Math.round(height))} px, block ${String(tall)}`,
+        );
+      }
+      expect(height - tall, one.name).toBeLessThanOrEqual(1250);
       expect(problems).toEqual([]);
       await context.close();
     }

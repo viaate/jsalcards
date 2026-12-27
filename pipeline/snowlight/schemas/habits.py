@@ -66,7 +66,7 @@ SHOWS: Final[Gap] = (2, 5, 15)
 """A difference a reader can see in the two counts: what tiers 2 and 4 need and tier 3 may not
 have. **These six numbers rule** (the lead's ruling, Dec 26, 2026; docs/predict.md, "How easily a
 school closes"): the file of rows is made by them, a file here that breaks them is refused, and the
-site's reader (web/src/data/habit.ts) holds the same six. tests/predict/golden/habit_rows.json
+site's reader (web/src/data/past.ts) holds the same six. tests/predict/golden/habit_rows.json
 keeps all of them equal, row by row."""
 BIG: Final[Gap] = (3, 10, 30)
 """A difference that is large at a glance: what tiers 1 and 5 need."""

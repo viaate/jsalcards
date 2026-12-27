@@ -24,6 +24,7 @@ import { nightOf } from './night';
 import type { NightDetail } from './night';
 import type {
   AlertKind,
+  AlertRecordState,
   CountedWeather,
   LateAlert,
   LocalDate,
@@ -50,6 +51,15 @@ const RECORD_STATES = ['MO'] as const;
 /** The alert, or the weather of a class that mixes codes, a state record's alert day names. */
 const RECORD_ALERTS = ['winter_storm_warning'] as const;
 const RECORD_WEATHERS = ['advisory', 'cold'] as const;
+/** The other states whose alert days start from their own school records (a `state_record` base
+ * too): their number is a level, not a count of days, so it is never said as one. */
+const LEVEL_KEYS = { IL: true, ND: true, OH: true, RI: true, SC: true } as const satisfies Record<
+  Exclude<AlertRecordState, 'MO'>,
+  true
+>;
+const LEVEL_STATES = Object.keys(LEVEL_KEYS) as readonly LevelState[];
+/** What such a day names: a state's storm warning days are counted as one, whichever is out. */
+const LEVEL_WEATHERS = ['advisory', 'cold', 'lake_snow'] as const;
 /** The alerts whose days start no lower than a state record's advisory days (its `floor`). */
 const FLOOR_ALERTS = ['ice_storm_warning', 'blizzard_warning'] as const;
 /** The alerts an alert class day names where it starts no lower than a state's record of the
@@ -130,6 +140,9 @@ export type PoolOf = (typeof POOLED_OF)[number];
 /** A state whose own school records count the day after a winter closing. */
 export type RecordState = (typeof RECORD_STATES)[number];
 
+/** A state other than Missouri whose alert days start from its own school records. */
+export type LevelState = keyof typeof LEVEL_KEYS;
+
 /** What was out over the days off before a first school day back. */
 export type DaysOffStorm = (typeof DAYS_OFF_STORMS)[number];
 
@@ -206,6 +219,23 @@ export type BaseDetail =
       readonly weather?: CountedWeather;
       readonly floor: 'day_after';
       readonly borrowed: boolean;
+      readonly live: false;
+    }
+  | {
+      /**
+       * An alert day of a state other than Missouri that starts from that state's own school
+       * records (pipeline `own_part.state_level`): the file's `state_record` with another state.
+       * `points` leans toward the storm class's level where the records hold few storms, so it is
+       * no count of days. `after` and `floor` as a Missouri alert day's.
+       */
+      readonly kind: 'state_level';
+      readonly points: number;
+      readonly state: LevelState;
+      readonly alert?: (typeof DAY_AFTER_ALERTS)[number];
+      readonly weather?: (typeof LEVEL_WEATHERS)[number];
+      readonly after?: true;
+      readonly floor?: 'advisory';
+      readonly borrowed: false;
       readonly live: false;
     }
   | {
@@ -654,6 +684,37 @@ function weatherOf(named: CountedWeather | null): { readonly weather?: CountedWe
   return named === null ? {} : { weather: named };
 }
 
+/** An alert day from another state's own school records, or null where its names do not agree. */
+function levelOf(
+  base: Fields,
+  points: number,
+  state: LevelState,
+  named: CountedWeather | null,
+): BaseDetail | null {
+  const alert = DAY_AFTER_ALERTS.find((item) => item === base.alert);
+  const weather = LEVEL_WEATHERS.find((item) => item === named);
+  const after = base.after ?? false;
+  const floor = base.floor ?? null;
+  if (typeof after !== 'boolean' || (base.borrowed ?? false) !== false) return null;
+  if ((base.live ?? false) !== false || (floor !== null && floor !== 'advisory')) return null;
+  if ((base.alert ?? null) !== null && alert === undefined) return null;
+  if (named !== null && weather === undefined) return null;
+  // One name for the day, its alert or its weather.
+  if ((alert === undefined) === (weather === undefined)) return null;
+  if (floor !== null && (alert === undefined || alert === 'winter_storm_warning')) return null;
+  return {
+    kind: 'state_level',
+    points,
+    state,
+    ...(alert === undefined ? {} : { alert }),
+    ...(weather === undefined ? {} : { weather }),
+    ...(after ? { after: true as const } : {}),
+    ...(floor === null ? {} : { floor }),
+    borrowed: false,
+    live: false,
+  };
+}
+
 function baseOf(value: unknown): BaseDetail | null {
   const base = fields(value);
   if (base === null || !isWhole(base.points, 0, 100)) return null;
@@ -703,6 +764,8 @@ function baseOf(value: unknown): BaseDetail | null {
       // A state's record names its days by one alert or one weather, or by none (the day after).
       // An ice storm or blizzard warning day at the record's advisory days' share names its
       // alert and the floor.
+      const level = LEVEL_STATES.find((item) => item === base.state);
+      if (level !== undefined) return levelOf(base, points, level, named);
       const state = RECORD_STATES.find((item) => item === base.state);
       const floor = base.floor ?? null;
       if (floor === 'day_after') {
@@ -1026,6 +1089,7 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   const step = reasons.findIndex((item) => item.kind === 'trial');
   const stormy =
     (base.kind === 'class' && base.of === 'districts') ||
+    base.kind === 'state_level' ||
     ((base.kind === 'state_record' || base.kind === 'after_high') &&
       (base.alert ?? base.weather ?? null) !== null);
   if (

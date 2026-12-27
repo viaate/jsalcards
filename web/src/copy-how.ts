@@ -227,7 +227,6 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('A district’s habit', [
       'When we know enough storms at a school, we compare its district with districts nearby on the same storm days. We count the days with no school, and days with school at home count too. The numbers are the whole district’s, or a private school’s own. They tell about past storms and are not a promise about the next one.',
-      'On storm days, the chance does not use a district’s habit yet. We are testing that now.',
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',

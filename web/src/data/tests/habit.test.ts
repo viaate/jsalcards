@@ -5,7 +5,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Fetch } from '../files';
-import { HABIT_PARTS, HABIT_RETRY_MS, borneOut, habitOf, habitPart, readHabit } from '../habit';
+import { HABIT_PARTS, HABIT_RETRY_MS, habitOf, habitPart, heldHabit, readHabit } from '../habit';
+import { borneOut } from '../past';
 import type { HabitAsk } from '../habit';
 import { rootedFetch } from '../live-roots';
 import { DISTRICT_BUCKETS, PREDICTION_PARTS, partOf } from '../open-address';
@@ -322,6 +323,18 @@ describe('reading it', () => {
     expect((await read)?.tier).toBe(1);
     const path = `predictions/habits/${String(partOf(DISTRICT))}.json`;
     expect(new Set(asked)).toEqual(new Set([`${first}${path}`, `${second}${path}`]));
+  });
+
+  it('holds a row once its file is in: not known before, and null where there is none', async () => {
+    const ask = askOf();
+    expect(heldHabit(ask)).toBeUndefined();
+    const found = await readHabit(ask, network(json(file(ROW))).fetch);
+    expect(found?.tier).toBe(1);
+    expect(heldHabit(ask)).toEqual(found);
+    const none = askOf();
+    await readHabit(none, network(status(404)).fetch);
+    expect(heldHabit(none)).toBeNull();
+    expect(heldHabit(askOf({ id: 'not an id' }))).toBeNull();
   });
 
   it('asks nothing for an id that is in no file', async () => {

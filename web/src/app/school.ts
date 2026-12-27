@@ -80,7 +80,9 @@ import type { Directory } from '../data/directory';
 import type { PredictionsPart } from '../data/open';
 import type { ReplayOn } from '../data/replay';
 import { readSeason, schoolSeason } from '../data/season';
-import type { HabitAsk } from '../data/habit';
+import type * as HabitReader from '../data/habit';
+import type { HabitAsk, HabitPlace } from '../data/habit';
+import { recordDay } from '../data/past';
 import { awaitStanding, heldStanding, readStanding } from '../data/standing';
 import { parseInstant } from '../state/instant';
 import { casedName, displayName } from '../text/names';
@@ -106,6 +108,7 @@ import {
   waitsForNextDay,
 } from './chance';
 import type { ChanceView, DistrictNaming, Names } from './chance';
+import { pastRow } from './steps';
 import type { StepsSource } from './steps';
 import { readAgain, tries } from './tries';
 import type { Tries } from './tries';
@@ -822,6 +825,20 @@ export function schoolView(input: ViewInput): SchoolView | null {
   });
   const { decided } = lines;
   const status = [...lines.status];
+  // A past day on the map says nothing of the school's habit.
+  const whose = replay !== null ? null : habitPlace(input.habits ?? null, record);
+  const fits =
+    whose === null
+      ? false
+      : habitFits({
+          statuses: [input.status],
+          outlook: input.outlook,
+          closings: input.closings ?? null,
+          names: input.names ?? null,
+          own: record.district?.index ?? null,
+          zone,
+          now,
+        });
   // A private school has no district: its own chance, its own short name where the
   // district's would stand (contract C3). A past day gives no chance.
   const chance =
@@ -838,7 +855,7 @@ export function schoolView(input: ViewInput): SchoolView | null {
           names: input.names ?? null,
           now,
           timeZone,
-          steps: input.steps ?? null,
+          steps: pastSteps(input.steps ?? null, whose, fits),
         });
   // No chance for now only because the file holds no school day ahead yet, nothing posted: the
   // panel says when the next one shows, never a blank where it goes.
@@ -847,19 +864,8 @@ export function schoolView(input: ViewInput): SchoolView | null {
     chance === null &&
     !postedAny(input.status) &&
     waitsForNextDay(input.outlook, decided, now);
-  // A past day on the map says nothing of the school's habit.
   const habit =
-    replay !== null
-      ? null
-      : habitAsk(input.habits ?? null, record, {
-          statuses: [input.status],
-          outlook: input.outlook,
-          closings: input.closings ?? null,
-          names: input.names ?? null,
-          own: record.district?.index ?? null,
-          zone,
-          now,
-        });
+    whose !== null && fits === true ? { ...whose, closedToday: closedNow([input.status]) } : null;
   return {
     id,
     name,
@@ -888,15 +894,50 @@ export function schoolView(input: ViewInput): SchoolView | null {
 }
 
 /**
- * Whether one of its days is a storm's (its why starts from the warning's class): the standing
- * file gives that why its full rows, so only then is it read. A day with no storm needs nothing of
- * it.
+ * Whether one of its days is a storm's (its why starts from the warning's class, or from its
+ * state's own record of such days): the standing file gives that why its full rows, so only then is
+ * it read. A day with no storm needs nothing of it.
  */
 export function stormDay(outlook: Outlook): boolean {
   if (outlook === null) return false;
-  return [outlook.today, outlook.tomorrow].some(
-    (day) => day?.state === 'forecast' && day.detail?.why?.base.kind === 'class',
-  );
+  return [outlook.today, outlook.tomorrow].some((day) => {
+    const base = day?.state === 'forecast' ? day.detail?.why?.base : undefined;
+    return base !== undefined && (base.kind === 'class' || recordDay(base));
+  });
+}
+
+/** The habit files' reader, once a chance has asked for it: a page that says nothing of them never
+ * loads it. */
+let reader: typeof HabitReader | null = null;
+
+/**
+ * The steps with what the habit files say of the district (`place`), where its own past moves its
+ * chances (the standing file's `history`): its row can show the counts that bear that out. `fits`:
+ * habitFits, whether the block that says the same counts stands on the panel (null: it waits to).
+ */
+export function pastSteps(
+  steps: StepsSource | null,
+  place: HabitPlace | null,
+  fits: boolean | null,
+): StepsSource | null {
+  if (steps === null || place === null || pastRow(steps) === null) return steps;
+  return { ...steps, habit: reader?.heldHabit(place) ?? null, told: fits !== false };
+}
+
+/** Reads the counts that pastSteps shows, where they are not in yet, then says so (`then`). */
+export function readPast(
+  steps: StepsSource | null,
+  place: HabitPlace | null,
+  then: () => void,
+): void {
+  if (place === null || pastRow(steps) === null || reader?.heldHabit(place) !== undefined) return;
+  void import('../data/habit')
+    .then((found) => {
+      reader = found;
+      return found.readHabit(place);
+    })
+    // Its code did not come: the row keeps its short sentence, and the next look asks again.
+    .then(then, () => undefined);
 }
 
 /** When a live closings file was made, or null without one or a time it can be read by. */
@@ -987,18 +1028,13 @@ export function habitFits(day: HabitDay): boolean | null {
   return !listed.some((school) => area.has(names.districtOf(school)));
 }
 
-/** What to ask a school's habit with, or null where the page says nothing of it (data/habit.ts). */
-function habitAsk(root: string | null, record: SchoolRecord, day: HabitDay): HabitAsk | null {
+/** Whose row a school's habit is, or null where the page says nothing of it (data/habit.ts). */
+function habitPlace(root: string | null, record: SchoolRecord): HabitPlace | null {
   if (root === null || record.virtual) return null;
   const id = record.private ? record.id : record.district?.id;
-  if (id === undefined || habitFits(day) !== true) return null;
-  return {
-    root,
-    id,
-    whose: record.private ? 'private' : 'public',
-    charter: record.charter,
-    closedToday: closedNow(day.statuses),
-  };
+  return id === undefined
+    ? null
+    : { root, id, whose: record.private ? 'private' : 'public', charter: record.charter };
 }
 
 /** Whether every one of these schools is closed today. */
@@ -1396,6 +1432,12 @@ export function watchSchool(options: WatchOptions): () => void {
     ) {
       void readStanding(files, named).then((found) => {
         if (found !== null && !stopped) show();
+      });
+    }
+    // The counts its district's own row can show, where a day of it has one.
+    if (replay === null && record !== null && stormDay(outlook)) {
+      readPast(steps, habitPlace(habits, record), () => {
+        if (!stopped) show();
       });
     }
     if (replay === null && record !== null) {
