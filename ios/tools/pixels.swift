@@ -819,7 +819,7 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
 ///   - on the friends' pictures (-friends-<state>, Tour/TourFriends.swift) the map's points and the bar's, and the tiles as the
 ///     pick has them: `fill` twice on -unpicked, at 72% under the card with how Monday went, both on -before, and on -looked, -ten and -told the picked one's alone, since the
 ///     other can't be picked after a look or 9 PM; and on the three sheets (-make, -ready, -join) the sheet's
-///     own `page` in its margin at 4%, 75%, printed until it was seen once;
+///     own `page` in its margin at 4%, 75%, within 8 (white in run 52005964199);
 ///   - on -first-ax5 and -chosen-ax5, the largest text size, the map's ground and the dot alone, as on
 ///     light-myschool-closed-ax5: they stand where they do at the standard size, and the grown text leaves
 ///     no place for the others. The grabber and the tab bar are printed only.
@@ -829,7 +829,7 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     let friends = ["friends-unpicked", "friends-before", "friends-looked", "friends-ten", "friends-told"]
     if ["friends-make", "friends-ready", "friends-join"].contains(variant) {
         let page = dark ? Wanted.pageDark : Wanted.pageLight
-        return [NamedPoint(x: 4, y: 75, expect: .near(page, 8), what: "the sheet's ground in its margin, page " + page.hex, judged: false)]
+        return [NamedPoint(x: 4, y: 75, expect: .near(page, 8), what: "the sheet's ground in its margin, page " + page.hex, judged: placesMeasuredHere)]
     }
     guard states.contains(variant) || friends.contains(variant) || ["first-ax5", "chosen-ax5"].contains(variant) else {
         return []

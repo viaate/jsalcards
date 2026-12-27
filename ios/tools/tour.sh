@@ -190,7 +190,9 @@ start_app() {  # start_app <picture name> <screen> [more launch arguments]; 0 wh
 # settle <picture> <picture name>: takes it again until two in a row are the same, five times at most. A map says it is
 # idle once its last frame is made, and that frame can reach a slow hosted simulator's screen seconds later: on December
 # 25, 2026 the first map of a run was taken 2 s after it was idle with half of its streets not there yet. A map that
-# stays half drawn comes out the same twice, and its pixel line fails as before.
+# stays half drawn comes out the same twice, and its pixel line fails as before. A look switched in code (-tour.then) is
+# taken the same way: iOS turns its tab bar over some time later, and on December 27, 2026 a slow Mac's picture had it
+# half way, #7f7f7f on a white page.
 settle() {
   local shot=$1 name=$2 again=0
   while [ $again -lt 5 ]; do
@@ -199,7 +201,7 @@ settle() {
     if ! xcrun simctl io "$UDID" screenshot --type=png "$shot.next"; then rm -f "$shot.next"; return 0; fi
     if cmp -s "$shot" "$shot.next"; then rm -f "$shot.next"; return 0; fi
     mv "$shot.next" "$shot"
-    echo "The map in '$name' was still being drawn: taken again ($again)."
+    echo "'$name' was still being drawn: taken again ($again)."
   done
   echo "::warning::The picture '$name' was not the same twice in $again tries: the last one is kept."
 }
@@ -251,7 +253,7 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
     xcrun simctl io "$UDID" screenshot --type=png "$OUT/full/$mode/$name.png" \
       || { echo "::error::No picture of '$name' could be taken."; FAILED=1; }
   fi
-  if [ -f "$DATA/Documents/tour/$name.facts.txt" ] && [ -f "$OUT/full/$mode/$name.png" ]; then
+  if { [ -f "$DATA/Documents/tour/$name.facts.txt" ] || [[ " $* " == *" -tour.then "* ]]; } && [ -f "$OUT/full/$mode/$name.png" ]; then
     settle "$OUT/full/$mode/$name.png" "$name"
   fi
   if [ -f "$OUT/full/$mode/$name.png" ]; then
