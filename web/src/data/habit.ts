@@ -54,6 +54,30 @@ export function habitPart(id: string): number {
 const COLUMNS = 9;
 /** The fewest storms and days a row stands on. */
 const LEAST = 6;
+/** The most any number of a row can be. */
+const MOST = 9999;
+/** The two states whose records are kept for a test, by a district's id: no row of theirs is read. */
+const SEALED = /^(?:54|35)/;
+
+/** At least this many days, and those this share in 100 of the storm days or of the nearby number. */
+type Gap = readonly [days: number, ofDays: number, ofNear: number];
+/**
+ * How far apart a row's two counts must be for its tier. These are the pipeline's numbers, and there
+ * they rule: SHOWS and BIG in pipeline/snowlight/schemas/habits.py. A row the pipeline would refuse
+ * is never read here: tests/habit.test.ts holds both to one file, row by row.
+ */
+const SHOWS: Gap = [2, 5, 15];
+const BIG: Gap = [3, 10, 30];
+
+function reaches(more: number, days: number, near: number, [least, ofDays, ofNear]: Gap): boolean {
+  return more >= least && (100 * more >= ofDays * days || 100 * more >= ofNear * near);
+}
+
+/** Whether the two counts under the big words carry them (schemas/habits.py borne_out). */
+export function borneOut(tier: number, days: number, none: number, near: number): boolean {
+  if (tier === 3) return !reaches(Math.abs(none - near), days, near, SHOWS);
+  return reaches(tier > 3 ? none - near : near - none, days, near, tier % 4 === 1 ? BIG : SHOWS);
+}
 
 /** The place's row of its file, or null where there is none or it does not add up. */
 export function habitOf(
@@ -70,16 +94,18 @@ export function habitOf(
     unknown[] | undefined;
   if (row?.length !== COLUMNS) return null;
   const numbers = row.slice(1);
-  if (!numbers.every((n) => Number.isInteger(n) && (n as number) >= 0)) return null;
+  if (!numbers.every((n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MOST))
+    return null;
   const [tier, days, none, home, near, storms, winters, all] = numbers as [
     ...[number, number, number, number, number, number, number, number],
   ];
   if (tier < 1 || tier > 5 || days < storms || storms < LEAST || winters < 1 || all > 1)
     return null;
   if (none > days || home > none || near > days) return null;
-  // The big words and the counts under them never say two things: strict only with fewer days
-  // than nearby, easy only with more.
-  if (tier < 3 ? none >= near : tier > 3 && none <= near) return null;
+  // The big words and the counts under them never say two things, and none calls a charter district
+  // strict: a closing nobody filed looks just like that.
+  if (!borneOut(tier, days, none, near) || (all === 1 && tier < 3)) return null;
+  if (rows === districts && SEALED.test(ask.id)) return null;
   // A regular district's row leaves its charter schools out, so it says nothing of one.
   if (ask.charter && all !== 1) return null;
   return { part, tier: tier as Tier, days, none, home, near, storms, winters };

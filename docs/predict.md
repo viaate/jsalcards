@@ -3502,8 +3502,12 @@ row the page says nothing: a gap that luck could explain is never called "like t
 - **The two counts in the sentence must bear the tier out** (the lead's ruling, Dec 26, 2026). A
   difference *shows* from 2 days that are 5% of the storm days or 15% of the nearby number. It is
   *big* from 3 days that are 10% or 30%. Tiers 1 and 5 need a big one, else they are 2 and 4; tiers 2
-  and 4 need one that shows, and "like the rest" one that does not, else there is no row. The schema
-  looks at the two counts of every row again (`borne_out`) and refuses one they do not bear out.
+  and 4 need one that shows, and "like the rest" one that does not, else there is no row. **The six
+  numbers rule in one place**: `SHOWS` and `BIG` in `pipeline/snowlight/schemas/habits.py`, where
+  `borne_out` looks at the two counts of every row again and refuses one they do not bear out. The
+  maker of the file of rows and the site's reader hold the same six. `test_habits.py` and the site's
+  `habit.test.ts` are held to one list of rows and to the answer for every tier and every two counts
+  of up to 80 storm days (`tests/predict/golden/habit_rows.json`).
 - **The filing guard**: a closing nobody filed looks exactly like a strict school. So tiers 1 and 2
   need the same guard that lets a chance go down ("Each district's own history", above). One line in
   the file that breaks this and none of it is used.
@@ -3533,7 +3537,8 @@ works out nothing, and gives no rank and no number for it.
 by a test.
 
 The page says "had no school", never "closed": a day of school at home counts. A row that is not
-of this form, or whose tier says the other of what its counts say, is not shown.
+of this form, or that the pipeline would refuse (two counts that do not bear its tier out, a charter
+district called strict, a district of the two states with no row), is not shown.
 
 **The switch.** `predictions/latest.json` names the files by a `habits` stamp. Without it no panel asks
 for one and nothing of the block is on the page. The block's code comes with the first panel that has

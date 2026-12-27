@@ -1,7 +1,11 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Fetch } from '../files';
-import { HABIT_PARTS, HABIT_RETRY_MS, habitOf, habitPart, readHabit } from '../habit';
+import { HABIT_PARTS, HABIT_RETRY_MS, borneOut, habitOf, habitPart, readHabit } from '../habit';
 import type { HabitAsk } from '../habit';
 import { rootedFetch } from '../live-roots';
 import { DISTRICT_BUCKETS, PREDICTION_PARTS, partOf } from '../open-address';
@@ -13,6 +17,22 @@ const PRIVATE = 'A9900107';
 /** [id, tier, days, none, home, near, storms, winters, all] */
 type Row = readonly [string, ...number[]];
 const ROW: Row = [DISTRICT, 1, 12, 3, 0, 9, 8, 5, 0];
+
+/**
+ * What the pipeline takes and refuses (pipeline/tests/predict/test_habits.py, which is held to the
+ * same file): the numbers rule there, in pipeline/snowlight/schemas/habits.py.
+ */
+const RULE = JSON.parse(
+  readFileSync(
+    path.resolve(import.meta.dirname, '../../../../pipeline/tests/predict/golden/habit_rows.json'),
+    'utf8',
+  ),
+) as {
+  another: number;
+  taken: [string, ...number[]][];
+  refused: [string, [string, ...number[]]][];
+  borne_out: { days: number; rows: number; yes: number; sha256: string };
+};
 
 const file = (
   row: readonly unknown[],
@@ -86,8 +106,9 @@ describe('a place’s row', () => {
 
   it('says nothing of a charter school by a district whose row leaves its charter schools out', () => {
     const charter = { ...PUBLIC, charter: true };
-    expect(habitOf(file(rowWith({ all: 0 })), charter)).toBeNull();
-    expect(habitOf(file(rowWith({ all: 1 })), charter)).not.toBeNull();
+    const easy = { tier: 5, none: 9, near: 3 };
+    expect(habitOf(file(rowWith({ ...easy, all: 0 })), charter)).toBeNull();
+    expect(habitOf(file(rowWith({ ...easy, all: 1 })), charter)).not.toBeNull();
   });
 
   it('is nothing for a place that has none, whatever else the file holds', () => {
@@ -115,23 +136,59 @@ describe('a place’s row', () => {
       ['more nearby than days', rowWith({ near: 13 })],
       ['no winter', rowWith({ winters: 0 })],
       ['a mark that is neither', rowWith({ all: 2 })],
+      ['a charter district called strict', rowWith({ all: 1 })],
+      ['more than a row can hold', rowWith({ winters: 10_000 })],
     ];
     for (const [why, row] of wrong) {
       expect([why, habitOf(file(row), PUBLIC)]).toEqual([why, null]);
     }
   });
 
-  it('reads no row whose big words would say the other thing than its counts', () => {
-    const read = (tier: number, none: number, near: number) =>
+  it('reads no row whose big words say more than its counts show', () => {
+    const read = (tier: number, none: number, near = 4) =>
       habitOf(file(rowWith({ tier, none, near })), PUBLIC)?.tier ?? null;
-    // Strict only with fewer days than nearby, easy only with more; the middle says neither.
-    for (const tier of [1, 2]) {
-      expect([read(tier, 3, 4), read(tier, 4, 4), read(tier, 5, 4)]).toEqual([tier, null, null]);
+    // Of 12 days, 4 nearby: 2 days apart is a difference one can see, 3 a large one. The clear words
+    // need the large one, the mild ones the other, each to its own side, and the middle neither.
+    const taken = (tier: number) =>
+      [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((none) => read(tier, none) !== null);
+    expect([1, 2, 3, 4, 5].map(taken)).toEqual([
+      [0, 1],
+      [0, 1, 2],
+      [3, 4, 5],
+      [6, 7, 8],
+      [7, 8],
+    ]);
+  });
+
+  it('takes the rows the pipeline takes and refuses those it refuses', () => {
+    const read = ([why, row]: readonly [string, readonly [string, ...number[]]]) =>
+      habitOf(file(row, 'districts', why === 'another part' ? { part: RULE.another } : {}), {
+        ...PUBLIC,
+        id: row[0],
+      })?.tier ?? null;
+    expect(RULE.taken.map((row) => read(['taken', row]))).toEqual(RULE.taken.map((row) => row[1]));
+    expect(RULE.refused.filter((one) => read(one) !== null)).toEqual([]);
+    expect(RULE.refused.length).toBeGreaterThan(20);
+  });
+
+  it('finds a tier borne out exactly where the pipeline does, for every count up to 80 days', () => {
+    const said: string[] = [];
+    for (let days = 0; days <= RULE.borne_out.days; days += 1) {
+      for (const tier of [1, 2, 3, 4, 5]) {
+        for (let none = 0; none <= days; none += 1) {
+          for (let near = 0; near <= days; near += 1) {
+            said.push(borneOut(tier, days, none, near) ? '1' : '0');
+          }
+        }
+      }
     }
-    expect([read(3, 3, 4), read(3, 4, 4), read(3, 5, 4)]).toEqual([3, 3, 3]);
-    for (const tier of [4, 5]) {
-      expect([read(tier, 3, 4), read(tier, 4, 4), read(tier, 5, 4)]).toEqual([null, null, tier]);
-    }
+    const text = said.join('');
+    expect({
+      days: 80,
+      rows: text.length,
+      yes: said.filter((one) => one === '1').length,
+      sha256: createHash('sha256').update(text).digest('hex'),
+    }).toEqual(RULE.borne_out);
   });
 
   it('reads no file that is not this one', () => {

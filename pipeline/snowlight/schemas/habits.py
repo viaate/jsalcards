@@ -58,16 +58,34 @@ type SchoolHabit = tuple[
 """The same of a private school with days of its own, by its own id."""
 
 
+type Gap = tuple[int, int, int]
+"""How large a difference between a row's two counts must be: at least this many days, and those at
+least this share in 100 of its storm days or this share in 100 of the nearby number."""
+
+SHOWS: Final[Gap] = (2, 5, 15)
+"""A difference a reader can see in the two counts: what tiers 2 and 4 need and tier 3 may not
+have. **These six numbers rule** (the lead's ruling, Dec 26, 2026; docs/predict.md, "How easily a
+school closes"): the file of rows is made by them, a file here that breaks them is refused, and the
+site's reader (web/src/data/habit.ts) holds the same six. tests/predict/golden/habit_rows.json
+keeps all of them equal, row by row."""
+BIG: Final[Gap] = (3, 10, 30)
+"""A difference that is large at a glance: what tiers 1 and 5 need."""
+
+
+def _reaches(more: int, days: int, near: int, gap: Gap) -> bool:
+    """Whether ``more`` days are such a difference (whole numbers all through)."""
+    least, of_days, of_near = gap
+    return more >= least and (100 * more >= of_days * days or 100 * more >= of_near * near)
+
+
 def borne_out(tier: int, days: int, none: int, near: int) -> bool:
-    """Whether a tier is carried by the counts its own sentence shows: 1 and 5 by 2 days or more,
-    2 and 4 by one, and 3 by no more than the rule's small step (a day, or 15% of the days) and
-    what rounding ``near`` can add. The rule never finds a tier these refuse; one the page said
-    before can be."""
-    more = none - near
+    """Whether a tier is carried by the counts its own sentence shows: 1 and 5 by a difference
+    that is :data:`BIG`, 2 and 4 by one that :data:`SHOWS`, each to its own side, and 3 by none
+    that shows."""
     if tier == MIDDLE:
-        return abs(more) < max(1.0, 0.15 * days) + 0.5
-    least = 2 if tier in {1, 5} else 1
-    return (more if tier > MIDDLE else -more) >= least
+        return not _reaches(abs(none - near), days, near, SHOWS)
+    more = none - near if tier > MIDDLE else near - none
+    return _reaches(more, days, near, BIG if tier in {1, 5} else SHOWS)
 
 
 def _check_row(row: DistrictHabit | SchoolHabit) -> None:

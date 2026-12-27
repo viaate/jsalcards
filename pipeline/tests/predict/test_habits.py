@@ -10,7 +10,9 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Final
 
+import numpy as np
 import pytest
+from numpy.typing import NDArray
 from pydantic import ValidationError
 
 from predict import world
@@ -21,7 +23,7 @@ from snowlight.predict.config import OwnPartSettings, PredictConfig
 from snowlight.predict.geography import state_of_leaid
 from snowlight.predict.habit_files import NAMES
 from snowlight.predict.publish import State
-from snowlight.schemas.habits import HabitFile
+from snowlight.schemas.habits import HabitFile, borne_out
 from snowlight.schemas.predictions import PredictionsFile, PredictionsPart
 
 KEY: Final = "v1/predictions/latest.json"
@@ -142,8 +144,8 @@ def test_a_district_the_directory_does_not_have_has_no_row(
 def test_the_stamp_is_the_rows_and_the_rule_and_not_the_day(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    rows = [(leaid, tier, 16, 8 + tier - 3, 0, 8, 16, 2, 0) for leaid, tier in
-            (("9900001", 3), ("9900002", 4), ("9900003", 5))]  # fmt: skip
+    rows = [(leaid, tier, 16, none, 0, 8, 16, 2, 0) for leaid, tier, none in
+            (("9900001", 3, 8), ("9900002", 4, 10), ("9900003", 5, 11))]  # fmt: skip
     first = habit_files.files(rows, MADE)
     assert habit_files.files(rows[::-1], MADE + timedelta(days=9)).stamp == first.stamp
     assert habit_files.files(rows[1:], MADE).stamp != first.stamp
@@ -154,24 +156,55 @@ def test_the_stamp_is_the_rows_and_the_rule_and_not_the_day(
     assert habit_files.stamp_on(lambda _name: b"not one of ours") is None
 
 
+RULE: Final = json.loads((Path(__file__).parent / "golden" / "habit_rows.json").read_text())
+"""Rows that are taken and rows that are refused, and every pair of counts by what it bears out:
+the pipeline (here) and the site's reader (web/src/data/tests/habit.test.ts) are held to this one
+file."""
+
+
+@pytest.mark.parametrize("row", RULE["taken"], ids=lambda row: "-".join(map(str, row)))
+def test_a_row_that_can_be_true_is_taken(row: list[Any]) -> None:
+    found = HabitFile.model_validate({**_empty(int(row[0]) % 127), "districts": (tuple(row),)})
+    assert found.districts == (tuple(row),)
+
+
 @pytest.mark.parametrize(
-    ("row", "why"),
-    [
-        (("9900017", 3, 16, 17, 0, 8, 16, 2, 0), "add up"),
-        (("9900017", 3, 16, 8, 9, 8, 16, 2, 0), "add up"),
-        (("9900017", 3, 16, 8, 0, 8, 5, 2, 0), "too little"),
-        (("9900017", 4, 16, 8, 0, 8, 16, 2, 0), "bear out"),
-        (("9900017", 2, 16, 8, 0, 8, 16, 2, 0), "bear out"),
-        (("9900017", 1, 16, 7, 0, 8, 16, 2, 0), "bear out"),
-        (("9900017", 5, 16, 9, 0, 8, 16, 2, 0), "bear out"),
-        (("9900017", 3, 16, 3, 0, 8, 16, 2, 0), "bear out"),
-        (("9900017", 2, 16, 4, 0, 8, 16, 2, 1), "charter"),
-        (("9900018", 3, 16, 8, 0, 8, 16, 2, 0), "another part"),
-    ],
+    ("why", "row"), RULE["refused"], ids=lambda told: told if isinstance(told, str) else ""
 )
-def test_a_row_that_cannot_be_true_is_refused(row: tuple[Any, ...], why: str) -> None:
+def test_a_row_that_cannot_be_true_is_refused(why: str, row: list[Any]) -> None:
+    part = RULE["another"] if why == "another part" else int(row[0]) % 127
     with pytest.raises(ValidationError, match=why):
-        HabitFile.model_validate({**_empty(113), "districts": (row,)})
+        HabitFile.model_validate({**_empty(part), "districts": (tuple(row),)})
+
+
+def _as_made(tier: int, days: int) -> NDArray[np.bool_]:
+    """Whether the maker of the file of rows keeps a tier beside each two counts of ``days`` (none
+    by near): its own lines, in its own numbers."""
+    none, near = np.meshgrid(np.arange(days + 1), np.arange(days + 1), indexing="ij")
+    more = none - near
+    size = np.abs(more)
+    shows = (size >= 2) & ((size >= 0.05 * days) | (size >= 0.15 * near))
+    big = (size >= 3) & ((size >= 0.10 * days) | (size >= 0.30 * near))
+    side = more > 0 if tier > 3 else more < 0
+    return ~shows if tier == 3 else (big if tier in {1, 5} else shows) & side
+
+
+def test_a_tier_is_borne_out_exactly_where_the_file_of_rows_keeps_it() -> None:
+    """Every tier, storm days, days without school and nearby number up to 80 days."""
+    said: list[str] = []
+    for days in range(RULE["borne_out"]["days"] + 1):
+        counts = range(days + 1)
+        for tier in range(1, 6):
+            found = [borne_out(tier, days, none, near) for none in counts for near in counts]
+            assert found == _as_made(tier, days).ravel().tolist(), (tier, days)
+            said.append("".join("1" if yes else "0" for yes in found))
+    text = "".join(said)
+    assert RULE["borne_out"] == {
+        "days": 80,
+        "rows": len(text),
+        "yes": text.count("1"),
+        "sha256": hashlib.sha256(text.encode()).hexdigest(),
+    }
 
 
 @pytest.mark.parametrize("fips", ["54", "35"])
