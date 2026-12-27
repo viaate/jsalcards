@@ -299,8 +299,17 @@ test.describe('the open site', () => {
     const fold = page.locator('details', { hasText: pagesCopy.districts });
     await expect(fold).not.toHaveAttribute('open');
     await fold.locator('summary').click();
-    const other = page.getByRole('link', { name: pagesCopy.schoolsByState });
-    await other.scrollIntoViewIfNeeded();
+    // They read the list they opened, at the top of the window. Chrome goes back to the line of
+    // text it had there, and up to 141 at least (CI's) it was up to 14 px off when that was a line
+    // in the middle of a paragraph, on a page of any kind; 159 is not. A list's own top it finds.
+    // The window is as low as what is left of the page from there, whatever the hour puts below it.
+    const rest = await fold.evaluate(
+      (one) => document.body.getBoundingClientRect().bottom - one.getBoundingClientRect().top,
+    );
+    await page.setViewportSize({ width: 393, height: Math.floor(rest) });
+    await fold.evaluate((one) => {
+      one.scrollIntoView();
+    });
     // The page's own size too: a place that differs because the page does says so.
     const place = (): Promise<{ from: number; height: number; main: number }> =>
       page.evaluate(() => ({
@@ -309,8 +318,16 @@ test.describe('the open site', () => {
         main: scrollY + (document.querySelector('main')?.getBoundingClientRect().top ?? 0),
       }));
     const left = await place();
-    expect(left.from).toBeGreaterThan(0);
-    await other.click();
+    // Further down than the page goes while the list is folded.
+    const folded = await fold.evaluate((one) => {
+      const rows = one.lastElementChild?.getBoundingClientRect().height ?? 0;
+      return document.documentElement.getBoundingClientRect().height - rows - innerHeight;
+    });
+    expect(left.from).toBeGreaterThan(folded);
+    // Clicked where it is: a pointer would scroll to it first.
+    await page.getByRole('link', { name: pagesCopy.schoolsByState }).evaluate((one) => {
+      (one as HTMLElement).click();
+    });
     await expect(page).toHaveURL(`${site}/schools/`);
     await page.goBack();
     await expect(page).toHaveURL(`${site}/schools/ks/`);

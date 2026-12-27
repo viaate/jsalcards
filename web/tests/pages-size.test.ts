@@ -148,7 +148,12 @@ describe('a page with its head and body apart, and no class on its first lines',
       expect(head.querySelector('link[rel=canonical]'), file).not.toBeNull();
       expect(head.querySelector('script[type="application/ld+json"]'), file).not.toBeNull();
       expect(body.firstElementChild?.tagName, file).toBe('HEADER');
-      expect(body.querySelector('meta,title,link,script'), file).toBeNull();
+      expect(body.querySelector('meta,title,link,script[type]'), file).toBeNull();
+      // One script may stand there, as the last thing on a page with rows to open: it opens them again.
+      const folds = body.querySelector('details') !== null;
+      const scripts = [...body.querySelectorAll('script')];
+      expect(scripts.length, file).toBe(folds ? 1 : 0);
+      if (folds) expect(scripts[0], file).toBe(body.lastElementChild);
     }
   });
 
