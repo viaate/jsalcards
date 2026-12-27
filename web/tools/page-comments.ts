@@ -1,30 +1,48 @@
+import { minifySync } from 'vite';
 import type { Plugin } from 'vite';
 
 /**
- * The map's built page without the words written for its readers: index.html explains itself in
- * HTML comments and in its inline scripts' line comments, and a phone downloads none of them,
- * nor the space those scripts' lines are set in by
- * (e2e/shell.spec.ts PAGE_GZIP_BUDGET). A marker comment, `<!-- name:part:start -->` and the
- * like, stays, since the build's own scripts look for them (scripts/build-geo.mjs geo:still).
+ * The map's built page without what is there for its readers alone: index.html explains itself in
+ * HTML comments and in its inline scripts' comments, and sets its markup and those scripts in by
+ * lines, and a phone downloads none of it (e2e/shell.spec.ts PAGE_GZIP_BUDGET). A marker comment,
+ * `<!-- name:part:start -->` and the like, stays, since the build's own scripts look for them
+ * (scripts/build-geo.mjs geo:still).
  */
 const COMMENT = /[ \t]*<!--([\s\S]*?)-->[ \t]*\n?/gu;
 const MARKER = /^ [\w-]+(?::[\w-]+)* $/u;
 /** A classic inline script: no src and no type, or a JavaScript one. */
 const SCRIPT =
   /(<script(?![^>]*\bsrc=)(?![^>]*\btype="(?!text\/javascript")[^"]*")[^>]*>)([\s\S]*?)(<\/script>)/gu;
-/** A line that is only a line comment. */
-const LINE_COMMENT = /^[ \t]*\/\/[^\n]*\n/gmu;
-
-/** The space a line is set in by. */
-const INDENT = /^[ \t]+/gmu;
+/** What keeps its lines: a script, a style sheet, and text shown or kept as it is written. */
+const WHOLE = /(<(script|style|pre|textarea|template)\b[\s\S]*?<\/\2\s*>)/giu;
+/** A line's end with the space around it, which HTML reads as one space. */
+const LINE = /[ \t]*\n\s*/gu;
 
 /**
- * A script's code without its whole-line comments and its lines' indent. Only where no line
- * of it can be inside a string or a template: none has a backquote and none ends in a backslash.
+ * A classic script's code minified, its own names inside functions shortened and its globals
+ * kept; one the minifier cannot read is left as it is. No syntax newer than ES2019, so an older
+ * browser runs what it ran before.
  */
 export function leanScript(code: string): string {
-  if (code.includes('`') || code.includes('\\\n')) return code;
-  return code.replace(LINE_COMMENT, '').replace(INDENT, '');
+  if (code.trim() === '') return code;
+  const out = minifySync('inline.js', code, {
+    module: false,
+    compress: { target: 'es2019' },
+    mangle: { toplevel: false },
+  });
+  // A "</script" inside a string comes out escaped, so none ends the element early.
+  return out.errors.length > 0 ? code : out.code.trim();
+}
+
+/** The markup with each line's end and indent as one space; WHOLE's elements as they are. */
+export function joinLines(html: string): string {
+  let out = '';
+  let from = 0;
+  for (const match of html.matchAll(WHOLE)) {
+    out += html.slice(from, match.index).replace(LINE, ' ') + match[0];
+    from = match.index + match[0].length;
+  }
+  return out + html.slice(from).replace(LINE, ' ');
 }
 
 /** The page without its comments, its markers kept. */
@@ -44,7 +62,7 @@ export function pageComments(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler(html, context) {
-        return context.path === '/index.html' ? dropComments(html) : html;
+        return context.path === '/index.html' ? joinLines(dropComments(html)) : html;
       },
     },
   };

@@ -142,7 +142,7 @@ export default defineConfig(({ mode }) => {
       // Service worker and manifest links; the page registers the worker after load (src/pwa).
       // The notifications' part of the worker, written beside it (tools/push-worker.ts).
       isVitest ? [] : [VitePWA(pwaOptions()), pwaHead(), pushWorker(import.meta.dirname)],
-      // Last: the built page without the comments written for its readers (tools/page-comments.ts).
+      // Last: the built page without what is there for its readers alone (tools/page-comments.ts).
       pageComments(),
     ],
     // Component tests mount into jsdom, so they need Svelte's browser build.
