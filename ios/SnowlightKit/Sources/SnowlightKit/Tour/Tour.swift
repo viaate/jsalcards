@@ -100,6 +100,9 @@
 //                                 Map tab in code after the first frame, through the tab
 //                                 bar's own selection: the one view the host makes is shown
 //                                 in the Map tab's page (M3 2.4 item 2, lead ruling MV-1)
+//     -tour.thenTab back          with -tour.fixture and no map: after the first frame select Settings in code, and
+//                                 0.6 seconds later My School again, the words 0.6 seconds after that: iOS can leave the
+//                                 chosen tab dark on dark glass when the ground under the bar changes on such a way
 //     -tour.callit <state>        with -tour.screen callit only: the Call it game on a made-up
 //                                 book and fixture (TourCallIt.swift): free, unpicked, sure, picked, chosen, on, sold,
 //                                 won, closed, waits, told, asks, first or town
@@ -241,6 +244,8 @@ struct TourPlan: Sendable {
     let camera: TourCamera?
     /// The tab to select in code after the first frame, or nil (-tour.thenTab).
     let thenTab: ScreenID?
+    /// True when the launch goes to Settings and back to My School in code before its words (-tour.thenTab back).
+    let comesBack: Bool
     /// True when the launch makes the map behind the panels: behind Pick or Search, the whole country
     /// with the tour's lights, in the open Duo's room (-tour.lights with -tour.room open), or behind My
     /// School drawn from a fixture, the made-up town round the school (-tour.lights town).
@@ -367,16 +372,26 @@ struct TourPlan: Sendable {
             }
         }
         var thenTab: ScreenID?
+        var comesBack = false
         if let tabName = defaults.string(forKey: "tour.thenTab") {
             guard case .shell = show else {
                 Tour.note("tour.thenTab is read only with a screen of the shell, not " + screenName)
                 return nil
             }
-            guard tabName == "map" else {
-                Tour.note("tour.thenTab is read only as map, not " + tabName)
+            switch tabName {
+            case "map":
+                thenTab = ScreenID.map
+            case "back":
+                let switches = defaults.string(forKey: "tour.then") != nil || defaults.string(forKey: "tour.outsideThen") != nil
+                guard screenName == "myschool", fixture != nil, camera == nil, defaults.string(forKey: "tour.lights") == nil, !switches else {
+                    Tour.note("tour.thenTab back is read only with the screen myschool and a fixture, and no camera, lights or switch")
+                    return nil
+                }
+                comesBack = true
+            default:
+                Tour.note("tour.thenTab is read only as map or back, not " + tabName)
                 return nil
             }
-            thenTab = ScreenID.map
         }
         var behindPanel = false
         if defaults.string(forKey: "tour.lights") != nil && camera == nil {
@@ -425,6 +440,7 @@ struct TourPlan: Sendable {
             fixture: fixture,
             camera: camera,
             thenTab: thenTab,
+            comesBack: comesBack,
             behindPanel: behindPanel,
             measures: measures
         )
@@ -673,6 +689,10 @@ struct TourStage: ViewModifier {
                 }
                 if plan.measures {
                     TourMeasure.run(for: plan)
+                    return
+                }
+                if plan.comesBack {
+                    Tour.goAndComeBack(for: plan, shownWith: store, layout: layout, selection: selection)
                     return
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
@@ -1156,6 +1176,21 @@ enum Tour {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                 Tour.mapTabReady = true
                 Tour.maybeFinishMap()
+            }
+        }
+    }
+
+    /// Goes to Settings and back to My School, through the tab bar's own selection, and writes the words there.
+    static func goAndComeBack(for plan: TourPlan, shownWith store: AppearanceStore, layout: OutsideScreenStore, selection: Binding<ScreenID>) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            selection.wrappedValue = ScreenID.settings
+            Tour.note("selected the tab " + Tour.name(of: ScreenID.settings) + " in code, through the tab bar's own selection")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                selection.wrappedValue = ScreenID.mySchool
+                Tour.note("selected the tab " + Tour.name(of: ScreenID.mySchool) + " in code, through the tab bar's own selection")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    Tour.writeWords(for: plan, shownWith: store, layout: layout)
+                }
             }
         }
     }

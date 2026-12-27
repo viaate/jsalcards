@@ -22,8 +22,9 @@
 // and 16d), never onto the map's ground. Where the page springs back below its rest, that ground goes down with it,
 // out of sight under the panel's own: it never stays behind as a second panel.
 //
-// Call it's page ends at the bar's top edge (`endsAtBar`), as its pictures with flakes have it: it is full of buttons and
-// numbers, and none is half read behind the bar's glass.
+// My School's page and Call it's end at the bar's top edge (`endsAtBar`), as Call it's pictures with flakes have it: no word,
+// number or button is half read behind the bar's glass, and the glass has one ground, on which the chosen tab is read.
+// On the closed iPhone Duo, whose bar stands at the side, they end over the home indicator, where a line was cut in half.
 
 import SnowlightCore
 import SwiftUI
@@ -41,7 +42,7 @@ struct PanelStage<Content: View>: View {
     let kept: KeptScroll
     /// The room under the content where the panel rests at the window's foot, above the tab bar.
     let foot: CGFloat
-    /// Whether the page ends at the tab bar's top edge and does not run on behind its glass.
+    /// Whether the page ends at the tab bar's top edge (the home indicator's, where the bar stands at the side) and does not run on behind it.
     let endsAtBar: Bool
     /// Called at a tap on the map where no school is; nil where one does nothing.
     let tapped: (() -> Void)?
@@ -96,8 +97,7 @@ struct PanelStage<Content: View>: View {
                     insets: insets,
                     kept: kept,
                     foot: foot,
-                    // On the closed Duo the bar stands at the side.
-                    endsAtBar: endsAtBar && shape == PanelShape.bottomBar,
+                    endsAtBar: endsAtBar,
                     tapped: tapped,
                     leaves: showAll,
                     content: content

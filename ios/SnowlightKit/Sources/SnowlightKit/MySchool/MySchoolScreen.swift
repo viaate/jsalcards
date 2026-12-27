@@ -169,6 +169,7 @@ struct MySchoolScreen: View {
                 callout: model.callout,
                 marker: model.marker,
                 kept: pushed == nil ? kept : keptWhy,
+                endsAtBar: true,
                 tapped: openMap
             ) {
                 if let page = pushed, let chance = model.drawnChance {

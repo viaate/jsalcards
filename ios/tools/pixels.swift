@@ -2195,9 +2195,9 @@ struct TabGlyph {
     let least: Double
 }
 
-/// On the pictures with "How cooked are you" over the tab bar. That block is a night with a hill of snow, whatever the look: under
-/// the bar the first turns iOS's glass dark in the light look (-cooked-1-xxxl), the second turns it light in the dark look
-/// (dark-myschool-cooked-1). The glyph stood there at 1.3 to 1 and 1.0 to 1 while its color was the app's look's; the other pictures
+/// On the pictures with "How cooked are you" at the tab bar, and on the way back to it from Settings (-back). That block is a night
+/// with a hill of snow, whatever the look: while the page ran on under the bar the first turned iOS's glass dark in the light look
+/// (-cooked-1-xxxl), the second turned it light in the dark look (dark-myschool-cooked-1). The glyph stood there at 1.3 to 1 and 1.0 to 1 while its color was the app's look's; the other pictures
 /// have 4 to 1 and more.
 func chosenTab(for picture: String) -> TabGlyph? {
     guard picture.hasPrefix("light-myschool-cooked-") || picture.hasPrefix("dark-myschool-cooked-"), !picture.contains("-why") else {

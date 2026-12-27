@@ -487,7 +487,7 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 183 pictures equal
+it is ready; the words of 184 pictures equal
 `tools/tour-words/`, 92 on the app jobs (93 pictures with the probe, whose file is printed only) and 91
 on the `map` job: every picture that came with version 4, the two of a town typed, the two of the map on a quiet day, the five of its dots, the map moved to one state with no school and Settings with none, the eight of
 the map with nothing on it or in the open Duo's room with no school, 15 at the largest text
@@ -591,7 +591,7 @@ left and the top:
 | `duo-closed-*-map` (no school picked) | down x 90% from y 58% to 96%; 90%, 40% | something of the side controls at least 60 from the map's ground; that ground, printed only |
 | `duo-closed-*-callit` (no school picked) | from x 30% to 52%: y 36% to 40%, 45% to 49%, 57% to 60% | at least 40 from the ground (the glyph), then 60 (the words, the button) |
 | `duo-closed-*-settings*` | across y 42%: x 2% to 4%, and x 41% to 42% | the chosen tile's ring (at least 60 from the page) at the first place with Beside the map, at the second with Under the controls (`-under`, `-chose-under`, `-kept`); the other place the page (within 12) |
-| `<look>-myschool-cooked-{1,3,5,closed,show}`, and `-1` at the largest of the standard text sizes (`-1-xxxl`) and at the largest of all (`-1-ax5`) | the roof of the chosen tab's house (64.5 to 69 across, 808 to 811 pt), and the glass of its capsule on both sides (39 to 53 and 81 to 95 across, 805 to 825 pt) | the roof's middle shade at least 3 to 1 from every point of that glass, as the web counts contrast (WCAG 1.4.11): the block's night turns the bar's glass dark in the light look, its snow turns it light in the dark look, and the chosen tab has to turn with it |
+| `<look>-myschool-cooked-{1,3,5,closed,show,back}` (`-back`: after a look at Settings), and `-1` at the largest of the standard text sizes (`-1-xxxl`) and at the largest of all (`-1-ax5`) | the roof of the chosen tab's house (64.5 to 69 across, 808 to 811 pt), and the glass of its capsule on both sides (39 to 53 and 81 to 95 across, 805 to 825 pt) | the roof's middle shade at least 3 to 1 from every point of that glass, as the web counts contrast (WCAG 1.4.11): while the block's night lay behind the bar it turned the glass dark in the light look, its snow turned it light in the dark look, and the chosen tab did not always turn with it; now the page ends at the bar, over the panel's own ground |
 
 The tab and tile places were measured on the small iPhone 17 Pro pictures of iOS app run
 42914332720 (iOS 26.5), and hold the same in run 42898061415: the chosen capsule 20 away
@@ -2506,7 +2506,7 @@ put on by one tap from the first page: a side, an amount, the button. The button
 sells them overlap, so for one second after the first is tapped the other does nothing: a second tap in the same place does not sell what the first put on
 (`CallItScreen.sellsAfter`; `testTwoQuickTapsOnPutSellNothing`).
 
-*Seen whole.* The page ends at the tab bar's top edge (`endsAtBar`, `Panel/PanelStage.swift`; My School's runs on behind the glass): under
+*Seen whole.* The page ends at the tab bar's top edge (`endsAtBar`, `Panel/PanelStage.swift`), as My School's does: under
 it lies the panel's own ground, into which the page fades over the bar's first 16 pt, so no button and no number is half read there. With
 the last result's card still over the question the button, or the line under it, could end under the bar. So a tap on a tile, and one on an amount, which brings the button,
 take the page up until all of it stands over the bar (`pageShows`, `KeepsScroll`; at once with less motion), and do nothing where it
