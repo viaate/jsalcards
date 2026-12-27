@@ -41,6 +41,16 @@ enum MapResources {
         MapResources.folder()?.appendingPathComponent(path, isDirectory: false).absoluteString
     }
 
+    /// No license, as the page that shows one starts.
+    static let noLicense: URL? = nil
+
+    /// The licenses that travel with the app: the map engine's, in the app's own bundle, and the map's letters', in the kit's.
+    static var licenses: [URL] {
+        let engine: [URL] = Bundle.main.urls(forResourcesWithExtension: AppFileKind.license, subdirectory: nil) ?? []
+        let letters: URL? = MapResources.folder()?.appendingPathComponent(MapNames.lettersLicense, isDirectory: false)
+        return engine + [letters].compactMap { file in file }
+    }
+
     /// One of the credit's links (MapNames), as an address a person can open.
     static func link(_ address: String) -> URL? {
         URL(string: address)

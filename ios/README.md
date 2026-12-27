@@ -2711,7 +2711,8 @@ server keep once a person turns them on (Device ID, User ID, Gameplay Content an
 the two kinds of system call Apple wants a reason for, the app's own settings (`CA92.1`) and the time since the
 phone started (`35F9.1`, `Net/DeviceClock.swift`). The card's has those two and nothing collected, and the widgets' the second alone. A new use of such a call is added there in the same commit.
 `ITSAppUsesNonExemptEncryption` is NO: the app has only iOS's own https. `App/MapLibre-LICENSE.txt` is the map
-engine's license, which must travel with it. At the foot of Settings: whose app this is, and the ways to
+engine's license, which must travel with it: "Licenses", beside Support at the foot of Settings, opens it and the letters' (`Map/Fonts/OFL.txt`)
+in iOS's own preview. At the foot of Settings: whose app this is, and the ways to
 Support and to the app's own privacy policy, `?app-privacy` ("When this copy stops opening", below); the site's
 policy speaks of accounts, which the app does not have, and of alerts by e-mail. The page in the App Store gives the same
 address. A copy from TestFlight or the App

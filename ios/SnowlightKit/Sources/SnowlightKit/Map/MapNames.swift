@@ -51,6 +51,9 @@ enum MapNames {
         "ofm-road-tunnel", "ofm-road-casing", "ofm-road", "ofm-bridge-casing", "ofm-bridge", "ofm-label-street", "ofm-label-major-road",
     ]
 
+    /// The license of the map's letters, below Map/.
+    static let lettersLicense = "Fonts/OFL.txt"
+
     /// The credit's links, as the site's are.
     static let openFreeMap = "https://openfreemap.org"
     static let openMapTiles = "https://www.openmaptiles.org/"

@@ -470,6 +470,8 @@ enum AppWords {
     // Who does not make the app, and whose map it draws, at the foot of Settings (the App Store version).
     /// Approved: lead, Dec 26 2026: whose app it is not, and that it can be wrong.
     static let notBySchool = ShownText("Not made by a school or government. It can be late or wrong, so check with your school.")
+    /// Approved: the owner, Dec 27 2026: beside Support, what opens the licenses of the map's engine and its letters.
+    static let licenses = ShownText("Licenses")
     /// Approved: lead, Dec 26 2026: under it, before the two whose map data the maps are drawn from, each a link.
     static let mapData = ShownText("Map data")
     /// Approved: lead, Dec 26 2026: the first of the two.

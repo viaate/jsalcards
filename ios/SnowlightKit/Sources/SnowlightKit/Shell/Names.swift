@@ -134,6 +134,12 @@ struct MadeUpNight {
     }
 }
 
+/// The files of the app's own bundle (ios/App), by their kind.
+enum AppFileKind {
+    /// The map engine's license, which must travel with the app, is the one text file there.
+    static let license = "txt"
+}
+
 /// One of the app's own glyphs: approved draft 3's drawings, each one flat filled path in
 /// Glyphs.xcassets, drawn as a template in the color around it (the app's icon, beside them, in its own
 /// colors). It gives its image and nothing else.

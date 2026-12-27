@@ -267,6 +267,24 @@ final class SchoolsTapTests: XCTestCase {
         app.terminate()
     }
 
+    /// The foot of Settings: "Licenses" opens the map engine's license as it came, in iOS's own preview.
+    @MainActor
+    func testTheLicensesOpen() throws {
+        let app = start("ui-schools-licenses", screen: "settings", schools: "two")
+        let licenses = button("Licenses", in: app)
+        expect(licenses, State.there, "Settings has the licenses at its foot")
+        for _ in 1...4 where !licenses.isHittable || licenses.frame.maxY > button("My School", in: app).frame.minY {
+            app.swipeUp()
+        }
+        expect(licenses, State.tappable, "they can be tapped")
+        licenses.tap()
+        expect(saying(startingWith: "MapLibre-LICENSE", in: app), State.there, "and the map engine's opens")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.terminate()
+    }
+
     /// A home school that is no longer listed: the next saved one is the home school, with a line that
     /// names the lost one, which Settings keeps. A tap on it has it looked for again and makes it no home
     /// school; the line goes once the person takes it off the list.

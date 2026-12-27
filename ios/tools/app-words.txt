@@ -216,6 +216,7 @@ approved	lead R38, on My School after a sixth school is made the home school: be
 approved	lead R38, on My School after a sixth school is made the home school: after that name	was taken off.
 approved	lead R38, the same line, where no name was kept with that school	one
 approved	the lead, Dec 26, 2026: for the App Store, at the foot of Settings: whose app it is not, and that it can be wrong	Not made by a school or government. It can be late or wrong, so check with your school.
+approved	the owner, Dec 27, 2026: at the foot of Settings, beside Support: opens the licenses of the map's engine and of its letters	Licenses
 approved	the lead, Dec 26, 2026: at the foot of Settings, before the two links to whose map data is drawn	Map data
 approved	the lead, Dec 26, 2026: the first of those links	OpenMapTiles
 approved	the lead, Dec 26, 2026: the second of those links	OpenStreetMap

@@ -14,6 +14,7 @@ Beside the map
 Under the controls
 Not made by a school or government. It can be late or wrong, so check with your school.
 Support
+Licenses
 Map data
 OpenMapTiles
 OpenStreetMap
