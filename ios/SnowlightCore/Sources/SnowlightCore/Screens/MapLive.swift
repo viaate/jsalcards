@@ -149,6 +149,8 @@ public struct MapControls: Equatable, Sendable {
     public let credit: MapCredit
 
     public static let standard: MapControls = MapControls(locate: SiteWords.mapLocate, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
+    /// The same on the map behind My School and Call it, whose one button is there once a hand has moved it.
+    public static let behind: MapControls = MapControls(locate: AppWords.backToSchool, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
     /// The same with no school on the map.
     public static let country: MapControls = MapControls(locate: AppWords.wholeCountry, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
 }

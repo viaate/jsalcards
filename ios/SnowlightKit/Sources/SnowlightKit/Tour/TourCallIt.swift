@@ -29,6 +29,9 @@
 //     -tour.callit first    the same Monday evening for a person who has never picked: a new book
 //     -tour.callit break    December 24, 8:20 PM (tour-callit-break): no pick until the winter break is over
 //
+// Read with the screen callit, and on a launch with the made-up town behind My School (TourMap.swift), whose Call it tab
+// then has the game over that same map.
+//
 // Each starts from a made-up book below, kept in a settings store of the tour's own and read
 // from there, as the app reads its own; the app's own game is never touched. The game stands at its last
 // fixture's moment. A launch that names another state, or whose
@@ -70,7 +73,7 @@ enum TourCallIt {
     }
 
     private static var state: String? {
-        TourPlan.ofThisLaunch?.screen == ScreenID.callIt ? UserDefaults.standard.string(forKey: "tour.callit") : nil
+        TourPlan.ofThisLaunch?.screen == ScreenID.callIt || Tour.showsTown ? UserDefaults.standard.string(forKey: "tour.callit") : nil
     }
 
     private static func made() -> CallItStore? {

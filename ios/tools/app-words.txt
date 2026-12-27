@@ -154,6 +154,7 @@ approved	owner, R28 (all yes): owner question 14, the line when the app cannot r
 pending	PENDING OWNER: under that line on My School, a school's page and Call it: what happens next with no tap	It tries again by itself.
 pending	PENDING OWNER: in its place on the two pages, where iOS says that the phone is on no network	You’re offline. This page comes back by itself.
 pending	PENDING OWNER: VoiceOver, the map's globe with no school picked, which goes back to the whole country	Show the whole country
+pending	PENDING OWNER: VoiceOver, the round button on the map behind My School and Call it, once that map was moved, which takes it back	Back to your school
 pending	PENDING OWNER: the first words of the line above alone, on the map in the day's place, with nothing ever read	You’re offline
 pending	PENDING OWNER: the button under them, which reads at once (the site has these words on such a button)	Try again
 pending	PENDING OWNER: under the grey shapes of a page, once they have stood for 8 seconds	Still loading. This is taking longer than usual.

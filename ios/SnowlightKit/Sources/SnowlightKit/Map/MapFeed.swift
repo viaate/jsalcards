@@ -24,12 +24,12 @@
 // is no longer true (a clock's 3:30 PM or midnight, the end of "Live"), or the phone's clock was set anew. The
 // rows, a school's page and a card are made again at every step of the live school's, as My School is.
 //
-// The map behind the panels waits for nothing. It is only the strip of map around one school, so it is
+// The map behind the panels waits for nothing. It opens as the strip of map around one school, so it is
 // made at once, without the archive that holds the dots of every school there is, and it stands at the
 // school from the first page on: where that is, is kept with the school from the time it was picked
-// (`expect`). Its lights come when the files have. Only on the open iPhone Duo, where the map is most of
-// what is seen and a dot on it can be tapped, does it read the archive too, once the list says where that
-// is (`opened`); the bundled outline of the country is what the app opens on there, whatever the network
+// (`expect`). Its lights come when the files have, and every school's dot once the list says where the archive
+// is, since a hand can move it to any place and a dot on it can be tapped: its style is then loaded again.
+// On the open iPhone Duo the bundled outline of the country is what the app opens on, whatever the network
 // does, and the feed starts with no school, behind Pick your school (Pick/CountryMap.swift). On every phone it
 // does so too once Pick was put off: the Map tab's map is then the whole country's.
 //
@@ -83,8 +83,8 @@ final class MapFeed: ObservableObject {
     private var countedFor: MySchoolModel?
     /// Where the school archive is, once the site's list has said it.
     private var sources = MapSources(schools: nil, tiles: nil)
-    /// Whether the app is on the open iPhone Duo.
-    private var isOpened = false
+    /// Where the Map tab's map is to open, where that was said before it was made.
+    private var asked: (middle: MapPlace, zoom: Double)?
     /// The home school the map was last told of.
     private var standsFor: HomeSchool?
     /// When the model was last asked for, on the phone's two clocks.
@@ -162,6 +162,8 @@ final class MapFeed: ObservableObject {
             return
         }
         standsFor = school
+        // Another school: where a hand had moved the map is not of it.
+        panel?.forgetMove()
         guard let school = school, let spot = spot, let panel = panel else {
             return
         }
@@ -182,15 +184,6 @@ final class MapFeed: ObservableObject {
             return
         }
         pictures.see(saved.compactMap { records.run.record(of: $0) }, of: saved, points: points, scale: dots, online: online)
-    }
-
-    /// The app is on the open iPhone Duo, or is not: there the map behind the panels fills the display and
-    /// has every school's dot. Folded, it keeps what it has read.
-    func opened(_ now: Bool) {
-        isOpened = now
-        if now {
-            panel?.use(sources)
-        }
     }
 
     /// The scene is active or not; and on a screen with neither a school nor the country's map, as
@@ -408,14 +401,12 @@ final class MapFeed: ObservableObject {
     }
 
     /// The archive's address: the Map tab's map is made with it, or is given it, and so is the one behind
-    /// the panels where the app is open.
+    /// the panels.
     private func give(_ found: MapSources) {
         sources = found
         makeTab()
         tab?.use(found)
-        if isOpened {
-            panel?.use(found)
-        }
+        panel?.use(found)
     }
 
     /// Makes the Map tab's map, once.
@@ -427,6 +418,10 @@ final class MapFeed: ObservableObject {
         host.show(live)
         host.tapped = { [weak self] spot, zoom, model in
             self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.tab)
+        }
+        if let place = asked {
+            host.open(at: place.middle, zoom: place.zoom)
+            asked = nil
         }
         tab = host
     }
@@ -441,8 +436,21 @@ final class MapFeed: ObservableObject {
         host.tapped = { [weak self] spot, zoom, model in
             self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.panel)
         }
+        host.opensThere = { [weak self] middle, zoom in
+            self?.openTab(at: middle, zoom: zoom)
+        }
         cards.watch(host)
         panel = host
+    }
+
+    /// A tap on the map behind My School opens the Map tab, whose map then opens at the same place: also where it
+    /// is made only now, or later.
+    private func openTab(at middle: MapPlace, zoom: Double) {
+        guard let host = tab else {
+            asked = (middle: middle, zoom: zoom)
+            return
+        }
+        host.open(at: middle, zoom: zoom)
     }
 
     // A tap -------------------------------------------------------------------------------

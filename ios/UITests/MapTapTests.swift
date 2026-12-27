@@ -2,8 +2,8 @@
 // home school, saves it, or closes; a tap between several zooms the map in and opens none; a tap on
 // empty map closes a card; and a drag opens nothing. And the sheet of saved schools over the same map (lead
 // R39): it says each one's day, goes down and up, and a tap on a row opens that school's page and changes
-// no school. And the strip of map behind My School, which is no control of its own: a tap there, or on the
-// card of the schools around, opens the Map tab.
+// no school. And My School over the map's plain ground, with no live map to move: a tap there, or on the card of the
+// schools around, opens the Map tab. The live map there is moved in MapMoveTests.
 //
 // Two tests start with no school saved, on Pick, and tap "Not now"; each starts the app a second time with what the
 // first start kept (-tour.schools kept: Tour/TourSchools.swift). Each other test but the last starts the app once with the made-up storm on the Map tab at the site's home view
@@ -36,7 +36,7 @@ final class MapTapTests: XCTestCase {
     private static let empty = CGVector(dx: 40, dy: 560)
     /// Where a finger that starts there drags the map to: past how far the map may go, so one side of the country leaves its room.
     private static let moved = CGVector(dx: 190, dy: 560)
-    /// The map over My School's panel, left of the school's marker and under its callout.
+    /// The ground over My School's panel, left of the school's marker and under its callout.
     private static let behind = CGVector(dx: 50, dy: 200)
 
     override func setUp() {
@@ -240,8 +240,8 @@ final class MapTapTests: XCTestCase {
         app.terminate()
     }
 
-    /// My School shows a strip of the map and no more; the whole map is one tap away, on that strip or on the
-    /// card of the schools around.
+    /// The whole map is one tap away from My School, on the ground over its panel or on the card of the schools
+    /// around.
     @MainActor
     func testTheMapBehindMySchoolOpensTheMapTab() throws {
         XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
@@ -254,7 +254,7 @@ final class MapTapTests: XCTestCase {
         XCTAssertTrue(mySchool.isSelected, "with My School shown")
 
         tap(MapTapTests.behind, in: app)
-        comes("a tap on the map behind My School opens the Map tab") { map.isSelected }
+        comes("a tap on the ground behind My School opens the Map tab") { map.isSelected }
 
         mySchool.tap()
         comes("and My School is where it was") { mySchool.isSelected }

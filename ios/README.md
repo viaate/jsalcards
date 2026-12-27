@@ -222,10 +222,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 972 today: 971 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 981 today: 980 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 48 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 53 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -516,6 +516,7 @@ left and the top:
 | `<look>-myschool-closed-next`, `<look>-myschool-closed-friday`, `light-myschool-closed-first`, `light-myschool-closed-cold` (a closed day with all its cards) | `<look>-myschool-closed`'s points, the ground at 3% across, the tab points printed only (a card may lie behind the bar's glass); on `-next`, `-first` and `-cold` the first three ink lines | as on `-closed` |
 | the same | the boxes x 65% to 94%, y 43% to 45% and x 72% to 94%, y 47% to 48%; on `-next` x 10% to 90%, y 66% to 68% and y 83% to 85%; on `-friday` x 10% to 90%, y 75% to 77%; on `-first` and `-cold` x 9% to 50%, y 74% to 75%; on `-cold` x 85% to 94%, y 43% to 45% | some point of each at least 60 from the ground it lies on, `sheet` for the first two and `fill` for the rest: the day's forecast beside the big word, and its title; the bars of the night and the marks of the school year's strip; those marks; a dot for each school around; how cold it feels, right of its sign. Worked out from the lengths, and so drawn in run 51722281669, and `-cold` in run 51740269524 |
 | `<look>-myschool-map` (the `map` job: the same day over a made-up town) | `-closed-next`'s points but 5%, 23%; 82%, 9% and 59%, 20%; the boxes x 22% to 50%, y 22% to 25% and x 70% to 95%, y 27% to 28% | as there; two schools of the town, lit, at least 60 from `mapBg`; its streets, some point at least 24 from it; whose map it is, some point at least 120 from it |
+| `light-myschool-moved`, `dark-myschool-away` (the `map` job: that town moved by a hand) | `-closed-next`'s points but 5%, 23% and 43%, 17%; on `-moved` 26%, 21% and 41%, 24%; on `-away` 20%, 14% | as there; the closed marker's core within 12 where the map took it, and a school of the town, lit, at least 60 from `mapBg`; on `-away` the other of the two. The round button that goes back to the school is judged by eye |
 | `light-myschool-closed-ax5`, `light-myschool-closed-next-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
 | `light-*-ax5` of the `map` job (the largest text size, "At the largest text sizes" below) | 90%, 23% on Pick; 5%, 23% on My School; 2%, 90% on its Why page; 2%, 60% on Search, Settings and a school's page; 3%, 60% on the map | `mapBg` on the first two and white on the third, each within 8: the ground, where no text stands at any size; on the map printed only. The rest is judged by eye |
 | `ipad-<look>-*` (the `map` job, on an iPad) | 50%, 60%; 3%, 50% | nothing: printed only, since iPadOS says where the phone's window stands |
@@ -877,6 +878,8 @@ one height draws none.
   panel can go no farther that way, and is no tap on it. Elsewhere a pull down is the panel's where the
   page is at its top; any other drag scrolls the page where it has more to show. A panel that is let
   down comes up by a pull anywhere on it.
+- A finger that starts on the live map over a panel is the map's to the end, and moves no panel and no page
+  (`Map/MapPad.swift`, "The map behind My School" below); one that starts on the panel never moves the map.
 - At the window's foot, what lifts My School's and Call it's panel off its rest is still the
   system's own scroll, so its page is reached as before by a hand, VoiceOver and a keyboard; it stops
   with the panel at the top of the screen or back at rest, never between.
@@ -1192,9 +1195,9 @@ the callout (the name, then what its chip means, "62% chance of no school Tuesda
 one element: "62% chance of no school Tuesday" for the number, its sign and the line under them, and, under
 D1b, the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. What is drawn
 short is read whole, "6 to 9 inches" for "6 to 9 in" and "4 hours 46 minutes" for "4h 46m"
-(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (49: the six of S1
+(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (54: the six of S1
 to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's eight, the eleven on Pick,
-Search, the saved schools and the next day's Why, the seven on the map, the four that drag the panels and the two on an iPad). Under
+Search, the saved schools and the next day's Why, the seven on the map, the five that move the map behind My School and Call it, the four that drag the panels and the two on an iPad). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line, what happens next, the button "Try again" and the grabber; under the update line, the closed screen's elements and the
 line as one more.
@@ -1672,7 +1675,7 @@ season card), `tour-closed-cold` (the same with no snow and no ice, only how col
 under the day, and an advisory for Wednesday) and `tour-map-town`, the places of their 20 schools (`MapLiveInput.around`). The app jobs
 picture the first five (`<look>-myschool-closed-next`, `<look>-myschool-closed-friday`,
 `light-myschool-closed-first`, `light-myschool-closed-cold`, `light-myschool-delayed-next`, and the first at the largest text, `light-myschool-closed-next-ax5`), the Duo's
-tour the first, and the `map` job the same day over its town, light and dark (`<look>-myschool-map`), and in
+tour the first, and the `map` job the same day over its town, light and dark (`<look>-myschool-map`), and moved by a hand (`light-myschool-moved`, `dark-myschool-away`), and in
 the open Duo's room (`light-myschool-open-closed-next`). `DayWeatherTests`, `SeasonStripTests` and
 `NearbyTests` hold the parts, with `ChanceDetailsTests` and `NextChanceTests` for the two cards.
 
@@ -3358,7 +3361,8 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 | `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, makes the two maps, and counts the schools around the home school |
 | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
 | `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
-| `Screens/MapZoomed.swift` | where a page's marker and pins stand over the map behind its panel once a tap has zoomed that map in |
+| `Screens/MapZoomed.swift` | where the pins of the schools found stand over the country behind a panel once a tap has zoomed it in |
+| `State/MapMoved.swift`, `Map/MapPad.swift` | the map behind a panel once a hand has moved it: where the school's marker and callout then are, the camera kept for another window, and the round button back; and the piece of a phone's page through which that map hears the fingers |
 | `Map/MapTaps.swift`, `Map/MapCards.swift`, `Map/MapCardView.swift` | the tap, the open card, and the card drawn |
 | `Map/MapScreen.swift`, `Map/MapControls.swift`, `Map/SchoolMap.swift` | the Map tab's page, its fades, pill, buttons and key; the map behind My School and Call it |
 
@@ -3397,13 +3401,13 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 - Places and closings of two editions of the directory are never put together: no light is drawn
   until both are of one. Until then the site's list is asked for again, and the places only when it
   names others than those held.
-- **The map behind My School** is not the whole map. It is the strip of it around one school, about 7
-  miles across (zoom 11, `MapModel.placing`; beside a floating panel 12.5), so it loads little: the four or so
-  street tiles that strip touches, and on no phone but the open Duo the archive that holds the dots of all the
-  country's schools (`MapFeed.opened`). It waits for nothing the site has to say: it is made as the app starts
+- **The map behind My School** opens as the strip of the map around one school, about 7
+  miles across (zoom 11, `MapModel.placing`; beside a floating panel 12.5), so at first it loads little: the four or so
+  street tiles that strip touches. The archive that holds the dots of all the country's schools is read a piece at a
+  time, for the place the map shows, once the site's list has said where it is. It waits for nothing the site has to say: it is made as the app starts
   and stands at the school from the first page on, by the place the phone keeps with the school
   (`ChosenSchools.spot`); a school saved before the app kept places waits once more for the file of places,
-  and its place is kept then. The lights come when that file and the closings have. The whole map is the Map tab's own view, which is made when that
+  and its place is kept then. The lights come when that file and the closings have. The Map tab has its own view, which is made when that
   tab is opened and not before.
 - **Whose map it is** stands on that strip in two short lines over the panel's top edge, at the right
   ("© OpenMapTiles", "© OpenStreetMap contributors": the Map tab's own words, `MapCreditLines`), with no tap needed:
@@ -3412,8 +3416,20 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   VoiceOver; the links stay behind the Map tab's "i". On the open Duo it stands at the window's foot, and gives way
   to a school's card, over the country too, before the school's place is known. Over the plain ground there is none;
   the country behind Pick and Search has its own ("The country behind Pick and Search").
-- *A tap on the map behind My School* opens the Map tab, as the card of the schools around does (not on the
-  open Duo, where a tap there is a tap on a school). A drag is still the page's.
+- **A hand moves that map** as it does the Map tab's, on every phone and behind Call it too: one finger moves it, two
+  fingers and a double tap zoom it, with the engine's own recognizers and so the same speed, glide and limits; it turns and tilts
+  no more than the Map tab's. The page's scroll lies over it, so its empty top is a view that hands the map its
+  fingers and lets no drag of the scroll or the panel begin with one of them (`Map/MapPad.swift`). The school's marker and
+  callout are the page's, not the map's: they are placed anew from the camera of each frame the map draws
+  (`MapTrack`, `MovedMarker`), and slide under the panel and out of the window with it. No page is made
+  again for that, and nothing is told or drawn while the map rests.
+- *The way back* is one round button, with the locate mark, over the credit at the right ("Back to your school" for
+  VoiceOver). It is there only while a hand has moved the map, steps over the callout where that comes by
+  (`MapBack`), and flies the map back, or cuts for a person who asked for less motion. A moved place is kept while the app
+  runs, over the tabs and a fold; another home school or a new start begins at the school.
+- *A tap on the map behind My School* that means a school opens its card, or comes closer to several, as on the
+  Map tab. One where no school is opens the Map tab, as the card of the schools around does, and that map then opens at
+  the place this one shows (not on the open Duo). Over the plain ground, with no live map, a drag is the page's.
 - My School and Call it, and on the open Duo Settings, Pick and Search, draw over the same one map
   view. The page shown last holds it, and only the page that holds it says its look and where it stands (`MapSlotView`): opening one takes the
   map from the other only while it is shown, and news for a page behind the tabs changes nothing on
@@ -3491,15 +3507,16 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
   VoiceOver goes to it as it opens and says its words once they are had, and once more where what is
   known of its day comes after its name; a card that is only renewed says nothing (`MapCard.aloud`).
 - *On the open Duo* the map fills the display on every page, so there a tap works behind the panels of
-  My School, Call it, Settings, Pick and Search too. That map is still moved by no hand; where a tap
-  has zoomed it in, the home school's marker, or the pins of the schools found, stand where they then
+  My School, Call it, Settings, Pick and Search too. Behind My School and Call it a hand moves that map as well; over the
+  whole country none does: where a tap has zoomed that in, the pins of the schools found stand where they then
   are, or are left out past the edge of the free map, and it goes back to where its page has it by a tap
   where no school is, with no card open, by leaving the page, and by whatever moves it anyway (a fold,
   the keyboard, another school, another answer). A status that comes meanwhile leaves it be. The home
   school opens no card where the map stands at it, whose page then lies beside it: a tap that means it
   opens nothing, and a neighbor on the same campus opens only by its own mark. On the whole
-  country behind Search the home school opens its card, with "My School". On every other phone a tap on
-  the map behind My School opens the Map tab, and behind Call it nothing.
+  country behind Search the home school opens its card, with "My School". On every other phone the card of a
+  school tapped behind My School or Call it stands over the panel's foot, and a tap where no school is opens the Map tab
+  behind My School, and does nothing behind Call it.
 
 **What proves it.** The core tests and golden files on every machine; the two styles, which
 `export-style.mjs --check` holds to the site's; and two pictures of the `map` job,
@@ -3517,8 +3534,13 @@ says so. The map with no school picked is `<look>-map` on every job (`-tour.ligh
 with nothing on it `<look>-map-offline`, `-updated` and `-unreached` on the `map` job. The map behind My School has two pictures, `<look>-myschool-map`: the
 closed day of `tour-closed-next` over a made-up town (`-tour.lights town` with that fixture), whose streets,
 lake and names are four small tiles that `tools/make-tour-town.mjs` draws and whose schools are the fixture
-`tour-map-town`'s, lit. Each must make one map view, no request, find the map idle and stand at zoom 11; and a
-fifth test in `MapTapTests` taps the strip of map over the panel, then the card of the schools around: each
+`tour-map-town`'s, lit. Each must make one map view, no request, find the map idle and stand at zoom 11. Two more have that town moved as by a
+finger (`-tour.moved <down>,<left>`): `light-myschool-moved`, the marker and callout gone with the map, and
+`dark-myschool-away`, the school out of sight, each with the button back. `UITests/MapMoveTests.swift` moves it by
+hand: a drag on the map, one right over the panel's edge and one by the grabber, a pinch and a double tap, the
+button, a tap on a school and on empty map, the other tabs and Call it, each time asking where the
+callout and the panel then are. A
+fifth test in `MapTapTests` taps the ground over the panel where there is no live map, then the card of the schools around: each
 opens the Map tab. No picture shows the real tiles: only a phone does.
 
 ### Every saved school's day, and any school's page (lead ruling R39)

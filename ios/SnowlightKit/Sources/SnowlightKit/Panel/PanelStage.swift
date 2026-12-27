@@ -10,8 +10,10 @@
 // wide window, the open iPhone Duo on its side, it floats at the left (Panel/GlassPanel.swift). The
 // map's window is one view in both, so a fold never takes the one map from it, and the page's
 // scroll is kept over it. Over the panel at the window's foot lies the empty top of that scroll view, which
-// takes the touches there: a drag is the panel's or the scroll's, and a tap is the page's to use, as My School
-// does to open the Map tab.
+// takes the touches there. Over the live map they are the map's (Map/MapPad.swift): a hand moves the map and not the
+// panel, a tap opens the school under it, and one where none is is the page's to use, as My School does to open
+// the Map tab. Over the plain ground, with no map, a drag is the panel's or the scroll's, and every tap the page's.
+// The card of a school tapped there stands over the panel's own foot, as on the Map tab over its sheet.
 //
 // Between the map and the scroll view lies the panel's ground once more, `sheet` in the
 // panel's own outline from its top edge to the window's bottom edge (lead ruling R21, B2):
@@ -40,7 +42,7 @@ struct PanelStage<Content: View>: View {
     let foot: CGFloat
     /// Whether the page ends at the tab bar's top edge and does not run on behind its glass.
     let endsAtBar: Bool
-    /// Called at a tap on the map over the panel at the window's foot; nil where one does nothing.
+    /// Called at a tap on the map over the panel at the window's foot, where no school is; nil where one does nothing.
     let tapped: (() -> Void)?
     let content: Content
 
@@ -149,16 +151,46 @@ private struct RestingPanel<Content: View>: View {
         let standing = CGFloat(isLow ? heights.lowest : heights.highest)
         let top: CGFloat = dragged ?? standing
         ZStack(alignment: .topLeading) {
+            panel(heights, standing: standing, top: top)
+            if let host = mapBehind {
+                MapCardLayer(page: MapHost.Place.panel, place: card) { edge in
+                    // Over a panel at its rest the card is clear of the map, and the map stays.
+                    if isLow {
+                        host.keepClear(above: edge)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where the card of a school tapped on the map stands: over the tab bar, and never higher than the panel at
+    /// its rest.
+    private var card: MapCardPlace {
+        mapCardPlace(
+            windowWidth: Double(size.width),
+            windowHeight: Double(size.height),
+            leading: Double(insets.leading),
+            bottom: Double(insets.bottom),
+            trailing: Double(insets.trailing),
+            panelEnd: nil,
+            under: place.rest
+        )
+    }
+
+    private func panel(_ heights: PanelHeights, standing: CGFloat, top: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
             // Whose streets these are, over the panel's top edge wherever that stands, and under the page's
             // scroll: where the page goes up, it covers this with the map.
             if mapBehind != nil && mapKnowsSchool {
-                MapCreditLines()
-                    .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
-                    .frame(
-                        width: CGFloat(place.calloutTo),
-                        height: max(0, top - CGFloat(PanelPlace.creditGap)),
-                        alignment: .bottomTrailing
-                    )
+                UnderMapCard(page: MapHost.Place.panel, gives: isLow) {
+                    MapCreditLines()
+                }
+                .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
+                .frame(
+                    width: CGFloat(place.calloutTo),
+                    height: max(0, top - CGFloat(PanelPlace.creditGap)),
+                    alignment: .bottomTrailing
+                )
             }
             RestingPanel.backing()
                 .frame(width: width, height: max(0, size.height - top))
@@ -209,17 +241,28 @@ private struct RestingPanel<Content: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 // The map shows through here. What a tap on it opens has its own tab, so VoiceOver passes
                 // over this one.
-                Color.clear
-                    .frame(height: top)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        // The end of a drag that began on the map is no tap on it.
-                        if !kept.isHeld {
-                            tapped?()
+                if let host = mapBehind {
+                    MapPad(host: host, tapped: tapped)
+                        .accessibilityHidden(true)
+                        .frame(height: top)
+                        .overlay(alignment: .topLeading) {
+                            UnderMapCard(page: MapHost.Place.panel, gives: isLow) {
+                                MapBackButton(host: host, place: place, creditFoot: top - CGFloat(PanelPlace.creditGap), top: insets.top)
+                            }
                         }
-                    }
-                    .allowsHitTesting(tapped != nil)
-                    .accessibilityHidden(true)
+                } else {
+                    Color.clear
+                        .frame(height: top)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            // The end of a drag that began on the map is no tap on it.
+                            if !kept.isHeld {
+                                tapped?()
+                            }
+                        }
+                        .allowsHitTesting(tapped != nil)
+                        .accessibilityHidden(true)
+                }
                 Panel(width: width, minHeight: size.height - top, grip: grip(heights)) {
                     content
                         .readableColumn()

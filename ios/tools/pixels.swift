@@ -326,8 +326,9 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     // The update line's picture (route step 8, D6) is the closed screen with one more line at
     // the panel's foot: the closed screen's points, and a run across that line.
     // A closed day with more under it (tour-closed-next, -friday, -first, -cold) is that screen with cards down to
-    // the bar and, at the word's right, its forecast (closedDayPoints); -map is the first over a drawn town.
-    let whole = ["closed-next", "closed-friday", "closed-first", "closed-cold", "map"].contains(variant)
+    // the bar and, at the word's right, its forecast (closedDayPoints); -map is the first over a drawn town, and
+    // -moved and -away the same with that town moved by a hand.
+    let whole = ["closed-next", "closed-friday", "closed-first", "closed-cold", "map", "moved", "away"].contains(variant)
     guard whole || ["closed", "details", "tomorrow", "closed-ax5", "closed-next-ax5", "live", "kept", "facts", "others"].contains(variant) else {
         return []
     }
@@ -363,12 +364,17 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
             points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: barJudged))
         }
     }
+    let isMoved = variant == "moved" || variant == "away"
     if variant == "map" {
         points += townPoints(look: dark)
+    } else if isMoved {
+        points += movedTownPoints(look: dark, isAway: variant == "away", marker: marker)
     } else {
         points.append(NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere))
     }
-    points.append(NamedPoint(x: 43, y: details ? 16 : 17, expect: .near(marker, 12), what: "the closed marker's core " + marker.hex, judged: placesMeasuredHere))
+    if !isMoved {
+        points.append(NamedPoint(x: 43, y: details ? 16 : 17, expect: .near(marker, 12), what: "the closed marker's core " + marker.hex, judged: placesMeasuredHere))
+    }
     if largest {
         // Lead ruling R24 X2: the chip whole and on screen, in its trailing padding (the
         // chip 275.7 to 355.3 pt at this size, its word ending at 343.7).
@@ -470,6 +476,20 @@ func townPoints(look dark: Bool) -> [NamedPoint] {
                    runTo: 25, run: .someAwayFrom(ground, 24), runAcrossTo: 50),
         NamedPoint(x: 70, y: 27, expect: .awayFrom(ground, 120), what: "whose map it is, over the panel: ink in the box to x 95%, 28%", judged: placesMeasuredHere,
                    runTo: 28, run: .someAwayFrom(ground, 120), runAcrossTo: 95),
+    ]
+}
+
+/// The points of that town moved by a hand (tools/tour.sh, -tour.moved): 36 down and 70 to the left, where the school's
+/// marker stands at 105, 187 and a school around it at 166, 209; or 43 down and 249 to the left, where the marker is out
+/// of the window and the other of the two schools stands at 80, 122.
+func movedTownPoints(look dark: Bool, isAway: Bool, marker: Shade) -> [NamedPoint] {
+    let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
+    if isAway {
+        return [NamedPoint(x: 20, y: 14, expect: .awayFrom(ground, 60), what: "a school of the town, lit, gone with the map", judged: placesMeasuredHere)]
+    }
+    return [
+        NamedPoint(x: 26, y: 21, expect: .near(marker, 12), what: "the closed marker's core " + marker.hex + ", gone with the map", judged: placesMeasuredHere),
+        NamedPoint(x: 41, y: 24, expect: .awayFrom(ground, 60), what: "a school of the town, lit, gone with the map", judged: placesMeasuredHere),
     ]
 }
 

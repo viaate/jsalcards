@@ -452,6 +452,19 @@ if [ "$TOUR_SET" = map ]; then
       FAILED=1
     fi
   done
+  # The same map moved by a finger (-tour.moved, down and to the left), with the round button that takes it back: by
+  # day a little, the school's marker and callout gone with it; at night so far that the school is out of sight.
+  shoot light light-myschool-moved myschool diff -tour.fixture tour-closed-next -tour.lights town -tour.moved 36,70
+  shoot dark dark-myschool-away myschool diff -tour.fixture tour-closed-next -tour.lights town -tour.moved 43,249
+  for name in light-myschool-moved dark-myschool-away; do
+    echo "--- $name.facts.txt"; cat "$OUT/words/$name.facts.txt" 2>/dev/null || true
+    for want in "map views made: 1" "network requests: 0" "map: idle"; do
+      if ! grep -qxF "$want" "$OUT/words/$name.facts.txt" 2>/dev/null; then
+        echo "::error::'$name': the facts do not say '$want'."
+        FAILED=1
+      fi
+    done
+  done
   status_bar_at "6:55"
   shoot dark dark-map-national-quiet map diff -tour.camera national
   check_facts dark-map-national-quiet

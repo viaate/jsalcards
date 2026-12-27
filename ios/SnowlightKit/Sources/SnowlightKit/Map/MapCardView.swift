@@ -68,21 +68,24 @@ struct MapCardLayer: View {
     }
 }
 
-/// Something of the map that makes way for the card, as the key does: handed whether one is open.
+/// Something of the map that makes way for the card, as the key does: handed whether one is open. Not where it
+/// stands clear of the card (`gives`).
 struct UnderMapCard<Content: View>: View {
     let page: MapHost.Place
+    let gives: Bool
     let content: Content
 
     @Environment(\.mapCardDesk) private var desk
 
-    init(page: MapHost.Place, @ViewBuilder content: () -> Content) {
+    init(page: MapHost.Place, gives: Bool = true, @ViewBuilder content: () -> Content) {
         self.page = page
+        self.gives = gives
         self.content = content()
     }
 
     var body: some View {
         if let desk = desk {
-            MapCardGap(cards: desk.cards, page: page, content: content)
+            MapCardGap(cards: desk.cards, page: page, gives: gives, content: content)
         } else {
             content
         }
@@ -126,10 +129,11 @@ private struct ZoomedMapWatch<Content: View>: View {
 private struct MapCardGap<Content: View>: View {
     @ObservedObject var cards: MapCards
     let page: MapHost.Place
+    let gives: Bool
     let content: Content
 
     var body: some View {
-        let isUnder: Bool = cards.open?.page == page
+        let isUnder: Bool = gives && cards.open?.page == page
         content
             .opacity(isUnder ? 0 : 1)
             .allowsHitTesting(!isUnder)

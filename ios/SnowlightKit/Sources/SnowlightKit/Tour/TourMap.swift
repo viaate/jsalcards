@@ -16,6 +16,12 @@
 //                                 the fixture's closings at the places of tour-map-town, over four
 //                                 made-up street tiles (tools/make-tour-town.mjs)
 //
+//                                 The Map tab has a map too, of the same lights, once it is opened.
+//                                 A tap on a light opens that school's card, from made-up records
+//
+//     -tour.moved <down>,<left>   with -tour.lights town: that map as a finger leaves it that has
+//                                 gone so many points down and to the left
+//
 //     -tour.card <lat>,<lon>      with -tour.lights: the card of the school lit there is open, as a
 //                                 tap on its light opens it. With -tour.lights a tap by hand opens
 //                                 one too. The schools' records are the fixture tour-map-shard's,
@@ -62,13 +68,41 @@ extension Tour {
     /// The lights of the made-up town around the school of a My School fixture, on a launch that names one:
     /// the fixture's own closings at the places of tour-map-town, read as the app makes its lights. Nil on
     /// every other launch, and for a fixture of another directory than the town's.
-    static let townLights: MapLive? = {
+    static let townLights: MapLive? = Tour.townInput.map { files in mapLive(files) }
+
+    private static let townInput: MapLiveInput? = {
         guard let input = TourPlan.ofThisLaunch?.fixture?.input,
-              let town = TourFixtures.bytes(named: "tour-map-town"),
-              let files = MapLiveInput.around(input, town: town) else {
+              let town = TourFixtures.bytes(named: "tour-map-town") else {
             return nil
         }
-        return mapLive(files)
+        return MapLiveInput.around(input, town: town)
+    }()
+
+    /// The records of the town's twenty schools, a shard of the school details made up here: "Synthetic Town
+    /// School 0" and on, in the directory's order.
+    private static let townShard: Data = {
+        let rows: [String] = (0..<20).map { index in
+            let id = String(format: "9999990001%02d", index)
+            return "[\"" + id + "\", \"Synthetic Town School " + String(index) + "\", 0, 0, \"9999900\", \"Synthetic District One\", null, "
+                + "\"SAMPLETON\", \"GA\", null, null, \"06\", \"08\", null, null, []]"
+        }
+        let head = "{\"schema_version\": 1, \"directory\": {\"generated_on\": \"2026-09-24\", \"schools\": 20, \"districts\": 2}, \"first\": 0, \"rows\": ["
+        // The names as they are shown: a card has no name without them.
+        let shown: [String] = (0..<20).map { index in "[\"Synthetic Town School " + String(index) + "\", \"Synthetic District One\"]" }
+        return Data((head + rows.joined(separator: ", ") + "], \"shown\": [" + shown.joined(separator: ", ") + "]}").utf8)
+    }()
+
+    /// How far a finger has moved the town's map on a launch that asks for it.
+    static let mapWay: CGSize? = {
+        guard Tour.showsTown, let asked = UserDefaults.standard.string(forKey: "tour.moved") else {
+            return nil
+        }
+        let numbers: [Double] = asked.split(separator: ",").compactMap { Double($0) }
+        guard numbers.count == 2 else {
+            Tour.note("tour.moved names no way down and to the left: " + asked)
+            return nil
+        }
+        return CGSize(width: -numbers[1], height: numbers[0])
     }()
 
     /// True on a launch that has that town behind My School.
@@ -121,7 +155,9 @@ extension Tour {
     /// The card a tap opens on a launch with those lights, in place of the map feed's; nil on every
     /// other.
     @MainActor static let cards: MapCards? = {
-        guard Tour.mapLights != nil, !Tour.showsTown, let input = Tour.stormInput, let shard = TourFixtures.bytes(named: "tour-map-shard") else {
+        let made: MapLiveInput? = Tour.showsTown ? Tour.townInput : Tour.stormInput
+        let records: Data? = Tour.showsTown ? Tour.townShard : TourFixtures.bytes(named: "tour-map-shard")
+        guard Tour.mapLights != nil, let input = made, let shard = records else {
             return nil
         }
         let cards = MapCards()
@@ -152,8 +188,11 @@ extension Tour {
         if let map = panel {
             map.tapped = { [weak map] spot, zoom, model in
                 if let map = map {
-                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model), on: MapHost.Place.panel, of: map)
+                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model, skipsHome: map.isAtSchool), on: MapHost.Place.panel, of: map)
                 }
+            }
+            map.opensThere = { [weak tab] middle, zoom in
+                tab?.open(at: middle, zoom: zoom)
             }
             cards.watch(map)
         }
@@ -169,7 +208,7 @@ extension Tour {
             Tour.note("no school is lit at " + asked)
             return
         }
-        cards.tap(school, on: tab == nil ? MapHost.Place.panel : MapHost.Place.tab)
+        cards.tap(school, on: Tour.makesPanelMap ? MapHost.Place.panel : MapHost.Place.tab)
     }
 
     /// The open card's words and what it offers, for the words of the picture; none with no card.
