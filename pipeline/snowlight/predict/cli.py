@@ -49,6 +49,7 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
+from snowlight import bounded
 from snowlight.elevation.pins import DEFAULT_PINS_PATH, load_pins
 from snowlight.live.kept import (
     PredictKept,
@@ -66,6 +67,8 @@ from snowlight.live.publishers import (
 )
 from snowlight.output import write_bytes_atomic, write_json
 from snowlight.predict import (
+    after_high,
+    after_storm,
     alert_levels,
     anchor_cli,
     backtest,
@@ -73,11 +76,14 @@ from snowlight.predict import (
     chart_evidence,
     dark_reads,
     day_after,
+    days_off,
     drill,
+    feels,
     forecast_adjust,
     forecast_adjust_cli,
     forecast_history,
     frozen,
+    habit_files,
     host_files,
     inputs,
     learn,
@@ -88,9 +94,14 @@ from snowlight.predict import (
     ndfd,
     night_replay,
     outlook_cli,
+    own_part,
+    own_winter,
     pool,
     read_cli,
     record,
+    state_highs,
+    state_history,
+    state_levels,
     terms_cli,
     terms_file,
     train,
@@ -107,6 +118,7 @@ from snowlight.predict.alerts_live import (
     ProductLog,
     UgcIndex,
     alerts_digest,
+    heads_ups_out,
     live_events,
     live_heads_ups,
     memory_digest,
@@ -132,7 +144,8 @@ from snowlight.predict.config import (
     ServeSettings,
     live_score_sha256,
 )
-from snowlight.predict.forecast_values import NO_FORECASTS, Forecasts
+from snowlight.predict.forecast_high import HIGH_SECONDS, HighReader, ReadHighs
+from snowlight.predict.forecast_values import NO_FORECASTS, NO_HIGHS, Forecasts, Highs
 from snowlight.predict.frozen import EsArms
 from snowlight.predict.heights import (
     Loaded,
@@ -163,7 +176,6 @@ from snowlight.predict.outlook import Outlook, OutlookMode
 from snowlight.predict.outlook_live import (
     ADJUST_SECONDS,
     READ_ATTEMPTS,
-    READ_TIMEOUT,
     Budget,
     ReadForecast,
     Taken,
@@ -214,12 +226,15 @@ from snowlight.predict.serve import (
     NO_ALERTS_FROM,
     NO_ALERTS_OUT,
     NO_ALERTS_OVER,
+    NO_WATCHES,
+    BareDays,
     DeployedDirectory,
     EarlierModelError,
     Fit,
     Noted,
     ServeError,
     ServeModel,
+    StormsOff,
     TableError,
     TrialLast,
     TrialReads,
@@ -228,6 +243,7 @@ from snowlight.predict.serve import (
     alerts_out,
     alerts_over,
     build_model,
+    closed_before,
     closed_districts,
     closed_private,
     district_classes,
@@ -238,6 +254,7 @@ from snowlight.predict.serve import (
     reached_by,
     school_classes,
     unit_classes,
+    watches_on,
     with_terms,
 )
 from snowlight.predict.situations import CLASS_BY_CODE, WeatherClass, Window
@@ -245,15 +262,19 @@ from snowlight.predict.standing import full_records_read as standing_full_record
 from snowlight.predict.standing import guard as standing_guard
 from snowlight.predict.standing import path_of as standing_path
 from snowlight.schemas.live import DayTimeline
-from snowlight.schemas.predictions import Forecast as ServedForecast
 from snowlight.schemas.predictions import (
+    AfterHighBase,
+    DaysOffBase,
     PredictionsFile,
     StateRecordBase,
     Why,
     trial_line,
     without_alert_from,
     without_alert_over,
+    without_feels,
+    without_watch,
 )
+from snowlight.schemas.predictions import Forecast as ServedForecast
 from snowlight.sources.nws.alerts import NwsAlert
 
 if TYPE_CHECKING:
@@ -406,7 +427,11 @@ def register(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") 
                 anchor_cli,
                 forecast_adjust_cli,
                 day_after,
+                after_high,
                 alert_levels,
+                state_history,
+                state_highs,
+                after_storm,
             )
         ),
     ):
@@ -559,7 +584,7 @@ def run_headsup(args: argparse.Namespace) -> int:  # pragma: no cover - IEM
 
     last = args.last if args.last is not None else season_of(date.today())
     seasons: list[inputs.HeadsUpSeason] = []
-    with HttpCache(inputs.client()) as http:
+    with HttpCache(inputs.patient_client()) as http:
         for year in range(args.first, last + 1):
             found = inputs.load_headsup(year, http, args.cache)
             seasons.append(found)
@@ -772,7 +797,7 @@ def labels_wind(  # noqa: PLR0913, PLR0917 - the weather history's inputs and wh
     from snowlight.sources.nws.http import HttpCache  # noqa: PLC0415
 
     started = time.monotonic()
-    with HttpCache(inputs.client()) as http:
+    with HttpCache(inputs.patient_client()) as http:
         files = [inputs.load_wind(season, http, cache) for season in seasons]
     fetched = time.monotonic() - started
     cache_before = _tree_bytes(paths.weights_cache)
@@ -850,7 +875,7 @@ def labels_wind_probe(
             config.weather.window_from, config.weather.window_until, config.weather.snapshot_hour
         )
         seasons = sorted({int(season) for season in found.labels["season"].unique().to_list()})
-        with HttpCache(inputs.client()) as http:
+        with HttpCache(inputs.patient_client()) as http:
             codes, _zones = load_county_codes(
                 seasons,
                 {fips for found_fips in fips_of.values() for fips in found_fips},
@@ -1355,6 +1380,10 @@ def save_state(path: Path, state: State) -> None:
     write_bytes_atomic(path, json.dumps(state.as_json(), sort_keys=True).encode())
 
 
+type OwnParts = Callable[[DeployedDirectory, date], own_part.Parts | None]
+"""The districts' own parts on a directory, as of a UTC date (:func:`own_parts`)."""
+
+
 @dataclass(slots=True)
 class Pass:
     """Everything a pass needs from the world, as callables (tests replace them)."""
@@ -1375,6 +1404,13 @@ class Pass:
     anchor: Anchor | None = None
     """The storm classes' levels (``serve.anchor``, :mod:`snowlight.predict.anchor`), fitted
     once a process on the live labels of the read record; ``None``: the served chain."""
+    levels: Mapping[str, state_levels.StateCounts] = field(default_factory=dict)
+    """The records of the states whose own level is switched on (``own_part.state_level``,
+    :func:`snowlight.predict.state_levels.load`); empty: every state but Missouri has the class
+    levels."""
+    own: OwnParts | None = None
+    """Each district's own history for the levels (``own_part``, :func:`own_parts`), asked once
+    per serving model; ``None``: off, or its file can't be used, and every chance is without it."""
     anchor_report: Path | None = None
     """Where the private class-anchor report goes (``anchor.json``), rewritten with what the
     plausibility check did each time the serving model is built; ``None``: not kept."""
@@ -1398,16 +1434,23 @@ class Pass:
     """The NDFD forecast read for each day, from the first pass whose file holds it: the newest
     run before its class snapshot, the snapshot's from then on
     (:mod:`snowlight.predict.forecast_live`)."""
+    highs: ReadHighs | None = None
+    """The forecast highs of the days right after a winter closing (``model.day_after_high``,
+    :mod:`snowlight.predict.forecast_high`); ``None``: its switch is off, or a test's pass."""
     adjust_reads: dict[datetime, frozenset[tuple[int, date]]] = field(default_factory=dict)
+    """The district-days whose forecast this process's last pass read for the adjustment, by
+    the time its file was made (:func:`snowlight.predict.serve.forecast_file`'s
+    ``read_last``); empty after a restart, when it is not known."""
     standing_sent: str | None = None
     """The stamp of the standing file this process last put up (WHY-TRANSPARENT): a file
     names a stamp only once its file is up or goes up with it."""
     standing_checked: dict[int, tuple[str, bytes] | None] = field(default_factory=dict)
     """Per model built, its standing file's stamp and bytes once its guard passed, or
     ``None`` (refused: no file names a stamp)."""
-    """The district-days whose forecast this process's last pass read for the adjustment, by
-    the time its file was made (:func:`snowlight.predict.serve.forecast_file`'s
-    ``read_last``); empty after a restart, when it is not known."""
+    habits_made: dict[int, habit_files.Habits | None] = field(default_factory=dict)
+    """Per model built, its habit files (``serve.habits``), or ``None``: nothing to say."""
+    habits_sent: str | None = None
+    """The stamp of the habit files this process put up or found up."""
     night: Callable[[ServeModel, frozenset[date], datetime], NightValues] | None = None
     """The night chart's blend reads for the gate's days (:class:`NightReader`,
     :mod:`snowlight.predict.nbm`); ``None``: no chart (``serve.chart`` off reads nothing either
@@ -1509,6 +1552,7 @@ class Pass:
         if self._built is None or self._built[0] != directory.stamp:
             artifact = self.model()
             earlier, failed = self._earlier_levels(artifact)
+            own = self._own_parts(directory)
             built, why = learn.serving_model(
                 directory,
                 artifact,
@@ -1518,9 +1562,21 @@ class Pass:
                 anchor=self.anchor,
                 full=standing_full_records(_warn),
                 earlier=earlier,
+                own=own,
+                levels=self.levels,
             )
             if why is not None:
                 _warn(why)
+            if built.level_error is not None:
+                _warn(
+                    f"{state_levels.OFF} ({built.level_error}); every state keeps its class levels"
+                )
+            elif built.level_note is not None:
+                _out(f"predict: {built.level_note}")
+            if built.part_error is not None:
+                _warn(f"{own_part.OFF} ({built.part_error}); every chance is served without it")
+            elif built.part_note is not None:
+                _out(f"predict: {built.part_note}")
             most = self.config.serve.capped_most
             said_plausible(built, capped_most=most, report=self.anchor_report)
             built.earlier_error = failed or built.earlier_error
@@ -1544,6 +1600,20 @@ class Pass:
                     _warn(refused)
             self._built = (directory.stamp, built)
         return self._built[1]
+
+    def _own_parts(self, directory: DeployedDirectory) -> own_part.Parts | None:
+        """The districts' own parts on this directory, or ``None``, never quietly where the config
+        serves them: the outlook on has its own chances, and a part that fails is no part."""
+        if self.own is None:
+            return None
+        if self.outlook_mode is OutlookMode.ON:
+            _warn(f"{own_part.OFF} (the outlook is on); every chance is served without it")
+            return None
+        try:
+            return self.own(directory, self.now().astimezone(UTC).date())
+        except Exception as error:  # the part never darkens a pass
+            _warn(f"{own_part.OFF} ({type(error).__name__}); every chance is served without it")
+            return None
 
     def _earlier_levels(
         self, artifact: artifact_module.ModelArtifact
@@ -1915,6 +1985,8 @@ class _Made:
     adjusted: bool = False
     """Whether the file applied the forecast adjustment: adjusting, the reasons' terms off, no
     outlook, at a fit with reasons (the frozen record's inputs)."""
+    bare: BareDays = field(default_factory=BareDays)
+    """The file's days without the districts' own parts (the frozen record's inputs)."""
     maker: str = "model"
     """What made the file's chances: ``model`` or ``outlook`` (the frozen record's)."""
     uploaded: bool = False
@@ -2014,6 +2086,16 @@ def _serve_pass(run: Pass, *, grid: bool) -> int:  # noqa: PLR0915 - the pass's 
             window=window,
             kept=known,
         )
+        run.state.days_off = days_off.record_days_off(
+            run.state.days_off,
+            content=content,
+            zones=model.time_zone,
+            classes=whole_zones,
+            days=days,
+            now=now,
+            window=window,
+        )
+        _days_off_note(run, model)
         run.state.tables = pending_tables(
             run.state.tables,
             run.state.snapshots,
@@ -2194,6 +2276,7 @@ def _record_frozen(  # noqa: PLR0913, PLR0917 - the pass, what it served and mad
                 "the frozen header's trial", "C unread" if kept else None, _trial_frozen, built
             ),
             trial_a=kept,
+            bare=built.bare,
         )
         started = time.monotonic()
         taken = frozen.record(inputs, run.frozen)
@@ -2339,10 +2422,12 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
         return 0
     try:
         standing = _standing_extra(run, key, made)
+        habits = _habits_extra(run, key, made)
         extra = {
             **(_shadow_summary(run, key, now) or {}),
             **_stamp(key, data),
             **standing,
+            **habits,
             **_trial_extra(run, built, key),
         }
         parts = _parts(key, data, directory.district_ids, directory.school_ids)
@@ -2355,6 +2440,8 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
     run.state.uploaded_at = now
     run.state.alerts_digest = handled
     _sent_standing(run, made, standing)
+    if habits:
+        run.habits_sent = made.habits
     built.uploaded = True
     _trial_published(run, built)
     _out(f"predict: uploaded {key}")
@@ -2384,11 +2471,17 @@ def _trial_published(run: Pass, built: _Made) -> None:
 
     def keep() -> None:
         trial_run.last = TrialLast(built.made.generated_at, regime)
-        # Less the words of the alerts that are over or start late, which give way first
-        # (_sized): they never cost C.
-        over = len(ALERT_OVER) * built.data.count(ALERT_OVER)
-        late = sum(map(len, ALERT_FROM.findall(built.data)))
-        trial_run.sizes = (len(built.data) - over - late, built.packed)
+        # Less the words of the alerts that are over or start late and of the watches, which give
+        # way first (_sized): they never cost C.
+        # So does how cold it feels at 7 AM, whose gzip size is left out too: no school's closing
+        # moves the trial.
+        plain, packed = built.data, built.packed
+        if FEELS.search(plain):
+            plain = FEELS.sub(b"", plain)
+            packed = len(gzip.compress(plain, mtime=0))
+        over = len(ALERT_OVER) * plain.count(ALERT_OVER)
+        named = sum(len(said) for part in (ALERT_FROM, WATCH) for said in part.findall(plain))
+        trial_run.sizes = (len(plain) - over - named, packed)
 
     trial_run.guarded("the regime", keep, None)
 
@@ -2464,6 +2557,60 @@ def _sent_standing(run: Pass, made: PredictionsFile, standing: Mapping[str, byte
         run.standing_sent = made.standing
     elif made.standing is not None and made.standing != run.standing_sent:
         _warn(f"predict: standing: {made.standing} named but its file is not in hand")
+
+
+def _habits(run: Pass, model: ServeModel, now: datetime) -> str | None:
+    """The stamp of the habit files (``serve.habits``, :mod:`snowlight.predict.habit_files`),
+    made once per model, or ``None``: the file then names none and no page says how easily a
+    school closes. A failure here is one warning; it touches neither the pass nor its chances."""
+    if not run.config.serve.habits:
+        return None
+    key = id(model)
+    if key not in run.habits_made:
+        run.habits_made = {key: None}
+        try:
+            made = habit_files.build(
+                run.config.own_part,
+                model.directory.district_ids,
+                now.astimezone(UTC).date(),
+                own_part.FOLDER,
+            )
+        except own_part.OwnPartError as error:
+            _warn(f"predict: habits: none this model ({error})")
+        except Exception as error:  # the habit files only: never the pass
+            _warn(f"predict: habits: none this model ({type(error).__name__})")
+        else:
+            run.habits_made[key] = made
+            if made is None:
+                _out("predict: habits: nothing to say")
+            else:
+                size = sum(len(data) for data in made.files.values())
+                _out(f"predict: habits {made.stamp}, {made.rows} rows, {size:,} bytes")
+    found = run.habits_made.get(key)
+    return None if found is None else found.stamp
+
+
+def _habits_extra(run: Pass, key: str, made: PredictionsFile) -> dict[str, bytes]:
+    """The habit files the pass's file names, all of them, to go up in the same commit where
+    this process has not put them up yet and the host's are of another stamp. Where the host
+    cannot be read, they go up."""
+    stamp = made.habits
+    if stamp is None or stamp == run.habits_sent or run.host is None:
+        return {}
+    host = run.host
+    found = next((one for one in run.habits_made.values() if one and one.stamp == stamp), None)
+    if found is None:
+        _warn(f"predict: habits: {stamp} named but its files are not in hand")
+        return {}
+    try:
+        up = habit_files.stamp_on(lambda name: host.read(beside(key, name)))
+    except PublishError:
+        up = None
+    if up == stamp:
+        run.habits_sent = stamp
+        _out(f"predict: habits {stamp} already up")
+        return {}
+    return {beside(key, name): data for name, data in found.files.items()}
 
 
 def _held_by_host(run: Pass, path: str) -> bool:
@@ -2842,7 +2989,8 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     :func:`snowlight.predict.serve.alerts_over`, and the alert that starts on a day too late to
     count, :func:`snowlight.predict.serve.alerts_from`, whose start ``run.state.alert_starts``
     holds); ``feed``: the feed the pass read, for the alerts about to run out, which only the days
-    whose alert is over read."""
+    whose alert is over read, and for the watches, which only the words of a day with no alert
+    class read (:func:`snowlight.predict.serve.watches_on`)."""
     last = _last_file(run)
     timelines: dict[date, DayTimeline | None] = {}
     closed_on = _closed_on(run, model, timelines)
@@ -2895,22 +3043,34 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         if events
         else NO_ALERTS_FROM
     )
+    watches = (
+        NO_WATCHES
+        if feed is None
+        else watches_on(
+            model,
+            heads_ups_out(feed),
+            run.ugc_index(model.directory),
+            days,
+            now,
+            _window(run),
+            run.config.weather.covered_share,
+            run.school_heights(model.directory),
+            run.config.serve.elevation_margin_feet,
+        )
+    )
     said = _said_open(run, model, now)
     serve = run.config.serve
     forecasts: Forecasts = NO_FORECASTS
     posted: Neighbors = UNREAD
-    after = {
-        day: (closed_on(previous_school_day(day)) or frozenset())
-        if is_school_day(day)
-        else frozenset()
-        for day in days
-    }
+    after = {day: closed_before(closed_on, day) for day in days}
+    storms_off = _storms_off(run, model)
     chances: Chances | None = None
     forecast_at: datetime | None = None
     noted: dict[tuple[int, date], Noted] = {}
     reasons = serve.reasons and outlook is None
     adjust = outlook is None and _adjusting(model)
     fits: dict[int, Fit] = {}
+    bares: dict[int, BareDays] = {}
     trial_run = run.trial
     plan = _trial_plan(run, model, now) if outlook is None else None
     current: list[trial_serve.Plan | None] = [plan]
@@ -2942,6 +3102,9 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         posted = _neighbors(run, model, days, now)
     elif adjust:
         forecasts = _forecasts(run, model, days, now)
+    highs = _highs(run, model, closed_alerted, days, now)
+
+    cold = _feels(run, model, days, forecasts)
 
     def make_with(  # noqa: PLR0913, PLR0917 - the step, the nights, the plan and what it notes
         fit: Fit,
@@ -2951,6 +3114,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         out: list[tuple[int, int, int]],
         kept: dict[tuple[int, date], ServedForecast],
         reads: TrialReads | None,
+        bare: BareDays | None = None,
     ) -> PredictionsFile:
         """One build of the file. Where the model at the earlier levels fails on a no-alert day,
         that model is dropped and the whole file made again on the served one alone, with no
@@ -2979,15 +3143,20 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
                 read_last=run.adjust_reads.get(last.generated_at) if last is not None else None,
                 noted=noted_here,
                 standing=_standing(run, model, now),
+                habits=_habits(run, model, now),
                 trial=plan,
                 trial_last=trial_run.last if trial_run is not None else None,
                 trial_out=out if plan is not None else None,
                 trial_a=kept,
                 trial_reads=read_a,
                 closed_alerted=closed_alerted,
+                highs=highs,
+                storms_off=storms_off,
                 alert_out=alert_now,
                 alert_over=over,
                 alert_from=late,
+                watches=watches,
+                bare=bare,
             )
 
         try:
@@ -3003,23 +3172,30 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         kept: dict[tuple[int, date], ServedForecast] = {}
         used = current[0]
         reads = TrialReads(kept=kept_reads) if reading else None
-        found = make_with(fit, nights, used, noted, out, kept, reads)
+        bare = BareDays()
+        found = _with_feels(make_with(fit, nights, used, noted, out, kept, reads, bare), cold)
         if model.earlier_error is not None:
             used, reads = None, None  # the A that C reads is not known: no trial in this file
-        fits[id(found)] = fit
+        fits[id(found)], bares[id(found)] = fit, bare
         outs[id(found)] = (out, used, kept, reads)
         return found
 
     def lighter(made: PredictionsFile) -> PredictionsFile | None:
         """The file's next lighter copy, for a budget only that one fits (:func:`_sized`): with no
-        late alert named, then with no alert said to be over either (``None``: it says neither).
-        What this pass notes of the one is true of the other."""
-        found = without_alert_from(made)
+        day saying how cold it feels at 7 AM, so the file as it was before that was said, then with
+        no watch named, then with no late alert named either, then with no alert said to be over
+        (``None``: it says none of them). What this pass notes of the one is true of the other."""
+        found = without_feels(made)
+        if found is made:
+            found = without_watch(made)
+        if found is made:
+            found = without_alert_from(made)
         if found is made:
             found = without_alert_over(made)
         if found is made:
             return None
         fits[id(found)], outs[id(found)] = fits[id(made)], outs[id(made)]
+        bares[id(found)] = bares[id(made)]
         return found
 
     def kept_a(made: PredictionsFile) -> dict[tuple[int, date], ServedForecast]:
@@ -3034,6 +3210,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
             "noted": noted,
             "adjusted": applied,
             "maker": "model" if outlook is None else "outlook",
+            "bare": bares.get(id(made), BareDays()),
         }
 
     def trial_of(made: PredictionsFile, built: _Made, nights: Nights) -> _Made:
@@ -3078,6 +3255,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         _follow_note(made, adjust and not reasons, model, forecasts)
         _over_note(made)
         _late_note(made)
+        _watch_note(made)
         _day_after_note(run, model, made, after, timelines)
         _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
         built_ms = round((time.monotonic() - started) * 1000)
@@ -3092,6 +3270,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
     _follow_note(made, adjust and not reasons, model, forecasts)
     _over_note(made)
     _late_note(made)
+    _watch_note(made)
     _day_after_note(run, model, made, after, timelines)
     _keep_reads(run, made, forecasts if adjust and not reasons else NO_FORECASTS)
     shadow = None
@@ -3171,10 +3350,15 @@ ALERT_OVER: Final = b'"alert_over":true,'
 """``why.alert_over`` in a file's bytes (its keys are sorted, so the base always follows it)."""
 ALERT_FROM: Final = re.compile(rb'"alert_from":\{[^{}]*\},')
 """``why.alert_from`` in a file's bytes (``alert_out`` always follows it)."""
+WATCH: Final = re.compile(rb',"watch":\{[^{}]*\}')
+"""``why.watch`` in a file's bytes (the last of the why's keys: the base always comes before it)."""
+
+FEELS: Final = re.compile(rb'"feels_7am":-?[0-9]+,')
+"""A day's ``feels_7am`` in a file's bytes (its keys are sorted, so another always follows it)."""
 
 type Lighter = Callable[[PredictionsFile], PredictionsFile | None]
-"""A made file's own next lighter copy: no late alert named, then no alert said to be over
-(``None``: it says neither)."""
+"""A made file's own next lighter copy: no day saying how cold it feels at 7 AM, then no watch
+named, then no late alert named, then no alert said to be over (``None``: it says none of them)."""
 
 
 def _ladder(  # noqa: PLR0913, PLR0917 - the pass, its plan, the maker, the settings and nights
@@ -3532,6 +3716,40 @@ def _forecasts(run: Pass, model: ServeModel, days: tuple[date, ...], now: dateti
     return found
 
 
+def _highs(
+    run: Pass,
+    model: ServeModel,
+    closed_alerted: Callable[[date], frozenset[int] | None],
+    days: tuple[date, ...],
+    now: datetime,
+) -> Highs:
+    """The forecast high of each district's day right after a day it had no school under a winter
+    alert (:func:`snowlight.predict.day_after.closed_day`), and of no other: a pass with no such
+    district asks for nothing, nor for one whose state takes the flat number. Any failure of the
+    read is no high: the last file's stands, else the day says it was not read
+    (:func:`snowlight.predict.serve.forecast_file`). It never stops a pass."""
+    rule = model.after_high
+    if run.highs is None or rule is None:
+        return NO_HIGHS
+    wanted: dict[date, frozenset[int]] = {}
+    for day in days:
+        closed = day_after.closed_day(day) if is_school_day(day) else None
+        rows = closed_alerted(closed) if closed is not None else None
+        rows = frozenset(i for i in rows or () if rule.less[i] is not None)
+        if rows:
+            wanted[day] = rows
+    if not wanted:
+        return NO_HIGHS
+    try:
+        found = run.highs(model, wanted, now)
+    except Exception as error:  # any failure of the read: the last file's highs stand
+        _warn(f"day after: {type(error).__name__}: no forecast high read this pass")
+        return NO_HIGHS
+    for problem in found.problems[:5]:
+        _warn(f"day after: {problem}")
+    return found
+
+
 def _neighbors(run: Pass, model: ServeModel, days: tuple[date, ...], now: datetime) -> Neighbors:
     """The districts next door that posted (:mod:`snowlight.predict.nowcast`), from
     ``live/closings.json`` on the host; unreadable or invalid: unknown (no neighbors line)."""
@@ -3557,6 +3775,42 @@ def _neighbors(run: Pass, model: ServeModel, days: tuple[date, ...], now: dateti
     )
 
 
+def _feels(
+    run: Pass, model: ServeModel, days: tuple[date, ...], forecasts: Forecasts
+) -> dict[tuple[int, date], int]:
+    """How cold it feels at 7 AM on each district's day that a school of it is closed on
+    (:mod:`snowlight.predict.feels`), from ``live/closings.json`` on the host and the forecast the
+    pass read. None with ``serve.feels_7am`` off, with no forecast read, or where the closings
+    cannot be read: it is words beside the chance, so nothing here stops a pass."""
+    key = run.mode.key
+    if not run.config.serve.feels_7am or not forecasts.by_day or key is None or run.host is None:
+        return {}
+    path = f"{key.split('/', 1)[0]}/live/closings.json"
+    try:
+        data = run.host.read(path)
+        if not data:
+            return {}
+        closed = feels.closed_days(
+            host_files.closings(data, where=path), model.directory.stamp, model.directory.points
+        )
+        found = feels.at_seven(closed, forecasts, days)
+    except Exception as error:  # never the pass
+        _warn(f"feels at 7 AM: {type(error).__name__}: no day says it this pass")
+        return {}
+    if closed:
+        _out(f"predict: feels at 7 AM: {len(found):,} of {len(closed):,} closed district-days")
+    return found
+
+
+def _with_feels(made: PredictionsFile, cold: Mapping[tuple[int, date], int]) -> PredictionsFile:
+    """The pass's file with those degrees on its days; the file as it was where that fails."""
+    try:
+        return feels.with_feels(made, cold)
+    except Exception as error:  # never the pass
+        _warn(f"feels at 7 AM: {type(error).__name__}: no day says it this pass")
+        return made
+
+
 def fitted(
     make: Callable[[Fit, Nights], PredictionsFile],
     settings: ServeSettings,
@@ -3578,8 +3832,9 @@ def fitted(
     ``night_max_raw_bytes`` takes the next fit. A :class:`TableError` (the private schools'
     outlooks, which nights never touch) skips :attr:`Fit.NO_NIGHTS`. ``shadow``: the file is
     built in memory and never published, and its lines say so. ``lighter``: a fit's file with
-    no late alert named, then with no alert said to be over, tried before the next fit
-    (:func:`_sized`), so those words never cost the file anything else.
+    no day saying how cold it feels at 7 AM, then with no watch named, then with no late alert
+    named, then with no alert said to be over, tried before the next fit (:func:`_sized`), so those
+    words never cost the file anything else.
 
     Raises:
         DarkError: over the budget even with the least it may hold (``size``).
@@ -3643,10 +3898,12 @@ def _sized(  # noqa: PLR0913 - the file, the settings, its nights and its lighte
 ) -> tuple[PredictionsFile, bytes, int] | None:
     """The file within the size budget (``nights``: it carries them, so it must be under their
     raw cap first), its bytes and its gzip size; ``None`` where it is over the night cap. A file
-    over either is tried again with no late alert named (``why.alert_from``, at most 80 bytes a
-    day), then with no alert said to be over either (``why.alert_over``, 18), so those words never
-    cost the file a step of the ladder: not a chance, a record day, a previous chance or a night.
-    The page then says only that the late alert is out, and last that an alert that is over is, as
+    over either is tried again with no day saying how cold it feels at 7 AM (``feels_7am``, at most
+    16 bytes a day: the file before it), then with no watch named (``why.watch``, at most 67 bytes a
+    day), then with no late alert named either (``why.alert_from``, at most 80), then with no alert
+    said to be over (``why.alert_over``, 18), so those words never cost the file a step of the
+    ladder: not a chance, a record day, a previous chance or a night. The page then says nothing of
+    the watch, then only that the late alert is out, and last that an alert that is over is, as
     before each, and the pass warns (``quiet``: not for a file never published).
 
     Raises:
@@ -3686,9 +3943,15 @@ def _left_unsaid(whole: bytes, thin: bytes) -> str:
     """The warning for a file published as a lighter copy of itself: the words it leaves out."""
     said: list[str] = []
     unsaid: list[str] = []
+    if FEELS.search(whole) and not FEELS.search(thin):
+        said.append("how cold it feels said")
+        unsaid.append("none said")
+    if WATCH.search(whole) and not WATCH.search(thin):
+        said.append("the watches named")
+        unsaid.append("no watch named")
     if ALERT_FROM.search(whole) and not ALERT_FROM.search(thin):
         said.append("the late alerts named")
-        unsaid.append("none named")
+        unsaid.append("no late alert named" if unsaid else "none named")
     if ALERT_OVER in whole and ALERT_OVER not in thin:
         said.append("the alerts that are over said so")
         unsaid.append("none said to be over")
@@ -3885,6 +4148,17 @@ def _late_note(made: PredictionsFile) -> None:
         )
 
 
+def _watch_note(made: PredictionsFile) -> None:
+    """The pass's line on the days its file names a watch for (``why.watch``), as the file has
+    them. No such day, no line."""
+    districts, schools = _saying(made, lambda why: why.watch is not None)
+    if districts or schools:
+        _out(
+            f"predict: watch: {districts:,} district-days and {schools:,} private school days "
+            "name a watch and have no alert that counts for them"
+        )
+
+
 def _day_after_note(
     run: Pass,
     model: ServeModel,
@@ -3893,12 +4167,16 @@ def _day_after_note(
     timelines: Mapping[date, DayTimeline | None],
 ) -> None:
     """The pass's note of the day after a closing, one line: for each school day of the file,
-    the districts counted closed for weather the school day before, how many of them by a
-    closing that names a weather reason, for how many districts that day's class was known (0:
-    no snapshot record holds the day, so only a closing that names a reason counts), and the
-    district-days served from a state's record of the day after, and of an alert class (and how
-    many of those are later days). No line where no unit had the days before off (no day
-    timeline) and no day is served from a record."""
+    the districts counted closed for weather the school day before (or that there is none: a day
+    the record has off, or the first after a longer break,
+    :func:`snowlight.predict.serve.closed_before`), how many of them by a closing that names a
+    weather reason, for how many districts that day's class was known (0: no snapshot record holds
+    the day, so only a closing that names a reason counts), and the district-days served from a
+    state's record of the day after, and of an alert class (and how many of those are later days),
+    and, where there are any, by the day's forecast high (and how many of those had none read) and
+    from its record of a storm over the days off. No
+    line where no unit had the days before off (no day timeline) and no day is served from a
+    record."""
     share = run.config.weather.covered_share
     morning = morning_minute(run.config.labels)
     parts: list[str] = []
@@ -3906,37 +4184,95 @@ def _day_after_note(
     for d, day in enumerate(made.days):
         if not is_school_day(day):
             continue
-        before = previous_school_day(day)
-        timeline = timelines.get(before)
-        said = said or timeline is not None
-        try:
-            named = (
-                len(closed_districts(timeline, model, share, morning=morning))
-                if timeline is not None
-                else 0
+        before = day_after.closed_day(day)
+        counted = "no school day just before it"
+        if before is not None:
+            timeline = timelines.get(before)
+            said = said or timeline is not None
+            try:
+                named = (
+                    len(closed_districts(timeline, model, share, morning=morning))
+                    if timeline is not None
+                    else 0
+                )
+            except ServeError:
+                named = 0
+            known = sum(
+                1 for found in _district_classes_on(run, model, before) if found is not None
             )
-        except ServeError:
-            named = 0
-        known = sum(1 for found in _district_classes_on(run, model, before) if found is not None)
+            counted = (
+                f"{len(after.get(day, ())):,} closed {before} ({named:,} naming a reason;"
+                f" classes known for {known:,} of {len(model.time_zone):,})"
+            )
         bases = [
             item.why.base
             for entry in made.districts
             if isinstance(item := entry.days[d], ServedForecast)
             and isinstance(item.why.base, StateRecordBase)
         ]
+        by_high = [
+            item.why.base
+            for entry in made.districts
+            if isinstance(item := entry.days[d], ServedForecast)
+            and isinstance(item.why.base, AfterHighBase)
+        ]
+        calm = [base for base in by_high if base.alert is None and base.weather is None]
+        unread = sum(1 for base in calm if base.high is None)
         record = sum(1 for base in bases if base.alert is None and base.weather is None)
         floored = sum(1 for base in bases if base.floor == "day_after")
         alert_days = len(bases) - record - floored
         later = sum(1 for base in bases if base.after)
-        said = said or len(bases) > 0
+        off = sum(
+            1
+            for entry in made.districts
+            if isinstance(item := entry.days[d], ServedForecast)
+            and isinstance(item.why.base, DaysOffBase)
+        )
+        said = said or len(bases) > 0 or len(by_high) > 0 or off > 0
         parts.append(
-            f"{day}: {len(after.get(day, ())):,} closed {before} ({named:,} naming a reason;"
-            f" classes known for {known:,} of {len(model.time_zone):,}), {record:,} from a"
-            f" state's record; {alert_days:,} alert days from a state's record ({later:,} after"
-            f" a day with no school); {floored:,} alert days at the day after's floor"
+            f"{day}: {counted}, {record:,} from a state's record; {alert_days:,} alert days from"
+            f" a state's record ({later:,} after a day with no school); {floored:,} alert days at"
+            " the day after's floor"
+            + (
+                f"; {len(calm):,} by the day's forecast high ({unread:,} not read) and"
+                f" {len(by_high) - len(calm):,} alert days held up by it"
+                if by_high
+                else ""
+            )
+            + (f"; {off:,} from a state's record of a storm over the days off" if off else "")
         )
     if said:
         _out("predict: day after: " + "; ".join(parts))
+
+
+def _storms_off(run: Pass, model: ServeModel) -> StormsOff | None:
+    """Each district's strongest winter class over the days off just before a school day, from the
+    days off the state holds (:func:`snowlight.predict.days_off.strongest_before`); ``None`` where
+    no state's record of them is switched on: nothing then reads the days off."""
+    if not model.days_off_record:
+        return None
+    return lambda day: days_off.strongest_before(
+        run.state.days_off,
+        day,
+        content=learn.content_key(model.directory),
+        zones=model.time_zone,
+        window=_window(run),
+        slack=timedelta(minutes=run.config.learn.snapshot_slack_minutes),
+    )
+
+
+def _days_off_note(run: Pass, model: ServeModel) -> None:
+    """The pass's line on the days off its state holds (:func:`snowlight.predict.days_off.line`).
+    None held, no line."""
+    said = days_off.line(
+        run.state.days_off,
+        content=learn.content_key(model.directory),
+        zones=model.time_zone,
+        window=_window(run),
+        slack=timedelta(minutes=run.config.learn.snapshot_slack_minutes),
+    )
+    if said is not None:
+        _out(said)
 
 
 def _said_open(run: Pass, model: ServeModel, now: datetime) -> SaidOpen:
@@ -4077,8 +4413,9 @@ def make_pass(  # pragma: no cover
     run``): it is asked once all the same, so the long run never serves on a saved copy
     without having asked itself."""
     from snowlight.predict.inputs import (  # noqa: PLC0415
-        AlertsHistory,
-        AlertsReader,
+        BOUNDARIES_SECONDS,
+        alerts_history,
+        alerts_reader,
         client,
         read_deployed,
         read_local,
@@ -4114,10 +4451,12 @@ def make_pass(  # pragma: no cover
             write_report(anchor)
         except OSError as error:
             _warn(f"anchor: the private report: {type(error).__name__}")
-    alerts = AlertsReader(client({"Accept": "application/geo+json"}))
-    history = AlertsHistory(client({"Accept": "application/geo+json"}))
+    alerts = alerts_reader()
+    history = alerts_history()
+    asking = bounded.Limit(BOUNDARIES_SECONDS)
+    asking.start()
     catalog = BoundaryCatalog(
-        HttpCache(client(), attempts=2),
+        HttpCache(client(left=asking.left), attempts=2, sleep=asking.sleep),
         args.weather_cache,
         fallback=True,
         warn=_warn,
@@ -4157,6 +4496,8 @@ def make_pass(  # pragma: no cover
         model=lambda: committed,
         learned=learned,
         anchor=anchor,
+        own=own_parts(config, host, mode) if serving else None,
+        levels=own_levels(config) if serving else {},
         anchor_report=ANCHOR_REPORT if anchor is not None else None,
         state=load_state(args.state),
         write=args.write,
@@ -4170,6 +4511,7 @@ def make_pass(  # pragma: no cover
         else _adjust_reader(config)
         if config.serve.anchor and config.serve.forecast_adjust == "on"
         else None,
+        highs=_high_reader(config),
         night=_live_night(config) if config.serve.chart != "off" else None,
         frozen=frozen.FOLDER,
         es=shadow_or_none(lambda: _make_shadow(config, env)) if serving else None,
@@ -4278,15 +4620,18 @@ def _make_live_reads(
     (:meth:`~snowlight.predict.live_reads.LiveReads.close`). It never raises: any failure
     here is one warning and ``None`` (the passes run as before)."""
     try:
-        return _live_reads_of(args, env, run, committed, client or inputs.client)
+        make = functools.partial(inputs.client, seconds=LIVE_READS_SECONDS)
+        return _live_reads_of(args, env, run, committed, client or make)
     except Exception as error:  # the view never holds the passes back
         _warn(f"predict: live reads: no view ({type(error).__name__})")
         return None
 
 
-LIVE_READS_TIMEOUT: Final = httpx.Timeout(10.0, connect=5.0)
-"""Each Pages read of a context build (a day timeline): the build's 90 s bound is asked
-before each one, so a stalled read ends the build by 100 s at the latest."""
+LIVE_READS_SECONDS: Final = 10.0
+"""Each whole answer of the view (a day timeline from Pages, a morning table): the context
+build's 90 s bound is asked before each read, so a slow one ends the build by 100 s at the
+latest."""
+LIVE_READS_TIMEOUT: Final = httpx.Timeout(LIVE_READS_SECONDS, connect=5.0)
 
 
 def _live_reads_of(
@@ -4443,15 +4788,17 @@ def _live_forecast(
     config: PredictConfig,
 ) -> Callable[[ServeModel, tuple[date, ...], datetime], Forecasts]:  # pragma: no cover - AWS
     """Reads the NDFD runs from AWS for each pass, each run's values once (kept between
-    passes), with the history's reader (:mod:`snowlight.predict.forecast_live`)."""
+    passes), with the history's reader (:mod:`snowlight.predict.forecast_live`) inside the
+    pass's :data:`~snowlight.predict.outlook_live.ADJUST_SECONDS`."""
     from snowlight.predict import forecast_live  # noqa: PLC0415
 
-    http = forecast_history._client()
-    fetcher = forecast_history.Fetcher(http)
+    budget = Budget(seconds=ADJUST_SECONDS)
+    fetcher = _forecast_fetcher(budget)
     cache: dict[tuple[datetime, date], forecast_history.RunValues] = {}
     built: dict[object, tuple[forecast_history.Schools, dict[str, int]]] = {}
 
     def read(model: ServeModel, days: tuple[date, ...], now: datetime) -> Forecasts:
+        budget.start()
         stamp = model.directory.stamp
         if stamp not in built:
             built.clear()
@@ -4662,44 +5009,81 @@ def _outlook_learned(
     return found
 
 
-def _outlook_reader(config: PredictConfig, budget: Budget) -> ReadForecast:  # pragma: no cover
-    """Reads the NDFD runs from AWS for the outlook (:func:`~snowlight.predict.outlook_live.
-    forecast_reader`): short request limits, few tries, and every request inside ``budget``."""
-    http = forecast_history._client()
-    http.timeout = READ_TIMEOUT
-    fetcher = forecast_history.Fetcher(
-        http, attempts=READ_ATTEMPTS, before=budget.check, left=budget.remaining
+def _forecast_fetcher(budget: Budget) -> forecast_history.Fetcher:
+    """The NDFD's fetcher for the passes: short request limits, few tries, and everything it asks
+    AWS for inside ``budget``. Every lookup, connect, TLS handshake, socket read and wait ends by
+    then (:func:`snowlight.predict.nbm.bounded_client`), so a host that is silent, drips its
+    headers, its body or a redirect, or never takes the connection holds a pass no longer."""
+    http = nbm.bounded_client(
+        budget.remaining,
+        headers={"User-Agent": inputs.USER_AGENT},
+        verify=inputs.verify(),
+        proxy=nbm.env_proxy(ndfd.AWS_ROOT),
     )
-    return forecast_reader(fetcher, config.weather.covered_share)
+
+    def before() -> None:
+        """No request starts past the time, and a silent host gets only what is left of it."""
+        budget.check()
+        http.timeout = budget.timeout()
+
+    def sleep(seconds: float) -> None:
+        time.sleep(min(seconds, max(budget.remaining(), 0.0)))
+
+    return forecast_history.Fetcher(
+        http, attempts=READ_ATTEMPTS, before=before, left=budget.remaining, sleep=sleep
+    )
+
+
+def _outlook_reader(config: PredictConfig, budget: Budget) -> ReadForecast:
+    """Reads the NDFD runs from AWS for the outlook (:func:`~snowlight.predict.outlook_live.
+    forecast_reader`), all of it inside ``budget`` (:func:`_forecast_fetcher`)."""
+    return forecast_reader(_forecast_fetcher(budget), config.weather.covered_share)
 
 
 def _adjust_reader(
     config: PredictConfig,
-) -> Callable[[ServeModel, tuple[date, ...], datetime], Forecasts]:  # pragma: no cover - AWS
+) -> Callable[[ServeModel, tuple[date, ...], datetime], Forecasts]:
     """Reads the NDFD runs from AWS for the forecast adjustment (advisory-sane L5,
     :func:`~snowlight.predict.outlook_live.settled_reader`): the outlook's short request limits
-    and few tries, every request inside the pass's :data:`~snowlight.predict.outlook_live.
-    ADJUST_SECONDS`, the day listings once a pass, and each school day of the pass: the newest
-    run before its class snapshot, the snapshot's from then on."""
-    http = forecast_history._client()
-    http.timeout = READ_TIMEOUT
+    and few tries, everything (:func:`_forecast_fetcher`) inside the pass's
+    :data:`~snowlight.predict.outlook_live.ADJUST_SECONDS`, the day listings once a pass, and
+    each school day of the pass: the newest run before its class snapshot, the snapshot's from
+    then on."""
     budget = Budget(seconds=ADJUST_SECONDS)
-    fetcher = forecast_history.Fetcher(
-        http, attempts=READ_ATTEMPTS, before=budget.check, left=budget.remaining
-    )
+    fetcher = _forecast_fetcher(budget)
     return settled_reader(
         forecast_reader(fetcher, config.weather.covered_share, prune_reads), budget
     )
 
 
-def _outlook_newest() -> Callable[[datetime], datetime | None]:  # pragma: no cover - AWS
+def _high_reader(config: PredictConfig) -> ReadHighs | None:
+    """Reads the forecast highs of the days right after a winter closing from AWS
+    (:class:`~snowlight.predict.forecast_high.HighReader`), with the forecast adjustment's short
+    request limits and few tries, all of it inside the pass's :data:`~snowlight.predict.
+    forecast_high.HIGH_SECONDS` (:func:`_forecast_fetcher`). ``None`` where
+    ``model.day_after_high`` is off."""
+    by_high = config.model.day_after_high
+    if by_high is None or by_high.serve != "on":
+        return None
+    budget = Budget(seconds=HIGH_SECONDS)
+    fetcher = _forecast_fetcher(budget)
+    return HighReader(fetcher.get, fetcher.opener(), config.weather.covered_share, budget)
+
+
+NEWEST_SECONDS: Final = 15.0
+"""The most the question between passes (:func:`_outlook_newest`) may take: a few listing pages of
+about 130 KB, as long as the forecast highs' read, which lists too, is given."""
+
+
+def _outlook_newest() -> Callable[[datetime], datetime | None]:
     """The newest complete NDFD run that counts at a moment, from the AWS day listings (the
-    previous UTC day's too, for the first hours after 00Z); ``None`` when they do not list."""
-    http = forecast_history._client()
-    http.timeout = READ_TIMEOUT
-    fetcher = forecast_history.Fetcher(http, attempts=READ_ATTEMPTS)
+    previous UTC day's too, for the first hours after 00Z); ``None`` when they do not list, or
+    not in :data:`NEWEST_SECONDS`."""
+    budget = Budget(seconds=NEWEST_SECONDS)
+    fetcher = _forecast_fetcher(budget)
 
     def newest(now: datetime) -> datetime | None:
+        budget.start()
         around = forecast_history.Listings(fetcher.get).around(now.astimezone(UTC).date())
         if around.error is not None:
             return None
@@ -4751,6 +5135,49 @@ def served_learned(
     if why is not None:
         _warn(f"{why}; serving the committed model")
     return found
+
+
+def own_levels(config: PredictConfig) -> Mapping[str, state_levels.StateCounts]:
+    """The records of the states whose own level is switched on (``own_part.state_level``), from
+    the pinned file of the checkout: none where no state is, or where the file can't be used
+    (said in one loud line)."""
+    return state_levels.load(config.own_part, _warn, own_part.FOLDER)
+
+
+def own_parts(
+    config: PredictConfig, host: Host | None, mode: Mode, root: Path | None = None
+) -> OwnParts | None:
+    """Each district's own history for this run's levels (docs/predict.md, "Each district's own
+    history"): the pinned file of the checkout, with this winter's finished storms from the host's
+    labels (``predictions/learn.json``, read here once: a run is one night at the most). ``None``
+    where ``own_part.serve`` is 0, or the file can't be used (said in one loud line). Labels that
+    do not read leave the file alone, and are said."""
+    settings = config.own_part
+    file = own_part.load(settings, _warn, root or own_part.FOLDER) if settings.on else None
+    if file is None:
+        return None
+    store: learn.LearnStore | None = None
+    key = mode.key
+    if host is not None and key is not None:
+        path = f"{key.split('/', 1)[0]}/{learn.LEARN_PATH}"
+        try:
+            data = host.read(path)
+            store = None if data is None else learn.LearnStore.from_bytes(data)
+        except (PublishError, ValueError) as error:
+            _warn(
+                f"own part: {path} unreadable ({type(error).__name__}): none of this winter's "
+                "storms are in"
+            )
+    excluded = frozenset(config.each_school.own_excluded)
+    known = own_part.standings(file)
+
+    def parts(directory: DeployedDirectory, today: date) -> own_part.Parts:
+        ids = directory.district_ids
+        winter = own_winter.of_winter(known, store, ids, directory.points, excluded, today)
+        _out(f"predict: {winter.line()}")
+        return own_part.parts_of(ids, winter.known, excluded)
+
+    return parts
 
 
 def served_switch(  # noqa: PLR0913 - the config, the host, the mode, the key, the date, the folder
@@ -4884,8 +5311,9 @@ def safe_pass(run: Pass, *, grid: bool) -> int:
         return EXIT_DARK
 
 
-HEAD_TIMEOUT: Final = httpx.Timeout(10.0, connect=5.0)
+HEAD_SECONDS: Final = 10.0
 """The branch head question waits this long at most, once, and is never tried again."""
+HEAD_TIMEOUT: Final = httpx.Timeout(HEAD_SECONDS, connect=5.0)
 GITHUB_API: Final = "https://api.github.com"
 _COMMIT: Final = re.compile(r"[0-9a-f]{40}")
 _HEAD_SAID: Final[set[str]] = set()
@@ -5145,7 +5573,7 @@ def run_loop(args: argparse.Namespace) -> int:  # pragma: no cover - the real wo
     except (ConfigError, ValueError, OSError) as error:
         _err(f"predict run: error: {error}")
         return 1
-    http = inputs.client()
+    http = inputs.client(seconds=HEAD_SECONDS)
     try:
         head = head_reader(env, http)
         commit = env.get("GITHUB_SHA")
@@ -6108,7 +6536,7 @@ def run_evidence(args: argparse.Namespace) -> int:  # pragma: no cover - the rea
                 else read_deployed(args.site, args.repository, env.get("GITHUB_TOKEN"))
             )
             tables = {learn.content_key(directory): tuple(directory.district_ids)}
-        with make_client() as client:
+        with make_client(seconds=inputs.ANSWER_SECONDS) as client:
             store = evidence.make_store(env, client)
             store.seconds = EVIDENCE_SECONDS
             reads = read_offers(args.reads, live_read.OFFER_DAYS)  # before the clock starts

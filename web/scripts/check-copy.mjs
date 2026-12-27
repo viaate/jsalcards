@@ -101,11 +101,13 @@ export const COPY_MODULES = [
   'src/copy-later.ts',
   'src/copy-legal.ts',
   'src/copy-legal-links.ts',
+  'src/copy-front-links.ts',
   'src/copy-modes.ts',
   'src/copy-flights.ts',
   'src/copy-trips.ts',
   'src/copy-pages.ts',
   'src/copy-post.ts',
+  'src/copy-habit.ts',
 ];
 
 /** The waitlist page's words (src/copy-waitlist.ts), filled into pages under copy.waitlist. */
@@ -308,11 +310,11 @@ export const IOS_NAMES = [
 
 /**
  * Names that keep their capitals only as the whole name: the agency whose forecast the chance's
- * forecast step reads, named apart from the test step's (DECISIONS2 12), and the state whose
- * districts' calendars the How page names (src/copy-how.ts). "Weather", "Service" or "Island"
+ * forecast step reads, named apart from the test step's (DECISIONS2 12), and the states whose
+ * own lists the How page names (src/copy-how.ts). "Weather", "Service", "Island" or "Dakota"
  * alone is still Title Case.
  */
-export const WHOLE_NAMES = ['National Weather Service', 'Rhode Island'];
+export const WHOLE_NAMES = ['National Weather Service', 'Rhode Island', 'North Dakota'];
 
 // Whole words by Unicode letters and digits, not just ASCII \b.
 const BEFORE = '(?<![\\p{L}\\p{N}_])';
@@ -6191,14 +6193,15 @@ export async function lintProject({ root: given = WEB_ROOT, dist } = {}) {
   let copyTree = {};
   if (existsSync(project.copyFile)) {
     await project.loadCopy();
-    // Pages fill placeholders from copy.ts's tree, with the waitlist's words under `waitlist` and
-    // the getsnowlight landing's under `get`.
+    // Pages fill placeholders from copy.ts's tree, with the waitlist's words under `waitlist`,
+    // the getsnowlight landing's under `get` and the front page's own links' under `links`.
     const exported = project.copyRuntime?.exports;
     copyTree = isFields(exported?.copy)
       ? pageCopy(
           exported.copy,
           isFields(exported.waitlistCopy) ? exported.waitlistCopy : undefined,
           isFields(exported.getCopy) ? exported.getCopy : undefined,
+          isFields(exported.frontLinksCopy) ? exported.frontLinksCopy : undefined,
         )
       : exported?.copy;
     for (const [file, name, owner] of project.copyRuntime?.clashes ?? []) {

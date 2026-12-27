@@ -131,7 +131,9 @@ function start(
   moved = false,
   glow: Glow | null = null,
   frame?: BootOptions['frame'],
-  late: Pick<BootOptions, 'addressOpens' | 'formats' | 'opening'> & { national?: boolean } = {},
+  late: Pick<BootOptions, 'addressOpens' | 'formats' | 'opening' | 'locate'> & {
+    national?: boolean;
+  } = {},
 ) {
   const tab = new FakeTab(url);
   const links = createUrlStore({ host: tab });
@@ -275,6 +277,43 @@ describe('at startup', () => {
       { view: { lon: -94.580311, lat: 39.033929, zoom: ZOOM.school }, open: true },
     ]);
     controller.abort();
+  });
+
+  it('asks where they are for /?near alone, and leaves the pinned school closed', async () => {
+    localStorage.setItem(PIN_KEY, encodePin(WRENWOOD_HILL));
+    const asked = vi.fn();
+    try {
+      for (const [query, times] of [
+        ['?near', 1],
+        [`?school=${WRENWOOD_HILL}&near`, 0],
+        ['?at=39.045,-94.595,13.2&near', 0],
+        ['?nearby', 0],
+        ['', 0],
+      ] as const) {
+        asked.mockClear();
+        history.replaceState(null, '', `/${query}`);
+        const { links, shown, controller } = start(
+          `https://snow.test/${query}`,
+          withDirectory(),
+          false,
+          null,
+          undefined,
+          { locate: asked },
+        );
+        if (times > 0) {
+          await vi.waitFor(() => {
+            expect(asked).toHaveBeenCalled();
+          }, WAIT);
+          expect(links.state.selection).toBeNull();
+          expect(shown).toEqual([]);
+        }
+        await settle();
+        expect(asked, query).toHaveBeenCalledTimes(times);
+        controller.abort();
+      }
+    } finally {
+      history.replaceState(null, '', '/');
+    }
   });
 
   it('a link with a view opens as sent: no pin, no move', async () => {

@@ -97,20 +97,61 @@ def test_runs_on_push_and_pull_request(workflow: dict[object, object]) -> None:
     assert {"push", "pull_request"} <= set(triggers)
 
 
-def test_web_job_runs_every_required_check(jobs: dict[str, Mapping]) -> None:
-    web = jobs["web"]
-    assert _run_directory(web) == "web"
-    assert _commands(web, "web") == [
+def test_web_jobs_run_every_required_check(jobs: dict[str, Mapping]) -> None:
+    ran = [name for name in jobs if name.split("-")[0] == "web"]
+    assert ran == ["web-checks", "web-tests", "web"]
+    # web/tests/ci-web.test.ts holds that these run every test file once between them.
+    assert {name: _commands(jobs[name], name) for name in ran[:2]} == {
+        "web-checks": [
+            NPM_INSTALL,
+            "npm run check",
+            "npm run format:check",
+            "npm run lint:copy",
+            "npm run build",
+        ],
+        "web-tests": [NPM_INSTALL, "npm run lint", "npm run test:site"],
+    }
+    for name in ran[:2]:
+        assert _run_directory(jobs[name]) == "web"
+        _hides_nothing(jobs[name], name)
+        assert _node_versions(jobs, name) == ["22"]
+
+
+def _hides_nothing(job: Mapping, name: str) -> None:
+    """Nothing is left out of a green job, and nothing in it may fail unseen."""
+    for part in [job, *_steps(job, name)]:
+        assert "continue-on-error" not in part
+        assert "if" not in part
+
+
+def _node_versions(jobs: dict[str, Mapping], name: str) -> list[str]:
+    steps = _steps_using(jobs, "actions/setup-node")
+    return [str(_inputs(step).get("node-version")) for job, _, step in steps if job == name]
+
+
+def test_social_job_runs_the_posting_tools_tests_without_a_key(
+    workflow: dict[object, object], jobs: dict[str, Mapping]
+) -> None:
+    social = jobs["social"]
+    assert _run_directory(social) == "social/zernio"
+    assert _commands(social, "social") == [
         NPM_INSTALL,
-        "npm run check",
-        "npm run lint",
-        "npm run format:check",
-        "npm run test",
-        "npm run build",
+        # The runner has no ffmpeg, and the tests make small videos.
+        "sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg",
+        "npm test",
     ]
-    setup_node = [step for job, _, step in _steps_using(jobs, "actions/setup-node") if job == "web"]
-    assert len(setup_node) == 1
-    assert str(_inputs(setup_node[0]).get("node-version")) == "22"
+    _hides_nothing(social, "social")
+    assert _node_versions(jobs, "social") == ["22"]
+    assert social.get("permissions") == {"contents": "read"}
+    assert social.get("timeout-minutes") == 20
+    # The tool can post: its tests are given no key, by the job, a step or the whole workflow.
+    assert "env" not in workflow
+    for part in [social, *_steps(social, "social")]:
+        assert "env" not in part
+    assert "secrets" not in json.dumps(social)
+    scripts = json.loads((REPO_ROOT / "social/zernio/package.json").read_text("utf-8"))["scripts"]
+    # Every test file by node's own rule, a new one too.
+    assert scripts["test"] == "node --test"
 
 
 def test_npm_jobs_install_from_the_cache(jobs: dict[str, Mapping]) -> None:
@@ -297,19 +338,29 @@ def test_the_pipeline_parts_hold_every_test_file_once(
     assert set(collected) == whole
 
 
-def test_pipeline_is_green_only_when_every_part_passed(jobs: dict[str, Mapping]) -> None:
-    last = jobs["pipeline"]
-    # A branch rule may ask for a check of this name: it means that all of the pipeline passed.
-    assert last.get("name") == "pipeline"
-    needs = last.get("needs")
-    assert needs == ["pipeline-checks", "pipeline-tests", "pipeline-timing"]
+@pytest.mark.parametrize(
+    ("name", "needed"),
+    [
+        ("pipeline", ["pipeline-checks", "pipeline-tests", "pipeline-timing"]),
+        ("web", ["web-checks", "web-tests"]),
+    ],
+)
+def test_the_last_job_is_green_only_when_every_part_passed(
+    jobs: dict[str, Mapping], name: str, needed: list[str]
+) -> None:
+    last = jobs[name]
+    # A branch rule may ask for a check of this name: it means that all of the parts passed.
+    assert last.get("name") == name
+    assert last.get("needs") == needed
     # It runs whatever became of the others: a skipped check counts as passed.
     assert last.get("if") == "${{ always() }}"
-    gate = _steps(last, "pipeline")[0]
-    # Before the checkout there is no pipeline folder to run in.
-    assert gate.get("working-directory") == "."
+    assert "continue-on-error" not in last
+    gate = _steps(last, name)[0]
+    assert not {"if", "continue-on-error"} & set(gate)
+    # Before the checkout there is no folder of the part's to run in.
+    assert gate.get("working-directory", _run_directory(last)) == "."
     read = _mapping(gate.get("env"), "the results the last job reads")
-    assert sorted(map(str, read.values())) == sorted(f"${{{{ needs.{n}.result }}}}" for n in needs)
+    assert sorted(map(str, read.values())) == sorted(f"${{{{ needs.{n}.result }}}}" for n in needed)
     script = gate.get("run")
     assert isinstance(script, str)
     results = ("success", "failure", "cancelled", "skipped", "")

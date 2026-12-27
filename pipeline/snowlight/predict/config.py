@@ -117,6 +117,72 @@ class AlertLevels(_Settings):
         return {name: record for name, record in found.items() if record is not None}
 
 
+class DaysOffRecord(_Settings):
+    """A state's own school record of the first school day after days off that a winter alert was
+    out over (``model.days_off``), behind a switch of its own (``serve``): of ``days`` such days
+    with no alert class themselves, ``closed`` had no school, after a winter advisory and after a
+    winter storm, ice storm or blizzard warning apart. ``predict state-test-levels`` counts both
+    from the committed record and the two histories whose SHA-256 are kept here (its groups
+    ``off_advisory`` and ``off_warning``)."""
+
+    serve: Literal["off", "on"]
+    advisory: RecordCount
+    warning: RecordCount
+    weather_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    """The class history's (``weather.parquet``)."""
+    weather_off_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    """The same for the days off (``weather-off.parquet``)."""
+
+
+class DayAfterHigh(_Settings):
+    """The school day right after a winter closing, by that day's forecast high
+    (``model.day_after_high``; the ruling of 2026-12-25), behind a switch of its own
+    (``serve``). The chance's log odds are ``at_warm`` at ``warm`` degrees or more, ``cooling``
+    more at ``cold`` or less, and in a straight line between; in every state not in ``full`` they
+    are ``lower`` less, and in Missouri and Kentucky ``mo_ky`` less (:meth:`less`). ``predict
+    day-after-high`` counts ``at_warm`` and ``cooling`` from Missouri's committed record, the
+    committed forecast highs (``highs_sha256``, of the file's uncompressed bytes) and the class
+    history (``weather_sha256``); ``full``, ``lower`` and ``mo_ky`` are rulings."""
+
+    serve: Literal["off", "on"]
+    warm: int = Field(ge=33, le=60)
+    cold: int = Field(ge=0, le=40)
+    at_warm: float = Field(ge=-10, le=0)
+    cooling: float = Field(ge=0, le=10)
+    lower: float = Field(gt=0, le=10, strict=True)
+    full: tuple[Literal["mo", "ky", "wv", "nm"], ...]
+    """The states (postal codes, small letters) at the level Missouri's record gives: Missouri,
+    Kentucky by the ruling of 2026-12-25, and West Virginia and New Mexico once the state test's
+    question ``high_full`` passes for them (docs/predict.md)."""
+    mo_ky: Annotated[float, Field(ge=0, strict=True)] | Literal["flat"]
+    """What January's judging may change in Missouri and Kentucky, which it judges as one: how much
+    less their log odds are (0: the record's own level; never more than ``lower``), or ``"flat"``:
+    their days start at ``model.day_after``'s flat share again, whatever the high. Only those of the
+    two in ``full``: a Kentucky that is not goes with the other states."""
+    highs_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    weather_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _check(self) -> "DayAfterHigh":
+        if self.cold >= self.warm:
+            raise ValueError("model.day_after_high: cold is under warm")
+        if len(set(self.full)) != len(self.full) or "mo" not in self.full:
+            raise ValueError("model.day_after_high: full names Missouri, and each state once")
+        if self.mo_ky != "flat" and self.mo_ky > self.lower:
+            raise ValueError("model.day_after_high: mo_ky is at most lower, the other states'")
+        return self
+
+    def less(self, state: str | None) -> float | None:
+        """How much less the log odds are in ``state`` (its postal code; ``None``: a district in no
+        state), or ``None`` where its days take the flat share and not the high's chance."""
+        name = "" if state is None else state.lower()
+        if name not in self.full:
+            return self.lower
+        if name not in {"mo", "ky"}:
+            return 0.0
+        return None if self.mo_ky == "flat" else self.mo_ky
+
+
 class ModelSettings(_Settings):
     """The pooled rates (spec c.1)."""
 
@@ -135,9 +201,22 @@ class ModelSettings(_Settings):
     day_after: dict[str, DayAfterRecord] = Field(default_factory=dict)
     """By state (``mo``): the record a district of that state takes on a day with no alert
     class right after a day it had no school under a winter alert class (the lead's ruling of
-    2026-12-14; :mod:`snowlight.predict.day_after`). A district of a state with no record of its
-    own takes Missouri's on such a day (the lead's ruling of 2026-12-15). Every other day after
-    keeps the ``none_after`` fallback."""
+    2026-12-14; :mod:`snowlight.predict.day_after`). Every other day after keeps the
+    ``none_after`` fallback, and so does every other state unless ``day_after_lent`` is on."""
+
+    day_after_lent: Literal["off", "alert_days", "on"]
+    """What a district of a state with no record in ``day_after`` takes of Missouri's, right after
+    such a closing: the number on a day with no alert class and the floor under a day with one
+    (``"on"``: the lead's rulings of 2026-12-15 and 19), the floor alone (``"alert_days"``: a day
+    with no alert keeps its chain's ``none_after``), or neither (``"off"``). No default: a file
+    that does not say it is refused."""
+
+    day_after_high: DayAfterHigh | None = None
+    """The chance of a school day right after a winter closing by that day's forecast high, in
+    every state (:mod:`snowlight.predict.after_high`). With its switch on it takes the place of
+    ``day_after``'s flat share on a day with no alert class, and is the floor of a day with one
+    where it says more (its ``mo_ky`` can give Missouri and Kentucky the flat share back); ``None``
+    or off: ``day_after`` and ``day_after_lent`` alone."""
 
     alert_levels: dict[str, AlertLevels] = Field(default_factory=dict)
     """By state (``mo``): the record a district of that state takes on a day of a served alert
@@ -147,14 +226,26 @@ class ModelSettings(_Settings):
     warning day never under the record's advisory level for the same day), and so does every
     other state."""
 
+    days_off: dict[str, DaysOffRecord] = Field(default_factory=dict)
+    """By state (``mo``): the record a district of that state takes, with its switch on, on a
+    school day with no alert class whose days off just before it had a winter advisory or warning
+    (:mod:`snowlight.predict.days_off`). No other state takes it, and no private school."""
+
     @model_validator(mode="after")
     def _check_day_after(self) -> "ModelSettings":
-        for name, block in (("day_after", self.day_after), ("alert_levels", self.alert_levels)):
+        for name, block in (
+            ("day_after", self.day_after),
+            ("alert_levels", self.alert_levels),
+            ("days_off", self.days_off),
+        ):
             unknown = sorted(set(block) - {"mo"})
             if unknown:
                 raise ValueError(
                     f"model.{name}: only Missouri's record counts its open days, not {unknown}"
                 )
+        by_high = self.day_after_high
+        if by_high is not None and by_high.serve == "on" and "mo" not in self.day_after:
+            raise ValueError("model.day_after_high: a high not read needs model.day_after's share")
         return self
 
     def private(self) -> "ModelSettings":
@@ -236,6 +327,14 @@ class ServeSettings(_Settings):
     sits outside ``live_score``, so the scoring rules' sha256 does not move."""
     neighbors_max_age_minutes: int = Field(default=60, ge=1)
     """A closings file older than this says nothing of the districts next door."""
+    habits: bool = False
+    """How easily each district closes beside the districts around it
+    (:mod:`snowlight.predict.habit_files`), by the ready made rows of ``own_part``'s file: it
+    needs ``own_part.sha256``. Off, the predictions file names no habit files and none is made.
+    It moves no chance."""
+    feels_7am: bool = False
+    """How cold it feels at 7 AM on a district's day that a school of it is closed on
+    (:mod:`snowlight.predict.feels`). Off, no day says it. It moves no chance."""
     forecast_stale: Literal["identity", "dark"] = "identity"
     """S7-F with the outlook on: a district whose zone has no forecast run under 3 hours old
     gets the issued-alerts-only chance (``identity``, the lead's decision of 2026-10-20: every
@@ -413,6 +512,107 @@ def each_school_sha256(config: "PredictConfig") -> str:
     ).hexdigest()
 
 
+OWN_REFUSED: Final = frozenset({"wv", "nm"})
+"""The two states whose records are kept for a test and never read (docs/predict.md, "Each
+district's own history"): the own part and the state levels take no setting for them."""
+OWN_LEVEL_STATES: Final = frozenset({"il", "nd", "oh", "ri", "sc"})
+"""The states whose own level may be served in place of the class level (``state_level``): those
+with whole records and a name for it in the published files."""
+_STATE_NAME: Final = r"^[a-z]{2}$"
+
+
+class OwnStrength(_Settings):
+    """How much of an own part is served, 0 to 1: ``default`` for every state, and a state's own
+    number by its postal code (``oh``) where it has one."""
+
+    default: float = Field(default=0.0, ge=0.0, le=1.0)
+    states: dict[
+        Annotated[str, Field(pattern=_STATE_NAME)], Annotated[float, Field(ge=0.0, le=1.0)]
+    ] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _known(self) -> "OwnStrength":
+        refused = sorted(OWN_REFUSED & set(self.states))
+        if refused:
+            raise ValueError(f"own_part: {refused} are never read, so they have no strength")
+        return self
+
+    def of(self, state: str) -> float:
+        """The strength in ``state`` (its postal code, small letters)."""
+        return self.states.get(state, self.default)
+
+
+type LevelClass = Literal["advisory", "warning"]
+type LevelDay = Literal["first", "later"]
+"""A day the district had school before, or one right after a day without."""
+type StateLevel = dict[
+    Annotated[str, Field(pattern=_STATE_NAME)], dict[LevelClass, tuple[LevelDay, ...]]
+]
+
+
+class OwnPartSettings(_Settings):
+    """The ``own_part:`` block (docs/predict.md, "Each district's own history"): how a district's
+    own record of storm days moves its chance on a snow or ice alert day, and the switch of the
+    state levels. It stands outside :data:`EACH_SCHOOL_SHA256` and :data:`LIVE_SCORE_SHA256`: it
+    changes no rule either holds. With ``serve`` 0 and no state in ``state_level`` nothing reads
+    the files and every public byte is what it was without this block."""
+
+    serve: float = Field(default=0.0, ge=0.0, le=1.0)
+    """What every strength is multiplied by: 0, the part is off."""
+    up: OwnStrength = OwnStrength()
+    """The strength of a raise on an advisory day."""
+    down: OwnStrength = OwnStrength()
+    """The strength of a lowering on an advisory day."""
+    warnings: OwnStrength = OwnStrength()
+    """The strength on a storm, ice storm, blizzard or lake effect warning day, never more than
+    the same direction's on an advisory day."""
+    state_level: StateLevel = Field(default_factory=dict)
+    """The days a state's districts start from the state's own records
+    (:mod:`snowlight.predict.state_levels`): by its postal code and the class of the day, the
+    kinds of day. Empty: every day starts from the class levels as before."""
+    edition: int = Field(default=1, ge=1)
+    """The files' edition: ``data/records/own/own-ed<edition>.csv.gz`` and
+    ``own-levels-ed<edition>.csv``."""
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    """The SHA-256 of the own file's uncompressed bytes; ``None``: there is no file yet."""
+    levels_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    """The SHA-256 of the state levels file's bytes; ``None``: there is no file yet."""
+    a_changed: date | None = None
+    """The last day before the A served now, for the fair board (:func:`snowlight.competitor.
+    fair.a_changed`): the day before the first one served with a part or a state's own level, and
+    after a way back the last day served with it. ``None``: neither was ever served."""
+
+    @model_validator(mode="after")
+    def _files(self) -> "OwnPartSettings":
+        if self.serve > 0 and self.sha256 is None:
+            raise ValueError("own_part.serve needs own_part.sha256: there is no file without it")
+        if self.serve > 0 and self.a_changed is None:
+            raise ValueError("own_part.serve needs own_part.a_changed: the day A changed")
+        if self.state_level and self.a_changed is None:
+            raise ValueError("own_part.state_level needs own_part.a_changed: the day A changed")
+        if self.state_level and self.levels_sha256 is None:
+            raise ValueError("own_part.state_level needs own_part.levels_sha256")
+        refused = sorted(OWN_REFUSED & set(self.state_level))
+        if refused:
+            raise ValueError(f"own_part.state_level: {refused} are never read")
+        if "mo" in self.state_level:
+            raise ValueError("own_part.state_level: Missouri has its own (model.alert_levels)")
+        unknown = sorted(set(self.state_level) - OWN_LEVEL_STATES)
+        if unknown:
+            raise ValueError(f"own_part.state_level: no level of its own for {unknown}")
+        for state, classes in self.state_level.items():
+            if not classes or any(len(set(k)) != len(k) or not k for k in classes.values()):
+                raise ValueError(
+                    f"own_part.state_level: {state} names no kind of day, or one twice"
+                )
+        return self
+
+    @property
+    def on(self) -> bool:
+        """Whether any part can move a chance."""
+        return self.serve > 0
+
+
 LIVE_SCORE_SHA256: Final = "69a690bffb9179a59af6054b4e9e2b8f310e88f686d00553ddb9f72b1e030eba"
 """The sha256 of the pre-registered scoring rules (:func:`live_score_sha256`: the
 ``live_score`` block, the ``labels`` and ``weather`` blocks and ``learn.snapshot_slack_minutes``),
@@ -454,10 +654,18 @@ class PredictConfig(_Settings):
     learn: LearnSettings
     each_school: EachSchoolSettings = EachSchoolSettings()
     """Each school's own record (``each_school:``, each-school 10.4)."""
+    own_part: OwnPartSettings = OwnPartSettings()
+    """Each district's own history in its chance (``own_part:``)."""
     live_score: dict[str, dict[str, ScoreValue]]
     """The live scoring rules, pre-registered (advisory-sane L0): the class anchor
     (:mod:`snowlight.predict.anchor`) serves by them with ``serve.anchor`` on, and the live
     scorer scores by them; neither changes them."""
+
+    @model_validator(mode="after")
+    def _check_habits(self) -> "PredictConfig":
+        if self.serve.habits and self.own_part.sha256 is None:
+            raise ValueError("serve.habits needs own_part.sha256: their rows stand in that file")
+        return self
 
     @model_validator(mode="after")
     def _check_call_time(self) -> "PredictConfig":

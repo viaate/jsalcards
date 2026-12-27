@@ -101,10 +101,12 @@ def run_night(
     *,
     prepare: Callable[[cli.Pass], None] | None = None,
     at: Sequence[datetime] | None = None,
+    host: MemoryHost | None = None,
 ) -> tuple[list[bytes | None], cli.Pass, MemoryHost]:
     """The night's passes on one pass object (its state carried pass to pass): the bytes the
-    live root holds after each (``None`` before the first upload)."""
-    host = MemoryHost()
+    live root holds after each (``None`` before the first upload). ``host``: the live root an
+    earlier run of the same night left."""
+    host = MemoryHost() if host is None else host
     run = make_pass(host, mode=mode, directory=world.directory())
     clock = [START]
     run.now = lambda: clock[0]

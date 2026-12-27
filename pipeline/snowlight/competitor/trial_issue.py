@@ -154,6 +154,9 @@ class CFile:
     """Stage 2's parity block (``pass``): the predict pass's beside record of the paired file
     against C recomputed here from the record's own inputs (:func:`parity`); ``None`` on every
     C file before stage 2."""
+    has_reads: bool = True
+    """Whether the file names the A that C read (``False``: a stored one made before Dec 22, 2026,
+    whose rows' ``a_read`` is their own ``a``)."""
 
 
 def to_bytes(found: CFile) -> bytes:
@@ -228,6 +231,7 @@ def from_bytes(data: bytes) -> CFile:
             served=str(body["served"]),
             rows=tuple(rows),
             passed=None if body.get("pass") is None else dict(body["pass"]),
+            has_reads=columns == COLUMNS,
         )
     except (KeyError, TypeError, ValueError) as error:
         if isinstance(error, TrialFileError):

@@ -677,19 +677,7 @@ describe('the why in plain words (WHY-PLAIN)', () => {
       why: {
         title: 'Why 64%',
         headline: 'Shawnee Mission gets fewer winter advisories than a typical district.',
-        habit: {
-          title: 'Shawnee Mission’s past winter advisory days',
-          days: ['closed', 'remote', 'school'],
-          key: [
-            { mark: 'closed', label: 'Closed 1' },
-            { mark: 'remote', label: 'Remote 1' },
-            { mark: 'school', label: 'School 1' },
-          ],
-          lead: 'No school on 2 of 3.',
-          text: 'Districts near it had no school on about 3 of those 3 days.',
-          end: 'This does not change Tuesday’s 64% yet.',
-        },
-        still: 'No change from the National Weather Service forecast’s snow.',
+        still: 'The National Weather Service forecast’s snow does not change the chance.',
         rows: [
           {
             key: 'start',
@@ -730,7 +718,7 @@ describe('the why in plain words (WHY-PLAIN)', () => {
       node.textContent.replace(/[\t\n\r ]+/gu, ' ').trim(),
     );
 
-  it('puts the night above the why: the chance, its reason, the late start, the night, then the build-up, the total, the quiet line, the past days and the link', () => {
+  it('puts the night above the why: the chance, its reason, the late start, the night, then the build-up, the total, the quiet line and the link', () => {
     vi.useFakeTimers({ now: A_NOW });
     const target = document.createElement('div');
     document.body.append(target);
@@ -747,7 +735,6 @@ describe('the why in plain words (WHY-PLAIN)', () => {
       '.total',
       '.scale',
       '.quiet',
-      '.habit',
       '.how',
     ].map((selector) => target.querySelector(selector));
     expect(order.every((node) => node !== null)).toBe(true);
@@ -766,50 +753,12 @@ describe('the why in plain words (WHY-PLAIN)', () => {
     expect(words(target, '.build > li .amount')).toEqual(['45%', '+12', '+7']);
     expect(words(target, '.total')).toEqual(['All together 64%']);
     expect(words(target, '.quiet')).toEqual([
-      'No change from the National Weather Service forecast’s snow.',
+      'The National Weather Service forecast’s snow does not change the chance.',
     ]);
-    // The past days: the title names the group; the marks are drawn, the key and words read.
-    const habit = target.querySelector('.habit');
-    expect(habit?.getAttribute('role')).toBe('group');
-    expect(document.getElementById(habit?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
-      'Shawnee Mission’s past winter advisory days',
-    );
-    expect(
-      [...target.querySelectorAll('.habit .cell')].map((cell) =>
-        cell.className.replace(/\s*svelte-\S+/gu, ''),
-      ),
-    ).toEqual(['cell is-closed', 'cell is-remote', 'cell is-school']);
-    expect(target.querySelector('.habit .cells')?.getAttribute('aria-hidden')).toBe('true');
-    expect(words(target, '.habit-key .key-item')).toEqual(['Closed 1', 'Remote 1', 'School 1']);
-    expect(words(target, '.habit-text')).toEqual([
-      'No school on 2 of 3. Districts near it had no school on about 3 of those 3 days.',
-    ]);
-    expect(words(target, '.habit-text strong')).toEqual(['No school on 2 of 3.']);
-    expect(words(target, '.habit-end')).toEqual(['This does not change Tuesday’s 64% yet.']);
+    // No box of the district's past days, no squares and no verdict: the build-up alone.
+    expect(target.querySelector('.habit, .cells, .cell, .key-item, h4')).toBeNull();
+    expect(target.querySelector('.why-card')?.children).toHaveLength(2);
     expect(words(target, '.how a')).toEqual(['How Snowlight guesses']);
-    void unmount(app);
-    target.remove();
-  });
-
-  it('shows no past days box with nothing of the record to say, never one that says so (the owner, Nov 30)', () => {
-    vi.useFakeTimers({ now: A_NOW });
-    const target = document.createElement('div');
-    document.body.append(target);
-    const view = plainView();
-    if (view.why === null) throw new Error('no why');
-    const bare = {
-      ...view,
-      why: {
-        ...view.why,
-        habit: { ...view.why.habit, days: null, key: [], lead: null, text: null, end: null },
-      },
-    };
-    const app = mount(ChanceSection, { target, props: { chance: bare } });
-    flushSync();
-    expect(target.querySelector('.why-title')).not.toBeNull();
-    expect(target.querySelector('.habit')).toBeNull();
-    expect(target.textContent).not.toContain('past winter advisory days');
-    expect(target.querySelector('.how')).not.toBeNull();
     void unmount(app);
     target.remove();
   });

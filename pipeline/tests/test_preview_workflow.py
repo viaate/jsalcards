@@ -450,6 +450,66 @@ def test_the_live_files_are_fetched_from_the_page_s_root_just_before_the_build(
     assert len([s for s in build_steps if FETCH_LIVE in _run(s)]) == 1
 
 
+def test_what_the_last_build_saw_is_read_before_the_build_and_kept_after_the_checks(
+    build_steps: list[Step],
+) -> None:
+    """A page's lastmod (web/src/pages/changes.ts) needs the last build's record: restored just
+    before the site is built, saved once the built site has passed its checks, and never a reason
+    for the deploy to stop or to wait long."""
+    restore = _index_uses(build_steps, "actions/cache/restore")
+    save = _index_uses(build_steps, "actions/cache/save")
+    build = _index(build_steps, SITE_BUILD)
+    assert restore == build - 1
+    assert _index(build_steps, "test -f dist/data/files.json") < save
+    assert save < _index_uses(build_steps, "actions/upload-pages-artifact")
+    for step in (build_steps[restore], build_steps[save]):
+        assert step["continue-on-error"] is True
+        assert step["timeout-minutes"] == 2
+    kept = "page-changes-"
+    assert build_steps[restore]["with"] == {
+        "path": "web/.pages",
+        "key": f"{kept}newest",
+        "restore-keys": kept,
+    }
+    assert build_steps[save]["with"] == {
+        "path": "web/.pages",
+        "key": f"{kept}${{{{ hashFiles('web/.pages/**') }}}}",
+    }
+
+
+def test_indexnow_is_told_only_after_the_deploy_and_never_fails_it(
+    workflow: dict[str, object], build_steps: list[Step]
+) -> None:
+    """The addresses go out once they are live, from the default branch's deploy alone (the only
+    one there is), only where the build kept a pick, which it makes only while the switch of
+    web/indexnow.json is on, and with a time limit of its own on every step."""
+    jobs = workflow["jobs"]
+    assert isinstance(jobs, dict)
+    assert jobs["build"]["outputs"]["indexnow"] == "${{ steps.indexnow.outputs.key }}"
+    keep = build_steps[_index(build_steps, 'echo "key=$KEY" >> "$GITHUB_OUTPUT"')]
+    assert "hashFiles('web/.pages/indexnow.json') != ''" in str(keep["if"])
+    save = build_steps[_index_uses(build_steps, "actions/cache/save")]
+    assert keep["continue-on-error"] is True
+    assert isinstance(save["with"], dict)
+    assert keep["env"] == {"KEY": save["with"]["key"]}
+
+    deploy, *after = jobs["deploy"]["steps"]
+    assert str(deploy["uses"]).startswith("actions/deploy-pages@")
+    assert [str(step.get("uses", step.get("run"))) for step in after] == [
+        "actions/checkout@v4",
+        "actions/cache/restore@v4",
+        "node web/scripts/indexnow.mjs web/.pages",
+    ]
+    for step in after:
+        assert step["if"] == "needs.build.outputs.indexnow != ''"
+        assert step["continue-on-error"] is True
+        assert step["timeout-minutes"] == 1
+    assert after[1]["with"] == {"path": "web/.pages", "key": "${{ needs.build.outputs.indexnow }}"}
+    for name in ("web/indexnow.json", "web/scripts/indexnow.mjs"):
+        assert name in after[0]["with"]["sparse-checkout"]
+        assert (REPO_ROOT / name).is_file()
+
+
 def test_the_pages_check_keys_on_the_lock_and_runs_before_the_upload(
     build_steps: list[Step],
 ) -> None:

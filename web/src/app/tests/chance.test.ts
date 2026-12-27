@@ -468,6 +468,56 @@ describe('tomorrow’s forecast, read from the morning before', () => {
   });
 });
 
+describe('the headline under the moved line', () => {
+  /** An alert day at 64% whose snow moved it `points`, after a forecast of `before`. */
+  const shown = (points: number, before: number | null, over: Partial<ChanceInput> = {}) => {
+    const why = {
+      base: {
+        kind: 'class',
+        points: 64 - points,
+        alert: 'winter_weather_advisory',
+        standing: 'usual',
+        of: 'districts',
+        borrowed: false,
+        live: false,
+      },
+      reasons: [{ kind: 'snow_total', points, low: null, high: null, against: 'here' }],
+      read: { fc: null, snow: 2, feels: null, ice: null, held: null },
+    } as unknown as WhyDetail;
+    const previous = before === null ? null : { noSchool: before, at: at('2026-01-12T23:00:00Z') };
+    const view = chanceView(
+      nightBefore({ outlook: nightOutlook({ ...A_DETAIL, why, previous }), ...over }),
+    );
+    return [
+      view?.moved?.text.replaceAll(NBSP, ' ') ?? null,
+      (view?.bare ?? view)?.why?.headline ?? null,
+    ];
+  };
+  const LESS = 'The forecast has less snow than usual here';
+  const MORE = 'The forecast has more snow than usual here';
+
+  it('never says down under "Up from", nor up under "Down from"', () => {
+    expect(shown(-6, 0.41)).toEqual([
+      'Up from 41% at 5 PM',
+      `${LESS}. That keeps the chance down.`,
+    ]);
+    expect(shown(6, 0.8)).toEqual(['Down from 80% at 5 PM', `${MORE}. That keeps the chance up.`]);
+    // The line says the same way, "Same as", or is not there: as it always was.
+    expect(shown(6, 0.41)).toEqual(['Up from 41% at 5 PM', `${MORE}, so the chance goes up.`]);
+    expect(shown(-6, 0.8)).toEqual(['Down from 80% at 5 PM', `${LESS}, so the chance goes down.`]);
+    expect(shown(-6, 0.64)).toEqual(['Same as at 5 PM', `${LESS}, so the chance goes down.`]);
+    expect(shown(-6, null)).toEqual([null, `${LESS}, so the chance goes down.`]);
+  });
+
+  it('says it as with no line where the view shows none, as a school’s page', () => {
+    expect(shown(-6, 0.41, { movedHidden: true })).toEqual([
+      null,
+      `${LESS}, so the chance goes down.`,
+    ]);
+    expect(shown(6, 0.8, { movedHidden: true })).toEqual([null, `${MORE}, so the chance goes up.`]);
+  });
+});
+
 describe('what the section leaves out', () => {
   it('has no section without a forecast for a day that is not decided', () => {
     expect(chanceView(nightBefore({ outlook: null }))).toBeNull();
@@ -889,7 +939,7 @@ describe('what the section leaves out', () => {
     expect(unnamed?.rows[2]?.text).toBe('2 districts next door closed. So the chance goes up.');
   });
 
-  it('names the day the chance is for by the school’s clock: the evening before, the same day and a later day (WHY-V2 V3)', () => {
+  it('says nothing of the district’s past storm days, whatever the standing file holds of them and whatever the day', () => {
     const pooled: ForecastDetail = {
       ...A_DETAIL,
       why: {
@@ -905,8 +955,7 @@ describe('what the section leaves out', () => {
         reasons: [],
       } as unknown as WhyDetail,
     };
-    // Its standing file's record of storm warning days, so the past days box shows (with none,
-    // it shows no box and no ending at all).
+    // A standing file with a record of its storm warning days, from the lists and complete.
     const file = {
       flags: [0],
       winter: [[4, 1.4, 0.3]],
@@ -914,8 +963,9 @@ describe('what the section leaves out', () => {
       held: { advisory: [], warning: [], cold: [] },
       record: { advisory: [], warning: [[0, 3, 0, 5]], cold: [] },
       record_sum: { advisory: [0, 0, 0], warning: [3, 0, 5], cold: [0, 0, 0] },
+      record_full: { advisory: [], warning: [[0, 6, 2, 0, 6, 597, 5]], cold: [] },
     } as unknown as StandingFile;
-    const end = (day: string, now: Date): string | null | undefined =>
+    const why = (day: string, now: Date): ReturnType<typeof whyView> =>
       whyView({
         detail: pooled,
         chance: 0.3,
@@ -925,21 +975,18 @@ describe('what the section leaves out', () => {
         now,
         zones: HERE,
         steps: { file, unit: { kind: 'district', index: 0 }, forecastCheck: [] },
-      })?.habit.end;
-    // Monday 9:05 PM in Kansas City, for Tuesday: the evening before.
-    expect(end('2026-01-13', A_NOW)).toBe('This does not change Tuesday’s 30% yet.');
-    // Monday 11:59 PM there is still Monday (05:59Z Tuesday).
-    expect(end('2026-01-13', new Date('2026-01-13T05:59:00Z'))).toBe(
-      'This does not change Tuesday’s 30% yet.',
-    );
-    // Tuesday 6 AM there, for Tuesday: today.
-    expect(end('2026-01-13', new Date('2026-01-13T12:00:00Z'))).toBe(
-      'This does not change today’s 30% yet.',
-    );
-    // Tuesday 6 AM there, for Wednesday: a later day.
-    expect(end('2026-01-14', new Date('2026-01-13T12:00:00Z'))).toBe(
-      'This does not change Wednesday’s 30% yet.',
-    );
+      });
+    // The evening before (Monday 9:05 PM in Kansas City), the day itself, and a later day.
+    for (const [day, now] of [
+      ['2026-01-13', A_NOW],
+      ['2026-01-13', new Date('2026-01-13T12:00:00Z')],
+      ['2026-01-14', new Date('2026-01-13T12:00:00Z')],
+    ] as const) {
+      const view = why(day, now);
+      expect(Object.keys(view ?? {})).toEqual(['title', 'headline', 'rows', 'still', 'total']);
+      expect(view?.total).toEqual({ label: 'All together', number: '30%' });
+      expect(JSON.stringify(view)).not.toMatch(/past days do not|closing lists|closed on/u);
+    }
   });
 });
 

@@ -10,6 +10,7 @@
   import type { MapFilter, SchoolKind } from '../state/filter';
   import type { LocalDate, Status } from '../types/generated';
   import LegalLinks from './LegalLinks.svelte';
+  import { openLegalPage } from './legal-press';
 
   interface Props {
     /** What the published files give: the season, the track record, what the map holds. */
@@ -179,6 +180,30 @@
     return null;
   });
   const record = $derived<RecordTable | null>(page === 'record' ? view.record : null);
+
+  /**
+   * The front page's own links (index.html's #links: Schools by state, How Snowlight guesses), the
+   * very elements the page was served with, shown as the list's last rows while it is open and put
+   * back, unseen, after it. "How Snowlight guesses" opens in place, as About's link to it does.
+   */
+  function siteLinks(group: HTMLElement): (() => void) | undefined {
+    const links = document.getElementById('links');
+    if (links === null) return undefined;
+    const onclick = (event: MouseEvent): void => {
+      if (!(event.target instanceof HTMLAnchorElement) || event.target.search !== '?how') return;
+      openLegalPage(event, 'how', () => {
+        onclose(true);
+      });
+    };
+    links.addEventListener('click', onclick);
+    group.append(links);
+    links.hidden = false;
+    return () => {
+      links.removeEventListener('click', onclick);
+      links.hidden = true;
+      document.body.append(links);
+    };
+  }
 </script>
 
 <!--
@@ -199,6 +224,8 @@
     how to read its lights, what the map holds, and at its foot the links to
     the privacy policy and the terms of use (ui/LegalLinks.svelte), there for
     every visitor, logged in or not.
+  - Under them the page's own links: the list of schools by state (/schools/),
+    and how Snowlight guesses.
 
   Nothing here is made up, and nothing says it has nothing to show.
 -->
@@ -266,7 +293,7 @@
         {/each}
       </div>
 
-      <div class="group">
+      <div class="group" {@attach siteLinks}>
         {#each pages as item (item)}
           <button
             class="item"
@@ -706,6 +733,65 @@
     border-radius: 50%;
   }
 
+  /* The page's own links (index.html's #links), rows like the list's: an icon, a name, a chevron. */
+  .group :global(#links a) {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: center;
+    min-height: var(--row);
+    padding: 0 var(--pad);
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--text-1);
+    text-decoration: none;
+    user-select: none;
+    border-radius: calc(var(--row) / 2);
+    outline: none;
+    transition: background-color 120ms linear;
+  }
+
+  .group :global(#links a:focus-visible) {
+    box-shadow: inset 0 0 0 1px var(--text-3);
+  }
+
+  .group :global(#links a::before),
+  .group :global(#links a::after) {
+    width: 16px;
+    height: 16px;
+    content: '';
+    background: var(--text-2);
+    mask: var(--shape);
+  }
+
+  .group :global(#links a::before) {
+    --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M6.25 4h7M6.25 8h7M6.25 12h7M2.75 4h.01M2.75 8h.01M2.75 12h.01'/%3E%3C/svg%3E");
+  }
+
+  .group :global(#links a[href='/?how']::before) {
+    --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='M6.25 6.6a1.8 1.8 0 1 1 2.6 1.6q-.85.4-.85 1.1M8 11.4h.01'/%3E%3C/svg%3E");
+  }
+
+  .group :global(#links a::after) {
+    --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.25 3.75L10.5 8l-4.25 4.25'/%3E%3C/svg%3E");
+
+    background: var(--text-3);
+  }
+
+  @media (hover: hover) {
+    .group :global(#links a:hover) {
+      background: var(--surface-2);
+    }
+
+    .group :global(#links a:hover::before) {
+      background: var(--text-1);
+    }
+
+    .group :global(#links a:hover::after) {
+      background: var(--text-2);
+    }
+  }
+
   /* A page of the menu: its name beside the way back, then its lines and rows. */
   .page .back {
     grid-template-columns: 16px minmax(0, 1fr);
@@ -893,6 +979,7 @@
     }
 
     .item,
+    .group :global(#links a),
     .line:not(.note),
     .rows,
     .record {
@@ -906,7 +993,8 @@
       animation: none;
     }
 
-    .item {
+    .item,
+    .group :global(#links a) {
       transition: none;
     }
   }
@@ -922,6 +1010,11 @@
     .item:hover .icon,
     .check .tick {
       stroke: CanvasText;
+    }
+
+    .group :global(#links a::before),
+    .group :global(#links a::after) {
+      background: CanvasText;
     }
   }
 </style>

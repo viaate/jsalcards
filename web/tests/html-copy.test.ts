@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { copy } from '../src/copy';
+import { frontLinksCopy } from '../src/copy-front-links';
 import { waitlistCopy } from '../src/copy-waitlist';
 import { escapeHtml, pageCopy, renderHtmlCopy } from '../tools/html-copy';
 import indexHtml from '../index.html?raw';
@@ -26,15 +27,34 @@ describe('renderHtmlCopy', () => {
   });
 
   it('leaves index.html with no unfilled placeholders and no strings of its own', () => {
-    const rendered = renderHtmlCopy(indexHtml, pageCopy(copy, waitlistCopy));
+    const rendered = renderHtmlCopy(
+      indexHtml,
+      pageCopy(copy, waitlistCopy, undefined, frontLinksCopy),
+    );
     expect(rendered).not.toMatch(/%copy\./);
-    expect(rendered).toContain(`<title>${copy.appName}</title>`);
+    expect(rendered).toContain(`<title>${copy.meta.title}</title>`);
     expect(rendered).toContain(`content="${copy.meta.description}"`);
-    expect(indexHtml).toMatch(/<title>%copy\.appName%<\/title>/);
+    expect(indexHtml).toMatch(/<title>%copy\.meta\.title%<\/title>/);
+    // The front page's own links, in the page as served (the menu shows them, ui/MenuPanel.svelte).
+    expect(
+      [...rendered.matchAll(/<a href="(\/[^"]*)">([^<]*)<\/a>/gu)].map((link) => link.slice(1)),
+    ).toEqual([
+      ['/schools/', 'Schools by state'],
+      ['/?how', 'How Snowlight guesses'],
+    ]);
+    // The site's name, for a search engine (schema.org WebSite), and nothing else of it.
+    const ld =
+      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/u.exec(rendered)?.[1] ?? '';
+    expect(JSON.parse(ld)).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: copy.appName,
+      url: 'https://snowlightmap.com/',
+    });
   });
 
   it('fills the waitlist and its privacy page from the waitlist words', () => {
-    const tree = pageCopy(copy, waitlistCopy);
+    const tree = pageCopy(copy, waitlistCopy, undefined, frontLinksCopy);
     expect(renderHtmlCopy(indexHtml, tree)).toContain(`>${waitlistCopy.headline}</h1>`);
     const privacy = renderHtmlCopy(privacyHtml, tree);
     expect(privacy).not.toMatch(/%copy\./);
@@ -52,5 +72,8 @@ describe('pageCopy', () => {
 
   it('refuses a copy tree that already has its own waitlist', () => {
     expect(() => pageCopy({ waitlist: 'x' }, waitlistCopy)).toThrow(/own "waitlist"/);
+    expect(() => pageCopy({ links: 'x' }, undefined, undefined, frontLinksCopy)).toThrow(
+      /own "links"/,
+    );
   });
 });

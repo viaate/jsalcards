@@ -24,7 +24,7 @@
 
   import { lateFiles, lateFormats } from './app/late-formats';
   import { mapLost } from './app/map-lost';
-  import { grantedPlace, opensNearby } from './app/nearby';
+  import { askPlace, grantedPlace, opensNearby } from './app/nearby';
   import { STATUS_KEYS, copy, shellFormat } from './copy';
   import type { Opening } from './app/opening';
   import type { Basemap, MapView, Place } from './map/basemap';
@@ -709,23 +709,17 @@
    * and glides the map to their area, which the map then keeps as its home
    * view; with that allowed, the phone opens there from then on
    * (app/nearby.ts). A position off the continental US, or none, leaves the
-   * map where it is.
+   * map where it is. An address that asks (/?near) takes the answer itself.
    */
-  function locate(): void {
-    if (locating || !('geolocation' in navigator)) return;
+  function locate(done?: (place: Place | null) => void): void {
+    if (locating) return;
     locating = true;
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        locating = false;
-        const place = { lat: coords.latitude, lon: coords.longitude };
-        if (basemap === undefined) pendingNear = place;
-        else basemap.showNear(place);
-      },
-      () => {
-        locating = false;
-      },
-      { maximumAge: 10 * 60_000, timeout: 20_000 },
-    );
+    askPlace({ maximumAge: 10 * 60_000, timeout: 20_000 }, (place) => {
+      locating = false;
+      if (done) done(place);
+      else if (basemap === undefined) pendingNear = place;
+      else if (place !== null) basemap.showNear(place);
+    });
   }
 
   /**
@@ -903,6 +897,7 @@
             options = next;
             active = next !== null && next.length > 0 ? 0 : -1;
           },
+          locate,
           onUpdated,
           onCounts,
           onReplay: (next) => {
@@ -1085,7 +1080,9 @@
     type="button"
     aria-label={copy.map.locate}
     aria-busy={locating}
-    onclick={locate}
+    onclick={() => {
+      locate();
+    }}
   >
     <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
       <path d="M13.25 2.75L2.75 7.1l4.6 1.55 1.55 4.6z" />

@@ -17,6 +17,8 @@ export interface DistrictPanelOptions {
   readonly onschool: (school: DistrictSchoolView) => void;
   /** The panel came or went, or its sheet moved: the map's labels make room for it. */
   readonly onchange: () => void;
+  /** The open district's own link (state/url-store.ts shareUrl), or null for none. */
+  readonly link?: () => string | null;
 }
 
 export interface DistrictPanelHost {

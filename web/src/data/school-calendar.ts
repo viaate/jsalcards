@@ -46,6 +46,20 @@ export function isSchoolDay(day: LocalDate): boolean {
 }
 
 /**
+ * The school day before `day`, for a day the pipeline counts as one right after a closing
+ * (pipeline/snowlight/predict/day_after.py closed_day): Friday for a Monday and for the Tuesday
+ * after Martin Luther King Jr. Day or Presidents' Day (the third Monday of January and of
+ * February), else the day before. No file has such a day after a longer break, so this is the
+ * pipeline's day on every day it is asked of (test_day_after.py holds the two to each other).
+ */
+export function schoolDayBefore(day: LocalDate): LocalDate {
+  const [, month, date] = day.split('-').map(Number) as [number, number, number];
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  if (weekday === 1) return plus(day, -3);
+  return plus(day, weekday === 2 && month <= 2 && date >= 16 && date <= 22 ? -4 : -1);
+}
+
+/**
  * The next chance after `today`, a school's own day: for the next school day, and first shown the
  * day before it, as each file holds a day and the next one alone (calendar.py forecast_days). The
  * break is the one in the whole run of days off around `today`: Saturday, January 2, is still

@@ -16,6 +16,8 @@
  * - one plain-text file per district's NCES id (and per a private id's first 5 characters),
  *   /schools/ids/<key>.txt (site-files.ts idLists): each school's status and chance as its page
  *   says them, and its page, so a tool that knows a school's id needs one fetch;
+ * - each page's lastmod in its sitemap and its JSON-LD, moved only when the page really changed,
+ *   told by what the last build saw of it (changes.ts);
  * - the sitemaps, robots.txt and llms.txt (site-files.ts), and the page for an address with no
  *   page, 404.html (site-files.ts notFoundPage).
  */
@@ -26,7 +28,8 @@ import type { SchoolKind } from '../copy-pages.ts';
 import { parseClosings } from '../data/closings.ts';
 import { parseShard, parseShardIndex, recordOf } from '../data/details.ts';
 import type { SchoolRecord } from '../data/details.ts';
-import { parseMeta } from '../data/directory.ts';
+import { parseMeta, parsePoints } from '../data/directory.ts';
+import type { Points } from '../data/directory.ts';
 import { parsePredictions, sameStamp } from '../data/school-day.ts';
 import { STATES } from '../search/states.ts';
 import { casedName, displayName } from '../text/names.ts';
@@ -35,20 +38,33 @@ import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
-import { chanceBlock, liveContext, reasonOf, standingFor, statusBlock } from './lines.ts';
+import { PageChanges, shortKey } from './changes.ts';
+import type { ChangedPage, ChangesFile } from './changes.ts';
+import { chanceBlock, liveContext, reasonOf } from './lines.ts';
+import { schoolZoneOf, standingFor, statusBlock } from './lines.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
+import { middleOf, NEAR_LISTED_MOST, NEAR_ON_SCHOOL, nearFinder } from './near.ts';
+import type { Spot } from './near.ts';
+import { districtBlock, postedKey, saidOf, statePosts, unitPosts } from './posted.ts';
+import type { ListedUnit, StatePlace, UnitPosts } from './posted.ts';
 import {
   districtPage,
   gradesOf,
   indexPage,
-  newestOf,
+  listName,
   placeOf,
   privatePage,
   schoolPage,
   statePage,
   tieBreaks,
 } from './render.ts';
-import type { DistrictEntry, NearbyEntry, SchoolEntry, StateEntry } from './render.ts';
+import type {
+  DistrictEntry,
+  NearbyEntry,
+  NearDistrict,
+  SchoolEntry,
+  StateEntry,
+} from './render.ts';
 import { districtPath, INDEX_PATH, privatePath, schoolPath, statePath } from './slug.ts';
 import {
   idLists,
@@ -67,6 +83,8 @@ export { PAGE_CSS } from './render.ts';
 export interface RawInputs {
   readonly meta: unknown;
   readonly detailsIndex: unknown;
+  /** points.bin, where each school is; without it, or with another directory's, no page has "Near here". */
+  readonly points?: ArrayBuffer | null;
   /** A details shard, by the name the index gives it. */
   readonly shard: (name: string) => unknown;
   /** The directory's name fixes (tools/school-names.ts stagedNameFixes). */
@@ -80,10 +98,19 @@ export interface RawInputs {
   readonly standing: unknown;
   /** When the build ran. */
   readonly builtAt: Date;
-  /** The pages' style sheet's address ("/pages/page.<hash>.css"). */
+  /** The pages' style sheet's address ("/pages/<hash>.css"). */
   readonly css: string;
-  /** The live refresh's script's address ("/pages/live.<hash>.js", live.ts), when built. */
+  /** The live refresh's script's address ("/pages/<hash>.js", live.ts), when built. */
   readonly live?: string;
+  /** What the last build saw of each page (changes.ts), or absent or null without one. */
+  readonly seen?: unknown;
+  /** Takes what this build saw of each page, for the next to read as `seen`, and what changed. */
+  readonly keep?: (seen: ChangesFile, changed: readonly ChangedPage[]) => void;
+  /**
+   * Asked once everything is written: whether the site is then larger than it may be. Where it is,
+   * the school pages are written again without "Near here"; their districts' pages keep it.
+   */
+  readonly over?: () => boolean;
 }
 
 /** What the build wrote, for its log and the tests. */
@@ -97,6 +124,9 @@ export interface PagesSummary {
   readonly withChance: number;
   readonly withReason: number;
   readonly withPast: number;
+  /** The pages that changed since the last build, and those with a known time (changes.ts). */
+  readonly changed: number;
+  readonly dated: number;
   /** The name lists, the most bytes one holds, and their bytes together. */
   readonly nameLists: number;
   readonly nameListMost: number;
@@ -105,6 +135,8 @@ export interface PagesSummary {
   readonly idFiles: number;
   readonly idFileMost: number;
   readonly idFileBytes: number;
+  /** Whether the school pages were written without "Near here", to keep the site in its size. */
+  readonly nearLeftOut: boolean;
 }
 
 /** Takes each file as it is made, so the build never holds every page at once. */
@@ -114,6 +146,7 @@ export type WriteFile = (file: string, text: string) => void;
 interface DirectoryInput {
   readonly stamp: DirectoryStamp;
   readonly records: readonly SchoolRecord[];
+  readonly points: Points | null;
   readonly districts: { readonly ids: readonly string[]; readonly names: readonly string[] };
 }
 
@@ -141,7 +174,9 @@ function readDirectory(raw: RawInputs): DirectoryInput {
   if (records.length !== meta.count || records.some((record, i) => record.id !== meta.ids[i])) {
     throw new Error('school pages: the details do not list the directory’s schools in order');
   }
-  return { stamp, records, districts: meta.districts };
+  const bytes = raw.points ?? null;
+  const points = bytes === null ? null : parsePoints(bytes, meta);
+  return { stamp, records, points, districts: meta.districts };
 }
 
 /** Where a shown name's campus starts, as the panel cuts it (app/school.ts splitName). */
@@ -207,6 +242,34 @@ function byName(a: { readonly name: string }, b: { readonly name: string }): num
   return a.name.localeCompare(b.name, 'en') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
 
+/** What most of the schools give, the first by name of those most give; null where none gives any. */
+function mostOf(values: readonly (string | null)[]): string | null {
+  const counts = new Map<string, number>();
+  for (const value of values) {
+    if (value !== null) counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  return sorted[0]?.[0] ?? null;
+}
+
+/** Where a district's schools are: an online school's address is an office, so it counts only alone. */
+function placesOf(
+  members: readonly SchoolEntry[],
+): Pick<DistrictEntry, 'town' | 'towns' | 'counties'> {
+  const placed = members.filter((school) => school.kind !== 'virtual');
+  const schools = placed.length > 0 ? placed : members;
+  const every = (values: readonly (string | null)[]): string[] =>
+    [...new Set(values.filter((value): value is string => value !== null))].sort((a, b) =>
+      a.localeCompare(b, 'en'),
+    );
+  const towns = schools.map((school) => school.city);
+  return {
+    town: mostOf(towns),
+    towns: every(towns),
+    counties: every(schools.map((school) => school.county)),
+  };
+}
+
 /** A page's file under the out dir: "schools/ca/x-1/index.html" for "/schools/ca/x-1/". */
 function fileOf(page: string): string {
   return `${page.replace(/^\//u, '')}index.html`;
@@ -248,6 +311,17 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     return pasts.get(index) ?? null;
   };
 
+  // Whether the past winters can be said at all: with either file they are read from out of reach,
+  // a page that leaves them out has not changed (changes.ts).
+  const pastRead =
+    predictions !== null &&
+    sameStamp(predictions.directory, stamp) &&
+    (typeof predictions.standing !== 'string' ||
+      (live.standing !== undefined &&
+        live.standing !== null &&
+        sameStamp(live.standing.directory, stamp)));
+  const factsKey = (facts: unknown): string | null => (pastRead ? shortKey(facts) : null);
+
   // Names and places first, so a school's neighbors can be linked by them.
   const shown = records.map((record) =>
     displayName(record.name, { state: stateOfId(record.id) }, fixes.schools[record.id] ?? {}),
@@ -280,7 +354,58 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     });
   }
 
-  const base: Omit<SchoolEntry, 'extra'>[] = records.map((record, i) => {
+  // What is posted for each district, from its schools' statuses, and the districts near each.
+  const { points } = directory;
+  const membersAt = new Map<number, number[]>();
+  records.forEach((record, i) => {
+    if (record.district === null) return;
+    const list = membersAt.get(record.district.index);
+    if (list === undefined) membersAt.set(record.district.index, [i]);
+    else list.push(i);
+  });
+  const isVirtual = (school: number): boolean => records[school]?.virtual === true;
+  const districtPosts = new Map<number, UnitPosts | null>();
+  for (const [index, list] of membersAt) {
+    districtPosts.set(index, unitPosts(context, list, index, isVirtual));
+  }
+  const finder =
+    points === null
+      ? null
+      : nearFinder(points, (i) => isVirtual(i) || records[i]?.charter === true);
+  const nearOf = (from: Spot | null, skip: number, state: string): NearDistrict[] => {
+    if (finder === null || from === null) return [];
+    return finder(from, skip).flatMap(({ district, metres }) => {
+      const ref = refs.get(district);
+      if (ref === undefined) return [];
+      return [
+        {
+          name: ref.name,
+          path: ref.path,
+          state: ref.state === state ? null : ref.state,
+          metres,
+          posts: districtPosts.get(district) ?? null,
+        },
+      ];
+    });
+  };
+  // A district's own, once for its page and all its schools'.
+  const districtNear = new Map<number, readonly NearDistrict[]>();
+  for (const [index, list] of membersAt) {
+    const placed = list.filter((i) => !isVirtual(i));
+    const middle = points === null ? null : middleOf(points, placed.length > 0 ? placed : list);
+    districtNear.set(index, nearOf(middle, index, refs.get(index)?.state ?? ''));
+  }
+
+  // There are some 118,000 school pages: the nearest few, and of the rest only those with something
+  // posted, keep the site under Pages' 1 GB. The district's own page names them all.
+  const few = context.listed.size > NEAR_LISTED_MOST;
+  const onSchool = (near: readonly NearDistrict[]): readonly NearDistrict[] =>
+    near.filter(
+      ({ posts }, n) => n < NEAR_ON_SCHOOL || (!few && posts !== null && posts.posts.length > 0),
+    );
+  const schoolNear = new Map([...districtNear].map(([index, near]) => [index, onSchool(near)]));
+
+  const base: Omit<SchoolEntry, 'extra' | 'modified'>[] = records.map((record, i) => {
     const ref = record.district === null ? undefined : refs.get(record.district.index);
     const nearby: NearbyEntry[] = [];
     for (const near of record.nearby) {
@@ -320,6 +445,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
           : { id: ref.id, name: ref.name, path: ref.path, schools: ref.schools },
       path: paths[i] ?? '',
       nearby,
+      near:
+        districtIndex >= 0
+          ? (schoolNear.get(districtIndex) ?? [])
+          : onSchool(nearOf(points === null ? null : middleOf(points, [i]), -1, record.state)),
       status: statusBlock(context, i, districtIndex),
       chance: chanceBlock(context, i, districtIndex, unit, reasonOf),
       past:
@@ -346,10 +475,28 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     },
     (i) => parts[i] ?? [],
   );
-  const schools: SchoolEntry[] = base.map((school, i) => ({
-    ...school,
-    extra: (parts[i] ?? []).slice(0, taken[i] ?? 0),
-  }));
+  const changes = new PageChanges(raw.seen, raw.builtAt);
+  const schools: SchoolEntry[] = base.map((school, i) => {
+    const extra = (parts[i] ?? []).slice(0, taken[i] ?? 0);
+    const { status, chance } = school;
+    // All the page says but its days, and its place in the directory, which no page shows.
+    // Nor what is near it: another district's closing is no news of this school.
+    const facts = { ...school, index: null, near: undefined, status: null, chance: null };
+    return {
+      ...school,
+      extra,
+      modified: changes.see(
+        school.id,
+        school.path,
+        {
+          status: status?.key ?? null,
+          chance: chance?.key ?? null,
+          facts: factsKey([facts, extra]),
+        },
+        chance?.chance,
+      ),
+    };
+  });
 
   // Each district with its schools; each state with its districts and private schools.
   const members = new Map<number, SchoolEntry[]>();
@@ -360,27 +507,81 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     if (list === undefined) members.set(index, [school]);
     else list.push(school);
   }
-  const districtBase = [...refs.entries()].map(([index, ref]) => ({
-    id: ref.id,
-    name: ref.name,
-    path: ref.path,
-    schools: ref.schools,
-    index,
-    state: ref.state,
-    stateName: STATE_NAMES.get(ref.state) ?? ref.state,
-    members: (members.get(index) ?? []).slice().sort(byName),
-    chance: chanceBlock(context, null, index),
-    past: districtPast(index, districtUnit(ref, alike).name),
-  }));
+  const districtBase = [...refs.entries()].map(([index, ref]) => {
+    const posts = districtPosts.get(index) ?? null;
+    const memberPosts = new Map<number, UnitPosts>();
+    if (posts?.posts.some((post) => post.count < post.of) === true) {
+      for (const i of membersAt.get(index) ?? []) {
+        const own = unitPosts(context, [i], index);
+        if (own !== null) memberPosts.set(i, own);
+      }
+    }
+    return {
+      id: ref.id,
+      name: ref.name,
+      path: ref.path,
+      schools: ref.schools,
+      index,
+      state: ref.state,
+      stateName: STATE_NAMES.get(ref.state) ?? ref.state,
+      members: (members.get(index) ?? []).slice().sort(byName),
+      memberPosts,
+      near: districtNear.get(index) ?? [],
+      ...placesOf(members.get(index) ?? []),
+      status: districtBlock(posts),
+      chance: chanceBlock(context, null, index, null, null, posts?.settled ?? null),
+      past: districtPast(index, districtUnit(ref, alike).name),
+    };
+  });
   const districtTaken = tieBreaks(
     districtBase.length,
     (i) => `${districtBase[i]?.name ?? ''}\u0000${districtBase[i]?.state ?? ''}`,
     (i) => [`NCES ${districtBase[i]?.id ?? ''}`],
   );
-  const districts: DistrictEntry[] = districtBase.map((district, i) => ({
-    ...district,
-    extra: districtTaken[i] === 0 ? [] : [`NCES ${district.id}`],
-  }));
+  // Names two districts of a state have alike, as its lists show them: each has its town there.
+  const listed = districtBase.map(({ name, state }) => `${listName(name)}\u0000${state}`);
+  const once = new Set<string>();
+  const twice = new Set(listed.filter((name) => once.has(name) || !once.add(name)));
+  /** What a district's schools have posted, each by its id. */
+  const membersKey = (posts: ReadonlyMap<number, UnitPosts>): unknown =>
+    [...posts].map(([i, own]) => [records[i]?.id, own.posts.map(saidOf)]);
+  const districts: DistrictEntry[] = districtBase.map((district, i) => {
+    const extra = districtTaken[i] === 0 ? [] : [`NCES ${district.id}`];
+    const { id, name, path, past, chance, status, memberPosts, towns, counties } = district;
+    const own = district.members.map((school) => [school.path, school.name, school.city]);
+    return {
+      ...district,
+      extra,
+      listTown: twice.has(listed[i] ?? '') ? district.town : null,
+      modified: changes.see(
+        id,
+        path,
+        {
+          status: status === null ? null : shortKey([status.key, membersKey(memberPosts)]),
+          chance: chance?.key ?? null,
+          facts: factsKey([name, path, past, own, extra, towns, counties]),
+        },
+        chance?.chance,
+      ),
+    };
+  });
+  const districtListed = (district: DistrictEntry): ListedUnit => ({
+    name: district.name,
+    path: district.path,
+    county: mostOf(district.members.map((school) => school.county)),
+    town: district.listTown,
+    kind: 'district',
+    posts: districtPosts.get(district.index) ?? null,
+  });
+  /** A school outside a district, on its state's list. */
+  const schoolListed = (school: SchoolEntry): ListedUnit => ({
+    name: school.name,
+    path: school.path,
+    county: school.county,
+    town: school.city,
+    kind: school.kind === 'private' ? 'private' : 'public',
+    posts: unitPosts(context, [school.index], -1),
+  });
 
   const byState = new Map<string, { schools: SchoolEntry[]; districts: DistrictEntry[] }>();
   const stateOf = (code: string): { schools: SchoolEntry[]; districts: DistrictEntry[] } => {
@@ -400,22 +601,68 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     stateOf(district.state).districts.push(district);
   }
   const states: StateEntry[] = [...byState.entries()]
-    .map(([code, found]) => ({
-      code,
-      name: STATE_NAMES.get(code) ?? code,
-      path: statePath(code),
-      districts: found.districts.sort(byName),
-      privates: found.schools.filter((school) => school.kind === 'private').sort(byName),
-      privatePath: privatePath(code),
-      others: found.schools
+    .map(([code, found]) => {
+      const inState = found.districts.sort(byName);
+      const privates = found.schools.filter((school) => school.kind === 'private').sort(byName);
+      const others = found.schools
         .filter((school) => school.kind !== 'private' && school.district === null)
-        .sort(byName),
-      schools: found.schools.length,
-    }))
+        .sort(byName);
+      const privateListed = privates.map(schoolListed);
+      // Its own clock, which decides whether its school day is over: most of its schools'.
+      const place: StatePlace = {
+        timeZone: mostOf(
+          found.schools.map((school) =>
+            schoolZoneOf(context, school.index, records[school.index]?.district?.index ?? -1),
+          ),
+        ),
+        counties: new Set(found.schools.flatMap(({ county }) => county ?? [])).size,
+        countyOf: (school) => records[school]?.county ?? null,
+      };
+      const posted = statePosts(
+        [...inState.map(districtListed), ...privateListed, ...others.map(schoolListed)].sort(
+          byName,
+        ),
+        place,
+        raw.builtAt,
+      );
+      const privatePosted = statePosts(privateListed, place, raw.builtAt);
+      const named = (some: readonly { readonly path: string; readonly name: string }[]): unknown =>
+        some.map(({ path, name }) => [path, name]);
+      return {
+        code,
+        name: STATE_NAMES.get(code) ?? code,
+        path: statePath(code),
+        districts: inState,
+        privates,
+        privatePath: privatePath(code),
+        others,
+        schools: found.schools.length,
+        posted,
+        privatePosted,
+        modified: changes.see(`state ${code}`, statePath(code), {
+          status: postedKey(posted),
+          chance: null,
+          facts: shortKey([
+            named(others),
+            inState.map(({ path, name, listTown }) => [path, name, listTown]),
+            privates.length,
+          ]),
+        }),
+        privateModified:
+          privates.length === 0
+            ? null
+            : changes.see(`private ${code}`, privatePath(code), {
+                status: postedKey(privatePosted),
+                chance: null,
+                facts: shortKey(named(privates)),
+              }),
+      };
+    })
     .sort(byName);
 
-  const schoolPages: SitemapPage[] = [];
-  for (const school of schools) {
+  raw.keep?.(changes.file(), changes.changed);
+
+  const writeSchool = (school: SchoolEntry): void => {
     write(
       fileOf(school.path),
       schoolPage(school, {
@@ -430,12 +677,16 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
             }),
       }),
     );
-    schoolPages.push({ path: school.path, modified: newestOf([school.status, school.chance]) });
+  };
+  const schoolPages: SitemapPage[] = [];
+  for (const school of schools) {
+    writeSchool(school);
+    schoolPages.push({ path: school.path, modified: school.modified });
   }
   const districtPages: SitemapPage[] = [];
   for (const district of districts) {
     write(fileOf(district.path), districtPage(district, statePath(district.state), css));
-    districtPages.push({ path: district.path, modified: newestOf([district.chance]) });
+    districtPages.push({ path: district.path, modified: district.modified });
   }
   const hubs: SitemapPage[] = [
     { path: '/', modified: null },
@@ -445,10 +696,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   let privateLists = 0;
   for (const state of states) {
     write(fileOf(state.path), statePage(state, css));
-    hubs.push({ path: state.path, modified: null });
+    hubs.push({ path: state.path, modified: state.modified });
     if (state.privates.length > 0) {
       write(fileOf(state.privatePath), privatePage(state, css));
-      hubs.push({ path: state.privatePath, modified: null });
+      hubs.push({ path: state.privatePath, modified: state.privateModified });
       privateLists++;
     }
   }
@@ -481,6 +732,15 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   write('llms.txt', llmsText(schools.length, states.length));
   write('404.html', notFoundPage(css));
 
+  // Too large with everything in it: a deploy that never came would leave every page old, so the
+  // part that is on 118,000 pages and on their districts' too goes from the schools' for this build.
+  const nearLeftOut = raw.over?.() === true && schools.some(({ near }) => near.length > 0);
+  if (nearLeftOut) {
+    for (const school of schools) {
+      if (school.near.length > 0) writeSchool({ ...school, near: [] });
+    }
+  }
+
   return {
     schools: schools.length,
     districts: districts.length,
@@ -491,11 +751,14 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     withChance: schools.filter((school) => school.chance !== null).length,
     withReason: schools.filter((school) => (school.chance?.reason ?? null) !== null).length,
     withPast: schools.filter((school) => school.past !== null).length,
+    changed: changes.changed.length,
+    dated: changes.dated,
     nameLists: names.files,
     nameListMost: names.most,
     nameListBytes: names.bytes,
     idFiles: ids.files,
     idFileMost: ids.most,
     idFileBytes: ids.bytes,
+    nearLeftOut,
   };
 }

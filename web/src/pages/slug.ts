@@ -15,6 +15,9 @@
  * "-<id>". Nor can "ids" be a state's: a state's folder is its two letters.
  */
 
+/** The site's own address, which every canonical address starts with. */
+export const SITE = 'https://snowlightmap.com';
+
 /** A slug's most characters. */
 export const SLUG_MAX = 60;
 

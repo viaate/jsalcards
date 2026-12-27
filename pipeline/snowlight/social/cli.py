@@ -16,8 +16,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Final, TextIO
 
-import httpx
-
+from snowlight import bounded
 from snowlight.social import logscan
 from snowlight.social.content import site_of
 from snowlight.social.post import Deps, run
@@ -36,6 +35,11 @@ SECRET_NAMES: Final = (
     "GITHUB_TOKEN",
 )
 COMMITS_BACK: Final = timedelta(days=3)
+ANSWER_SECONDS: Final = 60.0
+"""The most one whole answer may take the Post step (X, GitHub, the database): long enough for a
+picture to go up, and a token refreshed at the latest moment (6 minutes) is still stored inside the
+step's 10. Past it the request counts as one that was not answered, as after a silent host's 20 or
+30 s."""
 
 
 class Output:
@@ -86,7 +90,7 @@ def _post(args: argparse.Namespace) -> int:
     env = dict(os.environ)
     output = Output(env)
     root = Path(args.root).resolve()
-    with httpx.Client() as client:
+    with bounded.Client(seconds=ANSWER_SECONDS) as client:
         deps = Deps(
             http=client,
             x=XClient(client, mask=output.mask),

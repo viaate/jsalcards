@@ -31,6 +31,9 @@ import type { Page } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { Plugin, PreviewServer } from 'vite';
 
+import { copy } from '../src/copy';
+import { frontLinksCopy } from '../src/copy-front-links';
+import { nearCopy, pagesCopy } from '../src/copy-pages';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import {
@@ -196,14 +199,14 @@ test.describe('the open site', () => {
     const updated = `Updated ${kansasMoment(made)}`;
     for (const text of [
       '<h1>Shawnee Mission East High</h1>',
-      'Public school in Prairie Village, KS · <a href="/districts/ks/',
+      'Public school in Prairie Village, KS · <a href=/districts/ks/',
       closed,
-      `Updated <time datetime="${made}">`,
+      `Updated <time datetime=${made}>`,
       'Chance of no school on ',
       // The one plain reason the panel shows under the chance (its Wednesday's: Tuesday is closed).
-      `<p class="reason">${chanceFormat.plain.headline.calm(30)}</p>`,
-      // What the forecast is for, by the directory's one entry.
-      'This forecast is for Shawnee Mission East High as the federal school directory lists it: one entry, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
+      `<p class=reason>${chanceFormat.plain.headline.calm(30)}</p>`,
+      // Which school the chance is for: its name, grades and address.
+      '<p class=for>This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.</p>',
       'href="/?school=201164001574"',
     ]) {
       expect(html).toContain(text);
@@ -225,7 +228,111 @@ test.describe('the open site', () => {
     await expect(page.locator('main')).toContainText(
       'The chance of a snow day is on the live map.',
     );
+    await expect(page.locator('p.for')).toHaveCount(0);
     await expect(page.locator('main')).toContainText(`No closing, delay or remote day posted for`);
+    await context.close();
+  });
+
+  test('the lists are rows with a status each, that fold with no script and fit a small phone', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    const day = format.day(today);
+    for (const width of [320, 393, 1280]) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto(`${site}/schools/`);
+      // What a screen reader says of a row: its state and what is posted there, under the day; its
+      // name alone once that day is over in Kansas, at 3 PM.
+      const kansas = page.getByRole('link', { name: /^Kansas/u });
+      const over = (await page.locator('h2').first().textContent()) === pagesCopy.schoolsByState;
+      if (!over) await expect(page.locator('h2').first()).toHaveText(day);
+      await expect(kansas).toHaveAccessibleName(over ? 'Kansas' : /^Kansas ?, 1 closed$/u);
+      await expect(page.getByRole('link', { name: 'Missouri', exact: true })).toBeVisible();
+      const fits = async (): Promise<void> => {
+        const small = await page.evaluate(() => ({
+          over: document.documentElement.scrollWidth - innerWidth,
+          low: [...document.querySelectorAll('a,summary')]
+            .filter((one) => one.checkVisibility())
+            .filter((one) => one.getBoundingClientRect().height < 44)
+            .map((one) => one.textContent),
+        }));
+        expect(small, `${page.url()} at ${String(width)}`).toEqual({ over: 0, low: [] });
+      };
+      await fits();
+      await kansas.click();
+      await expect(page).toHaveURL(`${site}/schools/ks/`);
+      // A day that is over is one row, that unfolds to its list.
+      if (over) await page.locator('.day > details > summary', { hasText: day }).click();
+      const row = page.locator('.day').getByRole('link');
+      await expect(row).toHaveAccessibleName(/, 1 of 4 closed$/u);
+      // Blue, as the map paints it, and the row a finger's height; its commas are out of sight.
+      await expect(row.locator('b')).toHaveCSS('color', 'rgb(127, 212, 255)');
+      expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(52);
+      expect((await row.locator('span span').first().boundingBox())?.width).toBeLessThanOrEqual(1);
+      await fits();
+      // The state's districts, folded away; the keyboard opens them as a tap does.
+      const all = page.locator('.all > details');
+      const said = all.locator('a');
+      await expect(said).toBeHidden();
+      const fold = all.locator('summary', { hasText: pagesCopy.districts });
+      await fold.focus();
+      await page.keyboard.press('Enter');
+      // There it says the same, with the day.
+      await expect(said).toBeVisible();
+      if (!over) await expect(said).toHaveAccessibleName(/\d ?, 1 of 4 closed$/u);
+      await fits();
+      await fold.click();
+      await expect(said).toBeHidden();
+    }
+    await context.close();
+  });
+
+  test('a person who goes back to a list finds open what they had opened', async ({ browser }) => {
+    // The back button loads the page anew here: Playwright's browser keeps none it has left.
+    const context = await browser.newContext({
+      viewport: { width: 393, height: 500 },
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.goto(`${site}/schools/ks/`);
+    const fold = page.locator('details', { hasText: pagesCopy.districts });
+    await expect(fold).not.toHaveAttribute('open');
+    await fold.locator('summary').click();
+    // They read the list they opened, at the top of the window. Chrome goes back to the line of
+    // text it had there, and up to 141 at least (CI's) it was up to 14 px off when that was a line
+    // in the middle of a paragraph, on a page of any kind; 159 is not. A list's own top it finds.
+    // The window is as low as what is left of the page from there, whatever the hour puts below it.
+    const rest = await fold.evaluate(
+      (one) => document.body.getBoundingClientRect().bottom - one.getBoundingClientRect().top,
+    );
+    await page.setViewportSize({ width: 393, height: Math.floor(rest) });
+    await fold.evaluate((one) => {
+      one.scrollIntoView();
+    });
+    // The page's own size too: a place that differs because the page does says so.
+    const place = (): Promise<{ from: number; height: number; main: number }> =>
+      page.evaluate(() => ({
+        from: scrollY,
+        height: document.documentElement.getBoundingClientRect().height,
+        main: scrollY + (document.querySelector('main')?.getBoundingClientRect().top ?? 0),
+      }));
+    const left = await place();
+    // Further down than the page goes while the list is folded.
+    const folded = await fold.evaluate((one) => {
+      const rows = one.lastElementChild?.getBoundingClientRect().height ?? 0;
+      return document.documentElement.getBoundingClientRect().height - rows - innerHeight;
+    });
+    expect(left.from).toBeGreaterThan(folded);
+    // Clicked where it is: a pointer would scroll to it first.
+    await page.getByRole('link', { name: pagesCopy.schoolsByState }).evaluate((one) => {
+      (one as HTMLElement).click();
+    });
+    await expect(page).toHaveURL(`${site}/schools/`);
+    await page.goBack();
+    await expect(page).toHaveURL(`${site}/schools/ks/`);
+    await expect(fold).toHaveAttribute('open');
+    await expect.poll(place).toEqual(left);
     await context.close();
   });
 
@@ -264,7 +371,7 @@ test.describe('the open site', () => {
       '<h1>Page not found</h1>',
       'By name: https://snowlightmap.com/schools/&lt;state&gt;/names/&lt;first two letters of the name&gt;.txt',
       'By NCES id: https://snowlightmap.com/schools/ids/&lt;first 7 digits of the id&gt;.txt',
-      '<a href="/schools/">https://snowlightmap.com/schools/</a>',
+      '<p class="map"><a href="/">Live map</a></p><p class="map"><a href="/schools/">Schools by state</a></p>',
     ]) {
       expect(html).toContain(text);
     }
@@ -284,6 +391,12 @@ test.describe('the open site', () => {
     await still.goto(`${site}${guess}`);
     await expect(still.locator('h1')).toHaveText('Page not found');
     await expect(still.locator('main')).toContainText('By NCES id: ');
+    // A person meets the live map first, then the states, above the lines for tools.
+    await expect(still.locator('main a')).toHaveText(['Live map', 'Schools by state']);
+    await still.getByRole('link', { name: 'Schools by state' }).click();
+    await expect(still.locator('h1')).toHaveText('School closings near you');
+    await expect(still).toHaveURL(`${site}/schools/`);
+    await still.goBack();
     expect(still.url()).toBe(`${site}${guess}`);
     await plain.close();
     // With one, the school found by its id, open in the Snowlight map.
@@ -315,10 +428,44 @@ test.describe('the open site', () => {
       timeout: 90_000,
     });
     await expect(page).toHaveTitle(
-      /^Shawnee Mission Public Schools, KS: school closings and snow day chance \| Snowlight$/u,
+      /^Shawnee Mission Public Schools, KS: closings today and tomorrow, snow day chance \| Snowlight$/u,
     );
-    await page.goto(`${site}/schools/ks/`);
-    await expect(page).toHaveURL(`${site}/`);
+    // And the map says whose page it is on: the district's own, once.
+    const canonical = page.locator('link[rel="canonical"]');
+    await expect(canonical).toHaveAttribute(
+      'href',
+      'https://snowlightmap.com/districts/ks/shawnee-mission-public-schools-2011640/',
+    );
+    // The lists stay, from wherever a person comes: each has a button to the map of their area.
+    for (const address of ['/schools/ks/', '/schools/']) {
+      await page.goto(`${site}${address}`);
+      await expect(page.getByRole('link', { name: copy.map.locate })).toHaveAttribute(
+        'href',
+        '/?near',
+      );
+      expect(page.url()).toBe(`${site}${address}`);
+    }
+    await page.getByRole('link', { name: copy.map.locate }).click();
+    // Nothing answers the question here: the map says to type a town instead.
+    await expect(page.locator('.search-input')).toHaveAttribute('placeholder', nearCopy.typeTown, {
+      timeout: 90_000,
+    });
+    await expect(canonical).toHaveAttribute('href', 'https://snowlightmap.com/');
+    // The map's menu leads to them, state by state, down to a school, which opens in the map.
+    await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
+    await page.locator('aside.menu').getByRole('link', { name: frontLinksCopy.schools }).click();
+    await expect(page.locator('h1')).toHaveText(pagesCopy.nearYou);
+    await expect(page).toHaveURL(`${site}/schools/`);
+    await page.getByRole('link', { name: /^Kansas\b/u }).click();
+    await expect(page.locator('h1')).toHaveText('School closings in Kansas');
+    await expect(page).toHaveURL(`${site}/schools/ks/`);
+    been.length = 0;
+    await page.locator('summary', { hasText: pagesCopy.districts }).click();
+    await page
+      .locator('section.all')
+      .getByRole('link', { name: /^Shawnee Mission Public Schools\b/u })
+      .click();
+    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?district=2011640`);
     await page.goto(`${site}${EAST}`);
     await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=201164001574`);
     // The map names the open school in the tab's title, as the school's own page does.
@@ -329,6 +476,10 @@ test.describe('the open site', () => {
     await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High', {
       timeout: 90_000,
     });
+    await expect(canonical).toHaveAttribute('href', `https://snowlightmap.com${EAST}`);
+    await page.goto(`${site}/?school=201164001574&privacy`);
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(canonical).toHaveAttribute('href', 'https://snowlightmap.com/?privacy');
     await context.close();
   });
 

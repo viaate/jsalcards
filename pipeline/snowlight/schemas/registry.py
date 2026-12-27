@@ -5,8 +5,9 @@ and ``npm run gen:types`` turns into TypeScript. A new published JSON file is ad
 here, and nowhere else.
 
 Paths are relative to the site's data root (``pipeline/out/site-data`` when built
-locally). ``{id}`` stands for a replay id, or a live day (``YYYY-MM-DD``); under ``flights/``,
-for the field :data:`FLIGHTS_ID_FIELDS` names.
+locally). ``{id}`` stands for a replay id, a live day (``YYYY-MM-DD``), a stamp
+(``predictions/standing/``) or a part's number (``predictions/habits/``); under ``flights/``, for
+the field :data:`FLIGHTS_ID_FIELDS` names.
 
 Published files that are not JSON documents have no model and are listed in
 :data:`OTHER_PUBLISHED_FILES` instead: ``schools/points.bin`` (byte layout in
@@ -36,6 +37,7 @@ from snowlight.schemas.flights import (
     FlightsRoutes,
     FlightsTrackRecord,
 )
+from snowlight.schemas.habits import HabitFile
 from snowlight.schemas.live import (
     AlertsFile,
     ClosingsFile,
@@ -72,6 +74,7 @@ PUBLISHED_FILES: tuple[PublishedFile, ...] = (
     PublishedFile("live-season", "live/season.json", SeasonFile),
     PublishedFile("predictions", "predictions/latest.json", PredictionsFile),
     PublishedFile("standing", "predictions/standing/{id}.json", StandingFile),
+    PublishedFile("habits", "predictions/habits/{id}.json", HabitFile),
     PublishedFile("season-stats", "stats/season.json", SeasonStats),
     PublishedFile("track-record", "track-record.json", TrackRecord),
     PublishedFile("replay-index", "replays/index.json", ReplayIndex),

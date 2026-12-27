@@ -530,8 +530,17 @@ class PooledBase(CompactModel):
 
 type RecordState = Literal["MO"]
 """A state whose own school records count the day after a winter closing (its open days
-too): Missouri's (``config/predict.yaml`` ``model.day_after``). Every other state's district
-takes Missouri's record of the day after until its state has one of its own (``borrowed``)."""
+too): Missouri's (``config/predict.yaml`` ``model.day_after``). Another state's district takes
+Missouri's record of the day after only as far as ``model.day_after_lent`` lends it
+(``borrowed``)."""
+
+
+type AlertRecordState = Literal["MO", "IL", "ND", "OH", "RI", "SC"]
+"""A state whose districts start an alert day from its own school records: Missouri's
+(``config/predict.yaml`` ``model.alert_levels``), or one whose own level is switched on
+(``own_part.state_level``, off as committed). Another state's level is its share leaned toward the
+storm class's level where its records hold few storms, so its ``points`` are no count of its days:
+words that say "about N in 100" are Missouri's alone."""
 
 
 type RecordWeather = Literal["advisory", "cold"]
@@ -558,8 +567,11 @@ class StateRecordBase(CompactModel):
 
     kind: Literal["state_record"]
     points: Percent
-    state: RecordState = Field(
-        description="The state whose own school records the days are (MO: Missouri's)."
+    state: AlertRecordState = Field(
+        description=(
+            "The state whose own school records the days are (MO: Missouri's). Another state than"
+            " Missouri names its own alert days only, never the day after or a floor from it."
+        )
     )
     alert: AlertKind | None = Field(
         default=None,
@@ -573,7 +585,8 @@ class StateRecordBase(CompactModel):
         description=(
             "The weather of the days counted, for a class whose alerts mix codes: advisory, cold;"
             " with the day_after floor, the weather of the day itself (lake_snow and tropical"
-            " too), whose day starts no lower than the days counted."
+            " too), whose day starts no lower than the days counted. In another state than"
+            " Missouri lake_snow too, its storm warning days being counted as one."
         ),
     )
     after: bool = Field(
@@ -604,6 +617,8 @@ class StateRecordBase(CompactModel):
         named = self.alert is not None or self.weather is not None
         if self.alert is not None and self.weather is not None:
             raise ValueError("a state record names its days by alert or by weather, not both")
+        if self.state != "MO" and (not named or self.floor == "day_after" or self.borrowed):
+            raise ValueError("only Missouri's records count the day after a closing")
         if self.after and not named:
             raise ValueError("only an alert day of a state record is after a closing")
         if self.borrowed and named and self.floor != "day_after":
@@ -616,7 +631,8 @@ class StateRecordBase(CompactModel):
             or (self.alert is not None and self.alert not in _WARNING_ALERTS)
         ):
             raise ValueError("only an alert class day after a winter closing takes its floor")
-        if self.floor != "day_after" and self.weather not in (None, *_RECORD_WEATHERS):
+        own = _RECORD_WEATHERS if self.state == "MO" else _RECORD_WEATHERS | {"lake_snow"}
+        if self.floor != "day_after" and self.weather not in (None, *own):
             raise ValueError("a state record's own alert days are advisory or cold days")
         return self
 
@@ -632,6 +648,83 @@ _FLOOR_ALERTS: Final = frozenset({"ice_storm_warning", "blizzard_warning"})
 _RECORD_WEATHERS: Final = frozenset({"advisory", "cold"})
 """The weathers a state record's own alert days are named by (:data:`RecordWeather`); the day
 after's floor names the day's own weather, any of :data:`CountedWeather`."""
+
+
+type DaysOffStorm = Literal[
+    "advisory", "winter_storm_warning", "ice_storm_warning", "blizzard_warning"
+]
+"""What was out over the days off (:class:`DaysOffBase` ``storm``): the strongest winter class of
+the days, a winter advisory or one of the storm warnings."""
+
+
+class DaysOffBase(CompactModel):
+    """A district's first school day after days off that a winter storm was out over, with no
+    alert class of its own, whose chance starts from ``state``'s own school records: districts
+    stayed closed or went remote on about ``points`` in 100 of such days
+    (``config/predict.yaml`` ``model.days_off``, off until its switch is on). ``storm`` names what
+    was out over the days off, never an alert of the day itself: the day has none.
+    A kind of its own, so a reader that does not know it shows the chance with no words for
+    it."""
+
+    kind: Literal["days_off"]
+    points: Percent
+    state: RecordState = Field(
+        description="The state whose own school records the days are (MO: Missouri's)."
+    )
+    storm: DaysOffStorm = Field(
+        description=(
+            "The strongest winter alert out over the days off just before the day: an advisory,"
+            " or a winter storm, ice storm or blizzard warning."
+        )
+    )
+
+
+class AfterHighBase(CompactModel):
+    """A district's day right after a day it had no school under a winter alert, whose chance
+    follows that day's forecast high (``config/predict.yaml`` ``model.day_after_high``): about
+    ``points`` in 100, less the warmer the day gets. ``high`` is the high the chance was worked
+    out from; with none, it was not read, and the words say so rather than that it is warm or
+    cold. ``lower``: the district is in a state whose days start lower than the one the rule was
+    counted in. With ``alert`` or ``weather``: a day of that alert class right after such a day,
+    which starts no lower than this chance.
+    A kind of its own, so a reader that does not know it shows the chance with no words for
+    it."""
+
+    kind: Literal["after_high"]
+    points: Percent
+    high: int | None = Field(
+        default=None,
+        ge=-70,
+        le=135,
+        description=(
+            "The day's forecast high the chance follows (whole degrees F, National Weather"
+            " Service); absent where it was not read."
+        ),
+    )
+    lower: bool = Field(
+        default=False,
+        description=(
+            "The district's state starts lower than the state records the rule was counted from."
+        ),
+    )
+    alert: AlertKind | None = Field(
+        default=None,
+        description="The alert of the day itself, whose day starts no lower than this chance.",
+    )
+    weather: CountedWeather | None = Field(
+        default=None,
+        description="The same, for a class whose alerts mix codes or have no published kind.",
+    )
+
+    @model_validator(mode="after")
+    def _one_name(self) -> Self:
+        if self.alert is not None and self.weather is not None:
+            raise ValueError("a day after a closing names its alert or its weather, not both")
+        if self.alert is not None and self.alert not in _WARNING_ALERTS:
+            raise ValueError("only an alert class day after a winter closing takes its floor")
+        if self.high is None and (self.alert is not None or self.weather is not None):
+            raise ValueError("a high not read raises no alert day")
+        return self
 
 
 class ClassBase(CompactModel):
@@ -701,7 +794,14 @@ class ClassBase(CompactModel):
 
 
 type Base = Annotated[
-    AlertBase | DayAfterBase | SimilarDaysBase | PooledBase | ClassBase | StateRecordBase,
+    AlertBase
+    | DayAfterBase
+    | SimilarDaysBase
+    | PooledBase
+    | ClassBase
+    | StateRecordBase
+    | DaysOffBase
+    | AfterHighBase,
     Field(discriminator="kind", description="Where the chance starts, before any reason."),
 ]
 
@@ -1126,6 +1226,27 @@ class AlertFrom(CompactModel):
     )
 
 
+type WatchKind = Annotated[
+    Literal["winter_storm_watch", "extreme_cold_watch"],
+    Field(
+        description=(
+            "A watch: the weather service says a winter storm, or very dangerous cold, may come."
+        ),
+    ),
+]
+
+
+class DayWatch(CompactModel):
+    """The watch out for a day with no alert class: which one, and when it starts, as its newest
+    message says (a watch under way gives the time of its last update). It overlaps the day's own
+    hours, 6 PM the evening before to 9:00 that morning, on the school's own clock."""
+
+    alert: WatchKind
+    at: UtcInstant = Field(
+        description="When it starts: before 9:00 on the day, in the unit's time zone."
+    )
+
+
 class Why(CompactModel):
     """How the chance adds up: the base, then each reason's points, biggest first.
 
@@ -1186,6 +1307,18 @@ class Why(CompactModel):
             "for it. It moves no chance. Always with alert_out, so never with alert_over."
         ),
     )
+    watch: DayWatch | None = Field(
+        default=None,
+        description=(
+            "On a school day with no alert class, a winter storm watch or an extreme cold watch "
+            "that is out now for the day's own hours, for at least half a district's schools (or "
+            "for the private school itself): the storm watch before the cold one, and its earliest "
+            "start that reaches them. Absent where none is, where the district or private school "
+            "said that school is on, or where the file has no room for it. "
+            "It moves no chance. Only with a base that names no alert or weather, so never with "
+            "alert_over."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -1201,12 +1334,15 @@ class Why(CompactModel):
             raise ValueError("why: only a district's storm-class day says what its forecast read")
         if self.fc is not None and any(v is not None for v in read):
             raise ValueError("why: a forecast left out reads nothing")
-        if self.alert_out and (
+        classed = (
             isinstance(self.base, ClassBase)
             or getattr(self.base, "alert", None) is not None
             or getattr(self.base, "weather", None) is not None
-        ):
+        )
+        if self.alert_out and classed:
             raise ValueError("why: only a day with no alert class has an alert out")
+        if self.watch is not None and classed:
+            raise ValueError("why: only a day with no alert class names a watch")
         if self.alert_over and (
             getattr(self.base, "alert", None) is None
             and getattr(self.base, "weather", None) is None
@@ -1231,8 +1367,9 @@ class Why(CompactModel):
         if kinds[-1] != TRIAL_KIND:
             raise ValueError("why: the trial's step is the last line")
         # A storm class's day, or one of a state's own record of a class's days (it names the
-        # alert or the weather; the record's day after a closing names neither).
-        recorded = isinstance(self.base, StateRecordBase) and (
+        # alert or the weather; the record's day after a closing names neither). So does an alert
+        # day that starts no lower than its forecast high gives the day after a closing.
+        recorded = isinstance(self.base, StateRecordBase | AfterHighBase) and (
             self.base.alert is not None or self.base.weather is not None
         )
         if not recorded and (not isinstance(self.base, ClassBase) or self.base.of != "districts"):
@@ -1341,6 +1478,15 @@ class Forecast(CompactModel):
             "The night chart: new snow hour by hour to 07:00 local on the day, in NOAA's "
             "blend model (NBM), from the cycle the file's night_at names. Only on a "
             "district's day, at most one day a district."
+        ),
+    )
+    feels_7am: Fahrenheit | None = Field(
+        default=None,
+        description=(
+            "How cold the National Weather Service's forecast says it feels at 7 AM that day, on "
+            "the district's own clock. Only on a district's day that a school of it is closed on, "
+            "and only where every school that decides for the district reads within 3 degrees of "
+            "it. It moves no chance and no reason."
         ),
     )
     why: Why = Field(description="How the chance adds up: always given with a forecast.")
@@ -1589,6 +1735,14 @@ class PredictionsFile(CompactModel):
             "the storm-class days' steps are made of; absent: none, so no panel shows them."
         ),
     )
+    habits: Annotated[str, Field(pattern=r"^[0-9a-f]{12}$")] | None = Field(
+        default=None,
+        description=(
+            "The stamp of the habit files (predictions/habits/<k>.json, k from 0 to 126): how "
+            "easily each district closes beside the districts around it; absent: there are none, "
+            "so no page asks for one."
+        ),
+    )
     forecast_check: Annotated[
         tuple[PlausibilityClause, ...],
         Field(max_length=4, description="With fc 5: the plausibility clauses the forecast broke."),
@@ -1620,6 +1774,8 @@ class PredictionsFile(CompactModel):
             self._check_entry(where, entry.neighbors, entry.time_zone, entry.days)
         self._check_schools()
         self._check_nights()
+        if any(isinstance(day, Forecast) and day.feels_7am is not None for day in self.outlooks):
+            raise ValueError("feels_7am is only on a district's day")
         return self
 
     def _check_nights(self) -> None:
@@ -1699,7 +1855,8 @@ class PredictionsFile(CompactModel):
     @staticmethod
     def _check_local_times(where: str, day: date, forecast: Forecast, zone: ZoneInfo) -> None:
         """The buses run on the day forecast; the district announces that day or the day before; an
-        alert that starts too late for the day starts on it, once the hours that count are over."""
+        alert that starts too late for the day starts on it, once the hours that count are over; a
+        watch out for the day starts before they are."""
         if forecast.buses_at is not None and forecast.buses_at.astimezone(zone).date() != day:
             raise ValueError(f"{where}: the buses run on another day than the day forecast")
         if forecast.announces_at is not None:
@@ -1713,6 +1870,9 @@ class PredictionsFile(CompactModel):
                 raise ValueError(f"{where}: its late alert starts on another day")
             if starts.time() < ALERT_COUNTS_UNTIL:
                 raise ValueError(f"{where}: an alert that starts by then counts for the day")
+        watch = forecast.why.watch
+        if watch is not None and watch.at >= datetime.combine(day, ALERT_COUNTS_UNTIL, zone):
+            raise ValueError(f"{where}: its watch starts once the day's hours are over")
 
     def _check_times(self, where: str, day: date, forecast: Forecast) -> None:
         if forecast.previous is not None and forecast.previous.at >= self.generated_at:
@@ -1761,6 +1921,37 @@ def without_alert_from(made: PredictionsFile) -> PredictionsFile:
     """The file with no day naming an alert that starts too late for it (``why.alert_from``), and
     nothing else moved (:func:`_without`). The file itself where no day names one."""
     return _without(made, lambda why: why.alert_from is not None, {"alert_from": None})
+
+
+def without_feels(made: PredictionsFile) -> PredictionsFile:
+    """The file with no day saying how cold it feels at 7 AM (``feels_7am``), and nothing else
+    moved. The file itself where no day says it."""
+
+    def says(day: Forecast | NoThreat) -> bool:
+        return isinstance(day, Forecast) and day.feels_7am is not None
+
+    if not any(says(day) for entry in made.districts for day in entry.days):
+        return made
+    districts = tuple(
+        entry.model_copy(
+            update={
+                "days": tuple(
+                    day.model_copy(update={"feels_7am": None}) if says(day) else day
+                    for day in entry.days
+                )
+            }
+        )
+        if any(says(day) for day in entry.days)
+        else entry
+        for entry in made.districts
+    )
+    return made.model_copy(update={"districts": districts})
+
+
+def without_watch(made: PredictionsFile) -> PredictionsFile:
+    """The file with no day naming a watch (``why.watch``), and nothing else moved
+    (:func:`_without`). The file itself where no day names one."""
+    return _without(made, lambda why: why.watch is not None, {"watch": None})
 
 
 def _without(

@@ -17,6 +17,7 @@ export const PUBLISHED_PATHS = {
   flightsReplay: 'flights/replays/{id}.json',
   flightsRoutes: 'flights/routes/{id}.json',
   flightsTrackRecord: 'flights/track-record.json',
+  habits: 'predictions/habits/{id}.json',
   liveDay: 'live/days/{id}.json',
   liveDays: 'live/days/index.json',
   liveSeason: 'live/season.json',
@@ -46,6 +47,7 @@ export interface PublishedDocuments {
   readonly flightsReplay: FlightsReplay;
   readonly flightsRoutes: FlightsRoutes;
   readonly flightsTrackRecord: FlightsTrackRecord;
+  readonly habits: HabitFile;
   readonly liveDay: DayTimeline;
   readonly liveDays: DayIndex;
   readonly liveSeason: SeasonFile;
@@ -1362,6 +1364,63 @@ export interface FlightsTargetTest {
   readonly fallback_bands: readonly FlightsWhy[];
 }
 
+// habits -------------------------------------------------------------------------
+
+/** predictions/habits/<k>.json (see the module docstring). */
+export interface HabitFile {
+  readonly schema_version: SchemaVersion;
+  /** Which file this is. */
+  readonly part: number;
+  readonly parts: 127;
+  readonly stamp: HabitStamp;
+  /** The version of the rule the tiers are by. */
+  readonly rule: number;
+  readonly made_on: LocalDate;
+  readonly districts: readonly DistrictHabit[];
+  readonly schools: readonly SchoolHabit[];
+}
+
+/**
+ * @minItems 9
+ * @maxItems 9
+ */
+export type DistrictHabit = readonly [
+  id: string,
+  tier: number,
+  days: HabitDays,
+  none: HabitDays,
+  home: HabitDays,
+  near: HabitDays,
+  storms: HabitDays,
+  winters: HabitDays,
+  all: number,
+];
+
+/**
+ * @minimum 0
+ * @maximum 9999
+ */
+export type HabitDays = number;
+
+/** @pattern ^[0-9a-f]{12}$ */
+export type HabitStamp = string;
+
+/**
+ * @minItems 9
+ * @maxItems 9
+ */
+export type SchoolHabit = readonly [
+  id: string,
+  tier: number,
+  days: HabitDays,
+  none: HabitDays,
+  home: HabitDays,
+  near: HabitDays,
+  storms: HabitDays,
+  winters: HabitDays,
+  all: number,
+];
+
 // live-day -----------------------------------------------------------------------
 
 /**
@@ -1447,7 +1506,7 @@ export interface DayEntry {
  * the status its timeline ended the day on; a status taken back by then counts nowhere.
  * One row per school with at least one such day, in school order: ``gaps`` as in
  * closings.json, and ``closed[i]``, ``delayed[i]``, ``remote[i]`` and
- * ``early_dismissal[i]`` are the i-th school's days.
+ * ``early_dismissal[i]`` are the i-th school's days. ``marks`` says which days those are.
  */
 export interface SeasonFile {
   readonly schema_version: SchemaVersion;
@@ -1470,6 +1529,11 @@ export interface SeasonFile {
   readonly delayed: readonly DayTally[];
   readonly remote: readonly DayTally[];
   readonly early_dismissal: readonly DayTally[];
+  /**
+   * The days counted, school by school in the file's order, each school's rising: as many of each
+   * status as its counts. Left out of a file that does not say them.
+   */
+  readonly marks?: readonly SeasonMark[];
 }
 
 /**
@@ -1478,6 +1542,14 @@ export interface SeasonFile {
  * @maximum 366
  */
 export type DayTally = number;
+
+/**
+ * One day counted for one school: the days since the first day counted, times 4, plus the status (0
+ * closed, 1 delayed, 2 remote, 3 early dismissal).
+ * @minimum 0
+ * @maximum 1463
+ */
+export type SeasonMark = number;
 
 // opens --------------------------------------------------------------------------
 
@@ -1534,6 +1606,12 @@ export interface PredictionsFile {
   /** With fc 5: the plausibility clauses the forecast broke. */
   readonly forecast_check?: readonly PlausibilityClause[];
   /**
+   * The stamp of the habit files (predictions/habits/<k>.json, k from 0 to 126): how easily each
+   * district closes beside the districts around it; absent: there are none, so no page asks for
+   * one.
+   */
+  readonly habits?: string | null;
+  /**
    * The NBM cycle (its hour) every night chart of the file is from; given with any night, and at
    * most 150 minutes before generated_at.
    */
@@ -1549,6 +1627,33 @@ export interface PredictionsFile {
   readonly standing?: string | null;
   /** Each distinct time zone the schools name, once; every one is named. */
   readonly zones?: readonly TimeZoneName[];
+}
+
+/**
+ * A district's day right after a day it had no school under a winter alert, whose chance
+ * follows that day's forecast high (``config/predict.yaml`` ``model.day_after_high``): about
+ * ``points`` in 100, less the warmer the day gets. ``high`` is the high the chance was worked
+ * out from; with none, it was not read, and the words say so rather than that it is warm or
+ * cold. ``lower``: the district is in a state whose days start lower than the one the rule was
+ * counted in. With ``alert`` or ``weather``: a day of that alert class right after such a day,
+ * which starts no lower than this chance.
+ * A kind of its own, so a reader that does not know it shows the chance with no words for
+ * it.
+ */
+export interface AfterHighBase {
+  readonly kind: 'after_high';
+  readonly points: Percent;
+  /** The alert of the day itself, whose day starts no lower than this chance. */
+  readonly alert?: AlertKind | null;
+  /**
+   * The day's forecast high the chance follows (whole degrees F, National Weather Service); absent
+   * where it was not read.
+   */
+  readonly high?: number | null;
+  /** The district's state starts lower than the state records the rule was counted from. */
+  readonly lower?: boolean;
+  /** The same, for a class whose alerts mix codes or have no published kind. */
+  readonly weather?: CountedWeather | null;
 }
 
 /**
@@ -1590,9 +1695,18 @@ export type AlertKind =
   | 'blizzard_warning'
   | 'extreme_cold_warning';
 
+export type AlertRecordState = 'MO' | 'IL' | 'ND' | 'OH' | 'RI' | 'SC';
+
 /** Where the chance starts, before any reason. */
 export type Base =
-  AlertBase | DayAfterBase | SimilarDaysBase | PooledBase | ClassBase | StateRecordBase;
+  | AlertBase
+  | DayAfterBase
+  | SimilarDaysBase
+  | PooledBase
+  | ClassBase
+  | StateRecordBase
+  | DaysOffBase
+  | AfterHighBase;
 
 /**
  * A chance of no school, from 0.01 to 0.99 in hundredths: never a certainty, so how it adds up
@@ -1673,6 +1787,41 @@ export interface DayAfterBase {
 /** One district's outlook for one day. */
 export type DayForecast = Forecast | NoThreat;
 
+/**
+ * The watch out for a day with no alert class: which one, and when it starts, as its newest
+ * message says (a watch under way gives the time of its last update). It overlaps the day's own
+ * hours, 6 PM the evening before to 9:00 that morning, on the school's own clock.
+ */
+export interface DayWatch {
+  readonly alert: WatchKind;
+  /** When it starts: before 9:00 on the day, in the unit's time zone. */
+  readonly at: UtcInstant;
+}
+
+/**
+ * A district's first school day after days off that a winter storm was out over, with no
+ * alert class of its own, whose chance starts from ``state``'s own school records: districts
+ * stayed closed or went remote on about ``points`` in 100 of such days
+ * (``config/predict.yaml`` ``model.days_off``, off until its switch is on). ``storm`` names what
+ * was out over the days off, never an alert of the day itself: the day has none.
+ * A kind of its own, so a reader that does not know it shows the chance with no words for
+ * it.
+ */
+export interface DaysOffBase {
+  readonly kind: 'days_off';
+  readonly points: Percent;
+  /** The state whose own school records the days are (MO: Missouri's). */
+  readonly state: RecordState;
+  /**
+   * The strongest winter alert out over the days off just before the day: an advisory, or a winter
+   * storm, ice storm or blizzard warning.
+   */
+  readonly storm: DaysOffStorm;
+}
+
+export type DaysOffStorm =
+  'advisory' | 'winter_storm_warning' | 'ice_storm_warning' | 'blizzard_warning';
+
 /** One district's outlook for each day in the file's days. */
 export interface DistrictForecast {
   readonly district: DistrictIndex;
@@ -1722,6 +1871,13 @@ export interface Forecast {
    */
   readonly buses_at?: UtcInstant | null;
   readonly events?: readonly WeatherEvent[];
+  /**
+   * How cold the National Weather Service's forecast says it feels at 7 AM that day, on the
+   * district's own clock. Only on a district's day that a school of it is closed on, and only where
+   * every school that decides for the district reads within 3 degrees of it. It moves no chance and
+   * no reason.
+   */
+  readonly feels_7am?: Fahrenheit | null;
   readonly hours?: Hours | null;
   /**
    * The night chart: new snow hour by hour to 07:00 local on the day, in NOAA's blend model (NBM),
@@ -2171,8 +2327,11 @@ export type StateCode = string;
 export interface StateRecordBase {
   readonly kind: 'state_record';
   readonly points: Percent;
-  /** The state whose own school records the days are (MO: Missouri's). */
-  readonly state: RecordState;
+  /**
+   * The state whose own school records the days are (MO: Missouri's). Another state than Missouri
+   * names its own alert days only, never the day after or a floor from it.
+   */
+  readonly state: AlertRecordState;
   /** The days counted are alert days right after a day the district had no school. */
   readonly after?: boolean;
   /**
@@ -2195,7 +2354,8 @@ export interface StateRecordBase {
   /**
    * The weather of the days counted, for a class whose alerts mix codes: advisory, cold; with the
    * day_after floor, the weather of the day itself (lake_snow and tropical too), whose day starts
-   * no lower than the days counted.
+   * no lower than the days counted. In another state than Missouri lake_snow too, its storm warning
+   * days being counted as one.
    */
   readonly weather?: CountedWeather | null;
 }
@@ -2236,6 +2396,9 @@ export interface TrialReason {
   readonly days: number;
   readonly delay_before?: Probability | null;
 }
+
+/** A watch: the weather service says a winter storm, or very dangerous cold, may come. */
+export type WatchKind = 'winter_storm_watch' | 'extreme_cold_watch';
 
 /** Weather that already happened, with its time. */
 export type WeatherEvent = SnowStarted | SnowStopped;
@@ -2288,6 +2451,15 @@ export interface Why {
    * floored to tenths.
    */
   readonly snow?: Inches | null;
+  /**
+   * On a school day with no alert class, a winter storm watch or an extreme cold watch that is out
+   * now for the day's own hours, for at least half a district's schools (or for the private school
+   * itself): the storm watch before the cold one, and its earliest start that reaches them. Absent
+   * where none is, where the district or private school said that school is on, or where the file
+   * has no room for it. It moves no chance. Only with a base that names no alert or weather, so
+   * never with alert_over.
+   */
+  readonly watch?: DayWatch | null;
 }
 
 /** The wind makes it feel like ``feels_like`` at the bus stop: it only adds points. */
@@ -2488,6 +2660,7 @@ export interface StandingFile {
   readonly record_sum: StandingSums;
   readonly private: PrivateStanding;
   readonly held_clauses?: readonly Clause[];
+  readonly history?: readonly HistoryRow[];
   readonly record_full?: StandingRecordFull;
 }
 
@@ -2537,6 +2710,22 @@ export type HeldRow = readonly [
   national: StandingPoints,
   rounding: StandingPoints,
   acted: number,
+];
+
+/**
+ * @minItems 9
+ * @maxItems 9
+ */
+export type HistoryRow = readonly [
+  unit: StandingIndex,
+  advisory: StandingPoints,
+  advisory_after: number,
+  storm_warning: StandingPoints,
+  storm_warning_after: number,
+  other_warning: StandingPoints,
+  other_warning_after: number,
+  advisory_start: number,
+  warning_start: number,
 ];
 
 /**

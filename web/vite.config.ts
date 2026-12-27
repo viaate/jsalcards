@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
 import { copy } from './src/copy.ts';
+import { frontLinksCopy } from './src/copy-front-links.ts';
 import { waitlistCopy } from './src/copy-waitlist.ts';
 import { DATA_DIR, pwaHead, pwaOptions } from './src/pwa/config.ts';
 import { compileHints } from './tools/compile-hints.ts';
@@ -29,6 +30,8 @@ import { legalPages } from './tools/legal-pages.ts';
 import { flightsSwitch } from './tools/flights-switch.ts';
 import { openFiles } from './tools/open-files.ts';
 import { opener } from './tools/opener.ts';
+import { dayAfterHigh, dayAfterLent } from './tools/day-after-switch.ts';
+import { daysOffServed } from './tools/days-off-switch.ts';
 import { schoolPages } from './tools/school-pages.ts';
 
 const isVitest = process.env.VITEST !== undefined;
@@ -79,6 +82,15 @@ export default defineConfig(({ mode }) => {
           __FLIGHTS__: JSON.stringify(
             flightsSwitch(loadEnv(mode, import.meta.dirname, 'VITE_FLIGHTS')) === 'on',
           ),
+          // Whether the forecast uses a storm over the days off, for the page How Snowlight guesses
+          // (tools/days-off-switch.ts; src/copy-how.ts).
+          __DAYS_OFF__: JSON.stringify(daysOffServed()),
+          // What the day after a closing starts at, the chance of its forecast high or Missouri's
+          // number, for the same page and the school panel (tools/day-after-switch.ts; src/copy-how.ts,
+          // src/app/steps.ts).
+          __DAY_AFTER_LENT__: JSON.stringify(dayAfterLent()),
+          // Which states start at which chance by that high, for the page alone.
+          __DAY_AFTER_HIGH__: JSON.stringify(dayAfterHigh()),
         },
     // One static page and no client-side routes: unknown paths 404, as on GitHub Pages.
     appType: 'mpa',
@@ -90,7 +102,7 @@ export default defineConfig(({ mode }) => {
       accounts(loadEnv(mode, import.meta.dirname, 'VITE_API_')),
       // Before htmlCopy: keeps index.html's blocks for the waitlist or for the code screen.
       waitlist(waitlistOn, import.meta.dirname),
-      htmlCopy(pageCopy(copy, waitlistCopy)),
+      htmlCopy(pageCopy(copy, waitlistCopy, undefined, frontLinksCopy)),
       // The themes this build may show, written into index.html (tools/themes.ts): never one
       // waiting for the owner's approval, unless VITE_THEMES_PREVIEW names it.
       themes(themesPreview),
@@ -114,7 +126,11 @@ export default defineConfig(({ mode }) => {
         root: import.meta.dirname,
         ...(process.env.SNOWLIGHT_PAGES_LIVE === undefined
           ? {}
-          : { liveDir: process.env.SNOWLIGHT_PAGES_LIVE }),
+          : {
+              liveDir: process.env.SNOWLIGHT_PAGES_LIVE,
+              // A build with live files of its own keeps its record with them.
+              seenDir: `${process.env.SNOWLIGHT_PAGES_LIVE}/.pages`,
+            }),
       }),
       // Where MapLibre's page module is built to, for the map to ask for it ahead of running it.
       maplibreUrl(),
@@ -142,7 +158,7 @@ export default defineConfig(({ mode }) => {
       // Service worker and manifest links; the page registers the worker after load (src/pwa).
       // The notifications' part of the worker, written beside it (tools/push-worker.ts).
       isVitest ? [] : [VitePWA(pwaOptions()), pwaHead(), pushWorker(import.meta.dirname)],
-      // Last: the built page without the comments written for its readers (tools/page-comments.ts).
+      // Last: the built page without what is there for its readers alone (tools/page-comments.ts).
       pageComments(),
     ],
     // Component tests mount into jsdom, so they need Svelte's browser build.

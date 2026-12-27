@@ -942,6 +942,22 @@ def test_day_after_rows_and_rows_of_another_class_never_enter_the_ledger() -> No
     ]
 
 
+def test_a_row_with_the_district_s_own_part_is_read_without_it(tmp_path: Path) -> None:
+    """``prb`` is the chance without the part (:mod:`snowlight.predict.own_part`): the fit and the
+    shadow arms start from it, or this winter's evidence would be counted on top of itself."""
+    labeled = _labels(SERVED, [("2900001", "no_school"), ("2900002", "no_school")]).rows
+    moved, plain = _row("2900001", 0.6, prb=0.3), _row("2900001", 0.3)
+    other = _row("2900002", 0.4)
+    class_of = {"snow_warning": "warning"}.get
+    assert lines.live_rows(labeled, [moved, other], class_of=class_of) == lines.live_rows(
+        labeled, [plain, other], class_of=class_of
+    )
+    own = OwnFit(0.8, {"2900001": (0.6, 0.1), "2900002": (-0.6, 0.1)})
+    shadow = lines.with_fit(Shadow(folder=tmp_path), own, at=FIT_AT)
+    assert shadow.lines([moved, other]) == shadow.lines([plain, other])
+    assert shadow.lines([moved]) != shadow.lines([_row("2900001", 0.6)])
+
+
 # --- R-KYY and M5y ----------------------------------------------------------------------------
 
 
@@ -2377,7 +2393,7 @@ def test_the_shadow_refreshes_after_the_freeze_so_no_frozen_day_waits_on_it(
         monkeypatch.setattr(cli, name, lambda *_args: ())
     made = SimpleNamespace(generated_at=datetime(2026, 11, 16, 19, 35, tzinfo=UTC))
     built = SimpleNamespace(
-        made=made, after=None, forecasts=None, noted=None, adjusted=None, maker=None
+        made=made, after=None, forecasts=None, noted=None, adjusted=None, maker=None, bare=None
     )
     run = SimpleNamespace(
         frozen=Path("unused"), es=Refreshing(), anchor=None, config=SimpleNamespace(

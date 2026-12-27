@@ -8,6 +8,7 @@
 import { keepData } from '../pwa/keep';
 import { loadIndex } from './decode';
 import { DEFAULT_LIMIT, SearchEngine } from './engine';
+import { searchSchools } from './school-word';
 import type { IndexInfo, NearView, WorkerRequest, WorkerResponse } from './types';
 
 /** Where messages come from and go to: the worker global, or a MessagePort in tests. */
@@ -160,7 +161,7 @@ export function serve(endpoint: Endpoint, fetcher: IndexFetcher = fetchIndex): v
     if (!engine) return;
     try {
       const t0 = performance.now();
-      const results = engine.search(p.q, p.limit, p.near);
+      const results = searchSchools(engine, p.q, p.limit, p.near);
       endpoint.postMessage({ type: 'result', id: p.id, results, ms: performance.now() - t0 });
     } catch (error) {
       endpoint.postMessage({ type: 'query-error', id: p.id, message: message(error) });

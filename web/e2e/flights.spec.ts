@@ -18,6 +18,8 @@ import sharp from 'sharp';
 import { flightsCopy } from '../src/copy-flights';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { OFFSHORE_OPEN_ZOOM } from '../src/modes/flights/us-offshore';
+import { contrastOf } from './contrast';
+import { fontsReady } from './waits';
 
 /** Schools' layers on the shared map (src/modes/schools-layers.ts SCHOOL_LAYER_IDS). */
 const SCHOOL_LAYER_IDS = [
@@ -141,7 +143,7 @@ const usualSaid = (subject: string, where = 'here'): string => {
     : subject.includes('delay')
       ? 'leave 45+ min late'
       : 'get cancelled';
-  return `${subject} the usual rate, not a forecast. The usual rate is how often flights ${where} ${what} at this time of year. It leaves out the weather and the FAA.`;
+  return `${subject} the usual rate. That is how often flights ${where} ${what} at this time of year. It is not a forecast, so it does not count the coming weather or FAA delays.`;
 };
 
 /** How often the page's own time below is told on, in milliseconds. */
@@ -150,6 +152,8 @@ const BEAT_MS = 50;
 interface OwnTime {
   /** The page's own time now. */
   readonly ran: () => number;
+  /** How much of it, from one such time to another, a frame the page waited for was late. */
+  readonly late: (from: number, to: number) => number;
   /** The page's own time when each thing watched for was first there. */
   readonly seen: Partial<Record<string, number>>;
 }
@@ -160,8 +164,9 @@ interface OwnTime {
  * a graphics card the map's first frame over streets holds it for 7 s and more on a busy machine
  * (e2e/app.spec.ts FIRST_FLIGHT_MS), and every timer of the page's with it, which no phone does. A
  * wait of the page's own counts in full. It notes when each of `marks` (a selector, and the whole
- * text it must have) is first there. Called before anything sets the page's clock, so its timers
- * are the browser's own.
+ * text it must have) is first there, and each frame that came late (lateFrames below). Only for a
+ * page whose date is fixed by fixDate below, never by page.clock, which can make a wait of the
+ * page's longer than the page asked for.
  */
 async function keepOwnTime(
   page: Page,
@@ -180,6 +185,28 @@ async function keepOwnTime(
         wait(tick, beat);
       };
       wait(tick, beat);
+      /** The frames that came late: when each was due, two beats after its ask, and came. */
+      const frames: [due: number, came: number][] = [];
+      const ask = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (draw) => {
+        const due = ran() + 2 * beat;
+        return ask((time) => {
+          if (ran() > due) frames.push([due, ran()]);
+          draw(time);
+        });
+      };
+      const late = (from: number, to: number): number => {
+        let sum = 0;
+        let counted = from;
+        for (const [due, came] of frames) {
+          const start = Math.max(due, counted);
+          const end = Math.min(came, to);
+          if (end <= start) continue;
+          sum += end - start;
+          counted = end;
+        }
+        return sum;
+      };
       const seen: Partial<Record<string, number>> = {};
       new MutationObserver(() => {
         for (const [name, [selector, text]] of Object.entries(wanted)) {
@@ -189,7 +216,7 @@ async function keepOwnTime(
           if (text === undefined || element.textContent.trim() === text) seen[name] = ran();
         }
       }).observe(document, { childList: true, characterData: true, subtree: true });
-      Object.assign(window, { __own: { ran, seen } satisfies OwnTime });
+      Object.assign(window, { __own: { ran, late, seen } satisfies OwnTime });
     },
     { beat: BEAT_MS, wanted: marks },
   );
@@ -208,6 +235,44 @@ async function cameAt(page: Page, name: string, timeout?: number): Promise<numbe
     { polling: 100, timeout: timeout ?? 30_000 },
   );
   return (await at.jsonValue()) ?? Infinity;
+}
+
+/**
+ * How much of the page's own time (keepOwnTime) from `from` to `to` a frame it had asked for was
+ * late, past two beats. Without a graphics card the browser can keep the next frame from a page for
+ * 8 s while the page's timers run on. Only for what the map draws, and only from the end of the
+ * page's own waits, which always count: a page that asks again too late fails under such a frame too.
+ */
+async function lateFrames(page: Page, from: number, to: number): Promise<number> {
+  return page.evaluate(
+    ([start, end]) => (window as unknown as { __own: OwnTime }).__own.late(start, end),
+    [from, to] as const,
+  );
+}
+
+/**
+ * Stops the page's calendar at `now`, before it opens or while it is open, and nothing else (as
+ * app.spec.ts fixDate): its timers and frames stay the browser's own. For a check that holds the
+ * page to seconds. page.clock runs both itself, and where a frame has held the page it sets its
+ * own time back by as long as that hold lasted: a timer the page set just as the hold ended then
+ * runs that much late. So the page's 2 s wait after a failed read took 10 s where the map had held
+ * the page for 8, and all 10 counted as the page's own (CI run 51986053723).
+ */
+async function fixDate(page: Page, now: Date): Promise<void> {
+  const fix = (time: number): void => {
+    class FixedDate extends Date {
+      constructor(...args: unknown[]) {
+        super(...((args.length === 0 ? [time] : args) as [number]));
+      }
+
+      static override now(): number {
+        return time;
+      }
+    }
+    globalThis.Date = FixedDate as unknown as DateConstructor;
+  };
+  await page.addInitScript(fix, now.getTime());
+  await page.evaluate(fix, now.getTime());
 }
 
 /** The tags the map's overlay shows now, each with its look (layer.ts writes them on it). */
@@ -582,7 +647,7 @@ test('opens an airport from a link: the answer first, the day by block, the FAA 
     .toEqual(['Why | Snow in the forecast', 'FAA now | Ground stop', '45+ min late | 6%']);
   // The chances never count the FAA, and the note under the rows says so of both shown.
   await expect(answer.getByTestId('flights-faa-note')).toHaveText(
-    'These chances do not count the FAA.',
+    'These chances do not count what the FAA says.',
   );
   // No callout, no level sentence, no "up to", no code the title shows already.
   await expect(answer).not.toContainText(/risk|up to|MCI/);
@@ -748,7 +813,9 @@ test('searches a route and shows Best time to fly, then a flight from it', async
   const field = page.getByRole('combobox', { name: 'Search an airport, flight or route' });
   await expect(field).toBeVisible({ timeout: 60_000 });
   await field.fill('MCI to LAX');
-  await expect(page.getByRole('option', { name: /MCI to LAX/ })).toBeVisible();
+  const option = page.getByRole('option', { name: /MCI to LAX/ });
+  await expect(option).toHaveClass(/is-target/);
+  expect(await contrastOf(option.locator('.fl-option-kind'))).toBeGreaterThanOrEqual(4.5);
   // Picked from the keyboard: the panel takes the focus, as Schools' does.
   await field.press('Enter');
   await expect(page).toHaveURL(/route=MCI-LAX/);
@@ -1158,7 +1225,7 @@ test('says under the hubs that a hub’s usual chance is the usual rate, and wha
     timeout: 60_000,
   });
   await expect(page.getByTestId('flights-hubs-usual')).toHaveText(
-    'A chance marked usual is the usual rate at MCI, not a forecast. The usual rate is how often flights there get cancelled at this time of year. It leaves out the weather and the FAA.',
+    'A chance marked usual is the usual rate at MCI. That is how often flights there get cancelled at this time of year. It is not a forecast, so it does not count the coming weather or FAA delays.',
   );
 });
 
@@ -1184,9 +1251,12 @@ test('picks no time on an all-usual Best time to fly until one is chosen', async
   });
   await page.goto('/?mode=flights&route=MCI-LAX');
   const best = page.getByTestId('flights-best');
-  await expect(best.locator('.fl-hero-meaning')).toContainText('We cannot pick a best time.', {
-    timeout: 60_000,
-  });
+  await expect(best.locator('.fl-hero-meaning')).toContainText(
+    'We cannot pick a best time, because no time here has a full forecast.',
+    {
+      timeout: 60_000,
+    },
+  );
   const grid = page.getByTestId('flights-grid');
   await expect(grid.locator('[aria-pressed="true"]')).toHaveCount(0);
   await expect(page.getByTestId('flights-pick')).toHaveText('Pick a time to see its flights.');
@@ -1198,9 +1268,12 @@ test('picks no time on an all-usual Best time to fly until one is chosen', async
   // Opened on a later day, none of its times looks picked either.
   for (const day of ['1', '2']) {
     await page.goto(`/?mode=flights&route=MCI-LAX&day=${day}`);
-    await expect(best.locator('.fl-hero-meaning')).toContainText('We cannot pick a best time.', {
-      timeout: 60_000,
-    });
+    await expect(best.locator('.fl-hero-meaning')).toContainText(
+      'We cannot pick a best time, because no time here has a full forecast.',
+      {
+        timeout: 60_000,
+      },
+    );
     await expect(grid.locator('button.fl-cell').first()).toBeVisible();
     await expect(grid.locator('[aria-pressed="true"]')).toHaveCount(0);
     await expect(page.getByTestId('flights-pick')).toHaveText('Pick a time to see its flights.');
@@ -1225,7 +1298,7 @@ test('ranks a rough-weather fallback time on Best time to fly and never a usual 
   for (const [index, each] of usual.entries()) if (!each) expect(levels[index]).not.toBeNull();
   const best = page.getByTestId('flights-best');
   await expect(best.locator('.fl-hero-meaning')).not.toHaveText(
-    'We cannot pick a best time. Every chance here is the usual rate.',
+    'We cannot pick a best time, because no time here has a full forecast.',
   );
 });
 
@@ -1311,6 +1384,26 @@ test('says no past days on a flight whose cancel chance is the forecast’s at o
   expect(
     said.filter((row) => /^(\w+ days (here|at )|Cancelled|Other airports)/u.test(row)),
   ).toEqual([]);
+});
+
+test('gives the storms at big airports no place on a flight, as they are at other airports', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(NOW);
+  await serveFlights(page, {
+    generatedAt: new Date(NOW.getTime() - 5 * 60_000),
+    mciWhy: [[6], [], []],
+    over: { LAX: { usual: [[0, 0, 0], [0, 0, 0], ALL, [0, 0, 0]] } },
+  });
+  await page.goto('/?mode=flights&flight=WN1234-MCI');
+  const answer = page.getByTestId('flights-answer');
+  await expect(answer.locator('.fl-hero-meaning')).toHaveText('21% Chance of a cancel today', {
+    timeout: 60_000,
+  });
+  // The storms are at other airports: "At MCI" would say they are here.
+  const said = await factRows(answer);
+  expect(said).toContain('Weather | Storms at big airports');
+  expect(said.filter((row) => row.startsWith('At MCI'))).toEqual([]);
 });
 
 test('says a flight whose cancels are usual at both ends as usual, beside forecast late chances', async ({
@@ -1585,7 +1678,7 @@ test('draws no level on a route time whose cancels are usual at both ends, and r
   // The late chances are the forecast's: the one rule names the cancel chance alone.
   const best = page.getByTestId('flights-best');
   await expect(best.locator('.fl-hero-meaning')).toHaveText(
-    'We cannot pick a best time. Every chance here is the usual rate.',
+    'We cannot pick a best time, because no time here has a full forecast.',
   );
   expect(await factRows(best)).toEqual([]);
   await expect(best.getByTestId('flights-usual')).toHaveText(
@@ -1651,7 +1744,7 @@ test('never marks a route’s forecast cancel chance usual for a usual late chan
   );
   // Its cancel chances are the forecast's: never said as all usual.
   await expect(best.locator('.fl-hero-meaning')).toHaveText(
-    'We cannot pick a best time. Each time here rests in part on the usual rate.',
+    'We cannot pick a best time, because no time here has a full forecast.',
   );
 });
 
@@ -1684,7 +1777,7 @@ test('marks a route’s cancel chance usual in part where one end’s is (JFK to
     usualSaid('Part of the cancel chance is', 'at MCI'),
   );
   await expect(best.locator('.fl-hero-meaning')).toHaveText(
-    'We cannot pick a best time. Each time here rests in part on the usual rate.',
+    'We cannot pick a best time, because no time here has a full forecast.',
   );
 });
 
@@ -1862,6 +1955,13 @@ test('draws Flights in the light theme in its own tokens', async ({ page, contex
   const background = await panel.evaluate((element) => getComputedStyle(element).backgroundColor);
   // Daylight's surface is white; Midnight's is near black.
   expect(background).toBe('rgb(255, 255, 255)');
+  // The kind of place beside the row the keyboard is on.
+  await page
+    .getByRole('combobox', { name: 'Search an airport, flight or route' })
+    .fill('MCI to LAX');
+  const option = page.getByRole('option', { name: /MCI to LAX/ });
+  await expect(option).toHaveClass(/is-target/);
+  expect(await contrastOf(option.locator('.fl-option-kind'))).toBeGreaterThanOrEqual(4.5);
 });
 
 test('draws the switch as a sibling of the search under Snowball, its words whole in either face', async ({
@@ -1911,7 +2011,7 @@ test('draws the switch as a sibling of the search under Snowball, its words whol
   for (const address of ['/', '/?mode=flights']) {
     await page.goto(address);
     await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible({ timeout: 60_000 });
-    await page.evaluate(() => document.fonts.ready);
+    await fontsReady(page);
     await expect.poll(async () => (await look()).theme, { timeout: 30_000 }).toBe('snowball');
     const seen = await look();
     // Snowball's ink outline and hard offset, and its face, as the search box and wordmark have.
@@ -1978,7 +2078,7 @@ test('fits each mode’s word whole in its button in the page’s own face, the 
   await serveFlights(page, { generatedAt: new Date(Date.now() - 5 * 60_000) });
   await page.goto('/');
   await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible({ timeout: 60_000 });
-  await page.evaluate(() => document.fonts.ready);
+  await fontsReady(page);
   const widths = await page.evaluate(() =>
     [...document.querySelectorAll('.mode-switch .mode')].map((button) => {
       const box = button.getBoundingClientRect();
@@ -2025,7 +2125,7 @@ test('reads the flight chances again within seconds of a first read that failed'
     failed: ['.fl-updated', 'We could not read the flight chances just now.'],
     read: ['.fl-updated', 'Updated 5 min ago'],
   });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let asked = 0;
   await page.route('**/data/flights/latest.json', async (route) => {
@@ -2056,7 +2156,7 @@ test('asks for the flight chances again within seconds while the waivers file ne
     failed: ['.fl-updated', 'We could not read the flight chances just now.'],
     read: ['.fl-updated', 'Updated 5 min ago'],
   });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let waivers = 0;
   await page.route('**/data/flights/waivers.json', () => {
@@ -2121,18 +2221,26 @@ test('draws the airports soon after one failed read of their list, with no reloa
     read: ['.fl-updated', 'Updated 5 min ago'],
     airports: ['canvas.flights-airport-tags'],
   });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000) });
   let asked = 0;
+  let askedAgainAt = Infinity;
   await page.route('**/flights/airports.json', async (route) => {
     asked += 1;
-    if (asked === 1) await route.abort();
-    else await route.continue();
+    if (asked === 1) {
+      await route.abort();
+      return;
+    }
+    askedAgainAt = await ownTime(page);
+    await route.continue();
   });
   await page.goto('/?mode=flights&airport=MCI');
   // The live file is in, and the list is not: the page asks for the list again by itself.
   const readAt = await cameAt(page, 'read', 60_000);
-  expect((await cameAt(page, 'airports')) - readAt).toBeLessThan(10_000);
+  const drawnAt = await cameAt(page, 'airports');
+  // The wait for the new ask counts in full; after it, a frame the browser gives late does not.
+  const late = await lateFrames(page, Math.max(readAt, askedAgainAt), drawnAt);
+  expect(drawnAt - readAt - late).toBeLessThan(10_000);
   await expect(page.locator('canvas.flights-airport-tags')).toHaveCount(1);
   await expect(page.getByTestId('flights-answer').locator('.fl-hero-number')).toHaveText('20%');
   expect(asked).toBe(2);
@@ -2172,7 +2280,7 @@ test.describe('the key on a phone', () => {
       await expect(key).toBeVisible({ timeout: 60_000 });
       await expect(button).toBeVisible({ timeout: 60_000 });
       await expect(page.locator('.fl-updated')).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
+      await fontsReady(page);
       const at = await page.evaluate(() => {
         const box = (selector: string): DOMRect | undefined =>
           document.querySelector(selector)?.getBoundingClientRect();
@@ -2710,7 +2818,7 @@ test('reads again at once when a phone wakes the next day, never yesterday’s c
 
 test('reads again within seconds when the read as a phone wakes fails', async ({ page }) => {
   await keepOwnTime(page, { today: ['[data-testid="flights-answer"] .fl-hero-number', '2%'] });
-  await page.clock.setFixedTime(NOW);
+  await fixDate(page, NOW);
   await serveFlights(page, { generatedAt: new Date(NOW.getTime() - 5 * 60_000), mciCancel: 300 });
   await page.goto('/?mode=flights&airport=MCI');
   const number = page.getByTestId('flights-answer').locator('.fl-hero-number');
@@ -2726,7 +2834,7 @@ test('reads again within seconds when the read as a phone wakes fails', async ({
     if (reads === 1) await route.fulfill({ status: 503, body: '' });
     else await route.fallback();
   });
-  await page.clock.setFixedTime(nextDay);
+  await fixDate(page, nextDay);
   const wokeAt = await ownTime(page);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   expect((await cameAt(page, 'today')) - wokeAt).toBeLessThan(15_000);
@@ -2875,7 +2983,7 @@ test('keeps the usual words on an old file’s Best time to fly, in gray and nev
   await expect(best).toHaveClass(/is-old/);
   // Which numbers are the usual rate, said once, right under the old file's age.
   await expect(best.getByTestId('flights-usual')).toContainText(
-    'is the usual rate at MCI, not a forecast.',
+    'is the usual rate at MCI. That is how often flights there get cancelled',
   );
   await expect(page.locator('.mode-ui .detail').getByText(/usual rate at MCI/u)).toHaveCount(1);
   // A time picked by hand: each flight's number keeps its usual word, gray, with no level.
@@ -3720,7 +3828,8 @@ async function tagsAt(page: Page, center: [number, number], zoom: number): Promi
       map.jumpTo({ center: at, zoom: z });
       await new Promise<void>((resolve) => {
         map.once('idle', () => {
-          resolve();
+          // Told in a turn of its own, after the page's work (docs/checks.md).
+          setTimeout(resolve);
         });
       });
     },
@@ -3926,7 +4035,7 @@ for (const width of [360, 390]) {
     expect(await rowLines(answer)).toEqual([]);
     // Two chances in the rows (the cancel and the 45+ min late): the note says both.
     await expect(answer.getByTestId('flights-faa-note')).toHaveText(
-      'These chances do not count the FAA.',
+      'These chances do not count what the FAA says.',
     );
     await expect(answer.getByTestId('flights-usual')).toHaveCount(0);
     // The FAA card keeps its title, its cause and its age, and does not say the program's length
@@ -4056,7 +4165,7 @@ test('puts a flight’s day chips over its answer, and ranks no backup plan on t
   // Part of the flight's chance is MCI's usual rate: no plan, no on-time number, no verdict.
   const backup = page.getByTestId('backup-plans');
   await expect(backup.getByTestId('backup-usual')).toHaveText(
-    'Part of this flight’s chance is the usual rate. We rank backup plans only from a forecast.',
+    'We have no full forecast for this flight, so we cannot say which other flight is safer.',
     { timeout: 30_000 },
   );
   await expect(backup.getByTestId('backup-plan')).toHaveCount(0);
@@ -4071,7 +4180,7 @@ test('puts a flight’s day chips over its answer, and ranks no backup plan on t
   });
   await page.goto('/?mode=flights&flight=WN1234-MCI');
   await expect(backup.getByTestId('backup-usual')).toHaveText(
-    'This flight’s chance is the usual rate, not a forecast. We rank backup plans only from a forecast.',
+    'We have no full forecast for this flight, so we cannot say which other flight is safer.',
     { timeout: 60_000 },
   );
   await expect(page.locator('.mode-ui .detail')).not.toContainText('looks fine');
@@ -4191,7 +4300,10 @@ async function offshoreView(
               ],
               { layers: ['reach-land-line'] },
             ).length;
-      return { lon: center.lng, lat: center.lat, zoom: map.getZoom(), points, inRoom };
+      const seen = { lon: center.lng, lat: center.lat, zoom: map.getZoom(), points, inRoom };
+      // Told in a turn of its own, after the page's work (docs/checks.md).
+      await new Promise((resolve) => setTimeout(resolve));
+      return seen;
     },
     [places, room] as const,
   );

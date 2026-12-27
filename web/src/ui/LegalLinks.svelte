@@ -1,5 +1,7 @@
 <script lang="ts">
   import { legalLinksCopy } from '../copy-legal-links';
+  import { openLegalPage } from './legal-press';
+  import type { LegalLink } from './legal-press';
 
   interface Props {
     /**
@@ -11,8 +13,6 @@
      * with "How Snowlight guesses" first (the menu's About page), or that page alone (a why). */
     pages?: readonly LegalLink[];
   }
-
-  type LegalLink = 'privacy' | 'terms' | 'how';
 
   let { onopen = () => undefined, pages = ['privacy', 'terms'] }: Props = $props();
 
@@ -27,19 +27,6 @@
     const ask: { page: LegalLink; href: string } = { page, href: `?${page}` };
     window.dispatchEvent(new CustomEvent('snowlight:legal-href', { detail: ask }));
     return ask.href;
-  }
-
-  /**
-   * A link pressed: the page opens in place, over the app. A press with a modifier key, or with
-   * any button but the main one, is left to the browser, as on any link: a new tab or window at
-   * the link's own address.
-   */
-  function openLegalPage(event: MouseEvent, page: LegalLink): void {
-    if (event.defaultPrevented || event.button !== 0) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    onopen();
-    window.dispatchEvent(new CustomEvent('snowlight:legal', { detail: page }));
   }
 
   /** Keeps a link's address current as the pointer or the keyboard comes to it. */
@@ -67,7 +54,7 @@
         freshHref(event, page);
       }}
       onclick={(event) => {
-        openLegalPage(event, page);
+        openLegalPage(event, page, onopen);
       }}>{legalLinksCopy[page]}</a
     >
   {/each}

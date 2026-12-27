@@ -6,8 +6,10 @@
  * - /sitemap.xml, a sitemap index naming each sitemap with its lastmod;
  *   /sitemaps/schools-<n>.xml (SITEMAP_URLS a file), /sitemaps/districts-<n>.xml and
  *   /sitemaps/hubs-1.xml (the map, /schools/, each state and each state's private schools).
- *   A page's lastmod is the newest as-of time it shows (its JSON-LD dateModified); a page that
- *   shows none has none. A sitemap's lastmod is the newest of its pages'.
+ *   Search engines have read them by these names since Dec 1, so the names stay: another name
+ *   leaves an engine that asks for the old one with a 404.
+ *   A page's lastmod is when it last really changed (changes.ts; its JSON-LD dateModified); a page
+ *   whose time is unknown has none. A sitemap's lastmod is the newest of its pages'.
  * - robots.txt lets every crawler in, names the main AI crawlers in a group of their own so a
  *   later Disallow for "*" leaves them in, and names the sitemap.
  * - /llms.txt (llmstxt.org): what the site is, how its pages are laid out, and how to use and
@@ -30,9 +32,10 @@ import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
 import { lookupFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { Block } from './lines.ts';
-import { escapeHtml, gradesOf, isoOf, placeOf, SITE } from './render.ts';
+import { escapeHtml, gradesOf, isoOf, placeOf } from './render.ts';
 import type { SchoolEntry } from './render.ts';
 import {
+  SITE,
   ID_KEY_OTHER,
   ID_KEY_PUBLIC,
   idKey,
@@ -84,7 +87,7 @@ export function openRobots(): string {
   ].join('\n');
 }
 
-/** A page in a sitemap: its path and the newest as-of time it shows, if any. */
+/** A page in a sitemap: its path and when it last really changed, where that is known. */
 export interface SitemapPage {
   readonly path: string;
   readonly modified: Date | null;
@@ -400,15 +403,12 @@ function anchor(path: string, text: string): string {
 
 /**
  * The site's page for an address it has no page at (GitHub Pages serves 404.html for each one):
- * in its markup, for a reader that runs no script, how to find a school (by name, by NCES id, or
- * from /schools/); with a script, NOT_FOUND_SCRIPT. Not indexed.
+ * in its markup, for a reader that runs no script, how to find a school: a person the live map
+ * first, then the list of states; under them, for tools, the address patterns by name and by NCES
+ * id. With a script, NOT_FOUND_SCRIPT. Not indexed.
  */
 export function notFoundPage(css: string): string {
-  const items = [
-    escapeHtml(lookupFormat.notFoundByName(SITE)),
-    escapeHtml(lookupFormat.notFoundById(SITE)),
-    `${escapeHtml(pagesCopy.notFoundAll)} ${anchor(INDEX_PATH, `${SITE}${INDEX_PATH}`)}`,
-  ];
+  const patterns = [lookupFormat.notFoundByName(SITE), lookupFormat.notFoundById(SITE)];
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -418,10 +418,12 @@ export function notFoundPage(css: string): string {
     `<link rel="stylesheet" href="${escapeHtml(css)}">`,
     '</head><body>',
     `<header>${anchor('/', copy.appName)}</header>`,
-    `<main><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
+    `<main class="list"><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
     `<p>${escapeHtml(pagesCopy.notFoundIntro)}</p>`,
-    `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`,
-    `<p class="map">${anchor('/', pagesCopy.liveMap)}</p></main>`,
+    `<p class="map">${anchor('/', pagesCopy.liveMap)}</p>`,
+    `<p class="map">${anchor(INDEX_PATH, pagesCopy.schoolsByState)}</p>`,
+    `<p>${escapeHtml(pagesCopy.notFoundTools)}</p>`,
+    `<ul>${patterns.map((pattern) => `<li>${escapeHtml(pattern)}</li>`).join('')}</ul></main>`,
     `<script>${NOT_FOUND_SCRIPT}</script>`,
     '</body></html>\n',
   ].join('');

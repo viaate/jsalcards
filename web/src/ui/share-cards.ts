@@ -54,7 +54,7 @@ function viewerZone(): string {
 }
 
 /** A phone that can share an image through its share sheet. */
-function canShareFile(file: File): boolean {
+export function canShareFile(file: File): boolean {
   if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function')
     return false;
   if (!window.matchMedia('(pointer: coarse)').matches) return false;
@@ -66,7 +66,7 @@ function canShareFile(file: File): boolean {
 }
 
 /** Saves an image through a link the page clicks: no permission asked. */
-function save(blob: Blob, name: string): void {
+export function save(blob: Blob, name: string): void {
   const href = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = href;

@@ -6,25 +6,31 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 
-import { describe, expect, it } from 'vitest';
+import { DISTRICT_NAME_FIXES, SCHOOL_NAME_FIXES } from 'virtual:snowlight/school-names';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { chanceView } from '../src/app/chance';
 import type { WhyView } from '../src/app/chance';
-import { ownSchool } from '../src/app/school';
+import { districtView } from '../src/app/district';
+import { ownSchool, schoolView } from '../src/app/school';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
-import { lookupFormat, pagesFormat } from '../src/copy-pages';
-import { schoolOutlook } from '../src/data/school-day';
+import { lookupFormat, pagesCopy, pagesFormat } from '../src/copy-pages';
+import { parseShard, recordOf } from '../src/data/details';
+import { createDirectory, parseMeta, parsePoints } from '../src/data/directory';
+import { NO_STATUS, schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
 import { buildPages, ownName, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
+import type { ChangesFile } from '../src/pages/changes';
 import { pastWinters } from '../src/pages/history';
 import { liveContext, standingFor } from '../src/pages/lines';
 import { tieBreaks } from '../src/pages/render';
 import {
   AI_CRAWLERS,
   LLMS_CREDIT,
+  LLMS_FRESH,
   LLMS_NO_GUESS,
   LLMS_TELL,
   LOCKED_ROBOTS,
@@ -34,6 +40,7 @@ import {
   SITEMAP_BYTES,
   SITEMAP_URLS,
   openRobots,
+  sitemapFiles,
 } from '../src/pages/site-files';
 import {
   districtPath,
@@ -44,10 +51,11 @@ import {
   schoolPath,
   slugOf,
 } from '../src/pages/slug';
+import { dayAfterLent } from '../tools/day-after-switch';
 import { PAGE_PATHS, schoolPages, siteOpen } from '../tools/school-pages';
 import type { SiteOpenInput } from '../tools/school-pages';
 import { cssPath, standingStamp } from '../tools/school-pages-writer';
-import type { PagesBuilder } from '../tools/school-pages-writer';
+import type { PagesBuilder, PagesJob } from '../tools/school-pages-writer';
 import {
   BELINDER,
   BORDER_STAR,
@@ -61,6 +69,7 @@ import {
   kansasMoment,
   liveFiles,
   meta,
+  points,
   predictions,
   shard,
 } from './fixtures/school-pages';
@@ -104,6 +113,17 @@ function build(overrides: Partial<RawInputs> = {}): Map<string, string> {
   return files;
 }
 
+/** What a build that found something else on every page would have kept (src/pages/changes.ts). */
+function seenOtherwise(): unknown {
+  let kept: ChangesFile | null = null;
+  build({ keep: (file) => (kept = file) });
+  const { pages } = kept as unknown as ChangesFile;
+  return {
+    schema_version: 1,
+    pages: Object.fromEntries(Object.entries(pages).map(([id, seen]) => [id, seen.with(2, '')])),
+  };
+}
+
 function pageOf(files: Map<string, string>, address: string): string {
   const text = files.get(`${address.slice(1)}index.html`);
   if (text === undefined) throw new Error(`no page at ${address}`);
@@ -112,7 +132,7 @@ function pageOf(files: Map<string, string>, address: string): string {
 
 /** What a person reads: the body's text, tags out, entities read. */
 function visible(html: string): string {
-  const body = html.slice(html.indexOf('<body>'));
+  const body = html.slice(html.indexOf('<header>'));
   return body
     .replace(/<br>/gu, ' ')
     .replace(/<[^>]+>/gu, ' ')
@@ -126,7 +146,7 @@ function visible(html: string): string {
 
 /** A page's Updated lines as a person reads them, each block's in order: "Updated Tue, Dec 1, …". */
 function updatedLines(html: string): string[] {
-  return [...html.matchAll(/<p class="at">(.*?)<\/p>/gu)].map((match) =>
+  return [...html.matchAll(/<p class=at>(.*?)<\/p>/gu)].map((match) =>
     (match[1] ?? '')
       .replace(/<[^>]+>/gu, '')
       .replace(/\s+/gu, ' ')
@@ -212,6 +232,7 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
           root: WEB,
           indexFile,
           liveDir: path.join(root, 'no-live'),
+          seenDir: path.join(root, 'seen'),
         });
         (plugin.configResolved as (config: unknown) => void)({
           root,
@@ -271,6 +292,7 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
         root: WEB,
         indexFile,
         liveDir: path.join(root, 'no-live'),
+        seenDir: path.join(root, 'seen'),
       };
       const config = {
         root,
@@ -347,12 +369,48 @@ describe('addresses (src/pages/slug.ts)', () => {
   });
 });
 
+describe('the page the map names for an open panel (src/app/page-link.ts)', () => {
+  const now = new Date(MORNING);
+  const timeZone = 'America/Chicago';
+
+  it('is a page the build writes, for every school and every district', () => {
+    // Named by the page's own fixes, as the panels name them.
+    const files = build({ fixes: { schools: SCHOOL_NAME_FIXES, districts: DISTRICT_NAME_FIXES } });
+    const read = parseShard(shard());
+    const directoryMeta = parseMeta(meta());
+    const bytes = points();
+    if (read === null || directoryMeta === null) throw new Error('no directory');
+    const located = parsePoints(new Uint8Array(bytes).buffer, directoryMeta);
+    if (located === null) throw new Error('no points');
+    const directory = createDirectory(directoryMeta, located);
+    const pages = new Set<string>();
+    read.rows.forEach((row, index) => {
+      const record = recordOf(row, index, STAMP);
+      const input = { id: record.id, hint: null, settled: true, now, timeZone };
+      const view = { ...input, record, status: NO_STATUS, outlook: null };
+      pages.add(schoolView(view)?.page ?? `none for ${record.id}`);
+      // Until its record is read, a school has a name at most, and no page.
+      expect(schoolView({ ...view, record: null, settled: false })?.page).toBeUndefined();
+    });
+    const live = { closings: null, covered: null, predictions: null };
+    for (const id of directory.meta.districts.ids) {
+      const view = { id, directory, settled: true, live, shipped: true, now, timeZone };
+      pages.add(districtView(view)?.page ?? `none for ${id}`);
+      expect(districtView({ ...view, directory: null, settled: false })?.page).toBeUndefined();
+    }
+    const built = [...files.keys()]
+      .filter((file) => /^(?:schools|districts)\/[a-z]{2}\/[^/]+-\w+\/index\.html$/u.test(file))
+      .map((file) => `/${file.replace(/index\.html$/u, '')}`);
+    expect([...pages].sort()).toEqual(built.sort());
+  });
+});
+
 describe('a school page (src/pages/render.ts)', () => {
   it('has the name, district, city and state, the map link and its canonical address', () => {
     const files = build();
     const html = schoolOf(files, SHAWNEE_MISSION_EAST);
     const text = visible(html);
-    const canonical = /<link rel="canonical" href="([^"]+)">/u.exec(html)?.[1] ?? '';
+    const canonical = /<link rel=canonical href="([^"]+)">/u.exec(html)?.[1] ?? '';
     expect(canonical).toMatch(
       /^https:\/\/snowlightmap\.com\/schools\/ks\/shawnee-mission-east-high-201164001574\/$/u,
     );
@@ -366,7 +424,7 @@ describe('a school page (src/pages/render.ts)', () => {
     expect(text).toContain('Students 1,737');
     // Its neighbor, linked to its page.
     expect(html).toContain(
-      `href="${address(files, BELINDER)}">Belinder Elementary</a> · Prairie Village, KS · 0.9\u00a0mi`,
+      `<a href=${address(files, BELINDER)}>Belinder Elementary</a> · Prairie Village, KS · 0.9\u00a0mi`,
     );
   });
 
@@ -375,12 +433,12 @@ describe('a school page (src/pages/render.ts)', () => {
     const east = visible(schoolOf(files, SHAWNEE_MISSION_EAST));
     expect(east).toContain('Closed Tue, Dec 1 · Winter storm · Posted Tue, Dec 1, 5:10 AM CST');
     expect(schoolOf(files, SHAWNEE_MISSION_EAST)).toContain(
-      'Updated <time datetime="2026-12-01T11:50:00Z">Tue, Dec 1, 5:50\u00a0AM CST</time>',
+      'Updated <time datetime=2026-12-01T11:50:00Z>Tue, Dec 1, 5:50\u00a0AM CST</time>',
     );
     // Its Tuesday is decided: the chance is Wednesday's.
     expect(east).toContain('Chance of no school on Wed, Dec 2: 30% · Delayed start: 10%');
     expect(schoolOf(files, SHAWNEE_MISSION_EAST)).toContain(
-      'Updated <time datetime="2026-12-01T11:30:00Z">Tue, Dec 1, 5:30\u00a0AM CST</time>',
+      'Updated <time datetime=2026-12-01T11:30:00Z>Tue, Dec 1, 5:30\u00a0AM CST</time>',
     );
     const north = visible(schoolOf(files, NORTH));
     expect(north).toContain('No closing, delay or remote day posted for Tue, Dec 1.');
@@ -454,6 +512,44 @@ describe('a school page (src/pages/render.ts)', () => {
       expect(html, id).not.toMatch(/\?zip=/u);
     }
   });
+
+  it('keeps a person on a list wherever they came from, and a crawler on every page', () => {
+    const files = build();
+    /** Where the page of `file` sends a reader, or null where it lets it stay. */
+    const sent = (file: string, referrer: string, userAgent: string): string | null => {
+      const html = files.get(file);
+      if (html === undefined) throw new Error(`no ${file}`);
+      // A list's one script of its own keeps its rows open, and has no word of where the page is.
+      const code = [...html.matchAll(/<script>(.*?)<\/script>/gu)]
+        .map((script) => script[1] ?? '')
+        .find((script) => script.includes('location'));
+      if (code === undefined) return null;
+      let to: string | null = null;
+      runInNewContext(code, {
+        document: { referrer },
+        navigator: { userAgent },
+        location: {
+          origin: 'https://snowlightmap.com',
+          replace: (href: string) => {
+            to = href;
+          },
+        },
+      });
+      return to;
+    };
+    const person = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Safari/604.1';
+    const crawler = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+    const site = 'https://snowlightmap.com/';
+    for (const list of ['schools/index.html', 'schools/ks/index.html']) {
+      expect(sent(list, site, person), list).toBeNull();
+      expect(sent(list, '', person), list).toBeNull();
+      expect(sent(list, 'https://search.test/', person), list).toBeNull();
+      expect(sent(list, '', crawler), list).toBeNull();
+    }
+    const school = 'schools/ks/shawnee-mission-east-high-201164001574/index.html';
+    expect(sent(school, site, person)).toBe('/?school=201164001574');
+    expect(sent(school, '', crawler)).toBeNull();
+  });
 });
 
 /** A why the predictions file gives for a day (pipeline/snowlight/schemas/predictions.py). */
@@ -516,6 +612,79 @@ function panelReason(why: unknown, chance: number): string | null {
   return (view?.bare ?? view)?.why?.headline ?? null;
 }
 
+describe('the day after a closing that Missouri’s number does not reach (tools/day-after-switch.ts)', () => {
+  /** Such a day outside a lent record: a private school's, or after a closing with no alert. */
+  const BORROWED = { base: { kind: 'pooled', points: 1, scope: 'region', borrowed: true } };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('is said on a page as the panel says it, by the forecast’s own setting', () => {
+    const said: Record<string, string | null> = {};
+    for (const to of ['by_high', 'on', 'alert_days', 'off']) {
+      vi.stubGlobal('__DAY_AFTER_LENT__', to);
+      said[to] = panelReason(BORROWED, 0.01);
+    }
+    const sentence =
+      'School was off the day before. No winter warning or advisory is out now, so the chance is low.';
+    expect(said).toEqual({ by_high: null, on: null, alert_days: sentence, off: sentence });
+
+    // The writer as the build runs it: a Node process, which reads the setting itself.
+    const root = mkdtempSync(path.join(tmpdir(), 'school-pages-setting-'));
+    try {
+      const write = (file: string, value: unknown): void => {
+        const target = path.join(root, file);
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, JSON.stringify(value));
+      };
+      write('data/schools/meta.json', meta());
+      write('data/schools/details/index.json', detailsIndex());
+      write('data/schools/details/0.json', shard());
+      write('live/live/closings.json', closings('2026-12-01T11:50:00Z', {}));
+      write(
+        'live/predictions/latest.json',
+        predictions(
+          '2026-12-01T11:30:00Z',
+          ['2026-12-01', '2026-12-02'],
+          [0.01, 0, 0.01, 0],
+          [BORROWED, BORROWED],
+        ),
+      );
+      const job: PagesJob = {
+        root: WEB,
+        dataDir: path.join(root, 'data'),
+        staged: { meta: 'schools/meta.json', detailsIndex: 'schools/details/index.json' },
+        liveDir: path.join(root, 'live'),
+        builtAt: MORNING,
+        outDir: path.join(root, 'out'),
+        seenDir: path.join(root, 'seen'),
+      };
+      execFileSync(
+        process.execPath,
+        [path.join(WEB, 'tools', 'school-pages-writer.ts'), JSON.stringify(job)],
+        { stdio: 'pipe' },
+      );
+      const page = readFileSync(
+        path.join(
+          root,
+          'out',
+          'schools',
+          'ks',
+          `belinder-elementary-${ROWS[BELINDER]?.[0] ?? ''}`,
+          'index.html',
+        ),
+        'utf8',
+      );
+      expect(visible(page)).toContain('Chance of no school on Tue, Dec 1: 1%');
+      const reason = /<p class=reason>(.*?)<\/p>/u.exec(page)?.[1] ?? null;
+      expect(reason).toBe(said[dayAfterLent()]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spec.ts)', () => {
   // A build at any time of day gives the page the e2e checks: noon, and the minutes either side
   // of Kansas City's midnight (6:00Z in winter, 5:00Z in summer), on a winter night, on the CI
@@ -550,7 +719,7 @@ describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spe
       expect(east).toContain(
         `Chance of no school on ${format.day(next)}: 30% · Delayed start: 10%`,
       );
-      expect(html).toContain(`<p class="reason">${chanceFormat.plain.headline.calm(30)}</p>`);
+      expect(html).toContain(`<p class=reason>${chanceFormat.plain.headline.calm(30)}</p>`);
       // The status's and the chance's Updated time, the files' own, on Kansas City's clock: CST
       // or CDT as that instant has it, as the e2e reads them.
       const updated = `Updated ${kansasMoment(live.at)}`;
@@ -565,40 +734,53 @@ describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spe
 });
 
 describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)', () => {
-  it('says what every school’s forecast is for, from the directory facts the page shows', () => {
+  it('says under a chance which school it is for, by the facts the page shows, and nothing where there is no chance', () => {
     const files = build();
     expect(visible(schoolOf(files, SHAWNEE_MISSION_EAST))).toContain(
-      'This forecast is for Shawnee Mission East High as the federal school directory lists it: one entry, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
+      'Updated Tue, Dec 1, 5:30 AM CST This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
     );
-    // With no chance to show, it still says what the forecast is for.
-    expect(visible(schoolOf(files, BORDER_STAR))).toContain(
-      'The chance of a snow day is on the live map. This forecast is for Border Star Montessori as the federal school directory lists it: one entry, grades PK–6, at 6321 Wornall Rd, Kansas City, MO 64113.',
-    );
+    // With no chance to show, "this" would be nothing: the words to the live map end the section.
+    const star = schoolOf(files, BORDER_STAR);
+    expect(star).toContain(`<p>${pagesCopy.chanceMissing}</p><p><a href=`);
+    expect(visible(star)).not.toContain('This chance is for');
+    for (const [file, html] of HTML(build({ predictions: null }))) {
+      expect(html, file).not.toContain('class=for');
+    }
     // One rule for every school: its own name, grades and address, never anything else.
+    let said = 0;
     for (const row of ROWS.keys()) {
       const html = schoolOf(files, row);
       const name = /<h1>([^<]+)<\/h1>/u.exec(html)?.[1] ?? '';
-      const found =
-        /<p class="for">This forecast is for (.+?) as the federal school directory lists it: one entry(?:, grades? ([^,]+))?(?:, at (.+))?\.<\/p>/u.exec(
-          html,
-        );
-      expect(found?.[1], name).toBe(name);
-      expect(visible(html)).toContain(`Grades ${found?.[2] ?? ''}`);
+      const found = /<p class=for>(.+?)<\/p>/u.exec(html)?.[1];
+      if (html.includes(`<p>${pagesCopy.chanceMissing}</p>`)) {
+        expect(found, name).toBeUndefined();
+        continue;
+      }
+      said += 1;
+      const says = (label: string): string =>
+        new RegExp(`<dt>${label}</dt><dd>(.*?)</dd>`, 'u').exec(html)?.[1] ?? '';
       // The address as About the school shows it: the street, then the town on its own line.
-      expect(found?.[3], name).toBeDefined();
-      expect(visible(html)).toContain(`Address ${(found?.[3] ?? '').replace(', ', ' ')}`);
+      const where = says(pagesCopy.address).replace('<br>', ', ');
+      expect(where, name).not.toBe('');
+      expect(found, name).toBe(
+        `This chance is for ${name}, grades ${says(pagesCopy.grades)}, at ${where}.`,
+      );
     }
+    expect(said).toBeGreaterThan(1);
     expect(pagesFormat.forecastFor('Lincoln Elementary', null, null)).toBe(
-      'This forecast is for Lincoln Elementary as the federal school directory lists it: one entry.',
+      'This chance is for Lincoln Elementary.',
     );
     expect(pagesFormat.forecastFor('Lincoln Elementary', 'K', 'Springfield, IL')).toBe(
-      'This forecast is for Lincoln Elementary as the federal school directory lists it: one entry, grade K, at Springfield, IL.',
+      'This chance is for Lincoln Elementary, grade K, at Springfield, IL.',
+    );
+    expect(pagesFormat.forecastFor('Lincoln Elementary', null, 'Springfield, IL')).toBe(
+      'This chance is for Lincoln Elementary, at Springfield, IL.',
     );
   });
 
   it('gives a chance the one plain reason the panel shows under it, and none where the file gives none', () => {
     // The fixture's files give no why: no reason line on any page, none made up.
-    for (const [file, html] of HTML(build())) expect(html, file).not.toContain('class="reason"');
+    for (const [file, html] of HTML(build())) expect(html, file).not.toContain('class=reason');
     const calm = withWhy(CALM, 0.01);
     expect(visible(calm)).toContain(
       'Chance of no school on Tue, Dec 1: 1% · Delayed start: <1% No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it. Updated',
@@ -609,21 +791,21 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
       'A winter storm warning is out for Tuesday. That sets this chance.',
     );
     expect(warning).toContain(
-      '<p class="reason">A winter storm warning is out for Tuesday. That sets this chance.</p>',
+      '<p class=reason>A winter storm warning is out for Tuesday. That sets this chance.</p>',
     );
     // The panel's reason points at the build-up's rows below it, which a page does not show.
     expect(panelReason(SUN, 0.3)).toBe(chanceFormat.plain.headline.parts('advisory', 'Tuesday'));
-    expect(withWhy(SUN, 0.3)).not.toContain('class="reason"');
+    expect(withWhy(SUN, 0.3)).not.toContain('class=reason');
     // The alert is over: both say it was out, and the line that points below is left out as before.
     const over = { ...WARNING, alert_over: true };
     const was =
       'A winter storm warning was out for Tuesday. It is over now, but it still sets this chance.';
     expect(panelReason(over, 0.3)).toBe(was);
-    expect(withWhy(over, 0.3)).toContain(`<p class="reason">${was}</p>`);
+    expect(withWhy(over, 0.3)).toContain(`<p class=reason>${was}</p>`);
     expect(panelReason({ ...SUN, alert_over: true }, 0.3)).toBe(
       chanceFormat.plain.headline.parts('advisory', 'Tuesday', true),
     );
-    expect(withWhy({ ...SUN, alert_over: true }, 0.3)).not.toContain('class="reason"');
+    expect(withWhy({ ...SUN, alert_over: true }, 0.3)).not.toContain('class=reason');
     // A winter alert starts that day, too late to count for it (10 AM in Kansas City): both say so,
     // the page under the line that names its day.
     const late = {
@@ -634,16 +816,55 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     const starts =
       'A winter storm warning starts at 10\u00a0AM. Most schools decide before then, so it does not raise this chance.';
     expect(panelReason(late, 0.01)).toBe(starts);
-    expect(withWhy(late, 0.01)).toContain(`<p class="reason">${starts}</p>`);
+    expect(withWhy(late, 0.01)).toContain(`<p class=reason>${starts}</p>`);
     expect(visible(withWhy(late, 0.01))).toContain(
       'Chance of no school on Tue, Dec 1: 1% · Delayed start: <1% A winter storm warning starts',
     );
     expect(visible(withWhy(late, 0.01))).not.toMatch(/\b(?:today|tomorrow)\b/iu);
+    // A watch is out for that day, which has no alert that counts: both name it, by its weekday.
+    const watched = {
+      ...CALM,
+      watch: { alert: 'winter_storm_watch', at: '2026-12-01T00:00:00Z' },
+    };
+    const said =
+      'A winter storm watch is out for Tuesday. The National Weather Service is watching for a big storm. If the watch turns into a warning, this chance goes up.';
+    expect(panelReason(watched, 0.01)).toBe(said);
+    expect(withWhy(watched, 0.01)).toContain(`<p class=reason>${said}</p>`);
+    expect(visible(withWhy(watched, 0.01))).not.toMatch(
+      /\b(?:today|tomorrow)\b|No winter warning or advisory is out/iu,
+    );
+    // Beside an alert that starts too late, that one's line stands alone.
+    expect(panelReason({ ...late, watch: watched.watch }, 0.01)).toBe(starts);
     // A why whose parts do not add up to the chance: the panel shows none, nor does the page.
     expect(panelReason(CALM, 0.3)).toBeNull();
-    expect(withWhy(CALM, 0.3)).not.toContain('class="reason"');
+    expect(withWhy(CALM, 0.3)).not.toContain('class=reason');
     // The reason is the chance's, and no page says today or tomorrow in it.
     expect(visible(calm)).not.toMatch(/\b(?:today|tomorrow)\b/iu);
+  });
+
+  it('says a reason as it always did under a chance that moved: the page has no "Up from" line', () => {
+    const why = {
+      base: { kind: 'class', points: 36, alert: 'winter_weather_advisory', standing: 'usual' },
+      reasons: [{ kind: 'snow_total', points: -6, overnight: false, against: 'here' }],
+    };
+    const file = predictions(
+      '2026-12-01T11:30:00Z',
+      ['2026-12-01', '2026-12-02'],
+      [0.3, 0, 0.3, 0],
+      [why, why],
+    ) as { districts: { days: Record<string, unknown>[] }[] };
+    // The forecast before said 12%: the panel's line says "Up from 12%".
+    for (const day of file.districts[0]?.days ?? []) {
+      day.previous = { p_no_school: 0.12, at: '2026-12-01T03:00:00Z' };
+    }
+    const html = schoolOf(
+      build({ closings: closings('2026-12-01T11:50:00Z', {}), predictions: file }),
+      BELINDER,
+    );
+    expect(html).toContain(
+      '<p class=reason>The forecast has less snow than usual here, so the chance goes down.</p>',
+    );
+    expect(visible(html)).not.toMatch(/\bUp from\b|That keeps the chance/u);
   });
 
   it('reads the standing file as the panel does, and names a private school as the panel does', () => {
@@ -849,7 +1070,7 @@ function panelWhy(why: unknown, chance: number): WhyView | null {
 
 /** A page's past winters section, or null where it has none. */
 function pastOf(html: string): string | null {
-  return /<section><h2>Past winters<\/h2>.*?<\/section>/u.exec(html)?.[0] ?? null;
+  return /<h2>Past winters<\/h2>.*?(?=<h2>)/u.exec(html)?.[0] ?? null;
 }
 
 /** The page of the district whose NCES id is `id`. */
@@ -862,10 +1083,84 @@ function districtOf(files: Map<string, string>, id: string): string {
 }
 
 describe('a page’s past winters (src/pages/history.ts)', () => {
+  /** The parts under "Shawnee Mission’s past winter advisory days", from this row of its record. */
+  const advisoryDays = (full: readonly number[], lists: readonly number[] = []) => {
+    const file = standingFile({
+      record: { advisory: lists.length === 0 ? [] : [lists], warning: [], cold: [] },
+      record_full: { advisory: full.length === 0 ? [] : [full], warning: [], cold: [] },
+    });
+    const context = liveContext(
+      {
+        closings: null,
+        predictions: parsePredictions(naming(STANDING)),
+        standing: standingFor(file, STANDING),
+        builtAt: new Date(MORNING),
+      },
+      STAMP,
+    );
+    return pastWinters(context, BELINDER, 0, 'Shawnee Mission')?.find((part) =>
+      part.title.endsWith('past winter advisory days'),
+    );
+  };
+
+  it('says a complete record as its own days and the districts’ near it, each a plain count', () => {
+    // [unit, no school, at home, short, days, the districts near it (hundredths), winters].
+    const near = (n: number, of: number): string =>
+      `Districts near it had no school on about ${String(n)} of those ${String(of)} days.`;
+    for (const [row, key, lead, line] of [
+      [
+        [0, 7, 2, 1, 13, 719, 5],
+        ['Closed 5', 'Remote 2', 'School 6'],
+        'No school on 7 of 13.',
+        near(7, 13),
+      ],
+      // Rows an earlier rule judged "closes easily" and "holds out": the same plain words.
+      [[0, 8, 0, 0, 9, 454, 5], ['Closed 8', 'School 1'], 'No school on 8 of 9.', near(5, 9)],
+      [
+        [0, 3, 1, 0, 6, 576, 5],
+        ['Closed 2', 'Remote 1', 'School 3'],
+        'No school on 3 of 6.',
+        near(6, 6),
+      ],
+      [[0, 6, 2, 0, 6, 597, 5], ['Closed 4', 'Remote 2'], 'No school on all 6.', near(6, 6)],
+      [[0, 0, 0, 0, 5, 100, 5], ['School 5'], 'School on all 5.', near(1, 5)],
+      [
+        [0, 1, 0, 0, 1, 80, 5],
+        ['Closed 1'],
+        'No school on 1 of 1.',
+        'Most districts near it had no school that day.',
+      ],
+    ] as const) {
+      expect(advisoryDays(row)).toEqual({
+        title: 'Shawnee Mission’s past winter advisory days',
+        key,
+        lead,
+        lines: [line],
+      });
+    }
+  });
+
+  it('says the complete record in place of the lists, and nothing of a row that does not add up', () => {
+    const lists = [0, 12, 0, 12];
+    expect(advisoryDays([0, 7, 2, 1, 13, 719, 5], lists)?.lead).toBe('No school on 7 of 13.');
+    // More days at home than with no school: no complete record, so what the lists show.
+    expect(advisoryDays([0, 2, 3, 0, 6, 300, 5], lists)).toEqual({
+      title: 'Shawnee Mission’s past winter advisory days',
+      key: [],
+      lead: null,
+      lines: [
+        'Past closing lists show 12 of these days. Shawnee Mission closed on all 12. Those lists show mostly days off.',
+      ],
+    });
+    expect(advisoryDays([0, 2, 3, 0, 6, 300, 5])).toBeUndefined();
+    // More closings than days in the lists: left out rather than said wrong.
+    expect(advisoryDays([], [0, 4, 0, 3])).toBeUndefined();
+  });
+
   const withStanding = (overrides: Partial<RawInputs> = {}): Map<string, string> =>
     build({ predictions: naming(STANDING), standing: standingFile(), ...overrides });
 
-  it('says what the standing file gives of the district, in the school panel’s words', () => {
+  it('says what the standing file gives of the district: plain counts, and no verdict on them', () => {
     const files = withStanding();
     const district = pastOf(districtOf(files, '2011640'));
     expect(district).not.toBeNull();
@@ -876,44 +1171,38 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
     const { build: words, row } = chanceFormat.plain;
     expect(district).toBe(
       [
-        '<section><h2>Past winters</h2>',
+        '<h2>Past winters</h2>',
         '<h3>Winter advisories come more often here</h3>',
-        '<p>About 6 a winter. It is 4 in a typical district.</p>',
+        '<p>About 6 school days a winter. That is more than the 4 a typical district gets.</p>',
         '<p>About 2.1 inches is usual here on days like this.</p>',
         '<h3>Shawnee Mission’s past winter advisory days</h3>',
-        '<p class="key">Closed 6 · Remote 1 · School 2</p>',
-        '<p><strong>No school on 7 of 9.</strong> It tends to close easily. Districts near it had no school on about 2 of those 9 days.</p>',
+        '<p class=key>Closed 6 · Remote 1 · School 2</p>',
+        '<p><strong>No school on 7 of 9.</strong> Districts near it had no school on about 2 of those 9 days.</p>',
         '<h3>Storm warnings are common here</h3>',
-        '<p>About 3 a winter. That is 2 times a typical district.</p>',
+        '<p>About 3 school days a winter. That is twice as many as a typical district gets.</p>',
         '<p>About 1.2 to 4.6 inches is usual here on days like this.</p>',
         '<h3>Shawnee Mission’s past storm warning days</h3>',
-        '<p>Closed on 3 of 5 in past closing lists. Those lists show mostly days off.</p>',
+        '<p>Past closing lists show 5 of these days. Shawnee Mission closed on 3 of them. Those lists show mostly days off.</p>',
         '<h3>Cold warnings are rare here</h3>',
-        '<p>Almost none a winter. It is 0.3 in a typical district.</p>',
-        '</section>',
+        '<p>Almost none in 10 winters. That is less than the 3 a typical district gets.</p>',
       ].join(''),
     );
-    // The panel's own words for them: its place row and habit box on a storm warning day and on
-    // an advisory day, and its usual snow, from the same file.
+    // The panel's own words for how often they come: its place row on a storm warning day and on an
+    // advisory day, and its usual snow, from the same file. The panel says nothing of its past days.
     for (const why of [WARNING, SUN]) {
       const panel = panelWhy(why, 0.3);
       const place = panel?.rows.find((one) => one.key === 'place');
       expect(place).toBeDefined();
       expect(district).toContain(`<h3>${place?.title ?? ''}</h3><p>${place?.text ?? ''}</p>`);
-      const habit = panel?.habit;
-      expect(district).toContain(`<h3>${habit?.title ?? ''}</h3>`);
-      for (const text of [habit?.lead, habit?.text, ...(habit?.key ?? []).map((k) => k.label)]) {
-        if (text !== null && text !== undefined) expect(district).toContain(text);
-      }
-      // The box's ending names a day's chance, which this section never does.
-      expect(habit?.end).toMatch(/%/u);
-      expect(district).not.toContain(habit?.end ?? '');
+      expect(JSON.stringify(panel)).not.toMatch(/past .+ days|No school on|closing lists/u);
     }
     expect(district).toContain(`<p>${row.usual(2.1, null)}</p>`);
     expect(district).toContain(`<p>${row.usual(4.6, 1.2)}</p>`);
     expect(district).toContain(`<p>${words.placeCount(0, 0.3)}</p>`);
     // Nothing of a day: no chance, no forecast, no today or tomorrow.
     expect(visible(district ?? '')).not.toMatch(/%|forecast|\b(?:today|tomorrow)\b/iu);
+    // Never that it closes easily or not: only counts.
+    expect(visible(district ?? '')).not.toMatch(/tends to|easily|hold out|a bit (?:fewer|more)/iu);
     // Kansas City 33, of which the file says nothing: no section, on its page or its school's.
     expect(pastOf(districtOf(files, '2916400'))).toBeNull();
     expect(pastOf(schoolOf(files, BORDER_STAR))).toBeNull();
@@ -1000,12 +1289,12 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
         title: 'Border Star Montessori’s past storm warning days',
         key: [],
         lead: null,
-        lines: [words.recordLists(1, 2)],
+        lines: [words.recordLists('Border Star Montessori', 1, 2)],
       },
       { title: 'Cold warnings are rare here', key: [], lead: null, lines: [county(0, 0.3)] },
     ]);
     expect(county(0.5, 1.4)).toBe(
-      'For a private school, we use the districts in its county. About 0.5 a winter. That is under half a typical district.',
+      'For a private school, we use the districts in its county. About 5 school days in 10 winters. That is less than half as many as a typical district gets.',
     );
     // A school the predictions file does not list has no row of its own.
     expect(pastWinters(context, NORTH, -1, 'Shawnee Mission North High')).toBeNull();
@@ -1026,13 +1315,13 @@ function unescaped(text: string): string {
  * by "; " and its Updated time (the time element's own text), or its words pointing to the map.
  */
 function sectionSays(html: string, heading: string): string {
-  const section = new RegExp(`<section><h2>${heading}</h2>(.*?)</section>`, 'u').exec(html)?.[1];
+  const section = new RegExp(`<h2>${heading}</h2>(.*?)(?:<h2>|<p><a )`, 'u').exec(html)?.[1];
   if (section === undefined) throw new Error(`no section ${heading}`);
   const lines = [...section.matchAll(/<li>([^<]*)<\/li>/gu)].map((found) =>
     unescaped(found[1] ?? ''),
   );
   if (lines.length === 0) return unescaped(/^<p>([^<]*)<\/p>/u.exec(section)?.[1] ?? '');
-  const at = /<p class="at">([^<]*) <time datetime="[^"]+">([^<]*)<\/time><\/p>/u.exec(section);
+  const at = /<p class=at>([^<]*) <time datetime=[^>]+>([^<]*)<\/time><\/p>/u.exec(section);
   if (at === null) throw new Error(`no Updated time under ${heading}`);
   return `${lines.join('; ')} · ${unescaped(at[1] ?? '')} ${unescaped(at[2] ?? '')}`;
 }
@@ -1154,19 +1443,30 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     );
   });
 
-  it('opens each school page with its build time, and tells AI tools to check it', () => {
+  it('opens each school page with its build time and points a person to the live map; the ?t= rule for AI tools is in llms.txt alone', () => {
     const files = build();
     const page =
       [...files.entries()].find(([file]) =>
         /^schools\/[a-z]{2}\/[^/]+-\w{8,12}\/index\.html$/u.test(file),
       )?.[1] ?? '';
-    expect(page).toMatch(
-      /<p class="built">Page built <time datetime="[^"]+Z">[^<]+ [A-Z]{2,5}<\/time><\/p>/u,
+    expect(page).toMatch(/<p>Page built <time datetime=[^>]+Z>[^<]+ [A-Z]{2,5}<\/time><\/p>/u);
+    expect(page).toContain('<p>The live map may be newer than this page.</p>');
+    // The rule that keeps an AI tool off an old copy of the page: its own file still says it.
+    expect(files.get('llms.txt') ?? '').toContain(`${LLMS_NO_GUESS}\n${LLMS_FRESH}\n`);
+    expect(LLMS_FRESH).toContain(
+      'Add a unique query string to each address you fetch, such as ?t=<the current Unix time>.',
     );
-    expect(files.get('llms.txt') ?? '').toContain('Each school page starts with "Page built"');
-    expect(page).toContain(
-      '<p class="built-note">If this is more than 15 minutes old, load the page again with ?t= and the current time added to its address.</p>',
+    expect(LLMS_FRESH).toContain(
+      'Each school page starts with "Page built" and a time. If that is more than 15 minutes before the current time, fetch the page again with a new ?t= value before you answer.',
     );
+    for (const [file, html] of [...HTML(files), [NOT_FOUND, files.get(NOT_FOUND) ?? ''] as const]) {
+      expect(visible(html), file).not.toContain('?t=');
+    }
+    // Both lines are first on the page as it is read, and out of a search result's words. Google
+    // reads data-nosnippet only where its markup is whole.
+    const note = /<\/header><div data-nosnippet>(.*?)<\/div>/u.exec(page)?.[1] ?? '';
+    expect(note).toMatch(/^<p>[^<]*<time [^<]*<\/time><\/p><p>[^<]*<\/p>$/u);
+    expect(page.split('data-nosnippet')).toHaveLength(2);
   });
 
   it('is linked from llms.txt, with the rule never to guess a page’s address', () => {
@@ -1184,7 +1484,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
 });
 
 describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
-  it('says how to find a school in its markup, for a reader that runs no script', () => {
+  it('says how to find a school in its markup: a person the live map first, then the states; tools the two address patterns under that', () => {
     const html = build().get(NOT_FOUND) ?? '';
     const text = visible(html);
     expect(html).toContain('<title>Page not found | Snowlight</title>');
@@ -1194,7 +1494,11 @@ describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
       `By name: ${SITE}/schools/<state>/names/<first two letters of the name>.txt`,
     );
     expect(text).toContain(`By NCES id: ${SITE}/schools/ids/<first 7 digits of the id>.txt`);
-    expect(html).toContain(`<a href="/schools/">${SITE}/schools/</a>`);
+    // What a person reads first, from the heading on: the map, then the list of states.
+    const main = /<main class="list">(.*?)<\/main>/u.exec(html)?.[1] ?? '';
+    expect(main).toMatch(
+      /^<h1>Page not found<\/h1><p>There is no page at this address\. You can find your school on the live map, or by its state\.<\/p><p class="map"><a href="\/">Live map<\/a><\/p><p class="map"><a href="\/schools\/">Schools by state<\/a><\/p><p>For apps and other tools:<\/p><ul><li>By name: [^<]+<\/li><li>By NCES id: [^<]+<\/li><\/ul>$/u,
+    );
     expect(text).not.toMatch(
       /source:|\bcit(?:e|ation)|credit|attribution|licen[cs]e|courtesy of|\b(?:today|tomorrow)\b/iu,
     );
@@ -1292,8 +1596,10 @@ describe('JSON-LD', () => {
   ]);
 
   it('says only what the page shows, with no license or citation property', () => {
-    const files = build();
+    // Every page changed since a build that saw other facts of each: all but /schools/ are dated.
+    const files = build({ seen: seenOtherwise() });
     const sitemaps = [...files.entries()].filter(([file]) => file.startsWith('sitemaps/'));
+    let lists = 0;
     for (const [file, html] of HTML(files)) {
       const data = jsonLd(html);
       const strings: string[] = [];
@@ -1321,8 +1627,13 @@ describe('JSON-LD', () => {
         url: `${SITE}/`,
       });
       for (const value of strings) expect(visible(html), `${file} ${value}`).toContain(value);
-      const url = data.url as string;
-      expect(html).toContain(`<link rel="canonical" href="${url}">`);
+      // Its own address is the canonical one. The lists say it in their data too: /schools/, each
+      // state and its private schools. A school's and a district's page leave that to the link.
+      const url = `${SITE}/${file.replace(/index\.html$/u, '')}`;
+      expect(html).toContain(`<link rel=canonical href="${url}">`);
+      const list = /^schools\/(?:[a-z]{2}\/(?:private\/)?)?index\.html$/u.test(file);
+      expect(data.url, file).toBe(list ? url : undefined);
+      lists += list ? 1 : 0;
       // dateModified is the page's sitemap lastmod, or neither has one.
       const entry = sitemaps
         .map(([, xml]) =>
@@ -1332,9 +1643,138 @@ describe('JSON-LD', () => {
       expect(entry, url).toBeDefined();
       expect(entry?.[1]).toBe(data.dateModified);
     }
+    // /schools/, Kansas and Missouri (tests/pages-near.test.ts has a list of private schools).
+    expect(lists).toBe(3);
     const school = jsonLd(schoolOf(files, SHAWNEE_MISSION_EAST));
-    expect(school.dateModified).toBe('2026-12-01T11:50:00Z');
+    expect(school.dateModified).toBe('2026-12-01T12:00:00Z');
     expect((school.about as Record<string, unknown>)['@type']).toBe('HighSchool');
+  });
+});
+
+describe('a page’s lastmod (src/pages/changes.ts)', () => {
+  const at = (time: string): Date => new Date(`2026-12-01T${time}:00Z`);
+  const DAYS = ['2026-12-01', '2026-12-02'] as const;
+  const FORECAST = [0.62, 0.2, 0.3, 0.1] as const;
+  const SCHOOL = '201164001574';
+  const DISTRICT = '2011640';
+
+  /** The next build after one that saw `seen`: each page's lastmod by its id, and what it saw. */
+  function next(
+    seen: unknown,
+    overrides: Partial<RawInputs>,
+  ): { lastmod: Map<string, string | null>; seen: unknown; files: Map<string, string> } {
+    let kept: unknown = null;
+    const files = build({ ...overrides, seen, keep: (file) => (kept = file) });
+    const lastmod = new Map<string, string | null>();
+    for (const [file, xml] of files) {
+      if (!file.startsWith('sitemaps/')) continue;
+      for (const [, page = '', time] of xml.matchAll(
+        /<loc>[^<]*?([^</-]+)\/<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?/gu,
+      )) {
+        lastmod.set(page, time ?? null);
+      }
+    }
+    return { lastmod, seen: JSON.parse(JSON.stringify(kept)), files };
+  }
+
+  it('is left out until a page changes, and never moves with a file’s or a build’s time', () => {
+    const first = next(null, {});
+    expect([...first.lastmod.values()].filter((time) => time !== null)).toEqual([]);
+    expect(first.files.get('sitemap.xml')).not.toContain('<lastmod>');
+    // Newer files that say the same, another chance for the same day, five minutes on.
+    const second = next(first.seen, {
+      builtAt: at('12:05'),
+      closings: closings('2026-12-01T12:03:00Z', {
+        '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
+        '2026-12-02': [{ school: NORTH, status: 1, shift: 120, ago: 5 }],
+      }),
+      predictions: predictions('2026-12-01T12:02:00Z', DAYS, [0.44, 0.1, 0.5, 0.1]),
+    });
+    expect([...second.lastmod.values()].filter((time) => time !== null)).toEqual([]);
+    expect(second.seen).toEqual(first.seen);
+  });
+
+  it('moves for the one school whose closing was taken down, its district and its state, in page and sitemap alike', () => {
+    const first = next(null, {});
+    const second = next(first.seen, {
+      builtAt: at('12:05'),
+      closings: closings('2026-12-01T12:03:00Z', {
+        '2026-12-02': [{ school: NORTH, status: 1, shift: 120, ago: 5 }],
+      }),
+    });
+    const dated = [...second.lastmod].filter(([, time]) => time !== null);
+    // The district's page and the state's list say it too; no page near them moves.
+    const moved = '2026-12-01T12:05:00Z';
+    expect(new Map(dated)).toEqual(
+      new Map([
+        ['ks', moved],
+        [DISTRICT, moved],
+        [SCHOOL, moved],
+      ]),
+    );
+    const page = jsonLd(schoolOf(second.files, SHAWNEE_MISSION_EAST));
+    expect(page.dateModified).toBe('2026-12-01T12:05:00Z');
+    expect(jsonLd(schoolOf(second.files, BELINDER)).dateModified).toBeUndefined();
+    // And it stays there, build after build, a build with no live file among them.
+    const blind = next(second.seen, { builtAt: at('12:10'), closings: null, predictions: null });
+    expect(blind.lastmod.get(SCHOOL)).toBe('2026-12-01T12:05:00Z');
+    expect(blind.lastmod.get('ks')).toBe('2026-12-01T12:05:00Z');
+    expect([...blind.lastmod.values()].filter((time) => time !== null)).toHaveLength(3);
+  });
+
+  it('moves for a chance’s new day, on the district’s page and its schools’', () => {
+    const none = { closings: closings('2026-12-01T11:50:00Z', {}) };
+    const first = next(null, none);
+    const second = next(first.seen, {
+      ...none,
+      builtAt: new Date('2026-12-02T12:00:00Z'),
+      closings: closings('2026-12-02T11:50:00Z', {}),
+      predictions: predictions('2026-12-02T11:30:00Z', ['2026-12-02', '2026-12-03'], FORECAST),
+    });
+    expect(second.lastmod.get(SCHOOL)).toBe('2026-12-02T12:00:00Z');
+    expect(second.lastmod.get(DISTRICT)).toBe('2026-12-02T12:00:00Z');
+    // The lists show no chance, and nothing was posted.
+    expect(second.lastmod.get('ks')).toBeNull();
+  });
+
+  it('moves for a school the directory says something new of', () => {
+    const first = next(null, {});
+    const rows = ROWS.map((row, i) => (i === BELINDER ? row.with(13, 401) : row));
+    const second = next(first.seen, {
+      builtAt: at('12:05'),
+      shard: () => ({ ...(shard() as object), rows }),
+    });
+    const dated = [...second.lastmod].filter(([, time]) => time !== null);
+    expect(dated).toEqual([[ROWS[BELINDER]?.[0], '2026-12-01T12:05:00Z']]);
+  });
+});
+
+describe('a page’s lastmod and its past winters', () => {
+  it('does not move where a build cannot read the files the past winters are in', () => {
+    let kept: unknown = null;
+    let count = -1;
+    const next = (overrides: Partial<RawInputs>): number => {
+      build({
+        predictions: naming(STANDING),
+        standing: standingFile(),
+        ...overrides,
+        seen: kept,
+        keep: (file, changed) => {
+          kept = JSON.parse(JSON.stringify(file));
+          count = changed.length;
+        },
+      });
+      return count;
+    };
+    expect(next({})).toBe(0);
+    // The section leaves the pages and comes back: a file out of reach is no news of a school.
+    expect(next({ standing: null })).toBe(0);
+    expect(next({ predictions: null })).toBe(0);
+    expect(next({})).toBe(0);
+    // A new standing file that says something else is.
+    const usual = structuredClone(standingFile().usual) as { advisory: number[] };
+    usual.advisory[0] = 9.9;
+    expect(next({ standing: standingFile({ usual }) })).toBeGreaterThan(0);
   });
 });
 
@@ -1356,12 +1796,50 @@ describe('sitemaps, links and titles', () => {
     expect(new Set(locs).size).toBe(locs.length);
   });
 
+  it('keeps the names search engines have read since Dec 1, each kind of page in its own', () => {
+    const files = build();
+    const index = files.get('sitemap.xml') ?? '';
+    expect(
+      [...index.matchAll(/<loc>https:\/\/snowlightmap\.com\/([^<]+)<\/loc>/gu)].map(
+        ([, name]) => name,
+      ),
+    ).toEqual(['sitemaps/schools-1.xml', 'sitemaps/districts-1.xml', 'sitemaps/hubs-1.xml']);
+    const paths = (name: string): string[] =>
+      [...(files.get(name) ?? '').matchAll(/<loc>([^<]+)<\/loc>/gu)].map(([, url]) =>
+        (url ?? '').slice(SITE.length),
+      );
+    // The map, the list of states and each state's (no private school is in the fixture).
+    expect(paths('sitemaps/hubs-1.xml')).toEqual([
+      '/',
+      '/schools/',
+      '/schools/ks/',
+      '/schools/mo/',
+    ]);
+    const schools = paths('sitemaps/schools-1.xml');
+    expect(schools).toHaveLength(ROWS.length);
+    for (const url of schools) expect(url).toMatch(/^\/schools\/(?:ks|mo)\/[^/]+-[^/-]+\/$/u);
+    const districts = paths('sitemaps/districts-1.xml');
+    expect(districts.length).toBeGreaterThan(0);
+    for (const url of districts) expect(url).toMatch(/^\/districts\/(?:ks|mo)\/[^/]+\/$/u);
+  });
+
+  it('goes on in a second file where a group has more pages than one sitemap holds', () => {
+    const pages = Array.from({ length: SITEMAP_URLS + 1 }, (_, i) => ({
+      path: `/schools/ks/x-${String(i)}/`,
+      modified: null,
+    }));
+    expect(sitemapFiles('schools', pages).map(({ path: file, urls }) => [file, urls])).toEqual([
+      ['sitemaps/schools-1.xml', SITEMAP_URLS],
+      ['sitemaps/schools-2.xml', 1],
+    ]);
+  });
+
   it('links every school from its district or state, every district from its state, every state from /schools/', () => {
     const files = build();
     const linked = new Map<string, Set<string>>();
     const written = new Set(HTML(files).map(([file]) => `/${file.replace(/index\.html$/u, '')}`));
     for (const [file, html] of HTML(files)) {
-      for (const [, href = ''] of html.matchAll(/<a href="([^"]+)"/gu)) {
+      for (const [, href = ''] of html.matchAll(/<a href="?([^">]+)"?>/gu)) {
         if (href.startsWith('/schools/') || href.startsWith('/districts/')) {
           expect(written.has(href), `${file} ${href}`).toBe(true);
           const from = linked.get(href) ?? new Set<string>();
@@ -1369,7 +1847,7 @@ describe('sitemaps, links and titles', () => {
           linked.set(href, from);
         } else {
           expect(href, file).toMatch(
-            /^(?:\/|\/\?(?:school|district)=\w+|\/\?privacy|\/\?terms|\/favicon-32\.v2\.png|\/pages\/page\.[0-9a-f]{10}\.css)$/u,
+            /^(?:\/|\/\?(?:school|district)=\w+|\/\?near|\/\?privacy|\/\?terms|\/favicon-32\.v2\.png|\/pages\/[0-9a-f]{6}\.css)$/u,
           );
         }
       }
@@ -1393,7 +1871,7 @@ describe('sitemaps, links and titles', () => {
     const files = build();
     const titles = HTML(files).map(([, html]) => /<title>([^<]+)<\/title>/u.exec(html)?.[1]);
     const descriptions = HTML(files).map(
-      ([, html]) => /<meta name="description" content="([^"]+)">/u.exec(html)?.[1],
+      ([, html]) => /<meta name=description content="([^"]+)">/u.exec(html)?.[1],
     );
     expect(new Set(titles).size).toBe(titles.length);
     expect(new Set(descriptions).size).toBe(descriptions.length);

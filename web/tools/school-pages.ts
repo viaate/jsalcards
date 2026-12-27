@@ -23,7 +23,7 @@
  *
  * In a build that names a live root (VITE_SNOWLIGHT_LIVE_ROOT, and its second root), each school
  * page also names the live refresh (src/pages/live.ts): one small script, bundled here on its own
- * into pages/live.<hash>.js with the roots and the directory's stamp, which works the page's
+ * into pages/<hash>.js with the roots and the directory's stamp, which works the page's
  * status and chance out again from the live files for a visitor with JavaScript on. The map's
  * scripts, its first script among them, are untouched.
  */
@@ -80,18 +80,23 @@ export const PAGE_PATHS: readonly string[] = [
 /** The details index's plain name (src/data/details-format.ts DETAILS_INDEX_PATH). */
 const DETAILS_INDEX = 'schools/details/index.json';
 const META = 'schools/meta.json';
+const POINTS = 'schools/points.bin';
 
 /** The staged directory's files under data/, by their published names. */
 export interface StagedFiles {
   readonly meta: string;
   readonly detailsIndex: string;
+  /** Where each school is, for the pages' "Near here"; a folder without it gives pages without one. */
+  readonly points?: string;
 }
 
 export function stagedFiles(dataDir: string): StagedFiles | null {
   const files = listDataFiles(dataDir);
   const meta = files.find((file) => plainPath(file) === META);
   const detailsIndex = files.find((file) => plainPath(file) === DETAILS_INDEX);
-  return meta === undefined || detailsIndex === undefined ? null : { meta, detailsIndex };
+  if (meta === undefined || detailsIndex === undefined) return null;
+  const points = files.find((file) => plainPath(file) === POINTS);
+  return { meta, detailsIndex, ...(points === undefined ? {} : { points }) };
 }
 
 /** The live roots a build names, first one first (src/pwa/config.ts checks them). */
@@ -133,8 +138,8 @@ export async function liveScript(
       const chunk = item as { type?: string; code?: string };
       if (chunk.type === 'chunk' && typeof chunk.code === 'string') {
         const code = `${chunk.code.trim()}\n`;
-        const hash = createHash('sha256').update(code).digest('hex').slice(0, 10);
-        return { path: `/pages/live.${hash}.js`, code };
+        const hash = createHash('sha256').update(code).digest('hex').slice(0, 6);
+        return { path: `/pages/${hash}.js`, code };
       }
     }
   }
@@ -187,8 +192,12 @@ export interface SchoolPagesOptions {
   readonly root: string;
   /** The live files' folder; default `<root>/.live`. */
   readonly liveDir?: string;
+  /** What the last build saw of each page (tools/school-pages-writer.ts); default `<root>/.pages`. */
+  readonly seenDir?: string;
   /** The page whose code screen locks the site; default `<root>/index.html`. */
   readonly indexFile?: string;
+  /** The most bytes the whole site may hold (tools/school-pages-writer.ts SITE_BYTES_MOST). */
+  readonly mostBytes?: number;
 }
 
 /** The Vite plugin, placed after dataFiles and schoolNames. */
@@ -224,6 +233,8 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
           liveDir: options.liveDir ?? path.join(options.root, '.live'),
           builtAt: new Date().toISOString(),
           outDir,
+          seenDir: options.seenDir ?? path.join(options.root, '.pages'),
+          ...(options.mostBytes === undefined ? {} : { mostBytes: options.mostBytes }),
         };
         // The live refresh, in a build that names a live root.
         const roots = liveRoots(config.env as Readonly<Record<string, unknown>> | undefined);
