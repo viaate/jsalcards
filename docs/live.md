@@ -440,7 +440,7 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   |---|---|---|
   | Live host, state and evidence databases, admin API, GitHub's issues and runs | 60 s (`ANSWER_SECONDS`) | the pass fails or is refused and the files stand; a push or a check is tried again later |
   | The deployed directory, at each check | 60 s; 120 s for the site's whole artifact (`WHOLE_ARTIFACT_SECONDS`); all downloads of one check 10 minutes (`DOWNLOADS_SECONDS`), 2 of them always left to the whole artifact | the last equal verdict stands for 30 minutes; for a new deploy, the small artifact, the whole one, then the site's own files |
-  | `deployed-edition`, before the loop | 60 s, a download 120 s; 5 minutes of asking in all, half of it kept for the site | the start step fails and the next run tries |
+  | `deployed-edition`, before the loop | 60 s, the site's whole artifact 120 s; 5 minutes of asking in all, half of it kept for the site | the start step fails and the next run tries |
   | The lists | the source's own deadline, inside the pass's 240 s | `late`; the source's last read stands |
   | The notifications (live-ingest) | 30 s | no status is sent; the next run sends it |
 

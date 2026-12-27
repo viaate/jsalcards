@@ -1287,8 +1287,9 @@ def test_cli_verifies_tls_with_the_bundle_in_ssl_cert_file(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """httpx no longer reads SSL_CERT_FILE: the command builds the context from it, for both
-    clients, so a proxy's CA bundle is trusted; without it, the default trust store."""
+    """httpx no longer reads SSL_CERT_FILE: the command builds the context from it, for each of its
+    clients (GitHub's API, its two downloads, the CDN), so a proxy's CA bundle is trusted; without
+    it, the default trust store."""
     certifi = pytest.importorskip("certifi")
     bundle = Path(certifi.where())
     made = _cli_clients(monkeypatch, pages)
@@ -1296,7 +1297,7 @@ def test_cli_verifies_tls_with_the_bundle_in_ssl_cert_file(
     argv = ["directory", "deployed-edition", "--site", SITE, "--out", str(tmp_path / "e.json")]
     monkeypatch.setenv("SSL_CERT_FILE", str(bundle))
     assert main([*argv, "--repository", REPO]) == 0
-    assert len(made) == 2
+    assert len(made) == 4
     certificates = bundle.read_text(encoding="utf-8").count("BEGIN CERTIFICATE")
     assert certificates > 0
     for kwargs in made:
@@ -1308,7 +1309,7 @@ def test_cli_verifies_tls_with_the_bundle_in_ssl_cert_file(
     made.clear()
     monkeypatch.delenv("SSL_CERT_FILE")
     assert main([*argv, "--repository", REPO]) == 0
-    assert [kwargs["verify"] for kwargs in made] == [True, True]
+    assert [kwargs["verify"] for kwargs in made] == [True] * 4
     # A bundle that cannot be read is a one-line error, and nothing is read.
     made.clear()
     monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "missing.pem"))

@@ -27,8 +27,10 @@ from snowlight.directory.build import (
 from snowlight.directory.config import DEFAULT_CONFIG_PATH, load_config
 from snowlight.directory.deployed import (
     DEPLOY_WAIT,
+    DIRECTORY_ARTIFACT,
     MAX_WAIT,
     MOST_ARTIFACT_BYTES,
+    PAGES_ARTIFACT,
     DeployedEditionError,
     EditionMismatchError,
     Reader,
@@ -272,15 +274,17 @@ def run_build(args: argparse.Namespace) -> int:
 
 # The most one whole answer to `deployed-edition` may take, headers, body and redirects
 # (snowlight.bounded), and the most all its requests may take together, retries and pauses
-# included; the last SITE_SECONDS are always the site's own, so a slow GitHub leaves it its turn.
+# included. The last SITE_SECONDS are always the site's own, and the small directory artifact
+# leaves the whole one WHOLE_SECONDS before them, so a slow source leaves the next its turn.
 # The waits for a deploy and for the CDN's next copy are apart. A read is some 92 small requests,
 # 10 to 12 s of asking on Dec 26, 2026 (the serving passes keep to the same times:
 # snowlight.predict.inputs.DIRECTORY_SECONDS); the whole Pages artifact, 140 MB, takes 14 s at
 # 10 MB/s. live-read.yml gives the step that runs it 10 minutes.
 ANSWER_SECONDS = 60.0
-DOWNLOAD_SECONDS = 120.0
+WHOLE_ARTIFACT_SECONDS = 120.0
 READ_SECONDS = 300.0
 SITE_SECONDS = 150.0
+WHOLE_SECONDS = 60.0
 
 
 def run_deployed_edition(args: argparse.Namespace) -> int:
@@ -304,34 +308,34 @@ def run_deployed_edition(args: argparse.Namespace) -> int:
             f"snowlight directory deployed-edition: error: SSL_CERT_FILE {bundle}: {error}\n"
         )
         return 1
-    timeout = httpx.Timeout(60.0, connect=30.0)
     limit = bounded.Limit(READ_SECONDS)
     limit.start()
-    api_headers = {
-        "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {token}",
-        "User-Agent": USER_AGENT,
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
+    for_site = partial(limit.left, SITE_SECONDS)
+    for_whole = partial(limit.left, SITE_SECONDS + WHOLE_SECONDS)
+    client = partial(
+        bounded.Client,
+        follow_redirects=True,
+        timeout=httpx.Timeout(60.0, connect=30.0),
+        verify=verify,
+    )
+    github = partial(
+        client,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "User-Agent": USER_AGENT,
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
     with (
-        bounded.Client(
-            seconds=DOWNLOAD_SECONDS,
-            left=partial(limit.left, SITE_SECONDS),
-            most=MOST_ARTIFACT_BYTES,
-            base_url=args.api_url,
-            headers=api_headers,
-            follow_redirects=True,
-            timeout=timeout,
-            verify=verify,
-        ) as api,
-        bounded.Client(
+        github(seconds=ANSWER_SECONDS, left=for_site, base_url=args.api_url) as api,
+        github(seconds=ANSWER_SECONDS, left=for_whole) as small,
+        github(seconds=WHOLE_ARTIFACT_SECONDS, left=for_site, most=MOST_ARTIFACT_BYTES) as whole,
+        client(
             seconds=ANSWER_SECONDS,
             left=limit.left,
             headers={"User-Agent": USER_AGENT},
-            follow_redirects=True,
             max_redirects=5,
-            timeout=timeout,
-            verify=verify,
         ) as cdn,
     ):
         reader = Reader(
@@ -342,6 +346,7 @@ def run_deployed_edition(args: argparse.Namespace) -> int:
             max_wait=timedelta(seconds=args.max_wait),
             deploy_wait=timedelta(seconds=args.deploy_wait),
             sleep=limit.sleep_apart,
+            downloads={DIRECTORY_ARTIFACT: small, PAGES_ARTIFACT: whole},
             pause=bounded.pause,
         )
         try:

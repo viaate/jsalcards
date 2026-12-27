@@ -560,31 +560,147 @@ def test_the_whole_artifact_is_read_past_the_bytes_of_every_other_answer(
     assert pages.cdn_reads() == 0
 
 
-@pytest.mark.parametrize(
-    ("hosts", "code"), [((SMALL, WHOLE), 0), ((GITHUB,), 1)], ids=["downloads", "api"]
-)
-def test_the_start_of_a_run_is_not_held_by_a_slow_github(
-    hosts: tuple[str, ...], code: int, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """``deployed-edition``, the first command of each reader run: with slow downloads the site
-    itself is read; with GitHub's API slow it fails in time, and no older file is left."""
-    monkeypatch.setattr(directory_cli, "DOWNLOAD_SECONDS", SECONDS)
-    monkeypatch.setattr(directory_cli, "ANSWER_SECONDS", SECONDS)
-    monkeypatch.setattr(directory_cli, "READ_SECONDS", 5.0)
-    monkeypatch.setattr(directory_cli, "SITE_SECONDS", 3.0)
+# The start of a run -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Start:
+    """``deployed-edition``, the first command of each reader run, on times of the test's own."""
+
+    monkeypatch: pytest.MonkeyPatch
+    out: Path
+
+    def run(self, **seconds: float) -> int:
+        """Its exit, which comes before :data:`HELD`. An older file is there before it."""
+        for name, value in seconds.items():
+            self.monkeypatch.setattr(directory_cli, name, value)
+        self.out.write_text("{}", encoding="utf-8")
+        argv = ["directory", "deployed-edition", "--site", deployed_site.SITE]
+        argv += ["--out", str(self.out), "--repository", deployed_site.REPO]
+        return _ended(lambda: main_cli.main(argv))
+
+    @property
+    def read(self) -> bool:
+        """Whether the edition is there; if not, the older file is gone too."""
+        if self.out.exists():
+            assert self.out.read_bytes() == deployed_site.NEW.to_json_bytes()
+        return self.out.exists()
+
+
+@pytest.fixture
+def start(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Start:
+    """The command, its tries and the pause between them the live ones: the pauses alone would
+    hold it past :data:`HELD`."""
     monkeypatch.setenv("GITHUB_TOKEN", "token")
+    monkeypatch.setattr(deployed, "TRIES", 5)
+    monkeypatch.setattr(deployed, "RETRY_PAUSE", timedelta(seconds=10))
+    return Start(monkeypatch, tmp_path / "edition.json")
+
+
+SHARED = {"READ_SECONDS": 4.0, "SITE_SECONDS": 2.0, "WHOLE_SECONDS": 1.0}
+"""One time for a read, less than the tries of either download alone would take."""
+EACH = {"ANSWER_SECONDS": SECONDS, "WHOLE_ARTIFACT_SECONDS": SECONDS}
+
+
+@pytest.mark.parametrize("slow", [slow_host.body_drips, _hangs_up])
+def test_slow_downloads_leave_the_start_of_a_run_the_site(
+    slow: slow_host.Serve, gate: Gate, start: Start
+) -> None:
     pages = _pages(gate)
-    gate.slow |= dict.fromkeys(hosts, slow_host.body_drips)
-    out = tmp_path / "edition.json"
-    out.write_text("{}", encoding="utf-8")
-    argv = ["directory", "deployed-edition", "--site", deployed_site.SITE, "--out", str(out)]
-    assert _ended(lambda: main_cli.main([*argv, "--repository", deployed_site.REPO])) == code
-    assert gate.dripped
-    if code:
-        assert not out.exists()
+    gate.slow |= {SMALL: slow, WHOLE: slow}
+    assert start.run(**SHARED, **EACH) == 0
+    assert start.read
+    assert {one.partition(" ")[0] for one in gate.dripped} == {SMALL, WHOLE}
+    assert pages.cdn_reads()
+
+
+def test_a_slow_small_artifact_leaves_the_start_of_a_run_the_whole_one(
+    gate: Gate, start: Start
+) -> None:
+    pages = _pages(gate)
+    gate.slow[SMALL] = slow_host.body_drips
+    assert start.run(**SHARED, **EACH) == 0
+    assert start.read
+    assert pages.cdn_reads() == 0
+
+
+def test_a_slow_list_of_the_artifacts_leaves_the_start_of_a_run_the_site(
+    gate: Gate, start: Start
+) -> None:
+    """GitHub's API turns slow once it has said which deploy is live."""
+    pages = _pages(gate)
+
+    def api(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/statuses"):
+            gate.slow[GITHUB] = slow_host.body_drips
+        return pages.api(request)
+
+    gate.hosts[GITHUB] = api
+    assert start.run(**SHARED, **EACH) == 0
+    assert start.read
+    assert {one.rpartition("/")[2] for one in gate.dripped} == {"artifacts"}
+    assert pages.cdn_reads()
+
+
+NEVER = 600.0
+"""A time that ends nothing here."""
+
+
+@pytest.mark.parametrize(
+    "seconds",
+    [
+        pytest.param({"ANSWER_SECONDS": 0.5}, id="one-answer"),
+        pytest.param({"READ_SECONDS": 3.0, "SITE_SECONDS": 1.0, "WHOLE_SECONDS": 0.5}, id="all"),
+    ],
+)
+@pytest.mark.parametrize("host", [GITHUB, SITE])
+def test_the_start_of_a_run_fails_in_time_when_no_source_can_be_read(
+    host: str, seconds: dict[str, float], gate: Gate, start: Start, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GitHub's API slow, or the site with no artifact to read: by the time of one answer alone,
+    and by the time of them all alone. No older file is left."""
+    monkeypatch.setattr(deployed, "RETRY_PAUSE", timedelta(0))
+    pages = _pages(gate)
+    if host == SITE:
+        pages.artifacts = []
+    gate.slow[host] = slow_host.body_drips
+    times = dict.fromkeys(("ANSWER_SECONDS", "WHOLE_ARTIFACT_SECONDS", "READ_SECONDS"), NEVER)
+    assert start.run(**(times | seconds)) == 1
+    assert not start.read
+    assert {one.partition(" ")[0] for one in gate.dripped} == {host}
+
+
+@pytest.mark.parametrize("wait", ["deploy", "copy"])
+def test_the_waits_for_a_deploy_and_a_new_copy_take_none_of_the_reads_time(
+    wait: str, gate: Gate, start: Start, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A deploy in progress, or a CDN copy from before it, for longer than a whole read has."""
+    for name in ("DEPLOY_POLL", "POLL"):
+        monkeypatch.setattr(deployed, name, timedelta(seconds=0.5))
+    pages = _pages(gate)
+    ready = time.monotonic() + 4.0
+    if wait == "deploy":
+        pages.deploy(state="in_progress")
+
+        def before(pages: deployed_site.Pages) -> None:
+            if time.monotonic() >= ready:
+                pages.deploy()
+
+        pages.before_api = before
     else:
-        assert out.read_bytes() == deployed_site.NEW.to_json_bytes()
-        assert pages.cdn_reads()
+        pages.artifacts = []
+        _new_deploy(pages, lambda: time.monotonic() >= ready)
+    times = {"READ_SECONDS": 2.5, "SITE_SECONDS": 1.0, "WHOLE_SECONDS": 0.5}
+    assert start.run(**times) == 0
+    assert time.monotonic() >= ready
+    assert start.read
+
+
+def test_the_start_of_a_run_reads_a_whole_artifact_of_its_size(gate: Gate, start: Start) -> None:
+    pages = _over_the_bytes(gate)
+    assert start.run() == 0
+    assert start.read
+    assert pages.cdn_reads() == 0
 
 
 # The admin's statuses -----------------------------------------------------------------------------
