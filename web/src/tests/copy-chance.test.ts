@@ -1601,7 +1601,7 @@ describe('the page How Snowlight guesses', () => {
   it('says what still works from the starts before the raise: the no-alert limit and the test step', () => {
     const page = paragraphs.join(' ');
     expect(page).toContain(
-      'For that limit, we leave out any state’s own list. We also use the starts from before we raised them this winter.',
+      'For that limit, we leave out any state’s own list and the district’s habit. We also use the starts from before we raised them this winter.',
     );
     expect(page).toContain(
       'The step still works from the starts we had before we raised two of them this winter.',
@@ -1612,7 +1612,7 @@ describe('the page How Snowlight guesses', () => {
     const habit = howCopy.sections.find((section) => section.heading === 'A district’s habit');
     const said = (habit?.blocks ?? []).flatMap((block) => ('p' in block ? [block.p] : []));
     expect(said).toEqual([
-      'When we know enough storms at a school, we compare its district with districts nearby on the same storm days. We count the days with no school, and days with school at home count too. The numbers are the whole district’s, or a private school’s own. They tell about past storms and are not a promise about the next one.',
+      'We look at each past storm and how a district did next to districts nearby. One that closes more easily can start higher. One that closes less easily can start lower, but not on the day right after a day with no school. The more storms we know, the more it counts. Days with school at home count as no school. Private schools have no district, so this does not move their chance.',
     ]);
     for (const sentence of (said.join(' ').match(/[^.]+\./gu) ?? []).map((x) => x.trim())) {
       const { grade, longest } = measure(sentence, []);
@@ -1690,7 +1690,7 @@ describe('the page How Snowlight guesses', () => {
     // FLOORED_RECORD). It says of no other day of the list that the forecast never moves it: the
     // test step can.
     expect(said).toContain(
-      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. How often storms come does not change these. On a day with an advisory there, the forecast can still change the chance.',
+      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. How often storms come does not change these. A district’s habit does, but not on a cold warning day. On a day with an advisory there, the forecast can still change the chance.',
     );
     // So the first sentence of the section does not speak for every state.
     expect(said[0]).toContain(
