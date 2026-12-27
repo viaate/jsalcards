@@ -51,6 +51,10 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   /** A state page's list of what is posted, and its words where the live file could not be read. */
   whatsClosed: 'What’s closed',
   closedMissing: 'What is closed is on the live map.',
+  /** A district's and a school's section on the districts around it (near.ts). */
+  nearHere: 'Near here',
+  /** Under it, where some of those districts have something posted: of the rest. */
+  nothingElseNear: 'No closing, delay or remote day posted for the others.',
   /** Over the schools whose county the directory does not give, in a list by county. */
   noCounty: 'No county listed',
   kind: {
@@ -132,6 +136,11 @@ function someSchools(some: number, all: number): string {
 /** A day with no row: "No closing, delay or remote day posted for Mon, Nov 30." */
 function nothingPosted(day: string): string {
   return `No closing, delay or remote day posted for ${format.day(day)}.`;
+}
+
+/** Under the districts nearby, none with anything posted: "Nothing posted for these districts for Tue, Dec 1 or Wed, Dec 2." */
+function nothingNear(days: readonly string[]): string {
+  return `Nothing posted for these districts for ${days.map(format.day).join(' or ')}.`;
 }
 
 /** "Chance of no school on Tue, Dec 1: 4% · Delayed start: 2%". */
@@ -281,6 +290,7 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   nothingPosted,
   statusName,
   someSchools,
+  nothingNear,
   chanceLine,
   forecastFor,
   namesHeader,

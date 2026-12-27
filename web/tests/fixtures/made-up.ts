@@ -124,6 +124,7 @@ export function madeInputs(
       },
       school_years: { public: '2024-2025', private: '2023-2024' },
     },
+    points: points.buffer,
     detailsIndex: {
       schema_version: 1,
       directory: stamp,

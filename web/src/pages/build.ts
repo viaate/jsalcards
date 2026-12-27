@@ -26,7 +26,8 @@ import type { SchoolKind } from '../copy-pages.ts';
 import { parseClosings } from '../data/closings.ts';
 import { parseShard, parseShardIndex, recordOf } from '../data/details.ts';
 import type { SchoolRecord } from '../data/details.ts';
-import { parseMeta } from '../data/directory.ts';
+import { parseMeta, parsePoints } from '../data/directory.ts';
+import type { Points } from '../data/directory.ts';
 import { parsePredictions, sameStamp } from '../data/school-day.ts';
 import { STATES } from '../search/states.ts';
 import { casedName, displayName } from '../text/names.ts';
@@ -37,7 +38,9 @@ import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
 import { chanceBlock, liveContext, reasonOf, standingFor, statusBlock } from './lines.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
-import { statePosts, unitPosts } from './posted.ts';
+import { middleOf, NEAR_ON_SCHOOL, nearFinder } from './near.ts';
+import type { Spot } from './near.ts';
+import { districtBlock, statePosts, unitPosts } from './posted.ts';
 import type { ListedUnit, UnitPosts } from './posted.ts';
 import {
   districtPage,
@@ -50,7 +53,13 @@ import {
   statePage,
   tieBreaks,
 } from './render.ts';
-import type { DistrictEntry, NearbyEntry, SchoolEntry, StateEntry } from './render.ts';
+import type {
+  DistrictEntry,
+  NearbyEntry,
+  NearDistrict,
+  SchoolEntry,
+  StateEntry,
+} from './render.ts';
 import { districtPath, INDEX_PATH, privatePath, schoolPath, statePath } from './slug.ts';
 import {
   idLists,
@@ -69,6 +78,8 @@ export { PAGE_CSS } from './render.ts';
 export interface RawInputs {
   readonly meta: unknown;
   readonly detailsIndex: unknown;
+  /** points.bin, where each school is; without it, or with another directory's, no page has "Near here". */
+  readonly points?: ArrayBuffer | null;
   /** A details shard, by the name the index gives it. */
   readonly shard: (name: string) => unknown;
   /** The directory's name fixes (tools/school-names.ts stagedNameFixes). */
@@ -116,6 +127,7 @@ export type WriteFile = (file: string, text: string) => void;
 interface DirectoryInput {
   readonly stamp: DirectoryStamp;
   readonly records: readonly SchoolRecord[];
+  readonly points: Points | null;
   readonly districts: { readonly ids: readonly string[]; readonly names: readonly string[] };
 }
 
@@ -143,7 +155,9 @@ function readDirectory(raw: RawInputs): DirectoryInput {
   if (records.length !== meta.count || records.some((record, i) => record.id !== meta.ids[i])) {
     throw new Error('school pages: the details do not list the directory’s schools in order');
   }
-  return { stamp, records, districts: meta.districts };
+  const bytes = raw.points ?? null;
+  const points = bytes === null ? null : parsePoints(bytes, meta);
+  return { stamp, records, points, districts: meta.districts };
 }
 
 /** Where a shown name's campus starts, as the panel cuts it (app/school.ts splitName). */
@@ -292,6 +306,54 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     });
   }
 
+  // What is posted for each district, from its schools' statuses, and the districts near each.
+  const { points } = directory;
+  const membersAt = new Map<number, number[]>();
+  records.forEach((record, i) => {
+    if (record.district === null) return;
+    const list = membersAt.get(record.district.index);
+    if (list === undefined) membersAt.set(record.district.index, [i]);
+    else list.push(i);
+  });
+  const isVirtual = (school: number): boolean => records[school]?.virtual === true;
+  const districtPosts = new Map<number, UnitPosts | null>();
+  for (const [index, list] of membersAt) {
+    districtPosts.set(index, unitPosts(context, list, index, isVirtual));
+  }
+  const finder =
+    points === null
+      ? null
+      : nearFinder(points, (i) => isVirtual(i) || records[i]?.charter === true);
+  const nearOf = (from: Spot | null, skip: number, state: string): NearDistrict[] => {
+    if (finder === null || from === null) return [];
+    return finder(from, skip).flatMap(({ district, metres }) => {
+      const ref = refs.get(district);
+      if (ref === undefined) return [];
+      return [
+        {
+          name: ref.name,
+          path: ref.path,
+          state: ref.state === state ? null : ref.state,
+          metres,
+          posts: districtPosts.get(district) ?? null,
+        },
+      ];
+    });
+  };
+  // A district's own, once for its page and all its schools'.
+  const districtNear = new Map<number, readonly NearDistrict[]>();
+  for (const [index, list] of membersAt) {
+    const placed = list.filter((i) => !isVirtual(i));
+    const middle = points === null ? null : middleOf(points, placed.length > 0 ? placed : list);
+    districtNear.set(index, nearOf(middle, index, refs.get(index)?.state ?? ''));
+  }
+
+  // There are some 118,000 school pages: the nearest few, and of the rest only those with something
+  // posted, keep the site under Pages' 1 GB. The district's own page names them all.
+  const onSchool = (near: readonly NearDistrict[]): readonly NearDistrict[] =>
+    near.filter(({ posts }, n) => n < NEAR_ON_SCHOOL || (posts !== null && posts.posts.length > 0));
+  const schoolNear = new Map([...districtNear].map(([index, near]) => [index, onSchool(near)]));
+
   const base: Omit<SchoolEntry, 'extra'>[] = records.map((record, i) => {
     const ref = record.district === null ? undefined : refs.get(record.district.index);
     const nearby: NearbyEntry[] = [];
@@ -332,6 +394,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
           : { id: ref.id, name: ref.name, path: ref.path, schools: ref.schools },
       path: paths[i] ?? '',
       nearby,
+      near:
+        districtIndex >= 0
+          ? (schoolNear.get(districtIndex) ?? [])
+          : onSchool(nearOf(points === null ? null : middleOf(points, [i]), -1, record.state)),
       status: statusBlock(context, i, districtIndex),
       chance: chanceBlock(context, i, districtIndex, unit, reasonOf),
       past:
@@ -372,18 +438,31 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     if (list === undefined) members.set(index, [school]);
     else list.push(school);
   }
-  const districtBase = [...refs.entries()].map(([index, ref]) => ({
-    id: ref.id,
-    name: ref.name,
-    path: ref.path,
-    schools: ref.schools,
-    index,
-    state: ref.state,
-    stateName: STATE_NAMES.get(ref.state) ?? ref.state,
-    members: (members.get(index) ?? []).slice().sort(byName),
-    chance: chanceBlock(context, null, index),
-    past: districtPast(index, districtUnit(ref, alike).name),
-  }));
+  const districtBase = [...refs.entries()].map(([index, ref]) => {
+    const posts = districtPosts.get(index) ?? null;
+    const memberPosts = new Map<number, UnitPosts>();
+    if (posts?.posts.some((post) => post.count < post.of) === true) {
+      for (const i of membersAt.get(index) ?? []) {
+        const own = unitPosts(context, [i], index);
+        if (own !== null) memberPosts.set(i, own);
+      }
+    }
+    return {
+      id: ref.id,
+      name: ref.name,
+      path: ref.path,
+      schools: ref.schools,
+      index,
+      state: ref.state,
+      stateName: STATE_NAMES.get(ref.state) ?? ref.state,
+      members: (members.get(index) ?? []).slice().sort(byName),
+      memberPosts,
+      near: districtNear.get(index) ?? [],
+      status: districtBlock(posts),
+      chance: chanceBlock(context, null, index, null, null, posts?.settled ?? null),
+      past: districtPast(index, districtUnit(ref, alike).name),
+    };
+  });
   const districtTaken = tieBreaks(
     districtBase.length,
     (i) => `${districtBase[i]?.name ?? ''}\u0000${districtBase[i]?.state ?? ''}`,
@@ -394,24 +473,12 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     extra: districtTaken[i] === 0 ? [] : [`NCES ${district.id}`],
   }));
 
-  // What is posted for each district, from its schools' statuses.
-  const districtPosts = new Map<string, UnitPosts | null>(
-    districts.map((district) => [
-      district.id,
-      unitPosts(
-        context,
-        district.members.map((school) => school.index),
-        district.index,
-        (school) => records[school]?.virtual === true,
-      ),
-    ]),
-  );
   const districtListed = (district: DistrictEntry): ListedUnit => ({
     name: district.name,
     path: district.path,
     county: mostOf(district.members.map((school) => school.county)),
     district: true,
-    posts: districtPosts.get(district.id) ?? null,
+    posts: districtPosts.get(district.index) ?? null,
   });
   /** A school outside a district, on its state's list. */
   const schoolListed = (school: SchoolEntry): ListedUnit => ({
@@ -487,7 +554,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const districtPages: SitemapPage[] = [];
   for (const district of districts) {
     write(fileOf(district.path), districtPage(district, statePath(district.state), css));
-    districtPages.push({ path: district.path, modified: newestOf([district.chance]) });
+    districtPages.push({
+      path: district.path,
+      modified: newestOf([district.status, district.chance]),
+    });
   }
   const hubs: SitemapPage[] = [
     { path: '/', modified: null },

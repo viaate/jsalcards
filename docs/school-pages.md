@@ -12,7 +12,7 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/schools/<st>/` | a state: what is closed (below), then its districts (and any public school outside one) |
 | `/schools/<st>/private/` | a state's private schools, with what is closed among them |
 | `/schools/<st>/<name>-<NCES id>/` | a school |
-| `/districts/<st>/<name>-<NCES id>/` | a district: every school of it |
+| `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it |
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
@@ -54,6 +54,21 @@ than 40 entries is grouped by county, whole. A day with none says so, and withou
 page points to the live map. The state's private schools have the same on their own page. People
 stay on these pages and on `/schools/`; only a school's and a district's page sends them on to the
 map.
+
+A district's page has the same lines for the district alone, under "Latest status", and beside each
+of its schools where not all have the same. Its lastmod is the newest `Updated` time it shows, its
+status's or its chance's.
+
+Under the map link, both a district's and a school's page have "Near here" (`near.ts`): the 8
+districts whose nearest school is nearest, up to 100 miles away and across state lines too, each
+linked, with its distance and what is posted for it. A district is measured from the middle of its
+schools, a private school from itself, by the staged `points.bin`. A district whose schools are all
+charter or online ones is named only where fewer than 8 others are in reach. A school's page names
+the nearest 4 and, of the other 4, those with something posted: there are some 118,000 of them, and
+all 8 on each would add 47 MB more. Without a closings file to read, the names and links stand
+alone; without the schools' places there is no section. It changes no page's lastmod: that is the
+page's own status and chance. Over the directory of Oct 14 and a storm day's closings (Dec 15,
+1,693 schools) it adds about 90 MB to the site's 819 MB, and about 4 seconds to the build.
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files

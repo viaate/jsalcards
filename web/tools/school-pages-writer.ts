@@ -30,6 +30,7 @@ import type { NameFixes } from '../src/text/school-names.ts';
 export interface PagesInputs {
   readonly meta: unknown;
   readonly detailsIndex: unknown;
+  readonly points?: ArrayBuffer | null;
   readonly shard: (name: string) => unknown;
   readonly fixes: NameFixes;
   readonly alike: readonly string[];
@@ -71,6 +72,11 @@ function readJson(file: string): unknown {
   return JSON.parse(readFileSync(file, 'utf8')) as unknown;
 }
 
+/** A file's bytes, as an array buffer of their own. */
+function bytesOf(file: string): ArrayBuffer {
+  return new Uint8Array(readFileSync(file)).buffer;
+}
+
 /** A live file's JSON, or null when it is not there or does not parse. */
 function liveJson(dir: string, file: string): unknown {
   try {
@@ -100,6 +106,7 @@ export function pagesInputs(
   return {
     meta: readJson(path.join(dataDir, staged.meta)),
     detailsIndex: readJson(path.join(dataDir, staged.detailsIndex)),
+    points: staged.points === undefined ? null : bytesOf(path.join(dataDir, staged.points)),
     shard: (name) => readJson(path.join(folder, name)),
     fixes,
     alike,

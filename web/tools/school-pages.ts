@@ -80,18 +80,23 @@ export const PAGE_PATHS: readonly string[] = [
 /** The details index's plain name (src/data/details-format.ts DETAILS_INDEX_PATH). */
 const DETAILS_INDEX = 'schools/details/index.json';
 const META = 'schools/meta.json';
+const POINTS = 'schools/points.bin';
 
 /** The staged directory's files under data/, by their published names. */
 export interface StagedFiles {
   readonly meta: string;
   readonly detailsIndex: string;
+  /** Where each school is, for the pages' "Near here"; a folder without it gives pages without one. */
+  readonly points?: string;
 }
 
 export function stagedFiles(dataDir: string): StagedFiles | null {
   const files = listDataFiles(dataDir);
   const meta = files.find((file) => plainPath(file) === META);
   const detailsIndex = files.find((file) => plainPath(file) === DETAILS_INDEX);
-  return meta === undefined || detailsIndex === undefined ? null : { meta, detailsIndex };
+  if (meta === undefined || detailsIndex === undefined) return null;
+  const points = files.find((file) => plainPath(file) === POINTS);
+  return { meta, detailsIndex, ...(points === undefined ? {} : { points }) };
 }
 
 /** The live roots a build names, first one first (src/pwa/config.ts checks them). */

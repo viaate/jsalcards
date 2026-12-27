@@ -218,3 +218,194 @@ describe('a state’s page says what is closed', () => {
     expect(page(files, 'districts/ks/alder')).toContain('location.replace("/?district=2000001")');
   });
 });
+
+/**
+ * Eleven districts in a row along a road, ten miles or so apart, from Kansas into Missouri, each
+ * with one school; a charter school's own district and an online one beside the first; a private
+ * school at the state line; and one far away.
+ */
+const ROAD: World = {
+  districts: [
+    ...Array.from({ length: 11 }, (_, i) => ({
+      id: `${i < 5 ? '20' : '29'}${String(i + 1).padStart(5, '0')}`,
+      name: `Mile ${String(i)} District`,
+    })),
+    { id: '2000050', name: 'Lantern Charter' },
+    { id: '2000051', name: 'Harbor Online' },
+    { id: '2000099', name: 'Far Prairie' },
+  ],
+  schools: [
+    ...Array.from({ length: 11 }, (_, i) => ({
+      name: `Mile ${String(i)} School`,
+      district: i,
+      lon: -95.4 + 0.185 * i,
+      lat: 39,
+    })),
+    { name: 'Lantern Charter School', district: 11, lon: -95.39, lat: 39, charter: true },
+    { name: 'Harbor Online School', district: 12, lon: -95.38, lat: 39, virtual: true },
+    { name: 'Far Prairie School', district: 13, lon: -101.5, lat: 39 },
+    { name: 'State Line Academy', district: null, lon: -94.59, lat: 39 },
+  ],
+};
+
+const road = (
+  days: Readonly<Record<string, readonly MadeRow[]>>,
+  change: Partial<RawInputs> = {},
+): Map<string, string> => build({ ...madeInputs(ROAD, MORNING, days), ...change });
+
+const nearIn = (html: string): string[] => lines(section(html, 'Near here'));
+const nearNames = (html: string): string[] =>
+  nearIn(html)
+    .filter((line) => line.includes(' mi'))
+    .map((line) => line.split(' · ')[0] ?? '');
+
+describe('a district’s and a school’s page say what is closed near here', () => {
+  it('names the 8 nearest districts, across the state line, each linked, and says none is closed', () => {
+    const files = road({});
+    const html = page(files, 'districts/ks/mile-4');
+    expect(nearIn(html)).toEqual([
+      'Near here',
+      'Mile 3 District · 9.9 mi',
+      'Mile 5 District · MO · 9.9 mi',
+      'Mile 2 District · 20 mi',
+      'Mile 6 District · MO · 20 mi',
+      'Mile 1 District · 30 mi',
+      'Mile 7 District · MO · 30 mi',
+      'Mile 0 District · 40 mi',
+      'Mile 8 District · MO · 40 mi',
+      'Nothing posted for these districts for Tue, Dec 1 or Wed, Dec 2.',
+    ]);
+    for (const [, href] of section(html, 'Near here').matchAll(/href="([^"]+)"/gu)) {
+      expect(files.has(`${(href ?? '').slice(1)}index.html`), href).toBe(true);
+    }
+    // From the other side the Kansas ones carry their state.
+    expect(nearIn(page(files, 'districts/mo/mile-5'))).toContain('Mile 4 District · KS · 9.9 mi');
+    // Under the page's own status and chance.
+    expect(html.indexOf('Latest status')).toBeLessThan(html.indexOf('Near here'));
+  });
+
+  it('says what is posted for each, and when it was read', () => {
+    const files = road({
+      [TODAY]: [
+        { school: 5, status: 0, reason: 0 },
+        { school: 8, status: 1, shift: 120 },
+      ],
+      [TOMORROW]: [{ school: 5, status: 1 }],
+    });
+    expect(nearIn(page(files, 'districts/ks/mile-4'))).toEqual([
+      'Near here',
+      'Mile 3 District · 9.9 mi',
+      'Mile 5 District · MO · 9.9 mi · Closed Tue, Dec 1 · Winter storm; Delayed start Wed, Dec 2',
+      'Mile 2 District · 20 mi',
+      'Mile 6 District · MO · 20 mi',
+      'Mile 1 District · 30 mi',
+      'Mile 7 District · MO · 30 mi',
+      'Mile 0 District · 40 mi',
+      'Mile 8 District · MO · 40 mi · Delayed start Tue, Dec 1 · 2-hour delay',
+      'No closing, delay or remote day posted for the others.',
+      'Updated Tue, Dec 1, 6:00 AM CST',
+    ]);
+    // A school's page: the four nearest, and any more of the eight with something posted.
+    expect(nearNames(page(files, 'schools/ks/mile-4'))).toEqual([
+      'Mile 3 District',
+      'Mile 5 District',
+      'Mile 2 District',
+      'Mile 6 District',
+      'Mile 8 District',
+    ]);
+    // A private school's is measured from the school itself.
+    expect(nearNames(page(files, 'schools/ks/state-line-academy'))).toEqual([
+      'Mile 4 District',
+      'Mile 5 District',
+      'Mile 3 District',
+      'Mile 6 District',
+      'Mile 8 District',
+    ]);
+  });
+
+  it('gives names and links alone where the live files are missing, old or another directory’s', () => {
+    const days = { [TODAY]: [{ school: 5, status: 0 as const }] };
+    const { closings } = madeInputs(ROAD, MORNING, days);
+    for (const change of [
+      { closings: null },
+      { builtAt: new Date('2026-12-01T13:31:00Z') },
+      { closings: { ...(closings as object), directory: { generated_on: '2025-01-01' } } },
+      {
+        closings: {
+          ...(closings as object),
+          directory: { generated_on: '2026-10-15', schools: 15, districts: 14 },
+        },
+      },
+    ]) {
+      const html = page(road(days, change), 'districts/ks/mile-4');
+      expect(nearIn(html)).toHaveLength(9);
+      expect(section(html, 'Near here')).not.toMatch(/Closed|posted|Updated/u);
+      expect(section(html, 'Latest status')).toContain('The latest status is on the live map.');
+    }
+  });
+
+  it('puts a charter or online school’s own district last, where too few others are near', () => {
+    const files = road({});
+    // Eight others within reach: neither is named, though both are nearest.
+    expect(nearNames(page(files, 'districts/ks/mile-0'))).not.toContain('Lantern Charter');
+    // Nothing within 100 miles: no section.
+    expect(page(files, 'districts/ks/far-prairie')).not.toContain('Near here');
+    const few: World = {
+      districts: ROAD.districts.slice(0, 3).concat(ROAD.districts[11] ?? []),
+      schools: ROAD.schools
+        .slice(0, 3)
+        .concat({ name: 'Lantern Charter School', district: 3, lon: -95.39, charter: true }),
+    };
+    const near = page(build(madeInputs(few, MORNING, {})), 'districts/ks/mile-0');
+    expect(nearNames(near)).toEqual(['Lantern Charter', 'Mile 1 District', 'Mile 2 District']);
+  });
+
+  it('has no such section without the schools’ places', () => {
+    for (const html of road({}, { points: null }).values()) expect(html).not.toContain('Near here');
+  });
+
+  it('gives the district its own status, and its schools’ where they differ', () => {
+    const files = small({
+      [TODAY]: [
+        { school: 0, status: 0 },
+        { school: 1, status: 0 },
+        { school: 3, status: 1 },
+      ],
+    });
+    const alder = page(files, 'districts/ks/alder');
+    expect(lines(section(alder, 'Latest status'))).toEqual([
+      'Latest status',
+      'Closed Tue, Dec 1',
+      'No closing, delay or remote day posted for Wed, Dec 2.',
+      'Updated Tue, Dec 1, 6:00 AM CST',
+    ]);
+    expect(section(alder, 'Schools in Alder Valley')).not.toContain('Closed');
+    const birch = page(files, 'districts/ks/birch');
+    expect(lines(section(birch, 'Latest status'))[1]).toBe(
+      'Delayed start Tue, Dec 1 · 1 of 2 schools',
+    );
+    expect(lines(section(birch, 'Schools in Birch Creek'))).toEqual([
+      'Schools in Birch Creek',
+      'Birch Elementary · Exampleton · Delayed start Tue, Dec 1',
+      'Birch High · Exampleton',
+    ]);
+  });
+});
+
+describe('every page is a few clicks from the list of states', () => {
+  it('reaches each district and school in four at most', () => {
+    const files = road({});
+    const clicks = new Map([['schools/index.html', 0]]);
+    for (const [file, n] of clicks) {
+      for (const [, href] of (files.get(file) ?? '').matchAll(
+        /<a href="\/([^"?]+\/)(?:\?[^"]*)?"/gu,
+      )) {
+        const next = `${href ?? ''}index.html`;
+        if (!clicks.has(next)) clicks.set(next, n + 1);
+      }
+    }
+    const pages = [...files.keys()].filter((file) => file.endsWith('index.html'));
+    expect(pages.length).toBeGreaterThan(30);
+    for (const file of pages) expect(clicks.get(file), file).toBeLessThanOrEqual(4);
+  });
+});

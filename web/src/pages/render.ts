@@ -15,8 +15,8 @@ import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
 import type { Block } from './lines.ts';
-import { byCounty, LIST_WHOLE, postText } from './posted.ts';
-import type { DayEntry, StatePosts } from './posted.ts';
+import { byCounty, LIST_WHOLE, postLine, postText, saidDays } from './posted.ts';
+import type { DayEntry, StatePosts, UnitPosts } from './posted.ts';
 import { INDEX_PATH } from './slug.ts';
 
 /** The site's own address, which every canonical address starts with. */
@@ -30,6 +30,17 @@ export interface NearbyEntry {
   readonly path: string;
   readonly town: string | null;
   readonly metres: number;
+}
+
+/** A district near a page's own place (near.ts), as the page lists it. */
+export interface NearDistrict {
+  readonly name: string;
+  readonly path: string;
+  /** Its state's code, where that is another than the page's. */
+  readonly state: string | null;
+  readonly metres: number;
+  /** What is posted for it, or null where no page may say. */
+  readonly posts: UnitPosts | null;
 }
 
 /** A school, as its page and the lists show it. */
@@ -52,6 +63,8 @@ export interface SchoolEntry {
   readonly district: DistrictRef | null;
   readonly path: string;
   readonly nearby: readonly NearbyEntry[];
+  /** The districts near it, nearest first; empty where the build does not know its place. */
+  readonly near: readonly NearDistrict[];
   readonly status: Block | null;
   readonly chance: Block | null;
   /** Its district's past winters, or a private school's own (history.ts), or null for none. */
@@ -74,6 +87,10 @@ export interface DistrictEntry extends DistrictRef {
   readonly state: string;
   readonly stateName: string;
   readonly members: readonly SchoolEntry[];
+  /** What each of its schools has posted, by its position, where not all have the same. */
+  readonly memberPosts: ReadonlyMap<number, UnitPosts>;
+  readonly near: readonly NearDistrict[];
+  readonly status: Block | null;
   readonly chance: Block | null;
   /** Its own past winters (history.ts), or null for none. */
   readonly past: readonly PastPart[] | null;
@@ -356,6 +373,45 @@ function listItem(path: string, name: string, after: readonly (string | null)[])
   return `<li>${link(path, name)}${rest.length === 0 ? '' : escapeHtml(`${DOT}${rest.join(DOT)}`)}</li>`;
 }
 
+/**
+ * The districts near a page's place, each with what is posted for it. Where nothing is posted for
+ * any, one line says so; where the live file could not be read, the names and links alone.
+ */
+function nearSection(near: readonly NearDistrict[]): string {
+  if (near.length === 0) return '';
+  const known = nearSections.get(near);
+  if (known !== undefined) return known;
+  const section = nearMarkup(near);
+  nearSections.set(near, section);
+  return section;
+}
+
+/** The sections made, by their list: a district's schools share one. */
+const nearSections = new WeakMap<readonly NearDistrict[], string>();
+
+function nearMarkup(near: readonly NearDistrict[]): string {
+  const items = near.map((district) => {
+    const posts = district.posts?.posts ?? [];
+    return listItem(district.path, district.name, [
+      district.state,
+      format.miles(district.metres),
+      posts.length === 0 ? null : posts.map(postLine).join('; '),
+    ]);
+  });
+  const known = near.every((district) => district.posts !== null);
+  const posted = near.filter((district) => (district.posts?.posts.length ?? 0) > 0);
+  const first = posted[0]?.posts ?? near[0]?.posts ?? null;
+  let tail = '';
+  if (first !== null && posted.length > 0) {
+    const others =
+      known && posted.length < near.length ? `<p>${escapeHtml(pagesCopy.nothingElseNear)}</p>` : '';
+    tail = `${others}${updatedLine(first)}`;
+  } else if (first !== null && known) {
+    tail = `<p>${escapeHtml(pagesFormat.nothingNear(saidDays(first.today)))}</p>`;
+  }
+  return `<section><h2>${escapeHtml(pagesCopy.nearHere)}</h2><ul>${items.join('')}</ul>${tail}</section>`;
+}
+
 // Schools ----------------------------------------------------------------------------------
 
 /** The schema.org type of a school by its grades: ElementarySchool, MiddleSchool, HighSchool. */
@@ -467,6 +523,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
       ),
     ),
     `<p class="map">${link(`/?school=${school.id}`, pagesFormat.openOnMap(school.name))}</p>`,
+    nearSection(school.near),
     pastSection(school.past),
     facts.length === 0
       ? ''
@@ -516,8 +573,18 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
 
 // Districts, states and the list of states ---------------------------------------------------
 
-function memberItems(schools: readonly SchoolEntry[]): string {
-  return `<ul>${schools.map((school) => listItem(school.path, school.name, [school.city])).join('')}</ul>`;
+function memberItems(
+  schools: readonly SchoolEntry[],
+  posts: ReadonlyMap<number, UnitPosts> = new Map(),
+): string {
+  const items = schools.map((school) => {
+    const posted = posts.get(school.index)?.posts ?? [];
+    return listItem(school.path, school.name, [
+      school.city,
+      posted.length === 0 ? null : posted.map(postLine).join('; '),
+    ]);
+  });
+  return `<ul>${items.join('')}</ul>`;
 }
 
 export function districtPage(district: DistrictEntry, statePath: string, css: string): string {
@@ -534,16 +601,23 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
   const body = [
     `<h1>${escapeHtml(district.name)}</h1>`,
     `<p class="kind">${escapeHtml(pagesFormat.districtIn(district.stateName))}</p>`,
+    blockSection(pagesCopy.latestStatus, district.status, pagesCopy.statusMissing),
     blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
     `<p class="map">${link(`/?district=${district.id}`, pagesFormat.openOnMap(district.name))}</p>`,
+    nearSection(district.near),
     pastSection(district.past),
-    `<section><h2>${escapeHtml(pagesFormat.schoolsIn(district.name))}</h2>${memberItems(district.members)}</section>`,
+    `<section><h2>${escapeHtml(pagesFormat.schoolsIn(district.name))}</h2>${memberItems(district.members, district.memberPosts)}</section>`,
   ].join('');
   return page(
     {
       ...frame,
       app: districtApp(district),
-      jsonLd: pageLd('CollectionPage', district.path, newestOf([district.chance]), null),
+      jsonLd: pageLd(
+        'CollectionPage',
+        district.path,
+        newestOf([district.status, district.chance]),
+        null,
+      ),
       body,
     },
     css,

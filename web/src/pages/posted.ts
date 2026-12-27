@@ -19,7 +19,7 @@ import { pagesFormat } from '../copy-pages.ts';
 import type { LocalDate } from '../types/generated/index.ts';
 import { closingsAt, nextDay, postedRows, rowDetail, rowReason } from './lines.ts';
 import { schoolZoneOf, statusAt, statusKey } from './lines.ts';
-import type { LiveContext } from './lines.ts';
+import type { Block, LiveContext } from './lines.ts';
 
 const DOT = ' · ';
 
@@ -146,6 +146,27 @@ export function saidDays(today: LocalDate): LocalDate[] {
   let next = nextDay(today);
   while (weekend(next)) next = nextDay(next);
   return weekend(today) ? [next] : [today, next];
+}
+
+/**
+ * A district's status as its page says it: a line for each status posted for a day, and one for
+ * today and for the next school day where nothing is; null where no page may say.
+ */
+export function districtBlock(unit: UnitPosts | null): Block | null {
+  if (unit === null) return null;
+  const rows = [
+    ...unit.posts.map((post) => ({ day: post.day, status: post.status, line: postLine(post) })),
+    ...saidDays(unit.today)
+      .filter((day) => !unit.posts.some((post) => post.day === day))
+      .map((day) => ({ day, status: null, line: pagesFormat.nothingPosted(day) })),
+  ].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  return {
+    lines: rows.map((row) => row.line),
+    at: unit.at,
+    generatedAt: unit.generatedAt,
+    timeZone: unit.timeZone,
+    days: rows.map((row) => ({ day: row.day, status: row.status })),
+  };
 }
 
 /** A district or a school on a state's list. */
