@@ -1,6 +1,65 @@
 # Step 1, built and tested (part of side/onescreen)
 
-STEP 1 IS BUILT AND COMMITTED (not pushed; no GitHub run started; nothing sent)
+**What side/onescreen holds (22260bcbe, base 3614c194b):** the dots at every zoom, the marker carried by the map, the two faults of Call it, step 1 with the five points below.
+Core tests on exactly that commit: 1184 (1183 XCTest and one Swift Testing), 0 failures in both zones; goldens match in both zones; check-ios clean. The kit was compiled on a Mac for the dots
+and the marker each by itself; the join of both is still being looked at, and what that finds comes as further commits on the same branch: fetch it before you begin a new step.
+two/RowWordsTests.swift is now the form with the real row (+2 to the count).
+
+## Five points changed after step 1 (1c9ec88f5): where they differ from the text below, these hold
+1. **`PanelHeights.onMap`:** the row stands at least rest + 60, rounded up to whole points, and never lower than the tab bar's top.
+   - On 320 x 568 with rest 237, a box of 203 and one of 260 both give [237, 297]. A list that lies between is left out.
+   - In a window with less than 60 between the rest and the bar there is still one place only. None of the 13 test phones, nor 320 x 568, is that short.
+   - At 297 a box of 203 ends 13 points under the bar's top, so its last words can be covered.
+2. **Tomorrow, posted on an earlier day:** "Tomorrow" alone. "Earlier" goes by the viewer's clock, the same one the posted time is told by. A late start keeps "Tomorrow · 2-hour delay".
+3. **Offline:** any `offline` that is not nil turns the "can't reach" line into the town.
+   - `offline` must now be only what the pill says about the connection. Step 4 must pass nil when the pill shows just the day.
+4. **Today after 3:30 PM:** the word is `CardLines.when(.today)`, "Today", which the app already has. No new words.
+5. **`testNothingPosted`:** "No school today", "Open today" and "No closing or delay on file" are typed. A fixture that leads with something else now fails.
+   - tour-calm was the one skipped in silence. It is a chance, so it is held in `testAChance` as "Chance of no school Tuesday", "2%".
+
+### Two readings, both confirmed by the main chat
+- **Point 3:** I applied it only where the gray line would itself be about the connection. Taken word for word, an offline phone with a kept closing would say "Sampleton, MI / Closed" and lose the day, against points 2 and 4. So closings, chances and "nothing" keep their own lines offline.
+- **Point 4:** a closing for today posted the evening before says "Today" alone after 3:30 PM, as in point 2. With Inter as the stand-in, "Today · Posted Wed, Dec 30, 10:48 PM" is about 257 wide, against about 253 beside "Remote" on a 375 phone.
+
+One old assertion is gone because point 3 reverses it: a pill text that was not the model's own line used to leave that line standing.
+
+### The row's words, as they are now
+These come from the real models. Name is "Synthetic Middle School B" except in the last line. (c) = clock glyph.
+
+| State | Gray line | Word |
+|---|---|---|
+| Closed today, before 3:30 PM | (c) Posted 5:40 AM | Closed |
+| Same, posted the evening before | (c) Posted Mon, Jan 11, 7:00 PM | Closed |
+| Closed today, time unknown | Tuesday, January 12 | Closed |
+| Late start today | 2-hour delay · Starts at 10:00 AM | Delayed |
+| Early dismissal today | Dismissal at 12:30 PM · 2 hours early | Early |
+| Remote today | (c) Posted 6:05 AM | Remote |
+| Closed today, from 3:30 PM (also Friday) | Today · Posted 5:40 AM | Closed |
+| Same, posted the evening before | Today | Closed |
+| Late start today, from 3:30 PM | Today · 2-hour delay | Delayed |
+| Early dismissal today, from 3:30 PM | Today · Dismissal at 12:30 PM | Early |
+| Remote today, from 3:30 PM | Today · Posted 6:05 AM | Remote |
+| Closed tomorrow, posted today | Tomorrow · Posted 7:12 PM | Closed |
+| Closed tomorrow, posted earlier (Sunday, posted Friday) | Tomorrow | Closed |
+| Closed tomorrow, time unknown | Tomorrow | Closed |
+| Late start tomorrow, whenever posted | Tomorrow · 2-hour delay | Delayed |
+| Both days closed, 1 PM | (c) Posted 5:40 AM | Closed |
+| Both days closed, 7:15 PM | Tomorrow · Posted 7:12 PM | Closed |
+| Day neither today nor tomorrow (guard only) | that day's line | Closed / Delayed |
+| Chance | Chance of no school Tuesday | 62%, plain ink |
+| Weekend today | No school today | none |
+| Friday from 3:30 PM, nothing posted | No school tomorrow | none |
+| School says it is open | Open today | none |
+| School day, nothing posted | No closing or delay on file | none |
+| Loading, no page yet, or day can't be said | Sampleton, MI | none |
+| Out of reach, pill says nothing of it | Snowlight can’t reach its data right now. | none |
+| Out of reach, pill tells of the connection | Sampleton, MI | none |
+| Any closing, chance or "nothing" with the pill offline | unchanged | unchanged |
+| No school picked | none; the name place says "Pick your school" | none |
+
+If a chance for tomorrow leads after 3:30 PM, the row shows that chance and not today's closing, as the page does.
+
+## The report of step 1, as it was written at 171cc1a4d
 
 **Head:** 171cc1a4d6c746018da618954793964a3a2fe632 on wip-onescreen, in /home/user/wt/onescreen. It is one commit on 09ba6ab4c, "The row, its places and the map's place in a grown window, reckoned and tested". The worktree is clean. No kit file was changed, so nothing on the screen changes.
 

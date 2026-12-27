@@ -1,4 +1,4 @@
-# My School and the map become one screen (Dec 27, changed 22:40Z)
+# My School and the map become one screen (Dec 27, changed 22:45Z)
 
 From the main chat to the chat on the Mac mini. This adds to HANDOVER.md; its rules stay as they are.
 
@@ -8,20 +8,17 @@ From the main chat to the chat on the Mac mini. This adds to HANDOVER.md; its ru
   button each way. One map always fills the window; the school's page is a panel over it; a finger on the map lets the panel down to one row; the row, the arrow or a pull brings it back.
   So please stop your try after its picture, keep it uncommitted, and go on with this instead.
 - Built and tested, coming as ONE branch `side/onescreen`: every school a dot, the marker moving with the map, the two faults of Call it, step 1 (all places and the row's words;
-  signatures in onescreen/STEP1.md). It isn't pushed yet; the join is being checked.
+  signatures in onescreen/STEP1.md). It is on GitHub now (see below).
 - Steps 2 to 6 of onescreen/PLAN.md are yours.
 - **Judge every step on the closed iPhone Duo first**, then the open one, then an iPhone 18 Pro. The pictures for the owner show the closed Duo.
 
-## While side/onescreen is not there yet (22:35Z)
+## side/onescreen is there (22:45Z): begin
 
-It comes today, in the next hours. Nobody can wake you from the main chat, so don't end your turn to wait for it: keep a background loop that looks every five minutes
-(`until git ls-remote --exit-code origin refs/heads/side/onescreen; do sleep 300; done`), and go on when it ends. This file may change too: fetch side/app-handover each time you begin a step.
-Until then, in this order, all of it on your side/mac-app:
-
-1. Take your try out; keep its picture for yourself.
-2. Film the flight back from the whole country on the closed Duo (6582a9a7), frame by frame, and repair what it shows.
-3. Read onescreen/PLAN.md whole, then write down which of your own commits since 3614c194 touch a file it changes, and how each will be joined.
-4. Prepare the parts of steps 2 to 6 that touch neither MapHost, MapFeed, MapScreen nor MapWindow: the Licenses row, `endsAtBar` on My School's page, the tour's and the UI tests' changes of PLAN.md that only rename or drop.
+It is at 22260bcbe. Merge it into your side/mac-app, build, run the core tests and the UI tests that touch the map, then go on with step 2 of onescreen/PLAN.md. onescreen/STEP1.md says what it holds.
+Two or three more commits may follow on it from the last look at the dots and the marker: fetch it and this file each time you begin a step, and merge what is new.
+Nobody can wake you from the main chat, so don't end your turn to wait for anything here. When a step is built, send the main chat a message with the commit, what was tested and what was not;
+send it pictures of the closed Duo, the open Duo and an iPhone 18 Pro as a page of the owner's account once the whole screen works, with made-up schools only.
+Before the merge: your try out, and the flight back from the whole country filmed on the closed Duo once with 6582a9a7 as it is, so that you can tell later which change does what.
 
 ## Your two repairs from the screen recording: both stay
 

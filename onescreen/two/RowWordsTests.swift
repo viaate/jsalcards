@@ -10,25 +10,9 @@ final class RowWordsTests: XCTestCase {
     private static let quiet = ["light-map-quiet.txt"]
     private static let nobody = ["light-map.txt", "light-map-offline.txt", "light-map-updated.txt", "light-map-unreached.txt"]
 
-    // STAND-IN for `schoolRow` (Screens/SchoolRow.swift), by the table of PLAN 2.4, for the leads these launches have.
-    // With the real one here this function goes, and `row(of:)` below reads shownTexts(in: schoolRow(model, kept: kept, offline: nil)).
-    private func standIn(_ model: MySchoolModel, kept: PickRow?) throws -> [String] {
-        let name = try XCTUnwrap(model.header?.name)
-        switch model.lead {
-        case .posted(let said):
-            return [name, said.fact ?? said.posted ?? said.day, CardLines.short(said.status)].map { $0.drawnString }
-        case .nothing(let said):
-            return [name, CardLines.nothing(said.line, off: said.off)].map { $0.drawnString }
-        case .held:
-            return [name, try XCTUnwrap(kept?.place)].map { $0.drawnString }
-        default:
-            XCTFail("\(model.lead)")
-            return []
-        }
-    }
-
+    /// The real row, with nothing said of the connection.
     private func row(of model: MySchoolModel, kept: PickRow? = nil) throws -> [String] {
-        return try standIn(model, kept: kept)
+        return shownTexts(in: schoolRow(model, kept: kept, offline: nil)).map { $0.drawnString }
     }
 
     private func hold(_ files: [String], end with: [String], line: UInt = #line) throws {
@@ -50,7 +34,9 @@ final class RowWordsTests: XCTestCase {
         XCTAssertEqual(quiet, ["Synthetic Middle School B", "Sampleton, MI"])
         try hold(Self.closed, end: closed + [label])
         try hold(Self.quiet, end: quiet + [label])
-        try hold(Self.nobody, end: [AppWords.pickYourSchool.drawnString, label])
+        let none = shownTexts(in: schoolRow(nil, kept: nil, offline: nil)).map { $0.drawnString }
+        XCTAssertEqual(none, ["Pick your school"])
+        try hold(Self.nobody, end: none + [label])
     }
 
     func testTheRowUnderAMovedMap() throws {
