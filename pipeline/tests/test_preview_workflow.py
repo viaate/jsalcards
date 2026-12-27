@@ -450,6 +450,33 @@ def test_the_live_files_are_fetched_from_the_page_s_root_just_before_the_build(
     assert len([s for s in build_steps if FETCH_LIVE in _run(s)]) == 1
 
 
+def test_what_the_last_build_saw_is_read_before_the_build_and_kept_after_the_checks(
+    build_steps: list[Step],
+) -> None:
+    """A page's lastmod (web/src/pages/changes.ts) needs the last build's record: restored just
+    before the site is built, saved once the built site has passed its checks, and never a reason
+    for the deploy to stop or to wait long."""
+    restore = _index_uses(build_steps, "actions/cache/restore")
+    save = _index_uses(build_steps, "actions/cache/save")
+    build = _index(build_steps, SITE_BUILD)
+    assert restore == build - 1
+    assert _index(build_steps, "test -f dist/data/files.json") < save
+    assert save < _index_uses(build_steps, "actions/upload-pages-artifact")
+    for step in (build_steps[restore], build_steps[save]):
+        assert step["continue-on-error"] is True
+        assert step["timeout-minutes"] == 2
+    kept = "page-changes-"
+    assert build_steps[restore]["with"] == {
+        "path": "web/.pages",
+        "key": f"{kept}newest",
+        "restore-keys": kept,
+    }
+    assert build_steps[save]["with"] == {
+        "path": "web/.pages",
+        "key": f"{kept}${{{{ hashFiles('web/.pages/**') }}}}",
+    }
+
+
 def test_the_pages_check_keys_on_the_lock_and_runs_before_the_upload(
     build_steps: list[Step],
 ) -> None:

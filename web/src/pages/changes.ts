@@ -1,0 +1,113 @@
+/**
+ * When each page last really changed: the lastmod its sitemap gives and its JSON-LD's
+ * dateModified. A search engine trusts a lastmod only where it is always right, and the site is
+ * built every few minutes with the files' newest times, so the time of a file or of a build says
+ * nothing. What counts as a change, for a school's page and a district's:
+ *
+ * - a closing, delay, remote day or early dismissal posted, changed or taken down, or over as its
+ *   day ends (lines.ts statusBlock's key: the rows themselves, never the line that says nothing is
+ *   posted, which only names another day);
+ * - a chance for another day (chanceBlock's key: the day; the number alone, which moves with every
+ *   forecast, is no change);
+ * - what the page says of the school or the district itself: a new directory, or past winters
+ *   that a new standing file changed.
+ *
+ * One build cannot tell a change: each keeps what it saw of every page (`file`), and the next
+ * reads it. A part that a build cannot say (its live file not read, or for the facts the past
+ * winters' files) is kept as it was seen last and is no change. A page seen for the first time, or by a build that has no record to compare
+ * with, has no known time, and gets no lastmod until something of it changes.
+ */
+
+/** What a page says that counts, each part made short; null for one this build cannot say. */
+export interface PageKeys {
+  readonly status: string | null;
+  readonly chance: string | null;
+  readonly facts: string | null;
+}
+
+/** What a page is remembered by: its keys, and when it last changed in seconds, 0 where unknown. */
+type Seen = readonly [
+  status: string | null,
+  chance: string | null,
+  facts: string | null,
+  at: number,
+];
+
+/** The record a build keeps for the next. */
+export interface ChangesFile {
+  readonly schema_version: 1;
+  readonly pages: Readonly<Record<string, Seen>>;
+}
+
+function isSeen(value: unknown): value is Seen {
+  if (!Array.isArray(value) || value.length !== 4) return false;
+  const keys = value.slice(0, 3) as unknown[];
+  return (
+    keys.every((key) => key === null || typeof key === 'string') && Number.isSafeInteger(value[3])
+  );
+}
+
+/** The record of an earlier build, or null for none, or one this build cannot read. */
+function recordOf(value: unknown): Readonly<Record<string, unknown>> | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const file = value as Partial<ChangesFile>;
+  if (file.schema_version !== 1 || typeof file.pages !== 'object') return null;
+  return file.pages;
+}
+
+/** One build's look at every page, beside the last build's. */
+export class PageChanges {
+  readonly #before: Readonly<Record<string, unknown>> | null;
+  readonly #after: Record<string, Seen> = {};
+  readonly #now: number;
+  /** How many pages this build found changed. */
+  changed = 0;
+  /** How many have a known time. */
+  dated = 0;
+
+  /** `before` is what the last build's `file` gave, as read; `builtAt`, when this build ran. */
+  constructor(before: unknown, builtAt: Date) {
+    this.#before = recordOf(before);
+    this.#now = Math.floor(builtAt.getTime() / 1000);
+  }
+
+  /** When the page of this NCES id last changed, this build included; null where it is unknown. */
+  see(id: string, keys: PageKeys): Date | null {
+    const found = this.#before?.[id];
+    const before = isSeen(found) ? found : null;
+    const status = keys.status ?? before?.[0] ?? null;
+    const chance = keys.chance ?? before?.[1] ?? null;
+    const facts = keys.facts ?? before?.[2] ?? null;
+    const differs = (was: string | null | undefined, is: string | null): boolean =>
+      typeof was === 'string' && is !== was;
+    const changed =
+      before !== null &&
+      (differs(before[0], status) || differs(before[1], chance) || differs(before[2], facts));
+    const at = changed ? this.#now : (before?.[3] ?? 0);
+    this.#after[id] = [status, chance, facts, at];
+    if (changed) this.changed++;
+    if (at > 0) this.dated++;
+    return at > 0 ? new Date(at * 1000) : null;
+  }
+
+  /** What this build saw, for the next. */
+  file(): ChangesFile {
+    return { schema_version: 1, pages: this.#after };
+  }
+}
+
+/** A value's words made short, to compare with another build's: the same words, the same key. */
+export function shortKey(value: unknown): string {
+  // cyrb53: 53 bits, so two of a page's versions never meet by chance.
+  const text = JSON.stringify(value);
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}

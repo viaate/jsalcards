@@ -115,7 +115,11 @@ export default defineConfig(({ mode }) => {
         root: import.meta.dirname,
         ...(process.env.SNOWLIGHT_PAGES_LIVE === undefined
           ? {}
-          : { liveDir: process.env.SNOWLIGHT_PAGES_LIVE }),
+          : {
+              liveDir: process.env.SNOWLIGHT_PAGES_LIVE,
+              // A build with live files of its own keeps its record with them.
+              seenDir: `${process.env.SNOWLIGHT_PAGES_LIVE}/.pages`,
+            }),
       }),
       // Where MapLibre's page module is built to, for the map to ask for it ahead of running it.
       maplibreUrl(),

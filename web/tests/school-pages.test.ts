@@ -23,6 +23,7 @@ import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
 import { buildPages, ownName, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
+import type { ChangesFile } from '../src/pages/changes';
 import { pastWinters } from '../src/pages/history';
 import { liveContext, standingFor } from '../src/pages/lines';
 import { tieBreaks } from '../src/pages/render';
@@ -107,6 +108,17 @@ function build(overrides: Partial<RawInputs> = {}): Map<string, string> {
     files.set(file, text);
   });
   return files;
+}
+
+/** What a build that found something else on every page would have kept (src/pages/changes.ts). */
+function seenOtherwise(): unknown {
+  let kept: ChangesFile | null = null;
+  build({ keep: (file) => (kept = file) });
+  const { pages } = kept as unknown as ChangesFile;
+  return {
+    schema_version: 1,
+    pages: Object.fromEntries(Object.entries(pages).map(([id, seen]) => [id, seen.with(2, '')])),
+  };
 }
 
 function pageOf(files: Map<string, string>, address: string): string {
@@ -217,6 +229,7 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
           root: WEB,
           indexFile,
           liveDir: path.join(root, 'no-live'),
+          seenDir: path.join(root, 'seen'),
         });
         (plugin.configResolved as (config: unknown) => void)({
           root,
@@ -276,6 +289,7 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
         root: WEB,
         indexFile,
         liveDir: path.join(root, 'no-live'),
+        seenDir: path.join(root, 'seen'),
       };
       const config = {
         root,
@@ -1368,7 +1382,8 @@ describe('JSON-LD', () => {
   ]);
 
   it('says only what the page shows, with no license or citation property', () => {
-    const files = build();
+    // Every page changed since a build that saw other facts of each: all but the lists are dated.
+    const files = build({ seen: seenOtherwise() });
     const sitemaps = [...files.entries()].filter(([file]) => file.startsWith('sitemaps/'));
     for (const [file, html] of HTML(files)) {
       const data = jsonLd(html);
@@ -1409,8 +1424,97 @@ describe('JSON-LD', () => {
       expect(entry?.[1]).toBe(data.dateModified);
     }
     const school = jsonLd(schoolOf(files, SHAWNEE_MISSION_EAST));
-    expect(school.dateModified).toBe('2026-12-01T11:50:00Z');
+    expect(school.dateModified).toBe('2026-12-01T12:00:00Z');
     expect((school.about as Record<string, unknown>)['@type']).toBe('HighSchool');
+  });
+});
+
+describe('a page’s lastmod (src/pages/changes.ts)', () => {
+  const at = (time: string): Date => new Date(`2026-12-01T${time}:00Z`);
+  const DAYS = ['2026-12-01', '2026-12-02'] as const;
+  const FORECAST = [0.62, 0.2, 0.3, 0.1] as const;
+  const SCHOOL = '201164001574';
+  const DISTRICT = '2011640';
+
+  /** The next build after one that saw `seen`: each page's lastmod by its id, and what it saw. */
+  function next(
+    seen: unknown,
+    overrides: Partial<RawInputs>,
+  ): { lastmod: Map<string, string | null>; seen: unknown; files: Map<string, string> } {
+    let kept: unknown = null;
+    const files = build({ ...overrides, seen, keep: (file) => (kept = file) });
+    const lastmod = new Map<string, string | null>();
+    for (const [file, xml] of files) {
+      if (!file.startsWith('sitemaps/')) continue;
+      for (const [, page = '', time] of xml.matchAll(
+        /<loc>[^<]*?([^</-]+)\/<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?/gu,
+      )) {
+        lastmod.set(page, time ?? null);
+      }
+    }
+    return { lastmod, seen: JSON.parse(JSON.stringify(kept)), files };
+  }
+
+  it('is left out until a page changes, and never moves with a file’s or a build’s time', () => {
+    const first = next(null, {});
+    expect([...first.lastmod.values()].filter((time) => time !== null)).toEqual([]);
+    expect(first.files.get('sitemap.xml')).not.toContain('<lastmod>');
+    // Newer files that say the same, another chance for the same day, five minutes on.
+    const second = next(first.seen, {
+      builtAt: at('12:05'),
+      closings: closings('2026-12-01T12:03:00Z', {
+        '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
+        '2026-12-02': [{ school: NORTH, status: 1, shift: 120, ago: 5 }],
+      }),
+      predictions: predictions('2026-12-01T12:02:00Z', DAYS, [0.44, 0.1, 0.5, 0.1]),
+    });
+    expect([...second.lastmod.values()].filter((time) => time !== null)).toEqual([]);
+    expect(second.seen).toEqual(first.seen);
+  });
+
+  it('moves for the one school whose closing was taken down, in its page and its sitemap alike', () => {
+    const first = next(null, {});
+    const second = next(first.seen, {
+      builtAt: at('12:05'),
+      closings: closings('2026-12-01T12:03:00Z', {
+        '2026-12-02': [{ school: NORTH, status: 1, shift: 120, ago: 5 }],
+      }),
+    });
+    const dated = [...second.lastmod].filter(([, time]) => time !== null);
+    expect(dated).toEqual([[SCHOOL, '2026-12-01T12:05:00Z']]);
+    const page = jsonLd(schoolOf(second.files, SHAWNEE_MISSION_EAST));
+    expect(page.dateModified).toBe('2026-12-01T12:05:00Z');
+    expect(jsonLd(schoolOf(second.files, BELINDER)).dateModified).toBeUndefined();
+    // And it stays there, build after build, a build with no live file among them.
+    const blind = next(second.seen, { builtAt: at('12:10'), closings: null, predictions: null });
+    expect(blind.lastmod.get(SCHOOL)).toBe('2026-12-01T12:05:00Z');
+    expect([...blind.lastmod.values()].filter((time) => time !== null)).toHaveLength(1);
+  });
+
+  it('moves for a chance’s new day, on the district’s page and its schools’', () => {
+    const none = { closings: closings('2026-12-01T11:50:00Z', {}) };
+    const first = next(null, none);
+    const second = next(first.seen, {
+      ...none,
+      builtAt: new Date('2026-12-02T12:00:00Z'),
+      closings: closings('2026-12-02T11:50:00Z', {}),
+      predictions: predictions('2026-12-02T11:30:00Z', ['2026-12-02', '2026-12-03'], FORECAST),
+    });
+    expect(second.lastmod.get(SCHOOL)).toBe('2026-12-02T12:00:00Z');
+    expect(second.lastmod.get(DISTRICT)).toBe('2026-12-02T12:00:00Z');
+    // The lists show neither a status nor a chance.
+    expect(second.lastmod.get('ks')).toBeNull();
+  });
+
+  it('moves for a school the directory says something new of', () => {
+    const first = next(null, {});
+    const rows = ROWS.map((row, i) => (i === BELINDER ? row.with(13, 401) : row));
+    const second = next(first.seen, {
+      builtAt: at('12:05'),
+      shard: () => ({ ...(shard() as object), rows }),
+    });
+    const dated = [...second.lastmod].filter(([, time]) => time !== null);
+    expect(dated).toEqual([[ROWS[BELINDER]?.[0], '2026-12-01T12:05:00Z']]);
   });
 });
 

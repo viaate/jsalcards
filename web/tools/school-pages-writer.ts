@@ -39,6 +39,8 @@ export interface PagesInputs {
   readonly builtAt: Date;
   readonly css: string;
   readonly live?: string;
+  readonly seen?: unknown;
+  readonly keep?: (seen: object) => void;
 }
 
 export interface PagesBuilder {
@@ -62,7 +64,16 @@ export interface PagesJob {
   readonly live?: string;
   /** The build's folder, which the pages are written into. */
   readonly outDir: string;
+  /** The folder of what the last build saw of every page (SEEN_FILE), outside the site. */
+  readonly seenDir: string;
 }
+
+/**
+ * What the last build saw of each page (src/pages/changes.ts), read as a build starts, and what
+ * this one saw written in its place, for the next. The deploy keeps it from run to run
+ * (.github/workflows/preview.yml); a build that finds none dates no page.
+ */
+export const SEEN_FILE = 'seen.json';
 
 /** What the writer sends the build: the counts for its log, or why it stopped. */
 export type PagesReply = { readonly summary: object } | { readonly error: string };
@@ -169,7 +180,15 @@ async function writePages(job: PagesJob): Promise<object> {
     new Date(job.builtAt),
     builder.PAGE_CSS,
   );
-  const inputs = job.live === undefined ? read : { ...read, live: job.live };
+  const inputs: PagesInputs = {
+    ...read,
+    ...(job.live === undefined ? {} : { live: job.live }),
+    seen: liveJson(job.seenDir, SEEN_FILE),
+    keep: (seen) => {
+      mkdirSync(job.seenDir, { recursive: true });
+      writeFileSync(path.join(job.seenDir, SEEN_FILE), JSON.stringify(seen));
+    },
+  };
   const write = pagesWriter(job.outDir);
   const summary = builder.buildPages(inputs, write);
   write(inputs.css.slice(1), builder.PAGE_CSS);

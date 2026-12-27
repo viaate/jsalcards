@@ -16,7 +16,7 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
-| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod |
+| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below) |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
 | `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, the name lists and id files, and the credit request |
 
@@ -101,6 +101,26 @@ while its page said it was closed for a power outage. So the open site now has:
   indexed, carries no credit line, and is written apart from `index.html` and the map's scripts.
 - **`/llms.txt`** names the id files beside the name lists, and says: "Never guess a page's
   address; take it from the name lists or the id files."
+
+## When a page last changed
+
+A search engine trusts a sitemap's lastmod only where it is right every time, and the site is
+rebuilt every few minutes with live files of new times, so neither time is one. A page's lastmod
+(`src/pages/changes.ts`), and its JSON-LD's `dateModified`, the same instant, is when a build
+first found the page saying something new:
+
+- a closing, delay, remote day or early dismissal posted, changed or taken down, or over;
+- a chance for another day. The number alone moves with every forecast and is no change;
+- the school's or the district's own facts, by a new directory or a new standing file (its past
+  winters).
+
+Each build keeps what it saw of every page in `web/.pages/seen.json` (5.4 MB for the 136,438
+pages of Dec 27; about 0.5 s of the build), and the next reads it. `preview.yml` carries it from
+run to run in the Actions cache, under `page-changes-<hash of its content>`, so a build that saw
+nothing new keeps nothing new. A live file that a build could not read changes nothing. A page seen for
+the first time, and every page when the record is lost, has no lastmod until something of it
+changes; the lists (`/schools/`, a state's) never have one. The `Updated` times on the page are the
+files' own, as before.
 
 ## When the pages are built
 

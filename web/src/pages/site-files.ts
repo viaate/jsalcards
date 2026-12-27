@@ -6,8 +6,8 @@
  * - /sitemap.xml, a sitemap index naming each sitemap with its lastmod;
  *   /sitemaps/schools-<n>.xml (SITEMAP_URLS a file), /sitemaps/districts-<n>.xml and
  *   /sitemaps/hubs-1.xml (the map, /schools/, each state and each state's private schools).
- *   A page's lastmod is the newest as-of time it shows (its JSON-LD dateModified); a page that
- *   shows none has none. A sitemap's lastmod is the newest of its pages'.
+ *   A page's lastmod is when it last really changed (changes.ts; its JSON-LD dateModified); a page
+ *   whose time is unknown has none. A sitemap's lastmod is the newest of its pages'.
  * - robots.txt lets every crawler in, names the main AI crawlers in a group of their own so a
  *   later Disallow for "*" leaves them in, and names the sitemap.
  * - /llms.txt (llmstxt.org): what the site is, how its pages are laid out, and how to use and
@@ -85,7 +85,7 @@ export function openRobots(): string {
   ].join('\n');
 }
 
-/** A page in a sitemap: its path and the newest as-of time it shows, if any. */
+/** A page in a sitemap: its path and when it last really changed, where that is known. */
 export interface SitemapPage {
   readonly path: string;
   readonly modified: Date | null;

@@ -263,6 +263,18 @@ jobs:
             echo "::notice::No accounts API root: the site builds without account controls (docs/accounts.md)."
           fi
           echo "root=${root}" >> "$GITHUB_OUTPUT"
+      # What the last build saw of each page (web/src/pages/changes.ts), so a page's lastmod moves
+      # only when the page really changed. A cache of the default branch, which no other branch and
+      # no pull request can write; without one (the first run, or GitHub let it go) the pages are
+      # built with no lastmod. The key is never one that exists: the newest is taken.
+      - if: steps.pages.outcome == 'success'
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          path: web/.pages
+          key: page-changes-newest
+          restore-keys: page-changes-
       # The school pages (web/tools/school-pages.ts, docs/school-pages.md) are built with the
       # build from the live files of this moment, fetched first from the same live root the page
       # reads; a file that cannot be had is a warning, and the pages then point to the live map.
@@ -339,6 +351,15 @@ jobs:
       - if: steps.pages.outcome == 'success'
         working-directory: web
         run: test -f dist/data/files.json
+      # What this build saw of each page, for the next: once the site is whole, and named by its
+      # content, so a build that saw nothing new keeps nothing new.
+      - if: steps.pages.outcome == 'success' && hashFiles('web/.pages/**') != ''
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          path: web/.pages
+          key: page-changes-${{ hashFiles('web/.pages/**') }}
       - if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:

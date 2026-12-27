@@ -68,6 +68,11 @@ export interface Block {
   readonly generatedAt: string;
   /** The clock the lines and the time are told by. */
   readonly timeZone: string;
+  /**
+   * What of the lines a page's lastmod counts as a change (changes.ts): each posted row's day and
+   * what it says, '' for none; for a chance, its day.
+   */
+  readonly key: string;
   /** A chance's one plain reason, as the panel says it under the chance, or null for none. */
   readonly reason?: string | null;
 }
@@ -289,16 +294,19 @@ export function statusBlock(context: LiveContext, school: number, district: numb
   try {
     const status = statusAt(context, school, timeZone, at);
     const rows: { day: LocalDate; line: string }[] = [];
+    const keys: string[] = [];
+    const post = (row: StatusRow, day: LocalDate): void => {
+      rows.push({ day, line: rowLine(row, day, timeZone) });
+      const { status: code, shiftMinutes, clockMinute, manual, reason } = row;
+      keys.push([day, code, shiftMinutes, clockMinute, manual ? 1 : 0, reason].join(':'));
+    };
     const today = format.localDay(at, timeZone);
     const tomorrow = nextDay(today);
     if (status.today !== null && status.today !== 'open') {
-      rows.push({ day: today, line: rowLine(status.today, today, timeZone) });
+      post(status.today, today);
     }
-    if (status.tomorrow !== null) {
-      rows.push({ day: tomorrow, line: rowLine(status.tomorrow, tomorrow, timeZone) });
-    }
-    for (const { day, row } of status.later ?? [])
-      rows.push({ day, line: rowLine(row, day, timeZone) });
+    if (status.tomorrow !== null) post(status.tomorrow, tomorrow);
+    for (const { day, row } of status.later ?? []) post(row, day);
     const shown = mapDay(at, timeZone);
     if (shown !== null && !rows.some((row) => row.day === shown)) {
       rows.push({ day: shown, line: pagesFormat.nothingPosted(shown) });
@@ -310,6 +318,7 @@ export function statusBlock(context: LiveContext, school: number, district: numb
       at,
       generatedAt: closings.generated_at,
       timeZone,
+      key: keys.sort().join(' '),
     };
   } catch {
     // A zone or a value the formatters refuse: no status rather than a wrong one.
@@ -383,6 +392,7 @@ export function chanceBlock(
       at,
       generatedAt: predictions.generated_at,
       timeZone: outlook.timeZone,
+      key: forecast.day,
       reason,
     };
   } catch {

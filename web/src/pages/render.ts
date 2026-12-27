@@ -54,6 +54,8 @@ export interface SchoolEntry {
   readonly past: readonly PastPart[] | null;
   /** What tells the school apart from others of its name and place, when any do (titleParts). */
   readonly extra: readonly string[];
+  /** When the page last really changed (changes.ts), or null where no build could tell. */
+  readonly modified: Date | null;
 }
 
 /** A district, as a school's page links it. */
@@ -71,6 +73,8 @@ export interface DistrictEntry extends DistrictRef {
   readonly stateName: string;
   readonly members: readonly SchoolEntry[];
   readonly chance: Block | null;
+  /** When the page last really changed (changes.ts), or null where no build could tell. */
+  readonly modified: Date | null;
   /** Its own past winters (history.ts), or null for none. */
   readonly past: readonly PastPart[] | null;
   readonly extra: readonly string[];
@@ -101,15 +105,6 @@ export function escapeHtml(text: string): string {
 /** An instant as JSON-LD and the time element write it: "2026-11-30T17:55:50Z". */
 export function isoOf(at: Date): string {
   return at.toISOString().replace(/\.000Z$/u, 'Z');
-}
-
-/** The newest as-of time a page shows, or null for a page that shows none. */
-export function newestOf(blocks: readonly (Block | null)[]): Date | null {
-  let newest: Date | null = null;
-  for (const block of blocks) {
-    if (block !== null && (newest === null || block.at > newest)) newest = block.at;
-  }
-  return newest;
 }
 
 /** "Los Angeles, CA", or the state's name without a town. */
@@ -225,9 +220,9 @@ function jsonLdScript(data: unknown): string {
 const PUBLISHER = { '@type': 'Organization', name: copy.appName, url: SITE_URL } as const;
 
 /**
- * The page's JSON-LD: a WebPage (a CollectionPage for a list) with its address, the newest as-of
- * time it shows (dateModified, the same as its sitemap lastmod; none when it shows none), its
- * publisher, and what it is about (a school's page: the school). Nothing else: no status or
+ * The page's JSON-LD: a WebPage (a CollectionPage for a list) with its address, when it
+ * last really changed (dateModified, the same as its sitemap lastmod: changes.ts; none where that
+ * is unknown), its publisher, and what it is about (a school's page: the school). Nothing else: no status or
  * chance, and no license, citation or credit property.
  */
 function pageLd(
@@ -484,12 +479,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
               timeZone: school.status?.timeZone ?? school.chance?.timeZone ?? 'UTC',
             },
           }),
-      jsonLd: pageLd(
-        'WebPage',
-        school.path,
-        newestOf([school.status, school.chance]),
-        schoolLd(school),
-      ),
+      jsonLd: pageLd('WebPage', school.path, school.modified, schoolLd(school)),
       body,
       ...(paths.live === undefined
         ? {}
@@ -533,7 +523,7 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     {
       ...frame,
       app: districtApp(district),
-      jsonLd: pageLd('CollectionPage', district.path, newestOf([district.chance]), null),
+      jsonLd: pageLd('CollectionPage', district.path, district.modified, null),
       body,
     },
     css,
