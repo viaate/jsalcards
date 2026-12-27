@@ -30,9 +30,10 @@
  * loads again, though not twice in a row (index.html snowlightLost).
  *
  * Where the page holds something back for a module (the live map, for a past
- * day's), it goes on without it after a while (codeInTime): the module's first
- * requests are left going beside the later ones, so a slow answer to one still
- * counts (`patient`), and a few failures are enough to give it up (`most`).
+ * day's), it goes on without it once nothing more of it has come for a while
+ * (codeInTime): the module's first requests are left going beside the later
+ * ones, so a slow answer to one still counts (`patient`), and a few failures
+ * are enough to give it up (`most`).
  */
 
 import { noAnswer } from '../data/files';
@@ -57,8 +58,11 @@ interface Sheet {
   again(attempt: number): void;
 }
 
-/** `patient`: of the links still loading, the first stays beside the newest, not the one before it. */
-function watchSheet(first: HTMLLinkElement, patient: boolean): Sheet {
+/**
+ * `patient`: of the links still loading, the first stays beside the newest, not the one before it.
+ * `heard` hears the sheet come, by whichever link.
+ */
+function watchSheet(first: HTMLLinkElement, patient: boolean, heard: () => void): Sheet {
   /** Its links in the page, in their order; the one that loaded alone, once one has. */
   let links = [first];
   const failed = new Set<HTMLLinkElement>();
@@ -71,6 +75,7 @@ function watchSheet(first: HTMLLinkElement, patient: boolean): Sheet {
         return;
       }
       loaded = true;
+      heard();
       // In: the others for it, failed or still loading, go.
       for (const other of links) if (other !== link) other.remove();
       links = [link];
@@ -140,6 +145,7 @@ interface Download {
  * more than two at a time, and the first of them to bring the file calls the other off. Those
  * beside it leave the browser's cache alone (`no-store`): one that asks past it (`reload`) has the
  * browser throw out what the first is still writing there, and its answer would come for nothing.
+ * `heard` hears each piece of a file as it comes, by whichever request; an error is none.
  */
 export function downloads(
   fetchImpl: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
@@ -147,6 +153,7 @@ export function downloads(
   clock: () => number = () => performance.now(),
   quiet: number = TRY_TIMES.deadline,
   patient = false,
+  heard: () => void = () => undefined,
 ): (url: string, attempt: number) => Promise<unknown> {
   const going = new Map<string, Download>();
   /** With `patient`, each file's request left going beside the one in `going`. */
@@ -196,6 +203,7 @@ export function downloads(
           if (response.status === 404 || response.status === 410) throw new Gone(url);
           const reader = response.body?.getReader();
           for (;;) {
+            heard();
             const piece = await reader?.read();
             if (piece === undefined || piece.done) return;
             download.heard = clock();
@@ -250,6 +258,12 @@ export interface LateCodeOptions {
   /** Whether a slow answer to a first request still counts, the later ones beside it (downloads). */
   readonly patient?: boolean;
   /**
+   * Hears each time more of the module has come: a piece of one of its files, all of them (its
+   * style sheets are asked for then, for the first time), or a style sheet, which is heard only
+   * once it is in.
+   */
+  readonly heard?: () => void;
+  /**
    * Whether an open panel waits on the module: the tries go on only while one does, and the
    * next call starts them again. By default, always.
    */
@@ -271,8 +285,8 @@ export function lateCode<T>(
   load: () => Promise<T>,
   options: LateCodeOptions = {},
 ): () => Promise<T> {
-  const { patient = false, most = Infinity } = options;
-  const get = downloads(undefined, undefined, undefined, patient);
+  const { patient = false, most = Infinity, heard = () => undefined } = options;
+  const get = downloads(undefined, undefined, undefined, patient, heard);
   const {
     signal,
     times,
@@ -314,6 +328,7 @@ export function lateCode<T>(
     // The sheets the build's import adds to the head, as it is called.
     const head = options.head ?? document.head;
     const before = new Set(head.children);
+    heard();
     const loading = load();
     sheets = [...head.children]
       .filter(
@@ -322,7 +337,7 @@ export function lateCode<T>(
           element instanceof HTMLLinkElement &&
           element.rel === 'stylesheet',
       )
-      .map((link) => watchSheet(link, patient));
+      .map((link) => watchSheet(link, patient, heard));
     return loading;
   };
   /**
@@ -382,7 +397,10 @@ export function lateCode<T>(
 
 /** A module the page holds something back for, but not for as long as it is open (codeInTime). */
 export interface CodeInTime<T> {
-  /** The module; null once this wait has gone on for `ms`, or the module is lost, or `end` ends it. */
+  /**
+   * The module; null once nothing more of it has come for `ms`, or it is lost, or `end` ends it.
+   * There is no limit on the whole: one that keeps coming is waited for, however slowly.
+   */
   wait(): Promise<T | null>;
   /** The module, asked for with nothing held back for it: tried for once while no wait goes on. */
   warm(): Promise<T>;
@@ -392,9 +410,9 @@ export interface CodeInTime<T> {
 
 /**
  * The module `load` imports, loaded as lateCode loads it, for what cannot wait on it for good:
- * a slow answer still counts (`patient`), and each wait ends in time, `most` failures or `ms`
- * later. The page then goes on without the module, and never loads again for it; one that comes
- * after that is there for the next wait.
+ * a slow answer still counts (`patient`), and each wait ends in time, after `most` failures or
+ * `ms` with nothing more of it (`heard`). The page then goes on without the module, and never
+ * loads again for it; one that comes after that is there for the next wait.
  */
 export function codeInTime<T>(
   files: readonly string[],
@@ -402,10 +420,10 @@ export function codeInTime<T>(
   options: { readonly signal?: AbortSignal; readonly ms: number; readonly most: number },
 ): CodeInTime<T> {
   const { signal, ms, most } = options;
-  /** Ends each wait going on. */
-  const waits = new Set<() => void>();
+  /** Each wait going on: how it ends without the module, and how its time starts again. */
+  const waits = new Set<{ readonly end: () => void; readonly heard: () => void }>();
   const end = (): void => {
-    for (const each of [...waits]) each();
+    for (const each of [...waits]) each.end();
   };
   const code = lateCode(files, load, {
     ...(signal === undefined ? {} : { signal }),
@@ -413,21 +431,31 @@ export function codeInTime<T>(
     patient: true,
     wanted: () => waits.size > 0,
     lost: end,
+    heard: () => {
+      for (const each of waits) each.heard();
+    },
   });
   return {
     wait: () =>
       new Promise((resolve) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
         const over = (module: T | null): void => {
           clearTimeout(timer);
-          waits.delete(none);
+          waits.delete(each);
           resolve(module);
         };
-        const none = (): void => {
-          over(null);
+        const each = {
+          end: () => {
+            over(null);
+          },
+          heard: () => {
+            clearTimeout(timer);
+            timer = setTimeout(each.end, ms);
+          },
         };
-        const timer = setTimeout(none, ms);
-        waits.add(none);
-        code().then(over, none);
+        each.heard();
+        waits.add(each);
+        code().then(over, each.end);
       }),
     warm: code,
     end,

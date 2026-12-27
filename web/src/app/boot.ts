@@ -116,9 +116,11 @@ export type { NearbyView, SchoolHint, SchoolView } from './school';
 export type { AreaHint, AreaSchoolView, AreaView } from './area';
 
 /**
- * How long a past day may hold the live map dark, or a press on one wait, for its code and then
- * for its file, once no answer comes: 30 s, so one that takes 20 s to answer still opens. A
- * request that has stalled is asked for again after 3 s, 7 s, 13 s and 23 s meanwhile.
+ * How long a past day may hold the live map dark, or a press on one wait, with nothing more of it
+ * coming: 30 s, so files that take 20 s each to answer still open it. The time starts again with
+ * each piece of its code's scripts, as its style sheet is asked for (after them) and once that is
+ * in, and with each piece of its own file; there is no limit on the whole. A request that has
+ * stalled is asked for again after 3 s, 7 s, 13 s and 23 s meanwhile.
  */
 const DAY_WAIT_MS = 30_000;
 /**
@@ -128,7 +130,7 @@ const DAY_WAIT_MS = 30_000;
 const DAY_TRIES = 4;
 
 /**
- * How long the menu waits for the code of its parts, and then on a file of theirs with nothing
+ * How long the menu waits on the code of its parts, and then on a file of theirs, with nothing
  * more of it coming, in ms. It shows whole, once each is read: past that, without what is missing.
  */
 const MENU_WAIT_MS = 10_000;

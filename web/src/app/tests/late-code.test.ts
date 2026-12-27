@@ -778,6 +778,95 @@ describe('codeInTime', () => {
     stop.abort();
   });
 
+  it('goes on with a wait while more of a file comes, and ends it once nothing more has for its time', async () => {
+    const answers: ReadableStreamDefaultController<Uint8Array>[] = [];
+    const { code, fetches, load, stop } = late(() =>
+      fetches.mock.calls.length > 1
+        ? silent()
+        : Promise.resolve(
+            new Response(
+              new ReadableStream<Uint8Array>({
+                start(each) {
+                  answers.push(each);
+                },
+              }),
+            ),
+          ),
+    );
+    const piece = (): void => {
+      answers[0]?.enqueue(new Uint8Array([1]));
+    };
+    const came = outcome(code.wait());
+    // A minute and a half, never 30 s with nothing of it.
+    for (let i = 0; i < 6; i++) {
+      await vi.advanceTimersByTimeAsync(15_000);
+      piece();
+    }
+    await vi.advanceTimersByTimeAsync(29_900);
+    expect(came()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(came()).toBeNull();
+    // The rest of it, for the next wait.
+    const next = outcome(code.wait());
+    piece();
+    answers[0]?.close();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(next()).toBe('code');
+    expect(load).toHaveBeenCalledTimes(1);
+    stop.abort();
+  });
+
+  it('gives the style sheets their own time, once the files are in', async () => {
+    let sheet = document.createElement('link');
+    const load = vi.fn(() => {
+      sheet = document.createElement('link');
+      sheet.rel = 'stylesheet';
+      sheet.href = 'https://snow.test/assets/day-1234567.css';
+      document.head.append(sheet);
+      return new Promise<string>((resolve) => {
+        sheet.addEventListener('load', () => {
+          resolve('code');
+        });
+      });
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => {
+              resolve(new Response('x'));
+            }, 25_000);
+          }),
+      ),
+    );
+    const stop = new AbortController();
+    const slow = codeInTime([A], load, { signal: stop.signal, ms: 30_000, most: 4 });
+    const came = outcome(slow.wait());
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(came()).toBe('waiting');
+    sheet.dispatchEvent(new Event('load'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(came()).toBe('code');
+    stop.abort();
+  });
+
+  it('takes an error for no answer: with the first request silent, a wait ends in its time', async () => {
+    const { code, fetches, stop } = late(() =>
+      fetches.mock.calls.length === 1
+        ? silent()
+        : Promise.resolve(new Response('', { status: 503 })),
+    );
+    const came = outcome(code.wait());
+    await vi.advanceTimersByTimeAsync(29_900);
+    expect(came()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(came()).toBeNull();
+    stop.abort();
+  });
+
   it('ends every wait once its tries have failed, and starts them again for the next', async () => {
     let up = false;
     const lost = vi.fn();

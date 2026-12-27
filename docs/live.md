@@ -2308,16 +2308,21 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   but a link to a past day (`?replay=`) holds the live map dark while it waits, so that wait ends.
   The first request for each of its files is left going beside the newest, so a slow answer to it
   still opens the day, and the day's own file is asked for again beside a request that has stalled
-  (`web/src/app/asked-again.ts`). With no answer for 30 s for the code, or with nothing more of
-  the file for 30 s, or once the code's fourth try fails outright (about 7 s), the live map shows
-  as it is and the address loses the day, as for a day that cannot be shown; an answer after that
-  changes nothing on the screen, and the page does not load again for it (`DAY_WAIT_MS` and
-  `DAY_TRIES` in `web/src/app/boot.ts`). The wordmark, and Back out of the day, end the wait at once.
+  (`web/src/app/asked-again.ts`). With nothing more of the code for 30 s, then with nothing more of
+  the file for 30 s, or once the code's fourth try fails outright (about 7 s) or the server no longer
+  has a file of it, the live map shows as it is and the address loses the day, as for a day that
+  cannot be shown; an answer after that changes nothing on the screen, and the page does not load
+  again for it (`DAY_WAIT_MS` and `DAY_TRIES` in `web/src/app/boot.ts`). Those 30 s start again with
+  each piece of a script or of the day's file, and as the code's style sheet is asked for, once its
+  scripts are in; of the sheet itself only its coming whole is heard. There is no limit on the whole:
+  a day whose files each take 20 s opens after a minute, and one that never stops coming is waited
+  for. The wordmark, and Back out of the day, end the wait at once.
   The menu's code (`web/src/ui/menu-host.ts`) loads the same way once its button is pressed, a slow
   answer to its first request still counting, and is tried for until it comes: the menu opens once
   it is in, however often the button was pressed meanwhile. What the menu shows beside its controls
-  and About (`web/src/app/menu.ts`) is waited for 10 s, and so is each file it reads, asked for
-  again beside a request that has stalled: the menu then opens without what did not come
+  and About (`web/src/app/menu.ts`) is waited for until nothing more of it has come for 10 s, and so
+  is each file it reads, asked for again beside a request that has stalled: the menu then opens
+  without what did not come
   (`MENU_WAIT_MS`). Code that did not come is asked for again each time the menu opens, and what it
   brings shows from the opening after that. The line over the key that names the day the map shows
   (`web/src/ui/map-day-host.ts`) is tried for as long as there is a day to name, and the page does

@@ -327,18 +327,20 @@ interface Site {
 interface Fault {
   /** The file, by the end of its address. */
   readonly file: string;
-  /** What becomes of the request numbered `count`, from 0: none held means it is answered. */
-  readonly how: (count: number) => 'answer' | 'silence' | 'error' | { readonly after: number };
+  /** What becomes of the request numbered `count`, from 0: `pieces` come one a second. */
+  readonly how: (
+    count: number,
+  ) => 'answer' | 'silence' | 'error' | { readonly after: number } | { readonly pieces: number };
   /** The requests for it so far. */
   asked: number;
 }
 
 /**
  * Serves the build in `dir`. With `faults`, as a host having a bad moment: a request for a file
- * they name may never be answered, be answered late, or with a server's error. The faults are the
- * server's, not a route of the page's: a page with a route keeps nothing in the browser's cache,
- * where the page's code comes to be run. Its assets are kept a while then, as the site's host has
- * them kept.
+ * they name may never be answered, be answered late or a piece at a time, or with a server's
+ * error. The faults are the server's, not a route of the page's: a page with a route keeps nothing
+ * in the browser's cache, where the page's code comes to be run. Its assets are kept a while then,
+ * as the site's host has them kept.
  */
 async function serve(dir: string, faults?: readonly Fault[]): Promise<Site> {
   const current = dir;
@@ -351,15 +353,15 @@ async function serve(dir: string, faults?: readonly Fault[]): Promise<Site> {
       response.writeHead(503).end();
       return;
     }
-    if (how !== 'answer') {
+    if (how !== 'answer' && 'after' in how) {
       setTimeout(() => {
         answer(pathname, response);
       }, how.after);
       return;
     }
-    answer(pathname, response);
+    answer(pathname, response, how === 'answer' ? 1 : how.pieces);
   });
-  const answer = (pathname: string, response: ServerResponse): void => {
+  const answer = (pathname: string, response: ServerResponse, pieces = 1): void => {
     let file = path.join(current, pathname);
     if (!file.startsWith(current)) {
       response.writeHead(403).end();
@@ -373,7 +375,16 @@ async function serve(dir: string, faults?: readonly Fault[]): Promise<Site> {
         'Cache-Control':
           faults !== undefined && pathname.startsWith('/assets/') ? 'max-age=600' : 'no-cache',
       });
-      response.end(body);
+      const size = Math.ceil(body.length / pieces);
+      const send = (from: number): void => {
+        if (from + size >= body.length) {
+          response.end(body.subarray(from));
+          return;
+        }
+        response.write(body.subarray(from, from + size));
+        setTimeout(send, 1_000, from + size);
+      };
+      send(0);
     } catch {
       response.writeHead(404).end();
     }
@@ -1049,18 +1060,25 @@ function partsOfDay(): [string, string][] {
   ];
 }
 
-/** One page for each part of a day, on a server that treats that part as `how` says. */
+/**
+ * One page for each part of a day, on a server that treats that part as `how` says; or for each of
+ * `parts`, named, with the files it treats so.
+ */
 async function onePageEach(
   browser: Browser,
   how: Fault['how'],
   run: (part: string, page: Page, fault: Fault, frames: () => Promise<Frame[]>) => Promise<void>,
+  parts: readonly (readonly [string, ...string[]])[] = partsOfDay(),
 ): Promise<void> {
   if (first === undefined) throw new Error('no build');
   const { dir } = first;
   await Promise.all(
-    partsOfDay().map(async ([part, file]) => {
-      const fault: Fault = { file, how, asked: 0 };
-      const own = await serve(dir, [fault]);
+    parts.map(async ([part, ...files]) => {
+      const fault: Fault = { file: files[0] ?? '', how, asked: 0 };
+      const own = await serve(dir, [
+        fault,
+        ...files.slice(1).map((file) => ({ file, how, asked: 0 })),
+      ]);
       const context = await browser.newContext({
         viewport: { width: 1000, height: 700 },
         serviceWorkers: 'block',
@@ -1165,6 +1183,38 @@ test('a link to a past day opens it when a file it needs takes 20 s to answer', 
       await expectDayOn(part, page, 45_000);
       expectNoWrongDay(part, await frames(), 'day');
     },
+  );
+});
+
+test('a link to a past day opens it when every file it needs takes 16 s to answer', async ({
+  browser,
+}) => {
+  await onePageEach(
+    browser,
+    () => ({ after: 16_000 }),
+    async (part, page, _fault, frames) => {
+      await page.goto(`?replay=${DAY}`);
+      // The scripts, then the style sheet, then the day's file: 48 s, never 30 s with none of it.
+      await expectDayOn(part, page, 75_000);
+      expectNoWrongDay(part, await frames(), 'day');
+    },
+    [['every file', ...partsOfDay().map(([, file]) => file)]],
+  );
+});
+
+test('a link to a past day opens it when a file it needs comes in pieces for longer than it waits on a silent one', async ({
+  browser,
+}) => {
+  await onePageEach(
+    browser,
+    () => ({ pieces: 40 }),
+    async (part, page, _fault, frames) => {
+      await page.goto(`?replay=${DAY}`);
+      await expectDayOn(part, page, 75_000);
+      expectNoWrongDay(part, await frames(), 'day');
+    },
+    // Not the style sheet: the page hears nothing of one until it is whole.
+    partsOfDay().filter(([, file]) => !file.endsWith('.css')),
   );
 });
 
