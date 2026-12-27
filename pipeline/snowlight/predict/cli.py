@@ -2418,7 +2418,7 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
     if not due(run.state, digest, now, config.serve, grid=grid):
         _out("predict: unchanged, heartbeat not due")
         run.state.alerts_digest = handled
-        _after_publish(run, made, directory, now)
+        _after_publish(run, made, directory)
         return 0
     try:
         standing = _standing_extra(run, key, made)
@@ -2445,7 +2445,7 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
     built.uploaded = True
     _trial_published(run, built)
     _out(f"predict: uploaded {key}")
-    _after_publish(run, made, directory, now)
+    _after_publish(run, made, directory)
     return 0
 
 
@@ -2951,16 +2951,16 @@ def _classes(  # noqa: PLR0913, PLR0917 - the pass, its model and directory, ale
     )
 
 
-def _after_publish(
-    run: Pass, made: PredictionsFile, directory: DeployedDirectory, now: datetime
-) -> None:
+def _after_publish(run: Pass, made: PredictionsFile, directory: DeployedDirectory) -> None:
     """The chance notifications, from the file the site now shows (published, or unchanged
     from the one it shows). Only on the live root; a failure only warns, and never touches
-    the pass or its file."""
+    the pass or its file. They go by the time now, not the pass's: a closings file written
+    while a slow pass ran is newer than its start, and must not read as one from the future."""
     if run.notify is None or run.mode is not Mode.ON:
         return
     try:
-        _out(run.notify(made, directory, now))
+        if said := run.notify(made, directory, run.now()):
+            _out(said)
     except Exception as error:
         # The sender's own errors name an HTTP status at most; anything else only its type.
         said = str(error) if type(error).__module__.startswith("snowlight.notify") else ""

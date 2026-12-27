@@ -5,7 +5,8 @@ Both fail dark and stay quiet:
 * no ``CLOUDFLARE_API_TOKEN`` or ``CLOUDFLARE_ACCOUNT_ID``: one line, nothing sent, exit 0;
 * the notification tables are not there yet, no browser gets notifications, or no VAPID key
   pair yet: one line, exit 0;
-* the closings file is missing, stale or for another directory: no status is sent, exit 0;
+* the closings file is missing, stale, for another directory or does not read: no status is
+  sent, and no chance either (a school may have closed), exit 0;
 * the database cannot be read or written, or anything else goes wrong: one warning line
   (the error's type and, for the database, its HTTP status; never a value), exit 0.
 
@@ -44,6 +45,7 @@ from snowlight.notify.sources import (
     status_days,
     status_facts,
     statuses,
+    why_not_known,
 )
 from snowlight.schemas.live import ClosingsFile, OpensFile
 
@@ -355,7 +357,8 @@ class Kept:
 class ChanceNotifier:
     """Chance and night-before pushes after each predictions pass (``predict run``), from
     the file the pass made (the one the site shows) and the public closings file (a
-    school-day that shows a status gets no chance push)."""
+    school-day that shows a status gets no chance push, and nobody gets one while that file
+    cannot say which do)."""
 
     secrets: Secrets
     client: httpx.Client
@@ -368,13 +371,30 @@ class ChanceNotifier:
     loopback: bool = False
     deadline: Callable[[], Clock] = Clock
     _kept: Kept | None = field(init=False, default=None)
+    _held: str | None = field(init=False, default=None)
+    """Why the last pass sent nothing: how the closings file was then (``None``: it read)."""
+
+    def _hold(self, why: str) -> str:
+        """The line of a pass that sends nothing because the closings are not known: said when
+        it starts and whenever its cause changes, else empty."""
+        before, self._held = self._held, why
+        if why == before:
+            return ""
+        return (
+            "::warning::notify chance: nothing is sent while the closings are not known: "
+            f"the closings file {why}"
+        )
 
     def __call__(
         self, file: "PredictionsFile", directory: "DeployedDirectory", now: datetime
     ) -> str:
-        """One pass: the line it says (counts only). Who is due is worked out on the accounts
-        kept from the last full read; those due are read again before anything is sent, so a
-        browser that logged out since gets nothing.
+        """One pass: the line it says (counts only; empty: nothing new to say). Who is due is
+        worked out on the accounts kept from the last full read; those due are read again before
+        anything is sent, so a browser that logged out since gets nothing.
+
+        While the closings are not known, a pass reads no account, sends nothing and logs
+        nothing: any school may have closed since. The next pass asks for the file again, and
+        what is still due then goes out.
 
         Raises:
             D1Error: the database could not be read or written.
@@ -391,16 +411,14 @@ class ChanceNotifier:
             None if int(value) == NO_DISTRICT else int(value)
             for value in directory.points.district.tolist()
         ]
-        unread = ""
         try:
             data = self.closings()
             shown = None if data is None else self.parse(data)
+            why = why_not_known(shown, directory.stamp, now)
         except Exception as error:
-            shown = None
-            unread = (
-                f"; the closings file did not read ({type(error).__name__}): "
-                "no shown status is known"
-            )
+            shown, why = None, f"did not read ({type(error).__name__})"
+        if why is not None:
+            return self._hold(why)
 
         def due(accounts: Collection[Account], sent: Mapping[SentKey, str]) -> list[Push]:
             wanted = {school.id for account in accounts for school in account.schools}
@@ -443,8 +461,10 @@ class ChanceNotifier:
         kept.sent = {key: value for key, value in kept.sent.items() if key.kind != "status"}
         self._kept = kept
         warning = "::warning::" if report.errors else ""
+        again = "" if self._held is None else "; the closings file reads again"
+        self._held = None
         said = f"{warning}notify chance: {report.line()}"
-        return f"{said}; {db.rows_read} database rows read{unread}"
+        return f"{said}; {db.rows_read} database rows read{again}"
 
 
 def chance_notifier(

@@ -13,7 +13,7 @@ Every account, school, key and file here is SYNTHETIC (the schemas' example file
 import argparse
 import functools
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -524,6 +524,19 @@ def directory() -> DeployedDirectory:
     return DeployedDirectory(stamp, DISTRICTS, points, school_ids=IDS)
 
 
+EVENING = datetime(2027, 1, 11, 23, 7, tzinfo=UTC)
+"""17:07 in Chicago on Jan 11: tomorrow is Jan 12, and school 0's district reads 62%."""
+
+
+def shows(at: datetime, *, closed: bool = False) -> bytes:
+    """The closings file as the reader writes it at ``at``: no school with a status, or
+    school 0 ``closed`` on Jan 12."""
+    value = json.loads(blank(CLOSINGS, at))
+    if closed:
+        value["days"] = [{**json.loads(CLOSINGS)["days"][0], "day": "2027-01-12"}]
+    return json.dumps(value).encode()
+
+
 def test_chance_notifier_end_to_end(push: PushService) -> None:
     fake = database()
     add_vapid(fake)
@@ -536,16 +549,15 @@ def test_chance_notifier_end_to_end(push: PushService) -> None:
         settings={"night_before": 1, "night_time": "17:00"},
     )
     file = PredictionsFile.from_json_bytes((EXAMPLES / "synthetic-predictions.json").read_bytes())
+    # Tomorrow is Jan 12 (school 0's district 62%, Saint Ann 1%, Oak's district no school day).
+    evening = EVENING
     notifier = cli.ChanceNotifier(
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake),
-        closings=lambda: None,
+        closings=lambda: shows(evening),
         pause=0,
         loopback=True,
     )
-    # 17:07 in Chicago on Jan 11: tomorrow is Jan 12 (school 0's district 62%, Saint Ann 1%,
-    # Oak's district no school day).
-    evening = datetime(2027, 1, 11, 23, 7, tzinfo=UTC)
     line = notifier(file, directory(), evening)
     assert line.startswith("notify chance: 1 due, 1 sent")
     [(_path, headers, body)] = push.received
@@ -560,18 +572,127 @@ def test_chance_notifier_end_to_end(push: PushService) -> None:
     kinds = fake.rows("SELECT kind, value FROM notify_sent ORDER BY kind")
     assert kinds == [("chance", "62"), ("night", "62")]
     push.received.clear()
-    assert notifier(file, directory(), evening + timedelta(minutes=30)).startswith(
-        "notify chance: 0 due"
-    )
+    evening += timedelta(minutes=30)
+    assert notifier(file, directory(), evening).startswith("notify chance: 0 due")
     assert push.received == []
     # A closing already shown for that day stops any chance push.
     fake.db.execute("DELETE FROM notify_sent")
     fake.db.commit()
-    closed = json.loads(CLOSINGS)
-    closed["generated_at"] = "2027-01-11T23:00:00Z"
-    closed["days"] = [{**closed["days"][0], "day": "2027-01-12"}]
-    shown = replace(notifier, closings=lambda: json.dumps(closed).encode())
+    assert notifier(file, directory(), evening).startswith("notify chance: 0 due"), "kept"
+    shown = replace(notifier, closings=lambda: shows(evening, closed=True))
     assert shown(file, directory(), evening).startswith("notify chance: 0 due")
+    quiet = replace(notifier)
+    assert quiet(file, directory(), evening).startswith("notify chance: 1 due, 1 sent")
+
+
+def no_answer(_at: datetime) -> bytes | None:
+    raise httpx.ReadTimeout("the host said nothing")
+
+
+def another_code(at: datetime) -> bytes:
+    value = json.loads(shows(at, closed=True))
+    value["days"][0]["statuses"][0] = 99
+    return json.dumps(value).encode()
+
+
+def another_edition(at: datetime) -> bytes:
+    value = json.loads(shows(at, closed=True))
+    value["directory"]["generated_on"] = "2026-09-25"
+    return json.dumps(value).encode()
+
+
+UNKNOWN: dict[str, tuple[Callable[[datetime], bytes | None], str]] = {
+    "no answer": (no_answer, "did not read (ReadTimeout)"),
+    "half a file": (
+        lambda at: shows(at, closed=True)[:-40],
+        "did not read (ValidationError)",
+    ),
+    "a code nobody knows": (another_code, "did not read (ValidationError)"),
+    "no file": (lambda _at: None, "is not there"),
+    "an old file": (
+        lambda at: shows(at - timedelta(minutes=21), closed=True),
+        "is not from the last 20 minutes",
+    ),
+    "another directory": (another_edition, "is for another directory"),
+}
+"""The ways a pass cannot tell which schools have a status, and how the log says each."""
+
+
+@pytest.mark.parametrize("way", UNKNOWN)
+@pytest.mark.parametrize("closed", [True, False])
+def test_no_chance_is_sent_while_the_closings_are_not_known(
+    way: str, closed: bool, push: PushService
+) -> None:
+    """A school may have closed for tomorrow in the very file that does not read, so nothing is
+    sent and nothing is logged as sent. The next pass asks again: once the file reads, the
+    chance goes out, or never for a school it shows as closed."""
+    gives, why = UNKNOWN[way]
+    fake = database()
+    add_vapid(fake)
+    # One is due the evening check, one a first chance over its threshold.
+    add_user(
+        fake,
+        "u1",
+        [(IDS[0], "Lincoln High")],
+        [Browser.make(push.endpoint("night"))],
+        settings={"night_before": 1, "night_time": "17:00"},
+    )
+    add_user(fake, "u2", [(IDS[0], "Lincoln High")], [Browser.make(push.endpoint("chance"))])
+    now = EVENING
+    file: Callable[[datetime], bytes | None] = gives
+    asked: list[datetime] = []
+
+    def closings() -> bytes | None:
+        asked.append(now)
+        return file(now)
+
+    notifier = cli.ChanceNotifier(
+        secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
+        client=routed(fake),
+        closings=closings,
+        parse=functools.partial(host_files.closings, where="v1/live/closings.json"),
+        pause=0,
+        loopback=True,
+    )
+    predictions = PredictionsFile.from_json_bytes(
+        (EXAMPLES / "synthetic-predictions.json").read_bytes()
+    )
+
+    def a_pass() -> str:
+        return notifier(predictions, directory(), now)
+
+    assert a_pass() == (
+        "::warning::notify chance: nothing is sent while the closings are not known: "
+        f"the closings file {why}"
+    )
+    # Said once: the passes that find it as it was ask again and add no line.
+    for _pass in range(2):
+        now += timedelta(minutes=30)
+        assert a_pass() == ""
+    assert len(asked) == 3
+    assert push.received == []
+    assert fake.rows("SELECT * FROM notify_sent") == []
+    # Another cause is a change, and so is the first one again.
+    file = no_answer if gives is not no_answer else UNKNOWN["no file"][0]
+    assert "nothing is sent" in a_pass()
+    file = gives
+    assert a_pass().endswith(why)
+    assert push.received == []
+
+    file = functools.partial(shows, closed=closed)
+    said = a_pass()
+    due = 0 if closed else 2
+    assert said.startswith(f"notify chance: {due} due, {due} sent")
+    assert said.endswith("; the closings file reads again")
+    told = {path for path, _headers, _body in push.received}
+    assert told == (set() if closed else {"/push/night", "/push/chance"})
+    kinds = fake.rows("SELECT user_id, kind FROM notify_sent ORDER BY user_id, kind")
+    assert kinds == ([] if closed else [("u1", "chance"), ("u1", "night"), ("u2", "chance")])
+    push.received.clear()
+    said = a_pass()
+    assert said.startswith("notify chance: 0 due")
+    assert "closings" not in said
+    assert push.received == []
 
 
 LATER = "x_later"
@@ -607,15 +728,11 @@ def test_the_chance_notifier_reads_a_grown_closings_file(push: PushService, caps
         settings={"night_before": 1, "night_time": "17:00"},
     )
     file = PredictionsFile.from_json_bytes((EXAMPLES / "synthetic-predictions.json").read_bytes())
-    evening = datetime(2027, 1, 11, 23, 7, tzinfo=UTC)
-    closed = json.loads(CLOSINGS)
-    closed["generated_at"] = "2027-01-11T23:00:00Z"
-    closed["days"] = [{**closed["days"][0], "day": "2027-01-12"}]
-    plain = json.dumps(closed).encode()
+    plain = shows(EVENING - timedelta(minutes=7), closed=True)
     more, added = grown(plain)
     assert added >= 3
     tolerant = functools.partial(host_files.closings, where="v1/live/closings.json")
-    unread = "; the closings file did not read (ValidationError): no shown status is known"
+    unread = "the closings file did not read (ValidationError)"
 
     def line(data: bytes | None, **how: Any) -> str:
         fake.db.execute("DELETE FROM notify_sent")
@@ -629,11 +746,13 @@ def test_the_chance_notifier_reads_a_grown_closings_file(push: PushService, caps
             loopback=True,
             **how,
         )
-        return notifier(file, directory(), evening)
+        return notifier(file, directory(), EVENING)
 
-    # No closings file: the chance push goes out, and nothing is said of the file.
-    assert line(None).startswith("notify chance: 1 due, 1 sent")
-    assert "did not read" not in line(None, parse=tolerant)
+    # A file with no status: the chance push goes out, and nothing is said of the file.
+    for how in ({}, {"parse": tolerant}):
+        said = line(shows(EVENING), **how)
+        assert said.startswith("notify chance: 1 due, 1 sent")
+        assert "closings" not in said
     # The plain file shows a status for tomorrow: no chance push, by either reader.
     for how in ({}, {"parse": tolerant}):
         said = line(plain, **how)
@@ -649,18 +768,17 @@ def test_the_chance_notifier_reads_a_grown_closings_file(push: PushService, caps
     err = capsys.readouterr().err
     assert f"v1/live/closings.json: {added} unknown keys dropped" in err
     assert LATER not in err
-    # Read strictly (today's hole, and why the chance job must hand its own reader): the
-    # status is not seen, a push goes out, and the line says the file did not read.
+    # Read strictly (why the chance job must hand its own reader): the file does not read, so
+    # nobody is told a chance at all, and the line says so.
     strict = line(more)
-    assert strict.startswith("notify chance: 1 due, 1 sent")
+    assert strict.startswith("::warning::notify chance: nothing is sent")
     assert strict.endswith(unread)
-    assert len(push.received) == 1
-    # A file the chance job's reader refuses too still counts as no file, said in the line.
+    assert push.received == []
+    # A file the chance job's reader refuses too is the same.
     unknown = json.loads(plain)
     unknown["days"][0]["statuses"][0] = 99
-    refused = line(json.dumps(unknown).encode(), parse=tolerant)
-    assert refused.startswith("notify chance: 1 due, 1 sent")
-    assert refused.endswith(unread)
+    assert line(json.dumps(unknown).encode(), parse=tolerant) == strict
+    assert push.received == []
 
     host_files.forget()
 
@@ -685,12 +803,12 @@ def test_a_chance_push_that_breaks_the_sender_is_said_as_a_warning(
     notifier = cli.ChanceNotifier(
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake),
-        closings=lambda: None,
+        closings=lambda: shows(EVENING),
         pause=0,
         loopback=True,
     )
     file = PredictionsFile.from_json_bytes((EXAMPLES / "synthetic-predictions.json").read_bytes())
-    said = notifier(file, directory(), datetime(2027, 1, 11, 23, 7, tzinfo=UTC))
+    said = notifier(file, directory(), EVENING)
     assert said.startswith("::warning::notify chance: 1 due, 0 sent")
     assert "(ZeroDivisionError)" in said
 
@@ -718,9 +836,8 @@ def test_the_chance_notifier_is_handed_its_reader(push: PushService) -> None:
         loopback=True,
     )
     # A closings read that fails says its own error's type.
-    assert failing(file, directory(), datetime(2027, 1, 11, 23, 7, tzinfo=UTC)).endswith(
-        "; the closings file did not read (OSError): no shown status is known"
-    )
+    assert failing(file, directory(), EVENING).endswith("the closings file did not read (OSError)")
+    assert push.received == []
     # The loop's notifier is given the reader it is handed, and reads strictly by default.
     tolerant = functools.partial(host_files.closings, where="v1/live/closings.json")
     handed = cli.chance_notifier(ENV, routed(fake), lambda: None, parse=tolerant)

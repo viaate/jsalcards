@@ -27,6 +27,7 @@ from notify.test_cli import (
     directory,
     moved,
     opens_for,
+    shows,
     world,
 )
 from snowlight.notify import cli, store
@@ -614,29 +615,34 @@ def test_the_loop_keeps_the_accounts_in_memory_and_checks_who_it_sends_to() -> N
 
     examples = Path(__file__).resolve().parents[1] / "schemas" / "examples"
     file = PredictionsFile.from_json_bytes((examples / "synthetic-predictions.json").read_bytes())
+    before_five = now = datetime(2027, 1, 11, 22, 50, tzinfo=UTC)
     notifier = cli.ChanceNotifier(
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake, push),
-        closings=lambda: None,
+        closings=lambda: shows(now),
         pause=0,
     )
-    before_five = datetime(2027, 1, 11, 22, 50, tzinfo=UTC)
-    assert "0 due" in notifier(file, directory(), before_five)
+
+    def a_pass(minutes: int) -> str:
+        nonlocal now
+        now = before_five + timedelta(minutes=minutes)
+        return notifier(file, directory(), now)
+
+    assert "0 due" in a_pass(0)
     since = len(fake.statements)
-    assert "0 due" in notifier(file, directory(), before_five + timedelta(minutes=5))
+    assert "0 due" in a_pass(5)
     assert len(fake.statements) - since == 2, "no account is read"
     # u2 logs out before its evening check: the accounts to send to are read again.
     fake.db.execute("DELETE FROM sessions WHERE user_id = 'u2'")
     fake.db.commit()
-    evening = before_five + timedelta(minutes=17)
     since = len(fake.statements)
-    assert "1 due, 1 sent" in notifier(file, directory(), evening)
+    assert "1 due, 1 sent" in a_pass(17)
     assert got == ["u1"]
     assert store.ACCOUNTS_SQL not in fake.statements[since:]
-    assert "0 due" in notifier(file, directory(), evening + timedelta(minutes=5))
+    assert "0 due" in a_pass(22)
     # An hour on, everyone is read again.
     since = len(fake.statements)
-    notifier(file, directory(), before_five + timedelta(minutes=61))
+    a_pass(61)
     assert store.ACCOUNTS_SQL in fake.statements[since:]
     assert got == ["u1"]
 
@@ -662,14 +668,14 @@ def test_a_status_told_between_two_full_reads_holds_the_chance_back_until_it_is_
 
     examples = Path(__file__).resolve().parents[1] / "schemas" / "examples"
     file = PredictionsFile.from_json_bytes((examples / "synthetic-predictions.json").read_bytes())
+    before_five = now = datetime(2027, 1, 11, 22, 50, tzinfo=UTC)
     notifier = cli.ChanceNotifier(
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake, push),
-        closings=lambda: None,  # the closing is off the map for a pass
+        closings=lambda: shows(now),  # the closing is off the map for a pass
         pause=0,
     )
-    before_five = datetime(2027, 1, 11, 22, 50, tzinfo=UTC)
-    assert "0 due" in notifier(file, directory(), before_five)
+    assert "0 due" in notifier(file, directory(), now)
 
     def told(value: str) -> None:
         fake.db.execute(
@@ -680,10 +686,12 @@ def test_a_status_told_between_two_full_reads_holds_the_chance_back_until_it_is_
         fake.db.commit()
 
     told("closed#1")
-    assert "0 due" in notifier(file, directory(), before_five + timedelta(minutes=17))
+    now = before_five + timedelta(minutes=17)
+    assert "0 due" in notifier(file, directory(), now)
     assert got == []
     told("none#2")
-    assert "1 due, 1 sent" in notifier(file, directory(), before_five + timedelta(minutes=22))
+    now = before_five + timedelta(minutes=22)
+    assert "1 due, 1 sent" in notifier(file, directory(), now)
 
 
 def test_someone_who_signs_up_just_before_quiet_hours_is_told_that_evening() -> None:
@@ -705,15 +713,16 @@ def test_someone_who_signs_up_just_before_quiet_hours_is_told_that_evening() -> 
 
     examples = Path(__file__).resolve().parents[1] / "schemas" / "examples"
     file = PredictionsFile.from_json_bytes((examples / "synthetic-predictions.json").read_bytes())
+    evening = datetime(2027, 1, 11, 23, 7, tzinfo=UTC)
     notifier = cli.ChanceNotifier(
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
         client=routed(fake, push),
-        closings=lambda: None,
+        closings=lambda: shows(evening),
         pause=0,
     )
-    evening = datetime(2027, 1, 11, 23, 7, tzinfo=UTC)
     sign_up("u1")
     notifier(file, directory(), evening)
     sign_up("new")
-    notifier(file, directory(), evening + timedelta(minutes=30))
+    evening += timedelta(minutes=30)
+    notifier(file, directory(), evening)
     assert got == ["u1", "new"]

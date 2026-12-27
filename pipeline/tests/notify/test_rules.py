@@ -366,6 +366,13 @@ def test_no_chance_of_a_day_whose_status_the_account_was_told(
     assert len(chance_run(62, sent={key("status", TODAY): "closed#1"})) == 1
 
 
+def test_no_chance_is_due_while_nobody_can_tell_which_schools_have_a_status() -> None:
+    shown = {LINCOLN.id: Outlook(zone=NY, percent={TOMORROW: 80})}
+    everything = account(Settings(night_before=True, night_time=MORNING.time()))
+    assert chance_pushes([account(), everything], shown, None, {}, MORNING) == []
+    assert len(chance_pushes([account()], shown, frozenset(), {}, MORNING)) == 1
+
+
 def test_chance_pushes_expire_within_about_one_predictions_pass() -> None:
     # An offline phone never shows a chance that later passes may have moved: the push
     # service drops it after about one pass (passes run every 20 to 30 minutes).

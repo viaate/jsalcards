@@ -20,9 +20,10 @@ Three kinds, for each school an account saves (docs/notify.md):
   after that time, so a late pass never sends it at night.
 
 Every time is the school's own: its today and tomorrow, its quiet hours and its evening are
-taken in its time zone. A school-day that already shows a status gets no chance push. The
-log (``notify_sent``) keeps what each account was sent for each school and day, so a pass
-sends only what changed; it is written only once a browser took the push.
+taken in its time zone. A school-day that already shows a status gets no chance push, and
+while nobody can tell which do, none is due at all. The log (``notify_sent``) keeps what each
+account was sent for each school and day, so a pass sends only what changed; it is written
+only once a browser took the push.
 """
 
 from collections.abc import Iterable, Mapping
@@ -298,16 +299,19 @@ def parse_status(value: str | None) -> tuple[str | None, int]:
 def chance_pushes(
     accounts: Iterable[Account],
     outlooks: Mapping[str, Outlook],
-    with_status: frozenset[tuple[str, date]],
+    with_status: frozenset[tuple[str, date]] | None,
     sent: Sent,
     now: datetime,
 ) -> list[Push]:
     """The chance and night-before pushes due now, for tomorrow in each school's zone.
     ``outlooks`` is by school id (a school the file gives no chance gets none);
-    ``with_status`` lists the school-days the closings file already shows a status for. One the
-    account was told a status of gets no chance either, whether or not its row is still in the
-    file: nothing took the status back until an open statement lifted it."""
+    ``with_status`` lists the school-days the closings file already shows a status for
+    (``None``: it cannot say, and any school may have closed, so none is due until it can).
+    One the account was told a status of gets no chance either, whether or not its row is still
+    in the file: nothing took the status back until an open statement lifted it."""
     pushes: list[Push] = []
+    if with_status is None:
+        return pushes
     for account in accounts:
         settings = account.settings
         if not (settings.chance or settings.night_before):

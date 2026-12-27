@@ -27,7 +27,11 @@ the default quiet hours, so a phone that keeps them hears of it no sooner than 5
 AM. One that turned them off can be told at any hour.) An evening check is sent
 only in the three hours after its time. A school-day that already shows a
 status gets no chance notification, nor does one whose status the account was
-told, also once its row is off the map, until **Open today** lifts it.
+told, also once its row is off the map, until **Open today** lifts it. While
+the closings file cannot say which schools have a status (it does not read, is
+missing, is over 20 minutes old or is for another directory), nobody gets a
+chance or evening notification: any school may have closed. The next pass asks
+again and sends what is still due then.
 
 A status is lifted only where the school has said it is open that day (an open
 statement in `opens.json`, or the admin's **Open**): the person hears "Open
@@ -151,8 +155,14 @@ notifications, or moves them, without asking.
   :07 and :37 at least, so an 8 PM evening check goes out at 8:07 PM. The
   loop keeps the accounts in its memory (never in a file or a cache: they hold
   push keys) for up to 25 minutes, less than the time between two passes, works out who is due from them, and reads those
-  accounts again before it sends, so a browser that logged out gets nothing. A
-  notification problem only warns; it never darkens a pass. Only the step that
+  accounts again before it sends, so a browser that logged out gets nothing. It reads the
+  public `v1/live/closings.json` first, through GitHub's API. When that cannot say which
+  schools have a status, the pass reads no account, sends nothing and logs nothing as sent;
+  the log says why once (`::warning::notify chance: nothing is sent while the closings are
+  not known: the closings file did not read (ReadTimeout)`), again only when the cause
+  changes, and `; the closings file reads again` once it does. The reader writes that file
+  every 5 minutes: at none of the 1,397 times the chance file went up from Dec 6 to 27, 2026
+  was it over 20 minutes old. A notification problem only warns; it never darkens a pass. Only the step that
   runs the loop gets the Cloudflare secrets, not the job's other steps.
 - **Sending** (`pipeline/snowlight/notify/`): reads the accounts with a
   browser whose sign-in lasts (not disabled), their saved schools and

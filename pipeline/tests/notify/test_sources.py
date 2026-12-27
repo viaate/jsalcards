@@ -6,7 +6,14 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from snowlight.notify.rules import Shown
-from snowlight.notify.sources import fresh, open_days, outlooks, status_days, statuses
+from snowlight.notify.sources import (
+    fresh,
+    open_days,
+    outlooks,
+    status_days,
+    statuses,
+    why_not_known,
+)
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.live import ClosingsFile, OpensFile
 from snowlight.schemas.predictions import PredictionsFile
@@ -79,11 +86,22 @@ def test_freshness() -> None:
 
 
 def test_status_days_only_from_a_current_file_of_this_directory() -> None:
+    """Any other file says nothing of any school: ``None``, never "no school has one"."""
     file = closings()
     now = file.generated_at + timedelta(minutes=5)
     days = status_days(file, file.directory, IDS, ALL, now)
+    assert days is not None
     assert ("000000000001", date(2027, 1, 13)) in days
+    assert why_not_known(file, file.directory, now) is None
+    none = file.model_copy(update={"days": ()})
+    assert status_days(none, file.directory, IDS, ALL, now) == frozenset()
     other = DirectoryStamp(generated_on=date(2026, 9, 25), schools=6, districts=2)
-    assert status_days(file, other, IDS, ALL, now) == frozenset()
-    assert status_days(file, file.directory, IDS, ALL, now + timedelta(hours=1)) == frozenset()
-    assert status_days(None, file.directory, IDS, ALL, now) == frozenset()
+    old = "is not from the last 20 minutes"
+    for read, stamp, at, why in (
+        (file, other, now, "is for another directory"),
+        (file, file.directory, now + timedelta(hours=1), old),
+        (file, file.directory, now - timedelta(hours=1), old),
+        (None, file.directory, now, "is not there"),
+    ):
+        assert status_days(read, stamp, IDS, ALL, at) is None
+        assert why_not_known(read, stamp, at) == why

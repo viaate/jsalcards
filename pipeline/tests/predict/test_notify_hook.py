@@ -2,7 +2,8 @@
 the one the site shows: on the live root only, and a notifier that fails never fails the
 pass. SYNTHETIC world (tests/predict/world.py)."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
+from itertools import count
 
 import pytest
 
@@ -41,8 +42,32 @@ def test_the_predictions_loop_notifies_only_on_the_live_root(
     def broken(*_args: object) -> str:
         raise RuntimeError("boom secret")
 
+    run.notify = lambda *_args: ""  # nothing new to say: no line, not an empty one
+    capsys.readouterr()
+    assert predict_cli.one_pass(run) == 0
+    assert "\n\n" not in f"\n{capsys.readouterr().out}"
+
     run.notify = broken
     assert predict_cli.one_pass(run) == 0
     err = capsys.readouterr().err
     assert "notify: RuntimeError: nothing sent this pass" in err
     assert "secret" not in err
+
+
+def test_the_notifier_goes_by_the_time_it_runs_at_not_the_start_of_its_pass() -> None:
+    """A slow pass ends minutes after it began, and the closings reader writes every five: by
+    the pass's start, a file written meanwhile would come from the future and count for
+    nothing."""
+    run = make_pass(MemoryHost(), directory=predict_world.directory())
+    began, minutes = run.now(), count()
+    run.now = lambda: began + timedelta(minutes=next(minutes))
+    told: list[datetime] = []
+
+    def notify(_file: PredictionsFile, _directory: DeployedDirectory, now: datetime) -> str:
+        told.append(now)
+        return ""
+
+    run.notify = notify
+    assert predict_cli.one_pass(run) == 0
+    [now] = told
+    assert now > began

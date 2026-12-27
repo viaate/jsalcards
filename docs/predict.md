@@ -5169,10 +5169,9 @@ predict: v1/live/closings.json: 3 unknown keys dropped (in (top), days[], direct
 
 The line gives counts and our own field names. The name of the unknown key is never printed.
 The chance notifier reads the closings file the same way, so a new key cannot hide a status
-the site already shows; a closings file it still cannot read counts as no file, as before,
-and its line now ends `; the closings file did not read (<error type>): no shown status is
-known`. Everything else stays strict: the writers, the published models, the web, and the
-closings reader's own reads.
+the site already shows. While it cannot read the file at all it sends nobody a chance and says
+so once (`docs/notify.md`, "How it works"): a school may have closed. Everything else stays
+strict: the writers, the published models, the web, and the closings reader's own reads.
 
 **The deployed site's files are read exactly, never tolerantly.** The directory handshake
 reads them "exactly or not at all" by design, and the site build and the closings reader

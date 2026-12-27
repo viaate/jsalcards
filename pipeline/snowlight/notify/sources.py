@@ -7,7 +7,8 @@
 
 A file is read only when it is the deployed directory's (its stamp) and fresh: a status
 older than :data:`FRESH` is never sent as current (the page stops calling the file live
-then too).
+then too). A closings file that is neither says nothing of any school
+(:func:`status_days`): that is never read as "no school has a status".
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -108,17 +109,30 @@ def outlooks(
     return found
 
 
+def why_not_known(
+    closings: ClosingsFile | None, stamp: DirectoryStamp, now: datetime
+) -> str | None:
+    """Why the closings file cannot say which schools have a status now (``None``: it can)."""
+    if closings is None:
+        return "is not there"
+    if closings.directory != stamp:
+        return "is for another directory"
+    if not fresh(closings.generated_at, now):
+        return f"is not from the last {FRESH // timedelta(minutes=1)} minutes"
+    return None
+
+
 def status_days(
     closings: ClosingsFile | None,
     stamp: DirectoryStamp,
     ids: Sequence[str],
     wanted: Collection[str],
     now: datetime,
-) -> frozenset[tuple[str, date]]:
-    """The wanted school-days the closings file shows a status for (none when the file is
-    missing, stale or for another directory)."""
-    if closings is None or closings.directory != stamp or not fresh(closings.generated_at, now):
-        return frozenset()
+) -> frozenset[tuple[str, date]] | None:
+    """The wanted school-days the closings file shows a status for, or ``None`` when it cannot
+    say (:func:`why_not_known`): any of them may have one then."""
+    if closings is None or why_not_known(closings, stamp, now) is not None:
+        return None
     return frozenset(
         (school, day) for school, days in statuses(closings, ids, wanted).items() for day in days
     )
