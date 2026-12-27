@@ -1,0 +1,22 @@
+# A try, on one branch only: how a Mac asks for a piece of the schools' archive, and what it is handed.
+name: Map range proof
+on:
+  push:
+    branches: [side/map-range]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          python3 proof/echo.py > echo.log 2>&1 &
+          sleep 2
+          swiftc -O proof/range.swift -o range
+          ./range
+          echo "--- what a server hears"
+          cat echo.log
