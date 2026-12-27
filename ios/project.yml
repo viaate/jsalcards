@@ -31,6 +31,8 @@ targets:
     platform: iOS
     sources:
       - path: App
+        excludes:
+          - Info.plist
     dependencies:
       - package: SnowlightKit
       - package: SnowlightCore
@@ -44,6 +46,10 @@ targets:
         PRODUCT_NAME: Snowlight
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: "YES"
+        # The one key Xcode has no setting for: the map may draw 120 frames a second on an iPhone that shows as many
+        # (CADisableMinimumFrameDurationOnPhone). Card/Opens.plist, which takes this file's place in project-widget.yml,
+        # says it too (tools/check-ios.mjs, rule map.rate).
+        INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Snowlight
         # What iOS asks with after a tap on "Use my location" (Pick/PhoneLocation.swift): the
         # one location key, held word for word by tools/check-ios.mjs (rule map.location).

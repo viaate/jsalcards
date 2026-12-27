@@ -55,6 +55,11 @@ fi
 # What was built, for whoever reads the log: its size and the settings file Xcode made.
 du -sh "$APP" || true
 plutil -p "$APP/Info.plist" || true
+# Without it an iPhone that can show 120 frames a second gives the map 60.
+if [ "$(plutil -extract CADisableMinimumFrameDurationOnPhone raw "$APP/Info.plist" 2>/dev/null || true)" != true ]; then
+  echo "::error::The app's Info.plist does not let the map draw 120 frames a second (CADisableMinimumFrameDurationOnPhone)."
+  exit 1
+fi
 # On the iOS 27 leg the app must be built with the iOS 27.1 SDK or newer: only an app built
 # with it is given the whole of the iPhone Duo's screens.
 if [ "${SIM_OS_PREFIX:-}" = "iOS 27." ]; then

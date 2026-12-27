@@ -60,6 +60,7 @@ holds() {
 }
 holds "the app's identifier" "$APP/Info.plist" CFBundleIdentifier com.snowlightmap.app
 holds "the app's own address" "$APP/Info.plist" CFBundleURLTypes.0.CFBundleURLSchemes.0 snowlight
+holds "that the map may draw 120 frames a second" "$APP/Info.plist" CADisableMinimumFrameDurationOnPhone true
 holds "the widget's identifier" "$WIDGET/Info.plist" CFBundleIdentifier com.snowlightmap.app.widget
 holds "that the app may have a card on the Lock Screen" "$APP/Info.plist" NSSupportsLiveActivities true
 holds "what the widget is" "$WIDGET/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.widgetkit-extension
