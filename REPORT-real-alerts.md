@@ -36,3 +36,17 @@
 **`testAStartOfflineAfterNotNow`:** six first starts, each on a new simulator, all passed on 16cfc31. One look at the screen again took 11.5 seconds. The app's main thread, sampled in two of those starts while the test looked, was in XCTest's own search and in writing its log lines, not in Snowlight's work. So the slowness is the test tool's on a new simulator. The one failed start itself was not sampled, so for that one it is a conclusion and not a proof. The 20 seconds stay as they are; CI's own ui job starts the app before its tests, so its tests never meet a first start.
 
 **Now running:** all checks and the four proof jobs on `824ac7a`, the first Mac build of the new screens.
+
+## Added on December 27, 07:20 UTC: what be326a0 has shown so far
+
+side/real-join already holds `be326a0`. That commit is green on ui, app, duo and core. Not green, or still open:
+
+- **`map` failed on one picture, `dark-myschool-map`: the lower part of the dark map had no streets.** The light one is whole. `ios/tools/tour.sh` tells of this fault itself: a slow simulator can show a map half drawn, and a map that stays half drawn is the same twice, so `settle` keeps it. This branch changes neither the map nor `tour.sh`, so I left both alone. What may help: take the picture again from a new start of the app when that one point is wrong. That it is only the slow simulator is my reading, not proven.
+- **The proof job "card" failed on one step**, the change from the chance to "Closed today" in the made-up morning. The app sent the change, and the same step passed on `824ac7a`. The proof ended the card only eight seconds later; `62823f8` leaves it up for half a minute (a debug launch and the proof only). It has not run on a Mac yet.
+- "states", "small" and the Xcode 27 build are still running.
+
+**Turning on is proven on the simulator**, from Settings and from My School: old enough, too young, and "no" to iOS's question. The phone's address in it is made up, as GitHub's simulators get none from Apple.
+
+**The picture beside an alert:** held open, the alert shows the school's own picture large. The small one beside the closed alert is missing on the simulator: iOS's log says its own thumbnail maker failed, for test pictures handed over without my code too. A real iPhone must show it.
+
+**Do not ship the proof:** `.github/workflows/alerts-proof.yml`, `proof/alerts/` and its part of `proof/README.md` go out in my last commit. If you do not merge that one, please take them out yourself.
