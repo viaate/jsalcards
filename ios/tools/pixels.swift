@@ -824,15 +824,15 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
 /// the chance's does (288, the dot at 175, 147), so the map's ground, the dot and the grabber are read at
 /// mySchoolChancePoints' own places: the closed marker's dot on -waits and -won, the chance's on the others. The
 /// page ends at the tab bar's top edge (Panel/PanelStage.swift, `endsAtBar`), so the bar's points are held to `sheet` whatever
-/// stands on the page. Then, by the pictures with flakes of December 25, 2026, whose own colors were read at each place:
-///   - the two tiles, 420 to 532 pt by the lengths, 20 to 196 and 206 to 382 across: at 6%, 55% (24.1, 480.7 pt, left of the
-///     mark and of the percent) and at 93%, 55% (373.9 pt), each within 8: the picked one's `solid` and the other's `fill`
+/// stands on the page. Then, by the lengths of the tiles drawn again on December 27, 2026:
+///   - the two tiles, 421 to 513 pt by the lengths, 20 to 196 and 206 to 382 across: at 6%, 53% (24.1, 463.2 pt, left of the
+///     mark and of the percent) and at 93%, 53% (373.9 pt), each within 8: the picked one's `solid` and the other's `fill`
 ///     on -picked, -chosen, -used and -sold, `fill` twice on -free and -first, where none is picked, and on -on and
 ///     -closed, whose side stands, the picked one's alone: the other one is drawn at less than half its strength there;
-///   - under them, on -picked and -chosen, the amounts, 548 to 594 pt, 20 to 135 and 143 to 258 across: at 10%, 65% (40.2,
-///     568.1 pt, left of the number) the first one's `fill`, and at 42%, 65% (168.8 pt) the second's, `fill` too until it is
-///     chosen and `sheet` once it is; and the button, 20 to 382 across: at 10%, 72% (40.2, 629.3 pt) on -chosen, at 10%,
-///     70% (611.8 pt) on -on, its `solid`;
+///   - under them, on -picked and -chosen, the amounts, 529 to 575 pt, 20 to 135 and 143 to 258 across: at 10%, 63% (40.2,
+///     550.6 pt, left of the number) the first one's `fill`, and at 42%, 63% (168.8 pt) the second's, `fill` too until it is
+///     chosen and `sheet` once it is; and the button, 20 to 382 across: at 10%, 70% (40.2, 611.8 pt) on -chosen, at 10%,
+///     68% (594.3 pt) on -on, its `solid`;
 ///   - on -told, -asks, -back, -detail and -won, the card over the question, whose top is at 371 pt and which is some 110 high or
 ///     more: at 93%, 48% (373.9, 419.5 pt), in the card's side beside its words, its `fill`, and on -won, a pick that was right, a
 ///     tenth of `closed` over the sheet, each within 8;
@@ -869,13 +869,13 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     }
     switch variant {
     case "picked", "chosen", "sold", "used":
-        drawn(6, 55, solid, "the picked tile, solid")
-        drawn(93, 55, fill, "the other tile, fill")
+        drawn(6, 53, solid, "the picked tile, solid")
+        drawn(93, 53, fill, "the other tile, fill")
     case "closed", "on":
-        drawn(6, 55, solid, "the picked tile, solid")
+        drawn(6, 53, solid, "the picked tile, solid")
     case "free", "first":
-        drawn(6, 55, fill, "the Closed tile, fill")
-        drawn(93, 55, fill, "the Open tile, fill")
+        drawn(6, 53, fill, "the Closed tile, fill")
+        drawn(93, 53, fill, "the Open tile, fill")
     case "told", "asks", "back", "detail":
         drawn(93, 48, fill, "the card over the question, fill")
     case "won":
@@ -887,14 +887,14 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     }
     switch variant {
     case "picked":
-        drawn(10, 65, fill, "the first amount, fill")
-        drawn(42, 65, fill, "the second amount, not chosen, fill")
+        drawn(10, 63, fill, "the first amount, fill")
+        drawn(42, 63, fill, "the second amount, not chosen, fill")
     case "chosen":
-        drawn(10, 65, fill, "the first amount, fill")
-        drawn(42, 65, sheet, "inside the ring of the amount chosen, sheet")
-        drawn(10, 72, solid, "the button that puts it on, solid")
+        drawn(10, 63, fill, "the first amount, fill")
+        drawn(42, 63, sheet, "inside the ring of the amount chosen, sheet")
+        drawn(10, 70, solid, "the button that puts it on, solid")
     case "on":
-        drawn(10, 70, solid, "the button that sells them, solid")
+        drawn(10, 68, solid, "the button that sells them, solid")
     default:
         break
     }
@@ -1378,8 +1378,8 @@ func duoPagePoints() -> [NamedPoint] {
 
 /// Call it with the game on the closed Duo, Beside the map (duo-closed-light-callit-picked): the points of the
 /// chance's picture there, whose panel, dot and grabber are its own, and the two tiles, which stand under the
-/// panel's top as on the iPhone but for the school's name over them (297 to 409 pt by the lengths), 16 to 186 and 196 to 366 across by the draft's
-/// lengths: at 5%, 53% (23.3, 359.3 pt, left of the mark) the picked one's `solid` and at 77%, 53% (358.8 pt) the
+/// panel's top as on the iPhone but for the school's name over them (301 to 393 pt by the lengths), 16 to 186 and 196 to 366 across by the draft's
+/// lengths: at 5%, 51% (23.3, 345.8 pt, left of the mark) the picked one's `solid` and at 77%, 51% (358.8 pt) the
 /// other's `fill`, each within 8. The panel's ground is read in its
 /// margin alone.
 func duoCallItPoints() -> [NamedPoint] {
@@ -1395,8 +1395,8 @@ func duoCallItPoints() -> [NamedPoint] {
         NamedPoint(x: 90, y: 66, expect: .awayFrom(sheet, 3), what: "the side tab platter's glass, at least 3 from the sheet", judged: false),
         NamedPoint(x: 38, y: 13, expect: .near(dot, 12), what: "the chance marker's dot " + dot.hex, judged: true),
         NamedPoint(x: 41, y: 22, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: true),
-        NamedPoint(x: 5, y: 53, expect: .near(solid, 8), what: "the picked tile, solid " + solid.hex, judged: true),
-        NamedPoint(x: 77, y: 53, expect: .near(fill, 8), what: "the other tile, fill " + fill.hex, judged: true),
+        NamedPoint(x: 5, y: 51, expect: .near(solid, 8), what: "the picked tile, solid " + solid.hex, judged: true),
+        NamedPoint(x: 77, y: 51, expect: .near(fill, 8), what: "the other tile, fill " + fill.hex, judged: true),
     ]
 }
 

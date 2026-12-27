@@ -493,8 +493,8 @@ private struct SaysTile: ViewModifier {
     }
 }
 
-/// One side to pick: its mark and its word, and under them its percent, the big thing on it; the picked one solid, with a
-/// tick. The percent rolls when the chance moves.
+/// One side to pick: its mark and its word, and under them its percent, the number and its sign of one size on one line; the
+/// picked one solid, with a tick. The percent rolls when the chance moves.
 private struct PickTile: View {
     let tile: CallItModel.Tile
 
@@ -509,31 +509,29 @@ private struct PickTile: View {
                 // One word, never broken: at the largest text two tiles still share a line at, it draws smaller where a
                 // narrow phone has not the room.
                 ShownLabel(tile.word)
-                    .typeStyle(.counts)
+                    .modifier(CallItType(16, Font.Weight.semibold, growsWith: Font.TextStyle.headline))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 // The tick's room, so that the word never runs under it.
                 Spacer(minLength: CallItLength.tick)
             }
             if let number = tile.number, let sign = tile.percent {
-                HStack(alignment: .top, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: CallItLength.signGap) {
                     ShownLabel(number)
-                        .typeStyle(.cardNumber)
                         .contentTransition(reduceMotion ? ContentTransition.identity : ContentTransition.numericText(value: Double(tile.share ?? 0)))
                     ShownLabel(sign)
-                        .typeStyle(.cardPercent)
-                        .padding(.top, CGFloat(Bands.length(Band.cardPercentTop)))
-                        .padding(.leading, CGFloat(Bands.length(Band.cardPercentGap)))
                 }
+                .modifier(CallItType(32, Font.Weight.semibold, tracking: -0.9, growsWith: Font.TextStyle.largeTitle))
                 .fixedSize()
                 .animation(reduceMotion ? nil : Animation.snappy(duration: 0.5), value: tile.share)
             }
         }
         .foregroundStyle(Color.token(tile.isPicked ? Token.onSolid : Token.ink))
-        .padding(CallItLength.tileSide)
+        .padding(.horizontal, CallItLength.tileSide)
+        .padding(.vertical, CallItLength.tileTop)
         .frame(maxWidth: .infinity, minHeight: tile.number == nil ? CallItLength.bareTile : CallItLength.tile, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: CallItLength.radius, style: RoundedCornerStyle.continuous)
+            RoundedRectangle(cornerRadius: CallItLength.tileRadius, style: RoundedCornerStyle.continuous)
                 .fill(tile.isPicked ? Color.token(.solid) : Color.panelFill(onGlass: onGlass))
         }
         .overlay(alignment: .topTrailing) {
