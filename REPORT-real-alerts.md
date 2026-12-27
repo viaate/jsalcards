@@ -1,52 +1,80 @@
-# Report: alerts, the storm card and the shared pieces (lane real-alerts)
+# Final report: alerts and the storm card (lane real-alerts)
 
-**First short report, Dec 26, 2026. The shared piece is built and can be read; one UI test on it is red and its cause is not found yet.**
+**December 27, 2026. Done as far as a simulator can show it. Take `side/real-alerts` at `ae35953`.** Earlier reports are in this file's history.
 
-- Pushed head of `side/real-shared`: `d5eeb161efb50fdf7de12b1faaaf4d40c9303d1c`, from `side/app-join` at `6ba8867`. It holds what contract C9 lists. A lane that starts now should start from this commit.
-- iOS app run 51991485968 on it: app, map, app (xcode-27) and duo passed. **ui failed**: one test, `MapTapTests.testAStartOfflineAfterNotNow`. "Not now" on Pick was there, but could not be tapped at the one moment the test looked. This is not the test the app-join lane works on.
-- The ui job passed on `6ba8867`. My change touches neither Pick nor that test, but it does change the root view, so I do not rule it out. That Mac was slow: the test took 42 s before it failed in its first start of the app, and 33 s whole with two starts on `6ba8867`. That the test looked too early is a guess, not proven.
-- What decides it: the same test runs now on `side/real-alerts`, and a job is ready there that repeats it 30 times and keeps a picture and the screen's tree each time the button cannot be tapped.
-- iOS core passed on `d5eeb16`. It had failed on `2d1f9da`: `tools/server-check.sh` looked for a file the newer Swift puts elsewhere, which `d5eeb16` repairs.
+side/real-join holds my work up to `be326a0`. After that come:
 
-**Piece two** (`side/real-alerts`, not ready to take): the switch, the settings, the alert's own part and the storm card are written, and `edc6b04` builds with Xcode 26.6 and 27. No picture of it has been looked at yet.
+- `62823f8`: the made-up morning of the storm card ends half a minute later (debug launches and the proof only).
+- `67a70d3`: two faults on screen repaired, see below. **Please take this one.** It changes `Age/AgeSheet.swift` and `Alerts/AlertsOffer.swift`.
+- `ae35953`: the proof is out: `proof/alerts/`, `.github/workflows/alerts-proof.yml` and its part of `proof/README.md`. **Please take this one too**, or remove them yourself. To get the proof back, take those files from `67a70d3`.
 
-## Added on December 26, 22:30 UTC: a question for the lead, and what is known since
+`side/real-shared` did not move (`d5eeb16`, all of it is in). side/app-join was not merged, as you asked.
 
-**Question: may I change `ios/SnowlightKit/Sources/SnowlightKit/Age/AgeSheet.swift`, which is shared?** On the simulator "Turn on alerts" does nothing after the tap: neither iOS's own question about age nor the app's comes, for at least 60 seconds. My reading, not proven yet: iOS never answers the app's request (Declared Age Range), and the shared code waits for it without an end. Friends would stand still at the same place. Whether a real iPhone does this too is not known. I have not changed the file on either branch. The change I propose is `proof/alerts/age.patch` on side/real-alerts: after six seconds with no answer and nothing of iOS's on the screen, the app asks itself. The proof run on 16cfc31 applies it on the Mac alone. If you agree, `tools/check-ios.mjs` needs its held text for that file changed too, and a place where the new file may read `UIApplication`; I can do both.
+## The checks
 
-**The test `testAStartOfflineAfterNotNow`:** the ui job passed on edc6b04 and on 8decb9c. In 30 more starts on 8decb9c it failed once, the first start on a new simulator, with another line: "Not now closes Pick". Pick had closed, but one look at the screen took 19 seconds of the test's 20. So the first start on a new simulator seems to stand still for a while; whether that is the app or the test's tool is not known. The job "alerts, again" on 8decb9c is green although that start failed: its script ended with exit 0. That is repaired in 16cfc31, which makes six such first starts and writes down what the app's main thread does.
+On `67a70d3` these are green: CI, iOS core, ui, map, app (Xcode 26.6), duo and all four proof jobs. **app (xcode-27) was still running when I wrote this**; it was green on `be326a0`. `ae35953` only takes the proof away and changes nothing under `ios/`, so no checks ran on it. All six pushes with checks are used.
 
-**side/real-alerts** is at 16cfc31, its checks are running. It is not ready to merge: turning on, an alert with a school's own picture and the offer on My School are not proven yet. The job "alerts, run" failed on edc6b04 and 8decb9c.
+## What is true now, and how it was shown
 
-## Added on December 27, 00:20 UTC: the age commit
+| What | How |
+|---|---|
+| Turning on works from Settings and from My School. Old enough: alerts are on, and the server has the address, the school and the choices. Too young, or "no" to iOS: they stay off and nothing is sent | A new simulator against a server on the same Mac. The phone's address was made up, as simulators on GitHub get none from Apple |
+| Turning off tells the server to delete the phone | The same run |
+| An alert shows as the server writes it, and a tap opens the school | Sent with Apple's tool for simulators |
+| An alert with the school's own picture shows it large when held open | A notice of the phone's own, made by the same code as the part iOS hands an alert to |
+| The storm card starts, changes from the chance to "Closed today" and goes. It has the snow hill | Started, changed and ended by the app, not by push |
+| Every state of the card: Lock Screen, island, light, dark, largest text | Pictures |
+| The question of age with a stand-in for iOS: never answers; answers after 10 seconds; answers while iOS's question is up; is closed | Core tests for all four; on the simulator never, closed, and late with "too young" and "old enough" |
 
-**The age question is changed as you allowed: commit `94be2df` on side/real-alerts.** It stands alone and holds the whole change: `State/AgeTalk.swift` and its tests in the core, `Age/AgeWait.swift`, `Age/AgeSheet.swift`, the stand-ins for pictures (`Tour/TourAge.swift`), the held texts in `tools/check-ios.mjs`, and the README row. It also touches `Alerts/AlertsDesk.swift`, which only side/real-alerts has: at the join, leave that part here.
+**The age commits, which friends need too:** `94be2df`, `8b4da45`, and now `67a70d3`. `3333687` changes the look of "Next".
 
-- With no answer in six seconds and nothing of iOS's on the screen, the app asks itself. Time under iOS's own question does not count.
-- iOS's late "too young" wins: the question closes, and what was turned on goes off again. A late "old enough" changes nothing.
-- Tests with a stand-in tool: never answers; answers after 10 seconds (both ways); answers while iOS's question is up; is closed without an answer. All core tests pass on Linux with Swift 6.3.3, in both time zones. **The screen part is not built on a Mac yet**: GitHub's Macs have been busy since 22:16 UTC.
+## Repaired since the last report
 
-## Added on December 27, 01:45 UTC: a correction, and one more age commit
+- On a small iPhone "Not now" under the question of age was cut by the edge. The sheet now is as high as its content. The proof measured it.
+- At the largest text "Turn on alerts" on My School broke inside the word. The two buttons now stand under each other there.
 
-**My reading above was wrong in part: the question did not come because of a fault in the app. Repaired in `8b4da45`; please take it to the friends branch together with `94be2df`.** The app's own question knew only the time zones on the site's list. A phone set to "GMT" (as GitHub's simulators are), "US/Eastern" or "Asia/Kolkata" got no question, and the tap did nothing. A US phone set by iOS to its usual zone name was not hit. Now such a phone goes by UTC's date.
+## Two runs that failed on be326a0
 
-- How it was found: on 16cfc31 the six-second change was in, and still no question came; it did not come in the picture launches either, where iOS is not asked at all. The core confirms it: no question for "GMT", one for "America/New_York". A test holds it now.
-- What iOS does on the simulator: it starts its own age screen and ends it again after three seconds, with nothing seen. `94be2df` is still right for a phone where iOS gives no answer.
+- **map:** the dark picture behind My School had half its streets. It passed on `67a70d3` with nothing changed for it. `tour.sh` describes this fault: a slow simulator shows a map half drawn, and `settle` keeps it where it is the same twice. That this was the cause is my reading. It can come again; taking the picture from a new start of the app when that point is wrong may help. The file is not mine.
+- **card:** the change to "Closed today" was not seen. The proof ended the card eight seconds after the change. With half a minute it passed. I did not prove that the time was the cause.
 
-**`testAStartOfflineAfterNotNow`:** six first starts, each on a new simulator, all passed on 16cfc31. One look at the screen again took 11.5 seconds. The app's main thread, sampled in two of those starts while the test looked, was in XCTest's own search and in writing its log lines, not in Snowlight's work. So the slowness is the test tool's on a new simulator. The one failed start itself was not sampled, so for that one it is a conclusion and not a proof. The 20 seconds stay as they are; CI's own ui job starts the app before its tests, so its tests never meet a first start.
+## The test `testAStartOfflineAfterNotNow`
 
-**Now running:** all checks and the four proof jobs on `824ac7a`, the first Mac build of the new screens.
+One look at the screen by the test's tool took 11 to 19 seconds of the test's 20 in the first start on a new simulator. Two such starts were sampled: the app's main thread was in the tool's own search, not in Snowlight's work. The one start that failed was not sampled, so for that one it is a conclusion. The limit is unchanged. The ui job starts the app once before its tests, and passed on every run since.
 
-## Added on December 27, 07:20 UTC: what be326a0 has shown so far
+## What a real iPhone must still show
 
-side/real-join already holds `be326a0`. That commit is green on ui, app, duo and core. Not green, or still open:
+1. Apple gives the phone an address, and an alert from the real server arrives.
+2. iOS runs our part for alerts (the notification extension) and the school's own picture is beside the alert. The simulator does not run it. The small picture beside the closed alert was missing there: iOS's log says its own thumbnail maker failed, for test pictures handed over without my code too.
+3. The storm card by push: start, change, end. Apple's tool for simulators starts none and refuses the other two.
+4. The card turning old when no news comes. The simulator did not do it in 75 seconds; the words for it have core tests.
+5. iOS's own question about age. On the simulator it ended by itself with nothing seen.
 
-- **`map` failed on one picture, `dark-myschool-map`: the lower part of the dark map had no streets.** The light one is whole. `ios/tools/tour.sh` tells of this fault itself: a slow simulator can show a map half drawn, and a map that stays half drawn is the same twice, so `settle` keeps it. This branch changes neither the map nor `tour.sh`, so I left both alone. What may help: take the picture again from a new start of the app when that one point is wrong. That it is only the slow simulator is my reading, not proven.
-- **The proof job "card" failed on one step**, the change from the chance to "Closed today" in the made-up morning. The app sent the change, and the same step passed on `824ac7a`. The proof ended the card only eight seconds later; `62823f8` leaves it up for half a minute (a debug launch and the proof only). It has not run on a Mac yet.
-- "states", "small" and the Xcode 27 build are still running.
+For the App ID at Apple: Push Notifications with Broadcast Capability, Time Sensitive Notifications, App Groups, Declared Age Range. I changed no setting.
 
-**Turning on is proven on the simulator**, from Settings and from My School: old enough, too young, and "no" to iOS's question. The phone's address in it is made up, as GitHub's simulators get none from Apple.
+## Every new word on screen
 
-**The picture beside an alert:** held open, the alert shows the school's own picture large. The small one beside the closed alert is missing on the simulator: iOS's log says its own thumbnail maker failed, for test pictures handed over without my code too. A real iPhone must show it.
+- **The switch:** Alerts · Turn on alerts · We keep your schools, not your name. · Turn off alerts
+- **Behind its "?":** We keep an address for your iPhone and your schools on our server to send these. No name, no account.
+- **When it is not on:** Alerts can't be turned on right now. Try again later. · Alerts are for people 13 and older. · Off in iPhone Settings. (with Open Settings)
+- **The choices:** Closings and delays · Chance alerts · When it reaches · Evening check · Send at · Quiet hours · From · To · Storm mornings · On your Lock Screen from 5 AM
+- **Behind their "?":** No chance alerts in your quiet hours. Closings still come. · Storm mornings are for your home school, when its chance is 30% or more.
+- **No line to the server:** Not saved yet. We'll try again. · Still turning off. We'll try again. · behind the "?": Alerts are off. Our server still has your iPhone's address. Snowlight tries again when you open it.
+- **An alert on a Lock Screen that hides words:** School alert
+- **The storm card:** Storm morning · Nearby districts are posting closings. · Evening · Midnight · Now · School's call
+- **The question of age:** its line is now only "This stays on your iPhone." The rest, "We don't keep the date or send it anywhere", should stand in the privacy page.
+- **VoiceOver only:** More about alerts · Alert when the chance reaches · Quiet hours start · Quiet hours end
 
-**Do not ship the proof:** `.github/workflows/alerts-proof.yml`, `proof/alerts/` and its part of `proof/README.md` go out in my last commit. If you do not merge that one, please take them out yourself.
+All of them are listed as "pending" in `ios/tools/app-words.txt`.
+
+## Open, and what I decided
+
+- No pictures of alerts stay in the picture tour: the app and map jobs are close to their time limits.
+- "Alerts can't be turned on right now. Try again later." is two sentences. It is the contract's text, so I left it.
+- The storm card does not show the school's own picture. The contract's page brief names it, mine does not.
+- On the small iPhone at the largest text the "?" needs a small scroll for its last word.
+- In the last two runs the simulator drew the two storm cards for the largest text at normal size. The run on `824ac7a` drew them large, and the card's code is the same since. Likely the new text size had not reached it yet; not proven. The sheet shows those from `824ac7a`.
+- Other parts of the app read the phone's time zone by name and may also not know names such as "GMT". I repaired only the question of age.
+- The house sign beside the home school in Settings is in my pictures. side/real-join says it is gone there.
+
+**The pictures:** one sheet at double size, 59 pictures, in the private artifact "app-alerts". Made-up schools only.
