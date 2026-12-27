@@ -82,10 +82,10 @@ the nearest 4 and, of the other 4, those with something posted: there are some 1
 all 8 on each would add 46 MB more. With more than 20,000 schools listed, it names the nearest 4
 alone. Without a closings file to read, the names and links stand alone; without the schools' places
 there is no section. A closing near a page moves no lastmod of it. Over the directory of Oct 14 and
-a storm day's closings (Dec 15, 1,693 schools) "Near here" is 75 MB of the pages, and the whole site
-about 821 MB. With half the country's schools closed on both days and a chance with its reason for
-every district (made up) the site came to 979 MB, past the limit below, so its school pages went
-without "Near here": 831 MB, written in 119 seconds (28 on the storm day).
+a storm day's closings (Dec 15, 1,693 schools) "Near here" is 79 MB of the pages, and the whole site
+about 846 MB. With half the country's schools closed on both days and a chance with its reason for
+every district (made up) the site came to 1,005 MB, past the limit below, so its school pages went
+without "Near here": 854 MB, written in 97 seconds (26 on the storm day).
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
@@ -100,20 +100,22 @@ They are rebuilt with every deploy, and the site is deployed about every 5 minut
 the raw HTML that crawlers and AI tools read is at most about 10 minutes behind the live files.
 
 **Room under 1 GB.** GitHub Pages takes a site of 1 GB at most, and these pages are most of it, so
-their markup leaves out what HTML does not need (`web/src/pages/tight.ts`, `render.ts`): end tags the
-standard lets a page leave out, quotes around values with no space or `=`, a `<section>` around a
-heading and its lines, a class where the style sheet finds a line by its place, and the page's
-address in its JSON-LD, which its canonical link gives. The names of the style sheet, the script and
-the live refresh's attribute are short. `<head>` and `<body>` stay: libxml2, which many tools read
-pages with, finds no body in a page without its tag. A browser, a crawler and an HTML parser read the
-same page from it: `web/tests/pages-size.test.ts` parses each kind of page with and without its end
-tags and quotes. Over the directory of Oct 14 and the closings of Dec 15 that took a school's page
-from 5,031 to 4,432 bytes on average and all pages from 750 to 669 MB.
+their markup leaves out what no reader of a page needs (`web/src/pages/tight.ts`, `render.ts`): the
+quotes around values with no space or `=`, a `<section>` around a heading and its lines on a
+school's or a district's page, a class where the style sheet finds a line by its place, and, on
+those pages, the page's address in its JSON-LD, which its canonical link gives (`/schools/`, a
+state's list and its private schools' say it in both). The names of the style sheet, the script and
+the live refresh's attribute are short. Every element keeps its end tag, though the standard lets
+many go: tools that turn a page into text or Markdown nest each list item in the one before it
+without them, and one that drops a page's head drops the whole page where the head has no end.
+`web/tests/pages-size.test.ts` parses each kind of page with and without its quotes, and finds no
+element left open on any. Over the directory of Oct 14 and the closings of Dec 15 that took a
+school's page from 5,031 to 4,612 bytes on average and all pages from 750 to 694 MB.
 
 Past 950 MB in all (`SITE_BYTES_MOST` in `web/tools/school-pages-writer.ts`, asked once every page is
 written), a build writes the school pages again without "Near here" and says so in its log
-(`::warning::school pages: …`); their districts' pages keep it, no lastmod moves, and the deploy goes
-on. The next build under the limit has it again.
+(`::warning::school pages: …`), with "still over" where even that is not enough; their districts' pages
+keep it, no lastmod moves, and the deploy goes on. The next build under the limit has it again.
 
 ## Finding a school without guessing its address
 
@@ -258,7 +260,7 @@ back"); GitHub fires none for the watch's own runs, so they are not built twice.
 
 On the open site built with a live root (as deployed), each school page also names
 `/pages/<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
-roots and the directory's stamp; about 43 kB, 15 kB gzipped). The map's scripts are untouched,
+roots and the directory's stamp; about 60 kB, 20 kB gzipped). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
 cannot be reached), when the page is shown and then every 5 minutes while it is, and works the

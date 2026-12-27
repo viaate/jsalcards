@@ -1,6 +1,6 @@
 /**
  * What keeps the site under GitHub Pages' 1 GB: the pages' markup without the bytes HTML does not
- * need (src/pages/tight.ts), the same page to every parser; and the build's own limit, past which
+ * need (src/pages/tight.ts), the same page to every reader; and the build's own limit, past which
  * the school pages go without "Near here" and the build goes on (tools/school-pages-writer.ts).
  */
 import { execFileSync } from 'node:child_process';
@@ -18,7 +18,6 @@ import { SITE_BYTES_MOST } from '../tools/school-pages-writer';
 import type { PagesJob } from '../tools/school-pages-writer';
 import { madeInputs } from './fixtures/made-up';
 import type { MadeRow, World } from './fixtures/made-up';
-import * as kansas from './fixtures/school-pages';
 
 const WEB = path.resolve(import.meta.dirname, '..');
 const MORNING = '2026-12-01T12:10:00Z';
@@ -65,67 +64,84 @@ describe('a page’s markup without the bytes HTML does not need (src/pages/tigh
     vi.resetModules();
   });
 
-  it('leaves out the end tags a parser puts in, and the quotes no value needs', () => {
+  it('leaves out the quotes no value needs, and no tag', () => {
     expect(
       tight(
         '<p class="kind">A <a href="/schools/ks/">b</a></p><ul><li>c</li><li>d &quot;e&quot;</li></ul><dl><dt>f</dt><dd>g</dd></dl>',
       ),
     ).toBe(
-      '<p class=kind>A <a href=/schools/ks/>b</a><ul><li>c<li>d &quot;e&quot;</ul><dl><dt>f<dd>g</dl>',
+      '<p class=kind>A <a href=/schools/ks/>b</a></p><ul><li>c</li><li>d &quot;e&quot;</li></ul><dl><dt>f</dt><dd>g</dd></dl>',
     );
     // A value with a space, an "=" or nothing in it keeps them.
     for (const kept of ['<a href="/?school=1">', '<nav aria-label="Where you are">', '<i lang="">'])
       expect(tight(kept)).toBe(kept);
   });
 
+  /** The kinds of page and of day: a storm, nothing posted, and live files that could not be read. */
+  const inputs = { ...madeInputs(ROAD, MORNING, STORM), live: LIVE };
+  const CASES: readonly RawInputs[] = [
+    inputs,
+    { ...madeInputs(ROAD, MORNING, {}), live: LIVE },
+    { ...inputs, closings: null, predictions: null },
+  ];
+
   it('is the same page to a parser, element for element, on every kind of page', async () => {
-    const made = { ...madeInputs(ROAD, MORNING, STORM), live: LIVE };
-    const real: RawInputs = {
-      ...made,
-      meta: kansas.meta(),
-      detailsIndex: kansas.detailsIndex(),
-      points: new Uint8Array(kansas.points()).buffer,
-      shard: () => kansas.shard(),
-      fixes: kansas.NO_FIXES,
-      closings: kansas.closings('2026-12-01T11:50:00Z', {
-        '2026-12-01': [{ school: kansas.SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
-      }),
-      predictions: kansas.predictions(
-        '2026-12-01T11:30:00Z',
-        ['2026-12-01', '2026-12-02'],
-        [0.62, 0.2, 0.3, 0.1],
-      ),
-    };
-    const cases = [made, real, { ...made, closings: null, predictions: null }];
-    const written = cases.map((inputs) => files(inputs));
+    const written = CASES.map((inputs) => files(inputs));
     vi.resetModules();
     vi.doMock('../src/pages/tight', () => ({ tight: (markup: string) => markup }));
     const whole = await import('../src/pages/build');
     let compared = 0;
-    for (const [n, inputs] of cases.entries()) {
+    for (const [n, inputs] of CASES.entries()) {
       const long = files(inputs, whole.buildPages);
       expect([...long.keys()]).toEqual([...(written[n] ?? new Map<string, string>()).keys()]);
       for (const [file, html] of [...long].filter(isPage)) {
         const short = written[n]?.get(file) ?? '';
-        expect(html).toContain('</li>');
-        expect(short).not.toMatch(/<\/(?:li|dt|dd|body|html)>/u);
         expect(short.length, file).toBeLessThan(html.length);
         expect(parse(short).isEqualNode(parse(html)), file).toBe(true);
         compared += 1;
       }
     }
-    expect(compared).toBeGreaterThan(50);
+    // Twelve schools and a private one, six districts, /schools/, the state and its private schools.
+    expect(compared).toBe(3 * 22);
+  });
+
+  it('leaves no element open: every start tag has its own end tag', () => {
+    // As a reader without a browser's rules takes it: an end tag closes the last element opened,
+    // and nothing is closed for it.
+    const EMPTY = new Set(['meta', 'link', 'br']);
+    const closed = new Map<string, number>();
+    for (const inputs of CASES) {
+      for (const [file, html] of [...files(inputs)].filter(isPage)) {
+        const open: string[] = [];
+        const markup = html.replace(/<!doctype html>/u, '').replace(/(<script[^>]*>).*?</gu, '$1<');
+        for (const [, end, tag = ''] of markup.matchAll(/<(\/?)([a-z][a-z0-9]*)[^>]*>/gu)) {
+          if (end === '') {
+            if (!EMPTY.has(tag)) open.push(tag);
+            continue;
+          }
+          expect(open.pop(), `${file} </${tag}>`).toBe(tag);
+          closed.set(tag, (closed.get(tag) ?? 0) + 1);
+        }
+        expect(open, file).toEqual([]);
+      }
+    }
+    // On every page, but for the facts, which the lists have none of.
+    for (const tag of ['html', 'head', 'body', 'p', 'li']) {
+      expect(closed.get(tag), tag).toBeGreaterThanOrEqual(3 * 22);
+    }
+    for (const tag of ['dt', 'dd']) expect(closed.get(tag), tag).toBeGreaterThanOrEqual(3 * 19);
   });
 });
 
-describe('a page without the end tags of its head and body, and no class on its first lines', () => {
+describe('a page with its head and body apart, and no class on its first lines', () => {
   const written = files({ ...madeInputs(ROAD, MORNING, STORM), live: LIVE });
 
   it('has its title, links and data in its head and all it says in its body', () => {
     for (const [file, html] of [...written].filter(isPage)) {
-      // libxml2, which many tools read pages with, finds no body in a page without the tag.
-      expect(html, file).toMatch(/<html lang=en><head><meta .*<body><header>/u);
-      expect(html, file).not.toMatch(/<\/(?:head|body)>/u);
+      // A tool that drops the head from a page would drop its body too without the end tag.
+      expect(html, file).toMatch(
+        /^<!doctype html><html lang=en><head><meta .*<\/head><body><header>.*<\/body><\/html>\n$/u,
+      );
       const { head, body } = parse(html);
       const tags = [...head.children].map((element) => element.tagName);
       expect(new Set(tags), file).toEqual(new Set(['META', 'SCRIPT', 'TITLE', 'LINK']));
@@ -282,6 +298,14 @@ describe('a site over its limit', () => {
       );
       expect(cut.near).toBe(6);
       expect(cut.bytes).toBeLessThan(whole.bytes);
+      // Where that is not enough, the line says so, and the build goes on all the same.
+      const over = run('over', cut.bytes - 1);
+      expect(over.log).toBe(
+        `::warning::school pages: the site came to ${mb(whole.bytes)} MB, over ${mb(cut.bytes - 1)} MB, so this build's school pages have no "Near here": it is now ${mb(cut.bytes)} MB, still over\n`,
+      );
+      expect({ ...over, log: '' }).toEqual({ ...cut, log: '' });
+      // At the limit to the byte once cut, it is not over it.
+      expect(run('just', cut.bytes).log).not.toContain('still over');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

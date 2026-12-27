@@ -1,5 +1,5 @@
 /**
- * The entry tools/school-pages.ts bundles into pages/live.<hash>.js: the live refresh (live.ts)
+ * The entry tools/school-pages.ts bundles into pages/<hash>.js: the live refresh (live.ts)
  * with the settings the build gives it as `__PAGES_LIVE__`.
  */
 

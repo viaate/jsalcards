@@ -262,18 +262,20 @@ const PUBLISHER = { '@type': 'Organization', name: copy.appName, url: SITE_URL }
 /**
  * The page's JSON-LD: a WebPage (a CollectionPage for a list), when it last really changed
  * (dateModified, the same as its sitemap lastmod: changes.ts; none where that is unknown), its
- * publisher, and what it is about (a school's page: the school). Its address is the canonical one
- * above it, said once. Nothing else: no status or chance, and no license, citation or credit
- * property.
+ * publisher, and what it is about (a school's page: the school). `path` gives a list its address
+ * too; a school's and a district's page leave that to the canonical link above it, for the bytes.
+ * Nothing else: no status or chance, and no license, citation or credit property.
  */
 function pageLd(
   type: 'WebPage' | 'CollectionPage',
+  path: string | null,
   modified: Date | null,
   about: Record<string, unknown> | null,
 ): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': type,
+    ...(path === null ? {} : { url: `${SITE}${path}` }),
     ...(modified === null ? {} : { dateModified: isoOf(modified) }),
     publisher: PUBLISHER,
     ...(about === null ? {} : { about }),
@@ -300,8 +302,8 @@ function page(frame: Frame, css: string): string {
     `<li aria-current="page">${escapeHtml(frame.here)}</li>`,
   ].join('');
   return [
-    // <head> and <body> stay, though the standard lets them go: libxml2, which many tools read
-    // pages with, finds no body in a page without its tag.
+    // Every tag stays, <head> and <body> and each end tag, though the standard lets many go: tools
+    // that read a page without a browser's rules lose its text or its lists without them.
     '<!doctype html><html lang=en><head><meta charset=utf-8>',
     // People go on into the map; search engines and AI tools, which name themselves, stay and read
     // the same school, status and chance here.
@@ -316,13 +318,12 @@ function page(frame: Frame, css: string): string {
     `<link rel=stylesheet href=${escapeHtml(css)}>`,
     frame.live === undefined ? '' : `<script src=${escapeHtml(frame.live.script)} defer></script>`,
     jsonLdScript(frame.jsonLd),
-    tight(`<body><header>${link('/', copy.appName)}</header>`),
-    frame.built === undefined
-      ? ''
-      : // Whole, unlike the rest of the body: Google asks for each tag in a data-nosnippet to be closed.
-        `<div data-nosnippet><p>${escapeHtml(pagesFormat.builtLead())} <time datetime=${escapeHtml(isoOf(frame.built.at))}>${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p>${escapeHtml(pagesFormat.builtNote())}</p></div>`,
     tight(
       [
+        `</head><body><header>${link('/', copy.appName)}</header>`,
+        frame.built === undefined
+          ? ''
+          : `<div data-nosnippet><p>${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p>${escapeHtml(pagesFormat.builtNote())}</p></div>`,
         `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
         `<main${frame.app === undefined ? ' class="list"' : ''}${frame.live?.attributes ?? ''}>${frame.body}</main>`,
         `<footer>${[
@@ -331,9 +332,9 @@ function page(frame: Frame, css: string): string {
           link('/?privacy', pagesCopy.privacy),
           link('/?terms', pagesCopy.terms),
         ].join(DOT)}</footer>`,
+        '</body></html>\n',
       ].join(''),
     ),
-    '\n',
   ].join('');
 }
 
@@ -611,7 +612,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
               timeZone: school.status?.timeZone ?? school.chance?.timeZone ?? 'UTC',
             },
           }),
-      jsonLd: pageLd('WebPage', school.modified, schoolLd(school)),
+      jsonLd: pageLd('WebPage', null, school.modified, schoolLd(school)),
       body,
       ...(paths.live === undefined
         ? {}
@@ -684,7 +685,7 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     {
       ...frame,
       app: districtApp(district),
-      jsonLd: pageLd('CollectionPage', district.modified, null),
+      jsonLd: pageLd('CollectionPage', null, district.modified, null),
       body,
     },
     css,
@@ -750,7 +751,10 @@ export function statePage(state: StateEntry, css: string): string {
       ? ''
       : `<section><h2>${escapeHtml(pagesCopy.otherSchools)}</h2>${memberItems(state.others)}</section>`,
   ].join('');
-  return page({ ...frame, jsonLd: pageLd('CollectionPage', state.modified, null), body }, css);
+  return page(
+    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, state.modified, null), body },
+    css,
+  );
 }
 
 export function privatePage(state: StateEntry, css: string): string {
@@ -771,7 +775,7 @@ export function privatePage(state: StateEntry, css: string): string {
     `<section><h2>${escapeHtml(pagesFormat.privateIn(state.name))}</h2>${memberItems(state.privates)}</section>`,
   ].join('');
   return page(
-    { ...frame, jsonLd: pageLd('CollectionPage', state.privateModified, null), body },
+    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, state.privateModified, null), body },
     css,
   );
 }
@@ -790,7 +794,7 @@ export function indexPage(states: readonly StateEntry[], schools: number, css: s
     AREA_BUTTON,
     `<section><h2>${escapeHtml(pagesCopy.schoolsByState)}</h2><ul>${states.map((state) => listItem(state.path, state.name, [format.schools(state.schools)])).join('')}</ul></section>`,
   ].join('');
-  return page({ ...frame, jsonLd: pageLd('CollectionPage', null, null), body }, css);
+  return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
 }
 
 /** The pages' one style sheet: the site's dark look, readable on a 360 px screen. */

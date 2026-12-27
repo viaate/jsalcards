@@ -208,6 +208,22 @@ describe('a state’s page says what is closed', () => {
     }
   });
 
+  it('gives its own address in its data, as /schools/ and its private schools’ page do', () => {
+    const files = small({});
+    for (const [file, html] of files) {
+      if (!file.endsWith('index.html')) continue;
+      const data = JSON.parse(
+        /<script type="application\/ld\+json">(.*?)<\/script>/u.exec(html)?.[1] ?? '{}',
+      ) as { url?: string };
+      const list = ['schools/', 'schools/ks/', 'schools/ks/private/'].find(
+        (address) => file === `${address}index.html`,
+      );
+      expect(data.url, file).toBe(
+        list === undefined ? undefined : `https://snowlightmap.com/${list}`,
+      );
+    }
+  });
+
   it('keeps people on it: only a school’s and a district’s page go on to the map', () => {
     const files = small({});
     for (const file of [
@@ -457,7 +473,7 @@ describe('every page is a few clicks from the list of states', () => {
 
 /** A page's first sentence: under its name, and on a school's or a district's page what it is. */
 const answerIn = (html: string): string | null =>
-  /<h1>[^<]*<\/h1>(?:<p class=answer>|<p>(?:[^<]|<a |<\/a>)*<p>)([^<]*)/u
+  /<h1>[^<]*<\/h1>(?:<p class=answer>|<p>(?:[^<]|<a |<\/a>)*<\/p><p>)([^<]*)<\/p>/u
     .exec(html)?.[1]
     ?.replace(/\u00a0/gu, ' ') ?? null;
 const head = (html: string, tag: 'title' | 'h1'): string =>

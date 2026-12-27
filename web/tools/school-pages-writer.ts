@@ -253,7 +253,7 @@ async function writePages(job: PagesJob): Promise<object> {
   if (siteBytes <= most) return { ...summary, siteBytes };
   const now = summary.nearLeftOut ? bytesUnder(job.outDir) : siteBytes;
   const done = summary.nearLeftOut
-    ? `so this build's school pages have no "Near here": it is now ${megabytes(now)}`
+    ? `so this build's school pages have no "Near here": it is now ${megabytes(now)}${now > most ? ', still over' : ''}`
     : 'and its school pages have no "Near here" to leave out';
   process.stdout.write(
     `::warning::school pages: the site came to ${megabytes(siteBytes)}, over ${megabytes(most)}, ${done}\n`,
