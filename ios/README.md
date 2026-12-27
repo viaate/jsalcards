@@ -3750,8 +3750,8 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
   tells apart (within two points of each other at zoom 16, or on a map within half a level of it) open
   the nearest: the nearest edge, then the one drawn on top, then the nearest middle. An open card
   closes as the map zooms. The golden family `map-tap` holds 480 taps, on three windows and at ten
-  zooms, to the site's own code, given the marks as big as the app draws them. The dots further out than zoom 9 are
-  no marks here, as they are on the site from zoom 5: a finger there covers more of them than can be told apart. The site's
+  zooms, to the site's own code, given the marks as big as the app draws them. The site's dots are
+  marks from zoom 5 on, the app's from zoom 9: further out a finger covers more of them than can be told apart. The site's
   schools' names, which are marks there too, are not drawn in the app.
 - *How the map gets there*: as it goes anywhere, in one short flight, or at once for a person who asked
   for less motion. On the Map tab that is the person's own move: no later file takes it back, and the

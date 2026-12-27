@@ -6,7 +6,8 @@
 // The live files are the live school's own reads: the feed asks for none of its own. What it
 // reads itself is the site's: its list of files, and from it the schools' places (points.bin,
 // 13 bytes a school), once a run and again when the live files come of another edition of the
-// directory, for the lights and for every school's dot (Map/SchoolDots.swift); the school archive the map engine reads by that list's name. Neither is asked for
+// directory, for the lights and for every school's dot (Map/SchoolDots.swift); the school archive
+// the map engine reads by that list's name. Neither is asked for
 // before a school is shown or the country's map is, and a read that fails is tried again while the app is in front,
 // each wait twice the last, from 5 seconds to 4 minutes.
 //

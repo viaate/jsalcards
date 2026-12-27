@@ -3,6 +3,9 @@
 //   -proof.zoom <z>         once the first look is drawn, the map stands at downtown Minneapolis at that zoom
 //   -proof.move YES         then the map is moved for eight seconds and the frames are counted
 //   -proof.bare YES         the kit's own dots are left out
+//   -proof.late YES         the dots are asked for once the app has been quiet for some seconds, so what follows is theirs alone
+//   -proof.naive YES        one feature for each school, in place of the kit's one for all
+//   -proof.both YES         the Map tab is opened too, after a while, and the memory is said at the end
 import CoreLocation
 import Foundation
 import MapLibre
@@ -13,6 +16,9 @@ import UIKit
 @MainActor enum DotsProof {
     static let name = UserDefaults.standard.string(forKey: "proof.name")
     static let bare = UserDefaults.standard.bool(forKey: "proof.bare")
+    static let late = UserDefaults.standard.bool(forKey: "proof.late")
+    static let naive = UserDefaults.standard.bool(forKey: "proof.naive")
+    static let both = UserDefaults.standard.bool(forKey: "proof.both")
     static let moves = UserDefaults.standard.bool(forKey: "proof.move")
     static let zoom = UserDefaults.standard.object(forKey: "proof.zoom") == nil ? nil : UserDefaults.standard.double(forKey: "proof.zoom")
     static var lines: [String] = []
@@ -22,7 +28,9 @@ import UIKit
     static var asked = 0.0
     static var turns: CFRunLoopObserver?
     static var turnBegan = 0.0
-    static var longest: [Double] = []
+    static var longest: [(at: Double, took: Double)] = []
+    static var compiling = 0.0
+    static var compiled: [(at: Double, took: Double, id: Int, defines: String)] = []
     static var frames: [(at: Double, encoding: Double, rendering: Double)] = []
     static var drawn: Double?
     static var mover: Mover?
@@ -44,13 +52,16 @@ import UIKit
         return said == KERN_SUCCESS ? String(format: "%.1f MB", Double(info.phys_footprint) / 1_048_576) : "?"
     }
 
-    /// The turns of the main thread, each from waking to sleeping.
+    /// The turns of the main thread's loop, each until it looks for work again.
     static func watchTurns() {
         guard turns == nil else { return }
         let ear = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.allActivities.rawValue, true, 0) { _, activity in
             MainActor.assumeIsolated {
-                if activity == .afterWaiting { turnBegan = now() }
-                if activity == .beforeWaiting, turnBegan > 0 { longest.append(now() - turnBegan); turnBegan = 0 }
+                if activity == .beforeTimers || activity == .beforeWaiting || activity == .exit, turnBegan > 0 {
+                    longest.append((turnBegan, now() - turnBegan))
+                    turnBegan = 0
+                }
+                if activity == .afterWaiting || activity == .beforeTimers { turnBegan = now() }
             }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), ear, .commonModes)
@@ -59,8 +70,10 @@ import UIKit
 
     /// Says the longest turns since the last time, and forgets them.
     static func sayTurns(_ of: String) {
-        let sorted = longest.sorted(by: >)
-        say(of + ": main thread turns " + String(sorted.count) + ", longest " + sorted.prefix(6).map { String(format: "%.1f", $0) }.joined(separator: ", ") + " ms, over 8 ms: " + String(sorted.filter { $0 > 8 }.count))
+        let sorted = longest.sorted { $0.took > $1.took }
+        let dearest: [String] = sorted.prefix(6).map { String(format: "%.1f (at %.0f)", $0.took, $0.at - start) }
+        let over: Int = sorted.filter { $0.took > 8 }.count
+        say("\(of): main thread turns \(sorted.count), longest \(dearest.joined(separator: ", ")) ms, over 8 ms: \(over)")
         longest = []
     }
 
@@ -71,8 +84,10 @@ import UIKit
             start = now()
             watchTurns()
             DispatchQueue.main.asyncAfter(deadline: .now() + 70) { finish("out of time") }
+            if both { DispatchQueue.main.asyncAfter(deadline: .now() + 26) { finish("both maps are there") } }
         }
         asked = now()
+        longest = []
         say("the dots are asked for; footprint " + footprint())
         if bare {
             sayTurns("before")
@@ -109,9 +124,12 @@ import UIKit
 
     static func idle(_ view: MLNMapView?) {
         guard name != nil, let map = map ?? view else { return }
+        if both { return }
         if stage == 1 {
             stage = 2
             say(String(format: "idle %.1f ms after", now() - putAt) + (drawn.map { String(format: ", first full frame %.1f ms after", $0) } ?? "") + "; frames " + sums() + "; footprint " + footprint())
+            let dear: [String] = frames.sorted { $0.encoding > $1.encoding }.prefix(5).map { String(format: "%.1f (at %.0f)", $0.encoding, $0.at - start) }
+            say("the dearest frames: \(dear.joined(separator: ", ")) ms")
             sayTurns("from put to idle")
             if let zoom = zoom {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -158,6 +176,11 @@ import UIKit
     static func finish(_ how: String) {
         guard stage != 9, let name = name else { return }
         stage = 9
+        say("footprint " + footprint())
+        for one in compiled {
+            let defines = String(one.defines.replacingOccurrences(of: "\n", with: " ").prefix(160))
+            say("a shader compiled at \(Int(one.at - start)): \(String(format: "%.1f", one.took)) ms, number \(one.id) \(defines)")
+        }
         if let map = map {
             say(String(format: "camera %.5f, %.5f zoom %.3f", map.centerCoordinate.latitude, map.centerCoordinate.longitude, map.zoomLevel))
             say("in view: the archive's dots " + String(map.visibleFeatures(in: map.bounds, styleLayerIdentifiers: ["school-dots"]).count)
@@ -167,6 +190,16 @@ import UIKit
         let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("proof", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? (lines.joined(separator: "\n") + "\n").write(to: folder.appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// The plain way: a feature for each school.
+    nonisolated static func each(_ points: SchoolPoints) async -> MLNShapeSource {
+        let shapes: [MLNShape & MLNFeature] = points.places.map { place in
+            let one = MLNPointFeature()
+            one.coordinate = CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
+            return one
+        }
+        return MLNShapeSource(identifier: MapNames.everySchool, shape: MLNShapeCollectionFeature(shapes: shapes), options: [MLNShapeSourceOption.maximumZoomLevel: NSNumber(value: 14), MLNShapeSourceOption.buffer: NSNumber(value: 0)])
     }
 
     /// Eight seconds: the country dragged about, then in to zoom 6 and out again.
@@ -217,5 +250,15 @@ extension MapHostWatch {
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
         let encoding = renderingStats.encodingTime * 1000, rendering = renderingStats.renderingTime * 1000
         MainActor.assumeIsolated { DotsProof.frame(encoding, rendering, fullyRendered) }
+    }
+
+    @objc(mapView:shaderWillCompile:backend:defines:)
+    func proofWillCompile(_ mapView: MLNMapView, _ id: Int, _ backend: Int, _ defines: String) {
+        MainActor.assumeIsolated { DotsProof.compiling = DotsProof.now() }
+    }
+
+    @objc(mapView:shaderDidCompile:backend:defines:)
+    func proofDidCompile(_ mapView: MLNMapView, _ id: Int, _ backend: Int, _ defines: String) {
+        MainActor.assumeIsolated { DotsProof.compiled.append((DotsProof.compiling, DotsProof.now() - DotsProof.compiling, id, defines)) }
     }
 }
