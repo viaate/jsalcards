@@ -515,12 +515,12 @@ describe('a panel kept open', () => {
     const pastOf = (seen: SchoolView | DistrictView | null | undefined) =>
       seen?.chance?.why?.rows.find((one) => one.key === 'history');
     const COUNTS = 'No school on 6 of 8 storm days. Nearby: about 3 of the same 8.';
-    const SHORT = 'Its past storm days raise this chance.';
+    const ALONE = 'Next to districts nearby, storm by storm, that raises this chance.';
 
-    it('reads its counts once, and says them where the block above does not', async () => {
+    it('reads its counts once, and says them only where the block does not', async () => {
       // A flood next door hides the block; its own row still says what it did.
       for (const [rows, text, block] of [
-        [[], SHORT, true],
+        [[], '', true],
         [[[2, FLOOD]], COUNTS, false],
       ] as const) {
         const asked = network(closings({ [TODAY]: rows }), predictions(stormy(66)), {
@@ -561,7 +561,7 @@ describe('a panel kept open', () => {
       });
       const { views, stop } = watch(() => Promise.resolve(DIRECTORY));
       await vi.waitFor(() => {
-        expect(pastOf(views.at(-1))?.text).toBe(SHORT);
+        expect(pastOf(views.at(-1))?.text).toBe(ALONE);
       }, WAIT);
       expect(asked.some((url) => url.includes('/habits/'))).toBe(false);
       expect(views.at(-1)?.habit).toBeUndefined();

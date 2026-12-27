@@ -2847,8 +2847,7 @@ strengths, so that the average chance of the state's ordinary districts that hav
 it was. At full strength a 25% chance becomes 38% at the most and 20% at the least, before `a`.
 `a` never turns a district against its own number: a district with more days without school than
 its neighbors is never lowered by it, nor one with fewer raised. Where it would be, its chance
-stays, and `a` is worked out with that in it. So "its past storm days raise this chance" is true
-wherever the page says it. By edition 1 that is 24 districts of Ohio, a point each.
+stays, and `a` is worked out with that in it. So where the page says that a district's past storms raise or lower its chance, they do. By edition 1 that is 24 districts of Ohio, a point each.
 
 Why so little of the number is used: the evening before, nobody knows yet how hard the storm will
 hit. Over all the storms that could come, a habit moves the average chance by about a quarter of
@@ -3516,16 +3515,33 @@ words are `build.history...` and `headline.history` in `web/src/copy-chance.ts`)
 where the file has a row for the district, so the page follows the data with the switch on or off:
 
 - **Its row** stands right after how often the alerts come here: "What Maple Street Schools did
-  before", with the points, and "No school on 6 of 8 storm days. Nearby: about 3 of the same 8." The
-  counts are the ones of "How easily a school closes" (below), and they stand here only where they are
-  known, bear out the way the chance moved by that section's rule for a difference that shows, and are
-  not in the block above on the same panel. Everywhere else it is one short sentence: "Its past storm
-  days raise this chance." or "... lower this chance."
+  before", with the points. What it says under that depends on the block of "How easily a school closes"
+  (below) on the same panel, so that no page says one thing and its opposite, nor one thing twice:
+
+  | The panel | The row says |
+  |---|---|
+  | The block, and its counts bear out the way the chance moved | nothing more: the block said it |
+  | The block says "about as much" (tier 3), or the other way | "Storm by storm, that still lowers this chance a bit." |
+  | No block | "Next to districts nearby, storm by storm, that lowers this chance." |
+  | No block because of the day (a flood next door), and its counts are known and bear it out | "No school on 6 of 8 storm days. Nearby: about 3 of the same 8." |
+
+  The block's counts are totals; the number behind the points is worked out storm by storm, and also
+  counts mornings with no alert. So by edition 1 a third of the districts that move are in tier 3, and
+  for some of them the totals lean the other way. A storm of this winter can also take a number past
+  its tier, which only a new edition changes. "Bear out" is that section's rule for a difference that shows.
 - **No row** for a move under a point, on a cold or tropical day, for a private school or for a
   district without a part.
-- **The headline** names it only where it moved the chance more than every other row after the start:
-  "Maple Street Schools had no school more often than districts near it. So the chance goes up." where
-  the counts bear it out, else "What Maple Street Schools did on past storm days moves this the most."
+- **The headline** names it only where it moved the chance by 3 points or more, more than every other
+  row after the start, and the counts bear it out: "Maple Street Schools had no school more often than
+  districts near it. So the chance goes up." Everywhere else the day keeps the headline it has without
+  it, or, on a day that starts from the class level or a state's own level, "A winter advisory is out for
+  Tuesday. The parts below add up to this chance."
+- **On the day after a day off its points can be too many.** Such a day starts no lower than the floor of
+  the day after (by its forecast high), with or without the part. Where that floor would have held it
+  anyway, the row still shows the part's points and the start is that much lower, so the sum is right
+  but the chance would be the same without it. The standing file has one row for all of a district's days
+  and the floor goes with each day's forecast, so the file can't say it. By edition 1 that is up to 27
+  districts for a kind of day.
 - **A class day whose base is none of the row's own starts** has no steps at all: the start is said as
   published ("The fallback", above). A wrong split is never shown.
 - **Until the standing file is read**, an alert day of a state's own record says only where it starts.

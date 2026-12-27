@@ -72,7 +72,8 @@ export interface StepsSource {
   /** The district's past storm days and the districts' near it (data/habit.ts), where they are
    * known: the counts its own row can show. */
   readonly habit?: Habit | null;
-  /** Whether the panel says those counts already, right above the why: its row leaves them out. */
+  /** Whether the panel's own block says those counts (ui/HabitCard.svelte): its row leaves them
+   * out. */
   readonly told?: boolean;
 }
 
@@ -460,7 +461,7 @@ interface ForecastParts {
 }
 
 /** The headline's candidates, in the order ties go: the district's own past only where it moved the
- * chance more than any other. */
+ * chance more than any other (pastReason says when it is named). */
 const PICKS = ['standing', 'region', 'held', 'snow', 'ice', 'cold', 'history', 'saidOpen'] as const;
 type Pick = (typeof PICKS)[number];
 
@@ -536,37 +537,49 @@ function shownPast(source: StepsSource | null, up: boolean): Habit | null {
   return found !== null && borneOut(up ? 4 : 2, found.days, found.none, found.near) ? found : null;
 }
 
+/** What its row says under its title. Where the panel's block says the counts (`told`), nothing
+ * where they bear the move out; else (it closes about as much as those nearby, or a storm of this
+ * winter took its number past what the block still says) that it is worked out storm by storm. With
+ * no block: the counts where they bear the move out, else what the past is held against. */
+function pastText(source: StepsSource | null, up: boolean): string {
+  const shown = shownPast(source, up);
+  if (source?.told === true && (source.habit ?? null) !== null)
+    return shown === null ? build.historyLine(up, true) : '';
+  return shown === null
+    ? build.historyLine(up, false)
+    : build.historyCounts(shown.none, shown.days, shown.home, shown.near);
+}
+
 /** Its row, right after how often the alerts come here; none where it moved nothing. */
 function pastRows(input: StepsInput, points: number, d: string): WhyRowView[] {
   if (points === 0) return [];
-  const up = points > 0;
-  const shown = input.source?.told === true ? null : shownPast(input.source, up);
   return [
     {
       key: 'history',
       number: plain.rowPoints(points),
       points,
       title: build.historyTitle(d),
-      text:
-        shown === null
-          ? build.historyLine(up)
-          : build.historyCounts(shown.none, shown.days, shown.home, shown.near),
+      text: pastText(input.source, points > 0),
       parts: null,
     },
   ];
 }
 
-/** The headline of a day the district's own past moved more than any row beside it (`others`), or
- * null where one moved it as much. */
+/** The fewest points of the district's own past that a headline names. */
+const LEADS = 3;
+
+/** The headline of a day the district's own past moved more than any row beside it (`others`) and
+ * by LEADS points, where the counts bear it out; else null: the alert keeps the headline. */
 function pastReason(
   input: StepsInput,
   points: number,
   d: string,
   others: readonly WhyRowView[],
 ): string | null {
-  if (points === 0 || others.some((one) => Math.abs(one.points) >= Math.abs(points))) return null;
+  const size = Math.abs(points);
   const up = points > 0;
-  return headline.history(d, up, shownPast(input.source, up) !== null, against(input, up));
+  if (size < LEADS || others.some((one) => Math.abs(one.points) >= size)) return null;
+  return shownPast(input.source, up) === null ? null : headline.history(d, up, against(input, up));
 }
 
 function classView(input: StepsInput): PlainWhyView | null {
@@ -979,14 +992,23 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
         ? day.school
           ? headline.fewerCounty(day.klass)
           : headline.fewerOwn(d, day.klass)
-        : row.fallbackPlace;
+        : null;
   const rows: WhyRowView[] = [
     {
       key: 'start',
       number: plain.startLabel(base.points),
       points: base.points,
       title: build.startTitle(day.named),
-      text: `${row.fallbackStart(day.named, day.dayWord, day.school ? 'this school' : d, base.points, day.over)} ${standing}`,
+      text: joined(
+        row.fallbackStart(
+          day.named,
+          day.dayWord,
+          day.school ? 'this school' : d,
+          base.points,
+          day.over,
+        ),
+        standing,
+      ),
       parts: null,
     },
   ];
@@ -1136,7 +1158,7 @@ function everyDayAfter(): boolean {
   );
 }
 
-/** One headline after another, or the first alone. */
+/** One sentence after another, or the first alone. */
 function joined(first: string, then: string | null): string {
   return then === null ? first : `${first} ${then}`;
 }

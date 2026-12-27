@@ -276,7 +276,7 @@ function forms(AFTER: string): string[] {
       }
       out.push(`${row.placeRegion(false, null)} ${row.up} ${row.notHabitPrivate(k)}`);
       for (const over of [false, true]) {
-        out.push(`${row.fallbackStart(ALERTS[0], 'Wednesday', d, 57, over)} ${row.fallbackPlace}`);
+        out.push(row.fallbackStart(ALERTS[0], 'Wednesday', d, 57, over));
       }
     }
     for (const who of ['nearby', 'county', 'state', 'region', 'nation']) {

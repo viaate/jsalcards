@@ -1939,12 +1939,9 @@ const headline = {
   cold: (day: string, against = false) =>
     andMoves(`It will be very cold at 7 AM${day}`, true, against),
   saidOpen: (d: string) => `${d} said school is on, so the chance is low.`,
-  /** What the district itself did on past storm days. `shown`: the two counts beside it bear it
-   * out; else only that it moves the chance, never which way the district went. */
-  history: (d: string, up: boolean, shown: boolean, against = false) =>
-    shown
-      ? `${d} had no school ${up ? 'more' : 'less'} often than districts near it. ${moves(up, against)}`
-      : `What ${d} did on past storm days moves this the most.`,
+  /** What the district itself did on past storm days, only where its two counts bear it out. */
+  history: (d: string, up: boolean, against = false) =>
+    `${d} had no school ${up ? 'more' : 'less'} often than districts near it. ${moves(up, against)}`,
   start: (alert: string, day: string, over = false) =>
     over
       ? `${anAlert(alertOf(alert))} was out for ${day}. It is over now, but it still sets this chance.`
@@ -2311,7 +2308,6 @@ const row = {
       : `${shareStart(points)} of those days had no school.`,
   fallbackStart: (alert: string, day: string, d: string, at: number, over = false) =>
     `${alertSaid(alert, day, over ? day : null)} For ${d}, days like that start at ${String(at)}%.`,
-  fallbackPlace: 'That number counts how often these alerts come here, too.',
 };
 
 /** Whose past days an ordinary day's chance counts, after "We look at". The sentence names no
@@ -2877,7 +2873,12 @@ const build = {
   },
   /** What the district itself did on past storm days, beside the districts near it. */
   historyTitle: (d: string) => `What ${d} did before`,
-  historyLine: (up: boolean) => `Its past storm days ${up ? 'raise' : 'lower'} this chance.`,
+  /** How they move the chance. `beside`: under the block that says it closes about as much as the
+   * districts near it, or the other way: the counts are totals, and this is worked out by storm. */
+  historyLine: (up: boolean, beside: boolean) =>
+    beside
+      ? `Storm by storm, that still ${up ? 'raises' : 'lowers'} this chance a bit.`
+      : `Next to districts nearby, storm by storm, that ${up ? 'raises' : 'lowers'} this chance.`,
   /** The same with its counts: its storm days with no school (`home`: some of them at home), then
    * about how many of the same days the districts near it had none. */
   historyCounts: (none: number, days: number, home: number, near: number) => {

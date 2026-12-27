@@ -5809,16 +5809,14 @@ test.describe('with data staged', () => {
           chance: 0.1,
           // Olathe's chance is Wednesday's (the hero says "Chance of no school Wednesday").
           day: 'Wednesday',
-          words:
-            /days like that start at 10%\. That number counts how often these alerts come here, too\.$/u,
+          words: /days like that start at 10%\.$/u,
         },
         {
           id: WRENWOOD_HILL,
           name: null,
           chance: 0.12,
           day: null,
-          words:
-            /For this school, days like that start at 12%\. That number counts how often these alerts come here, too\.$/u,
+          words: /For this school, days like that start at 12%\.$/u,
         },
       ] as const;
       for (const [i, item] of cases.entries()) {
@@ -6527,7 +6525,7 @@ test.describe('with data staged', () => {
     test.setTimeout(240_000);
     // SYNTHETIC: Olathe's fullest day (the Sierra-shaped advisory) with 4 points of its own past in
     // its start, its made-up counts beside it; the same without counts, 6 points down and the most
-    // of all; and an advisory day of a made-up record of Ohio's, whose level is over most states'.
+    // of all, which the headline does not name then; and an advisory day of a made-up record of Ohio's, whose level is over most states'.
     const OWN_STAMP = '0a1b2c3d4e5f';
     const { plain } = chanceFormat;
     const row = plain.build;
@@ -6557,8 +6555,8 @@ test.describe('with data staged', () => {
         block: false,
         amounts: ['10%', '\u22121', '\u22126', '+3'],
         at: 2,
-        says: row.historyLine(false),
-        reason: plain.headline.history(olathe, false, false),
+        says: row.historyLine(false, false),
+        reason: plain.headline.parts('advisory', 'Wednesday'),
       },
       {
         name: 'state',
@@ -6571,7 +6569,8 @@ test.describe('with data staged', () => {
         block: true,
         amounts: ['28%', '+5', '+6', '+1'],
         at: 1,
-        says: row.historyLine(true),
+        // The block says it in its own words, so the row is its title and its points.
+        says: null,
         reason: null,
       },
     ] as const;
@@ -6629,7 +6628,8 @@ test.describe('with data staged', () => {
       await expect(rows.locator('.amount'), one.name).toHaveText(one.amounts, { timeout: 60_000 });
       const own = rows.nth(one.at);
       await expect(own.locator('.name')).toHaveText(row.historyTitle(olathe));
-      await expect(own.locator('.says')).toHaveText(one.says);
+      if (one.says === null) await expect(own.locator('.says')).toHaveCount(0);
+      else await expect(own.locator('.says')).toHaveText(one.says);
       const block = panel.getByTestId('habit');
       if (one.block) await expect(block).toBeVisible({ timeout: 60_000 });
       else await expect(block).toHaveCount(0);
