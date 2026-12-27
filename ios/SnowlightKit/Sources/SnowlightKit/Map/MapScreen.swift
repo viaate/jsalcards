@@ -216,7 +216,7 @@ struct MapScreen: View {
 
     /// Where the home school's name may stand, once the window is measured.
     private var nameRoom: MapNameRoom? {
-        if safe.width <= 0 || window.width <= 0 || (hasSheet && sheet == nil) {
+        if safe.width <= 0 || window.width <= 0 || buttonsFoot <= 0 || (hasSheet && sheet == nil) {
             return nil
         }
         return MapNameRoom(
@@ -227,7 +227,8 @@ struct MapScreen: View {
             bottom: Double(insets.bottom),
             trailing: Double(insets.trailing),
             panelEnd: floating?.end,
-            sheetTop: sheet?.mapFoot
+            sheetTop: sheet?.mapFoot,
+            buttonsFoot: Double(buttonsFoot)
         )
     }
 

@@ -230,7 +230,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1024 today: 1023 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1025 today: 1024 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 50 today, since they run on the `ui` job only). A test asks
@@ -3476,7 +3476,8 @@ their words, and the buttons then stand below the pill's second. Every light on 
 round one in its status's color: the four shapes are the key's. The quiet rings of a later day's
 closings, the states' names and the schools' names are not drawn. On the Map tab the chosen school has its marker and,
 over it, its name with the same chip My School's map has (`Map/MapHomeName.swift`), which goes where the map carries the marker and takes no touch;
-it is hidden while it would run under the pill, the buttons, the key or the sheet (`MapNameRoom`).
+it is hidden while it would run under the pill, the key or the sheet, and beside the round buttons it slides aside and ends before
+them (`MapNameRoom`).
 
 **The layers button** opens iOS's own menu: "Closings today", ticked at every start, or "Chance for tomorrow"; and "Roads", on at every start.
 Nothing more is read for any of it.

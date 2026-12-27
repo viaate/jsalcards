@@ -56,7 +56,7 @@ struct SymbolName {
     /// The same button with no school picked, back to the whole country.
     static let country = SymbolName(name: "globe.americas")
     /// The map's layers button.
-    static let layers = SymbolName(name: "square.2.layers.3d.fill")
+    static let layers = SymbolName(name: "square.3.layers.3d")
     /// The map's credit button.
     static let credit = SymbolName(name: "info")
 

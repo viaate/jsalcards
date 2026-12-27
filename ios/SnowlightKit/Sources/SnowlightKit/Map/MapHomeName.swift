@@ -1,6 +1,6 @@
 // The home school's name on the Map tab: My School's callout with its chip (MySchool/SchoolCallout.swift) on its stem, over
 // the marker the map itself draws there. It goes with the map under a hand and is gone where its school is, or where it
-// would run under the day pill, the key or the sheet (SnowlightCore's MapNameRoom).
+// would run under the day pill, the key or the sheet; beside the round buttons it ends before them (SnowlightCore's MapNameRoom).
 //
 // It takes no touch: a tap there is the map's. VoiceOver reads it as on My School, one element.
 //
@@ -53,7 +53,7 @@ struct MapHomeName: View {
             if let at = spot.at, room.holds(x: Double(at.x), y: Double(at.y)) {
                 SchoolStem(look: look)
                     .position(x: at.x, y: at.y - lift + SchoolStem.height(in: look) / 2)
-                CalloutPlacement(centreX: at.x, bottomY: at.y - lift, from: CGFloat(room.from), to: CGFloat(room.to)) {
+                CalloutPlacement(centreX: at.x, bottomY: at.y - lift, from: CGFloat(room.from), to: CGFloat(room.end(y: Double(at.y)))) {
                     SchoolCallout(callout: callout)
                 }
             }
