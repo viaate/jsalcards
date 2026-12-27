@@ -205,7 +205,7 @@ import UIKit
     /// The plain way: every place a dot at every zoom.
     nonisolated static func each(_ points: SchoolPoints) async -> MLNShapeSource {
         let spots: [CLLocationCoordinate2D] = points.places.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
-        let shape = MLNPointCollectionFeature(coordinates: spots, count: UInt(spots.count))
+        let shape: MLNPointCollectionFeature = MLNPointCollectionFeature(coordinates: spots, count: UInt(spots.count))
         shape.attributes = ["from": NSNumber(value: 0), "to": NSNumber(value: 24), "places": NSNumber(value: 1)]
         return MLNShapeSource(identifier: MapNames.everySchool, shape: shape, options: [MLNShapeSourceOption.maximumZoomLevel: NSNumber(value: 14), MLNShapeSourceOption.buffer: NSNumber(value: 0)])
     }

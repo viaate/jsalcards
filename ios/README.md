@@ -3689,11 +3689,11 @@ from zoom 9 on it is the site's own. So the map of a quiet day is full of school
   close their strengths add up, so far out the color is a gray, which is as bright as a city gets. The country's border and its
   states' are at 0.6 there.
 - *Where schools share a place* there is one dot (`SchoolPoints.places`): 118,211 schools stood at 109,861 places in Dec 2026.
-- *Far out near places are one dot* (`State/MapDots.swift`): until zoom 5, places within a quarter to half a point of each
-  other on the screen, as strong as all their dots one on the other. No eye can tell. The whole country is so drawn with 40,000
-  dots in place of 110,000, and the fullest tile of the engine's holds 31,000. That is needed: with a dot for every place the
-  whole country had empty states (Ohio, Wisconsin, Washington and more), since of a tile with 50,000 dots the engine drew the
-  first 33,000 (on a Mac's simulator; no phone was asked). `SchoolDotsTests` holds a country as full as the real one to it.
+- *Far out near places are one dot* (`State/MapDots.swift`): until zoom 5, places in one square a quarter to half a point
+  wide on the screen, as strong as all their dots one on the other. The country looks the same (at most 5% less bright), is
+  drawn with 40,000 dots and not 110,000, and the fullest tile of the engine's holds 31,000. That is needed: with a dot for
+  every place whole states were empty (Ohio, Wisconsin, Washington and more), since of a tile with 50,000 dots the engine drew
+  the first 33,000 (on a Mac's simulator; no phone was asked). `SchoolDotsTests` holds a country as full as the real one to it.
 - *What it costs.* DOTCOST
 - *A light covers its school's dot*: the lights are drawn over the dots. What a tap means is unchanged: the lights at every
   zoom, a school's own dot from zoom 9.

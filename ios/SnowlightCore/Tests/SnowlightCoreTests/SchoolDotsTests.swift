@@ -49,18 +49,20 @@ final class SchoolDotsTests: XCTestCase {
         return [Int(mercatorXFromLng(place.lon) * Double(across)), Int(mercatorYFromLat(place.lat) * Double(across))]
     }
 
-    /// Two schools across the street and a third down the road: one dot far out, as strong as three, then two, then three,
-    /// and the school far from them all has its own at every zoom, at its very place.
+    /// Two schools on one street and a third a few streets off: one dot far out, as strong as three; then two; then three.
+    /// The school far from them all has its own at every zoom, at its very place.
     func testNearSchoolsAreOneDotFarOut() throws {
-        let held = points([(-93_265_000, 44_977_800), (-93_264_900, 44_977_800), (-93_244_000, 44_977_800), (-78_878_000, 42_886_000)])
+        let held = points([(-93_265_000, 44_977_800), (-93_264_900, 44_977_800), (-93_262_000, 44_977_800), (-78_878_000, 42_886_000)])
         let places = held.places
         let dots = held.dots
         XCTAssertEqual(dots.filter { $0.places == 1 && $0.from == 0 }.map { $0.dots }, [[places[3]]])
-        let far = drawn(dots, at: 0)
-        XCTAssertEqual(far.map { $0.places }.sorted(), [1, 3])
-        let middle = try XCTUnwrap(far.first { $0.places == 3 }).place
-        XCTAssertEqual(middle.lon, -93.257_966_666, accuracy: 0.000_001)
-        XCTAssertEqual(middle.lat, 44.977_8, accuracy: 0.000_001)
+        for step in 0...3 {
+            let far = drawn(dots, at: step)
+            XCTAssertEqual(far.map { $0.places }.sorted(), [1, 3])
+            let middle = try XCTUnwrap(far.first { $0.places == 3 }).place
+            XCTAssertEqual(middle.lon, -93.263_966_666, accuracy: 0.000_001)
+            XCTAssertEqual(middle.lat, 44.977_8, accuracy: 0.000_001)
+        }
         XCTAssertEqual(drawn(dots, at: 4).map { $0.places }.sorted(), [1, 1, 2])
         for step in 5...22 {
             let close = drawn(dots, at: step)
