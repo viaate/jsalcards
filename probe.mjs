@@ -46,25 +46,41 @@ async function once(style, to) {
   await context.close();
   return { left, back, tops };
 }
-for (const [name, style] of [['as it is', ''], ['no anchor', NONE], ['whole lines', WHOLE]]) {
-  const r = [];
-  let tops = '';
-  for (let i = 0; i < 4; i++) { const o = await once(style, null); tops = o.tops; r.push(`${o.left} -> ${o.back}`); }
-  console.log(`== ${name}\n${r.join('\n')}\n${tops}`);
+let late = false;
+server.removeAllListeners('request');
+server.on('request', (q, a) => {
+  const isCss = q.url.endsWith('.css');
+  let html = page_.replace('</head>', `<style>${extra}</style></head>`);
+  if (late) html = html.replace('<script>{', '<script>setTimeout(()=>{').replace('}</script></body>', '},200)</script></body>');
+  a.setHeader('Cache-Control', 'no-cache');
+  a.setHeader('Content-Type', isCss ? 'text/css' : 'text/html');
+  a.end(isCss ? css : q.url === '/schools/ks/' ? html : list);
+});
+async function day(style) {
+  extra = style;
+  const context = await browser.newContext({ viewport: { width: 393, height: 300 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.goto(`${site}/schools/ks/`);
+  await page.waitForTimeout(late ? 300 : 0);
+  await page.locator('details', { hasText: 'All districts' }).locator('summary').click();
+  await page.locator('.day').evaluate((one) => one.scrollIntoView());
+  const at = () => page.evaluate(() => [scrollY, document.documentElement.getBoundingClientRect().height]);
+  const left = await at();
+  await page.getByRole('link', { name: 'Schools by state' }).evaluate((a) => a.click());
+  await page.waitForURL('**/schools/');
+  await page.goBack();
+  await page.waitForURL('**/schools/ks/');
+  await page.waitForTimeout(500);
+  const back = await at();
+  const open = await page.evaluate(() => document.querySelector('details').open);
+  await context.close();
+  return `${left} -> ${back} ${open ? 'open' : 'folded'}`;
 }
-for (const [name, style] of [['as it is', ''], ['no anchor', NONE], ['whole lines', WHOLE]])
-  for (const to of [null, 60, 120, 171]) {
-    const off = [];
-    for (let k = 0; k < 16; k++) {
-      const o = await once(`${style}h1{margin-top:${k / 16}px!important}`, to);
-      off.push(o.back[0] - o.left[0]);
-    }
-    console.log(`sweep ${name}, to ${to ?? 'end'}: ${off.join(' ')}`);
-  }
-for (const to of [null, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200]) {
-  const o = [];
-  for (const style of ['', NONE, WHOLE]) { const x = await once(style, to); o.push(`${x.left[0]}->${x.back[0]}`); }
-  console.log(`places, to ${to ?? 'end'}: as it is ${o[0]}, no anchor ${o[1]}, whole lines ${o[2]}`);
-}
+console.log(`== day\n${await day('')}\n${await day('')}\n${await day('')}`);
+const all = [];
+for (let k = 0; k < 32; k++) { const [l, b] = (await day(`h1{margin-top:${k / 16}px!important}`)).split(' -> '); all.push(b.split(',')[0] - l.split(',')[0]); }
+console.log(`sweep day: ${all.join(' ')}`);
+late = true;
+console.log(`== late script\n${await day('')}\n${await day('')}`);
 await browser.close();
 server.close();
