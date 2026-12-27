@@ -213,7 +213,7 @@ describe('startLegal', () => {
   it('is the events the links send, in Settings and in the menu, with none of the page code', () => {
     const read = (file: string): string =>
       readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), file), 'utf8');
-    const links = read('../../ui/LegalLinks.svelte');
+    const links = read('../../ui/LegalLinks.svelte') + read('../../ui/legal-press.ts');
     expect(links).toContain(`new CustomEvent('${LEGAL_EVENT}', { detail: page })`);
     expect(links).toContain(`new CustomEvent('${LEGAL_HREF_EVENT}', { detail: ask })`);
     expect(links).not.toMatch(/from '\.\.\/app\/legal/u);

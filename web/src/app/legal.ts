@@ -20,6 +20,7 @@
 import { mount, unmount } from 'svelte';
 
 import type { LegalPageName } from '../copy-legal';
+import { legalPageShown } from './page-link';
 
 const PAGES: readonly LegalPageName[] = ['privacy', 'terms', 'how', 'support', 'app-privacy'];
 
@@ -183,6 +184,7 @@ function render(): void {
 /** Follows the address: Back, Forward, and the address the page opened with. */
 function follow(): void {
   wanted = legalPageOf();
+  legalPageShown(wanted);
   if (wanted === null) pushed = false;
   render();
 }
@@ -202,6 +204,7 @@ export function startLegal(into: Element | null = document.getElementById('app')
     window.removeEventListener(LEGAL_EVENT, onLink);
     window.removeEventListener(LEGAL_HREF_EVENT, onHref);
     wanted = null;
+    legalPageShown(null);
     stopAwaiting();
     render();
     target = null;

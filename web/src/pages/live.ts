@@ -1,13 +1,13 @@
 /**
  * The school page's live refresh (docs/school-pages.md). tools/school-pages.ts bundles it on its
- * own (pages/live.<hash>.js, from live-entry.ts), so the map's scripts are untouched, and a page
+ * own (pages/<hash>.js, from live-entry.ts), so the map's scripts are untouched, and a page
  * built with a live root names it. For a visitor with JavaScript on, the page's status and chance
  * lines, each with its Updated time, are worked out again with the build's own rules (lines.ts)
  * from the live files the map reads (live/closings.json and predictions/latest.json, from the live
  * root, else its second root when the first cannot be reached), at the visitor's time: when the
  * page is shown and then every 5 minutes while it is. Until both files are read, and while either
  * is for another directory than the page's, the page stays as it was built: each line on it is
- * dated. A section whose file is the one the page was built from, and still fresh, stays as built
+ * dated. A part whose file is the one the page was built from, and still fresh, stays as built
  * too; one from a newer file says its lines and time, and the sentence under a chance (which
  * school it is for), but not the chance's plain reason: that needs the panel's whole why and the
  * standing file, which stay on the live map.
@@ -19,7 +19,7 @@ import { parsePredictions, sameStamp } from '../data/school-day.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { chanceBlock, liveContext, statusBlock } from './lines.ts';
 import type { Block } from './lines.ts';
-import { isoOf } from './render.ts';
+import { ANSWER_LINE, KIND_LINE, answerOf, isoOf } from './render.ts';
 
 /** How often a shown page reads the live files again. */
 export const REFRESH_MS = 5 * 60_000;
@@ -56,9 +56,23 @@ function chanceFor(main: Element): string {
 }
 
 /**
- * Puts `block` in the section headed `heading`, as render.ts blockSection writes it (its lines,
+ * What a page has under `heading`: the elements after it, up to the next heading or, under the
+ * last of the dated parts, the link to the live map. No line of a dated part has a link.
+ */
+function under(heading: Element): Element[] {
+  const found: Element[] = [];
+  let next = heading.nextElementSibling;
+  while (next !== null && next.tagName !== 'H2' && next.querySelector('a') === null) {
+    found.push(next);
+    next = next.nextElementSibling;
+  }
+  return found;
+}
+
+/**
+ * Puts `block` under the heading `heading`, as render.ts blockSection writes it (its lines,
  * then "Updated" and its time, then `after`; or the words pointing to the live map alone), made
- * as elements whose text comes from the copy modules. The heading stays; a section built from the
+ * as elements whose text comes from the copy modules. The heading stays; a part built from the
  * same file, which `block` still is, is left as is.
  */
 function replace(
@@ -68,43 +82,58 @@ function replace(
   missing: string,
   after: string | null = null,
 ): void {
-  for (const section of main.querySelectorAll('section')) {
-    if (section.querySelector('h2')?.textContent !== heading) continue;
-    const built = section.querySelector('time')?.getAttribute('datetime') ?? null;
-    if (block !== null && built === isoOf(block.at)) return;
-    const doc = section.ownerDocument;
-    for (const child of [...section.children]) {
-      if (child.tagName !== 'H2') child.remove();
+  const title = [...main.querySelectorAll('h2')].find((h2) => h2.textContent === heading);
+  if (title === undefined) return;
+  const old = under(title);
+  const built = old
+    .map((element) => element.querySelector('time')?.getAttribute('datetime') ?? null)
+    .find((at) => at !== null);
+  if (block !== null && built === isoOf(block.at)) return;
+  const doc = title.ownerDocument;
+  const parts: Element[] = [];
+  if (block === null) {
+    const words = doc.createElement('p');
+    words.textContent = missing;
+    parts.push(words);
+  } else {
+    const list = doc.createElement('ul');
+    for (const line of block.lines) {
+      const item = doc.createElement('li');
+      item.textContent = line;
+      list.append(item);
     }
-    const parts: Element[] = [];
-    if (block === null) {
-      const words = doc.createElement('p');
-      words.textContent = missing;
-      parts.push(words);
-    } else {
-      const list = doc.createElement('ul');
-      for (const line of block.lines) {
-        const item = doc.createElement('li');
-        item.textContent = line;
-        list.append(item);
-      }
-      const time = doc.createElement('time');
-      time.setAttribute('datetime', isoOf(block.at));
-      time.textContent = pagesFormat.moment(block.at, block.timeZone);
-      const at = doc.createElement('p');
-      at.className = 'at';
-      at.append(pagesFormat.updatedLead(), ' ', time);
-      parts.push(list, at);
-      if (after !== null) {
-        const sentence = doc.createElement('p');
-        sentence.className = 'for';
-        sentence.textContent = after;
-        parts.push(sentence);
-      }
+    const time = doc.createElement('time');
+    time.setAttribute('datetime', isoOf(block.at));
+    time.textContent = pagesFormat.moment(block.at, block.timeZone);
+    const at = doc.createElement('p');
+    at.className = 'at';
+    at.append(pagesFormat.updatedLead(), ' ', time);
+    parts.push(list, at);
+    if (after !== null) {
+      const sentence = doc.createElement('p');
+      sentence.className = 'for';
+      sentence.textContent = after;
+      parts.push(sentence);
     }
-    section.append(...parts);
+  }
+  for (const element of old) element.remove();
+  title.after(...parts);
+}
+
+/** The page's first sentence, for `status`: written again, or gone where it can say nothing. */
+function answer(main: Element, status: Block | null): void {
+  const name = main.querySelector('h1')?.textContent ?? '';
+  const text = answerOf(name, status);
+  let line = main.querySelector(ANSWER_LINE);
+  if (text === null) {
+    line?.remove();
     return;
   }
+  if (line === null) {
+    line = main.ownerDocument.createElement('p');
+    main.querySelector(KIND_LINE)?.after(line);
+  }
+  if (line.textContent !== text) line.textContent = text;
 }
 
 /**
@@ -119,11 +148,12 @@ export function refresh(
   now: Date,
   stamp: DirectoryStamp,
 ): boolean {
-  const main = doc.querySelector('main[data-school]');
+  const main = doc.querySelector('main[data-live]');
   if (!(main instanceof HTMLElement)) return false;
-  const school = Number(main.dataset.school);
-  const district = Number(main.dataset.district);
-  if (!Number.isInteger(school) || !Number.isInteger(district)) return false;
+  // Where the school and its district are in the directory (render.ts schoolPage).
+  const place = /^(\d+),(-?\d+)$/u.exec(main.dataset.live ?? '');
+  if (place === null) return false;
+  const [school, district] = [Number(place[1]), Number(place[2])];
   const closings = parseClosings(files.closings);
   const predictions = parsePredictions(files.predictions);
   if (closings === null || predictions === null) return false;
@@ -133,6 +163,7 @@ export function refresh(
   const context = liveContext({ closings, predictions, builtAt: now }, stamp);
   const status = statusBlock(context, school, district);
   const chance = chanceBlock(context, school, district);
+  answer(main, status);
   replace(main, pagesCopy.latestStatus, status, pagesCopy.statusMissing);
   replace(main, pagesCopy.chance, chance, pagesCopy.chanceMissing, chanceFor(main));
   return true;
@@ -167,7 +198,7 @@ export function start(
   doc: Document = document,
   fetcher: typeof fetch = fetch,
 ): void {
-  if (settings.roots.length === 0 || doc.querySelector('main[data-school]') === null) return;
+  if (settings.roots.length === 0 || doc.querySelector('main[data-live]') === null) return;
   let last = -Infinity;
   let busy = false;
   const tick = (): void => {

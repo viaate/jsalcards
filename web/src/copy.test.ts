@@ -14,7 +14,7 @@ import { areaFormat } from './copy-area';
 import { chanceCopy, chanceFormat } from './copy-chance';
 import { flightsCopy } from './copy-flights';
 import { tripsCopy } from './copy-trips';
-import { pagesCopy } from './copy-pages';
+import { nearCopy, pagesCopy } from './copy-pages';
 import { modesCopy } from './copy-modes';
 import type { BaseInput, ReasonInput, Zones } from './copy-chance';
 import { format } from './copy-format';
@@ -25,6 +25,7 @@ import { themesCopy } from './copy-themes';
 import { shareCopy } from './copy-share';
 import { getCopy } from './copy-get';
 import { postCopy } from './copy-post';
+import { frontLinksCopy } from './copy-front-links';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
 import { mapLocale } from './map/basemap/locale';
@@ -159,7 +160,11 @@ describe('copy', () => {
     expect(copy.nav.about).toBe('About');
     expect(copy.live.offline).toBe('Offline');
     expect(copy.manifest.name).toBe(copy.appName);
-    expect(copy.share.description).toBe(copy.meta.description);
+    // A search result's words may name the chance; a shared link's card may not (tests/share-card.test.ts).
+    expect(copy.share.description).toBe(copy.manifest.description);
+    expect(copy.meta.title).toBe(`Snow day chance and school closings map | ${copy.appName}`);
+    expect(copy.meta.title.length).toBeLessThan(60);
+    expect(copy.meta.description.length).toBeLessThanOrEqual(155);
   });
 
   it('says what the site is and how to read its lights in two short lines', () => {
@@ -4664,9 +4669,10 @@ ${aliases}
     // key line's (src/copy-later.ts), the privacy policy's and terms' (src/copy-legal.ts) and
     // the links to them (src/copy-legal-links.ts), and the page How Snowlight guesses
     // (src/copy-how.ts), the Support page's (src/copy-support.ts), the iPhone app's privacy policy's
-    // (src/copy-app-privacy.ts), the invite page's (src/copy-join.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
-    // and Flights trips' (src/copy-trips.ts), the school pages' (src/copy-pages.ts), and the
-    // owner's post page's (src/copy-post.ts).
+    // (src/copy-app-privacy.ts), the invite page's (src/copy-join.ts), and the mode switch's
+    // (src/copy-modes.ts), Flights mode's (src/copy-flights.ts) and Flights trips' (src/copy-trips.ts),
+    // the school pages' and /?near's (src/copy-pages.ts), the owner's post page's (src/copy-post.ts),
+    // and the front page's links' (src/copy-front-links.ts).
     expect(scanned.strings).toBe(
       strings.length +
         copyLeaves(chanceCopy).length +
@@ -4681,6 +4687,7 @@ ${aliases}
         copyLeaves(getCopy).length +
         copyLeaves(laterCopy).length +
         copyLeaves(postCopy).length +
+        copyLeaves(frontLinksCopy).length +
         copyLeaves(legalCopy).length +
         copyLeaves(legalLinksCopy).length +
         copyLeaves(howCopy).length +
@@ -4692,7 +4699,8 @@ ${aliases}
         copyLeaves(modesCopy).length +
         copyLeaves(flightsCopy).length +
         copyLeaves(tripsCopy).length +
-        copyLeaves(pagesCopy).length,
+        copyLeaves(pagesCopy).length +
+        copyLeaves(nearCopy).length,
     );
     expect(scanned.svelte).toBeGreaterThan(0);
     // The whole site read as one program, on one core: 100 s on GitHub's machine and 154 s on a

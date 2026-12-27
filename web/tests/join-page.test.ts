@@ -19,7 +19,7 @@ const STORE = 'https://apps.apple.com/us/app/example/id1234567890';
 const built = (store: string | null): string =>
   dropComments(
     keepAppStore(
-      renderHtmlCopy(read('join.html'), pageCopy(copy, undefined, undefined, joinCopy)),
+      renderHtmlCopy(read('join.html'), pageCopy(copy, undefined, undefined, undefined, joinCopy)),
       store,
     ),
   );

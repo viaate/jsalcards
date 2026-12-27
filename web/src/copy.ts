@@ -37,9 +37,14 @@ const description = 'School closings and delays for weather across the US, live 
 export const copy = deepFreeze({
   appName: 'Snowlight',
 
-  /** index.html: <title> and <meta name="description">. */
+  /**
+   * index.html: <title> and <meta name="description">, what a search engine shows for the front
+   * page. The site's own name stays appName everywhere else.
+   */
   meta: {
-    description,
+    title: 'Snow day chance and school closings map | Snowlight',
+    description:
+      'See the chance of a snow day at your school, and a live US map of school closings, delays and remote days.',
   },
 
   /** The web app manifest. */

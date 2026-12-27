@@ -239,8 +239,21 @@ describe('the district panel’s view', () => {
     expect(found.loading).toBe(false);
     // What its page's title and description say, for the tab while the panel is open.
     expect(pagesFormat.districtTitle(found.name, found.state ?? '')).toBe(
-      'Kansas City 33, MO: school closings and snow day chance | Snowlight',
+      'Kansas City 33, MO: school closings today and tomorrow, snow day chance | Snowlight',
     );
+  });
+
+  it('names its own page, under its first school’s state where its id names none', () => {
+    expect(view().page).toBe('/districts/mo/kansas-city-33-2916400/');
+    const meta = DIRECTORY.meta;
+    const ids = meta.districts.ids.map((id) => (id === KC33 ? '5900001' : id));
+    const directory = {
+      ...DIRECTORY,
+      meta: { ...meta, districts: { ...meta.districts, ids } },
+      districtIndex: (id: string) => ids.indexOf(id),
+    };
+    expect(view({ id: '5900001', directory }).page).toBe('/districts/mo/kansas-city-33-5900001/');
+    expect(view({ id: '5900001', directory, records: new Map() }).page).toBeUndefined();
   });
 
   it('lists every school of the district by name, with what it is once its record is read', () => {

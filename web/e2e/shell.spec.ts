@@ -20,6 +20,7 @@ import type { Browser, BrowserContext, Page, Request, Route } from '@playwright/
 import sharp from 'sharp';
 
 import { STATUS_KEYS, copy } from '../src/copy';
+import { nearCopy } from '../src/copy-pages';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import {
   STILL_VIEWBOX,
@@ -1819,6 +1820,59 @@ test.describe('the map at rest', () => {
     await whenIdle(page);
     expect((await mapState(page, KANSAS_CITY)).zoom).toBeCloseTo(10, 5);
     await context.close();
+  });
+
+  test('/?near asks where the viewer is and opens there; without an answer the search field is ready', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const LONDON = { lat: 51.5074, lon: -0.1278 };
+    for (const viewport of VIEWPORTS) {
+      for (const [answer, place] of [
+        ['allowed', KANSAS_CITY],
+        ['refused', null],
+        ['abroad', LONDON],
+        ['slow', null],
+      ] as const) {
+        const where = `${viewport.name}, ${answer}`;
+        const context = await newContext(browser, viewport);
+        await countPositionReads(context);
+        if (place !== null) await allowPosition(context, place);
+        if (answer === 'slow') {
+          // The browser's own question stays open: no answer ever comes.
+          await context.addInitScript(() => {
+            navigator.geolocation.getCurrentPosition = () => undefined;
+          });
+        }
+        const page = await context.newPage();
+        const asked: string[] = [];
+        page.on('request', (request) => asked.push(`${request.url()} ${request.postData() ?? ''}`));
+        await page.goto('/?near');
+        await waitForTakeover(page);
+        const field = page.locator('.search-input');
+        if (answer === 'allowed') {
+          await expect
+            .poll(async () => (await mapState(page, KANSAS_CITY)).zoom, { timeout: 30_000 })
+            .toBeCloseTo(10, 3);
+          await whenIdle(page);
+          await expect(field, where).not.toBeFocused();
+          await expect(field, where).toHaveAttribute('placeholder', copy.search.placeholder);
+          expect(await positionReads(page), where).toBeGreaterThanOrEqual(1);
+          // The page's own requests are never told the place.
+          expect(
+            asked.filter((text) => /39\.09|-94\.57/u.test(text)),
+            where,
+          ).toEqual([]);
+        } else {
+          await expect(field, where).toBeFocused();
+          await expect(field, where).toHaveAttribute('placeholder', nearCopy.typeTown);
+          expect((await mapState(page, KANSAS_CITY)).zoom, where).toBeLessThan(5);
+        }
+        // Asked once: a reload is the map as any visit opens it.
+        await expect.poll(() => new URL(page.url()).search, { message: where }).toBe('');
+        await context.close();
+      }
+    }
   });
 
   test('a phone names every state in view with room for its name, closer in; the whole country and a wider screen none', async ({

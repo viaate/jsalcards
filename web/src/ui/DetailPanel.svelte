@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { NearbyView, SchoolView } from '../app/school';
   import { pagesFormat } from '../copy-pages';
+  import { panelPageShown } from '../app/page-link';
   import { cardOffered } from '../app/share-offer';
   import { copy } from '../copy';
   import { shareCopy } from '../copy-share';
@@ -163,6 +164,10 @@
     clearTimeout(sharedTimer);
     clearTimeout(copiedTimer);
   });
+
+  // The school's own page is the address search engines keep for this one (app/page-link.ts).
+  const ownPage = $derived(view.page);
+  $effect(() => (ownPage === undefined ? undefined : panelPageShown(ownPage)));
 
   // The tab's title and the page's description name the open school, as its own page does, so
   // search engines and shared links tell one school from another.

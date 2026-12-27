@@ -15,7 +15,7 @@ import { joinPage } from './tools/join-page.ts';
 export default defineConfig(({ mode }) => ({
   appType: 'mpa',
   plugins: [
-    htmlCopy(pageCopy(copy, undefined, undefined, joinCopy)),
+    htmlCopy(pageCopy(copy, undefined, undefined, undefined, joinCopy)),
     joinPage(getPageSettings(loadEnv(mode, import.meta.dirname, 'VITE_APP_STORE_'))),
   ],
   build: {
