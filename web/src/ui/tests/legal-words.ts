@@ -10,7 +10,8 @@ import type { LegalPageName } from '../../copy-legal';
 
 /**
  * The owner's approved text (rev 14, Nov 9, 2026), as the lead's spec gives it: both pages in one
- * Markdown file, the privacy policy first.
+ * Markdown file, the privacy policy first. With it, still waiting for the owner's yes, what the pages
+ * say of the iPhone app (copy-legal.ts, PENDING OWNER).
  */
 export const APPROVED = readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), 'legal-approved.txt'),

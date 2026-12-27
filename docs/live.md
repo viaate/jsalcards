@@ -2386,9 +2386,9 @@ project (`status/shared/live-proxy.ts`, `status/page/functions/api/live/v1/[[pat
 other name there: docs/predict.md, "The parts"), `live/season.json`, `live/opens.json`,
 `weather/now.json`, `weather/bus-hour.json` (these three for the iPhone app) or
 `live/days/<YYYY-MM-DD>.json` (the iPhone app reads one while a pick of its game waits for that
-day, ios/README.md "Call it (R36)"; nothing on the page reads a day file yet) answers with the live host's file, its
-status, type, ETag and Last-Modified, kept at the edge for a minute at most; the browser is told
-to ask again before each use (`max-age=0`), so its keeping never adds to the edge's minute.
+day, ios/README.md "Call it (R36)"; nothing on the page reads a day file yet) answers with the live
+host's file, its status, type, ETag and Last-Modified, kept at the edge for a minute at most;
+the browser is told to ask again before each use (`max-age=0`), so its keeping never adds to the edge's minute.
 Any other path is a 404 that never reaches the live host; a browser page on any other origin
 than the site's is a 403 that never reaches it either; a live host that fails, moves the file or
 takes over 5 s is a 502 that nothing keeps; any other answer that is not the file (a 404 for a

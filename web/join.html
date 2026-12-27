@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en" data-link="none">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <!-- The page asks no server: its font and icons are all it loads. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f7fb" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#05080d" />
+    <title>%copy.join.title% · %copy.appName%</title>
+    <link rel="icon" href="/favicon-32.v2.png" type="image/png" sizes="32x32" />
+    <!--
+      The invite page (vite.join.config.ts, src/copy-join.ts), at /join/#CODE.SCHOOL. What stands
+      after # never leaves the browser. The script below reads it, checks its form and puts it in
+      the one link to the app (snowlight://join/CODE.SCHOOL). The page shows no part of it.
+    -->
+    <style>
+      @font-face {
+        font-family: 'Geist Variable';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url('/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2')
+          format('woff2-variations');
+      }
+
+      :root {
+        color-scheme: light dark;
+        --bg: #f3f7fb;
+        --text-1: #0d1520;
+        --text-2: #48566a;
+        --line: #d5dfe9;
+        --button: #0d1520;
+        --button-text: #fff;
+        --light: #1b7fb8;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #05080d;
+          --text-1: #f5f5f5;
+          --text-2: #a9b4c2;
+          --line: #1f2833;
+          --button: #f5f5f5;
+          --button-text: #05080d;
+          --light: #7fd4ff;
+        }
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        min-height: 100svh;
+        max-width: 480px;
+        margin: 0 auto;
+        padding: calc(env(safe-area-inset-top, 0px) + 24px) 24px
+          calc(env(safe-area-inset-bottom, 0px) + 24px);
+        color: var(--text-1);
+        font-family: 'Geist Variable', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      html {
+        background: var(--bg);
+      }
+
+      h1,
+      p {
+        margin: 0;
+      }
+
+      a {
+        color: inherit;
+      }
+
+      a:focus-visible {
+        outline: 3px solid var(--light);
+        outline-offset: 3px;
+      }
+
+      .mark {
+        display: inline-flex;
+        align-items: center;
+        align-self: flex-start;
+        gap: 10px;
+        min-height: 44px;
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        text-decoration: none;
+      }
+
+      .mark svg {
+        width: 26px;
+        height: 26px;
+        fill: var(--light);
+      }
+
+      main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 40px 0;
+      }
+
+      h1 {
+        font-size: clamp(34px, 10vw, 44px);
+        font-weight: 600;
+        line-height: 1.08;
+        letter-spacing: -0.035em;
+        text-wrap: balance;
+      }
+
+      .game {
+        margin-top: 16px;
+        color: var(--text-2);
+        font-size: 18px;
+        line-height: 27px;
+        text-wrap: pretty;
+      }
+
+      .do {
+        margin-top: 32px;
+      }
+
+      .button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 54px;
+        padding: 12px 20px;
+        border-radius: 14px;
+        background: var(--button);
+        color: var(--button-text);
+        font-size: 18px;
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+      }
+
+      .note {
+        margin-top: 16px;
+        color: var(--text-2);
+        font-size: 16px;
+        line-height: 24px;
+      }
+
+      .store {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 50px;
+        margin-top: 12px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        font-size: 17px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .say {
+        padding: 16px 18px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        font-size: 17px;
+        line-height: 26px;
+      }
+
+      /* One of these at a time: the script says which on <html>. None: it did not run. */
+      [data-when] {
+        display: none;
+      }
+
+      [data-link='none'] [data-when='none'],
+      [data-link='good'] [data-when='good'],
+      [data-link='elsewhere'] [data-when='elsewhere'],
+      [data-link='broken'] [data-when='broken'] {
+        display: block;
+      }
+
+      footer {
+        padding-top: 16px;
+        border-top: 1px solid var(--line);
+        color: var(--text-2);
+        font-size: 14px;
+        line-height: 21px;
+      }
+
+      footer a {
+        display: inline-block;
+        padding: 8px 0;
+        text-underline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mark" href="%BASE_URL%">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <!-- scripts/logo/mark.svg -->
+        <clipPath id="above"><path d="M0 0V19H0.5Q12 13 23.5 19H24V0Z" /></clipPath>
+        <g clip-path="url(#above)">
+          <g transform="translate(12 14.5)">
+            <path
+              d="M-1 0V-7.2L-4 -8.93V-11.33L-1 -9.6V-11.92L0 -12.5L1 -11.92V-9.6L4 -11.33V-8.93L1 -7.2V0Z"
+            />
+            <path
+              d="M-1.15 0V-7.2L-4 -8.85V-11.25L-1.15 -9.6V-11.84L0 -12.5L1.15 -11.84V-9.6L4 -11.25V-8.85L1.15 -7.2V0Z"
+              transform="rotate(60)"
+            />
+            <path
+              d="M-1.15 0V-7.2L-4 -8.85V-11.25L-1.15 -9.6V-11.84L0 -12.5L1.15 -11.84V-9.6L4 -11.25V-8.85L1.15 -7.2V0Z"
+              transform="rotate(-60)"
+            />
+            <path d="M-1.15 0V-3.96L0 -4.62L1.15 -3.96V0Z" transform="rotate(120)" />
+            <path d="M-1.15 0V-3.96L0 -4.62L1.15 -3.96V0Z" transform="rotate(-120)" />
+            <path d="M-1 0V-4.04L0 -4.62L1 -4.04V0Z" transform="rotate(180)" />
+          </g>
+        </g>
+        <path d="M0.5 21Q12 15 23.5 21Z" />
+      </svg>
+      %copy.appName%
+    </a>
+    <main>
+      <h1>%copy.join.heading%</h1>
+      <p class="game">%copy.join.game%</p>
+      <div class="do" data-when="good">
+        <a class="button" id="open">%copy.join.open%</a>
+        <p class="note">%copy.join.noApp%</p>
+        <!-- appstore:on:start -->
+        <a class="store" href="%appstore.url%" rel="noopener">%copy.join.store%</a>
+        <!-- appstore:on:end -->
+      </div>
+      <p class="do say" data-when="elsewhere">%copy.join.elsewhere%</p>
+      <p class="do say" data-when="broken">%copy.join.broken%</p>
+      <p class="do say" data-when="none">%copy.join.noScript%</p>
+    </main>
+    <footer>
+      <p>%copy.join.age%</p>
+      <a href="%BASE_URL%?app-privacy">%copy.join.privacy%</a>
+    </footer>
+    <script>
+      (function () {
+        // A 12 character code (api/src/friends.ts CODE) and a school's id (api/src/validate.ts),
+        // whole or not at all: a link cut off on its way has less of one of them.
+        var FORM = /^#([2-9BCDFGHJKMNPQRSTVWXYZ]{12})\.(\d{12}|[0-9A-Z]{8})$/i;
+        var root = document.documentElement;
+        // An iPad says it is a Mac, but no Mac has a touch screen.
+        var apple =
+          /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+          (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 0);
+        function read() {
+          var parts = FORM.exec(location.hash);
+          var link = document.getElementById('open');
+          if (parts === null) {
+            link.removeAttribute('href');
+            root.setAttribute('data-link', 'broken');
+            return;
+          }
+          link.setAttribute(
+            'href',
+            'snowlight://join/' + parts[1].toUpperCase() + '.' + parts[2].toUpperCase(),
+          );
+          root.setAttribute('data-link', apple ? 'good' : 'elsewhere');
+        }
+        read();
+        window.addEventListener('hashchange', read);
+      })();
+    </script>
+  </body>
+</html>

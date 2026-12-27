@@ -361,7 +361,7 @@ row and deletes the rest. So nothing else may make channels for this app.
 `phones`, `phone_schools` and `phone_state` (migration `0007_phones.sql`). The
 Worker writes a phone's row; the sender deletes gone ones and writes `sent`,
 `failures`, `failing_since` and `start_token` (to nothing). `sent` holds
-`"<school>|<kind>|<day>": "<value>"` for five days. `phone_state` is the sender's
+`"<school>|<kind>|<day>": "<value>"`; days older than five go when the next alert is written. `phone_state` is the sender's
 memory: `card` (each unit's channel, what it last showed, the evening's and the
 midnight's chance) and `seen` (what the last pass saw on the map, the turn, and
 each card's calls). Neither names a phone. Either can be deleted at any time: the
@@ -369,10 +369,9 @@ next pass reads every phone and starts it anew.
 
 ### What the owner does
 
-0. Before anything: the privacy page (`web/src/copy-legal.ts`) must say what a phone's
-   row holds: Apple's address for the phone, its 1 to 5 schools, its choices, the log of
-   what it was told, and that it goes when alerts are turned off or after 90 days unseen.
-   It speaks of browsers and accounts today. Then `PHONES = "on"` in `api/wrangler.toml`
+0. Before anything: the privacy pages that say what a phone's row holds must be live
+   (`web/src/copy-app-privacy.ts` and `web/src/copy-legal.ts`; docs/accounts.md, "What people
+   are told"). Then `PHONES = "on"` in `api/wrangler.toml`
    (docs/accounts.md, Phones and friends).
 1. In the Apple developer account: tick **Push Notifications** and, for the card,
    **Broadcast** for the app's id, and make a key for Apple Push Notifications
