@@ -992,7 +992,7 @@ def test_no_fit_and_no_second_model_is_given_a_part() -> None:
 # --- the fair board and the trial -------------------------------------------------------------
 
 
-def test_the_day_a_changed_counts_only_while_the_part_is_served(
+def test_the_day_a_changed_counts_wherever_it_is_set(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def asked(config: PredictConfig) -> date:
@@ -1004,10 +1004,10 @@ def test_the_day_a_changed_counts_only_while_the_part_is_served(
     try:
         never = CONFIG.model_copy(update={"own_part": OwnPartSettings()})
         assert asked(never) == fair.A_CHANGED
-        off = config_of(0.0)
-        assert off.own_part.a_changed == date(2027, 1, 3)
-        assert asked(off) == fair.A_CHANGED
         assert asked(config_of(1.0)) == date(2027, 1, 3)
+        # Taken back, the last day that had it: those days are not the A of today either.
+        back = config_of(0.0).own_part.model_copy(update={"a_changed": date(2027, 1, 12)})
+        assert asked(CONFIG.model_copy(update={"own_part": back})) == date(2027, 1, 12)
         early = config_of(1.0).own_part.model_copy(update={"a_changed": date(2026, 12, 1)})
         assert asked(CONFIG.model_copy(update={"own_part": early})) == fair.A_CHANGED
         levels = OwnPartSettings(

@@ -578,9 +578,9 @@ class OwnPartSettings(_Settings):
     levels_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     """The SHA-256 of the state levels file's bytes; ``None``: there is no file yet."""
     a_changed: date | None = None
-    """The last day served without the part, for the fair board (:func:`snowlight.competitor.
-    fair.a_changed`): it counts only while ``serve`` is over 0 or a state is in
-    ``state_level``."""
+    """The last day before the A served now, for the fair board (:func:`snowlight.competitor.
+    fair.a_changed`): the day before the first one served with a part or a state's own level, and
+    after a way back the last day served with it. ``None``: neither was ever served."""
 
     @model_validator(mode="after")
     def _files(self) -> "OwnPartSettings":

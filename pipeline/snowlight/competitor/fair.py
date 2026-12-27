@@ -624,11 +624,11 @@ def gap(
 @functools.cache
 def a_changed() -> date:
     """The last day before the A shown today: :data:`A_CHANGED`, or the later day the config gives
-    for the districts' own history (``own_part.a_changed``), which counts only while that is
-    served (docs/predict.md, "Each district's own history")."""
+    for the districts' own history (``own_part.a_changed``; docs/predict.md, "Each district's own
+    history"). It counts wherever it is set, with that history served or not: taken back, A
+    changed once more, and the days that had it are not today's A's."""
     own = PredictConfig.load().own_part
-    served = own.on or bool(own.state_level)
-    return max(A_CHANGED, own.a_changed) if served and own.a_changed else A_CHANGED
+    return max(A_CHANGED, own.a_changed) if own.a_changed else A_CHANGED
 
 
 def since_change(days: Iterable[Day]) -> list[Day]:
