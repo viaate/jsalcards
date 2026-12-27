@@ -67,17 +67,22 @@ struct CallItHead: View {
     }
 }
 
-/// The "?" as it is drawn, with a finger's reach around it, which whatever holds it takes back.
+/// The "?" as it is drawn, with a finger's reach around it, which whatever holds it takes back. It grows with the title.
 private struct HelpMark: View {
     @Environment(\.onGlass) private var onGlass
+    @ScaledMetric private var growth: CGFloat
+
+    init() {
+        _growth = ScaledMetric(wrappedValue: 1, relativeTo: Font.TextStyle.title)
+    }
 
     static let reach: CGFloat = (CallItLength.reach - CallItLength.help) / 2
 
     var body: some View {
         SymbolName.question.image
-            .font(.system(size: CallItLength.helpMark, weight: .bold))
+            .font(.system(size: CallItLength.helpMark * growth, weight: .bold))
             .foregroundStyle(Color.token(.ink2))
-            .frame(width: CallItLength.help, height: CallItLength.help)
+            .frame(width: CallItLength.help * growth, height: CallItLength.help * growth)
             .background {
                 Circle()
                     .fill(Color.panelFill(onGlass: onGlass))

@@ -64,6 +64,8 @@ private struct CallItHelp: View {
     private static let side: CGFloat = 26
     private static let top: CGFloat = 34
     private static let row: CGFloat = 66
+    /// Over and under a line that is higher than its row, so that two of them do not read as one.
+    private static let rowEdge: CGFloat = 12
     private static let disc: CGFloat = 42
     private static let rowGap: CGFloat = 16
     private static let footGap: CGFloat = 14
@@ -89,6 +91,7 @@ private struct CallItHelp: View {
                             .foregroundStyle(Color.token(.ink))
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .padding(.vertical, CallItHelp.rowEdge)
                     .frame(minHeight: CallItHelp.row)
                 }
                 foot
