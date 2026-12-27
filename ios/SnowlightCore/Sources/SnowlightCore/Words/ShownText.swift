@@ -84,6 +84,13 @@ public struct ShownText: Equatable, Hashable, Sendable {
         }
         return ShownText(held)
     }
+
+    /// The same text with each of its counts held together ("5 of 14", "8 of the same 14"): a line breaks before one or after it,
+    /// never inside. For the text sizes at which a count has room on one line.
+    public var counted: ShownText {
+        let parts = HabitWords.parts(drawnString).enumerated().map { at, part in at % 2 == 1 ? ShownText(part).tight.drawnString : part }
+        return ShownText(parts.joined())
+    }
 }
 
 /// Every `ShownText` a model holds, in declaration order.

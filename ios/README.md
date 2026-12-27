@@ -586,6 +586,7 @@ left and the top:
 | `duo-closed-*-map` (no school picked) | down x 90% from y 58% to 96%; 90%, 40% | something of the side controls at least 60 from the map's ground; that ground, printed only |
 | `duo-closed-*-callit` (no school picked) | from x 30% to 52%: y 36% to 40%, 45% to 49%, 57% to 60% | at least 40 from the ground (the glyph), then 60 (the words, the button) |
 | `duo-closed-*-settings*` | across y 42%: x 2% to 4%, and x 41% to 42% | the chosen tile's ring (at least 60 from the page) at the first place with Beside the map, at the second with Under the controls (`-under`, `-chose-under`, `-kept`); the other place the page (within 12) |
+| `<look>-myschool-cooked-{1,3,5,closed,show}`, and `-1` at the largest of the standard text sizes (`-1-xxxl`) and at the largest of all (`-1-ax5`) | the roof of the chosen tab's house (64.5 to 69 across, 808 to 811 pt), and the glass of its capsule on both sides (39 to 53 and 81 to 95 across, 805 to 825 pt) | the roof's middle shade at least 3 to 1 from every point of that glass, as the web counts contrast (WCAG 1.4.11): the block's night turns the bar's glass dark in the light look, its snow turns it light in the dark look, and the chosen tab has to turn with it |
 
 The tab and tile places were measured on the small iPhone 17 Pro pictures of iOS app run
 42914332720 (iOS 26.5), and hold the same in run 42898061415: the chosen capsule 20 away
@@ -1119,7 +1120,8 @@ spec's section 3; LEAD-RULINGS R17 to R23), and nothing else:
   line is "Tuesday, January 12" (the site's weekday, the app's month table, approved through
   the draft).
 - **What the system draws:** the callout's glass (Liquid Glass), the tab bar with only the
-  draft's four icons, the search button with the system's magnifier, the status bar (the
+  draft's four icons and the chosen one's ink (black on light glass, white on dark, whichever look the app is in:
+  iOS turns the glass by what lies under it; `RootView.colorTabs`), the search button with the system's magnifier, the status bar (the
   tour's override: 6:55, or 4:15 for tomorrow), the scroll edge effect above the tab bar
   (a faint neutral grey over the panel near the bar), the home indicator (never in a
   simulator picture); on the closed Duo the system's side column, icons only. The panel is
@@ -1427,7 +1429,8 @@ same files in the same words (`docs/predict.md`, "How easily a school closes"); 
   cards, for as long as that page is shown (`MySchool/SchoolDay.swift`).
 - **The words** are in `Words/HabitWords.swift` and in no other file; the hill's numbers in `State/HabitLook.swift`, its lengths in
   `State/HabitBands.swift`. It is drawn as the widget's hill is (`Hill/HabitScene.swift`), the same in light and dark. VoiceOver reads
-  the phrase, the counts and the place on the scale as one, then the button.
+  the phrase, the counts and the place on the scale as one, then the button. A count ("5 of 14") is never broken over two lines, there
+  and behind the row of the why, but at the accessibility text sizes, where it may be wider than its room (`ShownText.counted`).
 - **Show a friend** turns into "Story" and "Group chat". Each opens iOS's share sheet with a picture of that shape (1080 by 1920,
   1080 by 1350) and the site's message with the link to the school. `Words/HabitPicture.swift` says where each letter goes, by the
   site's own rules, and `Share/HabitDrawing.swift` draws it, off the main thread, as soon as the button is tapped. It has no day on it,
@@ -1438,7 +1441,8 @@ same files in the same words (`docs/predict.md`, "How easily a school closes"); 
 
 Held by the golden families `habits` and `chance-details`, `HabitTests`, `PastRunTests`, `TourWordsTests`, two UI tests
 (`UITests/HabitTapTests.swift`) and the pictures `<look>-myschool-cooked-*`, `<look>-school-page-cooked` and
-`light-cooked-*` (`-tour.habit`, `Tour/TourHabit.swift`), in the `map` job. The map's small card has no block: a tap on it opens the
+`light-cooked-*` (`-tour.habit`, `Tour/TourHabit.swift`), in the `map` job. On those with the tab bar the chosen tab's
+house is read against its own glass (`tools/pixels.swift`, `chosenTab`). The map's small card has no block: a tap on it opens the
 page, which has. No widget, alert, storm card, live text or Call it says any of it.
 
 ### Share, and the school's phone and address (lead R39)

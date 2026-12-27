@@ -99,10 +99,12 @@ struct HabitCard: View {
         return isNarrow ? TypeStyle.habitNarrow : TypeStyle.habitPhrase
     }
 
-    /// Its counts white and bold, so the eye finds them.
+    /// Its counts white and bold, so the eye finds them, each on one line but at the accessibility text sizes, where it may be wider than
+    /// the block.
     private func sentence(_ pieces: [HabitBlock.Piece]) -> Text {
+        let holds: Bool = !textSize.isAccessibilitySize
         let runs: [Text] = pieces.map { piece in
-            piece.isCount ? piece.text.text.fontWeight(.semibold).foregroundStyle(Color.white) : piece.text.text
+            piece.isCount ? (holds ? piece.text.tight : piece.text).text.fontWeight(.semibold).foregroundStyle(Color.white) : piece.text.text
         }
         return runs.dropFirst().reduce(runs[0]) { whole, run in whole + run }
     }
