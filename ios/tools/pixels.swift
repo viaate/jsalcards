@@ -58,6 +58,10 @@
 //       - light-map-lights and dark-map-lights (R36): the lights of a made-up storm, the key,
 //         the pill and the buttons over the national view; one point, the middle of the chosen
 //         school's dot, in the look's closed color.
+//       - light-map-dots and dark-map-dots: every school a dot on a quiet day (Map/SchoolDots.swift), over the same
+//         view: some dot in a box inside Colorado, clear of its borders, and the ground of the Atlantic beside.
+//       - dark-map-archive: the dots of a school archive read over the network (tools/archive.sh), at zoom 10: the one
+//         in the middle of the free part, in the dots' own color, and the ground beside it.
 //       - light-map-saved, dark-map-saved and light-map-saved-open (lead R39): the saved schools' days in the
 //         sheet over the same map, and in the open Duo's panel (savedPoints and savedOpenPoints below).
 //   - the page of any school (light-school-page, dark-school-page-chance, lead R39): schoolPagePoints below.
@@ -332,6 +336,10 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     if let state = StatePicture.all[variant] {
         return mySchoolStatePoints(look: dark, state: state)
     }
+    if variant == "dots", let quiet = StatePicture.all["nothing"] {
+        // The quiet day over the drawn town, every school around a dot: where the ground is read, a name stands.
+        return mySchoolStatePoints(look: dark, state: quiet).filter { $0.x != 5 || $0.y != 23 } + dottedTownPoints(look: dark)
+    }
     // The update line's picture (route step 8, D6) is the closed screen with one more line at
     // the panel's foot: the closed screen's points, and a run across that line.
     // A closed day with more under it (tour-closed-next, -friday, -first, -cold) is that screen with cards down to
@@ -533,6 +541,20 @@ func townPoints(look dark: Bool, tomorrow: Bool = false) -> [NamedPoint] {
                    runTo: 25, run: .someAwayFrom(ground, 24), runAcrossTo: 50),
         NamedPoint(x: 70, y: from, expect: .awayFrom(ground, 120), what: "whose map it is, over the panel: ink in the box to x 95%, " + String(from + 1) + "%", judged: placesMeasuredHere,
                    runTo: from + 1, run: .someAwayFrom(ground, 120), runAcrossTo: 95),
+    ]
+}
+
+/// The points of that town on a day with nothing posted, every school in it a dot (<look>-myschool-dots;
+/// tools/make-tour-schools.mjs): two of them, 2.7 pt in radius, at 221, 191 and 87, 136 pt, each alone in its box, and
+/// the ground beside.
+func dottedTownPoints(look dark: Bool) -> [NamedPoint] {
+    let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
+    return [
+        NamedPoint(x: 54, y: 21, expect: .awayFrom(ground, 100), what: "a school around, a dot under the marker's right: somewhere in the box to x 56%, 23%", judged: placesMeasuredHere,
+                   runTo: 23, run: .someAwayFrom(ground, 100), runAcrossTo: 56),
+        NamedPoint(x: 20, y: 14, expect: .awayFrom(ground, 100), what: "a school around, a dot under the callout's left: somewhere in the box to x 23%, 17%", judged: placesMeasuredHere,
+                   runTo: 17, run: .someAwayFrom(ground, 100), runAcrossTo: 23),
+        NamedPoint(x: 62, y: 20, expect: .near(ground, 12), what: "no school there: the map's ground " + ground.hex, judged: placesMeasuredHere),
     ]
 }
 
@@ -1613,6 +1635,20 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
         // data-driven color was read.
         let closed = picture == "light-map-lights" ? Wanted.markerLight : Wanted.markerDark
         points.append(NamedPoint(x: 70, y: 45, expect: .near(closed, 12), what: "the chosen school's dot, in the closed color " + closed.hex, judged: placesMeasuredHere))
+    }
+    if picture == "light-map-dots" || picture == "dark-map-dots" {
+        // Colorado lies from x 27% to 39% and y 46% to 50% in the home view above; its dots are the made-up schools of
+        // tools/make-tour-schools.mjs, the city's in the middle. No light and no line of the map is in the box.
+        let ground = picture == "light-map-dots" ? Wanted.mapBgLight : Wanted.mapGroundDark
+        points.append(NamedPoint(x: 32, y: 46, expect: .awayFrom(ground, 60), what: "the schools of the country, its dots: one somewhere in the box to x 37%, 48%", judged: placesMeasuredHere,
+                                 runTo: 48, run: .someAwayFrom(ground, 60), runAcrossTo: 37))
+        points.append(NamedPoint(x: 91, y: 52, expect: .near(ground, 8), what: "no school in the Atlantic: the map's ground " + ground.hex, judged: placesMeasuredHere))
+    }
+    if picture == "dark-map-archive" {
+        // The archive's own school in the middle of the free part, at 201, 426.5 pt, 2.4 in radius at zoom 10.
+        let dot = Shade(red: 0xf5, green: 0xf5, blue: 0xf5)
+        points.append(NamedPoint(x: 50, y: 49, expect: .near(dot, 8), what: "a school of the archive, its dot " + dot.hex, judged: placesMeasuredHere))
+        points.append(NamedPoint(x: 62, y: 49, expect: .near(Wanted.mapGroundDark, 0), what: "no school there: the map's ground, exact", judged: placesMeasuredHere))
     }
     if picture == "light-map-card" {
         // A tapped school's card (lead R37; Map/MapCardView.swift, SnowlightCore's MapCardPlace): its

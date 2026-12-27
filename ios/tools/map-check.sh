@@ -1,6 +1,6 @@
 #!/bin/bash
 # The map's checks (M3): the app's map files, made from the site's own, against what the
-# site would make now, and the picture tour's town. Run on Linux by iOS core (a failure) and by the iOS words watch (a
+# site would make now, and the picture tour's town, schools and archive. Run on Linux by iOS core (a failure) and by the iOS words watch (a
 # warning until testers hold the app). Each check runs under two odd zones (none reads a
 # clock; the zones prove it), and its time is printed, so a check that grows toward the
 # watch's five minutes is seen.
@@ -23,6 +23,9 @@
 #   make-tour-town.mjs --check the four street tiles of the picture tour's made-up town (the
 #                              map behind My School on <look>-myschool-map), as that tool
 #                              draws them; once, since no zone could change it
+#   make-tour-schools.mjs --check  the made-up schools of its pictures with every school's dot
+#   archive-server.mjs --check the school archive of dark-map-archive, and that its server answers a piece as
+#                              the real host does: of the zipped file, to whoever takes that
 #
 # Bash 3.2 too: no associative arrays, no mapfile.
 set -euo pipefail
@@ -56,6 +59,18 @@ if node "$HERE/make-tour-town.mjs" --check; then
   echo "The picture tour's town is as its tool draws it."
 else
   echo "::error::A street tile of the picture tour's town is not what ios/tools/make-tour-town.mjs draws: see above."
+  failed=1
+fi
+if node "$HERE/make-tour-schools.mjs" --check; then
+  echo "The picture tour's schools are as their tool makes them."
+else
+  echo "::error::The picture tour's schools are not what ios/tools/make-tour-schools.mjs makes: see above."
+  failed=1
+fi
+if node "$HERE/archive-server.mjs" --check; then
+  echo "The picture tour's school archive reads, and its server answers as the real host does."
+else
+  echo "::error::The school archive of the picture tour does not read, or its server does not answer as the real host does: see above."
   failed=1
 fi
 exit "$failed"
