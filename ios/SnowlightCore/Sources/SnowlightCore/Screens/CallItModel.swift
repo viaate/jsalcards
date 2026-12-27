@@ -70,9 +70,9 @@ public struct CallItModel: Equatable, Sendable {
     /// Under that: "Come back Sunday". Alone, with no question: that the data cannot be reached, or that a pick at another
     /// school waits for the person's word. Nil while the first reads are on their way.
     public let line: CallItLine?
-    /// Over the rows, while no pick can be made; nil with neither rows nor a record.
+    /// Over the rows, while no pick can be made; nil with no rows.
     public let listTitle: ShownText?
-    /// "14 of 17 right", on its line.
+    /// "14 of 17 right", on its line; nil without that, and with no pick told this school year.
     public let record: ShownText?
     public let rows: [Row]
     /// How long from the moment told until the screen may change by the clock alone (picks open or
@@ -116,6 +116,9 @@ public struct CallItModel: Equatable, Sendable {
         public let next: ShownText?
         /// Under those: the button "My school was closed", for a wrong Closed the person can set aside; nil for none.
         public let saysClosed: ShownText?
+        /// The same words in the same place, for a button that is dimmed and takes no tap: they have set aside as many as
+        /// they can this school year (`CallIt.asideMost`). Nil while they can, and where no button would be.
+        public let usedClosed: ShownText?
         /// "Send to a friend": how the pick went; nil for one that does not count.
         public let send: PickShare?
     }
@@ -343,6 +346,7 @@ private func result(_ told: CallItTold, streak: Int, next: ShownText?) -> CallIt
         words: words,
         next: next,
         saysClosed: told.canSayClosed ? AppWords.callItWasClosed : nil,
+        usedClosed: told.hasSaidAll ? AppWords.callItWasClosed : nil,
         send: try? CallItLines.telling(told, streak: streak)
     )
 }
@@ -543,7 +547,9 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
     let record = book.record(input)
     // While a pick can be made the page is its own.
     let rows = offer == nil ? callItRows(book, id, shown: shownDay) : []
-    let right = offer == nil ? CallItLines.right(record) : nil
+    // Neither the title nor the count beside it stands over nothing: at a school with no pick yet, the count of the
+    // person's other schools is behind the "?" alone.
+    let right = rows.isEmpty ? nil : CallItLines.right(record)
 
     return CallItModel(
         tabs: mySchool.tabs,
@@ -558,7 +564,7 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
         question: question,
         noPick: noPick,
         line: line,
-        listTitle: rows.isEmpty && right == nil ? nil : AppWords.callItList,
+        listTitle: rows.isEmpty ? nil : AppWords.callItList,
         record: right,
         rows: rows,
         nextLook: turnWait(

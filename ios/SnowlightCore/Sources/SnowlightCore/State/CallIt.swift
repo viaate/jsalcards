@@ -77,8 +77,8 @@ import Foundation
 // no list that is read, which no file tells: so a person whose free Closed was called wrong can say that
 // their school was closed (`CallItBook.sayingClosed`): the streak comes back, and
 // nothing is won, as nothing here can check it. Three times a school year (`CallIt.asideMost`), as
-// without an end to it no streak would ever end, and not where a late start or an early
-// dismissal was posted for the day. And the words say what was found, not what the school did.
+// without an end to it no streak would ever end: after those the button stands there dimmed. And not where a
+// late start or an early dismissal was posted for the day. And the words say what was found, not what the school did.
 //
 // What is kept: the flakes, the streak and the best one, this school year's counts of picks right, the
 // person's and the forecast's (State/CallItRecord.swift), the evenings of the school year flakes went on, the picks
@@ -706,6 +706,8 @@ struct CallItTold: Equatable {
     let isNear: Bool
     /// Whether the person can say that their school was closed (`CallItBook.sayingClosed`).
     let canSayClosed: Bool
+    /// Whether they could, had they not said it as often as they can in its school year (`CallIt.asideMost`).
+    let hasSaidAll: Bool
     /// When this may read another way by the clock alone: the reader's midnight.
     let turnsAt: Int64?
 }
@@ -821,7 +823,8 @@ public struct CallItBook: Equatable, Sendable {
         guard let pick = past.first(where: { $0.school == input.record.id }) else {
             return nil
         }
-        let canSayClosed = canSetAside(pick)
+        let isTheirs = isTheirsToSay(pick)
+        let canSayClosed = isTheirs && canSetAside(inYearOf: pick)
         let stays = keeps || canSayClosed
         if open.contains(where: { $0.school == pick.school && $0.day > pick.day && (!stays || $0.wait(input).isClosed) }) {
             return nil
@@ -829,7 +832,7 @@ public struct CallItBook: Equatable, Sendable {
         guard let seen = distance(to: pick.day, input), seen.from <= CallIt.toldMost else {
             return nil
         }
-        return CallItTold(pick: pick, isNear: abs(seen.from) < 7 * dayMs, canSayClosed: canSayClosed, turnsAt: seen.turnsAt)
+        return CallItTold(pick: pick, isNear: abs(seen.from) < 7 * dayMs, canSayClosed: canSayClosed, hasSaidAll: isTheirs && !canSayClosed, turnsAt: seen.turnsAt)
     }
 
     /// How the day the person was asked about went, by their word: the result to show in the question's place, whatever
@@ -840,7 +843,7 @@ public struct CallItBook: Equatable, Sendable {
             return nil
         }
         let seen = distance(to: pick.day, input)
-        return CallItTold(pick: pick, isNear: seen.map { abs($0.from) < 7 * dayMs } ?? false, canSayClosed: false, turnsAt: seen?.turnsAt)
+        return CallItTold(pick: pick, isNear: seen.map { abs($0.from) < 7 * dayMs } ?? false, canSayClosed: false, hasSaidAll: false, turnsAt: seen?.turnsAt)
     }
 
     /// How far the reader's day at an input's moment is from a day gone by, from one midnight to another, and when
@@ -853,13 +856,17 @@ public struct CallItBook: Equatable, Sendable {
         return (to - from, zone.flatMap { clock in siteNextDay(today).flatMap { atWall($0, 0, clock) } })
     }
 
-    /// Whether the person can say that the school was closed on a settled pick's day: a wrong Closed of the
+    /// Whether a settled pick is one the person can say of that the school was closed on its day: a wrong Closed of the
     /// newest day that has settled at any school, with no late start or early dismissal posted, not settled by their own
-    /// word already, and fewer than `CallIt.asideMost` set aside in its school year.
-    private func canSetAside(_ pick: CallItPast) -> Bool {
+    /// word already. How often they can is `canSetAside`.
+    private func isTheirsToSay(_ pick: CallItPast) -> Bool {
+        return pick.side == CallSide.closed && pick.end == CallItEnd.lost && pick.shifted != true && pick.said != true && pick.day == past.first?.day
+    }
+
+    /// Whether fewer than `CallIt.asideMost` picks are set aside in the school year of a settled one.
+    private func canSetAside(inYearOf pick: CallItPast) -> Bool {
         let used = year.flatMap { $0.from == schoolYear(of: pick.day) ? $0.aside : nil } ?? 0
-        return pick.side == CallSide.closed && pick.end == CallItEnd.lost && pick.shifted != true && pick.said != true
-            && pick.day == past.first?.day && used < CallIt.asideMost
+        return used < CallIt.asideMost
     }
 
     /// The record to show at an input's moment: the best streak where it is longer than the one there is, which
@@ -884,7 +891,7 @@ public struct CallItBook: Equatable, Sendable {
     /// cannot be checked, and its day leaves the year's counts, the
     /// person's and the forecast's. A wrong one with flakes on it was asked about, so none come back but the 100 of a
     /// pick settled before there was that question. The same book where the result has no such button
-    /// (`canSetAside`), and when said again.
+    /// (`isTheirsToSay`) or has it dimmed (`canSetAside`), and when said again.
     ///
     /// Two schools can be called wrong on one day. The streak then comes back with the last of them set aside:
     /// one set aside before leaves what it ended with the next wrong one.

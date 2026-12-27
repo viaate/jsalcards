@@ -1002,8 +1002,8 @@ final class CallItTests: XCTestCase {
                 XCTAssertEqual(list(kept.seen(end), end), all)
             }
         }
-        // The count is the person's, so it stands at another school too, over no row.
-        XCTAssertEqual(list(CallItBook().picking(.closed, in: evening).seen(try tuesday()), try tuesday(school: 3)), ["Your picks", "0 of 1 right"])
+        // The count is the person's, but it stands over rows alone: at another school, with none, neither it nor the title.
+        XCTAssertEqual(list(CallItBook().picking(.closed, in: evening).seen(try tuesday()), try tuesday(school: 3)), [])
     }
 
     /// The lines are held to the game: what a pick costs, when flakes go on, how many and how often, what they bring and

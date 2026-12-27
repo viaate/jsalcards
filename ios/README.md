@@ -230,7 +230,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1124 today: 1123 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1146 today: 1145 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -2130,7 +2130,8 @@ the numbers aside (`TourWordsTests.testWhatCallItsPicturesShow`), and each rare 
 - *The school's name* is on the map's callout. Where that is not in view it stands as one small line under the title: always at the
   accessibility text sizes and on the closed iPhone Duo, and elsewhere while the page is scrolled over the callout.
 - *The card of a result* opens at a tap: the sentence on what was posted or found, when the next pick shows, and "My school was closed"
-  where it can be said. VoiceOver has all of that on the card, that button as an action.
+  where it can be said, dimmed once all three of a school year are used. VoiceOver has all of that on the card, that button as an action
+  while it can be tapped; dimmed it is read where it stands.
 - *VoiceOver* reads the long form wherever the page has a short one (`CallItLine`): a tile's "64% chance of no school. Get 156 flakes.",
   "Sell to switch" on the dimmed one, "The chance went from 64% to 79%.", "Picks close at 9 PM. You’ll know by Tuesday afternoon.", and a
   row's "Mon, Jan 11. Picked Closed. Lost 100."
@@ -2365,8 +2366,9 @@ this season's evenings at such schools, and 100 on Closed 33. It can be answered
   day can each be set aside, and the streak comes back with the last of them.
 
 The button has an end: three picks a school year (`CallIt.asideMost`, counted beside the year's counts), and none where a
-late start or an early dismissal was posted for the day (`shifted`), which the app did see. After the third there is no
-button, and nothing says why. Without an end to it no wrong Closed would ever end a streak.
+late start or an early dismissal was posted for the day (`shifted`), which the app did see. After the third the same button
+stands in the opened card dimmed and takes no tap (`CallItModel.Result.usedClosed`), so that it does not just vanish; no line says
+why yet. Without an end to it no wrong Closed would ever end a streak.
 
 And the words say what was found, not what the school did: "No closing was up for Tuesday when we checked, so Open wins."
 A right Open reads as a wrong Closed does ("No closing was up for Tuesday when we checked, so Open wins."), then what it brought, since "You got Tuesday right" would be untrue for a school that
@@ -2427,8 +2429,8 @@ more than the flame says, "Best streak 6".
   one of the year before, told after it, changes nothing. From the reader's July 1 until then the counts are left
   out, as it is with no pick told. The best streak stays for good; while it is the streak there is, or none, there is
   no second line.
-- It is the person's, over all their schools, so it stands at a school with no pick yet too: the title and the count,
-  with no row under them.
+- It is the person's, over all their schools, so its line at the end of All rules is there at a school with no pick yet too. The
+  title and the count beside it stand over rows alone: with none there is neither.
 - The counts are kept as such, not made from the rows, which are the last 40. A game kept before there was a record is
   filled from those rows once: the counts of the newest one's school year, and as the best streak the longest run in
   them, the one the last wrong pick ended or the streak there is.
