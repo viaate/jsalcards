@@ -22,6 +22,9 @@ import type { DayEntry, Said, StatePosts, UnitPosts } from './posted.ts';
 import { INDEX_PATH, SITE } from './slug.ts';
 import { tight } from './tight.ts';
 
+/** The iPhone app's golden check (ios/tools/gen-golden.mjs) takes the site's address from here. */
+export { SITE };
+
 const SITE_URL = `${SITE}/`;
 const DOT = ' · ';
 
