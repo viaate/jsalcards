@@ -125,6 +125,8 @@ final class MapMoveTests: XCTestCase {
         spot(MapMoveTests.light, in: app).tap()
         XCTAssertTrue(first.waitForExistence(timeout: 20), "a tap on a light opens its school")
         XCTAssertTrue(mySchool.isSelected, "over My School")
+        XCTAssertGreaterThanOrEqual(close.frame.minY, grabber(app).frame.minY, "its card leaves the map free, over the panel")
+        XCTAssertLessThanOrEqual(first.frame.maxY, map.frame.minY, "and clear of the tab bar")
         XCTAssertFalse(back(app).exists, "and moves no map")
         spot(MapMoveTests.empty, in: app).tap()
         goes(close, "a tap on empty map closes the card")
@@ -135,9 +137,9 @@ final class MapMoveTests: XCTestCase {
         spot(MapMoveTests.empty, in: app).tap()
         let opened = NSPredicate(format: "isSelected == true")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: opened, object: map)], timeout: 20), XCTWaiter.Result.completed, "with none open it opens the Map tab")
-        // The middle of what was seen of the map, half way down to the panel, is in the middle of the Map tab's free
-        // room now, from 62 to 791.
-        let there = CGVector(dx: MapMoveTests.other.dx, dy: MapMoveTests.other.dy - 146 + 426.5)
+        // The middle of what was seen of the map, half way down to the panel at 260, is in the middle of the Map
+        // tab's free room now, from 62 to 791.
+        let there = CGVector(dx: MapMoveTests.other.dx, dy: MapMoveTests.other.dy - 130 + 426.5)
         spot(there, in: app).tap()
         XCTAssertTrue(saying("Synthetic Town School 3", in: app).waitForExistence(timeout: 20), "at the same place: the other school's light is where it then is")
         app.terminate()
@@ -210,11 +212,13 @@ extension MapMoveTests {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(place)
     }
 
-    /// Slowly, and held before letting go, so that nothing glides on.
+    /// Slower than the 100 points a second from which the map glides on after the finger has gone, as the Map tab's
+    /// does: so it goes as far as the finger and no farther. That XCTest holds the finger before letting go does
+    /// not take its speed away.
     @MainActor
     private func drag(from place: CGVector, by way: CGVector, in app: XCUIApplication) {
         let start = spot(place, in: app)
-        start.press(forDuration: 0.1, thenDragTo: start.withOffset(way), withVelocity: XCUIGestureVelocity.default, thenHoldForDuration: 0.5)
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(way), withVelocity: XCUIGestureVelocity(80), thenHoldForDuration: 0.5)
     }
 
     /// The callout's frame; none where VoiceOver would not find it.

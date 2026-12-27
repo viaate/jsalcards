@@ -87,7 +87,9 @@ extension Tour {
                 + "\"SAMPLETON\", \"GA\", null, null, \"06\", \"08\", null, null, []]"
         }
         let head = "{\"schema_version\": 1, \"directory\": {\"generated_on\": \"2026-09-24\", \"schools\": 20, \"districts\": 2}, \"first\": 0, \"rows\": ["
-        return Data((head + rows.joined(separator: ", ") + "]}").utf8)
+        // The names as they are shown: a card has no name without them.
+        let shown: [String] = (0..<20).map { index in "[\"Synthetic Town School " + String(index) + "\", \"Synthetic District One\"]" }
+        return Data((head + rows.joined(separator: ", ") + "], \"shown\": [" + shown.joined(separator: ", ") + "]}").utf8)
     }()
 
     /// How far a finger has moved the town's map on a launch that asks for it.
