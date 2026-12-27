@@ -74,10 +74,22 @@ final class HabitTests: XCTestCase {
                 XCTAssertEqual(HabitWords.parts(sentence).joined(), sentence)
                 XCTAssertFalse(sentence.contains("closed"), sentence)
             }
+            // Held to one line in the drawing, a count changes no letter, there or behind the why's row.
+            for words in said + [try ChanceWords.historyCounts(row)] {
+                let held = ShownText(words).counted
+                XCTAssertEqual(held.loose.drawnString, words)
+                XCTAssertNil(held.drawnString.range(of: "[0-9] of|of [0-9]|of the|same [0-9]", options: .regularExpression), words)
+            }
             let picture = HabitWords.picture(who, row)
             XCTAssertEqual(picture.title, one[8].text)
             XCTAssertEqual(picture.counts.map { [$0.count, $0.name] }, try XCTUnwrap(one[9].entries).map { try XCTUnwrap($0.entries).compactMap { $0.text } })
         }
+        XCTAssertEqual(
+            ShownText("No school on 12 of 14 storm days. Nearby: about 6 of the same 14.").counted.drawnString,
+            "No school on 12\u{00A0}of\u{00A0}14 storm days. Nearby: about 6\u{00A0}of\u{00A0}the\u{00A0}same\u{00A0}14."
+        )
+        XCTAssertEqual(ShownText("School was on for all 14 storm days.").counted, ShownText("School was on for all 14 storm days."))
+        XCTAssertEqual(ShownText("").counted, ShownText(""))
     }
 
     /// The block is on a page exactly where the site's panel has it, for the same school and the same day.
