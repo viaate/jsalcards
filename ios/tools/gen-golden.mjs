@@ -581,6 +581,7 @@ const WATCH_VIEW = `    const view = schoolView({
       timeZone: timeZone(),
       replay,
       season,
+      habits,
     });`;
 const WATCH_TURN = `      const lights = nearbyTurn(record, zone, nearbyZones, at);
       turn.set(earlier(nextTurn(outlook, latestZone(record.state), at), lights), at);`;
@@ -651,6 +652,8 @@ function watchedPanel(site, { closings: rawClosings, season: rawSeason, predicti
     timeZone: viewer,
     replay: null,
     season,
+    // The block on how easily it closes has a family of its own (habits).
+    habits: null,
   });
   // The panel's next turn (WATCH_TURN).
   const lights = nearbyTurn(record, zone, { told, districtOf: null }, at);
@@ -2562,8 +2565,10 @@ const FAMILIES = [
     // The chance's details (R36, lane CHANCE): what the site's chance section says beyond its
     // headline, as far as the app draws it: what moved the chance (web/src/app/chance.ts
     // `movedView`), the night's chart (web/src/data/night.ts through `chanceView`'s `chart`) and
-    // the why in plain words (`whyView`), with no directory read (names: null, LR-18) and no
-    // standing file (steps: null), the district named whole. While the night's chart shows, the
+    // the why in plain words (`whyView`), with no directory read (names: null, LR-18), the district
+    // named whole. The standing file is a made-up one, of the pipeline's example with its rows
+    // replaced; a storm-class day the district's own past did not move is asked of the site with none
+    // (steps: null), as the app says such a day from the predictions file alone. While the night's chart shows, the
     // snow's reason leaves its amount to it, as chanceView's `partsWith` says it; the rest of
     // what the site's own timeline and hourly chart already say is said by the why here, since
     // the app draws neither. The files are the pipeline's examples file with one day's parts
@@ -2571,7 +2576,9 @@ const FAMILIES = [
     // and the ways each is refused. The kinds of case:
     // ["directory", stamp]; ["file", key, path, base, changes]; ["answer", index, answer], as in
     //   chance-view; ["viewers", zone, zone]: the readers' zones, once for all the cases;
-    // ["case", file, district, school, now, decidedToday, viewer's place in "viewers", answer, state]: null where the site
+    // ["standing", key, path, base, changes], as "file"; ["past", index, standing or null, [days,
+    //   none, home, near] or null, told]: what is known of the district's own past;
+    // ["case", file, district, school, now, decidedToday, viewer's place in "viewers", answer, state, past]: null where the site
     //   gives no chance, else [moved, night, why]: moved a text or null; night null, or [start,
     //   end, least, low, high, first, last, the chart's summary, its key's texts, until, the
     //   countdown to its end]; why null, or [title, headline, rows, still, total's label,
@@ -2582,7 +2589,8 @@ const FAMILIES = [
     // 250,000 until the site's chance.ts came to load its school calendar: one more file named in
     // `made_from`, with no case added, took it 60 bytes past that.
     // 420,000 with the day after a winter closing by its forecast high, the watches, and the days after days off.
-    maxBytes: 420_000,
+    // 740,000 with the other states' own records and what a district did before.
+    maxBytes: 740_000,
     modules: ['app/chance.ts', 'data/school-day.ts', 'data/map-day.ts', 'data/night.ts', 'copy-chance.ts'],
     cases: (site) => {
       const { chanceView, headlineDay, movedView, whyView, NOTHING_SAID } = site['app/chance.ts'];
@@ -2892,12 +2900,134 @@ const FAMILIES = [
       for (const why of afterDaysOff) onDay('2027-01-11', why);
       for (const day of ['2027-01-19', '2027-02-16', '2027-02-09', '2027-02-23', '2027-03-16', '2028-01-18']) onDay(day, { base: high(49, 20) });
 
+      // What the district did before, and the full rows of a day it moved.
+      const STANDING = 'schemas/examples/synthetic-standing.json';
+      const standings = new Map([['plain', { line: [STANDING, null, []], raw: fixture(STANDING) }]]);
+      const standing = (key, changes, from = 'plain') => standings.set(key, { line: [null, from, changes], raw: withChanges(standings.get(from).raw, changes) });
+      const pasts = [];
+      const pastAt = (key, habit = null, told = false) => {
+        const line = [key, habit, told];
+        const at = pasts.findIndex((one) => JSON.stringify(one) === JSON.stringify(line));
+        return at >= 0 ? at : pasts.push(line) - 1;
+      };
+      const UNREAD = pastAt(null);
+      const PLAIN = pastAt('plain');
+      const MORE = [12, 9, 0, 5];
+      const HOME = [12, 9, 3, 5];
+      const LESS = [14, 3, 0, 8];
+      const EVEN = [16, 8, 0, 8];
+      // Each kind of alert day by its own column of the district's row, up and down, and each way its counts are said.
+      const ROW = [0, 3, 4, 5, 6, 8, 9, 10, 45];
+      const DOWN = [0, -2, -3, -5, -6, -8, -9, 10, 45];
+      standing('up', [[['history'], [ROW]]]);
+      standing('down', [[['history'], [DOWN]]]);
+      standing('small', [[['history'], [[0, 1, 1, 1, 2, 2, 2, 10, 45]]]]);
+      standing('others', [[['history'], [[3, 9, 9, 9, 9, 9, 9, 10, 45]]]]);
+      const told = (why, pastOf, more = {}) => {
+        const key = `past ${asked.size}`;
+        plus(key, [[TODAY, dayOf(why, more)]]);
+        asked.set(key, [TUESDAY, more.state, pastOf]);
+      };
+      const NAMED = [
+        { alert: 'winter_storm_warning' }, { alert: 'ice_storm_warning', floor: 'advisory' }, { alert: 'blizzard_warning', floor: 'advisory' },
+        { weather: 'advisory' }, { weather: 'cold' },
+      ];
+      const LEVELS = [{ alert: 'winter_storm_warning' }, { alert: 'ice_storm_warning' }, { alert: 'blizzard_warning' }, { weather: 'lake_snow' }, ...NAMED.slice(1)];
+      const EACH = [pastAt('up', MORE), pastAt('up', HOME, true), pastAt('up'), pastAt('up', EVEN), pastAt('up', EVEN, true), pastAt('down', LESS), pastAt('down', LESS, true), pastAt('down'), pastAt('small', MORE), pastAt('up', HOME)];
+      for (const [k, of] of LEVELS.entries()) {
+        for (const [i, state] of ['OH', 'ND', 'IL', 'RI', 'SC'].entries()) {
+          const points = [33, 45, 62, 10, 21][(k + i) % 5];
+          told({ base: base('state_record', points, { state, ...of, ...(i % 2 === 0 ? {} : { after: true }) }) }, i === 0 ? UNREAD : i === 1 ? PLAIN : EACH[(k + 3 * i) % EACH.length]);
+        }
+      }
+      for (const [k, pastOf] of EACH.entries()) {
+        const over = k % 2 === 0 ? {} : { alert_over: true };
+        told({ base: base('state_record', 45, { state: 'OH', alert: 'winter_storm_warning' }), ...over }, pastOf);
+        told({ base: base('state_record', 41, { state: 'OH', weather: 'advisory', after: true }), reasons: [snow(4)], ...over }, pastOf);
+        told({ base: base('state_record', 41, { state: 'ND', weather: 'lake_snow' }), reasons: [{ kind: 'trial', points: 5, state: 'ND', days: 3 }], ...over }, pastOf);
+        for (const of of NAMED) told({ base: base('state_record', 52, { state: 'MO', ...of }), ...over }, pastOf);
+        told({ base: base('state_record', 39, { state: 'MO', alert: 'winter_storm_warning', after: true }), reasons: [snow(-6)] }, pastOf);
+        told({ base: base('state_record', 32, { state: 'MO', alert: 'blizzard_warning', floor: 'day_after' }) }, pastOf);
+        told({ base: base('class', 60, { alert: 'extreme_cold_warning' }) }, pastOf);
+        told({ base: base('similar_days', 12, { weather: 'advisory' }) }, pastOf);
+      }
+      for (const of of [...NAMED, { alert: 'blizzard_warning', floor: 'day_after' }]) told({ base: base('state_record', 61, { state: 'MO', ...of }), alert_over: true }, UNREAD);
+      told({ base: base('state_record', 41, { state: 'OH', weather: 'advisory' }), reasons: [ice(5)] }, UNREAD);
+      told({ base: base('state_record', 41, { state: 'OH', weather: 'advisory' }), reasons: [chill(5), snow(-9)] }, PLAIN);
+      told({ base: base('state_record', 41, { state: 'OH', weather: 'advisory' }), reasons: [{ kind: 'said_open', points: -40 }] }, EACH[0]);
+      told({ base: base('state_record', 45, { state: 'OH', alert: 'winter_storm_warning' }) }, pastAt('others', MORE));
+      // The line over the headline says that the chance moved the other way.
+      for (const before of [0.01, 0.99]) for (const pastOf of [EACH[0], EACH[5]]) {
+        told({ base: base('state_record', 45, { state: 'OH', alert: 'winter_storm_warning' }) }, pastOf, { previous: { p_no_school: before, at: '2027-01-11T23:00:00Z' } });
+      }
+      // What the page refuses of another state's record: then the chance has no why.
+      for (const more of [
+        { state: 'OH' }, { state: 'OH', alert: 'winter_storm_warning', weather: 'cold' }, { state: 'OH', alert: 'winter_storm_warning', floor: 'advisory' }, { state: 'OH', weather: 'tropical' },
+        { state: 'OH', weather: 'cold', borrowed: true }, { state: 'OH', weather: 'cold', live: true }, { state: 'OH', weather: 'cold', floor: 'advisory' }, { state: 'OH', alert: 'extreme_cold_warning' },
+        { state: 'OH', alert: 'blizzard_warning', floor: 'day_after' }, { state: 'OH', weather: 'cold', after: 'yes' }, { state: 'KY', weather: 'cold' },
+      ]) told({ base: base('state_record', 33, more) }, PLAIN);
+      // A storm-class day the district's own past moved: every part of its sum, and each way the snow
+      // stands to the usual here.
+      const STORM = { alert: 'winter_storm_warning' };
+      const classes = [
+        ['up', 50, {}], ['down', 40, {}], ['small', 46, {}],
+        // How often the alerts come, more and less than a typical district's, and as many.
+        ...[[9, -7], [0.3, 8], [9, 7], [2.8, -2], [1.4, 0], [1.38, 2], [2.4, -4], [0.01, 5], [0.7, 3], [0.9, 3], [4.4, -6], [2.6, 3]].map(([days, by], k) => [`winter ${k}`, 50 + by, { winter: days }]),
+        ['borrowed', 30, { winter: 9, flags: 1 }], ['borrowed fewer', 60, { winter: 0.3, flags: 1 }], ['held', 41, { held: [0, -6, -2, -1, 1] }], ['raised', 58, { held: [0, 8, 0, 0, 1] }],
+        ['no days', 50, { winter: null }], ['no days, moved', 53, { winter: null }], ['prior', 50, { prior: 41 }], ['none of its starts', 52, {}],
+      ];
+      for (const [name, points, { winter = 1.4, flags = 0, held = null, prior = 45 }] of classes) {
+        const key = `class ${name}`;
+        const by = name === 'down' ? DOWN : name === 'small' ? [0, 1, 1, 1, 2, 2, 2, 10, 45] : [...ROW.slice(0, 8), name.startsWith('none') ? 45 : points - 5];
+        standing(key, [
+          [['history'], [by]], [['winter', 0], winter === null ? null : [3, winter, 0]], [['flags', 0], flags], [['levels', 'warning', 'prior'], prior],
+          ...(held === null ? [] : [[['held', 'warning'], [held]]]),
+        ]);
+        for (const [i, habit] of [MORE, LESS, null].entries()) told({ base: base('class', points, STORM), ...(i === 1 ? { alert_over: true } : {}) }, pastAt(key, habit, i === 1));
+        told({ base: base('class', points, STORM), reasons: [snow(4, { against: 'here' })], snow: 5.63 }, pastAt(key, MORE));
+      }
+      standing('advisory', [[['history'], [[0, 3, 4, 5, 6, 8, 9, 14, 45]]], [['region', 'advisory'], [[0, 4, 1]]], [['winter', 0], [4, 0.5, 0]], [['flags', 0], 0]]);
+      standing('advisory, region down', [[['region', 'advisory'], [[0, -7, 1]]], [['history'], [[0, 3, 4, 5, 6, 8, 9, 3, 45]]]], 'advisory');
+      for (const [key, points] of [['advisory', 17], ['advisory', 18], ['advisory, region down', 6]]) {
+        for (const named of [{ weather: 'advisory' }, { alert: 'winter_weather_advisory' }]) {
+          told({ base: base('class', points, named) }, pastAt(key, MORE));
+          told({ base: base('class', points, named), reasons: [ice(6)], snow: 1.8, ice: 0.1, alert_over: true }, pastAt(key));
+        }
+      }
+      standing('warning, region', [[['history'], [[...ROW.slice(0, 8), 45]]], [['region', 'warning'], [[0, 4, 1]]]]);
+      told({ base: base('class', 50, STORM) }, pastAt('warning, region', MORE));
+      // The forecast's rows beside the usual snow here, by how many schools the district has.
+      const usuals = [[3.56, null], [3.56, 1.2], [0.04, null], [1, null]];
+      for (const [u, [usual, alone]] of usuals.entries()) {
+        for (const flags of [0, 2, 4]) {
+          const key = `usual ${u} ${flags}`;
+          standing(key, [
+            [['history'], [ROW]], [['winter', 0], [3, 1.4, 0]], [['flags', 0], flags], [['usual', 'warning', 0], Math.round(usual * 100)], [['alone', 'warning', 0], alone === null ? null : alone * 100],
+          ]);
+          const place = pastAt(key, MORE);
+          const amounts = u === 0 && flags === 0 ? [0, 1, 1.78, 2.4, 3.4, 3.6, 3.8, 5.2, 6.3, 7.2, 8] : [0.5, 3.6, 7.2];
+          for (const amount of amounts) {
+            for (const by of [6, -6]) told({ base: base('class', 50, STORM), reasons: [snow(by, { against: 'here' })], snow: amount }, place);
+          }
+          for (const amount of [3.6, 6]) {
+            told({ base: base('class', 50, STORM), reasons: [ice(4), chill(3)], snow: amount, ice: 0.155, feels: 4 }, place);
+            told({ base: base('class', 50, STORM), snow: amount, ice: 0.1, feels: 15, held: 'cap' }, place);
+          }
+          told({ base: base('class', 50, STORM), reasons: [snow(-6, { against: 'here' }), ice(2)], snow: 2, ice: 0.1, held: 'low' }, place);
+        }
+      }
+      for (const fc of [0, 6]) told({ base: base('class', 50, STORM), fc, ...(fc === 6 ? { reasons: [{ kind: 'sun', points: -2 }] } : {}) }, pastAt('up', MORE));
+      told({ base: base('class', 53, { alert: 'blizzard_warning' }) }, pastAt('up', MORE));
+      told({ base: base('class', 45, { weather: 'tropical' }) }, pastAt('up', MORE));
+      told({ base: base('class', 50, STORM), reasons: [{ kind: 'trial', points: 9, state: 'GA', days: 1 }], snow: 3.5 }, pastAt('up', MORE));
+      told({ base: base('class', 50, STORM), reasons: [{ kind: 'said_open', points: -49 }], snow: 3.5 }, pastAt('up', MORE));
+
       const parsed = new Map([...files].map(([key, { raw }]) => [key, parsePredictions(copyOf(raw))]));
       const answers = answerTable();
       const caseLines = [];
-      const seen = { why: 0, night: 0, moved: 0, none: 0 };
+      const seen = { past: 0, why: 0, night: 0, moved: 0, none: 0 };
       const NAMES = ['Synthetic District One', 'Synthetic District Two'];
-      const one = (key, [district, school], now, decidedToday, viewer, state = 'GA') => {
+      const one = (key, [district, school], now, decidedToday, viewer, state = 'GA', pastOf = PLAIN) => {
         const file = parsed.get(key);
         if (file === null) throw new Stop(EXIT_CANNOT_LOAD, `chance-details: the site refuses the ${key} file`);
         const at = new Date(now);
@@ -2914,10 +3044,19 @@ const FAMILIES = [
           const chart = view.chart?.night === true ? view.chart : null;
           if ((night === null) !== (chart === null)) throw new Stop(EXIT_DIFFERS, `chance-details: ${key}: the night shows and its chart does not`);
           const moved = movedView(chance, detail.previous, at, zones);
-          const why = whyView({
-            detail, chance, day, district: name, nameOf: () => null, now: at, zones, state, steps: null, moved: moved?.direction ?? null,
+          const [from, habit, block] = pasts[pastOf];
+          const steps = from === null ? null : {
+            file: standings.get(from).raw, forecastCheck: [], told: block, unit: district === null ? { kind: 'school', index: 0 } : { kind: 'district', index: district },
+            habit: habit === null ? null : { part: 0, tier: 3, days: habit[0], none: habit[1], home: habit[2], near: habit[3], storms: 6, winters: 2 },
+          };
+          const whyOf = (source) => whyView({
+            detail, chance, day, district: name, nameOf: () => null, now: at, zones, state, steps: source, moved: moved?.direction ?? null,
             said: night === null ? NOTHING_SAID : { ...NOTHING_SAID, snow: { low: night.range.low, high: night.range.high }, night: true },
           });
+          const full = whyOf(steps);
+          const history = full?.rows.some((row) => row.key === 'history') ?? false;
+          const why = detail.why?.base.kind === 'class' && !history ? whyOf(null) : full;
+          seen.past += history ? 1 : 0;
           shown = [
             moved?.text ?? null,
             night === null
@@ -2933,7 +3072,7 @@ const FAMILIES = [
           seen.night += shown[1] === null ? 0 : 1;
           seen.why += shown[2] === null ? 0 : 1;
         } else seen.none += 1;
-        caseLines.push(['case', key, district, school, now, decidedToday, VIEWERS.indexOf(viewer), answers.index(shown), state]);
+        caseLines.push(['case', key, district, school, now, decidedToday, VIEWERS.indexOf(viewer), answers.index(shown), state, pastOf]);
       };
       const at = (text) => Date.parse(text);
       const VIEWERS = ['America/Chicago', 'America/New_York'];
@@ -2947,8 +3086,8 @@ const FAMILIES = [
         const units = key === 'examples' ? [[0, null], [1, null], [null, 4], [null, 5]] : [[0, null]];
         for (const unit of units) {
           if (asked.has(key)) {
-            const [now, state] = asked.get(key);
-            one(key, unit, now, false, VIEWERS[0], state);
+            const [now, state, pastOf] = asked.get(key);
+            one(key, unit, now, false, VIEWERS[0], state, pastOf);
           } else if (key === 'said open' || key.endsWith(', less')) {
             // One moment says it: these hold a word, not a clock.
             one(key, unit, key.endsWith(', less') ? EVENING[1] : MORNING, false, VIEWERS[0]);
@@ -2973,16 +3112,25 @@ const FAMILIES = [
       const wants = [
         'was off on Friday, and it stays below freezing.', 'it does not get above freezing', 'it warms up to', 'no forecast high for Tuesday', 'degrees below zero', ' 1 degree.', '1 degree below zero.', 'is out too.',
         'weather on Friday. In Missouri', 'no school the next school day.', 'winter storm watch is out for', 'cold watch is out for', 'this chance goes up.', 'this chance can go up.', 'it can go up more.', 'over the days off.',
-        'on Friday. A', 'right after a day off.',
+        'on Friday. A', 'right after a day off.', 'had no school more often than districts near it. So the chance goes up.', 'had no school less often than districts near it. That keeps the chance down.',
+        'Chances this high all winter', 'in this county gets lots of', 'in this county gets few', 'Districts in this part of the country close less',
       ];
       const missing = wants.filter((want) => !headlines.some((headline) => headline?.includes(want)));
       if (missing.length > 0) throw new Stop(EXIT_DIFFERS, `chance-details: no headline says ${missing.map((want) => `'${want}'`).join(', ')}`);
-      if (seen.why < 300 || seen.night < 20 || seen.moved < 20) throw new Stop(EXIT_DIFFERS, `chance-details: too few answers: ${JSON.stringify(seen)}`);
+      const texts = JSON.stringify(answers.lines());
+      const lines = [
+        'In Ohio, days like this close more schools than in most states.', 'close fewer schools than in most states.', 'about as many schools as in most states.', 'They start at', 'No school in the building on 9 of 12',
+        'What Synthetic District One did before', 'Storm by storm, that still raises', 'storm by storm, that lowers', 'Almost none', 'half as many as', 'times as many as', 'Twice the', 'Half the', 'Less than half the', 'Almost twice', 'Districts here close less',
+      ].filter((line) => !texts.includes(line));
+      if (lines.length > 0) throw new Stop(EXIT_DIFFERS, `chance-details: no row says ${lines.map((line) => `'${line}'`).join(', ')}`);
+      if (seen.past < 100 || seen.why < 300 || seen.night < 20 || seen.moved < 20) throw new Stop(EXIT_DIFFERS, `chance-details: too few answers: ${JSON.stringify(seen)}`);
       say(`chance-details: ${caseLines.length} cases, ${JSON.stringify(seen)}, ${answers.size} distinct answers, ${files.size} files`);
       return [
         ['directory', TOUR_DIRECTORY],
         ['viewers', ...VIEWERS],
         ...[...files].map(([key, { line }]) => ['file', key, ...line]),
+        ...[...standings].map(([key, { line }]) => ['standing', key, ...line]),
+        ...pasts.map((line, at) => ['past', at, ...line]),
         ...answers.lines(),
         ...caseLines,
       ];

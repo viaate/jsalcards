@@ -69,7 +69,7 @@ enum ChanceDetailLines {
     /// is said.
     static func details(
         _ headline: ChanceHeadline, _ detail: ForecastDetail, school: ShownText?, district: ShownText?, state: String?, zones: ChanceZones, now: Int64, notPosted: Bool,
-        atSeven: (degrees: Int, until: Int64)? = nil
+        atSeven: (degrees: Int, until: Int64)? = nil, past: ChanceWords.PastSource = ChanceWords.PastSource.unread
     ) -> ChanceDetails {
         let night = detail.night.flatMap { nightShows($0, now: now) ? $0 : nil }
         let moved: String? = detail.previous.flatMap { run in
@@ -79,7 +79,8 @@ enum ChanceDetailLines {
         if let name = district {
             why = ChanceSum.why(chance: headline.noSchool, ChanceWords.LineContext(
                 detail: detail, day: headline.day, district: name.drawnString, state: state, now: now, zones: zones, night: night != nil,
-                moved: moved == nil ? nil : detail.previous.flatMap { ChanceWords.way($0, current: headline.noSchool) }
+                moved: moved == nil ? nil : detail.previous.flatMap { ChanceWords.way($0, current: headline.noSchool) },
+                past: past
             ))
         }
         let feels = coldOf(detail)
@@ -357,7 +358,7 @@ enum ChanceDetailLines {
     /// chance is counted over other days than the day's own, whose sentence claims no alert today.
     private static func dayAlert(_ base: ChanceBase) -> NamedAlert? {
         switch base.kind {
-        case .stormClass, .stateRecord, .afterHigh:
+        case .stormClass, .stateRecord, .stateLevel, .afterHigh:
             return ChanceSum.namedAlert(base)
         case .alert, .similarDays, .pooled:
             return base.borrowed ? nil : ChanceSum.namedAlert(base)

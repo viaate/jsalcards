@@ -20,7 +20,7 @@ struct ChanceZones: Equatable {
 }
 
 /// The storm classes (`StepClass`).
-enum StormClass: Equatable {
+enum StormClass: String, Equatable, CaseIterable, Sendable {
     case advisory
     case warning
     case cold
@@ -34,6 +34,18 @@ enum StormClass: Equatable {
             return "storm warnings"
         case .cold:
             return "cold warnings"
+        }
+    }
+
+    /// "winter advisory day".
+    var day: String {
+        switch self {
+        case .advisory:
+            return "winter advisory day"
+        case .warning:
+            return "storm warning day"
+        case .cold:
+            return "cold warning day"
         }
     }
 }
@@ -489,11 +501,16 @@ enum ChanceWords {
     static let saidOpenLine = "So the chance drops this far."
 
     /// The quiet line for the snow that did not move the chance, and what joined it (`still`,
-    /// with no place said and no usual known).
-    static func still(ice: Bool, cold: Bool) -> String {
+    /// with how often the alerts come where that did not move it either).
+    static func still(ice: Bool, cold: Bool, usual: Bool = false, place: StormClass? = nil) -> String {
         let snow = "The National Weather Service forecast’s snow"
         let what = ice && cold ? "\(snow), ice or cold" : ice ? "\(snow) or ice" : cold ? "\(snow) or cold" : snow
-        return "\(what) does not change the chance."
+        let about = usual ? " The snow is about usual here." : ""
+        return place.map { "\(oftenStill($0)) \(what) does not change it.\(about)" } ?? "\(what) does not change the chance.\(about)"
+    }
+
+    static func oftenStill(_ storm: StormClass) -> String {
+        return "How often \(storm.alerts) come here does not change the chance."
     }
 
     // The headline: the one plain reason --------------------------------------------------
@@ -765,11 +782,245 @@ enum ChanceWords {
 
     // The rows' sentences -----------------------------------------------------------------
 
-    /// The start of a storm-class day, as the file gives it (`fallbackStart`, with where the
-    /// district stands or `fallbackPlace`).
+    /// The start of an alert's day, as the file gives it (`fallbackStart`), with where the district
+    /// stands where the file says it.
     static func classStart(_ alert: NamedAlert, day: String, who: String, points: Int, standing: String?, over: Bool) -> String {
-        let place = standing ?? "That number counts how often these alerts come here, too."
-        return "\(alertSaid(alert, day, was: over ? day : nil)) For \(who), days like that start at \(points)%. \(place)"
+        let start = "\(alertSaid(alert, day, was: over ? day : nil)) For \(who), days like that start at \(points)%."
+        return standing.map { "\(start) \($0)" } ?? start
+    }
+
+    // What the district did before, and the full rows of a storm-class day ---------------------
+
+    /// The title of its row (`historyTitle`).
+    static func historyTitle(_ district: String) -> String {
+        return "What \(district) did before"
+    }
+
+    /// How its past moves the chance (`historyLine`). `beside`: under the block that says it closes
+    /// about as much as the districts near it, or the other way.
+    static func historyLine(_ up: Bool, beside: Bool) -> String {
+        let moves = up ? "raises" : "lowers"
+        return beside ? "Storm by storm, that still \(moves) this chance a bit." : "Next to districts nearby, storm by storm, that \(moves) this chance."
+    }
+
+    /// The same with its counts (`historyCounts`): its storm days with no school, then about how many
+    /// of the same days the districts near it had none.
+    static func historyCounts(_ habit: Habit) throws -> String {
+        let (none, days, home, near) = (habit.none, habit.days, habit.home, habit.near)
+        guard days >= 2, none >= 0, none <= days, home >= 0, home <= none, near >= 0, near <= days else {
+            throw SiteRefusal()
+        }
+        let off = home > 0 ? "No school in the building" : "No school"
+        let own = none == 0 ? "School was on for all \(days) storm days." : none == days ? "\(off) on all \(days) storm days." : "\(off) on \(none) of \(days) storm days."
+        let nearby = near == 0 ? "almost none of them" : near == days ? "nearly all of them" : "about \(near) of the same \(days)"
+        return "\(own) Nearby: \(nearby)."
+    }
+
+    /// The headline where it moved the chance more than any other part (`headline.history`).
+    static func historyHeadline(_ district: String, _ up: Bool, against: Bool) -> String {
+        return "\(district) had no school \(up ? "more" : "less") often than districts near it. \(moves(up, against: against))"
+    }
+
+    /// What the headline's part does to the chance (`moves`).
+    private static func moves(_ up: Bool, against: Bool) -> String {
+        return "\(against ? "That keeps the chance" : "So the chance goes") \(up ? "up" : "down")."
+    }
+
+    /// How a state's days of a kind compare with most states' (`LevelSide`).
+    enum LevelSide {
+        case more
+        case fewer
+        case same
+    }
+
+    /// An alert day from another state's own school records (`ordLevel`): how its days compare, then
+    /// the start. `floor`: an ice storm or blizzard warning day at the state's winter advisory days'
+    /// start. `over`: the alert is over and the headline does not say so.
+    static func levelStart(_ state: String, _ side: LevelSide, _ points: Int, floor: Bool, over: Bool) throws -> String {
+        guard let name = stateNames[state] else {
+            throw SiteRefusal()
+        }
+        let many: String
+        switch side {
+        case .more:
+            many = "more schools than in most states"
+        case .fewer:
+            many = "fewer schools than in most states"
+        case .same:
+            many = "about as many schools as in most states"
+        }
+        let said = "In \(name), \(floor ? "winter advisory days" : "days like this") close \(many)."
+        if over {
+            return "\(startOver(points)) \(said)"
+        }
+        return floor ? "\(said) They start at \(points)%, so this day does too." : "\(said) So the chance starts at \(points)%."
+    }
+
+    static func startOver(_ points: Int) -> String {
+        return "This alert is over now, but the chance still starts at \(points)%."
+    }
+
+    static func startLine(_ storm: StormClass, _ points: Int) -> String {
+        return "The chance starts at \(points)% on a \(storm.day)."
+    }
+
+    static func startMoved(_ prior: Int) -> String {
+        return "This winter’s storms changed it from \(prior)%."
+    }
+
+    static func moreCounty(_ storm: StormClass) -> String {
+        return "A typical district in this county gets lots of \(storm.alerts). Places like that close less often when one comes."
+    }
+
+    static func fewerCounty(_ storm: StormClass) -> String {
+        return "A typical district in this county gets few \(storm.alerts). Places like that close more when one comes."
+    }
+
+    static func regionHeadline(_ storm: StormClass, _ up: Bool, against: Bool) -> String {
+        return "Districts in this part of the country close \(up ? "more" : "less") on \(storm.day)s. \(moves(up, against: against))"
+    }
+
+    static let regionTitle = "This part of the country"
+
+    static func placeRegion(less: Bool) -> String {
+        return "Districts here close \(less ? "less" : "more") on days like this."
+    }
+
+    static func heldTitle(_ up: Bool) -> String {
+        return up ? "Nearer to a typical district" : "A limit on days off"
+    }
+
+    static func heldLine(_ up: Bool) -> String {
+        return up
+            ? "We raise this chance to bring it nearer to a typical district’s."
+            : "Chances this high all winter would mean too many days off. So we lower this one."
+    }
+
+    static func placeCountyWhy(_ district: String) -> String {
+        return "\(district) has only charter or online schools. So we use the districts in its county."
+    }
+
+    static let placeMore = "Districts that get more of these alerts close less often when one comes."
+    static let placeFewer = "Districts that get fewer of these alerts close more often when one comes."
+
+    /// School days a winter: whole from 2, tenths under 2; nil at 0.0 (`perWinter`).
+    static func perWinter(_ days: Double) -> Double? {
+        let tenths = siteRound(days * 10) / 10
+        return tenths == 0 ? nil : days >= 2 ? siteRound(days) : tenths
+    }
+
+    /// How often the kind of alert comes here (`placeTitle`): "common" and "rare" only at twice or
+    /// half a typical district's.
+    static func placeTitle(_ storm: StormClass, _ more: Bool, _ days: Double, _ ref: Double) -> String {
+        if perWinter(days) == perWinter(ref) {
+            return "How often \(storm.alerts) come here"
+        }
+        let what = capital(storm.alerts)
+        return more
+            ? (days >= 2 * ref ? "\(what) are common here" : "\(what) come more often here")
+            : (days <= ref / 2 ? "\(what) are rare here" : "\(what) come less often here")
+    }
+
+    /// School days as a count a reader can picture (`schoolDays`): whole a winter from 2, or where the
+    /// tenths are whole; else over 10 winters. Nil at 0.0.
+    private static func schoolDays(_ days: Double) -> (count: Int, tenWinters: Bool)? {
+        if perWinter(days) == nil {
+            return nil
+        }
+        if days >= 2 {
+            return (Int(siteRound(days)), false)
+        }
+        let ten = Int(siteRound(days * 10))
+        return ten % 10 == 0 ? (ten / 10, false) : (ten, true)
+    }
+
+    /// How many school days a winter have such an alert, then the same of a typical district (`placeCount`).
+    static func placeCount(_ days: Double, _ ref: Double) -> String {
+        let own = schoolDays(days) ?? (0, ref < 2)
+        let over = own.tenWinters ? "in 10 winters" : "a winter"
+        let start = own.count == 0 ? "Almost none \(over)." : "About \(own.count) school \(own.count == 1 ? "day" : "days") \(over)."
+        func than(_ many: String, _ named: String = "") -> String {
+            return "\(start) That is \(many) \(named)a typical district gets."
+        }
+        let ratio = ref > 0 ? days / ref : 1
+        if let said = perWinter(days) {
+            if ratio >= 2 {
+                let times = Int(siteRound(ratio))
+                return than("\(times == 2 ? "twice" : "\(times) times") as many as")
+            }
+            if ratio < 0.5, said / (perWinter(ref) ?? 0) < 0.5 {
+                return than("less than half as many as")
+            }
+            if ratio <= 0.5 {
+                return than("half as many as")
+            }
+        }
+        if days == ref {
+            return than("about the same as")
+        }
+        let side = days > ref ? "more than" : "less than"
+        var other: Int?
+        if own.tenWinters {
+            other = ref < 2 ? Int(siteRound(ref * 10)) : nil
+        } else if let typical = schoolDays(ref), !typical.tenWinters {
+            other = typical.count
+        }
+        if other == own.count {
+            return than(own.count == 0 ? "about the same as" : "a bit \(side)")
+        }
+        return than(side, other.map { $0 == 0 ? "" : "the \($0) " } ?? "")
+    }
+
+    /// A gap of half an inch or more in plain inches (`snowGapSaid`).
+    private static func gapSaid(_ gap: Double) -> String {
+        return gap < 0.75 ? "half an inch" : inchesSaid(siteRound(gap))
+    }
+
+    static let mainOnly = "We leave out its charter and online schools."
+
+    static func half(_ district: String, cold: Bool) -> String {
+        return cold ? "At least half of \(district)’s schools get this cold." : "Half of \(district)’s schools get at least this much."
+    }
+
+    static func usualSnow(_ usual: Double, alone: Double?) -> String {
+        let much = alone.map { "\(tenths($0)) to \(inchesSaid(usual))" } ?? inchesSaid(usual)
+        return "About \(much) is usual here on days like this."
+    }
+
+    static func snowMoves(_ up: Bool) -> String {
+        return "This snow \(up ? "raises" : "lowers") the chance."
+    }
+
+    static let sameSnow = "This forecast has about that much, so its snow does not change it."
+    static let snowSmall = "The snow changes it by less than 1%."
+
+    /// How the forecast differs from the usual, for the two amounts as they are shown, in tenths (`snowGap`).
+    static func snowGap(_ snow: Double, _ usual: Double) -> String {
+        let said = tenths(usual)
+        let here = "\(said) \(inchWord(said)) usual here"
+        let named = said != "0"
+        let a = Int(siteRound(snow * 10))
+        let b = Int(siteRound(usual * 10))
+        let gap = Double(abs(a - b)) / 10
+        if a == b {
+            return named ? "About the \(here)." : "A bit less than usual here."
+        }
+        if a > b {
+            if named, a >= 2 * b {
+                return a > 2 * b ? "More than twice the \(here)." : "Twice the \(here)."
+            }
+            if named, 4 * a >= 7 * b {
+                return "Almost twice the \(here)."
+            }
+            if gap >= 0.5 {
+                return "About \(gapSaid(gap)) more than usual here."
+            }
+            return named ? "A bit more than the \(here)." : "A bit more than usual here."
+        }
+        if 2 * a <= b {
+            return 2 * a < b ? "Less than half the \(here)." : "Half the \(here)."
+        }
+        return gap >= 0.5 ? "About \(gapSaid(gap)) less than usual here." : "A bit less than the \(here)."
     }
 
     static let high = "Each extra inch adds a little less."
@@ -988,10 +1239,41 @@ enum ChanceWords {
         /// Which way the line over the headline says the chance moved; nil where it says neither or is not there.
         let moved: Way?
 
+        /// What is known of the district's own past storm days.
+        var past = PastSource.unread
+
         /// Whether that line says the other way than a part that takes the chance `up` (`against`).
         func against(up: Bool) -> Bool {
             return moved == (up ? Way.down : Way.up)
         }
+    }
+
+    /// The standing file as a why reads it (`StepsSource`), and the district's counts beside those nearby.
+    enum PastSource: Equatable {
+        /// Not read, or not of the directory the chances are of.
+        case unread
+        /// Read, and of a private school: nothing of a district's own past.
+        case school
+        case district(PastPlace)
+
+        /// What a file says of a school by its district's position in the file's directory.
+        init(_ file: StandingFile, district: Int?, habit: Habit?, told: Bool) {
+            guard let at = district else {
+                self = PastSource.school
+                return
+            }
+            self = file.unit(at).map { PastSource.district(PastPlace(unit: $0, levels: file.levels, ref: file.ref, habit: habit, told: told)) } ?? PastSource.unread
+        }
+    }
+
+    struct PastPlace: Equatable {
+        let unit: StandingUnit
+        let levels: [StormClass: StandingFile.Level]
+        let ref: [StormClass: Double]
+        /// The district's row of its habit file, where it is known.
+        let habit: Habit?
+        /// Whether the block on the page says that row's counts.
+        let told: Bool
     }
 
     enum Way {

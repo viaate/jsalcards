@@ -15,6 +15,15 @@ final class ChanceDetailsTests: XCTestCase {
         var cases: [[GoldenValue]] = []
         /// The readers' zones, which a case names by their place in the list.
         var viewers: [String] = []
+        var standing: [String: JSONValue] = [:]
+        /// What is known of the district's own past, which a case names by its place in the list.
+        var pasts: [Past] = []
+    }
+
+    private struct Past {
+        let standing: String?
+        let habit: Habit?
+        let told: Bool
     }
 
     private func family() throws -> Family {
@@ -42,6 +51,20 @@ final class ChanceDetailsTests: XCTestCase {
                 let file = try XCTUnwrap(json, "chance-details: a file this test cannot make: \(key)")
                 read.raw[key] = file
                 read.files[key] = try XCTUnwrap(parsePredictions(file), "chance-details: the app refuses \(key)")
+            case "standing":
+                var from: JSONValue?
+                if let path = entries[2].text {
+                    from = try SiteFixture.json(path)
+                } else if let base = entries[3].text, let known = read.standing[base] {
+                    from = withChanges(known, entries[4])
+                }
+                read.standing[try XCTUnwrap(entries[1].text)] = try XCTUnwrap(from, "chance-details: a standing file this test cannot make: \(entries)")
+            case "past":
+                var habit: Habit?
+                if case .array(let row) = entries[3] {
+                    habit = Habit(part: 0, tier: 3, days: number(row, 0), none: number(row, 1), home: number(row, 2), near: number(row, 3), storms: 6, winters: 2)
+                }
+                read.pasts.append(try Past(standing: entries[2].text, habit: habit, told: XCTUnwrap(entries[4].flag)))
             case "answer":
                 let index = try XCTUnwrap(entries[1].numeric.flatMap { Int(exactly: $0) })
                 read.answers[index] = entries[2]
@@ -62,6 +85,22 @@ final class ChanceDetailsTests: XCTestCase {
         let state: String
         let zones: ChanceZones
         let now: Int64
+        let past: ChanceWords.PastSource
+    }
+
+    private func number(_ row: [GoldenValue], _ at: Int) -> Int {
+        return element(row, at)?.numeric.flatMap { Int(exactly: $0) } ?? -1
+    }
+
+    /// The case's standing file as the page hands it to the why.
+    private func past(_ entry: GoldenValue, district: Int?, _ family: Family) throws -> ChanceWords.PastSource {
+        let known = try XCTUnwrap(entry.numeric.flatMap { Int(exactly: $0) }.flatMap { element(family.pasts, $0) })
+        guard let key = known.standing else {
+            return ChanceWords.PastSource.unread
+        }
+        let raw = try XCTUnwrap(family.standing[key])
+        let file = try XCTUnwrap(StandingFile(raw, stamp: raw.fields?["stamp"]?.text ?? ""), "chance-details: the app refuses the standing file \(key)")
+        return ChanceWords.PastSource(file, district: district, habit: known.habit, told: known.told)
     }
 
     private func read(_ entries: [GoldenValue], _ family: Family) throws -> Case? {
@@ -81,7 +120,8 @@ final class ChanceDetailsTests: XCTestCase {
         let names = ["Synthetic District One", "Synthetic District Two"]
         return Case(
             headline: headline, detail: detail, district: district.flatMap { element(names, $0) } ?? "Synthetic Private School",
-            state: try XCTUnwrap(entries[8].text), zones: ChanceZones(school: outlook.timeZone, viewer: viewer), now: now
+            state: try XCTUnwrap(entries[8].text), zones: ChanceZones(school: outlook.timeZone, viewer: viewer), now: now,
+            past: try past(entries[9], district: district, family)
         )
     }
 
@@ -91,7 +131,8 @@ final class ChanceDetailsTests: XCTestCase {
         let moved = try one.detail.previous.flatMap { try ChanceWords.moved($0, current: one.headline.noSchool, now: one.now, one.zones) }
         return ChanceSum.why(chance: one.headline.noSchool, ChanceWords.LineContext(
             detail: one.detail, day: one.headline.day, district: one.district, state: one.state, now: one.now, zones: one.zones, night: night != nil,
-            moved: moved == nil ? nil : one.detail.previous.flatMap { ChanceWords.way($0, current: one.headline.noSchool) }
+            moved: moved == nil ? nil : one.detail.previous.flatMap { ChanceWords.way($0, current: one.headline.noSchool) },
+            past: one.past
         ))?.headline
     }
 
@@ -116,7 +157,8 @@ final class ChanceDetailsTests: XCTestCase {
         }
         let why = ChanceSum.why(chance: one.headline.noSchool, ChanceWords.LineContext(
             detail: one.detail, day: one.headline.day, district: one.district, state: one.state, now: one.now, zones: one.zones, night: night != nil,
-            moved: moved == nil ? nil : one.detail.previous.flatMap { ChanceWords.way($0, current: one.headline.noSchool) }
+            moved: moved == nil ? nil : one.detail.previous.flatMap { ChanceWords.way($0, current: one.headline.noSchool) },
+            past: one.past
         ))
         let sum: GoldenValue = why.map { found in
             .array([
@@ -143,13 +185,13 @@ final class ChanceDetailsTests: XCTestCase {
                 kind = "high"
             case .daysOff:
                 kind = "days off"
-            case .alert, .dayAfter, .similarDays, .pooled, .stateRecord, .stormClass:
+            case .alert, .dayAfter, .similarDays, .pooled, .stateRecord, .stateLevel, .stormClass:
                 break
             }
             guard let of = kind else {
                 continue
             }
-            let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
+            let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true, past: one.past)
             let page = try XCTUnwrap(model.why, "\(entries): this day has no why")
             let first = try XCTUnwrap(page.parts.first?.title, "\(entries)")
             XCTAssertNotNil(page.sentence, "\(entries)")
@@ -195,7 +237,7 @@ final class ChanceDetailsTests: XCTestCase {
             guard let one = try read(entries, family) else {
                 continue
             }
-            let model = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
+            let model = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true, past: one.past)
             XCTAssertEqual(model.badge?.drawnString, one.headline.noSchool >= 0.5 ? "High chance" : nil, "\(entries)")
             if let why = model.why {
                 whys += 1
@@ -240,7 +282,7 @@ final class ChanceDetailsTests: XCTestCase {
             guard let one = try read(entries, family) else {
                 continue
             }
-            let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
+            let model = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true, past: one.past)
             let value = model.rows.first { $0.icon == ChanceDetails.Icon.snow && $0.value != nil }?.value?.drawnString
             guard let snow = NightLines.snow(model)?.drawnString else {
                 XCTAssertNil(value, "\(entries)")
@@ -270,7 +312,7 @@ final class ChanceDetailsTests: XCTestCase {
             "Now, 8:14 PM", "Snow forecast to start", "In 46m", "9 PM", "Heaviest snow", "4 to 6 in by 7 AM", "10 PM to 2 AM",
             "Tuesday’s call", "Synthetic District One", "Not posted yet",
             "Winter storm warning",
-            "A winter storm warning is out for Tuesday. For Synthetic District One, days like that start at 45%. That number counts how often these alerts come here, too.",
+            "A winter storm warning is out for Tuesday. For Synthetic District One, days like that start at 45%.",
             "45%",
             "About 5.6 inches of snow by noon", "The forecast has more snow than usual here, so the chance goes up.", "+12",
             "All together", "57%",
@@ -310,7 +352,7 @@ final class ChanceDetailsTests: XCTestCase {
                 return try XCTUnwrap(forecastDetail(district: 0, school: nil, day: one.headline.day, zone: one.zones.school, file: flagged(key, value)))
             }
             func model(_ detail: ForecastDetail) -> ChanceDetails {
-                return ChanceDetailLines.details(one.headline, detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
+                return ChanceDetailLines.details(one.headline, detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true, past: one.past)
             }
             XCTAssertFalse(why.alertOver, key)
             XCTAssertEqual(try detail(.bool(false)), one.detail, key)
@@ -411,7 +453,7 @@ final class ChanceDetailsTests: XCTestCase {
             guard let one = try read(entries, family), let night = one.detail.night, nightShows(night, now: one.now) else {
                 continue
             }
-            let chart = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true).night
+            let chart = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true, past: one.past).night
             guard let card = try ChanceDetailLines.cardNight(night, now: one.now, one.zones) else {
                 XCTAssertTrue(chart?.bars.isEmpty ?? true, "\(entries)")
                 continue
@@ -551,7 +593,7 @@ final class ChanceDetailsTests: XCTestCase {
         let one = try XCTUnwrap(read(entries, family))
         let bare = ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: false)
         XCTAssertFalse(try XCTUnwrap(bare.why).moments.contains { $0.kind == ChanceDetails.MomentKind.call })
-        let unnamed = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: nil, state: one.state, zones: one.zones, now: one.now, notPosted: true)
+        let unnamed = ChanceDetailLines.details(one.headline, one.detail, school: nil, district: nil, state: one.state, zones: one.zones, now: one.now, notPosted: true, past: one.past)
         XCTAssertNil(unnamed.why)
         XCTAssertNotNil(unnamed.night)
 
@@ -577,7 +619,7 @@ final class ChanceDetailsTests: XCTestCase {
         let cases = family.cases.filter { $0[1].text == key }
         let entries = try XCTUnwrap(element(cases, key.hasPrefix("night") ? 1 : 0), "no case of \(key)")
         let one = try XCTUnwrap(read(entries, family))
-        return ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
+        return ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true, past: one.past)
     }
 }
 

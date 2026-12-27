@@ -1,5 +1,5 @@
 {"family": "days", "min_cases": 373, "made_from": [
-{"path": "web/src/copy-chance.ts", "sha256": "235cff34b1ff22b0b9aa254902dfe000553e902336bbf81d6f4535182195da6c"},
+{"path": "web/src/copy-chance.ts", "sha256": "4e52de6d25c1b3aa879aa56a723ed75918809583585071c881c8e6e655616434"},
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
 {"path": "web/src/copy.ts", "sha256": "d0b58de12ee3b01631d57940b9e01656e1c0b42c62b5efacf27eac33456b0e2f"},
 {"path": "web/src/data/school-calendar.ts", "sha256": "6021ced44c93980052a7de1aef323ab3129dede030b85e980f9bd747751a4e80"},

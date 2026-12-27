@@ -107,9 +107,13 @@ public struct LivePart: Equatable, Hashable, Sendable {
     /// The part a school's chances are in: a public school's is its district's, the first seven digits of its id;
     /// a private school's id is a number of 36 digits and letters. Nil for an id of another form.
     init?(of school: HomeSchool) {
-        let isPublic = school.id.utf8.count == 12
-        guard isPublic || school.id.utf8.count == 8,
-              let whole = isPublic ? Int(school.id.prefix(7), radix: 10) : Int(school.id, radix: 36) else {
+        self.init(of: school.id.utf8.count == 12 ? String(school.id.prefix(7)) : school.id)
+    }
+
+    /// The part of a district by its seven digits, or of a private school by its own id (`partOf`).
+    init?(of id: String) {
+        let ofDistrict = id.utf8.count == 7
+        guard ofDistrict || id.utf8.count == 8, let whole = Int(id, radix: ofDistrict ? 10 : 36), whole >= 0 else {
             return nil
         }
         self.init(number: whole % LivePart.count)

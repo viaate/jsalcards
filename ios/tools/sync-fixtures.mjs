@@ -52,11 +52,14 @@ const FILES = [
   'schemas/examples/synthetic-closings.json',
   'schemas/examples/synthetic-predictions.json',
   'schemas/examples/synthetic-live-season.json',
+  'schemas/examples/synthetic-standing.json',
+  'schemas/examples/synthetic-habits.json',
   'schemas/examples/synthetic-directory-edition.json',
   'live/golden/*',
   'predict/golden/late_alert_predictions.json',
   'predict/golden/watch_predictions.json',
   'predict/golden/synthetic_predictions.json',
+  'predict/golden/habit_rows.json',
 ];
 
 /** The tour's word files, and where the ones the core tests hold are copied. */

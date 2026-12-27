@@ -103,8 +103,11 @@ enum BaseKind: Equatable {
     case similarDays
     /// Other districts' days, or other private schools' (`privateSchools`).
     case pooled(PoolScope)
-    /// A state's own school records: Missouri's, the one state that has them (`RECORD_STATES`).
+    /// Missouri's own school records, the one state whose days are counted (`RECORD_STATES`).
     case stateRecord(after: Bool, floor: RecordFloor?)
+    /// An alert day from another state's own school records, by its code (`state_level`): how such
+    /// days compare with most states', never a count of them.
+    case stateLevel(String, after: Bool, floor: Bool)
     /// The day right after a winter closing by its forecast high, in whole degrees F, or nil where
     /// it was not read; `lower`: the school's state starts lower than Missouri, whose own school
     /// records the rule is counted from. With an alert or a weather, a day of that class, which
@@ -491,6 +494,9 @@ private func recordBase(
     made: (BaseKind, DayAlert?, DayWeather?, Bool) -> ChanceBase,
     alert: DayAlert?, alertGiven: Bool, weather: DayWeather?, borrowed: Bool, live: Bool
 ) -> ChanceBase? {
+    if let state = base["state"]?.text, levelStates.contains(state) {
+        return levelBase(base, state, made: made, alert: alert, alertGiven: alertGiven, weather: weather, borrowed: borrowed, live: live)
+    }
     guard base["state"] == JSONValue.string("MO"), !live else {
         return nil
     }
@@ -537,6 +543,30 @@ private func recordBase(
         return nil
     }
     return made(BaseKind.stateRecord(after: after, floor: floor), alert, weather, borrowed)
+}
+
+/// The states other than Missouri whose alert days start from their own school records (`LEVEL_STATES`).
+private let levelStates = ["IL", "ND", "OH", "RI", "SC"]
+/// The kinds of weather such a day is named by (`LEVEL_WEATHERS`).
+private let levelWeathers: [DayWeather] = [.advisory, .cold, .lakeSnow]
+
+/// An alert day from another state's own school records, or nil where its names do not agree (`levelOf`).
+private func levelBase(
+    _ base: [String: JSONValue], _ state: String,
+    made: (BaseKind, DayAlert?, DayWeather?, Bool) -> ChanceBase,
+    alert: DayAlert?, alertGiven: Bool, weather: DayWeather?, borrowed: Bool, live: Bool
+) -> ChanceBase? {
+    let named = alert.flatMap { dayAfterAlerts.contains($0) ? $0 : nil }
+    let floor = !absent(base["floor"])
+    guard let after = flag(base["after"]), !borrowed, !live,
+          !floor || base["floor"] == JSONValue.string(RecordFloor.advisory.rawValue),
+          !alertGiven || named != nil, weather.map({ levelWeathers.contains($0) }) ?? true,
+          // One name for the day, its alert or its weather.
+          (named == nil) != (weather == nil),
+          !floor || (named != nil && named != DayAlert.winterStormWarning) else {
+        return nil
+    }
+    return made(BaseKind.stateLevel(state, after: after, floor: floor), named, weather, false)
 }
 
 /// One reason, checked as the contract states it (`reasonOf`), with the neighbors it names.
@@ -746,7 +776,7 @@ private func chanceWhy(_ value: JSONValue?, _ context: DetailContext, busesAt: I
         switch base.kind {
         case .stormClass:
             stormy = !base.privateSchools
-        case .stateRecord, .afterHigh:
+        case .stateRecord, .stateLevel, .afterHigh:
             stormy = base.alert != nil || base.weather != nil
         case .alert, .dayAfter, .similarDays, .pooled, .daysOff:
             stormy = false

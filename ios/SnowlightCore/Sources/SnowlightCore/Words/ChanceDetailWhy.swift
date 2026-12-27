@@ -1,16 +1,18 @@
 import Foundation
 
 // How the chance adds up, in plain words: the site's "Why 22%" (web/src/app/steps.ts
-// `stepsView`, with web/src/app/chance.ts `whyView`'s checks), ported as the site shows it with
-// no standing file read (`steps: null`): a storm-class day by its own fallback
-// (`fallbackView`), any other day as it is (`ordinaryView`), and a day the test step moved
-// (`trialView`). Every number is a field of the predictions file's sum; where the parts do not
+// `stepsView`, with web/src/app/chance.ts `whyView`'s checks): a storm-class day (`classView`,
+// `fallbackView`), an alert day from a state's own school records (`levelView`, `unreadView`), any
+// other day as it is (`ordinaryView`), and a day the test step moved (`trialView`). Every number is
+// a field of the predictions file's sum or of the standing file it names; where the parts do not
 // add up to the chance shown, or one of them cannot be said, there is no why at all.
 //
-// The app differs from the site in one word: the district is named whole, as the app's header
+// The app differs from the site in two things. The district is named whole, as the app's header
 // names it ("Synthetic District One"), where the site says its short name, which it makes with a
-// list of the districts of a state that read the same. With no standing file there is no habit
-// box (the district's past days of the kind): the site's own panel shows none then.
+// list of the districts of a state that read the same. And a storm-class day has the site's full
+// rows (where the district stands, its part of the country, the limits, the usual snow) only where
+// the district's own past storm days moved its start (`past`): on every other one the app says the
+// start as the file gives it, as it did before it read the standing file at all.
 //
 // Held to the site's `whyView`, string for string, by the golden family chance-details.json.
 //
@@ -18,8 +20,8 @@ import Foundation
 
 /// One step of the sum (`WhyRowView`): the start, or a part that moved the chance.
 struct WhyRow: Equatable {
-    /// The row's kind, as the site keys it: "start", "snow", "ice", "cold", "said-open",
-    /// "trial", or "line-0-snow_total".
+    /// The row's kind, as the site keys it: "start", "place", "history", "region", "held", "snow",
+    /// "ice", "cold", "said-open", "trial", or "line-0-snow_total".
     let key: String
     let points: Int
     let title: String
@@ -78,16 +80,19 @@ enum ChanceSum {
         if let step = why.reasons.last, case .trial = step.reason {
             made = try? trialView(why, step, percent: percent, context)
         } else if case .stormClass(let standing) = why.base.kind {
-            made = try? classView(why, standing, percent: percent, context)
+            let full = (try? classView(why, percent: percent, context)).flatMap { $0 }
+            made = full.flatMap { adds($0, percent) ? $0 : nil } ?? (try? fallbackView(why, standing, percent: percent, context)).flatMap { $0 }
+        } else if case .stateLevel(let state, _, let floor) = why.base.kind {
+            made = try? levelView(why, state, floor: floor, percent: percent, context)
         } else {
             made = try? ordinaryView(why, percent: percent, context)
         }
-        // The rows' amounts add to the chance, the start first (`adds`).
-        guard let shown = made, shown.rows.first?.key == "start",
-              shown.rows.reduce(0, { $0 + $1.points }) == percent else {
-            return nil
-        }
-        return shown
+        return made.flatMap { adds($0, percent) ? $0 : nil }
+    }
+
+    /// The rows' amounts add to the chance, the start first (`adds`).
+    private static func adds(_ shown: PlainWhy, _ percent: Int) -> Bool {
+        return shown.rows.first?.key == "start" && shown.rows.reduce(0, { $0 + $1.points }) == percent
     }
 
     /// The view from its rows (`finish`): every row that moved the chance keeps its place, and
@@ -186,7 +191,8 @@ enum ChanceSum {
         return base.alert.map { NamedAlert($0) } ?? base.weather.map { NamedAlert($0) }
     }
 
-    private static func classView(_ why: ChanceWhy, _ standing: ClassStanding, percent: Int, _ context: ChanceWords.LineContext) throws -> PlainWhy? {
+    /// The start as the predictions file gives it, then the forecast's rows (`fallbackView`).
+    private static func fallbackView(_ why: ChanceWhy, _ standing: ClassStanding, percent: Int, _ context: ChanceWords.LineContext) throws -> PlainWhy? {
         let base = why.base
         guard let day = try classDay(base, context) else {
             return nil
@@ -210,47 +216,358 @@ enum ChanceSum {
                 points: base.points, standing: place, over: why.alertOver
             )
         )
-        guard let forecast = try forecastRows(why, day, context) else {
+        guard let forecast = try forecastRows(why, day, nil, context) else {
             return nil
         }
-        // The headline: the forecast's part that moved the chance most, the first of a tie. The
-        // word that school is on always leaves 1%, so it is the reason whatever else moved more
-        // (`pickOf`).
-        func sum(_ kind: String) -> Int {
-            return why.reasons.reduce(0) { $0 + ($1.reason.kind == kind ? $1.points : 0) }
-        }
-        let snow = sum("snow_total")
-        var pick = snow
-        var headline: String? = snow == 0 ? nil : ChanceWords.snowHeadline(snow > 0, against: context.against(up: snow > 0))
-        for (points, said) in [
-            (sum("ice"), ChanceWords.iceHeadline(against: context.against(up: true))),
-            (sum("wind_chill"), ChanceWords.coldHeadline(day.on, against: context.against(up: true))),
-        ] where abs(points) > abs(pick) {
-            pick = points
-            headline = said
-        }
-        if sum("said_open") != 0 {
-            headline = ChanceWords.saidOpenHeadline(district)
-        }
-        let whole = forecast.rows.contains { $0.moves }
-            ? ChanceWords.partsHeadline(day.alert, day.weekday, over: why.alertOver)
-            : ChanceWords.startHeadline(day.alert, day.weekday, over: why.alertOver)
-        return finish(percent, headline ?? whole, [start] + forecast.rows, still: forecast.still)
+        let headline = partsReason(why, day, past: 0, after: forecast.rows, context)
+        return finish(percent, headline, [start] + forecast.rows, still: quiet(forecast, day.alert.storm, place: false))
     }
 
-    /// The forecast's rows of a storm-class day, and what a folded snow row leaves to the quiet
-    /// line (`forecastRows`, with no standing file: no usual snow known here).
-    private static func forecastRows(_ why: ChanceWhy, _ day: ClassDay, _ context: ChanceWords.LineContext) throws -> (rows: [WhyRow], still: String?)? {
-        let reasons = why.reasons
-        func notIn(_ text: String) -> (rows: [WhyRow], still: String?) {
-            return ([WhyRow(key: "forecast", points: 0, title: "", text: text)], nil)
+    /// The headline of a day whose place is not weighed (`partsReason`): the forecast's part that
+    /// moved it most, or the district's own past (`past`), else its alert. `after`: every row the
+    /// start has after it.
+    private static func partsReason(_ why: ChanceWhy, _ day: ClassDay, past: Int, after: [WhyRow], _ context: ChanceWords.LineContext) -> String {
+        let parts = Parts(why)
+        switch pick([(.snow, parts.snow), (.ice, parts.ice), (.cold, parts.cold), (.past, past)], saidOpen: parts.saidOpen) {
+        case .snow:
+            return ChanceWords.snowHeadline(parts.snow > 0, against: context.against(up: parts.snow > 0))
+        case .ice:
+            return ChanceWords.iceHeadline(against: context.against(up: true))
+        case .cold:
+            return ChanceWords.coldHeadline(day.on, against: context.against(up: true))
+        case .past:
+            return pastReason(past, others: after.filter { $0.key != "history" }, context)
+                ?? ChanceWords.partsHeadline(day.alert, day.weekday, over: why.alertOver)
+        case .saidOpen:
+            return ChanceWords.saidOpenHeadline(context.district)
+        case .standing, .region, .held, nil:
+            return startOrParts(why, day, after)
         }
-        func lines() throws -> (rows: [WhyRow], still: String?) {
-            var rows: [WhyRow] = []
-            for (at, part) in reasons.enumerated() {
-                rows.append(try lineRow(part, at, context))
+    }
+
+    /// That the alert sets this chance only where nothing after the start moved it (`startOrParts`).
+    private static func startOrParts(_ why: ChanceWhy, _ day: ClassDay, _ after: [WhyRow]) -> String {
+        return after.contains { $0.moves }
+            ? ChanceWords.partsHeadline(day.alert, day.weekday, over: why.alertOver)
+            : ChanceWords.startHeadline(day.alert, day.weekday, over: why.alertOver)
+    }
+
+    /// The published parts a headline may name.
+    private enum Pick {
+        case standing
+        case region
+        case held
+        case snow
+        case ice
+        case cold
+        case past
+        case saidOpen
+    }
+
+    /// The forecast's published parts of a day's lines (`forecastParts`).
+    private struct Parts {
+        let snow: Int
+        let ice: Int
+        let cold: Int
+        let saidOpen: Int
+
+        init(_ why: ChanceWhy) {
+            func sum(_ kind: String) -> Int {
+                return why.reasons.reduce(0) { $0 + ($1.reason.kind == kind ? $1.points : 0) }
             }
-            return (rows, nil)
+            snow = sum("snow_total")
+            ice = sum("ice")
+            cold = sum("wind_chill")
+            saidOpen = sum("said_open")
+        }
+    }
+
+    /// The part that moved the chance most, up or down, the first of a tie; nil where every one is 0
+    /// (`pickOf`). The word that school is on always leaves 1%, so it is the reason whatever else
+    /// moved more.
+    private static func pick(_ parts: [(Pick, Int)], saidOpen: Int) -> Pick? {
+        if saidOpen != 0 {
+            return Pick.saidOpen
+        }
+        var found: (Pick, Int)?
+        for part in parts where part.1 != 0 && abs(part.1) > abs(found?.1 ?? 0) {
+            found = part
+        }
+        return found?.0
+    }
+
+    // What the district did before ---------------------------------------------------------------
+
+    /// What the district's own past storm days add to the day's start, in points that are already in
+    /// it (`pastPoints`); 0 where nothing is. A day of a state's own record has them by its alert and
+    /// whether it comes right after a day off; a class day by its start less the one the file gives
+    /// without them. A start that is neither throws: no row rather than a wrong one.
+    private static func pastPoints(_ base: ChanceBase, _ context: ChanceWords.LineContext) throws -> Int {
+        guard case .district(let place) = context.past, let row = place.unit.past,
+              let alert = namedAlert(base), alert.storm != StormClass.cold, !alert.isTropical else {
+            return 0
+        }
+        let light = alert.storm == StormClass.advisory
+        func own(after: Bool, floor: Bool) -> Int {
+            let rows = light || floor ? row.advisory : base.alert == DayAlert.winterStormWarning ? row.storm : row.other
+            let points = rows[after ? 1 : 0]
+            // An advisory day's number that holds a warning day up is never lowered by the past.
+            return floor ? max(0, points) : points
+        }
+        switch base.kind {
+        case .stormClass:
+            let points = base.points - (light ? row.advisoryStart : row.warningStart)
+            guard points == 0 || (light ? row.advisory : row.storm + row.other).contains(points) else {
+                throw SiteRefusal()
+            }
+            return points
+        case .stateRecord(let after, let floor):
+            // The day after's own number holds the day up: nothing of the district's is in it.
+            return floor == RecordFloor.dayAfter ? 0 : own(after: after, floor: floor == RecordFloor.advisory)
+        case .stateLevel(_, let after, let floor):
+            return own(after: after, floor: floor)
+        case .alert, .dayAfter, .similarDays, .pooled, .afterHigh, .daysOff:
+            return 0
+        }
+    }
+
+    /// Its counts, where they are known and bear out the way its past moved the chance (`shownPast`).
+    private static func shownPast(_ up: Bool, _ context: ChanceWords.LineContext) -> Habit? {
+        guard case .district(let place) = context.past, let habit = place.habit,
+              borneOut(up ? 4 : 2, days: habit.days, none: habit.none, near: habit.near) else {
+            return nil
+        }
+        return habit
+    }
+
+    /// Its row (`pastRows`), right after how often the alerts come here; none where it moved nothing.
+    /// Where the block on the page says the counts, the row leaves them out: it says nothing where
+    /// they bear the move out, else that it is worked out storm by storm.
+    private static func pastRows(_ points: Int, _ context: ChanceWords.LineContext) throws -> [WhyRow] {
+        guard points != 0, case .district(let place) = context.past else {
+            return []
+        }
+        let shown = shownPast(points > 0, context)
+        let text: String
+        if place.told, place.habit != nil {
+            text = shown == nil ? ChanceWords.historyLine(points > 0, beside: true) : ""
+        } else {
+            text = try shown.map { try ChanceWords.historyCounts($0) } ?? ChanceWords.historyLine(points > 0, beside: false)
+        }
+        return [WhyRow(key: "history", points: points, title: ChanceWords.historyTitle(context.district), text: text)]
+    }
+
+    /// The fewest points of the district's own past that a headline names (`LEADS`).
+    private static let leads = 3
+
+    /// The headline of a day the district's own past moved more than any row beside it and by
+    /// `leads` points, where the counts bear it out (`pastReason`); else nil.
+    private static func pastReason(_ points: Int, others: [WhyRow], _ context: ChanceWords.LineContext) -> String? {
+        let up = points > 0
+        guard abs(points) >= leads, others.allSatisfy({ abs($0.points) < abs(points) }), shownPast(up, context) != nil else {
+            return nil
+        }
+        return ChanceWords.historyHeadline(context.district, up, against: context.against(up: up))
+    }
+
+    /// Whether the headline says itself that the day's alert is over (`saysOver`).
+    private static func saysOver(_ reason: String, _ day: ClassDay) -> Bool {
+        return reason == ChanceWords.startHeadline(day.alert, day.weekday, over: true)
+            || reason == ChanceWords.partsHeadline(day.alert, day.weekday, over: true)
+    }
+
+    // A storm-class day with the standing file (`classView`) ---------------------------------------
+
+    /// The day's whole sum: where every such day starts, where the district stands, what it did
+    /// before, its part of the country, the limits, and the forecast's rows. Nil where the district's
+    /// own past did not move it, or where the file does not say all of it.
+    private static func classView(_ why: ChanceWhy, percent: Int, _ context: ChanceWords.LineContext) throws -> PlainWhy? {
+        let base = why.base
+        guard !base.privateSchools, case .district(let place) = context.past, let day = try classDay(base, context) else {
+            return nil
+        }
+        let past = try pastPoints(base, context)
+        let storm = day.alert.storm
+        guard past != 0, let level = place.levels[storm], let ref = place.ref[storm] else {
+            return nil
+        }
+        let unit = place.unit
+        let district = context.district
+        let region = unit.region[storm] ?? 0
+        let held = unit.held[storm] ?? 0
+        let standing = base.points - level.now - region - held - past
+        let days = StormClass.allCases.firstIndex(of: storm).flatMap { at in unit.winter.map { $0[at] } }
+        if days == nil && standing != 0 || region != 0 && storm != StormClass.advisory {
+            return nil
+        }
+        guard let forecast = try forecastRows(why, day, unit, context) else {
+            return nil
+        }
+        // Whether the district's days against a typical one's, as they are said, agree with the part.
+        let more = days.map { $0 > ref } ?? false
+        var agrees = false
+        if let own = days, ChanceWords.perWinter(own) != ChanceWords.perWinter(ref) {
+            agrees = more ? standing < 0 : standing > 0
+        }
+        let parts = Parts(why)
+        let whole = ChanceWords.partsHeadline(day.alert, day.weekday, over: why.alertOver)
+        let picked = pick([
+            (.standing, standing), (.region, region), (.held, held), (.snow, parts.snow), (.ice, parts.ice), (.cold, parts.cold), (.past, past),
+        ], saidOpen: parts.saidOpen)
+        let headline: String
+        switch picked {
+        case nil:
+            headline = startOrParts(why, day, forecast.rows)
+        case .standing:
+            if !agrees {
+                headline = whole
+            } else if unit.borrowed {
+                headline = more ? ChanceWords.moreCounty(storm) : ChanceWords.fewerCounty(storm)
+            } else {
+                headline = more ? ChanceWords.moreOwn(district, storm) : ChanceWords.fewerOwn(district, storm)
+            }
+        case .region:
+            headline = ChanceWords.regionHeadline(storm, region > 0, against: context.against(up: region > 0))
+        case .held:
+            headline = ChanceWords.heldLine(held > 0)
+        case .snow:
+            headline = forecast.snowSide ? ChanceWords.snowHeadline(parts.snow > 0, against: context.against(up: parts.snow > 0)) : whole
+        case .ice:
+            headline = ChanceWords.iceHeadline(against: context.against(up: true))
+        case .cold:
+            headline = ChanceWords.coldHeadline(day.on, against: context.against(up: true))
+        case .past:
+            headline = pastReason(past, others: forecast.rows, context) ?? whole
+        case .saidOpen:
+            headline = ChanceWords.saidOpenHeadline(district)
+        }
+        // An alert that is over is said to be: by the headline where it names the alert, else here.
+        let over = why.alertOver && !saysOver(headline, day)
+        let first = over ? ChanceWords.startOver(level.now) : ChanceWords.startLine(storm, level.now)
+        var rows = [WhyRow(
+            key: "start", points: level.now, title: ChanceWords.capital(day.alert.name),
+            text: level.prior == level.now ? first : first + " " + ChanceWords.startMoved(level.prior)
+        )]
+        if standing != 0, let own = days {
+            var said: [String] = unit.borrowed ? [ChanceWords.placeCountyWhy(district)] : []
+            said.append(ChanceWords.placeCount(own, ref))
+            if picked != Pick.standing, agrees {
+                said.append(more ? ChanceWords.placeMore : ChanceWords.placeFewer)
+            }
+            rows.append(WhyRow(key: "place", points: standing, title: ChanceWords.placeTitle(storm, more, own, ref), text: said.joined(separator: " ")))
+        }
+        rows += try pastRows(past, context)
+        if region != 0 {
+            rows.append(WhyRow(key: "region", points: region, title: ChanceWords.regionTitle, text: ChanceWords.placeRegion(less: region < 0)))
+        }
+        if held != 0 {
+            rows.append(WhyRow(key: "held", points: held, title: ChanceWords.heldTitle(held > 0), text: ChanceWords.heldLine(held > 0)))
+        }
+        return finish(percent, headline, rows + forecast.rows, still: quiet(forecast, storm, place: standing == 0 && days != nil))
+    }
+
+    // The alert day of a state's own record --------------------------------------------------------
+
+    /// An alert day whose start the standing file is needed to tell apart and is not read
+    /// (`unreadView`): the start as published, with no word on where it comes from, then its lines.
+    private static func unreadView(_ why: ChanceWhy, percent: Int, _ context: ChanceWords.LineContext) throws -> PlainWhy? {
+        guard let day = try classDay(why.base, context) else {
+            return nil
+        }
+        let start = WhyRow(
+            key: "start", points: why.base.points, title: ChanceWords.capital(day.alert.name),
+            text: ChanceWords.classStart(day.alert, day: day.weekday, who: context.district, points: why.base.points, standing: nil, over: why.alertOver)
+        )
+        let lines = try lineRows(why, context)
+        return finish(percent, partsReason(why, day, past: 0, after: lines, context), [start] + lines, still: nil)
+    }
+
+    /// An alert day of a state other than Missouri that starts from its own school records
+    /// (`levelView`): how its days like this compare with most states', by its start against the
+    /// storm class's level; then the district's own past, then the forecast's lines.
+    private static func levelView(_ why: ChanceWhy, _ state: String, floor: Bool, percent: Int, _ context: ChanceWords.LineContext) throws -> PlainWhy? {
+        guard let day = try classDay(why.base, context) else {
+            return nil
+        }
+        guard case .district(let place) = context.past else {
+            return try unreadView(why, percent: percent, context)
+        }
+        guard let most = place.levels[floor ? StormClass.advisory : day.alert.storm]?.now else {
+            return nil
+        }
+        let past = try pastPoints(why.base, context)
+        let start = why.base.points - past
+        let after = try pastRows(past, context) + lineRows(why, context)
+        let reason = partsReason(why, day, past: past, after: after, context)
+        let text = try ChanceWords.levelStart(
+            state, start > most ? ChanceWords.LevelSide.more : start < most ? ChanceWords.LevelSide.fewer : ChanceWords.LevelSide.same,
+            start, floor: floor, over: why.alertOver && !saysOver(reason, day)
+        )
+        let row = WhyRow(key: "start", points: start, title: ChanceWords.capital(day.alert.name), text: text)
+        return finish(percent, reason, [row] + after, still: nil)
+    }
+
+    /// Whether a day's base is Missouri's record of an alert day that the standing file says more of
+    /// (`recordDay`): on a snow or ice alert's day, what of the start is the district's own past.
+    private static func recordDay(_ base: ChanceBase) -> Bool {
+        guard case .stateRecord(_, let floor) = base.kind, floor != RecordFloor.dayAfter, let alert = namedAlert(base) else {
+            return false
+        }
+        return alert.storm != StormClass.cold
+    }
+
+    /// Whether a day is one the standing file says more of, so that the file is read for it (`stormDay`).
+    static func standingSaysMore(_ base: ChanceBase) -> Bool {
+        switch base.kind {
+        case .stormClass, .stateLevel:
+            return true
+        case .stateRecord:
+            return recordDay(base)
+        case .alert, .dayAfter, .similarDays, .pooled, .afterHigh, .daysOff:
+            return false
+        }
+    }
+
+    /// Each line of the file as a row.
+    private static func lineRows(_ why: ChanceWhy, _ context: ChanceWords.LineContext) throws -> [WhyRow] {
+        return try why.reasons.enumerated().map { try lineRow($0.element, $0.offset, context) }
+    }
+
+    // The forecast's rows (`forecastRows`) -----------------------------------------------------------
+
+    /// The forecast's rows of a storm-class day, and what a folded snow row leaves to the quiet line.
+    private struct ForecastRows {
+        var rows: [WhyRow]
+        var folded: Folded?
+        /// The snow's words may say more or less than usual: the amounts as shown agree.
+        var snowSide = true
+
+        /// A snow row that moved nothing: whether it is about usual here, what joined it, and whether it carried the cap's sentence.
+        struct Folded {
+            let usual: Bool
+            let ice: Bool
+            let cold: Bool
+            let capped: Bool
+        }
+    }
+
+    /// The quiet line's part: how often the alerts come, where that did not move the chance, and the folded snow (`quietOf`).
+    private static func quiet(_ forecast: ForecastRows, _ storm: StormClass, place: Bool) -> String? {
+        guard let folded = forecast.folded else {
+            return place ? ChanceWords.oftenStill(storm) : nil
+        }
+        let said = ChanceWords.still(ice: folded.ice, cold: folded.cold, usual: folded.usual, place: place ? storm : nil)
+        return folded.capped ? said + " " + ChanceWords.capped : said
+    }
+
+    /// With no `unit`, no usual snow is known here.
+    private static func forecastRows(_ why: ChanceWhy, _ day: ClassDay, _ unit: StandingUnit?, _ context: ChanceWords.LineContext) throws -> ForecastRows? {
+        let reasons = why.reasons
+        func notIn(_ text: String) -> ForecastRows {
+            return ForecastRows(rows: [WhyRow(key: "forecast", points: 0, title: "", text: text)])
+        }
+        func lines() throws -> ForecastRows {
+            return try ForecastRows(rows: lineRows(why, context))
         }
         if why.base.privateSchools {
             return reasons.isEmpty ? notIn(ChanceWords.privateDay) : try lines()
@@ -306,9 +623,30 @@ enum ChanceSum {
             ice = ChanceWords.hundredths(fell)
         }
         let snowAmount = snowPart + (iceJoins ? icePart : 0) + (coldJoins ? coldPart : 0)
+        // The snow and the usual in tenths as they are shown: "more" only where the shown snow is
+        // over the shown usual, "less" only where it is under.
+        let usual = unit?.usual[day.alert.storm]
+        let shown = Int(siteRound(snow * 10))
+        let shownUsual = usual.map { Int(siteRound($0.whole * 10)) }
+        let snowSide = snowPart == 0 || (shownUsual.map { snowPart > 0 ? shown > $0 : shown < $0 } ?? true)
+        let about = shownUsual.map { abs(shown - $0) < 5 } ?? false
         var said: [String] = []
-        if snowPart != 0 {
+        if let here = usual, let tenths = shownUsual {
+            if snowPart == 0 {
+                said += [ChanceWords.usualSnow(here.whole, alone: here.alone), about ? ChanceWords.sameSnow : ChanceWords.snowSmall]
+            } else {
+                if snowSide || shown == tenths {
+                    said.append(ChanceWords.snowGap(snow, here.whole))
+                }
+                if !snowSide {
+                    said.append(ChanceWords.snowMoves(snowPart > 0))
+                }
+            }
+        } else if snowPart != 0 {
             said.append(ChanceWords.snowHeadline(snowPart > 0, against: context.against(up: snowPart > 0)))
+        }
+        if let here = unit, !here.one, here.mixed {
+            said.append(ChanceWords.mainOnly)
         }
         if read.held == ForecastRead.Held.low {
             if iceJoins {
@@ -332,6 +670,13 @@ enum ChanceSum {
                 said += [ChanceWords.coldLine(feels, day.on), coldPart == 0 ? ChanceWords.coldSmall : ChanceWords.coldAdds]
             }
         }
+        /// Whose schools an amount of its own row is, where the district has more than one.
+        func half(cold: Bool) -> [String] {
+            guard let here = unit, !here.one else {
+                return []
+            }
+            return [ChanceWords.half(context.district, cold: cold)] + (here.mixed ? [ChanceWords.mainOnly] : [])
+        }
         // At "low" the row shows its total alone: no part is said to add.
         var parts: [(label: String, points: Int)] = []
         if read.held != ForecastRead.Held.low {
@@ -347,12 +692,12 @@ enum ChanceSum {
         }
         var rows = [WhyRow(key: "snow", points: snowAmount, title: ChanceWords.snowTitle(snow, day.end), text: said.joined(separator: " "), parts: parts, saysFeels: coldJoins)]
         if !iceJoins, iceLine != nil {
-            rows.append(WhyRow(key: "ice", points: icePart, title: ChanceWords.iceTitle(ice, day.end), text: ChanceWords.iceAdds))
+            rows.append(WhyRow(key: "ice", points: icePart, title: ChanceWords.iceTitle(ice, day.end), text: (half(cold: false) + [ChanceWords.iceAdds]).joined(separator: " ")))
         }
         if !coldJoins, coldLine != nil, let feels = read.feels {
             rows.append(WhyRow(
                 key: "cold", points: coldPart, title: ChanceWords.coldTitle(day.onShort),
-                text: ChanceWords.coldLine(feels, day.on) + " " + ChanceWords.coldRow, saysFeels: true
+                text: ([ChanceWords.coldLine(feels, day.on)] + half(cold: true) + [ChanceWords.coldRow]).joined(separator: " "), saysFeels: true
             ))
         }
         // The cap's sentence goes on the last amount row; a snow row that carries it and folds
@@ -371,10 +716,9 @@ enum ChanceSum {
             rows[0].holds = true
         } else if snowAmount == 0, parts.isEmpty {
             rows.removeFirst()
-            let still = ChanceWords.still(ice: iceJoins, cold: coldJoins)
-            return (rows, capsSnow ? still + " " + ChanceWords.capped : still)
+            return ForecastRows(rows: rows, folded: ForecastRows.Folded(usual: about, ice: iceJoins, cold: coldJoins, capped: capsSnow), snowSide: snowSide)
         }
-        return (rows, nil)
+        return ForecastRows(rows: rows, snowSide: snowSide)
     }
 
     // Any other day (`ordinaryView`) -------------------------------------------------------------
@@ -393,7 +737,7 @@ enum ChanceSum {
             lent = why.base.borrowed
         case .afterHigh:
             lent = why.base.points >= 32
-        case .alert, .dayAfter, .similarDays, .pooled, .daysOff, .stormClass:
+        case .alert, .dayAfter, .similarDays, .pooled, .daysOff, .stormClass, .stateLevel:
             lent = false
         }
         if !snowy, !lent {
@@ -404,7 +748,13 @@ enum ChanceSum {
 
     private static func ordinaryView(_ why: ChanceWhy, percent: Int, _ context: ChanceWords.LineContext) throws -> PlainWhy? {
         let base = why.base
-        let points = base.points
+        // How much of its start is the district's own past is not known: no count of its days.
+        if context.past == ChanceWords.PastSource.unread, recordDay(base) {
+            return try unreadView(why, percent: percent, context)
+        }
+        // Only an alert day of the state's own record holds something of the district's own past.
+        let past = try pastPoints(base, context)
+        let points = base.points - past
         let day = context.day
         let named = namedAlert(base)
         let snowy = why.reasons.contains { $0.reason.kind == "snow_total" || $0.reason.kind == "ice" }
@@ -432,7 +782,7 @@ enum ChanceSum {
         // for the late alert or the watch the file names. Nor does it say that school was off the day
         // before: every such day has a start of its own by its forecast high (`everyDayAfter`).
         let other = named == nil ? timed : nil
-        let text: String
+        var text: String
         var headline: String?
         var afterDay = false
         var daysOff = false
@@ -493,8 +843,17 @@ enum ChanceSum {
             daysOff = true
             text = try ChanceWords.daysOffStart(storm, late: late != nil, watch: watch != nil) + " " + ChanceWords.ordinaryShare(points, own: false)
             headline = try joined(ChanceWords.daysOff(storm, points), timed)
-        case .stormClass:
+        case .stormClass, .stateLevel:
             return nil
+        }
+        // Its own past where it moved the day more than every line: then the start says that an alert
+        // is over, as the headline does not.
+        let lines = try lineRows(why, context)
+        if let moved = pastReason(past, others: lines, context) {
+            headline = moved
+            if why.alertOver {
+                text = ChanceWords.startOver(points) + " " + text
+            }
         }
         // The district's own word leaves 1%: no other reason may argue for more under it.
         if why.reasons.contains(where: { $0.reason.kind == "said_open" }) {
@@ -514,10 +873,7 @@ enum ChanceSum {
         } else {
             title = why.alertOut ? ChanceWords.startCalmOut : ChanceWords.startCalm
         }
-        var rows = [WhyRow(key: "start", points: points, title: title, text: text)]
-        for (at, part) in why.reasons.enumerated() {
-            rows.append(try lineRow(part, at, context))
-        }
+        let rows = try [WhyRow(key: "start", points: points, title: title, text: text)] + pastRows(past, context) + lines
         return finish(percent, headline, rows, still: nil)
     }
 }
