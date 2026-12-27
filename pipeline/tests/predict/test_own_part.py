@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -62,13 +63,16 @@ def parts(
     state: Sequence[str] | str = "oh",
     charter: Sequence[bool] | None = None,
     falls: Sequence[bool] | None = None,
+    held: Sequence[int] = (),
 ) -> Parts:
+    """Made-up parts. ``held``: the districts whose number is under 0 and held at 0."""
     size = len(t)
     return Parts(
         np.array(t, dtype=np.float64),
         (state,) * size if isinstance(state, str) else tuple(state),
         np.array(charter if charter is not None else [False] * size),
         np.array(falls if falls is not None else [True] * size),
+        np.array([own_part.lean_of(x, -0.5 if i in held else 0.0) for i, x in enumerate(t)]),
     )
 
 
@@ -253,6 +257,41 @@ def test_the_strengths_are_those_the_proof_gave() -> None:
     assert served["nd"] == pytest.approx((0.165, 0.0825, 0.165, 0.0825))
 
 
+@pytest.mark.parametrize("storms", [0, 1, 6])
+def test_no_chance_moves_against_the_district_s_own_number(storms: int) -> None:
+    """The committed file at the strengths it is served at, as it stands and with a made-up winter
+    of this many storms on top (of made-up districts in states without a record too): the page
+    says of a move that the district's own past days raise or lower the chance, so no move has
+    the other sign, not by a point."""
+    pins = PredictConfig.load().own_part
+    known = own_part.standings(
+        own_part.read(own_part.path_of(pins.edition).read_bytes(), pins.sha256)
+    )
+    rng = np.random.default_rng(storms)
+    if storms:
+        for leaid, one in known.items():
+            mean = one.mean + float(rng.normal(0, 0.3))
+            on_its_way = (one.t or 0.0) + float(rng.uniform(-0.5, 0.5))
+            known[leaid] = replace(one, mean=mean, storms=one.storms + storms, step=on_its_way)
+        for number in range(900):
+            state = ("mi", "ny", "wi")[number % 3]
+            known[f"99{number:05d}"] = own_part.Standing(
+                state, float(rng.normal(0, 0.4)), 0.8, 0.0, storms,
+                guard=bool(rng.uniform() < 0.2), filed=bool(rng.uniform() < 0.6), charter=False,
+            )  # fmt: skip
+    given = own_part.parts_of(sorted(known), known)
+    assert np.array_equal(given.lean, np.where(np.isfinite(given.t), given.lean, 0))
+    level = levels(len(known))
+    on = pins.model_copy(update={"serve": 1.0})
+    found = own_part.moved(level, given, on, KINDS)
+    points = np.round(100 * (np.round(found.p, 2) - level))
+    assert (points * given.lean[:, None] >= 0).all()
+    assert (points != 0).any(axis=1).sum() > 1000
+    for state in set(given.state) - {""}:
+        mine = (np.array(given.state) == state) & ~given.charter
+        assert (found.p - level)[mine].mean(axis=0) == pytest.approx(np.zeros(2), abs=1e-9)
+
+
 def test_a_pin_that_no_file_answers_is_found(tmp_path: Path) -> None:
     data, sha = packed(GOOD)
     assert unread(settings(sha256=sha), tmp_path) != []
@@ -315,6 +354,16 @@ def test_a_district_that_is_gone_sealed_or_excluded_has_no_part() -> None:
     stands = known["9900001"]
     assert own_part.parts_of(("5400001",), {"5400001": stands}).known == 0
     assert own_part.parts_of(("3500001",), {"3500001": stands}).known == 0
+
+
+@pytest.mark.parametrize(
+    ("t", "mean", "lean"), [(0.4, 0.9, 1), (-0.4, 0.9, -1), (0.0, -0.9, -1), (0.0, 0.0, 0)]
+)
+def test_a_district_leans_as_its_number_does(t: float, mean: float, lean: int) -> None:
+    """As it counts today: on its way to a new number it leans as the part that is served does."""
+    assert own_part.lean_of(t, mean) == lean
+    stands = own_part.Standing("oh", mean, 0.3, 0.0, 8, True, True, False, step=t)
+    assert own_part.parts_of(("9900001",), {"9900001": stands}).lean.tolist() == [lean]
 
 
 # --- the strengths ------------------------------------------------------------------------------
@@ -381,9 +430,10 @@ def test_the_numbers_of_a_small_state_are_the_scorers(
     up: float, down: float, advisory: list[float], warning: list[float]
 ) -> None:
     """Five made-up districts at 25% and 57%: the numbers the scorer the proof was run with gives
-    for them, to a tenth of a point (worked out apart, once)."""
+    for them, to a tenth of a point (worked out apart, once). The one held at 0 is a district that
+    has no school less often and lacks the guard: it is lowered by the balance alone."""
     given = settings(up, down)
-    found = own_part.moved(levels(5), parts([2.0, 1.0, 0.0, -0.5, -1.0]), given, KINDS)
+    found = own_part.moved(levels(5), parts([2.0, 1.0, 0.0, -0.5, -1.0], held=[2]), given, KINDS)
     assert (100 * found.p[:, 0]).tolist() == pytest.approx(advisory, abs=0.1)
     assert (100 * found.p[:, 1]).tolist() == pytest.approx(warning, abs=0.1)
 
@@ -397,12 +447,17 @@ def test_the_state_average_stays_with_any_strengths(up: float, down: float) -> N
     state = ["oh"] * 200 + ["ri"] * 100
     level = levels(300)
     level[:100] = (0.31, 0.74)
-    found = own_part.moved(level, parts(t.tolist(), state), settings(up, down), KINDS)
+    given = parts(t.tolist(), state)
+    found = own_part.moved(level, given, settings(up, down), KINDS)
     for first, last in ((0, 200), (200, 300)):
         assert found.p[first:last].mean(axis=0) == pytest.approx(
             level[first:last].mean(axis=0), abs=1e-9
         )
-    assert found.touched.all()
+    # Every one moves but those the balance would turn against their own number, no other.
+    whole = own_part.pushes(given, settings(up, down), KINDS)
+    whole += np.array([found.shift[name] for name in state])
+    assert np.array_equal(found.touched, whole * np.sign(t)[:, None] > 0)
+    assert found.touched.mean() > 0.7
 
 
 def test_the_balance_is_worked_out_after_the_strengths() -> None:
@@ -441,16 +496,56 @@ def test_a_state_without_a_strength_moves_nobody() -> None:
     assert list(found.shift) == ["oh"]
 
 
+def test_the_balance_never_turns_a_district_against_its_own_number() -> None:
+    """The page says "its past storm days raise this chance" beside the move, so a number over 0
+    never lowers a chance and one under 0 never raises it. Where the balance would, the chance
+    stays to the bit, and so does that of a number of exactly 0; the state's average still holds."""
+    more = own_part.moved(levels(5), parts([2.0, 1.5, 0.05, -0.2, 0.0]), settings(), KINDS)
+    assert more.shift["oh"][0] < -0.05
+    assert more.p[[2, 4]].tolist() == levels(2).tolist()
+    assert not more.touched[[2, 4]].any()
+    fewer = own_part.moved(levels(5), parts([-1.0, -1.0, -0.05, 0.2, 0.0]), settings(), KINDS)
+    assert fewer.shift["oh"][0] > 0.05
+    assert fewer.p[[2, 4]].tolist() == levels(2).tolist()
+    for found in (more, fewer):
+        assert found.p.mean(axis=0) == pytest.approx(np.array(LEVELS), abs=1e-9)
+
+
+@pytest.mark.parametrize(("up", "down"), [(1.0, 1.0), (0.5, 0.25), (0.1, 1.0), (1.0, 0.0)])
+@pytest.mark.parametrize("middle", [-0.6, 0.0, 0.6])
+def test_every_move_has_the_sign_of_the_district_s_own_number(
+    up: float, down: float, middle: float
+) -> None:
+    rng = np.random.default_rng(11)
+    t = np.round(np.clip(rng.normal(middle, 0.5, 400), -1, 2), 2)
+    given = parts(t.tolist(), ["oh"] * 250 + ["ri"] * 150, (rng.uniform(size=400) < 0.1).tolist())
+    level = np.round(rng.uniform(0.05, 0.6, (400, 2)), 2)
+    found = own_part.moved(level, given, settings(up, down), KINDS)
+    assert ((found.p - level) * np.sign(t)[:, None] >= 0).all()
+    assert (found.p != level).any()
+    for state in (slice(0, 250), slice(250, 400)):
+        mine = ~given.charter[state]
+        change = (found.p - level)[state][mine].mean(axis=0)
+        assert change == pytest.approx(np.zeros(2), abs=1e-9)
+
+
+def test_with_nobody_to_lower_nobody_is_raised() -> None:
+    """The average can only hold where nobody moves."""
+    found = own_part.moved(levels(3), parts([2.0, 1.0, 0.1]), settings(), KINDS)
+    assert found.p == pytest.approx(levels(3), abs=1e-12)
+
+
 def test_the_balance_alone_never_lowers_a_district_that_never_filed_a_closing() -> None:
-    """Its number is a little over 0 and the balance a little under: it has no part, and the
-    others' average is worked out without it."""
+    """Its number is under 0 and held at 0, and the balance a little under: it has no part, and
+    the others' average is worked out without it."""
+    t = [2.0, 1.5, 0.0, -0.2]
     found = own_part.moved(
-        levels(4), parts([2.0, 1.5, 0.05, -0.2], falls=[True, True, False, True]), settings(), KINDS
+        levels(4), parts(t, falls=[True, True, False, True], held=[2]), settings(), KINDS
     )
     assert found.shift["oh"][0] < -0.05
     assert found.p[2].tolist() == list(LEVELS)
     assert found.p[[0, 1, 3]].mean(axis=0) == pytest.approx(np.array(LEVELS), abs=1e-9)
-    free = own_part.moved(levels(4), parts([2.0, 1.5, 0.05, -0.2]), settings(), KINDS)
+    free = own_part.moved(levels(4), parts(t, held=[2]), settings(), KINDS)
     assert free.p[2, 0] < 0.25
 
 
@@ -494,7 +589,7 @@ def test_a_raise_stops_at_the_limit_and_the_average_still_holds() -> None:
 
 
 def test_the_log_says_what_moved() -> None:
-    given = parts([2.0, 1.0, 0.0, -0.5, -1.0])
+    given = parts([2.0, 1.0, 0.0, -0.5, -1.0], held=[2])
     found = own_part.moved(levels(5), given, settings(), KINDS)
     text = own_part.describe(found, grid(levels(5)), grid(found.p), given)
     assert "5 districts have one, 5 move (+10 to -7 points)" in text

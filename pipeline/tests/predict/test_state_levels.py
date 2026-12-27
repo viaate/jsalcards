@@ -358,10 +358,12 @@ def test_a_district_s_own_part_never_takes_the_forecast_out_of_its_days(world: o
         assert not (np.isfinite(without.usual_snow) & np.isnan(with_part.usual_snow)).any()
     # A raise that would do so is none; the same district keeps its raise where it does no harm.
     k = SITUATION_POSITION["advisory"]
-    raised = world.mine("oh") & (np.nan_to_num(parts.t) > 0.5)
+    raised = world.mine("oh") & (np.nan_to_num(parts.t) > 0)
     none = raised & (of_level.p[:, k] == of_level.plain.p[:, k])
+    kept, none = raised & ~none, none & (np.nan_to_num(parts.t) > 0.5)
     assert none.any()
-    assert (of_level.p[raised & ~none, k] > of_level.plain.p[raised & ~none, k]).any()
+    assert kept.any()
+    assert (of_level.p[kept, k] > of_level.plain.p[kept, k]).all()
     assert model.plain is not None
     assert (model.p[none, k] > model.plain.p[none, k]).any()
 

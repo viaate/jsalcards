@@ -2843,6 +2843,10 @@ same morning, in log odds; `n` is the number of storms it rests on.
 warning day. `a` is one number for each state and kind of day: it is worked out **after** the
 strengths, so that the average chance of the state's ordinary districts that have a part is what
 it was. At full strength a 25% chance becomes 38% at the most and 20% at the least, before `a`.
+`a` never turns a district against its own number: a district with more days without school than
+its neighbors is never lowered by it, nor one with fewer raised. Where it would be, its chance
+stays, and `a` is worked out with that in it. So "its past storm days raise this chance" is true
+wherever the page says it. By edition 1 that is 24 districts of Ohio, a point each.
 
 Why so little of the number is used: the evening before, nobody knows yet how hard the storm will
 hit. Over all the storms that could come, a habit moves the average chance by about a quarter of
@@ -2981,7 +2985,7 @@ None of the eleven was on file as a day with school: those days are unknown ther
 
 **What the strengths come to.** An advisory day of 25% becomes at most 31% in Missouri and Ohio, 29% in
 Illinois and 27% in North Dakota, and at least 22% in Missouri and 24% in the others. By edition 1
-2,567 districts have a part and 1,472 of them move by a point or more on some kind of day. The largest
+2,567 districts have a part and 1,452 of them move by a point or more on some kind of day. The largest
 moves of a day's level are 6 points up and 4 down. A state's average stays where it was: 0.000 before
 the rounding, and as shown North Dakota's is the furthest off, by 0.105.
 

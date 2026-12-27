@@ -15,7 +15,8 @@ ice alert days:
   and lowers a district only where its own file shows a closing.
 * :func:`moved` adds it to a chance: ``logit(q1) = logit(q0) + kappa x strength x t + a``, with
   ``a`` one number a state and level, worked out **after** the strengths, so the state's average
-  stays where it was. A district without a part keeps its chance to the bit.
+  stays where it was. ``a`` never turns a district against its own number: where it would, the
+  chance stays. A district without a part keeps its chance to the bit.
 
 Nothing here knows a date, a name or an outcome, and nothing here is fitted: the slopes and bounds
 were chosen on Missouri and older Ohio winters and then held for the proof (the docs give it).
@@ -43,6 +44,7 @@ from snowlight.schemas.habits import DistrictHabit
 
 type Floats = npt.NDArray[np.float64]
 type Bools = npt.NDArray[np.bool_]
+type Ints = npt.NDArray[np.int64]
 type Kind = Literal["advisory", "warning"]
 """The kind of day a level is for: an advisory, or one of the snow and ice warnings."""
 
@@ -80,7 +82,6 @@ districts close far less often than the class level says, and a move worked out 
 too high is too large in points (``own (1 - own) / served (1 - served)``)."""
 
 _STEPS: Final = 60
-_REACH: Final = 3.0
 _ROUNDS: Final = 40
 _HALVINGS: Final = 12
 _NUMBER: Final = re.compile(r"-?\d{1,2}\.\d{2}")
@@ -303,6 +304,10 @@ class Parts:
     charter: Bools
     falls: Bools
     """It may be lowered at all: a closing of its own on file, and for a charter the guard."""
+    lean: Ints
+    """The side its own past days put it on: 1 (no school more often than its neighbors), -1
+    (less often) or 0. It is the sign of ``t``, and where ``t`` is held at 0 that of the number
+    before it was held. Its chance never moves the other way."""
 
     @property
     def known(self) -> int:
@@ -315,6 +320,12 @@ class Parts:
         kept = sorted(indexes)
         t[kept] = self.t[kept]
         return replace(self, t=t)
+
+
+def lean_of(t: float, mean: float) -> int:
+    """``Parts.lean`` of a district whose number is ``mean`` and is held at ``t``."""
+    side = t if t != 0 else mean
+    return (side > 0) - (side < 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -371,6 +382,7 @@ def parts_of(
     size = len(deployed)
     t = np.full(size, np.nan)
     charter, falls = np.zeros(size, dtype=np.bool_), np.zeros(size, dtype=np.bool_)
+    lean = np.zeros(size, dtype=np.int64)
     state = [""] * size
     for index, leaid in enumerate(deployed):
         mine = known.get(leaid)
@@ -381,7 +393,8 @@ def parts_of(
             continue
         t[index], state[index], charter[index] = found, mine.state, mine.charter
         falls[index] = mine.filed and (mine.guard or not mine.charter)
-    return Parts(t, tuple(state), charter, falls)
+        lean[index] = lean_of(found, mine.mean)
+    return Parts(t, tuple(state), charter, falls, lean)
 
 
 # --- its strength -------------------------------------------------------------------------------
@@ -433,16 +446,28 @@ def _logit(p: Floats) -> Floats:
     return np.asarray(np.log(p / (1.0 - p)), dtype=np.float64)
 
 
-def balance(level: Floats, push: Floats, share: Floats) -> float:
-    """The one number ``a`` that keeps the mean of ``sigmoid(logit(level) + share x (push + a))``
-    at the mean of ``level`` (bisection; the mean only rises with ``a``); 0 for no district."""
+def _net(push: Floats, a: float, lean: Ints) -> Floats:
+    """``push + a``, but never against ``lean``: where the balance would turn a district to the
+    other side of its own number, and where it has no side, the move is nothing."""
+    whole = push + a
+    return np.where(
+        lean > 0, np.maximum(whole, 0.0), np.where(lean < 0, np.minimum(whole, 0.0), 0.0)
+    )
+
+
+def balance(level: Floats, push: Floats, share: Floats, lean: Ints) -> float:
+    """The one number ``a`` that keeps the mean of ``sigmoid(logit(level) + share x net)``, with
+    ``net`` as :func:`_net`, at the mean of ``level``; 0 for no district.
+
+    A bisection: the mean only rises with ``a``. It is at or under the aim where no raise is left,
+    and at or over it where no lowering is, so the number lies between the two."""
     if not level.size:
         return 0.0
     odds, aim = _logit(level), float(level.mean())
-    low, high = -_REACH, _REACH
+    low, high = -max(float(push.max()), 0.0), max(-float(push.min()), 0.0)
     for _ in range(_STEPS):
         middle = (low + high) / 2
-        if float(_sigmoid(odds + share * (push + middle)).mean()) < aim:
+        if float(_sigmoid(odds + share * _net(push, middle, lean)).mean()) < aim:
             low = middle
         else:
             high = middle
@@ -477,10 +502,11 @@ class Moved:
 
 
 def _solve(
-    level: Floats, push: Floats, share: Floats, group: npt.NDArray[np.str_], regular: Bools
+    level: Floats, push: Floats, share: Floats, group: npt.NDArray[np.str_], parts: Parts
 ) -> tuple[Floats, dict[str, tuple[float, ...]]]:
     """Every district's move (log odds) with the balance in it, and the balance of each state."""
     move = np.zeros_like(push)
+    lean, regular = parts.lean, ~parts.charter
     found: dict[str, tuple[float, ...]] = {}
     for state in np.unique(group[group != ""]).tolist():
         mine = group == state
@@ -488,9 +514,9 @@ def _solve(
         for column in range(level.shape[1]):
             here = mine & np.isfinite(level[:, column])
             count = here & regular
-            a = balance(level[count, column], push[count, column], share[count])
+            a = balance(level[count, column], push[count, column], share[count], lean[count])
             numbers.append(a)
-            move[here, column] = share[here] * (push[here, column] + a)
+            move[here, column] = share[here] * _net(push[here, column], a, lean[here])
         found[state] = tuple(numbers)
     return move, found
 
@@ -508,10 +534,10 @@ def moved(  # noqa: PLR0913 - the levels, the parts and what they may do
     such level) with each district's part in it. ``own_level``: as :func:`pushes`.
 
     The balance is worked out per state and level over its regular districts with a part, once the
-    strengths are in: a charter takes the number and does not set it. Two rules come after it and
-    are then worked into it, so the average still holds: a district that may not be lowered and
-    would be by the balance alone has no part; and a move the ``limit`` refuses is cut short, at
-    worst to nothing."""
+    strengths are in: a charter takes the number and does not set it. It never turns a district
+    against its own number (:func:`_net`). Two rules come after it and are then worked into it, so
+    the average still holds: a district that may not be lowered and would be has no part; and a
+    move the ``limit`` refuses is cut short, at worst to nothing."""
     push = pushes(parts, settings, kinds, own_level)
     # A district with no part takes no balance either: its chance is what it was.
     group = np.where(np.isfinite(parts.t), np.array(parts.state, dtype=np.str_), "")
@@ -521,12 +547,11 @@ def moved(  # noqa: PLR0913 - the levels, the parts and what they may do
             group[group == state] = ""
     share = np.ones(len(group))
     cut = np.zeros(len(group), dtype=np.bool_)
-    regular = ~parts.charter
 
     def solved() -> tuple[Floats, dict[str, tuple[float, ...]]]:
         """The moves, once no district is lowered that may not be."""
         while True:
-            move, numbers = _solve(level, push, share, group, regular)
+            move, numbers = _solve(level, push, share, group, parts)
             falling = (group != "") & ~parts.falls & (np.nan_to_num(move) < 0).any(axis=1)
             if not falling.any():
                 return move, numbers

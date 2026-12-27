@@ -171,8 +171,9 @@ def parts_for(world: World, seed: int = 1, spread: float = 0.9) -> own_part.Part
     falls = rng.uniform(size=size) < 0.9
     t = np.where(falls, t, np.abs(t))
     # The state stands beside a district with no part too: that alone moves nothing.
+    charter = rng.uniform(size=size) < 0.05
     return own_part.Parts(
-        np.where(known, t, np.nan), world.state, rng.uniform(size=size) < 0.05, falls
+        np.where(known, t, np.nan), world.state, charter, falls, np.sign(t).astype(np.int64)
     )
 
 
@@ -249,8 +250,10 @@ def test_every_state_s_average_stays_on_every_kind_of_day(
         for k in OWN_COLUMNS:
             if state == "mo" and k == AFTER:
                 continue  # its record's own, below
-            # From the chances as published, which every day starts from.
+            # From the chances as published, which every day starts from. One the part does not
+            # move is what it was, so its own rounding is no change.
             before, after = world.plain.p[mine, k], model.p_rate[mine, k]
+            after = np.where(after == world.plain.p_rate[mine, k], before, after)
             assert abs(float((after - before).mean())) <= 0.001, (state, SITUATIONS[k].key)
             assert float(np.abs(after - before).max()) > 0.005
     rows = [i for i in model.alert_record if np.isfinite(parts.t[i]) and not parts.charter[i]]
@@ -287,7 +290,11 @@ def test_the_order_of_the_classes_and_the_most_days_a_winter_hold(world: World) 
     order = np.argsort(np.where(mine, -world.plain.p[:, ADVISORY], np.inf))
     t[order[: int(mine.sum()) // 3]] = own_part.UP
     parts = own_part.Parts(
-        t, world.state, np.zeros(size, dtype=np.bool_), np.ones(size, dtype=np.bool_)
+        t,
+        world.state,
+        np.zeros(size, dtype=np.bool_),
+        np.ones(size, dtype=np.bool_),
+        np.sign(np.nan_to_num(t)).astype(np.int64),
     )
     model = world.build(parts, config_of())
     assert model.part_error is None
@@ -503,6 +510,7 @@ def test_the_standing_file_says_each_district_s_own_points(
             before = world.plain.alert_record[i][int(WeatherClass.ADVISORY), False].p
             assert row[0] == round(100 * (level - before))
         assert min(row[1::2]) >= 0  # never lowered right after its own day without school
+        assert min(points * int(parts.lean[i]) for points in row) >= 0  # as its own number says
         assert not any(row) or math.isfinite(parts.t[i])
     assert len(history) > 60
     assert problems_of(world, model.steps) == []
