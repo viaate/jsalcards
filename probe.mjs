@@ -59,11 +59,13 @@ server.on('request', (q, a) => {
 });
 async function day(style) {
   extra = style;
-  const context = await browser.newContext({ viewport: { width: 393, height: 225 }, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: { width: 393, height: 500 }, serviceWorkers: 'block' });
   const page = await context.newPage();
   await page.goto(`${site}/schools/ks/`);
   await page.waitForTimeout(late ? 300 : 0);
   await page.locator('details', { hasText: 'All districts' }).locator('summary').click();
+  const rest = await page.locator('details', { hasText: 'All districts' }).evaluate((one) => document.body.getBoundingClientRect().bottom - one.getBoundingClientRect().top);
+  await page.setViewportSize({ width: 393, height: Math.floor(rest) });
   await page.locator('details', { hasText: 'All districts' }).evaluate((one) => one.scrollIntoView());
   const at = () => page.evaluate(() => [scrollY, document.documentElement.getBoundingClientRect().height]);
   const left = await at();
