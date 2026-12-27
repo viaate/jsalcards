@@ -240,7 +240,7 @@ final class LateAlertTests: XCTestCase {
             }
             let model = one.model(one.now)
             let page = try XCTUnwrap(model.why, "\(entries)")
-            XCTAssertEqual(page.sentence?.drawnString, one.why?.headline, "\(entries)")
+            XCTAssertEqual(page.whole, one.why?.headline, "\(entries)")
             XCTAssertNil(page.alert, "\(entries)")
             XCTAssertFalse(model.rows.contains { $0.icon == ChanceDetails.Icon.alert }, "\(entries)")
             let row = try XCTUnwrap(model.rows.first { $0.icon == ChanceDetails.Icon.calm }, "\(entries)")
@@ -253,7 +253,7 @@ final class LateAlertTests: XCTestCase {
             }
             // The alert's day is named by its weekday or not at all, never by where the reader stands.
             for wrong in ["today", "tomorrow", "yesterday"] {
-                XCTAssertFalse(page.sentence?.drawnString.contains(wrong) ?? true, "\(entries)")
+                XCTAssertFalse(page.whole?.contains(wrong) ?? true, "\(entries)")
             }
         }
         XCTAssertEqual(titles, ["No winter alert before school", "Right after a day with no school", "First day back after a storm"])
@@ -277,7 +277,7 @@ final class LateAlertTests: XCTestCase {
             let midnight = try XCTUnwrap(atWall(one.headline.day, 0, one.zones.school))
             let next = try XCTUnwrap(atWall(one.headline.day, 24 * 60, one.zones.school))
             func said(_ now: Int64) -> String? {
-                return one.model(now).why?.sentence?.drawnString
+                return one.model(now).why?.whole
             }
             let open = one.detail.why?.reasons.contains { $0.reason.kind == "said_open" } ?? false
             on += open ? 1 : 0
@@ -310,7 +310,7 @@ final class LateAlertTests: XCTestCase {
 
     /// The sentence of My School's Why page, its spaces plain.
     private func sentence(_ model: MySchoolModel?) -> String? {
-        return model?.chance?.details?.why?.sentence?.drawnString.replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ")
+        return model?.chance?.details?.why?.whole?.replacingOccurrences(of: SiteFormat.noBreakSpace, with: " ")
     }
 
     /// On each clock: the page says the alert's day until the school's midnight, and the hour alone from

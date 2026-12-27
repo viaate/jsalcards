@@ -9,13 +9,17 @@
 //   system puts it where its side controls are, as the Duo page draws it;
 // - the day's alert in a card over the map's ground (WHY:24-42, :60-68), on a day with one;
 // - the panel: "Why 64%?", the chance's line, what the chance was at the run before, the badge
-//   from 50%, and the one plain reason (WHY:45-51, :72-76);
+//   from 50%, and the first sentence of the one plain reason (WHY:45-51, :72-76);
 // - the timeline (WHY:54-66, :78-85): now, when the snow starts, its heaviest hours, the cold at
 //   the bus stop, and the day's own call, "Not posted yet";
 // - what the chance adds up to: the start and each part that moved it, each with its amount,
 //   and the total, as rows of the page's last kind (WHY:67-71). The draft draws one such row,
 //   "On nights like this", which the site says from a file the app does not read; the sum is
 //   what the site's own "Why 64%" shows, and all a calm day has to say.
+//
+// Few words stand open: a row is its title, its number and at most one short line. The rest of the reason, a
+// part's sentence and what the bus hour is open with a tap on their row, which has a small arrow (WhyFold). The
+// words are the site's own, none left out.
 //
 // Its ground is the map's own color; the map itself is My School's. The page is laid out as My
 // School is: over the whole window, its words inside the safe area, its panel's ground on to the
@@ -265,23 +269,24 @@ private struct WhyContent: View {
                     .padding(.top, CGFloat(ChanceBands.pageBadgeGap))
             }
             if let sentence = why.sentence {
-                sentence.text
-                    .fontWeight(.medium)
-                    .typeStyle(.counts)
-                    .foregroundStyle(Color.token(.ink))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, CGFloat(ChanceBands.sentenceGap))
+                WhyFold(more: why.rest) { arrow in
+                    HStack(alignment: .firstTextBaseline, spacing: CGFloat(ChanceBands.arrowGap)) {
+                        sentence.text
+                            .fontWeight(.medium)
+                            .typeStyle(.counts)
+                            .foregroundStyle(Color.token(.ink))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        arrow
+                    }
+                } rest: {
+                    WhyRest(words: why.rest)
+                }
+                .padding(.top, CGFloat(ChanceBands.sentenceGap))
             }
             if !why.moments.isEmpty {
                 WhyTimeline(moments: why.moments)
                     .padding(.top, CGFloat(ChanceBands.timelineGap))
-            }
-            if let bus = why.busHourIs {
-                ShownLabel(bus)
-                    .typeStyle(.sub)
-                    .foregroundStyle(Color.token(.ink2))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, CGFloat(ChanceBands.sentenceGap))
             }
             WhySum(why: why)
                 .padding(.top, CGFloat(ChanceBands.sumGap))
@@ -386,8 +391,18 @@ private struct WhyMoment: View {
     @Environment(\.onGlass) private var onGlass
 
     var body: some View {
+        WhyFold(more: moment.more) { arrow in
+            row(arrow)
+        } rest: {
+            WhyRest(words: moment.more)
+                .padding(.leading, CGFloat(ChanceBands.momentStart))
+                .padding(.bottom, CGFloat(ChanceBands.partPadding))
+        }
+    }
+
+    private func row(_ arrow: WhyArrow?) -> some View {
         WordsAndValue(alignment: VerticalAlignment.center) {
-            WhyWords(title: moment.title, line: moment.line, quiet: moment.kind == ChanceDetails.MomentKind.present, amounts: moment.kind == ChanceDetails.MomentKind.ahead)
+            WhyWords(title: moment.title, line: moment.line, arrow: arrow, quiet: moment.kind == ChanceDetails.MomentKind.present, amounts: moment.kind == ChanceDetails.MomentKind.ahead)
         } value: {
             if let value = moment.value {
                 value.text
@@ -456,6 +471,8 @@ private struct WhyMoment: View {
 private struct WhyWords: View {
     let title: ShownText
     let line: ShownText?
+    /// The arrow of a row that opens, after its title.
+    let arrow: WhyArrow?
     /// The row of now: grey and smaller (WHY:62).
     var quiet: Bool = false
     /// The line is an amount or a time to come, whose units VoiceOver reads whole.
@@ -470,10 +487,14 @@ private struct WhyWords: View {
                     .foregroundStyle(Color.token(.ink2))
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                ShownLabel(title)
-                    .typeStyle(.counts)
-                    .foregroundStyle(Color.token(.ink))
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: CGFloat(ChanceBands.arrowGap)) {
+                    ShownLabel(title)
+                        .typeStyle(.counts)
+                        .foregroundStyle(Color.token(.ink))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    arrow
+                }
             }
             if let said = line {
                 ShownLabel(said)
@@ -486,8 +507,8 @@ private struct WhyWords: View {
     }
 }
 
-/// What the chance adds up to: each part a row, its amount at the end, then the total, and the
-/// quiet line for what did not move it.
+/// What the chance adds up to: each part a row, its amount at the end, then the total. A tap on a row opens its sentence
+/// and what a joined part adds together; on the total's, what did not move it.
 private struct WhySum: View {
     let why: ChanceDetails.Why
 
@@ -499,13 +520,6 @@ private struct WhySum: View {
             }
             ChanceRule()
             WhyPart(part: why.total, whole: true)
-            if let still = why.still {
-                ShownLabel(still)
-                    .typeStyle(.sub)
-                    .foregroundStyle(Color.token(.ink2))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, CGFloat(ChanceBands.stillGap))
-            }
         }
     }
 }
@@ -516,9 +530,20 @@ private struct WhyPart: View {
     let whole: Bool
 
     var body: some View {
-        WordsAndValue(alignment: VerticalAlignment.top) {
+        WhyFold(more: part.line, opens: !part.pieces.isEmpty) { arrow in
+            WordsAndValue(alignment: VerticalAlignment.firstTextBaseline) {
+                WhyWords(title: part.title, line: nil, arrow: arrow)
+            } value: {
+                ShownLabel(part.value)
+                    .typeStyle(.counts)
+                    .foregroundStyle(whole || part.lowers ? Color.token(.ink) : Color.token(.chanceInk))
+            }
+            .padding(.vertical, CGFloat(ChanceBands.partPadding))
+            .frame(maxWidth: .infinity, minHeight: CGFloat(ChanceBands.partHeight), alignment: .leading)
+            .accessibilityElement(children: .combine)
+        } rest: {
             VStack(alignment: .leading, spacing: CGFloat(ChanceBands.pieceGap)) {
-                WhyWords(title: part.title, line: part.line)
+                WhyRest(words: part.line)
                 ForEach(part.pieces.indices, id: \.self) { index in
                     WordsAndValue(alignment: VerticalAlignment.firstTextBaseline) {
                         ShownLabel(part.pieces[index].title)
@@ -527,15 +552,82 @@ private struct WhyPart: View {
                     }
                     .typeStyle(.sub)
                     .foregroundStyle(Color.token(.ink2))
+                    .accessibilityElement(children: .combine)
                 }
             }
-        } value: {
-            ShownLabel(part.value)
-                .typeStyle(.counts)
-                .foregroundStyle(whole || part.lowers ? Color.token(.ink) : Color.token(.chanceInk))
+            .padding(.bottom, CGFloat(ChanceBands.partPadding))
         }
-        .padding(.vertical, CGFloat(ChanceBands.partPadding))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A row of the page that opens the rest of its words with a tap, where it has any: a button then, with an arrow, and any
+/// other row as it is. VoiceOver says the rest after the row's own words, open or closed.
+private struct WhyFold<Row: View, Rest: View>: View {
+    private let more: ShownText?
+    private let opens: Bool
+    private let row: (WhyArrow?) -> Row
+    private let rest: Rest
+
+    @State private var isOpen: Bool
+
+    init(more: ShownText?, opens: Bool = false, @ViewBuilder row: @escaping (WhyArrow?) -> Row, @ViewBuilder rest: () -> Rest) {
+        self.more = more
+        self.opens = opens || more != nil
+        self.row = row
+        self.rest = rest()
+#if DEBUG
+        _isOpen = State(initialValue: Tour.opensTheWhysRows)
+#else
+        _isOpen = State(initialValue: false)
+#endif
+    }
+
+    var body: some View {
+        if opens {
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    isOpen.toggle()
+                } label: {
+                    row(WhyArrow(isOpen: isOpen))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .spokenValue(more)
+                if isOpen {
+                    rest
+                }
+            }
+        } else {
+            row(nil)
+        }
+    }
+}
+
+/// The small arrow of a row that opens: down, and up once it is open.
+private struct WhyArrow: View {
+    let isOpen: Bool
+
+    var body: some View {
+        SymbolName.unfold.image
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.token(.ink2))
+            .rotationEffect(.degrees(isOpen ? 180 : 0))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The words a tap on a row opens, under it.
+private struct WhyRest: View {
+    let words: ShownText?
+
+    var body: some View {
+        if let said = words {
+            ShownLabel(said)
+                .typeStyle(.sub)
+                .foregroundStyle(Color.token(.ink2))
+                .fixedSize(horizontal: false, vertical: true)
+                // The row's own value already.
+                .accessibilityHidden(true)
+        }
     }
 }

@@ -8,7 +8,7 @@
 // A pick settles while nobody looks, so the first thing said is how it went, until the next pick is made and for a week
 // at most (`CallItBook.told`). It needs no mark of having been seen. While the tab stays on the screen that pick does not
 // take it away (`keepsResult`), so the tiles do not move under the finger; nor does it one with the button, until
-// picks have closed. The card says "You were right" and "+156"; what was posted or found is a tap on it away, with the
+// picks have closed. The card says "You were right" and "+56"; what was posted or found is a tap on it away, with the
 // button "My school was closed" where there is one, and when the next pick shows.
 //
 // The question is for the day a pick can be made for (`callItOffer`, from 3:30 PM the day before);
@@ -108,9 +108,9 @@ public struct CallItModel: Equatable, Sendable {
         public let isRight: Bool
         /// "You were right", "Not this time" or "Called off"
         public let title: ShownText
-        /// "+156", "−100" or "100 back"; nil with no flakes on it.
+        /// "+56", "−100" or "100 back"; nil with no flakes on it.
         public let change: ShownText?
-        /// A tap on the card away, and to VoiceOver at once: "You got Tuesday right. Won 156 flakes."
+        /// A tap on the card away, and to VoiceOver at once: "You got Tuesday right. You got 156 back, 56 more than you put in."
         public let words: ShownText
         /// Under them: "Come back Sunday", where there is no question; nil for none.
         public let next: ShownText?
@@ -146,7 +146,7 @@ public struct CallItModel: Equatable, Sendable {
         public let number: ShownText?
         public let percent: ShownText?
         public let share: Int?
-        /// After the word, to VoiceOver: "64% chance of no school."; with flakes on, "Win 156 flakes." or "Sell to switch."
+        /// After the word, to VoiceOver: "64% chance of no school."; with flakes on, "Get 156 flakes." or "Sell to switch."
         public let spoken: ShownText?
         public let isPicked: Bool
         /// Whether a tap picks it: not once picks have closed or the friends' picks were seen, and not while flakes are on the pick.
@@ -169,7 +169,7 @@ public struct CallItModel: Equatable, Sendable {
     public struct Put: Equatable, Sendable {
         public let flakes: Int
         public let wins: Int
-        /// "Put 100, win 156"
+        /// "Put 100, get 156"
         public let button: CallItLine
     }
 
@@ -179,7 +179,7 @@ public struct CallItModel: Equatable, Sendable {
         public let words: ShownText
         /// "64% → 79%", how the picked side's chance has moved since; nil where it has not.
         public let move: CallItLine?
-        /// "Win 156", in that place then.
+        /// "Get 156", in that place then.
         public let wins: ShownText?
     }
 
@@ -195,10 +195,10 @@ public struct CallItModel: Equatable, Sendable {
         public let side: CallSide
         /// "Wed, Jan 13"
         public let day: ShownText
-        /// "+156", "−100" or "100 back"; "Right", "Wrong" or "Called off" with no flakes on it; "Sold for 123"; "Waiting"
+        /// "+56", "−100" or "100 back"; "Right", "Wrong" or "Called off" with no flakes on it; "Sold for 123"; "Waiting"
         /// while the pick does.
         public let end: ShownText
-        /// The whole row to VoiceOver: "Wed, Jan 13. Picked Closed. Won 156."
+        /// The whole row to VoiceOver: "Wed, Jan 13. Picked Closed. You got 156 back, 56 more than you put in."
         public let spoken: ShownText
         /// Whether that is a right pick's: drawn darker than the others.
         public let isWon: Bool
@@ -442,12 +442,17 @@ public func callItModel(_ book: CallItBook, _ reads: CallItReads) -> CallItModel
 }
 
 /// My School's callout over the page, with no chip where that is another day's chance than the one the page asks
-/// about: from 7:30 AM until the pick is told, the one percent there would be the next day's.
+/// about: from 7:30 AM until the pick is told, the one percent there would be the next day's. It never has the person's own
+/// picture of the school, which stands on the school's page and its tag on the map alone.
 private func callout(_ page: MySchoolModel, about day: String?) -> MySchoolModel.Callout? {
-    guard let shown = page.callout, let asked = day, case .chance = shown.form, shown.day != .dated(asked) else {
-        return page.callout
+    guard var shown = page.callout else {
+        return nil
     }
-    return MySchoolModel.Callout(name: shown.name, chip: nil, form: .unlit, school: shown.school)
+    shown.school = nil
+    guard let asked = day, case .chance = shown.form, shown.day != .dated(asked) else {
+        return shown
+    }
+    return MySchoolModel.Callout(name: shown.name, chip: nil, form: .unlit)
 }
 
 /// The Call it model for the game kept and a screen's input, at its moment. `keepsResult` is whether the

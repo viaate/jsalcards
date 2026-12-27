@@ -614,7 +614,7 @@ final class CallItTests: XCTestCase {
         XCTAssertEqual(shown.question?.asks.drawnString, "Closed or open Monday?")
         XCTAssertEqual(shown.question?.tiles.map { $0.canTap }, [false, false])
         XCTAssertEqual(shown.question?.card?.stake.map { [$0.words, $0.move?.shown].map { $0?.drawnString } }, ["100 on Closed", "1% → 12%"])
-        XCTAssertEqual(shown.question?.tiles.map { $0.spoken?.drawnString }, ["12% chance of no school. Win 1,000 flakes.", "88%."])
+        XCTAssertEqual(shown.question?.tiles.map { $0.spoken?.drawnString }, ["12% chance of no school. Get 1,000 flakes.", "88%."])
         XCTAssertNil(shown.question?.card?.sale, "no pick for that day can be made or sold any more")
         XCTAssertEqual(shown.question?.fine?.spoken.drawnString, "Picks for Monday are locked. You’ll know by Monday afternoon.")
         let closed = try input("2027-01-18T13:00:00Z", closings("2027-01-18T12:55:00Z", [("2027-01-18", 0)]), nil)
@@ -678,7 +678,7 @@ final class CallItTests: XCTestCase {
         "index":1,"directory":{"generatedOn":"2026-09-24","schools":6,"districts":2}}]}
         """#
         let old = try XCTUnwrap(CallItBook.decode(Data(text.utf8)))
-        check(old, try tuesday([("2027-01-12", 0)]), "You got Tuesday right. Won 1,000 flakes.", "+1,000")
+        check(old, try tuesday([("2027-01-12", 0)]), "You got Tuesday right. You got 1,000 back, 900 more than you put in.", "+900")
     }
 
     /// It shows until a pick for a later day is made at that school, one the person can still set aside until picks
@@ -743,7 +743,7 @@ final class CallItTests: XCTestCase {
         // The other sentences with a date.
         let week = try at("2027-01-19T18:00:00Z")
         let dawn = try input("2027-01-12T11:00:00Z", closings("2027-01-12T10:55:00Z", [("2027-01-12", 0)]), nil)
-        XCTAssertEqual(said(CallItBook().picking(.closed, with: 100, in: try monday()).seen(dawn), at(week, evening)), "You got Tue, Jan 12 right. Won 156 flakes.")
+        XCTAssertEqual(said(CallItBook().picking(.closed, with: 100, in: try monday()).seen(dawn), at(week, evening)), "You got Tue, Jan 12 right. You got 156 back, 56 more than you put in.")
         XCTAssertEqual(
             said(CallItBook().picking(.open, in: try monday()).seen(dawn), at(week, evening)), "Tue, Jan 12 was posted closed or remote, so Closed wins."
         )

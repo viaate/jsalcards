@@ -273,7 +273,7 @@ final class PhoneBookTests: XCTestCase {
 
     func testAnAlertNamesItsSchool() {
         // The sender's own (docs/notify.md, "iPhones").
-        let body = #"{"aps":{"alert":{"title":"Lincoln High","body":"2-hour delay today. Buses run snow routes. No breakfast."},"sound":"default","thread-id":"130000000001","category":"SCHOOL","interruption-level":"time-sensitive","relevance-score":1,"mutable-content":1},"v":1,"school":"130000000001","name":"Lincoln High","day":"2027-01-12","zone":"America/New_York","kind":"status","status":"delayed"}"#
+        let body = #"{"aps":{"alert":{"title":"Lincoln High","body":"2-hour delay today. Buses run snow routes. No breakfast."},"sound":"default","thread-id":"130000000001","category":"SCHOOL","interruption-level":"time-sensitive","relevance-score":1},"v":1,"school":"130000000001","name":"Lincoln High","day":"2027-01-12","zone":"America/New_York","kind":"status","status":"delayed"}"#
         XCTAssertEqual(PhoneAlert(Data(body.utf8))?.school, HomeSchool.from(Data("130000000001".utf8)))
         XCTAssertNil(PhoneAlert(Data(body.replacingOccurrences(of: #""v":1"#, with: #""v":2"#).utf8)))
         XCTAssertNil(PhoneAlert(Data(body.replacingOccurrences(of: #""school":"130000000001""#, with: #""school":"../../x""#).utf8)))

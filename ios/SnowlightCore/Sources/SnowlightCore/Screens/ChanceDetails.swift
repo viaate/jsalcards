@@ -132,18 +132,16 @@ public struct ChanceDetails: Equatable, Sendable {
         public let back: ShownText
         /// The active alert, in a card over the page; nil on a day with none, or whose alert is over.
         public let alert: Alert?
-        /// The one plain reason (`PlainWhyView.headline`), or nil where none is true to say.
+        /// The first sentence of the one plain reason (`PlainWhyView.headline`), or nil where none is true to say.
         public let sentence: ShownText?
+        /// The sentences after it, which a tap on it opens; nil where it is all of the reason.
+        public let rest: ShownText?
         /// What comes, first to last: now, the snow, the cold, the day's own call.
         public let moments: [Moment]
-        /// What the bus hour is, once, under a timeline that has it; nil under any other.
-        public let busHourIs: ShownText?
         /// The start, then each part that moved the chance: they add up to it.
         public let parts: [Part]
-        /// "All together", "64%".
+        /// "All together", "64%"; its sentences are of the parts that did not move it.
         public let total: Part
-        /// The parts that did not move it, in one quiet line, or nil.
-        public let still: ShownText?
     }
 
     /// The day's alert.
@@ -162,6 +160,8 @@ public struct ChanceDetails: Equatable, Sendable {
         public let title: ShownText
         public let line: ShownText?
         public let value: ShownText?
+        /// What a tap on the row opens: what the bus hour is, and nil on every other row.
+        public let more: ShownText?
     }
 
     public enum MomentKind: Equatable, Hashable, Sendable, CaseIterable {
@@ -171,7 +171,8 @@ public struct ChanceDetails: Equatable, Sendable {
         case call
     }
 
-    /// A part of the sum: "About 5.6 inches of snow by 1 PM", its sentence, "+12".
+    /// A part of the sum: "About 5.6 inches of snow by 1 PM", its sentence, "+12". Its title and its value alone stand on the
+    /// page; a tap on the row opens its sentence and its pieces.
     public struct Part: Equatable, Sendable {
         public let title: ShownText
         public let line: ShownText?

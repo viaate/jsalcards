@@ -133,5 +133,8 @@ public enum ChanceBands {
     public static let sumGap: Double = 8
     public static let partPadding: Double = 10
     public static let pieceGap: Double = 4
-    public static let stillGap: Double = 12
+    /// The least height of a part's row, all of it a button where it opens.
+    public static let partHeight: Double = 44
+    /// From a row's title to the arrow that says it opens.
+    public static let arrowGap: Double = 6
 }

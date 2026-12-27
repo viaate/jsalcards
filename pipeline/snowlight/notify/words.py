@@ -149,7 +149,6 @@ def alert(push: Push, now: datetime) -> bytes:
         "category": "SCHOOL",
         "interruption-level": "time-sensitive" if loud else "active",
         "relevance-score": 1,
-        "mutable-content": 1,
     }
     said: dict[str, object] = {
         "aps": aps,

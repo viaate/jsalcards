@@ -121,7 +121,7 @@ private struct CountChip<Mark: View>: View {
     }
 }
 
-/// How the school's last pick went: "You were right" and "+156", with the button that sends it to a friend. A tap on the
+/// How the school's last pick went: "You were right" and "+56", with the button that sends it to a friend. A tap on the
 /// card opens what was posted or found, when the next pick shows, and the button that sets a wrong Closed aside; VoiceOver
 /// is told all of it on the card itself.
 struct CallItResult: View {
@@ -464,19 +464,21 @@ struct CallItQuestion: View {
                     Button {
                         pick(tile.side)
                     } label: {
-                        PickTile(tile: tile)
+                        PickTile(tile: tile, fills: !stacked)
                     }
                     .buttonStyle(.plain)
                     .modifier(SaysTile(tile: tile))
                 } else {
                     // Picks have closed, or flakes are on the pick: the tiles are read, not tapped, the other one dimmed.
-                    PickTile(tile: tile)
+                    PickTile(tile: tile, fills: !stacked)
                         .opacity(tile.isPicked ? 1 : CallItLength.outOpacity)
                         .accessibilityElement(children: .ignore)
                         .modifier(SaysTile(tile: tile))
                 }
             }
         }
+        // As high as the higher one: on a narrow phone at a larger text one word may draw smaller than the other.
+        .fixedSize(horizontal: false, vertical: true)
         .animation(reduceMotion ? nil : Animation.snappy(duration: 0.15), value: picked)
     }
 }
@@ -497,6 +499,8 @@ private struct SaysTile: ViewModifier {
 /// picked one solid, with a tick. The percent rolls when the chance moves.
 private struct PickTile: View {
     let tile: CallItModel.Tile
+    /// Whether it takes all the height it is given: beside the other one, not over it.
+    let fills: Bool
 
     @Environment(\.onGlass) private var onGlass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -529,7 +533,12 @@ private struct PickTile: View {
         .foregroundStyle(Color.token(tile.isPicked ? Token.onSolid : Token.ink))
         .padding(.horizontal, CallItLength.tileSide)
         .padding(.vertical, CallItLength.tileTop)
-        .frame(maxWidth: .infinity, minHeight: tile.number == nil ? CallItLength.bareTile : CallItLength.tile, alignment: .leading)
+        .frame(
+            maxWidth: .infinity,
+            minHeight: tile.number == nil ? CallItLength.bareTile : CallItLength.tile,
+            maxHeight: fills ? CGFloat.infinity : nil,
+            alignment: .leading
+        )
         .background {
             RoundedRectangle(cornerRadius: CallItLength.tileRadius, style: RoundedCornerStyle.continuous)
                 .fill(tile.isPicked ? Color.token(.solid) : Color.panelFill(onGlass: onGlass))
@@ -552,7 +561,7 @@ private struct PickTile: View {
 }
 
 /// Under the tiles, on an evening when flakes can go on the pick or did: the amounts, the chosen one ringed, and its
-/// button, "Put 100, win 156"; or what is on it, how its chance has moved, and "Sell for 123".
+/// button, "Put 100, get 156"; or what is on it, how its chance has moved, and "Sell for 123".
 private struct CallItFlakes: View {
     let card: CallItModel.Card
     let choose: (PickAmount) -> Void

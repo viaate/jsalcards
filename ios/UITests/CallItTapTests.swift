@@ -7,6 +7,7 @@
 //   - The "?": it opens How it works, with "no cash value" on its first page, and "All rules" behind that.
 //   - Flakes: an amount chosen brings the button that puts it on, by its name; put on, they leave the number at the top,
 //     the other tile is no button any more, and the price is; sold, they are back, and so is the tile.
+//     Two quick taps on the button that puts them on sell nothing, though the second lands on the one that sells.
 //   - Monday's Closed called wrong (1,240 flakes): a pick for Tuesday leaves Monday's card with its button and the tiles
 //     where they are, and "My school was closed", in the card once it is opened, brings the 100 back and says so.
 //   - The question where nothing was found for a day with flakes on it: "Yes" settles it, in the same place.
@@ -99,6 +100,8 @@ final class CallItTapTests: XCTestCase {
         XCTAssertFalse(CallItTapTests.tile("Open", in: app).exists, "the side stands while flakes are on it")
         XCTAssertTrue(CallItTapTests.hears("Sell to switch", in: app), "and VoiceOver says what lets it go")
 
+        // Within a second of the first button's tap this one does nothing.
+        Thread.sleep(forTimeInterval: 1)
         sell.tap()
         CallItTapTests.wait { !sell.exists }
         let isFree = CallItTapTests.tile("Open", in: app).exists
@@ -108,6 +111,33 @@ final class CallItTapTests: XCTestCase {
         XCTAssertTrue(CallItTapTests.says("Sold for 100. Your pick still counts.", in: app))
         XCTAssertTrue(isFree, "and the side can change again")
         XCTAssertFalse(amount.exists, "none go on a second time")
+        app.terminate()
+    }
+
+    @MainActor
+    func testTwoQuickTapsOnPutSellNothing() throws {
+        let app = CallItTapTests.start("picked")
+        let amount = app.buttons["100 flakes"]
+        CallItTapTests.wait { amount.exists }
+        amount.tap()
+        let put = CallItTapTests.button("Put 100", in: app)
+        CallItTapTests.wait { put.exists && put.isHittable }
+        XCTAssertTrue(put.exists, "an amount chosen has its button")
+        let finger = CGPoint(x: put.frame.midX, y: put.frame.midY)
+
+        put.doubleTap()
+        let sell = app.buttons["Sell for 100"]
+        CallItTapTests.wait { sell.exists }
+        XCTAssertTrue(sell.exists, "the second tap sold what the first put on")
+        print("ui-read\tcallit two taps\tat \(finger), the button that sells at \(sell.frame)")
+        XCTAssertTrue(sell.frame.contains(finger), "the second tap was to land on the button that sells")
+        XCTAssertTrue(CallItTapTests.says("1,140 flakes", in: app), "the 100 stay on")
+
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(sell.exists, "and nothing sells them later")
+        sell.tap()
+        CallItTapTests.wait { !sell.exists }
+        XCTAssertTrue(CallItTapTests.says("1,240 flakes", in: app), "a tap of its own does")
         app.terminate()
     }
 
@@ -183,7 +213,7 @@ final class CallItTapTests: XCTestCase {
 
         yes.tap()
         CallItTapTests.wait { !yes.exists }
-        let isWon = CallItTapTests.button("You got Monday right. Won 172 flakes.", in: app).exists
+        let isWon = CallItTapTests.button("You got Monday right. You got 172 back, 72 more than you put in.", in: app).exists
         print("ui-read\tcallit answered\tbutton left \(yes.exists)\tWon 172 on Monday's card \(isWon)")
         XCTAssertFalse(yes.exists || app.buttons["No"].exists, "it is asked once")
         XCTAssertTrue(CallItTapTests.says("1,412 flakes", in: app))

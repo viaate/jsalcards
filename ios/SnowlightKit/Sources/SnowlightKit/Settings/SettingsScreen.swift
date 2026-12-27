@@ -10,9 +10,8 @@
 // only when the model has it, so on any other iPhone Settings is as it was.
 //
 // At its foot are when this copy of the app stops opening and the drawing's last row
-// (Settings/SettingsFootView.swift): at the page's own foot, where the drawing has it, and after the
-// last section where the page is longer than its room or is in the open Duo's panel, which is only as
-// tall as what it holds.
+// (Settings/SettingsFootView.swift), always the same way under the last section: held to the bottom of
+// the screen, as the drawing had them, they left a hole of a third of it over them.
 //
 // On the open iPhone Duo the page is in the panel that floats over the map, over My School's own
 // map with the school's marker (duo/html/land-settings-light.html; Panel/GlassPanel.swift).
@@ -74,18 +73,17 @@ struct SettingsScreen: View {
         ZStack(alignment: .topLeading) {
             Color.token(.page)
                 .ignoresSafeArea()
-            GeometryReader { room in
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        content(model.savedSchools)
-                        Spacer(minLength: 20)
-                        SettingsFootView()
-                    }
-                    .frame(maxWidth: .infinity, minHeight: room.size.height, alignment: .topLeading)
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 0) {
+                    content(model.savedSchools)
+                    SettingsFootView()
+                        .padding(.top, 20)
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .modifier(KeepsScroll(kept))
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .modifier(KeepsScroll(kept))
+            .modifier(ClockVeil(.page))
         }
     }
 

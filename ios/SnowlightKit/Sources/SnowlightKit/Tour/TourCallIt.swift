@@ -30,6 +30,8 @@
 //     -tour.callit asks     the same with flakes on Monday's Closed, and nothing found for it: the person is asked
 //     -tour.callit first    the same Monday evening for a person who has never picked: a new book
 //     -tour.callit break    December 24, 8:20 PM (tour-callit-break): no pick until the winter break is over
+//     -tour.callit town     a closed Tuesday at 5:14 PM, Wednesday's chance at 41% (tour-callit-town): Closed picked, for the
+//                           picture over the made-up town, whose schools are that fixture's own
 //
 // Read with the screen callit, and on a launch with the made-up town behind My School (TourMap.swift), whose Call it tab
 // then has the game over that same map.
@@ -96,7 +98,7 @@ enum TourCallIt {
         book.keep(in: store)
         let game = CallItStore(store: store)
         game.see(fixture: input)
-        if ["sure", "picked", "chosen", "on", "sold", "won", "closed", "used"].contains(state) {
+        if ["sure", "picked", "chosen", "on", "sold", "won", "closed", "used", "town"].contains(state) {
             game.pick(CallSide.closed)
             if ["on", "sold", "won"].contains(state) {
                 game.put(100, for: 156)
@@ -133,14 +135,14 @@ enum TourCallIt {
         "sold": TourCallIt.stormBook, "won": TourCallIt.stormBook, "closed": TourCallIt.book, "waits": TourCallIt.oldBook,
         "told": TourCallIt.lostBook, "asks": TourCallIt.askedBook, "first": TourCallIt.newBook,
         "used": TourCallIt.usedBook, "how": TourCallIt.stormBook, "rules": TourCallIt.stormBook, "detail": TourCallIt.lostBook, "back": TourCallIt.backBook,
-        "break": TourCallIt.breakBook,
+        "break": TourCallIt.breakBook, "town": TourCallIt.oldBook,
     ]
 
     /// The fixture a state begins on, where it is not tour-callit, and the later one it ends on, where there is one.
     private static let starts = [
         "free": "tour-callit-calm", "unpicked": "tour-callit-sure", "sure": "tour-callit-sure", "picked": "tour-callit-storm", "chosen": "tour-callit-storm", "on": "tour-callit-storm",
         "sold": "tour-callit-storm", "won": "tour-callit-storm", "waits": "tour-closed",
-        "used": "tour-callit-storm", "how": "tour-callit-storm", "rules": "tour-callit-storm", "break": "tour-callit-break",
+        "used": "tour-callit-storm", "how": "tour-callit-storm", "rules": "tour-callit-storm", "break": "tour-callit-break", "town": "tour-callit-town",
     ]
     private static let ends = [
         "on": "tour-callit-rise", "sold": "tour-callit-rise", "won": "tour-callit-after", "closed": "tour-callit-night",

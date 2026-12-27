@@ -454,6 +454,20 @@ if [ "$TOUR_SET" = map ]; then
       FAILED=1
     fi
   done
+  # Call it over that same map, both looks (-tour.callit town): the same view, the same town, no request, nine
+  # hours later.
+  status_bar_at "5:14"
+  for mode in light dark; do
+    shoot "$mode" "$mode-callit-town" callit diff -tour.fixture tour-callit-town -tour.lights town -tour.callit town
+    echo "--- $mode-callit-town.facts.txt"; cat "$OUT/words/$mode-callit-town.facts.txt" 2>/dev/null || true
+    for want in "map views made: 1" "network requests: 0" "map: idle"; do
+      if ! grep -qxF "$want" "$OUT/words/$mode-callit-town.facts.txt" 2>/dev/null; then
+        echo "::error::'$mode-callit-town': the facts do not say '$want'."
+        FAILED=1
+      fi
+    done
+  done
+  status_bar_at "8:14"
   # The same map moved by a finger (-tour.moved, down and to the left), with the round button that takes it back: by
   # day a little, the school's marker and callout gone with it; at night so far that the school is out of sight.
   shoot light light-myschool-moved myschool diff -tour.fixture tour-closed-next -tour.lights town -tour.moved 36,70
@@ -620,6 +634,7 @@ if [ "$TOUR_SET" = map ]; then
   for mode in light dark; do
     shoot "$mode" "$mode-myschool-now-chance" myschool diff -tour.fixture tour-now-chance -tour.read live
     shoot "$mode" "$mode-myschool-now-why" myschool diff -tour.fixture tour-now-chance -tour.read live -tour.why open
+    shoot "$mode" "$mode-myschool-now-why-rows" myschool diff -tour.fixture tour-now-chance -tour.read live -tour.why rows
   done
   status_bar_at "6:55"
   for mode in light dark; do

@@ -29,12 +29,12 @@ approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	?
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	chance of no school
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Open
-approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Win
+approved	lead, Dec 27 2026: what a win is worth counts from before the pick (lane app-final)	Get
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	flakes
 approved	lead, Dec 25 2026 (lane callit4)	flake
 approved	drawing, the owner-approved draft 3 (premium/d3t/callit-light.html, R36 lane CALLIT)	Flakes have no cash value.
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Put
-approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	, win
+approved	lead, Dec 27 2026: what a win is worth counts from before the pick (lane app-final)	, get
 approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	Lose
 approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	if you’re wrong
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	You can sell until
@@ -74,7 +74,6 @@ approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	righ
 approved	lead, Dec 25 2026 (lane callit2)	Right this year: you
 approved	lead, Dec 25 2026 (lane callit2)	, the forecast
 approved	lead, Dec 25 2026 (lane callit2)	Best streak
-approved	lead R36, no drawing has these words (R36 lane CALLIT)	Won
 approved	lead R36, no drawing has these words (R36 lane CALLIT)	Lost
 approved	the lead, Dec 26, 2026: before the number, as Won and Lost stand, in the place of "100 back" (lane game)	Got back
 approved	owner, Dec 25 2026, the yes to the pictures of putting flakes on a pick (lane callit4)	Right
@@ -88,8 +87,8 @@ approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	+
 approved	lead, Dec 26 2026: the page with almost no words (lane app-callit)	−
 approved	lead, Dec 25 2026 (lane callit2)	You got
 approved	lead, Dec 25 2026 (lane callit2)	right.
-approved	lead, Dec 25 2026 (lane callit2)	Your pick for
-approved	lead, Dec 25 2026 (lane callit2)	won
+approved	lead, Dec 27 2026: what a win is worth counts from before the pick (lane app-final)	back,
+approved	lead, Dec 27 2026: what a win is worth counts from before the pick (lane app-final)	more than you put in.
 approved	lead, Dec 25 2026 (lane callit2)	was posted closed or remote, so Closed wins.
 approved	lead, Dec 25 2026 (lane callit2)	No closing was up for
 approved	lead, Dec 25 2026 (lane callit2)	when we checked, so Open wins.

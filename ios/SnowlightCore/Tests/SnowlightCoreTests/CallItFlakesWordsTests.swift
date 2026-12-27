@@ -51,15 +51,15 @@ final class CallItFlakesWordsTests: XCTestCase {
         // An amount chosen.
         let evening = try made.evening(tuesday)
         book = book.picking(.closed, in: evening)
-        let rows = ["Mon, Jan 4, Picked Open, Right", "Thu, Dec 17, Picked Open, Right", "Wed, Dec 16, Picked Closed, Won 141"]
+        let rows = ["Mon, Jan 4, Picked Open, Right", "Thu, Dec 17, Picked Open, Right", "Wed, Dec 16, Picked Closed, You got 141 back, 41 more than you put in"]
         let chosen = callItModel(book, evening).choosing(100)
         XCTAssertEqual(Heard.page(chosen), [
             "Closed or open Tuesday?", "Closed, 64% chance of no school, selected, button", "Open, 36%, button",
             "50 flakes, button", "100 flakes, selected, button", "250 flakes, button",
-            "Put 100 on Closed. Win 156 flakes., button", "Lose 100 if you’re wrong. You can sell until 9 PM.", "Send to a friend, button",
+            "Put 100 on Closed. Get 156 flakes., button", "Lose 100 if you’re wrong. You can sell until 9 PM.", "Send to a friend, button",
         ])
         XCTAssertEqual(Heard.seen(chosen), [
-            "Closed or open Tuesday?", "Closed", "64%", "Open", "36%", "50", "100", "250", "Put 100, win 156", "Lose 100 if you’re wrong",
+            "Closed or open Tuesday?", "Closed", "64%", "Open", "36%", "50", "100", "250", "Put 100, get 156", "Lose 100 if you’re wrong",
         ])
         XCTAssertEqual(counts(chosen).prefix(2), ["1,240", "3"])
 
@@ -70,7 +70,7 @@ final class CallItFlakesWordsTests: XCTestCase {
         let on = callItModel(book, later)
         XCTAssertEqual(Heard.page(on), [
             "Closed or open Tuesday?", "Picks close at 9 PM. You’ll know by Tuesday afternoon.",
-            "Closed, 79% chance of no school. Win 156 flakes, selected", "Open, 21%. Sell to switch",
+            "Closed, 79% chance of no school. Get 156 flakes, selected", "Open, 21%. Sell to switch",
             "100 on Closed", "The chance went from 64% to 79%", "Sell for 123, button", "Send to a friend, button",
         ])
         XCTAssertEqual(Heard.seen(on), ["Closed or open Tuesday?", "Closed", "79%", "Open", "21%", "100 on Closed", "64% → 79%", "Sell for 123"])
@@ -82,11 +82,11 @@ final class CallItFlakesWordsTests: XCTestCase {
         book = book.seen(morning)
         let won = callItModel(book, morning)
         XCTAssertEqual(Heard.page(won), [
-            "You got Tuesday right. Won 156 flakes.", "Come back later today", "Send to a friend, button",
-            "Tue, Jan 5, Picked Closed, Won 156",
+            "You got Tuesday right. You got 156 back, 56 more than you put in.", "Come back later today", "Send to a friend, button",
+            "Tue, Jan 5, Picked Closed, You got 156 back, 56 more than you put in",
         ] + rows)
-        XCTAssertEqual(won.rows.map { $0.isWon }, [true, true, true, true], "\"Right\" is as dark as \"+156\"")
-        XCTAssertEqual(Heard.seen(won), ["You were right", "+156", "Your picks", "14 of 17 right"])
+        XCTAssertEqual(won.rows.map { $0.isWon }, [true, true, true, true], "\"Right\" is as dark as \"+56\"")
+        XCTAssertEqual(Heard.seen(won), ["You were right", "+56", "Your picks", "14 of 17 right"])
         XCTAssertEqual(counts(won), ["1,296", "4", "14 of 17 right", "Right this year: you 14 of 17, the forecast 15 of 17.", "Best streak 6"])
     }
 
@@ -116,13 +116,13 @@ final class CallItFlakesWordsTests: XCTestCase {
                 XCTAssertEqual(chosen.question?.tiles.map { $0.canTap }, [true, true], "the side can still change")
                 let put = try XCTUnwrap(chosen.question?.card?.put)
                 let brings = try XCTUnwrap(wins[amount.flakes])[side == .closed ? 0 : 1]
-                XCTAssertEqual(put.button.shown.drawnString, "Put \(amount.flakes), win \(brings)")
-                XCTAssertEqual(put.button.spoken.drawnString, "Put \(amount.flakes) on \(word). Win \(brings) flakes.")
+                XCTAssertEqual(put.button.shown.drawnString, "Put \(amount.flakes), get \(brings)")
+                XCTAssertEqual(put.button.spoken.drawnString, "Put \(amount.flakes) on \(word). Get \(brings) flakes.")
                 XCTAssertEqual(chosen.question?.fine?.shown.drawnString, "Lose \(amount.flakes) if you’re wrong")
                 XCTAssertEqual(try Heard.plain(XCTUnwrap(chosen.question?.fine).spoken), "Lose \(amount.flakes) if you’re wrong. You can sell until 9 PM.")
                 let on = picked.putting(put.flakes, for: put.wins, in: evening)
                 XCTAssertEqual(on.flakes, 2_000 - amount.flakes)
-                XCTAssertEqual(callItModel(on, evening).question?.card?.stake?.wins?.drawnString, "Win \(brings)")
+                XCTAssertEqual(callItModel(on, evening).question?.card?.stake?.wins?.drawnString, "Get \(brings)")
                 XCTAssertEqual(callItModel(on, evening).choosing(amount.flakes), callItModel(on, evening), "there is none to choose any more")
                 XCTAssertEqual(page.choosing(50).choosing(amount.flakes), chosen, "another one instead")
             }
@@ -145,18 +145,18 @@ final class CallItFlakesWordsTests: XCTestCase {
     /// the day. The side stands and cannot be tapped; what the other one says is there while the card has the button for it.
     func testFromTheTapToTheDay() throws {
         let on = CallItBook().picking(.open, with: 100, in: try made.evening())
-        let open = "Open, 36%. Win 278 flakes, selected"
-        let bare = "Open, Win 278 flakes, selected"
+        let open = "Open, 36%. Get 278 flakes, selected"
+        let bare = "Open, Get 278 flakes, selected"
         let closed = "Closed, 64% chance of no school"
-        let on100 = ["100 on Open", "Win 278"]
+        let on100 = ["100 on Open", "Get 278"]
         let still = "Picks close at 9 PM. You’ll know by Tuesday afternoon."
         let locked = "Picks for Tuesday are locked. You’ll know by Tuesday afternoon."
         let paused = "Flakes are paused until the next update. "
         let send = "Send to a friend, button"
         let steps: [(String, MySchoolInput, [String])] = [
             ("at once", try made.evening(), [closed + ". Sell to switch", open] + on100 + ["Sell for 100, button", send]),
-            ("down to 40%", try made.evening(chance: 40), ["Closed, 40% chance of no school. Sell to switch", "Open, 60%. Win 278 flakes, selected", "100 on Open", "The chance went from 36% to 60%", "Sell for 166, button", send]),
-            ("up to 99%", try made.evening(chance: 99), ["Closed, 99% chance of no school. Sell to switch", "Open, 1%. Win 278 flakes, selected", "100 on Open", "The chance went from 36% to 1%", "Sell for 2, button", send]),
+            ("down to 40%", try made.evening(chance: 40), ["Closed, 40% chance of no school. Sell to switch", "Open, 60%. Get 278 flakes, selected", "100 on Open", "The chance went from 36% to 60%", "Sell for 166, button", send]),
+            ("up to 99%", try made.evening(chance: 99), ["Closed, 99% chance of no school. Sell to switch", "Open, 1%. Get 278 flakes, selected", "100 on Open", "The chance went from 36% to 1%", "Sell for 2, button", send]),
             ("no new closings file for half an hour", try made.evening(age: 30), [closed, open] + on100 + [paused + still, send]),
             ("9 PM", try made.evening(21, 0), [closed, open] + on100 + [locked, send]),
             ("a closing is posted", try made.evening(rows: [Row(tuesday, 0)]), ["Closed", bare] + on100 + [locked]),
@@ -179,7 +179,7 @@ final class CallItFlakesWordsTests: XCTestCase {
             )
             bare.reads = evening.reads
             let words = pick(callItModel(on, bare)).filter { $0 != send }
-            XCTAssertEqual(words, (predictions == nil ? ["Closed", "Open, Win 278 flakes, selected"] : ["Closed, 64% chance of no school", open]) + on100 + [paused + "You’ll know by Tuesday afternoon."], name)
+            XCTAssertEqual(words, (predictions == nil ? ["Closed", "Open, Get 278 flakes, selected"] : ["Closed, 64% chance of no school", open]) + on100 + [paused + "You’ll know by Tuesday afternoon."], name)
         }
     }
 
@@ -280,10 +280,10 @@ final class CallItFlakesWordsTests: XCTestCase {
             "Picks close at 9 PM.",
         ]
         let answers: [(CallSide, Bool, [String])] = [
-            (.closed, true, ["You got Tuesday right. Won 156 flakes.", "Send to a friend, button", "Won 156"]),
+            (.closed, true, ["You got Tuesday right. You got 156 back, 56 more than you put in.", "Send to a friend, button", "You got 156 back, 56 more than you put in"]),
             (.closed, false, ["No closing was up for Tuesday when we checked, so Open wins.", "Send to a friend, button", "Lost 100"]),
             (.open, true, ["You said Tuesday was closed or remote, so Closed wins.", "Send to a friend, button", "Lost 100"]),
-            (.open, false, ["Your pick for Tuesday won 278 flakes.", "Send to a friend, button", "Won 278"]),
+            (.open, false, ["No closing was up for Tuesday when we checked, so Open wins. You got 278 back, 178 more than you put in.", "Send to a friend, button", "You got 278 back, 178 more than you put in"]),
         ]
         for (side, noSchool, words) in answers {
             let asking = CallItBook().picking(side, with: 100, in: try made.evening()).seen(day)
@@ -334,7 +334,7 @@ final class CallItFlakesWordsTests: XCTestCase {
         XCTAssertNil(callItModel(asking, day).result)
         XCTAssertNotNil(callItModel(asking, day).asks)
         XCTAssertEqual(
-            callItModel(asking.answering(noSchool: true, in: day), day).result?.words.drawnString, "You got Tuesday right. Won 156 flakes."
+            callItModel(asking.answering(noSchool: true, in: day), day).result?.words.drawnString, "You got Tuesday right. You got 156 back, 56 more than you put in."
         )
     }
 
@@ -351,7 +351,7 @@ final class CallItFlakesWordsTests: XCTestCase {
         let input = try made.day(friday, 9, 0)
         let asks = try XCTUnwrap(callItModel(book, input).asks)
         XCTAssertEqual(asks.words.spoken.drawnString, "No closing was up for Tuesday when we checked. Was your school closed or remote?")
-        for (noSchool, words) in [(true, "You got Tuesday right. Won 156 flakes."), (false, "No closing was up for Tuesday when we checked, so Open wins.")] {
+        for (noSchool, words) in [(true, "You got Tuesday right. You got 156 back, 56 more than you put in."), (false, "No closing was up for Tuesday when we checked, so Open wins.")] {
             let told = book.answering(noSchool: noSchool, for: asks.about, in: input)
             let stays = callItModel(told, input, answered: asks.about)
             XCTAssertEqual(stays.result?.words.drawnString, words)
@@ -366,8 +366,8 @@ final class CallItFlakesWordsTests: XCTestCase {
             let about = try XCTUnwrap(next.asks?.about)
             XCTAssertNotEqual(about, asks.about)
             let all = told.answering(noSchool: true, for: about, in: input)
-            XCTAssertEqual(callItModel(all, input, answered: about).result?.words.drawnString, "You got Thursday right. Won 78 flakes.")
-            XCTAssertEqual(callItModel(all, input).result?.words.drawnString, "You got Thursday right. Won 78 flakes.")
+            XCTAssertEqual(callItModel(all, input, answered: about).result?.words.drawnString, "You got Thursday right. You got 78 back, 28 more than you put in.")
+            XCTAssertEqual(callItModel(all, input).result?.words.drawnString, "You got Thursday right. You got 78 back, 28 more than you put in.")
             // At another school the answer stands over nothing.
             XCTAssertNil(callItModel(told, try made.day(friday, 9, 0, place: MadeEvening.Place(school: 3)), answered: asks.about).result)
         }
@@ -391,9 +391,9 @@ final class CallItFlakesWordsTests: XCTestCase {
         let posted = "Tuesday was posted closed or remote, so Closed wins."
         let none = "No closing was up for Tuesday when we checked, so Open wins."
         let cases: [(CallItBook, [MySchoolInput], String, String, Bool)] = [
-            (closed, [dawn], right + " Won 156 flakes.", "+156", true),
+            (closed, [dawn], right + " You got 156 back, 56 more than you put in.", "+56", true),
             (closed, [late], none, "−100", false),
-            (open, [late], "Your pick for Tuesday won 278 flakes.", "+278", true),
+            (open, [late], "No closing was up for Tuesday when we checked, so Open wins. You got 278 back, 178 more than you put in.", "+178", true),
             (open, [dawn], posted, "−100", false),
             (quarter, [struck, calm], "Tuesday doesn’t count. Your 250 flakes are back.", "250 back", false),
             (closed.selling(for: 100, in: evening), [dawn], right, "Sold for 100", false),

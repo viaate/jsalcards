@@ -1,17 +1,15 @@
 # The whole app for the App Store: project-widget.yml's (the app with its widgets and its live card in Messages), and on top
-# of it what alerts need: the part iOS hands each alert to before it shows it (Alerts/), Apple's leave to get alerts and to
-# ask iOS for an age range (App/Push.entitlements), and the storm card on the Lock Screen. XcodeGen makes
+# of it what alerts need: Apple's leave to get alerts and to ask iOS for an age range (App/Push.entitlements), and the storm
+# card on the Lock Screen. XcodeGen makes
 # ios/SnowlightWithAlerts.xcodeproj of it.
 #
 # A free Apple account cannot sign any of this, so tools/phone.sh builds project-widget.yml and never this file. That app
-# finds no such part inside itself (SnowlightKit's Text/ThisApp.swift), shows no switch for alerts and asks for nothing.
+# does not say of itself that it may have a storm card (SnowlightKit's Text/ThisApp.swift), shows no switch for alerts and asks for nothing.
 include:
   - project-widget.yml
 name: SnowlightWithAlerts
 targets:
   Snowlight:
-    dependencies:
-      - target: SnowlightAlerts
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: App/Push.entitlements
@@ -22,28 +20,3 @@ targets:
           SNOWLIGHT_PUSH: development
         Release:
           SNOWLIGHT_PUSH: production
-  SnowlightAlerts:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: Alerts
-        excludes:
-          - Info.plist
-      - path: SnowlightKit/Sources/SnowlightKit/Alerts/AlertPicture.swift
-      - path: SnowlightKit/Sources/SnowlightKit/Net/DeviceClock.swift
-      - path: SnowlightKit/Sources/SnowlightKit/Net/SharedPlace.swift
-    dependencies:
-      - package: SnowlightCore
-    configFiles:
-      Debug: App.xcconfig
-      Release: App.xcconfig
-    settings:
-      base:
-        # An extension's identifier begins with its app's (App.xcconfig gives that).
-        PRODUCT_BUNDLE_IDENTIFIER: $(SNOWLIGHT_APP_ID).alerts
-        PRODUCT_NAME: SnowlightAlerts
-        GENERATE_INFOPLIST_FILE: "YES"
-        INFOPLIST_FILE: Alerts/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: Snowlight
-        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements
-        TARGETED_DEVICE_FAMILY: "1"

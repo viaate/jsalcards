@@ -640,7 +640,7 @@ final class MySchoolChanceTests: XCTestCase {
              "High chance", "−4°", "Wind chill at the bus stop", "4 degrees below zero", "Up from 41% last night",
              "Snow", "6 to 9 in", "Winter storm warning", "National Weather Service", "Active",
              "Why 62%", "Why 62%?", "Synthetic Middle School B", "Tuesday", "Back", "Winter storm warning", "National Weather Service", "Counts toward Tuesday’s 62%",
-             "A winter storm warning is out. Schools here sometimes close on days like this.",
+             "A winter storm warning is out.", "Schools here sometimes close on days like this.",
              "Wind chill at the bus stop", "4 degrees below zero", "7 AM CT", "Tuesday’s call", "Synthetic District One", "Not posted yet",
              "Winter storm warning", "This chance comes from Synthetic District One’s own past days like this. 3 in 10 of them had no school.", "30%",
              "Snow", "The forecast has 6 to 9 inches of snow overnight. That is more than most storms bring. We looked at its last 5 days with 6 inches of snow or more. It closed on 4 of them. So the chance goes up.", "+14",

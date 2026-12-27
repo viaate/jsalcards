@@ -33,6 +33,7 @@ final class TourWordsTests: XCTestCase {
         "detail": ["light-callit-detail.txt", "dark-callit-detail.txt"],
         "back": ["light-callit-back.txt", "dark-callit-back.txt"],
         "break": ["light-callit-break.txt", "dark-callit-break.txt"],
+        "town": ["light-callit-town.txt", "dark-callit-town.txt"],
     ]
 
     /// The friends' on the same page: by the states of `-tour.callit` and `-tour.friends`.
@@ -65,7 +66,7 @@ final class TourWordsTests: XCTestCase {
         "tour-now-closed": ["light-myschool-now-closed.txt"],
         "tour-now-delayed": ["light-myschool-now-delayed.txt"],
         "tour-now-nothing": ["light-myschool-now-nothing.txt"],
-        "tour-now-chance": ["light-myschool-now-chance.txt", "light-myschool-now-why.txt"],
+        "tour-now-chance": ["light-myschool-now-chance.txt", "light-myschool-now-why.txt", "light-myschool-now-why-rows.txt"],
     ]
 
     /// Each file is the models' words, one to a line, and nothing else.
@@ -143,7 +144,7 @@ final class TourWordsTests: XCTestCase {
         let page = try XCTUnwrap(details.why)
         XCTAssertNil(page.alert)
         XCTAssertEqual(page.parts.map { $0.title.drawnString }, ["No winter alert before school"])
-        let sentence = try XCTUnwrap(page.sentence?.drawnString)
+        let sentence = try XCTUnwrap(page.whole)
         XCTAssertEqual(sentence, "A winter advisory starts at 10\u{00A0}AM. Most schools decide before then, so it does not raise this chance.")
         let said = try GoldenFile.family("late-alert").cases.compactMap { kindOf($0) }.filter { $0.kind == "said" }
         XCTAssertTrue(said.contains { $0.entries.last?.text == sentence }, "the site never says it")
@@ -160,8 +161,8 @@ final class TourWordsTests: XCTestCase {
         let page = try XCTUnwrap(details.why)
         XCTAssertNil(page.alert)
         XCTAssertEqual(page.total.value.drawnString, "14%")
-        XCTAssertEqual(page.sentence?.drawnString.hasPrefix("School was off the day before, and it stays below freezing."), true)
-        XCTAssertEqual(page.sentence?.drawnString.hasSuffix("If the watch turns into a warning, this chance goes up."), true)
+        XCTAssertEqual(page.whole?.hasPrefix("School was off the day before, and it stays below freezing."), true)
+        XCTAssertEqual(page.whole?.hasSuffix("If the watch turns into a warning, this chance goes up."), true)
         try hold(Self.after, to: model)
     }
 
@@ -267,11 +268,11 @@ final class TourWordsTests: XCTestCase {
             "free": ["Closed or open Monday?", "Closed", "3%", "Open", "97%", "Picks close at 9 PM"],
             "first": tiles + ["Picks close at 10 PM"],
             "picked": tiles + ["50", "100", "250", "Picks close at 9 PM"],
-            "chosen": tiles + ["50", "100", "250", "Put 100, win 156", "Lose 100 if you’re wrong"],
+            "chosen": tiles + ["50", "100", "250", "Put 100, get 156", "Lose 100 if you’re wrong"],
             "used": tiles + ["You used all 12 flake nights this year"],
             "on": ["Closed or open Tuesday?", "Closed", "79%", "Open", "21%", "100 on Closed", "64% → 79%", "Sell for 123"],
             "sold": ["Closed or open Tuesday?", "Closed", "79%", "Open", "21%", "Sold for 123. Your pick still counts."],
-            "won": ["You were right", "+156", "Your picks", "14 of 17 right"],
+            "won": ["You were right", "+56", "Your picks", "14 of 17 right"],
             "closed": tiles + ["You’ll know by Tuesday afternoon", "Your picks", "2 of 3 right"],
             "waits": ["No pick yet", "Come back the night before school", "Your picks", "2 of 3 right"],
             "told": ["Not this time", "−100"] + tiles + ["Picks close at 10 PM"],
@@ -279,6 +280,7 @@ final class TourWordsTests: XCTestCase {
             "back": ["Called off", "100 back"] + tiles + ["Picks close at 10 PM"],
             "asks": ["Was your school closed Monday?", "Yes", "No"] + tiles,
             "break": ["No pick tonight", "Come back Sunday, Jan 3", "Your picks", "12 of 15 right"],
+            "town": ["Closed or open Wednesday?", "Closed", "41%", "Open", "59%", "50", "100", "250", "Picks close at 9 PM"],
             "how": ["You were right"] + tiles + ["Picks close at 9 PM"],
             "rules": ["You were right"] + tiles + ["Picks close at 9 PM"],
         ]
@@ -352,9 +354,9 @@ final class TourWordsTests: XCTestCase {
         let isSure = ["unpicked", "sure"].contains(state)
         let story = isSure || ["picked", "chosen", "on", "sold", "won", "used", "how", "rules"].contains(state)
         var book = try XCTUnwrap(CallItBook.decode(Data(try XCTUnwrap(Self.books[state], state).utf8)), state)
-        var at = try input(isSure ? "tour-callit-sure" : story ? "tour-callit-storm" : state == "free" ? "tour-callit-calm" : state == "waits" ? "tour-closed" : state == "break" ? "tour-callit-break" : "tour-callit")
+        var at = try input(isSure ? "tour-callit-sure" : story ? "tour-callit-storm" : state == "free" ? "tour-callit-calm" : state == "waits" ? "tour-closed" : state == "break" ? "tour-callit-break" : state == "town" ? "tour-callit-town" : "tour-callit")
         book = book.seen(at)
-        if story && !["how", "rules", "unpicked"].contains(state) || state == "closed" {
+        if story && !["how", "rules", "unpicked"].contains(state) || ["closed", "town"].contains(state) {
             book = book.picking(.closed, in: at)
         }
         if ["on", "sold", "won"].contains(state) {
@@ -395,6 +397,7 @@ final class TourWordsTests: XCTestCase {
             "closed": #"{"version":1,"flakes":1340,"streak":2,"open":[],"past":["# + four,
             // From before the winter break: a result shows for a week.
             "waits": #"{"version":1,"flakes":1340,"streak":2,"open":[],"past":["# + old,
+            "town": #"{"version":1,"flakes":1340,"streak":2,"open":[],"past":["# + old,
             "told": #"{"version":1,"flakes":1240,"streak":0,"open":[],"past":["#
                 + school + #""2027-01-11","closed":true,"percent":58,"right":false,"ended":2},"# + four,
             "asks": #"{"version":1,"flakes":1240,"streak":2,"open":["# + monday + #"],"past":["# + four,

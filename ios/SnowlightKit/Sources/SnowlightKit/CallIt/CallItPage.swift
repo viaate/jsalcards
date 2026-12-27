@@ -107,11 +107,18 @@ struct CallItScreen: View {
     @State private var chosen: Int?
     /// Counts the taps that bring the card with the flakes, or make it longer: it is to be seen whole over the tab bar.
     @State private var shows = 0
+    /// Counts the taps that put flakes on, and whether the last one was less than a second ago: a second tap in the same
+    /// place finds the button that sells them, and is no wish to sell.
+    @State private var puts = 0
+    @State private var hasJustPut = false
     /// What the "?" has opened; nil for nothing.
     @State private var help: CallItHelpPage?
     /// Whether the page is scrolled over the map's callout.
     @State private var hidesCallout = false
     private let showsDetail: Bool
+
+    /// How long after flakes went on a tap on the button that sells them does nothing.
+    private static let sellsAfter = Duration.seconds(1)
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -166,6 +173,12 @@ struct CallItScreen: View {
         .environment(\.pageShows, shows)
         .modifier(CallItHelpSheet(works: model.howItWorks, page: $help))
         .environment(\.friendsRing, friends?.ring ?? [])
+        .task(id: puts) {
+            guard hasJustPut, (try? await Task.sleep(for: CallItScreen.sellsAfter)) != nil else {
+                return
+            }
+            hasJustPut = false
+        }
         // An amount is chosen for one side, at one chance and with so many flakes: with another it is chosen no more.
         .onChange(of: model.question?.card?.amounts) {
             chosen = nil
@@ -241,8 +254,16 @@ struct CallItScreen: View {
                         chosen = amount.flakes
                         shows += 1
                     },
-                    put: put,
-                    sell: sell
+                    put: { amount in
+                        hasJustPut = true
+                        puts += 1
+                        put(amount)
+                    },
+                    sell: { sale in
+                        if !hasJustPut {
+                            sell(sale)
+                        }
+                    }
                 )
                 .padding(.top, CallItLength.askGap)
             }

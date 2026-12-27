@@ -1377,11 +1377,10 @@ const PRIVACY_FILES = [
   [`${APP}PrivacyInfo.xcprivacy`, PRIVACY_HOLDS.replace(' NSPrivacyAccessedAPITypes', `${PRIVACY_SENT} NSPrivacyAccessedAPITypes`) + PRIVACY_STORE_HOLDS + PRIVACY_CLOCK_HOLDS],
   [`${CARD}PrivacyInfo.xcprivacy`, PRIVACY_HOLDS + PRIVACY_STORE_HOLDS + PRIVACY_CLOCK_HOLDS],
   [WIDGET_PRIVACY, PRIVACY_HOLDS + PRIVACY_CLOCK_HOLDS],
-  ['ios/Alerts/PrivacyInfo.xcprivacy', PRIVACY_HOLDS],
 ];
 const WIDGET_NAMES = /(?<![A-Za-z0-9_])(?:Widget(?:Kit|Center|Bundle|Family)|TimelineProvider|forSecurityApplicationGroupIdentifier)(?![A-Za-z0-9_])/;
 /** What names either extension in a project file. */
-const WIDGET_IN_PROJECT = /widget|SnowlightAlerts|project-alerts|SNOWLIGHT_PUSH|LiveActivities|SnowlightCard|project-card|Card\/|URLTypes|app-extension|application-groups|CODE_SIGN_ENTITLEMENTS/i;
+const WIDGET_IN_PROJECT = /widget|project-alerts|SNOWLIGHT_PUSH|LiveActivities|SnowlightCard|project-card|Card\/|URLTypes|app-extension|application-groups|CODE_SIGN_ENTITLEMENTS/i;
 
 /**
  * (k) What the app sends, and what it keeps to be able to (alerts and friends). Six files hold it, and each piece of them
@@ -1399,7 +1398,7 @@ const INVITE_LINK = 'ios/SnowlightCore/Sources/SnowlightCore/Files/InviteLink.sw
 /** Where a mail to us goes, the one address any file may hold, and that file alone (rules core.link, signing.email). */
 const OUR_MAIL = ['hello', 'snowlightmap.com'].join('@');
 const ALERTS_KIT = 'ios/SnowlightKit/Sources/SnowlightKit/Alerts/';
-const ALERT_PICTURE = `${ALERTS_KIT}AlertPicture.swift`;
+const ALERT_SCHOOL = `${ALERTS_KIT}AlertSchool.swift`;
 const PHONE_NOTICES = `${ALERTS_KIT}PhoneNotices.swift`;
 const ALERTS_DESK = `${ALERTS_KIT}AlertsDesk.swift`;
 const STORM_CARDS = `${ALERTS_KIT}StormCards.swift`;
@@ -1409,7 +1408,7 @@ const STORM_OTHERS = ['ios/Widget/StormCard.swift', STORM_ATTRIBUTES, 'ios/Snowl
 /** The debug tour's one file that shows a notice, for its picture. */
 const TOUR_ALERTS = STORM_OTHERS[2];
 /** The rule of each. */
-const SENT_RULES = new Map([[ALERT_PICTURE, 'alerts.notices'], [PHONE_NOTICES, 'alerts.notices'], [ALERTS_DESK, 'alerts.desk'], [STORM_CARDS, 'alerts.storm'], [STORM_ATTRIBUTES, 'alerts.storm'], [SERVER_FETCHER, 'net.server'], [PHONE_KEYS, 'phone.keys'], [AGE_SHEET, 'phone.age'], [AGE_WAIT, 'phone.age'], [SERVER_ADDRESS, 'core.server'], [JOIN_LINK, 'core.card'], [INVITE_LINK, 'core.card']]);
+const SENT_RULES = new Map([[ALERT_SCHOOL, 'alerts.notices'], [PHONE_NOTICES, 'alerts.notices'], [ALERTS_DESK, 'alerts.desk'], [STORM_CARDS, 'alerts.storm'], [STORM_ATTRIBUTES, 'alerts.storm'], [SERVER_FETCHER, 'net.server'], [PHONE_KEYS, 'phone.keys'], [AGE_SHEET, 'phone.age'], [AGE_WAIT, 'phone.age'], [SERVER_ADDRESS, 'core.server'], [JOIN_LINK, 'core.card'], [INVITE_LINK, 'core.card']]);
 /** The kit's two folders that may send a call and hold a key: the alerts and the friends. */
 const SENDERS = ['ios/SnowlightKit/Sources/SnowlightKit/Alerts/', 'ios/SnowlightKit/Sources/SnowlightKit/Friends/'];
 const SENT_TEXTS = [
@@ -1449,9 +1448,9 @@ const SENT_TEXTS = [
   [INVITE_LINK, "    init?(code: String, school id: String) {\n        guard isGroupCode(code), isSchoolId(id) else {\n            return nil\n        }\n        text = invitePage + code + \".\" + id\n    }\n", "an invitation of a code and a school's id alone", [["isGroupCode(code), ", ""]]],
   [INVITE_LINK, "    init?(ref: String) {\n        guard isFriendRef(ref), let address = URL(string: reportMail + ref) else {\n            return nil\n        }\n        self.address = address\n    }\n", "a report by the server's name for a person alone", [["isFriendRef(ref), ", ""], ["reportMail + ref", "ref"]]],
   // The alerts and the storm card.
-  [ALERT_PICTURE, "enum AlertPicture {\n    static func school(of content: UNNotificationContent) -> HomeSchool? {\n        guard JSONSerialization.isValidJSONObject(content.userInfo), let body = try? JSONSerialization.data(withJSONObject: content.userInfo) else {\n            return nil\n        }\n        return PhoneAlert(body)?.school\n    }\n\n    static func added(to content: UNNotificationContent) -> UNNotificationContent {\n        guard let school = AlertPicture.school(of: content), let picture = SharedPlace.picture(of: school),\n              let changed = content.mutableCopy() as? UNMutableNotificationContent else {\n            return content\n        }\n        let file: URL = FileManager.default.temporaryDirectory.appending(component: \"school.png\")\n        guard (try? picture.write(to: file, options: .atomic)) != nil, let shown = try? UNNotificationAttachment(identifier: \"school\", url: file) else {\n            return content\n        }\n        changed.attachments = [shown]\n        return changed\n    }\n}\n", "an alert's school read, and that school's own picture put beside its words, from the shared folder alone", [["SharedPlace.picture(of: school)", "try? Data(contentsOf: other)"], ["return PhoneAlert(body)?.school", "return nil"]]],
+  [ALERT_SCHOOL, "enum AlertSchool {\n    static func of(_ content: UNNotificationContent) -> HomeSchool? {\n        guard JSONSerialization.isValidJSONObject(content.userInfo), let body = try? JSONSerialization.data(withJSONObject: content.userInfo) else {\n            return nil\n        }\n        return PhoneAlert(body)?.school\n    }\n}\n", "an alert's school read, and nothing put beside its words", [["return PhoneAlert(body)?.school", "return nil"]]],
   [PHONE_NOTICES, "@MainActor\nenum PhoneNotices {\n    static func ask() async -> Bool {\n        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true\n    }\n\n    static func isAllowed() async -> Bool? {\n        let word: UNAuthorizationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus\n        switch word {\n        case .notDetermined:\n            return nil\n        case .denied:\n            return false\n        default:\n            return true\n        }\n    }\n\n    static func register() {\n        UIApplication.shared.registerForRemoteNotifications()\n    }\n\n    static func unregister() {\n        UIApplication.shared.unregisterForRemoteNotifications()\n    }\n\n    static func name() {\n        let school = UNNotificationCategory(\n            identifier: \"SCHOOL\", actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: giveNoticeName(AlertsModel.hidden), options: []\n        )\n        UNUserNotificationCenter.current().setNotificationCategories([school])\n    }\n}\n", "what alerts ask of iOS: leave to show them, with no number on the app's icon, Apple's address, and the words of a hidden one", [["options: [.alert, .sound]", "options: [.alert, .sound, .badge]"], ["\"SCHOOL\"", "\"OTHER\""], ["unregisterForRemoteNotifications", "registerForRemoteNotifications"]]],
-  [PHONE_NOTICES, "public final class SnowlightPhone: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {\n    public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {\n        UNUserNotificationCenter.current().delegate = self\n        AlertsDesk.shared.wake()\n        return true\n    }\n\n    public func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {\n        AlertsDesk.shared.hear(address: deviceToken)\n    }\n\n    public func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {\n        AlertsDesk.shared.hear(address: nil)\n    }\n\n    public func userNotificationCenter(\n        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,\n        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void\n    ) {\n        guard AlertPicture.school(of: notification.request.content) != nil else {\n            completionHandler([])\n            return\n        }\n        AlertsDesk.shared.cameIn()\n        completionHandler([.banner, .list, .sound])\n    }\n\n    public func userNotificationCenter(\n        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void\n    ) {\n        if let school = AlertPicture.school(of: response.notification.request.content) {\n            AlertsDesk.shared.open(school)\n        }\n        completionHandler()\n    }\n}\n", "what iOS tells the app of its alerts: its address, one that comes while the app is open, and one that is tapped", [["completionHandler([])", "completionHandler([.banner])"], ["        AlertsDesk.shared.cameIn()\n", ""]]],
+  [PHONE_NOTICES, "public final class SnowlightPhone: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {\n    public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {\n        UNUserNotificationCenter.current().delegate = self\n        AlertsDesk.shared.wake()\n        return true\n    }\n\n    public func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {\n        AlertsDesk.shared.hear(address: deviceToken)\n    }\n\n    public func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {\n        AlertsDesk.shared.hear(address: nil)\n    }\n\n    public func userNotificationCenter(\n        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,\n        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void\n    ) {\n        guard AlertSchool.of(notification.request.content) != nil else {\n            completionHandler([])\n            return\n        }\n        AlertsDesk.shared.cameIn()\n        completionHandler([.banner, .list, .sound])\n    }\n\n    public func userNotificationCenter(\n        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void\n    ) {\n        if let school = AlertSchool.of(response.notification.request.content) {\n            AlertsDesk.shared.open(school)\n        }\n        completionHandler()\n    }\n}\n", "what iOS tells the app of its alerts: its address, one that comes while the app is open, and one that is tapped", [["completionHandler([])", "completionHandler([.banner])"], ["        AlertsDesk.shared.cameIn()\n", ""]]],
   [STORM_CARDS, "@MainActor\nenum StormCards {\n    private static var isOn = false\n    private static var watching: [Task<Void, Never>] = []\n\n    static var start: Data? {\n        ActivityAuthorizationInfo().areActivitiesEnabled ? Activity<StormMorning>.pushToStartToken : nil\n    }\n\n    static func set(isOn next: Bool) {\n        isOn = next\n        tidy()\n    }\n\n    static func watch(_ changed: @escaping @MainActor () -> Void) {\n        guard watching.isEmpty else {\n            return\n        }\n        watching = [\n            Task {\n                for await _ in Activity<StormMorning>.pushToStartTokenUpdates {\n                    changed()\n                }\n            },\n            Task {\n                for await _ in Activity<StormMorning>.activityUpdates {\n                    tidy()\n                }\n            },\n        ]\n    }\n\n    private static func tidy() {\n        let there: [Activity<StormMorning>] = Activity<StormMorning>.activities\n        let shown: [StormMorning.Shown] = there.map { one in\n            StormMorning.Shown(one.attributes, one.content.state, isThere: one.activityState == ActivityState.active || one.activityState == ActivityState.stale)\n        }\n        for at in StormMorning.extra(shown, isOn: isOn) {\n            let one = there[at]\n            Task {\n                await one.end(nil, dismissalPolicy: ActivityUIDismissalPolicy.immediate)\n            }\n        }\n    }\n}\n", "the storm cards on this phone: Apple's address to start one, and those ended that should not be there; none is started", [["StormMorning.extra(shown, isOn: isOn)", "there.indices"], ["ActivityAuthorizationInfo().areActivitiesEnabled ? ", "true ? "]]],
   [STORM_ATTRIBUTES, "extension StormMorning: @retroactive ActivityAttributes {}\n", "the storm card as iOS knows it, by its one name", [["extension StormMorning", "extension Other"]]],
   [ALERTS_DESK, "    private let store: UserDefaults = .standard\n", "the settings store, for the choices and what was sent", [["private let store", "let store"]]],
@@ -1477,24 +1476,19 @@ const SENT_NAMES = [
 ];
 
 /**
- * (k) The part of the app that iOS hands an alert to (rule alerts.part): its folder, what it and the app may ask Apple for,
- * and project-alerts.yml, which adds to project-widget.yml's app this part, those rights and the storm card and no more.
+ * (k) The form of the app that gets alerts (rule alerts.part): what it may ask Apple for, and project-alerts.yml, which adds
+ * to project-widget.yml's app those rights and the storm card and no more. The app knows itself by the storm card's setting.
  */
-const ALERTS = 'ios/Alerts/';
-const ALERTS_PLIST = `${ALERTS}Info.plist`;
-const ALERTS_PRIVACY = `${ALERTS}PrivacyInfo.xcprivacy`;
-const ALERTS_FILES = new Set([`${ALERTS}AlertPart.swift`, ALERTS_PLIST, ALERTS_PRIVACY]);
-const ALERTS_BUNDLE = 'SnowlightAlerts.appex';
 const ALERTS_PROJECT = 'ios/project-alerts.yml';
 const PUSH_RIGHTS = `${APP}Push.entitlements`;
 const PUSH_RIGHTS_HOLDS = 'aps-environment $(SNOWLIGHT_PUSH) com.apple.developer.declared-age-range com.apple.developer.usernotifications.time-sensitive com.apple.security.application-groups group.$(SNOWLIGHT_APP_ID)';
-const ALERTS_PLIST_HOLDS = 'NSExtension NSExtensionPointIdentifier com.apple.usernotifications.service NSExtensionPrincipalClass AlertPart SnowlightGroup group.$(SNOWLIGHT_APP_ID)';
 const ALERTS_APP_LINES = [
-  'include:', '  - project-widget.yml', 'name: SnowlightWithAlerts', 'targets:', '  Snowlight:', '    dependencies:', '      - target: SnowlightAlerts',
+  'include:', '  - project-widget.yml', 'name: SnowlightWithAlerts', 'targets:', '  Snowlight:',
   '    settings:', '      base:', '        CODE_SIGN_ENTITLEMENTS: App/Push.entitlements', '        INFOPLIST_KEY_NSSupportsLiveActivities: "YES"',
-  '      configs:', '        Debug:', '          SNOWLIGHT_PUSH: development', '        Release:', '          SNOWLIGHT_PUSH: production', '  SnowlightAlerts:',
+  '      configs:', '        Debug:', '          SNOWLIGHT_PUSH: development', '        Release:', '          SNOWLIGHT_PUSH: production',
 ];
-const FORM_HAS_ALERTS = asWritten(`static let hasAlerts: Bool = { guard let parts = Bundle.main.builtInPlugInsURL else { return false } return (try? parts.appending(component: "${ALERTS_BUNDLE}").checkResourceIsReachable()) == true }()`);
+const STORM_SETTING = 'NSSupportsLiveActivities';
+const FORM_HAS_ALERTS = asWritten(`static let hasAlerts: Bool = Bundle.main.object(forInfoDictionaryKey: "${STORM_SETTING}") as? Bool == true`);
 
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
 const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'SnowlightWithWidget.xcodeproj', 'SnowlightWithAlerts.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
@@ -1521,7 +1515,7 @@ function isOtherWorkflow(path) {
 }
 
 function isViewCode(path) {
-  return path.endsWith('.swift') && (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD) || path.startsWith(WIDGET_DIR) || path.startsWith(ALERTS)) && !path.includes('/Tour/');
+  return path.endsWith('.swift') && (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD) || path.startsWith(WIDGET_DIR)) && !path.includes('/Tour/');
 }
 
 /** The debug tour: the one part of the kit and the app that the words rules leave alone. */
@@ -2166,7 +2160,7 @@ function checkTree(files, banned) {
         if (path === THIS_INSTALL && !literal.interpolated && THIS_INSTALL_WORDS.has(literal.value)) {
           continue;
         }
-        if (path === THIS_APP && !literal.interpolated && [CARD_BUNDLE, ALERTS_BUNDLE].includes(literal.value)) continue;
+        if (path === THIS_APP && !literal.interpolated && [CARD_BUNDLE, STORM_SETTING].includes(literal.value)) continue;
         // (k) What is sent and kept: the literals of the pieces, each held whole.
         if (SENT_RULES.has(path) && !literal.interpolated && isInSent(path, swift, literal.line)) continue;
         // (i) The widgets' own name in iOS, and the line of the Info.plist that names the shared folder.
@@ -2323,7 +2317,7 @@ function checkTree(files, banned) {
       checkUnsafe(path, swift, hit);
     }
 
-    if (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD) || path.startsWith(WIDGET_DIR) || path.startsWith(ALERTS)) {
+    if (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD) || path.startsWith(WIDGET_DIR)) {
       // (b) The kit and the app see SnowlightCore only through what it makes public.
       for (const found of matches(swift.code, PRIVATE_IMPORT)) {
         hit('view.import', path, found.line, `${found.text}: an attribute that sees past what SnowlightCore makes public`);
@@ -2498,7 +2492,7 @@ function checkInstall(path, swift, hit) {
     const spans = path === SHOWN ? formSpans(swift.code, [NOTICE_WORDS]) : [];
     // The alerts of the server's: their two files in the kit, inside their pieces, and the debug tour's one file.
     if (path === TOUR_ALERTS) spans.push(...matches(swift.code, NOTICE_NAMES).filter((found) => !/Remote/.test(found.text)).map((found) => [found.match.index, found.match.index + 1]));
-    if (path === ALERT_PICTURE || path === PHONE_NOTICES) spans.push(...sentSpans(path, swift), ...formSpans(swift.code, [/^import UserNotifications$/m]));
+    if (path === ALERT_SCHOOL || path === PHONE_NOTICES) spans.push(...sentSpans(path, swift), ...formSpans(swift.code, [/^import UserNotifications$/m]));
     if (path === SHOWN && spans.length > 2) hit('phone.install', path, 0, 'the words of a notice are given once, in one function');
     for (const found of matches(swift.code, NOTICE_NAMES)) {
       if (spans.some(([from, to]) => found.match.index >= from && found.match.index < to)) continue;
@@ -2578,7 +2572,7 @@ function checkWidget(files, hit) {
           if (/^SharedPlace\.picture\(of:/.test(rest) || (path.startsWith(PICTURE_DIR) && /^SharedPlace\.put\(picture:/.test(rest))) continue;
           // And whether there is a folder to keep one in, for the one store of them.
           if (path === SCHOOL_PICTURES && FORM_CAN_KEEP.test(rest)) continue;
-          if (/^SharedPlace\.picture\(of:/.test(rest) || ((path.startsWith(PICTURE_DIR) || path === TOUR_ALERTS) && /^SharedPlace\.put\(picture:/.test(rest))) continue;
+          if (/^SharedPlace\.picture\(of:/.test(rest) || (path.startsWith(PICTURE_DIR) && /^SharedPlace\.put\(picture:/.test(rest))) continue;
           hit('widget.lock', path, found.line, 'the folder shared with the widgets, used outside Net/KeptFiles.swift and Shell/LockWidgets.swift');
         }
       }
@@ -2805,32 +2799,20 @@ function checkSent(path, swift, hit) {
 
 /** (k) Rule alerts.part. */
 function checkAlertsPart(files, hit) {
-  for (const path of files.keys()) {
-    if (path.startsWith(ALERTS) && !ALERTS_FILES.has(path)) hit('alerts.part', path, 0, `the alerts' folder holds ${[...ALERTS_FILES].map((one) => one.slice(ALERTS.length)).join(', ')} and no other file`);
-  }
-  for (const [path, whole, what] of [
-    [PUSH_RIGHTS, PUSH_RIGHTS_HOLDS, 'what the app asks Apple for'],
-    [ALERTS_PLIST, ALERTS_PLIST_HOLDS, "the alerts' part, which asks for no permission"],
-  ]) {
-    const text = files.get(path);
-    if (typeof text !== 'string') continue;
-    const said = text.replace(/<[^>]*>/g, ' ').trim().replace(/\s+/g, ' ');
-    if (said !== whole) hit('alerts.part', path, 0, `it holds '${said}', not ${what} ('${whole}')`);
+  const rights = files.get(PUSH_RIGHTS);
+  if (typeof rights === 'string') {
+    const said = rights.replace(/<[^>]*>/g, ' ').trim().replace(/\s+/g, ' ');
+    if (said !== PUSH_RIGHTS_HOLDS) hit('alerts.part', PUSH_RIGHTS, 0, `it holds '${said}', not what the app asks Apple for ('${PUSH_RIGHTS_HOLDS}')`);
   }
   const app = files.get(THIS_APP);
   if (typeof app === 'string' && formSpans(readSwift(app).uncommented, [FORM_HAS_ALERTS]).length !== 1) {
-    hit('alerts.part', THIS_APP, 0, `it looks for ${ALERTS_BUNDLE} inside the app in one form`);
+    hit('alerts.part', THIS_APP, 0, `it reads ${STORM_SETTING} of the app in one form`);
   }
   if (typeof files.get(ALERTS_PROJECT) !== 'string') return;
   const lines = withoutComments(ALERTS_PROJECT, files.get(ALERTS_PROJECT)).split('\n').map((line) => line.trimEnd()).filter((line) => line !== '');
-  ALERTS_APP_LINES.forEach((line, index) => {
-    if (lines[index] !== line) hit('alerts.part', ALERTS_PROJECT, 0, `line ${index + 1} without its comments is '${lines[index] ?? ''}', not '${line}': it adds to the app the part for alerts, its rights and the storm card alone`);
-  });
-  for (const line of lines.slice(ALERTS_APP_LINES.length)) {
-    if (!line.startsWith('    ')) hit('alerts.part', ALERTS_PROJECT, 0, `'${line.trim()}': another target, a scheme or a setting of the whole project after the alerts' part`);
-    if (/INFOPLIST_KEY_NS/.test(line)) hit('alerts.part', ALERTS_PROJECT, 0, `'${line.trim()}': the alerts' part asks for no permission`);
-    if (/package: SnowlightKit/.test(line)) hit('alerts.part', ALERTS_PROJECT, 0, `'${line.trim()}': the whole kit, with the map's engine, in the alerts' part`);
-    if (/ENTITLEMENTS/.test(line) && line.trim() !== 'CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements') hit('alerts.part', ALERTS_PROJECT, 0, `'${line.trim()}': the alerts' part shares the widgets' folder and is allowed nothing else`);
+  for (let index = 0; index < Math.max(lines.length, ALERTS_APP_LINES.length); index += 1) {
+    const line = ALERTS_APP_LINES[index] ?? '';
+    if (lines[index] !== line) hit('alerts.part', ALERTS_PROJECT, 0, `line ${index + 1} without its comments is '${lines[index] ?? ''}', not '${line}': it adds to the app the rights alerts need and the storm card alone`);
   }
 }
 
@@ -4406,22 +4388,19 @@ const CARD_CLEAN = new Map([
 ]);
 const CARD_PLIST_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>NSExtension</key>\n\t<dict>\n\t\t<key>NSExtensionPointIdentifier</key>\n\t\t<string>com.apple.message-payload-provider</string>\n\t\t<key>NSExtensionPrincipalClass</key>\n\t\t<string>CardViewController</string>\n\t</dict>\n</dict>\n</plist>\n';
 const CARD_OPENS_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Viewer</string>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>school</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>snowlight</string>\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n\t<key>SnowlightGroup</key>\n\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n</dict>\n</plist>\n';
-const THIS_APP_CLEAN = `import Foundation\n\nenum ThisApp {\n    static let hasCard: Bool = {\n        guard let parts = Bundle.main.builtInPlugInsURL else {\n            return false\n        }\n        return (try? parts.appending(component: "${CARD_BUNDLE}").checkResourceIsReachable()) == true\n    }()\n    static let hasAlerts: Bool = {\n        guard let parts = Bundle.main.builtInPlugInsURL else {\n            return false\n        }\n        return (try? parts.appending(component: "${ALERTS_BUNDLE}").checkResourceIsReachable()) == true\n    }()\n}\n`;
+const THIS_APP_CLEAN = `import Foundation\n\nenum ThisApp {\n    static let hasCard: Bool = {\n        guard let parts = Bundle.main.builtInPlugInsURL else {\n            return false\n        }\n        return (try? parts.appending(component: "${CARD_BUNDLE}").checkResourceIsReachable()) == true\n    }()\n    static let hasAlerts: Bool = Bundle.main.object(forInfoDictionaryKey: "${STORM_SETTING}") as? Bool == true\n}\n`;
 /** (k) The clean files of what is sent and kept: their imports, and their pieces one after another. */
 const SENT_CLEAN = new Map([
   [SERVER_FETCHER, ['import Foundation\nimport SnowlightCore\n']], [PHONE_KEYS, ['import Foundation\nimport Security\nimport SnowlightCore\n']],
   [AGE_SHEET, ['import DeclaredAgeRange\nimport SnowlightCore\nimport SwiftUI\n']], [SERVER_ADDRESS, ['import Foundation\n']], [JOIN_LINK, ['import Foundation\n']], [INVITE_LINK, ['import Foundation\n']],
   [AGE_SHEET, ['import DeclaredAgeRange\nimport SnowlightCore\nimport SwiftUI\n']], [AGE_WAIT, ['import UIKit\n']], [ALERTS_DESK, ['import Foundation\nimport SnowlightCore\n']],
-  [ALERT_PICTURE, ['import Foundation\nimport SnowlightCore\nimport UserNotifications\n']], [PHONE_NOTICES, ['import SnowlightCore\nimport UIKit\nimport UserNotifications\n']],
+  [ALERT_SCHOOL, ['import Foundation\nimport SnowlightCore\nimport UserNotifications\n']], [PHONE_NOTICES, ['import SnowlightCore\nimport UIKit\nimport UserNotifications\n']],
   [STORM_CARDS, ['import ActivityKit\nimport Foundation\nimport SnowlightCore\n']], [STORM_ATTRIBUTES, ['import ActivityKit\nimport SnowlightCore\n']], [SERVER_ADDRESS, ['import Foundation\n']], [JOIN_LINK, ['import Foundation\n']],
 ].map(([path, [imports]]) => [path, imports + SENT_TEXTS.filter(([file]) => file === path).map((one) => one[1]).join('\n')]));
 const plistOf = (words) => `<plist version="1.0">${words.split(' ').map((word) => `<string>${word}</string>`).join('')}</plist>\n`;
 const ALERTS_CLEAN = new Map([
-  [`${ALERTS}AlertPart.swift`, 'import UserNotifications\n\n@objc(AlertPart)\nfinal class AlertPart: UNNotificationServiceExtension {\n}\n'],
-  [ALERTS_PLIST, plistOf(ALERTS_PLIST_HOLDS)],
-  [ALERTS_PRIVACY, plistOf(PRIVACY_HOLDS)],
   [PUSH_RIGHTS, plistOf(PUSH_RIGHTS_HOLDS)],
-  [ALERTS_PROJECT, `# alerts\n${ALERTS_APP_LINES.join('\n')}\n    type: app-extension\n    settings:\n      base:\n        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements\n`],
+  [ALERTS_PROJECT, `# alerts\n${ALERTS_APP_LINES.join('\n')}\n`],
 ]);
 /** The widgets' own files as they are: each form is broken in them. */
 const WIDGET_CLEAN = new Map([
@@ -5420,7 +5399,7 @@ SAMPLES.push(
   { name: "a notice of the kit's own in Alerts/PhoneNotices.swift", rules: ['phone.install'], files: [[PHONE_NOTICES, `${SENT_CLEAN.get(PHONE_NOTICES)}let other = UNMutableNotificationContent()\n`]] },
   { name: 'iOS asked for leave once more in Alerts/PhoneNotices.swift', rules: ['alerts.notices'], files: [[PHONE_NOTICES, `${SENT_CLEAN.get(PHONE_NOTICES)}func again(_ center: Center) async {\n    _ = try? await center.requestAuthorization(options: [])\n}\n`]] },
   { name: "a notice in another file of the kit's Alerts/", rules: ['phone.install'], files: [[`${ALERTS_KIT}Other.swift`, 'import SnowlightCore\nlet other = UNMutableNotificationContent()\n']] },
-  { name: 'words written in Alerts/AlertPicture.swift', rules: ['alerts.notices', 'words.literal'], files: [[ALERT_PICTURE, `${SENT_CLEAN.get(ALERT_PICTURE)}let line = "Closed"\n`]] },
+  { name: 'words written in Alerts/AlertSchool.swift', rules: ['alerts.notices', 'words.literal'], files: [[ALERT_SCHOOL, `${SENT_CLEAN.get(ALERT_SCHOOL)}let line = "Closed"\n`]] },
   { name: "a notice from a server asked for in the debug tour", rules: ['phone.install'], files: [[TOUR_ALERTS, '#if DEBUG\nlet asked = app.registerForRemoteNotifications()\n#endif\n']] },
   { name: "the app's own object read once more in Age/AgeWait.swift", rules: ['view.device'], files: [[AGE_WAIT, `${SENT_CLEAN.get(AGE_WAIT)}let icon = UIApplication.shared.alternateIconName\n`]] },
   { name: 'a storm card started by the kit', rules: ['alerts.storm'], files: [[STORM_CARDS, `${SENT_CLEAN.get(STORM_CARDS)}let made = try? Activity.request(attributes: card, content: content)\n`]] },
@@ -5433,15 +5412,11 @@ SAMPLES.push(
   { name: "another person's mail in Files/InviteLink.swift", rules: ['signing.email'], files: [[INVITE_LINK, `${SENT_CLEAN.get(INVITE_LINK)}// ${EMAIL_LIKE}\n`]] },
   { name: 'a second mail in Files/InviteLink.swift', rules: ['core.link'], files: [[INVITE_LINK, `${SENT_CLEAN.get(INVITE_LINK)}private let other = "mailto:"\n`]] },
   { name: 'our mail in another file', rules: ['signing.email'], files: [[CORE_FILE, `// ${OUR_MAIL}\n`]] },
-  { name: "another file in the alerts' folder", rules: ['alerts.part'], files: [[`${ALERTS}Other.swift`, 'import Foundation\n']] },
-  { name: "words written in the alerts' part", rules: ['words.literal'], files: [[`${ALERTS}AlertPart.swift`, `${ALERTS_CLEAN.get(`${ALERTS}AlertPart.swift`)}let line = "Closed"\n`]] },
-  { name: "a request in the alerts' part", rules: ['view.network'], files: [[`${ALERTS}AlertPart.swift`, `${ALERTS_CLEAN.get(`${ALERTS}AlertPart.swift`)}let other = URLSession.shared\n`]] },
   { name: 'one more right for the app', rules: ['alerts.part'], says: 'what the app asks Apple for', files: [[PUSH_RIGHTS, plistOf(`${PUSH_RIGHTS_HOLDS} com.apple.developer.healthkit`)]] },
-  { name: "a permission asked for by the alerts' part", rules: ['alerts.part'], says: 'which asks for no permission', files: [[ALERTS_PLIST, plistOf(`NSContactsUsageDescription Friends ${ALERTS_PLIST_HOLDS}`)]] },
-  { name: "the alerts' project without its part", rules: ['alerts.part'], files: [[ALERTS_PROJECT, altered(ALERTS_CLEAN.get(ALERTS_PROJECT), '  SnowlightAlerts:\n', '')]] },
-  { name: "the alerts' part with the app's own rights", rules: ['alerts.part'], files: [[ALERTS_PROJECT, altered(ALERTS_CLEAN.get(ALERTS_PROJECT), 'Widget/AppGroup.entitlements', 'App/Push.entitlements')]] },
-  { name: 'the alerts in the plain project', rules: ['widget.lock'], files: [['ios/project.yml', 'targets:\n  SnowlightAlerts:\n    platform: iOS\n']] },
-  { name: 'the part for alerts looked for under another name', rules: ['alerts.part', 'words.literal'], files: [[THIS_APP, altered(THIS_APP_CLEAN, ALERTS_BUNDLE, 'Other.appex')]] },
+  { name: "the alerts' project without the storm card", rules: ['alerts.part'], files: [[ALERTS_PROJECT, altered(ALERTS_CLEAN.get(ALERTS_PROJECT), '        INFOPLIST_KEY_NSSupportsLiveActivities: "YES"\n', '')]] },
+  { name: "another target in the alerts' project", rules: ['alerts.part'], says: 'the storm card alone', files: [[ALERTS_PROJECT, `${ALERTS_CLEAN.get(ALERTS_PROJECT)}  Other:\n    platform: iOS\n`]] },
+  { name: 'the alerts in the plain project', rules: ['widget.lock'], files: [['ios/project.yml', 'targets:\n  Snowlight:\n    settings:\n      base:\n        SNOWLIGHT_PUSH: production\n']] },
+  { name: 'the form with alerts known by another setting', rules: ['alerts.part', 'words.literal'], files: [[THIS_APP, altered(THIS_APP_CLEAN, STORM_SETTING, 'OtherSetting')]] },
   { name: 'the shared folder asked for by the pictures in another way', rules: ['widget.lock'], files: [[SCHOOL_PICTURES, view('let folder = SharedPlace.folder() != nil ? more : none')]] },
   { name: 'whether the shared folder is there, asked by another file of the pictures', rules: ['widget.lock'], files: [[`${PICTURE_DIR}PicturePicker.swift`, view('let canKeep = SharedPlace.folder() != nil')]] },
   { name: "a school's picture put there by another view", rules: ['widget.lock'], files: [[VIEW, view('let kept = SharedPlace.put(picture: nil, of: school)')]] },

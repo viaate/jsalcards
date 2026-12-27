@@ -85,6 +85,16 @@ final class ChanceDetailsTests: XCTestCase {
         )
     }
 
+    /// The whole of the site's one plain reason, by the sum's own code, which testEveryCaseAsTheSite holds to the site.
+    private func reason(of one: Case) throws -> String? {
+        let night = one.detail.night.flatMap { nightShows($0, now: one.now) ? $0 : nil }
+        let moved = try one.detail.previous.flatMap { try ChanceWords.moved($0, current: one.headline.noSchool, now: one.now, one.zones) }
+        return ChanceSum.why(chance: one.headline.noSchool, ChanceWords.LineContext(
+            detail: one.detail, day: one.headline.day, district: one.district, state: one.state, now: one.now, zones: one.zones, night: night != nil,
+            moved: moved == nil ? nil : one.detail.previous.flatMap { ChanceWords.way($0, current: one.headline.noSchool) }
+        ))?.headline
+    }
+
     /// The app's answer in the family's encoding.
     private func encoded(_ one: Case) throws -> GoldenValue {
         let moved = try one.detail.previous.flatMap { try ChanceWords.moved($0, current: one.headline.noSchool, now: one.now, one.zones) }
@@ -180,6 +190,7 @@ final class ChanceDetailsTests: XCTestCase {
         let family = try family()
         var nights = 0
         var whys = 0
+        var firsts: Set<String> = []
         for entries in family.cases {
             guard let one = try read(entries, family) else {
                 continue
@@ -194,6 +205,12 @@ final class ChanceDetailsTests: XCTestCase {
                 // Counted over other days than its own, a day claims no alert, and so has no row.
                 XCTAssertTrue(!model.rows.isEmpty || one.detail.why?.base.borrowed == true, "\(entries)")
                 XCTAssertFalse(why.parts.isEmpty, "\(entries)")
+                // The reason is all there, its first sentence on the page and the others behind a tap on it.
+                XCTAssertEqual(why.whole, try reason(of: one), "\(entries)")
+                if let first = why.sentence?.drawnString {
+                    firsts.insert(first)
+                    XCTAssertTrue(first.hasSuffix(".") && first.count <= 130 && !first.dropLast().contains(". "), first)
+                }
             }
             if let night = model.night {
                 nights += 1
@@ -212,6 +229,7 @@ final class ChanceDetailsTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(nights, 20)
         XCTAssertGreaterThanOrEqual(whys, 300)
+        XCTAssertGreaterThan(firsts.count, 5)
     }
 
     /// The Home Screen's widget says the night's snow by the same row, without its hour.
@@ -321,7 +339,9 @@ final class ChanceDetailsTests: XCTestCase {
             XCTAssertNil(now.why?.alert, key)
             if texts(was).contains(where: { $0.contains(" is out") }) {
                 over += 1
-                XCTAssertTrue(texts(now).contains { $0.contains(" was out for ") && $0.contains("It is over now") }, key)
+                // The page's reason says it in two sentences, the second behind the tap; a part's words are one text.
+                let whole = texts(now) + [now.why?.whole].compactMap { $0 }
+                XCTAssertTrue(whole.contains { $0.contains(" was out for ") && $0.contains("It is over now") }, key)
             }
             if case .some(.trial) = why.reasons.last?.reason {
                 steps += 1
@@ -374,7 +394,8 @@ final class ChanceDetailsTests: XCTestCase {
         XCTAssertEqual(calm.chance?.details?.rows.map { $0.icon }, [ChanceDetails.Icon.calm])
         XCTAssertNil(calm.chance?.details?.night)
         XCTAssertNil(calm.chance?.details?.badge)
-        XCTAssertEqual(calm.chance?.details?.why?.sentence?.drawnString, "No winter warning or advisory is out, so the chance is low. Floods, thunderstorms, wind and fog do not change it.")
+        XCTAssertEqual(calm.chance?.details?.why?.sentence?.drawnString, "No winter warning or advisory is out, so the chance is low.")
+        XCTAssertEqual(calm.chance?.details?.why?.rest?.drawnString, "Floods, thunderstorms, wind and fog do not change it.")
     }
 
     // The card beside a status --------------------------------------------------------------------
@@ -557,5 +578,15 @@ final class ChanceDetailsTests: XCTestCase {
         let entries = try XCTUnwrap(element(cases, key.hasPrefix("night") ? 1 : 0), "no case of \(key)")
         let one = try XCTUnwrap(read(entries, family))
         return ChanceDetailLines.details(one.headline, one.detail, school: ShownText("Synthetic Middle School B"), district: ShownText(one.district), state: one.state, zones: one.zones, now: one.now, notPosted: true)
+    }
+}
+
+extension ChanceDetails.Why {
+    /// The whole of the page's reason, as the site says it in one text; nil where it has none.
+    var whole: String? {
+        guard let first = sentence?.drawnString else {
+            return nil
+        }
+        return rest.map { first + " " + $0.drawnString } ?? first
     }
 }

@@ -65,7 +65,7 @@ public struct PickAmount: Equatable, Sendable {
         self.underSpoken = under.spoken.drawnString
     }
 
-    /// "Put 100, win 156", the button; "Put 100 on Closed. Win 156 flakes." to VoiceOver.
+    /// "Put 100, get 156", the button; "Put 100 on Closed. Get 156 flakes." to VoiceOver.
     public var button: CallItLine {
         return CallItLine(shown: ShownText(put), spoken: ShownText(putSpoken))
     }
@@ -83,14 +83,14 @@ enum CallItLines {
     }
 
     /// What VoiceOver says of a tile after its side: "64% chance of no school" or, for the other, "36%"; with flakes on
-    /// the pick, "Win 156 flakes" after the picked one's and "Sell to switch" after the other's.
+    /// the pick, "Get 156 flakes" after the picked one's and "Sell to switch" after the other's.
     static func spoken(_ side: CallSide, percent: Int?, wins: Int?, canSwitch: Bool) throws -> ShownText? {
         var said: [ShownText] = []
         if let chance = percent {
             said.append(side == CallSide.closed ? joined([try whole(chance), AppWords.space, AppWords.callItChance]) : try whole(100 - chance))
         }
         if let count = wins {
-            said.append(try win(count))
+            said.append(try get(count))
         }
         if canSwitch {
             said.append(AppWords.callItSellToSwitch)
@@ -108,10 +108,10 @@ enum CallItLines {
         return joined([try number(count), AppWords.space, count == 1 ? AppWords.callItFlake : AppWords.callItFlakes])
     }
 
-    /// "Win 156 flakes": all a right pick brings, the flakes put on among them (`pays`). They left the balance as they
+    /// "Get 156 flakes": all a right pick brings, the flakes put on among them (`pays`). They left the balance as they
     /// went on, so of 156 on 100 put on, 56 are more than before.
-    static func win(_ count: Int) throws -> ShownText {
-        return joined([AppWords.callItWin, AppWords.space, try flakes(count)])
+    static func get(_ count: Int) throws -> ShownText {
+        return joined([AppWords.callItGet, AppWords.space, try flakes(count)])
     }
 
     /// "Streak 4"
@@ -175,8 +175,8 @@ enum CallItLines {
             number: try number(count),
             spoken: try flakes(count),
             put: CallItLine(
-                shown: joined([put, AppWords.callItPutWin, AppWords.space, try number(wins)]),
-                spoken: sentences([joined([put, AppWords.space, AppWords.callItOn, AppWords.space, self.side(side)]), try win(wins)])
+                shown: joined([put, AppWords.callItPutGet, AppWords.space, try number(wins)]),
+                spoken: sentences([joined([put, AppWords.space, AppWords.callItOn, AppWords.space, self.side(side)]), try get(wins)])
             ),
             under: CallItLine(shown: loses, spoken: sentences([loses, until].compactMap { $0 }))
         )
@@ -187,9 +187,9 @@ enum CallItLines {
         return joined([try number(pick.flakes), AppWords.space, AppWords.callItOn, AppWords.space, side(pick.side)])
     }
 
-    /// "Win 156", beside it while the chance is what it was.
+    /// "Get 156", beside it while the chance is what it was.
     static func wins(_ pick: CallItPick) throws -> ShownText {
-        return joined([AppWords.callItWin, AppWords.space, try number(pick.pays)])
+        return joined([AppWords.callItGet, AppWords.space, try number(pick.pays)])
     }
 
     /// "64% → 79%", the picked side's own chance from when the flakes went on until now, as its tile has it; nil where it
@@ -270,14 +270,14 @@ enum CallItLines {
         }
     }
 
-    /// Under that, with flakes on it to the end: "+156", "−100" or "100 back"; nil with none.
+    /// Under that, with flakes on it to the end: "+56", "−100" or "100 back", each counted from before the flakes went on; nil with none.
     static func change(_ pick: CallItPast) throws -> ShownText? {
         guard pick.isOn else {
             return nil
         }
         switch pick.end {
         case .won:
-            return joined([AppWords.callItPlus, try number(pick.pays)])
+            return joined([AppWords.callItPlus, try number(pick.pays - pick.flakes)])
         case .lost:
             return joined([AppWords.callItMinus, try number(pick.flakes)])
         case .returned:
@@ -285,8 +285,8 @@ enum CallItLines {
         }
     }
 
-    /// How the school's last pick went, a tap on that card away and in its place to VoiceOver. Closed, right: "You got Tuesday right. Won 156 flakes."; Open, right: "Your
-    /// pick for Tuesday won 278 flakes."; Open, wrong: "Tuesday was posted closed or remote, so Closed wins.";
+    /// How the school's last pick went, a tap on that card away and in its place to VoiceOver. Closed, right: "You got Tuesday right. You got 156 back, 56
+    /// more than you put in."; Open, right: "No closing was up for Tuesday when we checked, so Open wins. You got 278 back, 178 more than you put in."; Open, wrong: "Tuesday was posted closed or remote, so Closed wins.";
     /// Closed, wrong: "No closing was up for Tuesday when we checked, so Open wins."; given back: "Tuesday doesn’t
     /// count. Your 100 flakes are back." A day further off than its weekday tells is "Tue, Jan 12".
     ///
@@ -301,12 +301,8 @@ enum CallItLines {
         let openWins = joined([AppWords.callItNoClosing, AppWords.space, day, AppWords.space, AppWords.callItOpenWins])
         switch pick.end {
         case .won:
-            let won = pick.isOn ? [AppWords.space, try flakes(pick.pays), AppWords.callItStop] : []
-            if pick.side == CallSide.closed {
-                let right = joined([AppWords.callItYouGot, AppWords.space, day, AppWords.space, AppWords.callItRight])
-                return pick.isOn ? spaced([right, joined([AppWords.callItWon] + won)]) : right
-            }
-            return pick.isOn ? joined([AppWords.callItYourPick, AppWords.space, day, AppWords.space, AppWords.callItPickWon] + won) : openWins
+            let right = pick.side == CallSide.closed ? joined([AppWords.callItYouGot, AppWords.space, day, AppWords.space, AppWords.callItRight]) : openWins
+            return pick.isOn ? spaced([right, try gotBack(pick)]) : right
         case .lost where pick.side == CallSide.closed:
             return openWins
         case .lost where pick.said == true:
@@ -317,6 +313,12 @@ enum CallItLines {
             let count = joined([day, AppWords.space, AppWords.callItNoCount])
             return pick.isOn ? spaced([count, joined([AppWords.callItYour, AppWords.space, try flakes(pick.flakes), AppWords.space, AppWords.callItAreBack])]) : count
         }
+    }
+
+    /// "You got 156 back, 56 more than you put in.": what a right pick with flakes on it brought, both ways to count it.
+    private static func gotBack(_ pick: CallItPast) throws -> ShownText {
+        let back = [AppWords.callItYouGot, AppWords.space, try number(pick.pays), AppWords.space, AppWords.callItBackAnd]
+        return joined(back + [AppWords.space, try number(pick.pays - pick.flakes), AppWords.space, AppWords.callItMoreThanPut])
     }
 
     /// A day gone by: "Tuesday", or "Tue, Jan 12" once the weekday alone would not tell it.
@@ -392,7 +394,7 @@ enum CallItLines {
         return joined([try number(right), AppWords.space, AppWords.of, AppWords.space, try number(told)])
     }
 
-    /// What the row of a pick ends with: "+156" or "−100"; "100 back"; "Right", "Wrong" or "Called off" with no flakes on
+    /// What the row of a pick ends with: "+56" or "−100"; "100 back"; "Right", "Wrong" or "Called off" with no flakes on
     /// it; "Sold for 123" however a sold one went; "Waiting" for a pick not settled yet.
     static func end(_ pick: CallItPast?) throws -> ShownText {
         guard let settled = pick else {
@@ -414,13 +416,13 @@ enum CallItLines {
         }
     }
 
-    /// The whole row to VoiceOver: "Wed, Jan 13. Picked Closed. Won 156", with "Lost 100" and "Got back 100" for the signs.
+    /// The whole row to VoiceOver: "Wed, Jan 13. Picked Closed. You got 156 back, 56 more than you put in.", with "Lost 100" and "Got back 100" for the signs.
     static func spoken(_ day: ShownText, _ side: CallSide, _ pick: CallItPast?) throws -> ShownText {
         var how = try end(pick)
         if let settled = pick, settled.isOn {
             switch settled.end {
             case .won:
-                how = joined([AppWords.callItWon, AppWords.space, try number(settled.pays)])
+                how = try gotBack(settled)
             case .lost:
                 how = joined([AppWords.callItLost, AppWords.space, try number(settled.flakes)])
             case .returned:

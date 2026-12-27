@@ -83,7 +83,8 @@
 //     -tour.lights offline        with -tour.camera: no light, and the line that says why; offline with
 //                                 nothing ever read, updated with a file from before, unreached online
 //     -tour.lights town           with -tour.fixture and no camera: make the map behind My School's
-//                                 panel, a made-up town round the fixture's school (Tour/TourMap.swift)
+//                                 panel, a made-up town round the fixture's school (Tour/TourMap.swift);
+//                                 with -tour.screen callit and -tour.callit town: behind Call it's
 //     -tour.camera state          the same, then set by the tour to zoom 6 with Kansas's
 //                                 own state-name point at the middle of the area between
 //                                 the Map tab's insets (M3 2.3: the picture that proves the
@@ -94,7 +95,7 @@
 //                                 in the Map tab's page (M3 2.4 item 2, lead ruling MV-1)
 //     -tour.callit <state>        with -tour.screen callit only: the Call it game on a made-up
 //                                 book and fixture (TourCallIt.swift): free, unpicked, sure, picked, chosen, on, sold,
-//                                 won, closed, waits, told, asks or first
+//                                 won, closed, waits, told, asks, first or town
 //     -tour.friends <state>       with a state of -tour.callit, or on Settings: a made-up group of friends (TourFriends.swift):
 //                                 before, looked, told, ten, make, ready or join
 //     -tour.install ends          Settings says when this copy of the app stops opening, a made-up
@@ -280,8 +281,9 @@ struct TourPlan: Sendable {
         }
         var fixture: TourFixture?
         if let fixtureName = defaults.string(forKey: "tour.fixture") {
-            guard screenName == "myschool" else {
-                Tour.note("tour.fixture is read only with the screen myschool, not " + screenName)
+            let isTown = screenName == "callit" && defaults.string(forKey: "tour.lights") == "town"
+            guard screenName == "myschool" || isTown else {
+                Tour.note("tour.fixture is read only with the screen myschool, or callit over the town, not " + screenName)
                 return nil
             }
             guard TourPlan.isPlainName(fixtureName) else {
@@ -1257,7 +1259,11 @@ enum Tour {
             seconds = at - mapMadeAt
         }
         writeMapFacts(mapFactLines(idle: idle, seconds: seconds), for: plan)
-        // The words over the made-up town are My School's own.
+        // The words over the made-up town are the page's own: Call it's with the game, or My School's.
+        if plan.showsTown, plan.screen == ScreenID.callIt, let lines = MainActor.assumeIsolated({ TourCallIt.lines }) {
+            write(lines, for: plan)
+            return
+        }
         if plan.showsTown, let lines = Tour.schoolLines {
             write(lines, for: plan)
             return

@@ -383,6 +383,7 @@ enum ChanceDetailLines {
                     + AppWords.possessive.drawnString + AppWords.space.drawnString + sum.totalNumber)
             )
         }
+        let reason = sum.headline.map { parted($0) }
         return ChanceDetails.Why(
             link: ShownText(sum.title),
             title: ShownText(sum.title + AppWords.question.drawnString),
@@ -390,9 +391,9 @@ enum ChanceDetailLines {
             day: weekday,
             back: ShownText(ChanceWords.back),
             alert: alert,
-            sentence: sum.headline.map { ShownText($0) },
+            sentence: reason.map { ShownText($0.first) },
+            rest: reason?.rest.map { ShownText($0) },
             moments: try moments(headline.day, weekday, night: night, cold: cold, bus: bus, district: district, zones, now: now, notPosted: notPosted),
-            busHourIs: bus == nil ? nil : AppWords.busHourIsSeven,
             parts: sum.rows.map { row in
                 ChanceDetails.Part(
                     title: ShownText(row.title),
@@ -403,10 +404,18 @@ enum ChanceDetailLines {
                 )
             },
             total: ChanceDetails.Part(
-                title: ShownText(sum.totalLabel), line: nil, value: ShownText(sum.totalNumber), pieces: [], lowers: false
-            ),
-            still: sum.still.map { ShownText($0) }
+                title: ShownText(sum.totalLabel), line: sum.still.map { ShownText($0) }, value: ShownText(sum.totalNumber), pieces: [], lowers: false
+            )
         )
+    }
+
+    /// The first sentence of a reason, and all after it. The site's sentences end in a full stop, a space and a capital.
+    static func parted(_ reason: String) -> (first: String, rest: String?) {
+        let letters = Array(reason)
+        for at in letters.indices.dropLast(2) where letters[at] == "." && letters[at + 1] == " " && letters[at + 2].isUppercase {
+            return (String(letters[...at]), String(letters[(at + 2)...]))
+        }
+        return (reason, nil)
     }
 
     private static func moments(
@@ -414,9 +423,9 @@ enum ChanceDetailLines {
         district: ShownText?, _ zones: ChanceZones, now: Int64, notPosted: Bool
     ) throws -> [ChanceDetails.Moment] {
         var found: [ChanceDetails.Moment] = []
-        func add(_ kind: ChanceDetails.MomentKind, _ title: String, _ line: String?, _ value: String?) {
+        func add(_ kind: ChanceDetails.MomentKind, _ title: String, _ line: String?, _ value: String?, more: ShownText? = nil) {
             found.append(ChanceDetails.Moment(
-                kind: kind, title: ShownText(title), line: line.map { ShownText($0) }, value: value.map { ShownText($0) }
+                kind: kind, title: ShownText(title), line: line.map { ShownText($0) }, value: value.map { ShownText($0) }, more: more
             ))
         }
         if let shown = night {
@@ -435,7 +444,7 @@ enum ChanceDetailLines {
             add(.ahead, feels.title, ChanceWords.degreesSaid(feels.value), try ChanceWords.clock(seven, zones))
         } else if let degrees = bus, let seven = atWall(day, 7 * 60, zones.school) {
             add(.ahead, AppWords.busHour.drawnString, AppFormat.oneAfterOther([ChanceDetailLines.degrees(degrees), AppWords.atTheBusStop]).drawnString,
-                try ChanceWords.clock(seven, zones))
+                try ChanceWords.clock(seven, zones), more: AppWords.busHourIsSeven)
         }
         if notPosted {
             add(.call, weekday.drawnString + AppWords.possessive.drawnString + AppWords.space.drawnString + AppWords.call.drawnString,

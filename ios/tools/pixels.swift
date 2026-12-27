@@ -29,7 +29,7 @@
 //     chosen, fails;
 //   - settings: a point on the Light tile (40%, 22%), white in either look, and one on the
 //     Dark tile (72%, 22%), the dark page color in either look; and a run down x 10% from
-//     33% to 47%, all the page color: no Outside screen row, which only the Duo has;
+//     37% to 41%, all the page color: no Outside screen row, which only the Duo has;
 //   - search: the page point only (iOS folds the bar into one button there); with schools saved
 //     (<look>-search-saved) that point is at 97%, right of the rows, and searchSavedPoints below has the
 //     rest; the same page in the open Duo's panel is light-search-open-saved (searchOpenPoints);
@@ -493,7 +493,9 @@ func outsideNowPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     case "chance":
         boxes = [(74, 51, 94, 53, "the bus hour's degrees beside the chance"), (69, 56, 94, 56, "the bus hour under them"), (83, 75, 86, 75, "the bus before 7 AM")]
     case "why":
-        boxes = [(15, 74, 32, 75, "the bus hour's row"), (5, 87, 80, 90, "what the bus hour is")]
+        boxes = [(15, 74, 32, 75, "the bus hour's row"), (5, 89, 50, 91, "the first part of the sum, one line high")]
+    case "why-rows":
+        boxes = [(15, 74, 32, 75, "the bus hour's row"), (15, 80, 80, 83, "what the bus hour is, open under it")]
     case "others":
         boxes = [(82, 71, 94, 72, "the degrees at the end of a saved school's row")]
     default:
@@ -894,7 +896,7 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
 ///     light-myschool-closed-ax5: they stand where they do at the standard size, and the grown text leaves
 ///     no place for the others. The grabber and the tab bar are printed only.
 func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
-    let states = ["free", "picked", "chosen", "on", "sold", "won", "closed", "waits", "told", "asks", "first", "used", "back", "detail", "break"]
+    let states = ["free", "picked", "chosen", "on", "sold", "won", "closed", "waits", "told", "asks", "first", "used", "back", "detail", "break", "town"]
     let largest = variant.hasSuffix("-ax5")
     let pick = { (light: Shade, darkShade: Shade) -> Shade in dark ? darkShade : light }
     let sheet = pick(Wanted.sheetLight, Wanted.sheetDark)
@@ -916,8 +918,9 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     let fill = pick(Wanted.fillLight, Wanted.fillDark)
     let right = pick(Wanted.rightLight, Wanted.rightDark)
     let solid = pick(Wanted.solidLight, Wanted.solidDark)
-    var points = [
-        NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere),
+    // Over the drawn town (<look>-callit-town) the ground there may be a street: the town's own points are read.
+    let ground = NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere)
+    var points = (variant == "town" ? townPoints(look: dark) : [ground]) + [
         NamedPoint(x: 43, y: 17, expect: .near(dot, 12), what: "the school's dot " + dot.hex, judged: placesMeasuredHere),
         NamedPoint(x: 50, y: 34, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere && !largest),
     ]
@@ -925,7 +928,7 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         points.append(NamedPoint(x: x, y: y, expect: .near(shade, 8), what: what + " " + shade.hex, judged: placesMeasuredHere))
     }
     switch variant {
-    case "picked", "chosen", "sold", "used", "friends-before":
+    case "picked", "chosen", "sold", "used", "town", "friends-before":
         drawn(6, 53, solid, "the picked tile, solid")
         drawn(93, 53, fill, "the other tile, fill")
     case "closed", "on", "friends-looked", "friends-ten", "friends-told":
@@ -947,7 +950,7 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         break
     }
     switch variant {
-    case "picked":
+    case "picked", "town":
         drawn(10, 63, fill, "the first amount, fill")
         drawn(42, 63, fill, "the second amount, not chosen, fill")
     case "chosen":
@@ -1531,7 +1534,7 @@ func duoPoints(for rest: String) -> [NamedPoint] {
         ))
     }
     var points = [
-        // On Settings between "Support" and the map's line: its last row's words cross 60% (iOS app run 52014293841).
+        // On Settings between the tiles' labels and the page's last lines.
         NamedPoint(x: 40, y: noSchool ? 75 : (screen == "settings" ? 53 : 60), expect: .near(page.shade, 8), what: page.name + ", the content left of the side controls", judged: true),
         NamedPoint(x: 25, y: 94, expect: .near(page.shade, 8), what: "no tab bar along the bottom: " + page.name, judged: tabScreen),
         NamedPoint(x: 90, y: 66, expect: .awayFrom(page.shade, 3), what: "the side tab platter's glass, at least 3 from the page", judged: false),
@@ -1768,10 +1771,9 @@ struct ShadeBox {
     }
 }
 
-/// The boxes at the foot of Settings, whose last row stands at the same place in every iPhone picture of it but
-/// -install (measured on iOS app run 52059127966: the mark's straight part 712 to 726 down, the links' ink from 724 to 737).
-/// On -install the page is longer than the screen, so its row stands
-/// 16 lower, the ring from 726 to 743 and the links' ink from 740 to 753, as measured there:
+/// The boxes at the foot of Settings, whose last lines follow its last section, so they stand as low as that is: how much
+/// lower than on the plain page, worked out from iOS app run 52082408411's pictures, where the lines' first ink was 37
+/// under the ink of the last section's labels on the page that is longer than the screen (-install):
 ///   - the ring round the mark, left of it: the drawing's half point in `line`, 25 from the dark page, where
 ///     the mark's own night sky is 9 from it;
 ///   - the two links, no stronger than `ink2`, which is 164 from the page in light and 157 in dark; the name's
@@ -1783,9 +1785,22 @@ func settingsFootBoxes(for picture: String) -> [ShadeBox] {
         return []
     }
     let isLong = picture == "light-settings-install"
+    let lower: Double
+    switch picture {
+    case "light-settings-install":
+        lower = 294
+    case "light-settings-saved", "light-settings-picture":
+        lower = 196
+    case "light-settings-forced-row":
+        lower = 141.5
+    case "light-settings-first":
+        lower = 53
+    default:
+        lower = 0
+    }
     var boxes = [
-        ShadeBox(what: "the ring round the app's mark, at least 16 from the page", top: isLong ? 728 : 712, bottom: isLong ? 742 : 726, left: 19, right: 20, from: page, least: 16),
-        ShadeBox(what: "the last row's links, no stronger than ink2: at most 170 from the page", top: isLong ? 739 : 723, bottom: isLong ? 754 : 738, left: 66, right: 330, from: page, most: 170),
+        ShadeBox(what: "the ring round the app's mark, at least 16 from the page", top: 434 + lower, bottom: 448 + lower, left: 19, right: 20, from: page, least: 16),
+        ShadeBox(what: "the last row's links, no stronger than ink2: at most 170 from the page", top: 445 + lower, bottom: 460 + lower, left: 66, right: 330, from: page, most: 170),
     ]
     if isLong {
         boxes += [
@@ -2212,17 +2227,18 @@ func namedPoints(for picture: String) -> [NamedPoint] {
         points.append(NamedPoint(x: 40, y: 22, expect: .near(Wanted.pageLight, 8), what: "the Light tile " + Wanted.pageLight.hex, judged: placesMeasuredHere))
         points.append(NamedPoint(x: 72, y: 22, expect: .near(Wanted.pageDark, 8), what: "the Dark tile " + Wanted.pageDark.hex, judged: placesMeasuredHere))
         // No Outside screen row on an iPhone: under the Appearance row, which ends at about
-        // 30%, the page down x 10% to 47%, where the row's heading and tiles would be. On
+        // 30%, the page down x 50% from 37% to 41%, between two of the page's last lines, where the
+        // row's second tile would be. On
         // light-settings-forced-row, where the tour shows the row on this iPhone, the same
         // run must fail: the negative sample that shows it can.
         let forced = picture == "light-settings-forced-row"
         points.append(NamedPoint(
-            x: 10, y: 33, expect: .near(page.shade, 8),
+            x: 50, y: 37, expect: .near(page.shade, 8),
             what: forced
                 ? "the row forced on (a negative sample): the 'no Outside screen row' run must fail here"
-                : "no Outside screen row: the page all the way down to 47%",
+                : "no Outside screen row: the page all the way down to 41%",
             judged: placesMeasuredHere,
-            runTo: 47, run: .allNear(page.shade, 8), mustFail: forced
+            runTo: 41, run: .allNear(page.shade, 8), mustFail: forced
         ))
     }
     return points

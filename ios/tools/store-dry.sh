@@ -48,7 +48,7 @@ if [ "$1" = archive ]; then
   [ "${STAND_BREAK:-}" != profile ] || touch "$app/embedded.mobileprovision"
   [ "${STAND_BREAK:-}" != tour ] || echo 'tour.name' > "$app/Snowlight"
   # Its parts, as project-alerts.yml and the files under it have them.
-  for part in SnowlightWidget:widget:Widget SnowlightCard:card:Card SnowlightAlerts:alerts:Alerts; do
+  for part in SnowlightWidget:widget:Widget SnowlightCard:card:Card; do
     name=${part%%:*}; end=${part#*:}; folder=${end#*:}; end=${end%%:*}
     if [ "$end" = card ] && ! grep -qx '  - project-card.yml' "$SPEC_MADE.base"; then continue; fi
     if [ "$end" = widget ] && [ "${STAND_BREAK:-}" = part ]; then continue; fi
@@ -147,7 +147,7 @@ export STORE_BUILD_NUMBER=12.1
 # Two copies of what the script reads, one with the live card and one without, whichever the repository has now.
 for form in with without; do
   mkdir -p "$WORK/$form/ios"
-  cp -R ios/project.yml ios/project-widget.yml ios/project-alerts.yml ios/App ios/Widget ios/Card ios/Alerts ios/tools "$WORK/$form/ios/"
+  cp -R ios/project.yml ios/project-widget.yml ios/project-alerts.yml ios/App ios/Widget ios/Card ios/tools "$WORK/$form/ios/"
   ln -s "$PWD/ios/SnowlightKit" "$PWD/ios/SnowlightCore" "$WORK/$form/ios/"
   awk -v form="$form" '$0 != "  - project-card.yml" { print } $0 == "  - project.yml" && form == "with" { print "  - project-card.yml" }' \
     ios/project-widget.yml > "$WORK/$form/ios/project-widget.yml"
@@ -165,13 +165,13 @@ STORE_BUILD_NUMBER='1.2; x' run "a build number that is none stops" 1 "is not wh
 rm -f "$SIGNED/order"
 run "a right build passes" 0 "build 12.1." archive
 # Each part before the app they are in, whose signature covers them; and the card, which shares no folder, asks for nothing.
-[ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex SnowlightCard.appex SnowlightAlerts.appex Snowlight.app " ] || wrong "the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
-! grep -q 'aps-environment' "$SIGNED/SnowlightWidget.appex" "$SIGNED/SnowlightAlerts.appex" || wrong "a part of the app is allowed to get alerts itself"
+[ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex SnowlightCard.appex Snowlight.app " ] || wrong "the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
+! grep -q 'aps-environment' "$SIGNED/SnowlightWidget.appex" || wrong "a part of the app is allowed to get alerts itself"
 grep -q 'declared-age-range' "$SIGNED/Snowlight.app" || wrong "the app is not allowed what App/Push.entitlements has"
 [ ! -s "$SIGNED/SnowlightCard.appex" ] || wrong "the live card is allowed something"
 # no_card <what>: what holds after a build without the live card.
 no_card() {
-  [ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex SnowlightAlerts.appex Snowlight.app " ] || wrong "$1: the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
+  [ "$(tr '\n' ' ' < "$SIGNED/order")" = "SnowlightWidget.appex Snowlight.app " ] || wrong "$1: the parts were signed in another order: $(tr '\n' ' ' < "$SIGNED/order")"
   if grep -q SnowlightCard "$WORK/log"; then wrong "$1: it looks for a card"; fi
   grep -qxF "This build has no live card in Messages." "$WORK/log" || wrong "$1: it does not say so"
   [ ! -e ios/project-store.yml ] && [ ! -e ios/project-store-widget.yml ] || wrong "$1: the project's copy is still there"

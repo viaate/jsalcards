@@ -19,7 +19,7 @@ below).
 | `Card/` | The app's part in Messages: the live card, an extension that draws a texted school's day in the chat and keeps it up to date ("The live card in Messages" below). |
 | `Widget/`, `project-widget.yml` | The widgets of the Lock Screen and of the Home Screen, and the spec that builds the app with both extensions, for a phone. `project.yml` names none of it ("The Lock Screen's widgets" and "The Home Screen's widget" below). |
 | `project-card.yml` | The live card's own part of that spec, taken in by one line of it. Without that line the app has no card and no button for one. |
-| `Alerts/`, `project-alerts.yml` | The part of the app that iOS hands an alert to before it shows it, and the outermost spec, which the App Store's build is made of: `project-widget.yml` with this part, the rights alerts need (`App/Push.entitlements`) and the storm card ("Alerts and friends: what they share" below). |
+| `project-alerts.yml` | The outermost spec, which the App Store's build is made of: `project-widget.yml` with the rights alerts need (`App/Push.entitlements`) and the storm card ("Alerts and friends: what they share" below). |
 | `App.xcconfig` | The app target's settings file (M6): the real identifier where signing is off, and the git-ignored `Local.xcconfig` where it exists. |
 | `open.command`, `ON-YOUR-IPHONE.md` | M6: on the Mac, make the project and open it in Xcode; the owner's one-page guide. |
 | `tools/` | The scripts the workflows run, and the files they compare against; `tools/phone.sh` puts the app on the owner's phone (M6); `tools/store.sh` sends it to Apple ("To the App Store"). |
@@ -233,7 +233,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    in `tools/test-count.txt` (`tests.count`, 1124 today: 1123 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 59 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 60 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -485,8 +485,8 @@ for a generic iPhone (`generic/platform=iOS`, `CODE_SIGNING_ALLOWED=NO`, no team
 code only a real phone runs (`ThisPhone`'s `hw.machine`) is compiled; on the macos-26 job,
 the phone script's dry run under the Mac's own `/bin/bash` and the proof of the settings
 file's path (M6); every tour screen says
-it is ready; the words of 174 pictures equal
-`tools/tour-words/`, 92 on the app jobs (93 pictures with the probe, whose file is printed only) and 82
+it is ready; the words of 178 pictures equal
+`tools/tour-words/`, 92 on the app jobs (93 pictures with the probe, whose file is printed only) and 86
 on the `map` job: every picture that came with version 4, the two of a town typed, the two of the map on a quiet day, the map moved to one state with no school and Settings with none, the eight of
 the map with nothing on it or in the open Duo's room with no school, 15 at the largest text
 size, and 21 on an iPad, these last two kinds held to the words file of the same screen's ordinary picture; the pixel
@@ -509,14 +509,14 @@ left and the top:
 | `<look>-map` (no school picked), `<look>-map-offline`, `-updated`, `-unreached` (nothing on the map, and why) | 91%, 52% | the map's ground within 8, at the Atlantic: `mapBg` light, `#000000` dark. That it is the map of the whole country its facts say |
 | `<look>-myschool`, `-callit` (no school picked) | the boxes from 42% to 58% across: 39% to 43%, 46% to 51%, 56% to 59% | at least 40, 60 and 60 from the `page` color: the tab's glyph, its words, the button that opens Pick |
 | settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
-| settings but `-saved` and `-install` | x 10%, every point from 33% to 47% | the `page` color: no Outside screen row on an iPhone |
+| settings but `-saved` and `-install` | x 50%, every point from 37% to 41% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
 | `light-settings-install` (the `map` job: the same, and when this copy stops opening) | as `-saved`; and x 14% to 50%, some point from 71% to 75%, from 76% to 79% and from 83% to 88% | the same; and at least 60 from the `page` color: the line, the button under it and the last row's words |
-| every `<look>-settings*` on the iPhone, at its last row | the boxes from 19, 712 to 20, 726 pt and from 66, 723 to 330, 738 pt; on `-install`, whose page is longer than the screen, 16 lower | at least 16 from the `page` color: the thin ring round the app's mark; at most 170 from it: the two links, no stronger than `ink2` |
+| every `<look>-settings*` on the iPhone, at its last row | the boxes from 19, 434 to 20, 448 pt and from 66, 445 to 330, 460 pt; lower where more stands over the last lines: on `-first` 53, `-forced-row` 141.5, `-saved` and `-picture` 196, `-install` 294 | at least 16 from the `page` color: the thin ring round the app's mark; at most 170 from it: the two links, no stronger than `ink2` |
 | `light-settings-install` | the boxes from 20 and 43 to 42 and 53 across, 654 to 678 pt; from 120, 626 to 180, 636 pt | the bell before the button's words, and the page between them; the end of the line over it, whose second line has the date with the time |
 | `light-settings-forced-row` | the same run as on the plain ones | must FAIL: the tour shows the row on this iPhone for this one picture (`-tour.row shown`), the negative sample that shows the run can find a row |
 | `dark-probe` | 10%, 25% | `#12a594`, printed yes or no and never a failure |
-| `duo-closed-*` (the Duo, closed; My School drawn from a fixture below) | 40%, 60% (75% on Call it, which has no school there; 53% on Settings, over its last row), but not on the map; on the other tab screens also 25%, 94% | the `page` color: the content left of the system's side controls, and no tab bar along the bottom; 90%, 66% (the side tab platter's glass) printed yes or no |
+| `duo-closed-*` (the Duo, closed; My School drawn from a fixture below) | 40%, 60% (75% on Call it, which has no school there; 53% on Settings, over its last lines), but not on the map; on the other tab screens also 25%, 94% | the `page` color: the content left of the system's side controls, and no tab bar along the bottom; 90%, 66% (the side tab platter's glass) printed yes or no |
 | `duo-closed-*-settings*` | x 10%, some point from 31% to 50% | at least 60 from the `page` color: the Outside screen row (its heading and its first tile's bold bar) under Appearance |
 | `<look>-myschool-{closed,details,tomorrow}` (M1) | 50%, 75%; the four tab points at 94% | `sheet` (`#ffffff` / `#1b1c21`) within 8, the panel's ground below the season card; the tab points as above, held to `sheet` (the bar floats over the panel) |
 | the same | 5%, 23%; 43%, 17% (43%, 16% on `-details`); 8%, 56%; 50%, 31% (not on `-details`) | the map's ground `mapBg` (`#e6ebf2` / `#000000`) within 8; the closed marker's core (`#1d9be6` / `#7fd4ff`) within 12; the season card `fill` (`#f2f3f5` / `#2a2b31`) within 8; the grabber `grab` (`#d4d5da` / `#55575f`) within 16 |
@@ -524,6 +524,7 @@ left and the top:
 | `<look>-myschool-closed-next`, `<look>-myschool-closed-friday`, `light-myschool-closed-first`, `light-myschool-closed-cold` (a closed day with all its cards) | `<look>-myschool-closed`'s points, the ground at 3% across, the tab points printed only (a card may lie behind the bar's glass); on `-next`, `-first` and `-cold` the first three ink lines | as on `-closed` |
 | the same | the boxes x 65% to 94%, y 43% to 45% and x 72% to 94%, y 47% to 48%; on `-next` x 10% to 90%, y 66% to 68% and y 83% to 85%; on `-friday` x 10% to 90%, y 75% to 77%; on `-first` and `-cold` x 9% to 50%, y 74% to 75%; on `-cold` x 85% to 94%, y 43% to 45% | some point of each at least 60 from the ground it lies on, `sheet` for the first two and `fill` for the rest: the day's forecast beside the big word, and its title; the bars of the night and the marks of the school year's strip; those marks; a dot for each school around; how cold it feels, right of its sign. Worked out from the lengths, and so drawn in run 51722281669, and `-cold` in run 51740269524 |
 | `<look>-myschool-map` (the `map` job: the same day over a made-up town) | `-closed-next`'s points but 5%, 23%; 82%, 9% and 59%, 20%; the boxes x 22% to 50%, y 22% to 25% and x 70% to 95%, y 27% to 28% | as there; two schools of the town, lit, at least 60 from `mapBg`; its streets, some point at least 24 from it; whose map it is, some point at least 120 from it |
+| `<look>-callit-town` (the `map` job: Call it over that same town) | `<look>-callit-picked`'s points but 5%, 23%, and the town's own of the line above | as there |
 | `light-myschool-moved`, `dark-myschool-away` (the `map` job: that town moved by a hand) | `-closed-next`'s points but 5%, 23% and 43%, 17%; on `-moved` 26%, 21% and 41%, 24%; on `-away` 20%, 14% | as there; the closed marker's core within 12 where the map took it, and a school of the town, lit, at least 60 from `mapBg`; on `-away` the other of the two. The round button that goes back to the school is judged by eye |
 | `light-myschool-closed-ax5`, `light-myschool-closed-next-ax5` (M1, the largest text size) | 5%, 23% and 43%, 17%; 87%, 12% | the map's ground and the marker's core, as on `-closed`, judged; `closedChip` (`#1791dc`) within 12 in the chip's trailing padding, so the callout's chip is whole on screen (LEAD-RULINGS R24 X2); the panel's ground and the tab points printed only; no card, grabber or ink line; "Tuesday," alone on its line over the tab bar: some point from x 5% to 40%, y 85% to 87%, at least 60 from `sheet`, and all of x 60% to 95% there within 8 of it. The rest of the picture is judged by eye: Posted under the day, nothing cut, nothing overlapping |
 | `light-*-ax5` of the `map` job (the largest text size, "At the largest text sizes" below) | 90%, 23% on Pick; 5%, 23% on My School; 2%, 90% on its Why page; 2%, 60% on Search, Settings and a school's page; 3%, 60% on the map | `mapBg` on the first two and white on the third, each within 8: the ground, where no text stands at any size; on the map printed only. The rest is judged by eye |
@@ -548,7 +549,7 @@ left and the top:
 | `<look>-myschool-open-<fixture>` (the open Duo's room on an iPhone, the `map` job) | 71%, 50%; 60%, 45%; 21%, 65%; across y 38% | the marker's core in the middle of the free map; the map beside the panel and under its foot (printed only on `-closed-next`, whose panel is as high as its room); the panel's words |
 | `light-myschool-open-closed-next` (a closed day with all its cards in that room) | the points above; across y 57% from x 3% to 25% | as above; some point at least 60 from `mapBg`: the marks of the school year's strip |
 | `light-myschool-open-others` (the same rows in that room) | the points above; the boxes from x 3% to 25% at y 49% to 50%, 51% to 52% and 54% to 55% | as above; the heading and the two names, at least 60 from `mapBg` |
-| `<look>-myschool-now-*` (the `map` job: what is outside now) | 3%, 60%; the boxes of `outsideNowPoints` in `tools/pixels.swift` | `sheet` within 8; the degrees, what stands under them, the day's snow, the bus hour's row and its sentence, and the bus before 7 AM: each at least 60 from `sheet` |
+| `<look>-myschool-now-*` (the `map` job: what is outside now) | 3%, 60%; the boxes of `outsideNowPoints` in `tools/pixels.swift` | `sheet` within 8; the degrees, what stands under them, the day's snow, the bus hour's row, the sentence under it where the rows are open (`-now-why-rows`), and the bus before 7 AM: each at least 60 from `sheet` |
 | `<look>-map-now-saved`, `<look>-search-now-saved` | `-map-saved`'s and `-search-saved`'s | the same |
 | `light-map-card` (the `map` job: a tapped school's card) | 9%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8, so the two stand side by side; the ring round the school's light, in ink, at least 150 from the map |
 | `<look>-map-saved` (the `map` job: the saved schools' days, R39) | 97%, 86%; 50%, 54%; across x 5% to 50% at y 63%, 70%, 77% and 85%; the boxes from 5%, 64% and 71% to 7%, 2% lower; the box from 16%, 91% to 24%, 92%; down x 70% from 25% to 28% | `sheet` within 8, over the tab bar; the grabber within 16; each row's name and "Add a school", and the first two's status shapes, at least 60 from `sheet`; the tab bar's glass within 14 of `sheet` all over, so no row shows through it; the lights over the sheet at least 60 from `mapBg` |
@@ -1209,8 +1210,8 @@ the callout (the name, then what its chip means, "62% chance of no school Tuesda
 one element: "62% chance of no school Tuesday" for the number, its sign and the line under them, and, under
 D1b, the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. What is drawn
 short is read whole, "6 to 9 inches" for "6 to 9 in" and "4 hours 46 minutes" for "4h 46m"
-(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (59: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's eleven, the twelve on Pick,
+(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (60: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's twelve, the twelve on Pick,
 Search, the saved schools and the next day's Why, the eight on the map, the five that move the map behind My School and Call it, the four that drag the panels and the two on an iPad). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line, what happens next, the button "Try again" and the grabber; under the update line, the closed screen's elements and the
@@ -1303,6 +1304,14 @@ does, beside them or on under them (`PanelShape`). **Only what the site itself s
 drawn**; a part it has no fact for is left out. A calm day, which is most days,
 has its number, "Why 2%", and one row: "No winter alert".
 
+**Few words stand open on the Why page.** A row is its title, its number and at most one short line. The first
+sentence of the reason stands under the chance. The sentences after it, each part's own sentence with what a joined part
+adds together, what did not move the chance (behind "All together") and what the bus hour is (behind "Bus hour") each open
+with a tap on their row, which then has a small arrow (`WhyFold` in `MySchool/WhyPage.swift`). VoiceOver says them with the
+row, open or closed. No word is left out or changed: `ChanceDetailLines.parted` cuts the site's reason after its first
+sentence, and `ChanceDetailsTests` puts the two back together for every made-up day. `<look>-myschool-now-why-rows`
+(`-tour.why rows`) has every row open, and a UI test taps one.
+
 The facts come from the predictions file alone, read by `Files/ChanceDetailFile.swift` with every
 check of the site's `data/forecast-detail.ts` and `data/night.ts`. The sentences are the site's
 (`Words/ChanceDetailWords.swift`, from `copy-chance.ts`), put together as the site's
@@ -1315,7 +1324,7 @@ times: 37,560 of 37,560.
 |---|---|---|
 | "High chance" | from 50% | the drawing's badge, with the chance's pie |
 | The cold beside the number | the chance's own sum states a wind chill | "−4°", "Wind chill at the bus stop". No other cold is shown here: how cold it feels at 7 AM (`feels_7am`, on a day a school of the district is closed) stands beside a posted day's word alone |
-| The bus hour beside the number, and its row on the Why page | the sum states no wind chill, and the weather file has 7 AM of that day | "19°", "Bus hour, 7 AM", and on the page "Bus hour", "19° at the bus stop", "7 AM" and, once, that every school's bus hour is taken as 7 AM ("What is outside now" below) |
+| The bus hour beside the number, and its row on the Why page | the sum states no wind chill, and the weather file has 7 AM of that day | "19°", "Bus hour, 7 AM", and on the page "Bus hour", "19° at the bus stop", "7 AM" and, behind a tap on that row, that every school's bus hour is taken as 7 AM ("What is outside now" below) |
 | "Snow forecast in 4h 46m" | the night's chart shows and its snow is ahead | counts to the start of the first hour with new snow at every public school of the district; else the site's "Up from 41% at 5 PM" stands there |
 | The bars | exactly while the site shows its night chart | an hour a bar: how much the site's chart (the least new snow at any public school by then) grows in that hour, so heavy hours are tall; no bar says an amount. VoiceOver reads the site's own sentence |
 | The rows | what there is | the snow and its heaviest hours, the ice, the day's alert ("Active", or "Over" where the file says it is) or that there is none (none before school, where one starts later that day), and that school was said to be on |
@@ -1353,7 +1362,7 @@ is out for Tuesday. The National Weather Service is watching for a big storm. If
 warning, this chance goes up." The page's first part and the row under the chance then read "No
 warning or advisory for this day". Beside an alert that starts too late, that alert is said alone.
 
-How it differs from the drawing: "Bus hour" is 7 AM for every school, and the page says so once (no school's own bus
+How it differs from the drawing: "Bus hour" is 7 AM for every school, and its row says so once it is tapped (no school's own bus
 time is known; "What is outside now" below); no "Nights like this" (the site says it from its standing file, which the app
 does not read) and in its place on the Why page the sum itself; the forecast's time is never said
 (the owner's ruling, Nov 1); the site's words for the snow and the alert in place of the draft's
@@ -1446,7 +1455,8 @@ own. It is left out where a status stands for today, and nothing says how many d
 **A person's own picture** of a school is added in Settings, on the saved school's row, and nowhere else (`Picture/PicturePicker.swift`, iOS's own
 photo picker, which hands over the one photo chosen and asks for no permission). It is cut to its middle square and kept as a PNG of 256 by 256
 in the folder the widgets share (`PictureCutter`, `OwnPicture`), read down as it is opened so that a very large photo costs little memory
-(`tools/picture-check.sh`, in the `map` job). It stands before the school's name on My School, the map, the saved rows and Call it. A
+(`tools/picture-check.sh`, in the `map` job). It stands before the school's name on the school's own page and on its tag on the map, and nowhere else: not in a list of
+schools, on Call it, with friends, in an alert, on the storm card or a widget, nor in anything shared. A
 school without one has its name and nothing beside it, no letters and no empty room. It goes when it is removed or the school is taken
 off. In a build without that folder no picture can be added, and Settings offers none.
 
@@ -2070,10 +2080,10 @@ the numbers aside (`TourWordsTests.testWhatCallItsPicturesShow`), and each rare 
 |---|---|
 | a pick can be made | "Closed or open Tuesday?", two tiles with a percent each, "Picks close at 9 PM" |
 | picked, and flakes can go on | the tile picked, solid with a tick; 50, 100, 250 |
-| an amount chosen | "Put 100, win 156" and, in the line's place, "Lose 100 if you’re wrong" |
-| flakes on it | the other tile dimmed; "100 on Closed", "64% → 79%" ("Win 156" while the chance is what it was), "Sell for 123" |
+| an amount chosen | "Put 100, get 156" and, in the line's place, "Lose 100 if you’re wrong" |
+| flakes on it | the other tile dimmed; "100 on Closed", "64% → 79%" ("Get 156" while the chance is what it was), "Sell for 123" |
 | picks have closed | the tiles, the other one dimmed; a lock and "You’ll know by Tuesday afternoon" |
-| how it went, until the next pick | "You were right" and "+156", "Not this time" and "−100", or "Called off" and "100 back"; with no flakes no number |
+| how it went, until the next pick | "You were right" and "+56", "Not this time" and "−100", or "Called off" and "100 back"; with no flakes no number |
 | the person is asked | "Was your school closed Monday?", Yes, No |
 | no pick can be made | "No pick tonight", "Come back Sunday"; under them "Your picks", "14 of 17 right" and the rows |
 
@@ -2082,7 +2092,7 @@ the numbers aside (`TourWordsTests.testWhatCallItsPicturesShow`), and each rare 
   accessibility text sizes and on the closed iPhone Duo, and elsewhere while the page is scrolled over the callout.
 - *The card of a result* opens at a tap: the sentence on what was posted or found, when the next pick shows, and "My school was closed"
   where it can be said. VoiceOver has all of that on the card, that button as an action.
-- *VoiceOver* reads the long form wherever the page has a short one (`CallItLine`): a tile's "64% chance of no school. Win 156 flakes.",
+- *VoiceOver* reads the long form wherever the page has a short one (`CallItLine`): a tile's "64% chance of no school. Get 156 flakes.",
   "Sell to switch" on the dimmed one, "The chance went from 64% to 79%.", "Picks close at 9 PM. You’ll know by Tuesday afternoon.", and a
   row's "Mon, Jan 11. Picked Closed. Lost 100."
 - *The "?"* (`CallIt/CallItHelp.swift`) opens a sheet about half as high as the window: four lines with a mark each, "Flakes have no cash value." and
@@ -2109,14 +2119,14 @@ then. Every pick counts for the streak and the record, with flakes on it, withou
 **Flakes on a pick** (`CallItBook.card`, `putting`, `selling`). A person starts with 1,000. While the chance shown is 20% to
 80%, both included, the amounts stand under the tiles of a pick made: 50, 100, 250 and
 500, as far as each is at most a quarter of what the person has. None is chosen beforehand: a tap on an amount brings
-the one button that puts it on, with what a right pick would bring ("Put 100, win 156"), and what a wrong one loses; the page alone knows of it until then (`choosing`), and
+the one button that puts it on, with what a right pick would bring ("Put 100, get 156"), and what a wrong one loses; the page alone knows of it until then (`choosing`), and
 it is chosen no more once the side, the chance or the balance is another. It is once an evening, on one
 pick, over all schools, and on at most 12 evenings of a school year (July 1 to June 30; kept by the day the pick is for, so two
 schools in two time zones have one evening).
 
 - *What they bring.* A right pick brings the amount over the side's chance when they went on, to the nearest flake: 100 on
-  Closed at 64% bring 156, on Open 278. That number counts the flakes put on: they left the balance as they went on, so "Win 156
-  flakes" and "Won 156" are those 100 coming back and 56 more. A wrong one loses the amount and nothing more. While they are on the side stands: neither
+  Closed at 64% bring 156, on Open 278. That number counts the flakes put on: they left the balance as they went on, so "Get 156
+  flakes" is those 100 coming back and 56 more. How it went is counted from before the pick, all three ways: "+56", "−100", "100 back". A wrong one loses the amount and nothing more. While they are on the side stands: neither
   tile can be tapped, the other one is dimmed, and VoiceOver says "Sell to switch" on it wherever there is the button that sells them.
 - *Selling.* Until picks close one tap sells them all, for the amount times the side's chance now over its chance then, rounded down, at
   least 1: 123 for those 100 at 79%. That goes on when the chance has left 20% to 80%, and it never brings more than a right pick
@@ -2320,16 +2330,16 @@ late start or an early dismissal was posted for the day (`shifted`), which the a
 button, and nothing says why. Without an end to it no wrong Closed would ever end a streak.
 
 And the words say what was found, not what the school did: "No closing was up for Tuesday when we checked, so Open wins."
-A right Open reads "Your pick for Tuesday won 278 flakes.", or with none on it the sentence of a wrong Closed, since "You got Tuesday right" would be untrue for a school that
+A right Open reads as a wrong Closed does ("No closing was up for Tuesday when we checked, so Open wins."), then what it brought, since "You got Tuesday right" would be untrue for a school that
 did close; a right Closed was posted, so it says it.
 
 One closing in thirty that is up before 9:30 AM is taken back by then, and rule 1 has settled its pick by that time if the app
 was opened while it was up. It stays settled.
 
 **The result** (`CallItModel.Result`, `CallItBook.told`). A pick settles while nobody looks, so a card under the
-title says how the shown school's newest settled one went: "You were right" and "+156", "Not this time" and "−100", "Called off" and "100 back", the number
-only with flakes on it to the end. Opened, or by VoiceOver, it says why. With flakes on it: "You got Tuesday right. Won 156 flakes.", "Your pick for
-Tuesday won 278 flakes." or "Tuesday doesn’t count. Your 100 flakes are back." Free or sold: "You got Tuesday right." and
+title says how the shown school's newest settled one went: "You were right" and "+56", "Not this time" and "−100", "Called off" and "100 back", the number
+only with flakes on it to the end. Opened, or by VoiceOver, it says why. With flakes on it: "You got Tuesday right. You got 156 back, 56 more than you put in.", "No closing
+was up for Tuesday when we checked, so Open wins. You got 278 back, 178 more than you put in." or "Tuesday doesn’t count. Your 100 flakes are back." Free or sold: "You got Tuesday right." and
 "Tuesday doesn’t count." Either way: "Tuesday was posted closed or remote, so Closed wins.", "No closing was up for Tuesday when we
 checked, so Open wins." or, where the person's word made an Open wrong, "You said Tuesday was closed or remote, so Closed wins." It shows from when the pick settles until
 one for a later day is made at that school, and for 7 days after its day at most; the weekday tells the day for 6 of
@@ -2440,7 +2450,8 @@ says what was posted or not found. The page names a number of flakes to lose or 
 **Under the tiles** (`CallItFlakes`, `CallIt/CallItParts.swift`). The tiles stay where they are as it comes, grows and goes. The amounts are grey
 capsules of one width; the chosen one is the panel's own color with a ring of ink, so the one filled thing there is the button. Nothing is
 put on by one tap from the first page: a side, an amount, the button. The button that puts them on and the one that
-sells them stand at different heights, so a second tap in the same place does not sell what the first put on.
+sells them overlap, so for one second after the first is tapped the other does nothing: a second tap in the same place does not sell what the first put on
+(`CallItScreen.sellsAfter`; `testTwoQuickTapsOnPutSellNothing`).
 
 *Seen whole.* The page ends at the tab bar's top edge (`endsAtBar`, `Panel/PanelStage.swift`; My School's runs on behind the glass): under
 it lies the panel's own ground, into which the page fades over the bar's first 16 pt, so no button and no number is half read there. With
@@ -2478,6 +2489,7 @@ Each state is taken in both looks, `<look>-callit-<state>`; `chosen`, `on`, `fir
 | `back` | the same | Monday given back, its flakes with it |
 | `asks` | the same | the question to the person |
 | `first` | the same | a new player's first evening |
+| `town` | a closed Tuesday, 5:14 PM, Wednesday at 41% (`tour-callit-town`) | Closed picked, over the real map: the `map` job's made-up town (`-tour.lights town`) behind the page |
 
 The largest text is judged by its ground alone, the rest by eye (nothing cut, nothing overlapping, the page scrolls).
 What it hands over is not drawn, so no words file has it. `TourWordsTests` plays every state in SnowlightCore, with the same books, and
@@ -2637,8 +2649,8 @@ lists a phone, and a new account has none. A signature for the App Store lists n
 
 **What each part is allowed.** An unsigned archive does not say it, and the export goes by what the archive says, so
 the app group and the leave to get alerts would be missing without a word. So once the archive has been looked at, `store.sh` gives each part in
-it a signature of nobody (`codesign --sign -`), which needs no account: the app with `App/Push.entitlements`, the widgets and the alerts' part
-with the app group from `Widget/AppGroup.entitlements`, the card with nothing. It reads the group back from the three, and Apple's service for alerts from the app, and stops where it is not
+it a signature of nobody (`codesign --sign -`), which needs no account: the app with `App/Push.entitlements`, the widgets
+with the app group from `Widget/AppGroup.entitlements`, the card with nothing. It reads the group back from the two, and Apple's service for alerts from the app, and stops where it is not
 there. The upload puts the real signature in its place. That Apple takes the result is **not proven** until the first
 real upload. On a Mac at GitHub, Xcode 26.6 was asked to export this archive with a made-up team and no account: it asked for
 that team's certificate and for a profile for each of the three identifiers, and did not say "No Team Found in Archive", as
@@ -2649,7 +2661,7 @@ needed.
 **What the App Store looks at in the app.** `App/PrivacyInfo.xcprivacy`: no tracking; what alerts and friends have the
 server keep once a person turns them on (Device ID, User ID, Gameplay Content and Other Data, for what the app does alone); and
 the two kinds of system call Apple wants a reason for, the app's own settings (`CA92.1`) and the time since the
-phone started (`35F9.1`, `Net/DeviceClock.swift`). The card's has those two and nothing collected, the widgets' the second alone, and the alerts' part's neither. A new use of such a call is added there in the same commit.
+phone started (`35F9.1`, `Net/DeviceClock.swift`). The card's has those two and nothing collected, and the widgets' the second alone. A new use of such a call is added there in the same commit.
 `ITSAppUsesNonExemptEncryption` is NO: the app has only iOS's own https. `App/MapLibre-LICENSE.txt` is the map
 engine's license, which must travel with it. At the foot of Settings: whose app this is, and the ways to
 Support and to the app's own privacy policy, `?app-privacy` ("When this copy stops opening", below); the site's
@@ -2871,8 +2883,7 @@ was locked and it could not, it says that opening the app once moves the reminde
 old notice would come at its old time. Nothing of it leaves the phone.
 
 **Settings' last row** is the approved drawing's (`settings-light.html`): the app's icon, in the drawing's thin
-ring, and its name over two links in grey, at the page's own foot as drawn, or after the last section where the page is longer than its room
-or is in the open Duo's panel. The links' words are the two pages' own titles on the site, "How Snowlight
+ring, and its name over two links in grey, always right after the last section: at the page's own foot, as drawn, it left a hole over it. The links' words are the two pages' own titles on the site, "How Snowlight
 guesses" and "Privacy policy" (golden family `pages`), in place of the drawing's "How the chance works"
 and "Privacy"; `Files/SitePages.swift` makes their addresses. **Above it and above the line of the end**
 stand whose app it is not, "Not made by a school or government. It can be late or wrong, so check with your
@@ -2943,7 +2954,7 @@ four things: the two extensions, the entitlements file with the group, and the a
 `ios/SnowlightWithWidget.xcodeproj` (git-ignored). `widget.lock` holds all of that line by line. In an app without
 that Info.plist line there is no shared folder, and nothing of this is done.
 
-`project-alerts.yml` is that project whole once more, with a third extension, for a paid account alone (next part).
+`project-alerts.yml` is that project whole once more, with what alerts need, for a paid account alone (next part).
 
 **A free Apple Account.** Whether one signs an extension and an app group on the owner's phone is not known until
 it is tried. Apple's table "Supported capabilities (iOS)" ticks App Groups for a free account, and an
@@ -2972,10 +2983,10 @@ an invitation that opens it says "Friends isn't open right now.".
 each call to a server on the same machine, and holds all eleven calls to their method, path, headers and body, and
 what the app makes of a refusal, a redirect (not followed), a page of another's, too long an answer and none. `iOS core` runs it on every push.
 
-**The form of the app with alerts.** `project-alerts.yml` is `project-widget.yml` whole, and adds the part in `Alerts/`, the rights in
+**The form of the app with alerts.** `project-alerts.yml` is `project-widget.yml` whole, and adds the rights in
 `App/Push.entitlements` (alerts, those that may show at once, the age range and the widgets' group) and the storm card.
 `alerts.part` holds it line by line. A free account can sign none of that, so `tools/phone.sh` stays with `project-widget.yml`; an app
-without the part finds none in itself (`ThisApp.hasAlerts`), shows no switch, starts no group and asks for nothing. The map job builds this form, unsigned
+built without them does not say of itself that it may have a storm card (`ThisApp.hasAlerts`), shows no switch, starts no group and asks for nothing. The map job builds this form, unsigned
 (`tools/widget-check.sh`), and `store.sh` makes the App Store's build of it. What signing it needs of the Apple account is not proven yet.
 
 ### Alerts and the storm card
@@ -2992,12 +3003,12 @@ page; what is longer, as the whole of what the server keeps, is behind a "?" (`S
 | `State/AlertChoices.swift`, `Screens/AlertsModel.swift` (core) | What a person wants to be told, and the words and rows of the section. |
 | `Alerts/AlertsDesk.swift` | The one that holds it while the app runs, asks iOS and sends (`alerts.desk`). |
 | `Alerts/PhoneNotices.swift` | Everything asked of iOS about alerts, and the app's own object that hears of one. An alert shows while the app is open too, and a tap opens its school (`alerts.notices`). |
-| `Alerts/AlertPicture.swift`, `ios/Alerts/AlertPart.swift` | The school's own picture beside an alert, where a person added one. Without one, or where anything fails, the alert shows as it came. |
+| `Alerts/AlertSchool.swift` | Which school an alert is of. |
 | `State/StormMorning.swift`, `Screens/StormFace.swift`, `State/StormPlan.swift` (core), `Widget/StormCard.swift` | The storm card on the Lock Screen, in the Dynamic Island, on a watch and in a car. |
 | `Alerts/StormCards.swift` | What the phone does for it: it tells the server Apple's address to start one, ends the older of two for one school and day, and ends all where they are off. The app itself starts none (`alerts.storm`). |
 
 The bodies the app sends are held to the server's own (`Fixtures/phones/phones-golden.json`, a copy of `api/test/phones-golden.json`; `PhoneBookTests`).
-No number stands on the app's icon. In an app without the alerts' part none of this is there. For pictures the tour has `-tour.alerts`,
+No number stands on the app's icon. An alert is its words alone, as the server sent them. In an app built without alerts none of this is there. For pictures the tour has `-tour.alerts`,
 `-tour.storm` and `-tour.notice` (`Tour/TourAlerts.swift`), and `-tour.age` for a stand-in for iOS's answer about age (`Tour/TourAge.swift`).
 
 ### The Home Screen's widget

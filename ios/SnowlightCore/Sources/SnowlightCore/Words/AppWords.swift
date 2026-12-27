@@ -55,8 +55,8 @@ enum AppWords {
     static let callItChance = ShownText("chance of no school")
     /// Approved: the drawing, the second tile; the first is the site's "Closed".
     static let callItOpen = ShownText("Open")
-    /// Approved: the drawing ("Win 156 flakes").
-    static let callItWin = ShownText("Win")
+    /// Approved: lead, Dec 27 2026: lane app-final, before all that a right pick brings, the flakes put on among them ("Get 156 flakes").
+    static let callItGet = ShownText("Get")
     /// Approved: the drawing.
     static let callItFlakes = ShownText("flakes")
     /// Approved: lead, Dec 25 2026 (lane callit4), one of them, as after a sale once the chance is nearly gone ("Sold for 1 flake.").
@@ -65,8 +65,8 @@ enum AppWords {
     static let callItNoCash = ShownText("Flakes have no cash value.")
     /// Approved: the owner's yes to those pictures, the button for the amount chosen ("Put 100 on Closed").
     static let callItPut = ShownText("Put")
-    /// Approved: lead, Dec 26 2026: lane app-callit, after that amount, before what a right pick brings with it ("Put 100, win 156").
-    static let callItPutWin = ShownText(", win")
+    /// Approved: lead, Dec 27 2026: lane app-final, after that amount, before what a right pick brings with it ("Put 100, get 156").
+    static let callItPutGet = ShownText(", get")
     /// Approved: lead, Dec 26 2026: lane app-callit, under that button, before the amount ("Lose 100 if you’re wrong").
     static let callItLose = ShownText("Lose")
     /// Approved: lead, Dec 26 2026: lane app-callit, after it.
@@ -149,12 +149,10 @@ enum AppWords {
     /// Approved: lead, Dec 25 2026 (lane callit2), under that line, before the most right picks in a row there have been, where that
     /// is more than the flame says.
     static let callItBest = ShownText("Best streak")
-    /// Approved: lead R36, before the flakes a right pick brought.
-    static let callItWon = ShownText("Won")
     /// Approved: lead R36, before the flakes a wrong pick cost.
     static let callItLost = ShownText("Lost")
-    /// Approved: lead, Dec 26 2026: before the flakes given back for a day that could not be told ("Got back 100"), as "Won" and "Lost" stand
-    /// before theirs. It was "100 back".
+    /// Approved: lead, Dec 26 2026: before the flakes given back for a day that could not be told ("Got back 100"), as "Lost" stands
+    /// before its own. It was "100 back".
     static let callItBack = ShownText("Got back")
     /// Approved: the owner's yes to the pictures of putting flakes on a pick, Dec 25 2026: a right pick with none on it.
     static let callItRowRight = ShownText("Right")
@@ -170,19 +168,20 @@ enum AppWords {
     static let callItCalledOff = ShownText("Called off")
     /// Approved: lead, Dec 26 2026: lane app-callit, after those flakes ("100 back").
     static let callItGivenBack = ShownText("back")
-    /// Approved: lead, Dec 26 2026: lane app-callit, before what a right pick brought ("+156").
+    /// Approved: lead, Dec 26 2026: lane app-callit, before what a right pick brought ("+56"): how many more than were put on.
     static let callItPlus = ShownText("+")
     /// Approved: lead, Dec 26 2026: lane app-callit, before what a wrong one cost ("−100").
     static let callItMinus = ShownText("−")
-    /// Approved: lead, Dec 25 2026 (lane callit2), the result of a right Closed, before its day ("You got Tuesday right. Won 156 flakes.").
+    /// Approved: lead, Dec 25 2026 (lane callit2), the result of a right Closed, before its day ("You got Tuesday right."), and before
+    /// what a right pick with flakes on it brought ("You got 156 back, 56 more than you put in.").
     static let callItYouGot = ShownText("You got")
     /// Approved: lead, Dec 25 2026 (lane callit2), after that day.
     static let callItRight = ShownText("right.")
-    /// Approved: lead, Dec 25 2026 (lane callit2), the result of a right Open, before its day ("Your pick for Tuesday won 278 flakes."):
-    /// no closing was found, which does not tell that the school was open.
-    static let callItYourPick = ShownText("Your pick for")
-    /// Approved: lead, Dec 25 2026 (lane callit2), after that day, before what it won.
-    static let callItPickWon = ShownText("won")
+    /// Approved: lead, Dec 27 2026: lane app-final, after "You got" and all that a right pick brought, before how many of them are new
+    /// ("You got 156 back, 56 more than you put in.").
+    static let callItBackAnd = ShownText("back,")
+    /// Approved: lead, Dec 27 2026: lane app-final, after those.
+    static let callItMoreThanPut = ShownText("more than you put in.")
     /// Approved: lead, Dec 25 2026 (lane callit2), the result of a wrong Open, after its day.
     static let callItClosedWins = ShownText("was posted closed or remote, so Closed wins.")
     /// Approved: lead, Dec 25 2026 (lane callit2), the result of a wrong Closed, before its day ("No closing was up for Tuesday when we

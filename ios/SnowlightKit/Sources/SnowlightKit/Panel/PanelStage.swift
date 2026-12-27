@@ -278,6 +278,8 @@ private struct RestingPanel<Content: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollTargetBehavior(SettlesPanel(kept: kept, reach: reach))
         .modifier(KeepsScroll(kept, toTop: toTop, room: size.height - insets.bottom, top: reach))
+        // From where the panel's top edge comes up to the clock until it has left the screen.
+        .modifier(ClockVeil(.sheet, start: top - insets.top, inset: insets.top, width: width, comes: insets.top))
         .ignoresSafeArea()
     }
 

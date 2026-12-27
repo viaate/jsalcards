@@ -69,7 +69,6 @@ must() {
 parts() {
   echo "SnowlightWidget widget"
   if grep -qxE '  - project-card\.yml' "$BASE"; then echo "SnowlightCard card"; fi
-  echo "SnowlightAlerts alerts"
 }
 
 # private_as <part> <file>: that a part holds its privacy file as it is written.
@@ -184,20 +183,18 @@ archive() {
     for key in CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
       must "$key in $part, as in the app," "$(held "$key" "$one")" "$(held "$key")"
     done
-    case "$end" in widget) private_as "$one" ios/Widget/PrivacyInfo.xcprivacy ;; card) private_as "$one" ios/Card/PrivacyInfo.xcprivacy ;; alerts) private_as "$one" ios/Alerts/PrivacyInfo.xcprivacy ;; esac
+    case "$end" in widget) private_as "$one" ios/Widget/PrivacyInfo.xcprivacy ;; card) private_as "$one" ios/Card/PrivacyInfo.xcprivacy ;; esac
     echo "  the privacy file of $part is in it"
   done < <(parts)
   must "the name of the shared folder" "$(held SnowlightGroup)" "$GROUP"
-  for part in SnowlightWidget SnowlightAlerts; do
-    must "the name of the shared folder in $part" "$(held SnowlightGroup "$APP/PlugIns/$part.appex")" "$GROUP"
-  done
+  must "the name of the shared folder in SnowlightWidget" "$(held SnowlightGroup "$APP/PlugIns/SnowlightWidget.appex")" "$GROUP"
   must "whether it may show the storm card" "$(held NSSupportsLiveActivities)" true
   # From the inside out: a signature covers what is in it.
   for one in "$APP"/Frameworks/*; do
     if [ -e "$one" ]; then allow "$one"; fi
   done
   while read -r part end; do
-    case "$end" in widget|alerts) allow "$APP/PlugIns/$part.appex" "$rights" ;; *) allow "$APP/PlugIns/$part.appex" ;; esac
+    case "$end" in widget) allow "$APP/PlugIns/$part.appex" "$rights" ;; *) allow "$APP/PlugIns/$part.appex" ;; esac
   done < <(parts)
   allow "$APP" "$app_rights"
   if ! grep -qE '<key>aps-environment</key>[[:space:]]*<string>production</string>' <<< "$(codesign --display --entitlements - --xml "$APP" 2>/dev/null | tr -d '\n')"; then
@@ -305,11 +302,11 @@ why() {
   elif said 'redundant binary|bundle version.*(already been used|must be higher|higher than)|already been uploaded'; then
     echo "Apple has a build with this number or a larger one. Run it again for a larger number; if .github/workflows/ios-store.yml was renamed, its numbers began again at 1 (ios/README.md, \"To the App Store\")."
   elif said 'app identifier.*(not available|cannot be registered)|failed registering bundle identifier|bundle identifier.*not available'; then
-    echo "An identifier of the app is not in this account. The Account Holder registers $APP_ID, $APP_ID.widget, $APP_ID.card and $APP_ID.alerts at developer.apple.com/account (Identifiers), then push again; if Apple says one is taken, another account has it."
+    echo "An identifier of the app is not in this account. The Account Holder registers $APP_ID, $APP_ID.widget and $APP_ID.card at developer.apple.com/account (Identifiers), then push again; if Apple says one is taken, another account has it."
   elif said 'aps-environment|push notifications|time.sensitive|declared.age'; then
     echo "A capability that alerts need is not ticked for the app. The Account Holder opens $APP_ID at developer.apple.com/account (Identifiers), turns on Push Notifications, Time Sensitive Notifications and Declared Age Range, then push again."
   elif said 'app.?group|application-groups'; then
-    echo "The app group is not in this account, or not ticked for each identifier. The Account Holder registers $GROUP (Identifiers, App Groups) and turns App Groups on, with that group, for $APP_ID, $APP_ID.widget and $APP_ID.alerts, then push again."
+    echo "The app group is not in this account, or not ticked for each identifier. The Account Holder registers $GROUP (Identifiers, App Groups) and turns App Groups on, with that group, for $APP_ID and $APP_ID.widget, then push again."
   elif said 'maximum number of.*certificates|certificate limit'; then
     echo "The account has as many distribution certificates as Apple allows. Remove one that is not used at developer.apple.com/account (Certificates), then push again."
   elif said 'network connection was lost|timed out|could not connect|internet connection|status code:? 5[0-9][0-9]|service unavailable|try again later'; then

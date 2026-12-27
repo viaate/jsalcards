@@ -70,7 +70,7 @@ public final class SnowlightPhone: NSObject, UIApplicationDelegate, UNUserNotifi
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        guard AlertPicture.school(of: notification.request.content) != nil else {
+        guard AlertSchool.of(notification.request.content) != nil else {
             completionHandler([])
             return
         }
@@ -82,7 +82,7 @@ public final class SnowlightPhone: NSObject, UIApplicationDelegate, UNUserNotifi
     public func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        if let school = AlertPicture.school(of: response.notification.request.content) {
+        if let school = AlertSchool.of(response.notification.request.content) {
             AlertsDesk.shared.open(school)
         }
         completionHandler()

@@ -26,8 +26,8 @@ Open
 100 flakes
 250
 250 flakes
-Put 100, win 156
-Put 100 on Closed. Win 156 flakes.
+Put 100, get 156
+Put 100 on Closed. Get 156 flakes.
 Lose 100 if you’re wrong
 Lose 100 if you’re wrong. You can sell until 9 PM.
 Send to a friend

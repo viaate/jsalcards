@@ -31,6 +31,7 @@ struct NoSchoolTab: View {
                 ScrollView {
                     content
                 }
+                .modifier(ClockVeil(.page))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

@@ -4,8 +4,7 @@
 //     -tour.storm <state>    a storm card of a made-up school, started by the app itself, which no other launch does: chance,
 //                            low, closed, delayed, remote, early, open, none, stale or empty; or gone, which ends those there;
 //                            or morning: a chance, which turns into closed eight seconds after the app left the front, ends eight later and goes half a minute after that
-//     -tour.notice picture   an alert as the server sends it, as a notice of the phone's own with the made-up school's own
-//                            picture beside it, by the code of the part iOS hands an alert to; plain with no picture
+//     -tour.notice plain     an alert as the server sends it, as a notice of the phone's own
 //
 // Nothing here is asked of a server, and iOS is asked for nothing but leave to show that notice.
 
@@ -57,10 +56,10 @@ enum TourAlerts {
                 await storm(state)
             }
         }
-        if let state = asked("tour.notice") {
+        if asked("tour.notice") != nil {
             Task {
                 try? await Task.sleep(for: .seconds(1))
-                await notice(hasPicture: state == "picture")
+                await notice()
             }
         }
     }
@@ -138,46 +137,25 @@ enum TourAlerts {
 
     // The alert.
 
-    private static func notice(hasPicture: Bool) async {
+    private static func notice() async {
         let center = UNUserNotificationCenter.current()
         guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else {
             Tour.note("iOS shows no notice")
             return
         }
-        // Two schools, so that nobody takes the one alert for the other.
-        let id = hasPicture ? "000000000002" : "130000000001"
-        let name = hasPicture ? "Maple Street School" : "Lincoln High"
-        if let school = HomeSchool.from(Data(id.utf8)) {
-            let kept = SharedPlace.put(picture: hasPicture ? drawing().pngData() : nil, of: school)
-            Tour.note("the school's own picture was " + (kept ? "kept" : "not kept"))
-        }
+        let id = "130000000001"
+        let name = "Lincoln High"
         let content = UNMutableNotificationContent()
         content.title = name
         content.body = "2-hour delay today. Buses run snow routes. No breakfast."
         content.userInfo = ["v": 1, "school": id, "name": name, "day": "2027-01-12", "zone": "America/New_York", "kind": "status", "status": "delayed"]
-        let read = AlertPicture.school(of: content)
-        Tour.note("the notice's school was " + (read == nil ? "not read" : "read") + ", its picture " + (read.flatMap { SharedPlace.picture(of: $0) } == nil ? "not there" : "there"))
-        let shown = AlertPicture.added(to: content)
-        Tour.note("the notice has " + String(shown.attachments.count) + " pictures")
+        let read = AlertSchool.of(content)
+        Tour.note("the notice's school was " + (read == nil ? "not read" : "read"))
         do {
-            try await center.add(UNNotificationRequest(identifier: id, content: shown, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)))
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)))
             Tour.note("the notice comes in ten seconds")
         } catch {
             Tour.note("iOS took no notice: " + String(describing: error))
-        }
-    }
-
-    /// A made-up picture: a hill under a sun.
-    private static func drawing() -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: format).image { drawing in
-            UIColor(red: 0.98, green: 0.75, blue: 0.3, alpha: 1).setFill()
-            drawing.fill(CGRect(x: 0, y: 0, width: 256, height: 256))
-            UIColor(red: 0.85, green: 0.3, blue: 0.25, alpha: 1).setFill()
-            drawing.cgContext.fillEllipse(in: CGRect(x: 80, y: 50, width: 96, height: 96))
-            UIColor(red: 0.12, green: 0.35, blue: 0.3, alpha: 1).setFill()
-            drawing.cgContext.fillEllipse(in: CGRect(x: -60, y: 150, width: 380, height: 260))
         }
     }
 }

@@ -383,6 +383,20 @@ final class SchoolsTapTests: XCTestCase {
         why.tap()
         expect(sentence, State.there, "a tap opens it")
         expect(back, State.tappable, "with the way back")
+        // A part's row is its title and its number, and a tap opens its sentence: the total's row goes down by it. VoiceOver
+        // has the sentence with the row all the time.
+        let part = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND value CONTAINS %@", "Right after a day with no school", "This chance comes from")).firstMatch
+        let total = saying(startingWith: "All together", in: app)
+        expect(part, State.there, "a part of the sum is a row that opens")
+        expect(total, State.there, "over the total")
+        let gap: CGFloat = total.frame.minY - part.frame.minY
+        part.tap()
+        var tries = 20
+        while total.frame.minY - part.frame.minY < gap + 30 && tries > 0 {
+            Thread.sleep(forTimeInterval: 0.5)
+            tries -= 1
+        }
+        XCTAssertGreaterThan(total.frame.minY - part.frame.minY, gap + 30, "a tap opens its sentence")
         back.tap()
         expect(sentence, State.gone, "which closes it")
         expect(why, State.tappable, "and the card is there again")

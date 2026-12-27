@@ -261,7 +261,7 @@ final class WeatherFilesTests: XCTestCase {
         let why = try XCTUnwrap(details.why)
         let row = try XCTUnwrap(why.moments.first { $0.title.drawnString == "Bus hour" })
         XCTAssertEqual([row.line, row.value].map { $0?.drawnString }, ["19\u{B0} at the bus stop", "7\u{A0}AM"])
-        XCTAssertEqual(why.busHourIs?.drawnString, "We use 7\u{A0}AM for every school. Your bus can come earlier or later.")
+        XCTAssertEqual(row.more?.drawnString, "We use 7\u{A0}AM for every school. Your bus can come earlier or later.")
         XCTAssertEqual(why.moments.filter { $0.title.drawnString == "Bus hour" }.count, 1)
         // It comes after the snow.
         XCTAssertEqual(why.moments.map { $0.title.drawnString }, ["Now, 8:14\u{A0}PM", "Snow forecast to start", "Heaviest snow", "Bus hour"])
@@ -275,7 +275,7 @@ final class WeatherFilesTests: XCTestCase {
         let details = try XCTUnwrap(model.chance?.details)
         XCTAssertNotNil(details.cold)
         XCTAssertNil(details.busHour)
-        XCTAssertNil(details.why?.busHourIs)
+        XCTAssertEqual(details.why?.moments.contains { $0.more != nil }, false)
         XCTAssertFalse(shownTexts(in: details).contains { $0.drawnString.contains("19\u{B0}") || $0.drawnString.contains("Bus hour") })
         XCTAssertEqual(model, mySchoolModel(try input("tour-night")))
     }
@@ -298,7 +298,7 @@ final class WeatherFilesTests: XCTestCase {
         XCTAssertEqual(details.busHour?.value.drawnString, "19\u{B0}")
         let why = try XCTUnwrap(details.why)
         XCTAssertTrue(why.parts.contains { $0.line?.drawnString.contains("it will feel like 4 degrees or colder") == true })
-        XCTAssertNil(why.busHourIs)
+        XCTAssertFalse(why.moments.contains { $0.more != nil })
         XCTAssertEqual(why.moments.map { $0.title.drawnString }, ["Now, 8:14\u{A0}PM", "Snow forecast to start", "Heaviest snow"])
     }
 
@@ -359,7 +359,7 @@ final class WeatherFilesTests: XCTestCase {
             let own = mySchoolModel(input)
             XCTAssertEqual(page.model?.lead, own.lead, name)
             XCTAssertEqual(page.model?.chance?.details?.busHour, own.chance?.details?.busHour, name)
-            XCTAssertEqual(page.model?.chance?.details?.why?.busHourIs, own.chance?.details?.why?.busHourIs, name)
+            XCTAssertEqual(page.model?.chance?.details?.why?.moments.compactMap { $0.more }, own.chance?.details?.why?.moments.compactMap { $0.more }, name)
         }
     }
 }

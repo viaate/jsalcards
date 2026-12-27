@@ -44,7 +44,7 @@ def test_the_alert_of_the_contract_to_the_byte() -> None:
     assert words.alert(delayed, MORNING) == (
         b'{"aps":{"alert":{"title":"Lincoln High","body":"2-hour delay today. Buses run snow '
         b'routes. No breakfast."},"sound":"default","thread-id":"130000000001","category":'
-        b'"SCHOOL","interruption-level":"time-sensitive","relevance-score":1,"mutable-content":1}'
+        b'"SCHOOL","interruption-level":"time-sensitive","relevance-score":1}'
         b',"v":1,"school":"130000000001","name":"Lincoln High","day":"2027-01-12","zone":'
         b'"America/New_York","kind":"status","status":"delayed"}'
     )

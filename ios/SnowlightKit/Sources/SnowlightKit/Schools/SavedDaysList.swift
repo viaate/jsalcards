@@ -11,7 +11,7 @@
 // the row's height; under the day at the accessibility sizes.
 //
 // How they differ from the drawing: where a crest is
-// drawn stands the picture a person added of their own (Picture/), and with none the name begins at the edge; a chance has its pie in the shape's place; and a line
+// drawn there is nothing, and the name begins at the edge; a chance has its pie in the shape's place; and a line
 // that is longer than its room, as a late start's, goes on under itself, so no word of a day is ever cut. So
 // does a name, on a second line, and at the accessibility sizes on as many as it takes: it ends with the
 // campus, by which alone two schools of one name differ.
@@ -84,21 +84,15 @@ private struct SavedDayLabel: View {
     /// The line box of the day's first line, which its mark is centred on.
     @ScaledMetric(relativeTo: .footnote) private var lineBox: CGFloat = CGFloat(Bands.length(Band.bandLine))
 
-    /// A person's own picture of the school.
-    @ScaledMetric(relativeTo: .headline) private var picture: CGFloat = 34
-
     /// The side of the sign of what is outside.
     @ScaledMetric(relativeTo: .headline) private var sign: CGFloat = CGFloat(ClosedBands.rowWeatherSign)
 
     var body: some View {
-        HStack(alignment: .center, spacing: 0) {
-            SchoolPicture(school: row.school, size: picture, gap: 12)
-            content
-        }
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        content
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var content: some View {

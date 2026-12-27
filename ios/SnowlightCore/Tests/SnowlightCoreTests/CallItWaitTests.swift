@@ -51,7 +51,7 @@ enum Heard {
         return words.isEmpty ? nil : plain(CallItLines.sentences(words), file: file, line: line)
     }
 
-    /// The rows: "Wed, Jan 13, Picked Closed, Won 156".
+    /// The rows: "Wed, Jan 13, Picked Closed, You got 156 back, 56 more than you put in.".
     static func rows(_ rows: [CallItModel.Row]) -> [String] {
         return rows.map { $0.spoken.drawnString.dropLast().replacingOccurrences(of: ". ", with: ", ") }
     }

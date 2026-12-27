@@ -73,4 +73,14 @@ final class OwnPictureTests: XCTestCase {
         XCTAssertEqual(model.callout?.school?.id, input.record.id)
         XCTAssertEqual(model.callout?.name.drawnString, model.header?.name?.drawnString)
     }
+
+    /// Call it draws the same tag with no picture: a person's own stands on the school's page and its tag on the map alone.
+    func testCallItHasNoPicture() throws {
+        for name in ["tour-callit", "tour-callit-town", "tour-closed"] {
+            let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/\(name).json"), viewerZone: nil))
+            let page = callItModel(CallItBook(), input)
+            XCTAssertNotNil(page.callout, name)
+            XCTAssertNil(page.callout?.school, name)
+        }
+    }
 }
