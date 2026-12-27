@@ -30,7 +30,8 @@
  * Each panel's code loads through late-code.ts: its files are fetched before
  * it is imported, again after a failed download, so one lost request never
  * keeps a panel out for as long as the page is open. Search's client and its
- * results list, the account sheet and replay mode load the same way.
+ * results list, the account sheet, replay mode, the menu and the line that
+ * names the day the map shows load the same way.
  *
  * A build that ships no data requests nothing under data/: the glow stays
  * dark, search shows nothing and no selection moves the map.
@@ -38,6 +39,9 @@
 
 import AREA_FILES from 'virtual:snowlight/files/area';
 import AREA_PANEL_FILES from 'virtual:snowlight/files/area-panel';
+import MAP_DAY_FILES from 'virtual:snowlight/files/map-day-host';
+import MENU_FILES from 'virtual:snowlight/files/menu';
+import MENU_HOST_FILES from 'virtual:snowlight/files/menu-host';
 import MODE_HOST_FILES from 'virtual:snowlight/files/mode-host';
 import REPLAY_FILES from 'virtual:snowlight/files/replay';
 import SCHOOL_TAPS_FILES from 'virtual:snowlight/files/school-taps';
@@ -122,6 +126,15 @@ const DAY_WAIT_MS = 30_000;
  * first. A file that keeps failing (blocked by a filter, say) seldom comes later.
  */
 const DAY_TRIES = 4;
+
+/**
+ * How long the menu waits for the code of its parts, and then on a file of theirs with nothing
+ * more of it coming, in ms. It shows whole, once each is read: past that, without what is missing.
+ */
+const MENU_WAIT_MS = 10_000;
+
+/** After how many of its tries in a row fail outright the menu shows without its parts. */
+const MENU_TRIES = 3;
 
 export interface BootOptions {
   readonly links: UrlStore;
@@ -281,7 +294,8 @@ export interface Services {
   /**
    * What the menu shows beside About (app/menu.ts), read once, the first
    * time the menu opens; a part whose file this build does not ship, or that
-   * cannot be read, is left out.
+   * cannot be read, is left out. Rejects where the code that reads them cannot
+   * be had: the next call asks for it again.
    */
   menu(): Promise<MenuView>;
   /**
@@ -586,24 +600,29 @@ export function boot(options: BootOptions): Services {
   /** The days the live lights are for, as the live glow last gave them, for the menu's heading. */
   let liveDays: MapDays | null = null;
   const liveDaysListeners = new Set<() => void>();
+  /**
+   * Its code, tried for until it comes: without the line, the lights of another day than the
+   * visitor's own today say nothing of whose they are. The page never loads again for it.
+   */
+  const dayLineCode = lateCode(MAP_DAY_FILES, () => import('../ui/map-day-host'), {
+    signal,
+    wanted: () => daysShown !== null,
+    lost: () => undefined,
+    patient: true,
+  });
   const showDays = (days: MapDays | null): void => {
     daysShown = days;
     if (days === null && dayLine === null) return;
-    dayLine ??= import('../ui/map-day-host').then(
-      ({ startDayLine }) => {
-        if (aborted()) return null;
-        const line = startDayLine(document.querySelector<HTMLElement>('.stage') ?? document.body);
-        signal.addEventListener('abort', () => {
-          line.destroy();
-        });
-        return line;
-      },
-      () => {
-        // Its code could not load (offline, a deploy in flight): the next days ask again.
-        dayLine = null;
-        return null;
-      },
-    );
+    // Each ask starts its tries again, if they stopped with no days to show.
+    const code = dayLineCode();
+    dayLine ??= code.then(({ startDayLine }) => {
+      if (aborted()) return null;
+      const line = startDayLine(document.querySelector<HTMLElement>('.stage') ?? document.body);
+      signal.addEventListener('abort', () => {
+        line.destroy();
+      });
+      return line;
+    });
     void dayLine.then((line) => {
       line?.show(daysShown);
     });
@@ -781,11 +800,24 @@ export function boot(options: BootOptions): Services {
     window.addEventListener('storage', heard);
   }
 
-  /** The menu, started the first time its button is pressed (ui/menu-host.ts). */
-  let menuHost: Promise<Menu | null> | null = null;
+  /** The menu, started the first time its button is pressed (ui/menu-host.ts), once it is in. */
+  let menu: Menu | null = null;
+  /** Whether a press of its button waits for it: it opens once in, however many there were. */
+  let menuAsked = false;
+  const menuHost = lateCode(MENU_HOST_FILES, () => import('../ui/menu-host'), {
+    signal,
+    wanted: () => menuAsked,
+    patient: true,
+  });
+  /** What it shows beside About. */
+  const menuCode = codeInTime(MENU_FILES, () => import('./menu'), {
+    signal,
+    ms: MENU_WAIT_MS,
+    most: MENU_TRIES,
+  });
 
   signal.addEventListener('abort', () => {
-    void menuHost?.then((menu) => menu?.destroy());
+    menu?.destroy();
     taps?.stop();
     live?.stop();
     replays?.stop();
@@ -1010,58 +1042,60 @@ export function boot(options: BootOptions): Services {
       void (options.mapCreated ?? options.map).then((map) => map?.showSchools(next));
     },
     toggleMenu(button, counts) {
-      menuHost ??= formats
-        .then(() => import('../ui/menu-host'))
-        .then(
-          ({ startMenu }) =>
-            startMenu({
-              button,
-              read: () => services.menu(),
-              show: (next) => {
-                services.filter(next);
-              },
-              map: () => basemap,
-              counts,
-              days: () => liveDays,
-              onDays: (listener) => {
-                liveDaysListeners.add(listener);
-                return () => {
-                  liveDaysListeners.delete(listener);
-                };
-              },
-              replayDay: () => replayOn?.day ?? null,
-              replay: (day) => {
-                services.replay(day);
-              },
-              warm: (day) => {
-                services.replay(day, true);
-              },
-            }),
-          () => null,
-        );
-      void menuHost.then((menu) => {
-        // Its code could not load: the next press tries again.
-        if (menu === null) menuHost = null;
-        else menu.toggle();
+      if (menu !== null) {
+        menu.toggle();
+        return;
+      }
+      menuAsked = true;
+      void formats.then(menuHost).then(({ startMenu }) => {
+        if (!menuAsked || aborted()) return;
+        menuAsked = false;
+        menu = startMenu({
+          button,
+          read: () => services.menu(),
+          show: (next) => {
+            services.filter(next);
+          },
+          map: () => basemap,
+          counts,
+          days: () => liveDays,
+          onDays: (listener) => {
+            liveDaysListeners.add(listener);
+            return () => {
+              liveDaysListeners.delete(listener);
+            };
+          },
+          replayDay: () => replayOn?.day ?? null,
+          replay: (day) => {
+            services.replay(day);
+          },
+          warm: (day) => {
+            services.replay(day, true);
+          },
+        });
+        menu.toggle();
       });
     },
     menu() {
       if (menuView === null) {
         const reading = formats
-          .then(() => import('./menu'))
-          .then(({ readMenu }) => readMenu(data.files))
+          .then(() => menuCode.wait())
+          .then((code) => {
+            if (code === null) throw new Error('Snowlight: the code of the menu did not come');
+            return code.readMenu(data.files, askedAgain(MENU_WAIT_MS));
+          })
           .then((view) => {
             // A day to offer: replay mode's code comes now, so a press on a day waits for its file alone.
             if (view.replays !== null) void replayCode.warm();
             return view;
           });
         menuView = reading;
-        // Its code could not load (offline, a deploy in flight): About alone, and the next open tries again.
+        // Its code could not be had (offline, a deploy in flight): the next open asks again.
         reading.catch(() => {
           if (menuView === reading) menuView = null;
         });
       }
-      return menuView.catch(() => ({ season: null, record: null, map: null, replays: null }));
+      return menuView;
     },
     schoolPanel: () => formats.then(schoolPanel).then((module) => module.default),
     areaPanel: () => formats.then(areaPanel).then((module) => module.default),
@@ -1157,9 +1191,8 @@ export function boot(options: BootOptions): Services {
     },
     home() {
       search.forget();
-      void menuHost?.then((menu) => {
-        menu?.close();
-      });
+      menuAsked = false;
+      menu?.close();
       // A flight a pick or a tap set off is over: nothing flies on there, and no area is taken in.
       flight = null;
       const before = links.state;

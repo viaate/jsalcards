@@ -2313,6 +2313,18 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   as it is and the address loses the day, as for a day that cannot be shown; an answer after that
   changes nothing on the screen, and the page does not load again for it (`DAY_WAIT_MS` and
   `DAY_TRIES` in `web/src/app/boot.ts`). The wordmark, and Back out of the day, end the wait at once.
+  The menu's code (`web/src/ui/menu-host.ts`) loads the same way once its button is pressed, a slow
+  answer to its first request still counting, and is tried for until it comes: the menu opens once
+  it is in, however often the button was pressed meanwhile. What the menu shows beside its controls
+  and About (`web/src/app/menu.ts`) is waited for 10 s, and so is each file it reads, asked for
+  again beside a request that has stalled: the menu then opens without what did not come
+  (`MENU_WAIT_MS`). Code that did not come is asked for again each time the menu opens, and what it
+  brings shows from the opening after that. The line over the key that names the day the map shows
+  (`web/src/ui/map-day-host.ts`) is tried for as long as there is a day to name, and the page does
+  not load again for it. Two late parts are asked for once, as the page is whole without them: the
+  later days' rings with their line in the key (`web/src/ui/later-host.ts`), and the location a
+  `?near` link asks the browser for (`web/src/app/near-link.ts`), where the map stays on the country
+  and its location button does the same.
   The app's own code (`web/src/app/boot.ts`) is fetched first too, each file again after a failed
   or stalled download, but for the chunks it shares with the address store and the map's code,
   which ask for them before it. Some browsers keep a module that failed to download failed, with
@@ -2332,7 +2344,7 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   it answered), a chunk the app's code shares with code the page asks for first, the address
   store, the map's code or the data reader's cache keeper, whose first request, theirs, failed
   (those built as `files`, `bounds`, `url`, `data-files`, `keep` and the two `school-names`), and
-  the page's first script failing, or a file of a panel's, the account sheet's or search's code
+  the page's first script failing, or a file of a panel's, the menu's, the account sheet's or search's code
   that the server no longer has while someone waits for it, as in a tab left open over a new version. The page then loads again at the same address (`snowlightLost`
   in `web/index.html`), for a panel's code only while a panel that needs it is open, never by
   itself for one the person has closed, and not twice in a row: lost again within ten minutes of

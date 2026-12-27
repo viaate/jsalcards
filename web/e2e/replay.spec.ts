@@ -1054,12 +1054,11 @@ async function onePageEach(
   browser: Browser,
   how: Fault['how'],
   run: (part: string, page: Page, fault: Fault, frames: () => Promise<Frame[]>) => Promise<void>,
-  parts = partsOfDay(),
 ): Promise<void> {
   if (first === undefined) throw new Error('no build');
   const { dir } = first;
   await Promise.all(
-    parts.map(async ([part, file]) => {
+    partsOfDay().map(async ([part, file]) => {
       const fault: Fault = { file, how, asked: 0 };
       const own = await serve(dir, [fault]);
       const context = await browser.newContext({
@@ -1259,7 +1258,91 @@ test('a day pressed in the menu opens, drawn whole, when the first request for a
       await expectDayOn(part, page, 25_000);
       expect(fault.asked, part).toBeGreaterThan(1);
     },
-    // The day's reader is the menu's too, which offers no day without it.
-    partsOfDay().filter(([part]) => part !== 'the day’s reader'),
   );
+});
+
+/** The menu's code, and what gives it its pages, by the file of the build it is in. */
+function partsOfMenu(dir: string): string[] {
+  const sheet = filesIn(path.join(dir, 'assets')).find((file) => /^menu-host-.+\.css$/u.test(file));
+  if (sheet === undefined) throw new Error('the menu has no style sheet');
+  return [
+    chunkOf(dir, 'src/ui/menu-host.ts'),
+    `/assets/${sheet}`,
+    chunkOf(dir, 'src/app/menu.ts'),
+    '/data/replays/index.json',
+  ];
+}
+
+test('the menu opens whole, and the map says whose day it shows, when the first request for each file of their code is never answered', async ({
+  browser,
+}) => {
+  if (first === undefined) throw new Error('no build');
+  const { dir } = first;
+  const faults = [
+    ...partsOfMenu(dir),
+    chunkOf(dir, 'src/ui/map-day-host.ts'),
+    sheetOf(dir, '.map-day.svelte-'),
+  ].map((file): Fault => ({
+    file,
+    how: (count) => (count === 0 ? 'silence' : 'answer'),
+    asked: 0,
+  }));
+  const own = await serve(dir, faults);
+  try {
+    // It is Thursday there already, and the map shows the US's Wednesday.
+    const { page, context } = await visit(browser, own.url, { timezoneId: 'Pacific/Auckland' });
+    await expect(page.locator('.map-day')).toHaveText('Showing Wednesday', { timeout: 60_000 });
+    // Pressed twice, as one does when nothing comes of the first: it opens, once.
+    await page.locator('.menu-button').click();
+    await page.locator('.menu-button').click();
+    await expect(page.locator('aside.menu [data-page="replay"]')).toBeVisible({ timeout: 45_000 });
+    await expect(page.locator('.menu-button')).toHaveAttribute('aria-expanded', 'true');
+    // Drawn as its style sheet has it.
+    await expect(page.locator('aside.menu')).toHaveCSS('width', '288px');
+    expect(faults.map(({ file, asked }) => [file, asked > 1])).toEqual(
+      faults.map(({ file }) => [file, true]),
+    );
+    await context.close();
+  } finally {
+    await own.stop();
+  }
+});
+
+test('the menu opens without the pages whose code never comes, and with them once it does', async ({
+  browser,
+}) => {
+  if (first === undefined) throw new Error('no build');
+  const { dir } = first;
+  let up = false;
+  const fault: Fault = {
+    file: chunkOf(dir, 'src/app/menu.ts'),
+    how: () => (up ? 'answer' : 'silence'),
+    asked: 0,
+  };
+  const own = await serve(dir, [fault]);
+  try {
+    const { page, context } = await visit(browser, own.url);
+    await waitForLit(page, LIVE_ROWS.length);
+    await page.locator('.menu-button').click();
+    // 10 s after it asked (src/app/boot.ts MENU_WAIT_MS).
+    await expect(page.locator('aside.menu [data-page="about"]')).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator('aside.menu [data-page="replay"]')).toHaveCount(0);
+    up = true;
+    const asked = fault.asked;
+    await page.locator('.menu-button').click();
+    await expect(page.locator('aside.menu')).toHaveCount(0);
+    // Open again it shows at once as it was, and asks: nothing in it moves while it is open.
+    await page.locator('.menu-button').click();
+    await expect(page.locator('aside.menu [data-page="about"]')).toBeVisible({ timeout: 2_000 });
+    await expect.poll(() => fault.asked, { timeout: 25_000 }).toBeGreaterThan(asked);
+    await expect(async () => {
+      await page.locator('.menu-button').click();
+      await expect(page.locator('aside.menu')).toHaveCount(0);
+      await page.locator('.menu-button').click();
+      await expect(page.locator('aside.menu [data-page="replay"]')).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 25_000 });
+    await context.close();
+  } finally {
+    await own.stop();
+  }
 });

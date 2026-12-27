@@ -46,6 +46,12 @@
   /** What the published files give it, read the first time it opens. */
   let view = $state<MenuView | null>(null);
   let reading = false;
+  /**
+   * Whether that could not be read: it shows without it, and reads again each time it opens. What
+   * that brings shows from the next time on (`later`), as nothing in it moves while it is open.
+   */
+  let unread = false;
+  let later: MenuView | null = null;
   /** What the map shows: everything, as every visit opens, until it is changed here. */
   let filter = $state<MapFilter>(SHOW_ALL);
 
@@ -68,23 +74,34 @@
   /** It shows once what it shows is read, whole: nothing in it moves as a part comes in. */
   const shown = $derived(open && view !== null);
 
-  /** Opens the menu, or closes it. */
+  /** Opens the menu, or closes it; one still on its way to showing stays so: it opens once read. */
   export function toggle(): void {
     if (open) {
-      close();
+      if (shown) close();
       return;
     }
     open = true;
-    if (view !== null || reading) return;
+    if (later !== null) {
+      view = later;
+      later = null;
+    }
+    if ((view !== null && !unread) || reading) return;
     reading = true;
-    read().then(
-      (found) => {
-        view = found;
-      },
-      () => {
-        view = NOTHING_READ;
-      },
-    );
+    void read()
+      .then(
+        (found) => {
+          unread = false;
+          if (view === null) view = found;
+          else later = found;
+        },
+        () => {
+          unread = true;
+          view ??= NOTHING_READ;
+        },
+      )
+      .finally(() => {
+        reading = false;
+      });
   }
 
   /** Closes the menu; with `refocus`, the keyboard goes back to its button. */

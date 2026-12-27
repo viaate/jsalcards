@@ -40,7 +40,7 @@ export interface MenuOptions {
 }
 
 export interface Menu {
-  /** Opens the menu, or closes it. */
+  /** Opens the menu, or closes it once it shows. */
   toggle(): void;
   /** Closes it, if it is open. */
   close(): void;

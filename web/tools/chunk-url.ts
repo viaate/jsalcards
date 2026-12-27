@@ -324,6 +324,10 @@ export const LATE_MODULES: Readonly<
   'account-sheet': 'src/ui/account/AccountSheet.svelte',
   // A past day on the map, with the bar that names it (app/boot.ts).
   replay: 'src/app/replay.ts',
+  // The menu, and what the published files give it; and the line naming the day the map shows.
+  'menu-host': 'src/ui/menu-host.ts',
+  menu: 'src/app/menu.ts',
+  'map-day-host': 'src/ui/map-day-host.ts',
   // The data code the map's glow and the directory read with (app/data.ts): the school panel's
   // code imports the same chunks.
   directory: 'src/data/directory.ts',
