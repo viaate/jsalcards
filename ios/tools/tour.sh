@@ -513,6 +513,31 @@ if [ "$TOUR_SET" = map ]; then
   WORDS_OF=light-map-saved; shoot light light-map-picture map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.picture made
   check_facts light-map-picture
   WORDS_OF=""
+  # "How cooked are you" (-tour.habit, Tour/TourHabit.swift), at both ends of the scale and in the middle, on a storm night; on
+  # a closed day; on another school's page; its button turned into the two shapes, and the two pictures alone; and the row the
+  # same past has in the why, with the block on the page and without.
+  status_bar_at "8:14"
+  for mode in light dark; do
+    for place in 1 5; do
+      shoot "$mode" "$mode-myschool-cooked-$place" myschool diff -tour.fixture tour-night -tour.read live -tour.habit "$place"
+    done
+    shoot "$mode" "$mode-myschool-cooked-closed" myschool diff -tour.fixture tour-closed-next -tour.read live -tour.habit 1
+    shoot "$mode" "$mode-school-page-cooked" settings diff -tour.page tour-night -tour.habit 2
+  done
+  shoot light light-myschool-cooked-3 myschool diff -tour.fixture tour-night -tour.read live -tour.habit 3
+  WORDS_OF=light-myschool-cooked-1; shoot light light-myschool-cooked-show myschool diff -tour.fixture tour-night -tour.read live -tour.habit 1 -tour.habitShow open
+  shoot light light-myschool-cooked-1-ax5 myschool diff -tour.fixture tour-night -tour.read live -tour.habit 1 \
+    -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  WORDS_OF=dark-myschool-cooked-5; shoot dark dark-myschool-open-cooked myschool diff -tour.fixture tour-night -tour.read live -tour.habit 5 -tour.room open
+  WORDS_OF=""
+  for shape in story chat; do
+    shoot light "light-cooked-$shape" myschool diff -tour.fixture tour-night -tour.habit 1 -tour.habitShow "$shape"
+    grep -h -o 'tour: the picture took .*' "$LOGS/light-cooked-$shape.err" 2>/dev/null || echo "(the app said no time)"
+  done
+  shoot light light-myschool-cooked-why myschool diff -tour.fixture tour-before -tour.read live -tour.habit 5 -tour.why open
+  shoot light light-myschool-cooked-why-rows myschool diff -tour.fixture tour-before -tour.read live -tour.habit 5 -tour.why rows
+  shoot light light-myschool-before-why-rows myschool diff -tour.fixture tour-before -tour.read live -tour.why rows
+  status_bar_at "6:55"
   # The share card as the button makes it (Share/CardPicture.swift), in both shapes.
   for card in closed delayed night; do
     for shape in story post; do
@@ -748,6 +773,7 @@ if [ "$TOUR_SET" = ipad ]; then
   for mode in light dark; do
     on_ipad "$mode" myschool-closed-next myschool -tour.fixture tour-closed-next
   done
+  on_ipad light myschool-cooked-1 myschool -tour.fixture tour-night -tour.read live -tour.habit 1
   on_ipad light myschool-why myschool -tour.fixture tour-night -tour.read live -tour.why open
   status_bar_at "6:55"
   for mode in light dark; do

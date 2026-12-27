@@ -10,7 +10,8 @@
 # school's page open, one of them over the home school's Why;
 # ios/UITests/MapTapTests.swift (lead R37 to R39) taps lights on the map and the saved schools over it, and
 # ios/UITests/MapMoveTests.swift moves the map behind My School and Call it, and
-# ios/UITests/PanelDragTests.swift (R37) drags the panels, and folds the phone under a finger; and
+# ios/UITests/PanelDragTests.swift (R37) drags the panels, and folds the phone under a finger;
+# ios/UITests/HabitTapTests.swift reads "How cooked are you" and taps its button; and
 # ios/UITests/IPadTests.swift starts seven screens on an iPad held each way.
 # This script makes a simulator for a group (the last one goes on with the map's), builds the tests
 # (the first group only), runs the group's tests and checks how many ran.
@@ -26,7 +27,7 @@
 #   ui-test.sh taps        on the map group's simulator, or one of its own when that
 #                          group failed (it runs then too, so that one run of the job
 #                          tells of every fault); runs MapTapTests, MapMoveTests,
-#                          PanelDragTests and CallItTapTests and adds their number.
+#                          PanelDragTests, CallItTapTests and HabitTapTests and adds their number.
 #                          A group of its own since run 51193723981,
 #                          where the map group with these seven more was stopped at its 15
 #                          minutes; on the same simulator, because a new one takes 2
@@ -72,7 +73,7 @@ GROUP=${1:-}
 case "$GROUP" in
   my-school) CLASSES="MySchoolTextTests" ;;
   map) CLASSES="MapTextTests SchoolsTapTests" ;;
-  taps) CLASSES="MapTapTests MapMoveTests PanelDragTests CallItTapTests" ;;
+  taps) CLASSES="MapTapTests MapMoveTests PanelDragTests CallItTapTests HabitTapTests" ;;
   ipad) CLASSES="IPadTests" ;;
   *) echo "::error::ui-test.sh takes one group, my-school, map, taps or ipad, not '$GROUP'."; exit 1 ;;
 esac

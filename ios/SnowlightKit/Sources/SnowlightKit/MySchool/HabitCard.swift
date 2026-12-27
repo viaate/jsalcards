@@ -28,6 +28,8 @@ struct HabitCard: View {
             words
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(habit.spoken.text)
+                // The snowflake's light falls behind them.
+                .zIndex(1)
             HabitScene(plan: habit.scene)
                 // One white with the snow under it, with no line of night between them.
                 .padding(.bottom, -1)

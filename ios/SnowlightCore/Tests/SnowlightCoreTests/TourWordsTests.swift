@@ -69,6 +69,18 @@ final class TourWordsTests: XCTestCase {
         "tour-now-chance": ["light-myschool-now-chance.txt", "light-myschool-now-why.txt", "light-myschool-now-why-rows.txt"],
     ]
 
+    /// "How cooked are you" (`-tour.habit`), by the fixture and the place on the scale; 0 for none.
+    private static let cooked = [
+        "tour-night 1": ["light-myschool-cooked-1.txt", "dark-myschool-cooked-1.txt"],
+        "tour-night 3": ["light-myschool-cooked-3.txt"],
+        "tour-night 5": ["light-myschool-cooked-5.txt", "dark-myschool-cooked-5.txt"],
+        "tour-closed-next 1": ["light-myschool-cooked-closed.txt", "dark-myschool-cooked-closed.txt"],
+        "tour-before 5": ["light-myschool-cooked-why.txt", "light-myschool-cooked-why-rows.txt"],
+        "tour-before 0": ["light-myschool-before-why-rows.txt"],
+    ]
+    private static let cookedPage = ["light-school-page-cooked.txt", "dark-school-page-cooked.txt"]
+    private static let cookedPictures = ["light-cooked-story.txt", "light-cooked-chat.txt"]
+
     /// Each file is the models' words, one to a line, and nothing else.
     private func hold(_ files: [String], to models: Any..., line: UInt = #line) throws {
         let words = models.flatMap { shownTexts(in: $0) }.map { $0.drawnString + "\n" }.joined()
@@ -203,6 +215,32 @@ final class TourWordsTests: XCTestCase {
             for shape in ["story", "post"] {
                 XCTAssertEqual(String(decoding: try FixtureFile.data("tour-words/light-card-\(card)-\(shape).txt"), as: UTF8.self), words, card)
             }
+        }
+    }
+
+    /// The fixture with its school at a place of the scale.
+    private func cooked(_ name: String, _ place: Int) throws -> MySchoolInput {
+        let bytes = try FixtureFile.data("tour/\(name).json")
+        return try XCTUnwrap(place == 0 ? MySchoolInput.decode(bytes, viewerZone: nil)
+            : MySchoolInput.decode(bytes, viewerZone: nil, habits: try FixtureFile.data("tour/tour-habits.json"), place: place), name)
+    }
+
+    /// `-tour.habit`: the block on My School, on a closed day, beside the why and on another school's page, and the pictures.
+    func testHowCookedYouAre() throws {
+        for (key, files) in Self.cooked {
+            let (name, place) = (String(key.dropLast(2)), try XCTUnwrap(key.last?.wholeNumberValue))
+            let model = mySchoolModel(try cooked(name, place).reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
+            XCTAssertEqual(model.habit == nil, place == 0, key)
+            try hold(files, to: model)
+        }
+        let input = try cooked("tour-night", 2)
+        let page = schoolPage(input.shownSchool, row: nil, record: input.shownRecord, isMissing: false, isOut: false, in: ChosenSchools(), input.forPage)
+        XCTAssertNotNil(page.model?.habit)
+        try hold(Self.cookedPage, to: page)
+        let share = try XCTUnwrap(mySchoolModel(try cooked("tour-night", 1)).habit?.share)
+        for (file, kind) in zip(Self.cookedPictures, HabitKind.allCases) {
+            let face = { (text: ShownText, _: CardWeight) in CardFaceBox(advance: Double(text.drawnString.count) * 55, left: 0, right: Double(text.drawnString.count) * 55) }
+            try hold([file], to: share.picture(kind, face: face).words, share.text)
         }
     }
 
@@ -462,6 +500,7 @@ final class TourWordsTests: XCTestCase {
         let known = Self.first + Self.town + Self.openTown + Self.late + Self.after + Self.why + Self.cold + Self.slow + Self.cantReach
             + Self.cut + Self.search + Self.searchSaved + Self.chances + Self.opens + Self.opensChance + Self.cardFiles
             + Self.searchNow + Self.now.values.flatMap { $0 } + Self.callIt.values.flatMap { $0 } + Self.friends.values.flatMap { $0 }
+            + Self.cooked.values.flatMap { $0 } + Self.cookedPage + Self.cookedPictures
         // The rest are a dark file and its light one, held to each other, and the maps with nothing on them.
         let files = found.filter { $0.hasSuffix(".txt") }
         XCTAssertEqual(known.filter { !files.contains($0) }, [])

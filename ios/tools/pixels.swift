@@ -114,6 +114,8 @@
 //   - Call it with the game (<look>-callit-<state>, R36): the map's ground, the school's dot, the grabber, the tab bar, and what the
 //     state draws: the two tiles, the amounts and the button under them, the card over the question, the panel's ground, or
 //     the sheet of How it works (callItPoints below).
+//   - "How cooked are you" (<look>-myschool-cooked-<which>), and the picture a student sends of it (light-cooked-<shape>):
+//     cookedPoints below;
 //   - the share cards (light-card-<state>-<shape>): the card's own ground and the black round it (shareCardPoints below);
 //   - every other picture at the largest text size (<picture>-ax5): its ground alone (largestPoints below);
 //   - the iPad's pictures (ipad-<look>-<screen>): two points, printed only (ipadPoints below);
@@ -2103,6 +2105,40 @@ func shareCardPoints(for picture: String) -> [NamedPoint] {
     }
 }
 
+/// The points of a picture with "How cooked are you" or the district's own row of the why in it (<look>-myschool-cooked-<which>,
+/// light-myschool-before-why-rows, dark-myschool-open-cooked), and of a picture a student sends, alone (light-cooked-<shape>).
+func cookedPoints(for picture: String) -> [NamedPoint]? {
+    let dark = picture.hasPrefix("dark-")
+    let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
+    let sheet = dark ? Wanted.sheetDark : Wanted.sheetLight
+    let black = Shade(red: 0, green: 0, blue: 0)
+    if picture.hasPrefix("light-cooked-") {
+        // As wide as the screen and in its middle: 715 of 874 points high, or 503.
+        let foot = picture.hasSuffix("story") ? 90 : 78
+        let snow = Shade(red: 0xbd, green: 0xd9, blue: 0xee)
+        return [
+            NamedPoint(x: 98, y: foot, expect: .near(snow, 24), what: "the snow at the picture's foot " + snow.hex, judged: placesMeasuredHere),
+            NamedPoint(x: 50, y: 6, expect: .near(black, 8), what: "nothing over the picture", judged: placesMeasuredHere),
+            NamedPoint(x: 50, y: 97, expect: .near(black, 8), what: "nothing under it", judged: placesMeasuredHere),
+        ]
+    }
+    if picture == "dark-myschool-open-cooked" {
+        return [NamedPoint(x: 60, y: 45, expect: .near(ground, 8), what: "the map beside the panel, mapBg " + ground.hex, judged: placesMeasuredHere)]
+    }
+    guard picture.contains("-myschool-cooked-") || picture.contains("-myschool-before-") else {
+        return nil
+    }
+    if picture.contains("-why") {
+        return [NamedPoint(x: 97, y: 40, expect: .near(sheet, 8), what: "the sheet right of the page's words " + sheet.hex, judged: placesMeasuredHere)]
+    }
+    return [
+        NamedPoint(x: 5, y: 23, expect: .near(ground, 8), what: "the map's ground, mapBg " + ground.hex, judged: placesMeasuredHere),
+        // In light the block is the one dark thing at the panel's left edge.
+        NamedPoint(x: 8, y: 45, expect: .awayFrom(sheet, 150), what: "the block's night left of its words, somewhere down to 88%", judged: placesMeasuredHere && !dark,
+                   runTo: 88, run: .someAwayFrom(sheet, 150)),
+    ]
+}
+
 /// The points to read in a picture, by the picture's name.
 func namedPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix(duoClosed) {
@@ -2116,6 +2152,9 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     }
     if isLargest(picture) {
         return largestPoints(for: picture)
+    }
+    if let points = cookedPoints(for: picture) {
+        return points
     }
     guard let page = pageShade(for: picture) else {
         return []
