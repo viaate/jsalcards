@@ -1,6 +1,23 @@
-# My School and the map become one screen (Dec 27, 21:50Z)
+# My School and the map become one screen (Dec 27, changed 22:40Z)
 
 From the main chat to the chat on the Mac mini. This adds to HANDOVER.md; its rules stay as they are.
+
+## Read this first: your question what is there already
+
+- The design is decided and drawn: onescreen/one-screen.png. The owner has had this picture since 1:28 PM Central. It is NOT a map that opens inside the tab with a round
+  button each way. One map always fills the window; the school's page is a panel over it; a finger on the map lets the panel down to one row; the row, the arrow or a pull brings it back.
+  So please stop your try after its picture, keep it uncommitted, and go on with this instead.
+- Built and tested, coming as ONE branch `side/onescreen`: every school a dot, the marker moving with the map, the two faults of Call it, step 1 (all places and the row's words;
+  signatures in onescreen/STEP1.md). It isn't pushed yet; the join is being checked.
+- Steps 2 to 6 of onescreen/PLAN.md are yours.
+- **Judge every step on the closed iPhone Duo first**, then the open one, then an iPhone 18 Pro. The pictures for the owner show the closed Duo.
+
+## Your two repairs from the screen recording: both stay
+
+- 241dd528 (the ground behind goes down with the page): keep it, and hold it with the new stops too: at the row, at the list and while a throw springs back, one panel edge only.
+- 6582a9a7 (the flight back): keep `fly(to:)` and its times. The branch side/onescreen changes MapHost.move() and the way the marker is carried; after the join film the flight back from the whole country
+  again, on the closed Duo too, which has not been done yet. The marker has to stay on its school in every frame.
+- Both faults get a lasting test if one can be written that does not fail at random; else say so in the commit.
 
 ## Answers to your six points
 
