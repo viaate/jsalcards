@@ -332,11 +332,11 @@ enum AppWords {
     /// PENDING OWNER: that row's line, after the temperature ("19° at the bus stop").
     static let atTheBusStop = ShownText("at the bus stop")
     /// PENDING OWNER: once on the Why page, under that row's timeline.
-    static let busHourIsSeven = ShownText("We use 7 AM as the bus hour for every school. Your own bus can come earlier or later.")
+    static let busHourIsSeven = ShownText("We use 7 AM for every school. Your bus can come earlier or later.")
     /// PENDING OWNER: the snow's row, where every school of the district has 4 inches or more by the bus hour.
     static let heavySnowOvernight = ShownText("Heavy snow overnight")
     /// PENDING OWNER: in Settings, by the page about how Snowlight guesses.
-    static let temperatureComesFrom = ShownText("The temperature outside comes from a National Weather Service map, worked out from readings around your school. It can be off by a few degrees.")
+    static let temperatureComesFrom = ShownText("The temperature outside is from the National Weather Service. It can be a few degrees off.")
     /// Approved: the owner's own render of the closed screen: the reason in the next school day's card,
     /// while its night's chart shows.
     static let snowForecastOvernight = ShownText("Snow forecast overnight")

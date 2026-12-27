@@ -68,7 +68,7 @@ describe('LegalPage', () => {
       'Why',
     ]);
     const rows = [...(table?.querySelectorAll('tbody tr') ?? [])];
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(8);
     expect(rows[0]?.querySelector('th')?.getAttribute('scope')).toBe('row');
     expect(rows[0]?.querySelectorAll('td')[1]?.textContent).toBe('');
   });

@@ -261,7 +261,7 @@ final class WeatherFilesTests: XCTestCase {
         let why = try XCTUnwrap(details.why)
         let row = try XCTUnwrap(why.moments.first { $0.title.drawnString == "Bus hour" })
         XCTAssertEqual([row.line, row.value].map { $0?.drawnString }, ["19\u{B0} at the bus stop", "7\u{A0}AM"])
-        XCTAssertEqual(why.busHourIs?.drawnString, "We use 7\u{A0}AM as the bus hour for every school. Your own bus can come earlier or later.")
+        XCTAssertEqual(why.busHourIs?.drawnString, "We use 7\u{A0}AM for every school. Your bus can come earlier or later.")
         XCTAssertEqual(why.moments.filter { $0.title.drawnString == "Bus hour" }.count, 1)
         // It comes after the snow.
         XCTAssertEqual(why.moments.map { $0.title.drawnString }, ["Now, 8:14\u{A0}PM", "Snow forecast to start", "Heaviest snow", "Bus hour"])
@@ -278,6 +278,28 @@ final class WeatherFilesTests: XCTestCase {
         XCTAssertNil(details.why?.busHourIs)
         XCTAssertFalse(shownTexts(in: details).contains { $0.drawnString.contains("19\u{B0}") || $0.drawnString.contains("Bus hour") })
         XCTAssertEqual(model, mySchoolModel(try input("tour-night")))
+    }
+
+    /// Where a row of the sum says how cold it will feel, though that adds less than 1%, the Why page has no bus hour; the card
+    /// keeps it.
+    func testTheWhyPageSaysOneTemperature() throws {
+        let page = try input("tour-now-chance") { file in
+            guard var predictions = file["predictions"] as? Object, var districts = predictions["districts"] as? [Object], var days = districts[0]["days"] as? [Object],
+                  var why = days[1]["why"] as? Object else {
+                return XCTFail("no why")
+            }
+            why["feels"] = 4
+            days[1]["why"] = why
+            districts[0]["days"] = days
+            predictions["districts"] = districts
+            file["predictions"] = predictions
+        }
+        let details = try XCTUnwrap(mySchoolModel(page).chance?.details)
+        XCTAssertEqual(details.busHour?.value.drawnString, "19\u{B0}")
+        let why = try XCTUnwrap(details.why)
+        XCTAssertTrue(why.parts.contains { $0.line?.drawnString.contains("it will feel like 4 degrees or colder") == true })
+        XCTAssertNil(why.busHourIs)
+        XCTAssertEqual(why.moments.map { $0.title.drawnString }, ["Now, 8:14\u{A0}PM", "Snow forecast to start", "Heaviest snow"])
     }
 
     /// "Heavy snow overnight" from 4 inches at the district's low end, "Snow" under it, with the widget's amount as before.

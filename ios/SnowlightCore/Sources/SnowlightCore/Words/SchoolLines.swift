@@ -23,12 +23,12 @@ struct SchoolStatusLine: Equatable {
     let headline: ShownText
     /// The delay or the dismissal, for a delayed start or an early dismissal.
     let detail: ShownText?
-    /// "Confirmed by our team", the reason and when it was posted, with the site's dot.
+    /// "Checked by Snowlight", the reason and when it was posted, with the site's dot.
     let note: ShownText?
     /// The note's last part alone, "Posted 5:42 AM"; nil where the row has no time, or there is
     /// no viewer's clock.
     let posted: ShownText?
-    /// The note without it, "Confirmed by our team · Winter storm"; nil for neither.
+    /// The note without it, "Checked by Snowlight · Winter storm"; nil for neither.
     let remark: ShownText?
     /// The plain details its listings state.
     let said: ShownText?
@@ -105,7 +105,7 @@ enum SchoolLines {
 
     /// A school's line for one of its days (school.ts `statusLine`, with no nearby reason):
     /// the status's line for today or tomorrow, the delay or dismissal, and the note of
-    /// "Confirmed by our team", the reason and "Posted ..." on the viewer's clock (`zone`).
+    /// "Checked by Snowlight", the reason and "Posted ..." on the viewer's clock (`zone`).
     /// With no viewer's clock (nil: the phone's zone is not on the app's list, route step
     /// 1c), the note says no time at all, where the site would tell it in UTC. It throws
     /// where a formatter of the site's throws.

@@ -250,15 +250,15 @@ final class MapLiveTests: XCTestCase {
             XCTAssertEqual(try model("quiet", now: generated + 60_000, settled: true, isCut: cut).pill?.live, true)
         }
         // A quiet file no longer live, with the phone offline: its time in the day's place.
-        XCTAssertEqual(line(try model("quiet", now: morning, online: false)), "Offline \u{00B7} Updated 6:55\u{00A0}AM")
-        XCTAssertEqual(line(try model("quiet", now: generated + 60_000, online: false)), "Offline \u{00B7} Updated 6:55\u{00A0}AM")
+        XCTAssertEqual(line(try model("quiet", now: morning, online: false)), "You’re offline")
+        XCTAssertEqual(line(try model("quiet", now: generated + 60_000, online: false)), "You’re offline")
         // Online, and newer ones do not come.
         XCTAssertEqual(line(try model("quiet", now: morning, settled: true, isCut: true)), "Snowlight can’t reach its data right now.")
         XCTAssertEqual(try model("quiet", now: morning, settled: true).pill?.day?.drawnString, "Tuesday, January 12", "they come, and say the same")
         // Rows to light and no places for them.
         XCTAssertNil(try model("storm", now: morning, points: false, settled: true).pill, "they are on their way")
         XCTAssertEqual(line(try model("storm", now: morning, points: false, settled: true, isCut: true)), "Snowlight can’t reach its data right now.")
-        XCTAssertEqual(line(try model("storm", now: morning, online: false, points: false)), "Offline \u{00B7} Updated 6:55\u{00A0}AM")
+        XCTAssertEqual(line(try model("storm", now: morning, online: false, points: false)), "You’re offline")
         // A phone whose zone the app does not know tells no time.
         XCTAssertEqual(line(try model("storm", now: morning, online: false, points: false, zone: "Mars/Olympus")), "You’re offline")
     }
@@ -307,7 +307,7 @@ final class MapLiveTests: XCTestCase {
         XCTAssertNil(country.school)
         XCTAssertEqual(country.lights, shown.lights)
         XCTAssertEqual(shownTexts(in: country), shownTexts(in: shown))
-        for (map, says) in [(input.unread(online: false), "You’re offline"), (input.unread(online: false, kept: true), "Offline \u{00B7} Updated 6:55\u{00A0}AM"),
+        for (map, says) in [(input.unread(online: false), "You’re offline"), (input.unread(online: false, kept: true), "You’re offline"),
                             (input.unread(online: true), "Snowlight can’t reach its data right now.")] {
             let empty = mapLive(map)
             XCTAssertEqual(empty.lights, [])

@@ -626,9 +626,7 @@ final class MapFeed: ObservableObject {
             online: online,
             heldMs: school?.closingsHeldMs ?? 0,
             settled: toSay().settled,
-            isCut: isCut || lacksPlaces,
-            kept: kept,
-            forward: DeviceClock.forward()
+            isCut: isCut || lacksPlaces
         )
     }
 

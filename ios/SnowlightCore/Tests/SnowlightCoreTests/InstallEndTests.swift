@@ -179,7 +179,7 @@ final class InstallEndTests: XCTestCase {
         XCTAssertEqual(shownTexts(in: foot).map { $0.drawnString }, [
             "Not made by a school or government. It can be late or wrong, so check with your school.",
             "Support", "Map data", "OpenMapTiles", "OpenStreetMap", "Snowlight",
-            "The temperature outside comes from a National Weather Service map, worked out from readings around your school. It can be off by a few degrees.",
+            "The temperature outside is from the National Weather Service. It can be a few degrees off.",
             "How Snowlight guesses", "Privacy policy",
         ])
     }

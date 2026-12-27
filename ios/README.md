@@ -230,7 +230,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1121 today: 1120 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1122 today: 1121 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 59 today, since they run on the `ui` job only). A test asks
@@ -1083,7 +1083,7 @@ a trace.
   draw: `name` (the record has no shown name) and `season` (the season card under a leading
   chance: the approved chance page draws none, LEAD-RULINGS R27 Q2 (b), so the model hands none
   there; route step 6). The lines of the other posted days, and a chance beside a status with its
-  late start, were held until route step 12, and "Confirmed by our team", the reason and the
+  late start, were held until route step 12, and "Checked by Snowlight", the reason and the
   campus until step 13; they are drawn from them ("My School's other states" below).
 
 So with route step 14 every lead and every part of a day the site tells is drawn (the build
@@ -1664,8 +1664,8 @@ the name, the season card, the update line) is that page's.
   the site gives one, the late start; and under them the night, while the site shows it (next section).
 - **D8, the whole note, and the campus** (step 13). Sheet D draws the note in two forms (Q15); the
   app takes the details form (`d8b`, `d8d`), the approved details page's own: Posted stays beside
-  the day with its clock, as draft 3 draws it, and the rest of the site's note, "Confirmed by our
-  team · Winter storm" (`Posted.note`), stands in the draft's details line under it, the panel at
+  the day with its clock, as draft 3 draws it, and the rest of the site's note, "Checked by
+  Snowlight · Winter storm" (`Posted.note`), stands in the draft's details line under it, the panel at
   that page's rest (240 on the iPhone). The details the school posted ("No buses.") follow on a
   line of their own, as on the site, which no drawing has together. The campus the site cuts off a
   school's name stands on a grey line straight under it (`Header.campus`), on every page with a
@@ -3548,8 +3548,7 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   days (after 3:30 PM in the East), it says the site's line ("Wednesday in ET · Tuesday in CT, MT
   and PT"). "Live" ends twenty minutes after the file, by itself.
 - **A map with nothing on it says why** (lead, Dec 25, 2026), in one line in the pill's place, so it never looks
-  as if no school were closed: with no network "Offline · Updated 6:50 AM", of the closings file held or of the
-  phone's copy, or "You’re offline" where nothing was ever read; online, once the first reads have ended and
+  as if no school were closed: with no network "You’re offline" alone; online, once the first reads have ended and
   the live files or the places could not be read, "Snowlight can’t reach its data right now.". While the first
   reads are on their way it says nothing, and with a light on the map the pill is as ever. It goes by itself.
 - **With no school picked** the map opens on the whole country, the second round button, under the credit's, is a globe that goes back there and says so
@@ -4001,7 +4000,7 @@ closing by its forecast high, the watches and the days after days off), `school-
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (32 today, raised by the share card's picture, by why a Missouri or Kentucky day starts lower, by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
+the app's rules version (33 today, raised by who checked a day said in new words, by the share card's picture, by why a Missouri or Kentucky day starts lower, by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
 snow line beside a night chart, by the clocks of the schools nearby, and by the night beside a posted day and the season file's days) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must

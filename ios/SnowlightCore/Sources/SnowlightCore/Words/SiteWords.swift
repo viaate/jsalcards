@@ -130,7 +130,7 @@ enum SiteWords {
     /// `copy.detail.posted`
     static let detailPosted = ShownText("Posted")
     /// `copy.detail.confirmed`
-    static let detailConfirmed = ShownText("Confirmed by our team")
+    static let detailConfirmed = ShownText("Checked by Snowlight")
     /// `copy.detail.phone`
     static let detailPhone = ShownText("Phone")
     /// `copy.detail.address`

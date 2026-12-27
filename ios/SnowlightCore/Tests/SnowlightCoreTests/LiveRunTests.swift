@@ -1120,12 +1120,10 @@ final class LiveRunTests: XCTestCase {
     /// The map as the kit makes it of a run, with every school's place had.
     private func map(_ world: World) -> MapLive {
         return mapLive(MapLiveInput(closings: world.run.closings, predictions: world.run.predictions, points: nil, record: nil, zone: LiveRunTests.newYork,
-                                    now: world.moment.wall, online: isOnline, heldMs: 0, settled: world.run.filesSettled, isCut: world.run.isCut,
-                                    kept: world.run.keptPages, forward: world.moment.monotonic))
+                                    now: world.moment.wall, online: isOnline, heldMs: 0, settled: world.run.filesSettled, isCut: world.run.isCut))
     }
 
-    /// A start after "Not now" with no connection: the line says so and when the app last got through, from the phone's own
-    /// copy; and it goes by itself, with the files.
+    /// A start after "Not now" with no connection: the line says so, and nothing else; and it goes by itself, with the files.
     func testAStartOfflineAfterNotNow() throws {
         let phone = Phone()
         let first = try closedWorld()
@@ -1148,14 +1146,14 @@ final class LiveRunTests: XCTestCase {
         world.look()
         XCTAssertEqual(map(world).pill?.day?.drawnString, "You’re offline", "in the first moment")
         world.run(until: 1_000)
-        XCTAssertEqual(map(world).pill?.day?.drawnString, "Offline \u{00B7} Updated 6:50\u{00A0}AM")
+        XCTAssertEqual(map(world).pill?.day?.drawnString, "You’re offline", "alone, with the phone's copy read")
         XCTAssertEqual(map(world).lights, [])
         world.replies = whole
         world.run.online(true)
         isOnline = true
         world.run(until: 1_200)
         XCTAssertNotNil(world.run.closings)
-        XCTAssertNotEqual(map(world).pill?.day?.drawnString, "Offline \u{00B7} Updated 6:50\u{00A0}AM")
+        XCTAssertNotEqual(map(world).pill?.day?.drawnString, "You’re offline")
         XCTAssertFalse(world.run.isCut)
         XCTAssertEqual(world.tagged.map { $0.name }.contains("closings"), true, "what the phone has is not sent again whole")
     }

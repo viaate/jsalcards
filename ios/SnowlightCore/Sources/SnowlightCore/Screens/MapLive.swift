@@ -38,13 +38,10 @@ public struct MapLiveInput: Sendable {
     /// Whether what the lights are made from could not be read: the schools' places, or the live files the last
     /// time they were asked for (`LiveRun.isCut`).
     let isCut: Bool
-    /// When Snowlight last got through, as the phone's copy of the closings file says (`KeptPages.lastTime`).
-    let last: ShownText?
 
     /// `zone` is the phone's zone as the bytes of its name (the kit's DeviceClock).
     public init(closings: ClosingsFile?, predictions: PredictionsFile?, points: SchoolPoints?, record: SchoolRecord?,
-                zone: Data, now: Int64, online: Bool, heldMs: Int64, settled: Bool = false, isCut: Bool = false,
-                kept: KeptPages? = nil, forward: Int64 = 0) {
+                zone: Data, now: Int64, online: Bool, heldMs: Int64, settled: Bool = false, isCut: Bool = false) {
         self.closings = closings
         self.predictions = predictions
         self.points = points
@@ -55,7 +52,6 @@ public struct MapLiveInput: Sendable {
         self.heldMs = heldMs
         self.settled = settled
         self.isCut = isCut
-        last = kept?.lastTime(viewerZone: viewerZone, at: LiveMoment(wall: now, monotonic: forward))
     }
 }
 
@@ -393,22 +389,14 @@ private func linePill(_ pill: MapLive.Pill?, isDark: Bool, input: MapLiveInput) 
             return pill
         }
         if !input.online {
-            return pill.update.map(line) ?? pill
+            return line(AppWords.youreOffline)
         }
         return input.isCut ? line(AppWords.cantReach) : pill
     }
     if !input.online {
-        return line(offlineTime(input) ?? input.last ?? AppWords.youreOffline)
+        return line(AppWords.youreOffline)
     }
     return input.settled && input.isCut ? line(AppWords.cantReach) : nil
-}
-
-/// "Offline · Updated 6:50 AM" of the closings file held; nil where there is none, or no time can be told.
-private func offlineTime(_ input: MapLiveInput) -> ShownText? {
-    guard let closings = input.closings, let zone = input.viewerZone else {
-        return nil
-    }
-    return (try? updateState(generatedAt: closings.generatedAt, online: false, zone: zone, now: input.now, heldMs: input.heldMs))?.text
 }
 
 /// The map's live model for an input.
@@ -436,9 +424,7 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     }
 
     guard let closings = input.closings else {
-        // The line may tell a time, which is another day's from the phone's own midnight on.
-        let next = input.last == nil ? nil : input.viewerZone.flatMap { nextTurnOf(now, [$0]) }
-        return MapLive(lights: [], pill: linePill(nil, isDark: true, input: input), key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: next, waits: true)
+        return MapLive(lights: [], pill: linePill(nil, isDark: true, input: input), key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: nil, waits: true)
     }
 
     // The days the map shows, and whether the file is shown over them.

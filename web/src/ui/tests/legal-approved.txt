@@ -10,6 +10,7 @@ You can use Snowlight's map and snow-day chances without an account, and we coll
 | You make an account | Your name, email, username, a join number, up to 5 saved schools, when you signed up and last logged in, and scrambled keys made from your password (never the password itself) | To log you in and keep your schools |
 | You stay logged in | A scrambled copy of a random login token, for 30 days after your last visit | So you don't log in every time |
 | You turn on alerts on this website | Your browser's push address, your alert settings (which kinds, your chance threshold, your evening check time, quiet hours) and a log of alerts sent | To send the alerts you chose, and never the same one twice |
+| You save a trip in Flights | The flight, its day, its airports and times, your ticket type, when you need to be there, which flight alerts you want, and a log of the ones sent | To show how the flight looks and send the alerts you chose |
 | You turn on alerts in the iPhone app | Your iPhone's address for alerts, up to 5 saved schools, your alert settings, the last day the app checked in and a log of the newest alerts. No name and no account | To send the alerts you chose, and not the same one twice |
 | You play Call it with friends in the iPhone app | A made-up name and a color, your newest pick, your streak, your flakes, how many picks were right and the last day the app checked in. Not your school, and no account | To show your group how everyone is doing |
 | You join the waitlist | Your email address only | To send you one email when Snowlight opens |
@@ -24,7 +25,7 @@ When you zoom in, the street map comes from OpenFreeMap, which sees which map ar
 
 ## What stays on your device
 
-Your browser keeps a few things on your device so the site remembers them: the school you pinned, your theme, and your login token. Clearing your site data removes them.
+Your browser keeps a few things on your device so the site remembers them: the school you pinned, your theme, whether you last looked at Schools or Flights, and your login token. Clearing your site data removes them.
 
 ## Who handles your information
 
@@ -40,12 +41,14 @@ Like any website, each of them sees the internet address your device connects fr
 
 ## How long we keep it
 
-We keep your account until you delete it. Deleting it, in Settings, removes your name, email, username, saved schools, keys, sessions, push addresses, alert settings and alert log at once. Two traces remain for a short time:
+We keep your account until you delete it. Deleting it, in Settings, removes your name, email, username, saved schools, saved trips, keys, sessions, push addresses, alert settings and alert log at once. Two traces remain for a short time:
 
 - For 30 days a scrambled form of your old username stays reserved, linked to nothing, so nobody can take it and pretend to be you.
 - Our database provider keeps restore points for 7 days, after which those copies are gone too.
 
 Your join number is never given to anyone else.
+
+We keep a trip you save in Flights until you remove it, or for 14 days after its day.
 
 What the iPhone app's alerts need goes at once when you turn them off in the app, or else 90 days after the app last checked in. Your place in a group of friends goes at once when you leave, or else 60 days after the app last checked in, and every group ends on June 30. Deleting the app does not do this at once.
 

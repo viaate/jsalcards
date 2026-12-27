@@ -17,7 +17,8 @@ import Foundation
 //   7 AM (`feels_7am`) is no part of a chance: it is said beside a posted day's word alone
 //   (Words/DayWeatherLines.swift).
 // - The temperature at the bus hour (weather/bus-hour.json, Files/WeatherFiles.swift) is no part of the chance: it stands
-//   where the cold would, and only where the chance states no cold, on My School and on the Why page alike.
+//   where the cold would, and only where the chance states no cold. The Why page leaves it out too where a row of the sum
+//   says how cold the morning will feel, though that adds less than 1%.
 // - The approved drawing's "Nights like this" waits: the site says it from its standing file,
 //   which the app does not read.
 //
@@ -94,7 +95,7 @@ enum ChanceDetailLines {
             night: night.flatMap { try? nightOf($0, now: now, zones) },
             rows: rows(detail, why, night: night, day: headline.day, zones),
             why: why.flatMap { sum in
-                try? whyPage(sum, detail, headline: headline, night: night, cold: feels, bus: bus?.degrees, school: school, district: district, zones, now: now, notPosted: notPosted)
+                try? whyPage(sum, detail, headline: headline, night: night, cold: feels, bus: sum.rows.contains { $0.saysFeels } ? nil : bus?.degrees, school: school, district: district, zones, now: now, notPosted: notPosted)
             },
             nextChange: earlier(nextChange(detail, why, night: night, day: headline.day, zones, now: now), bus?.until)
         )

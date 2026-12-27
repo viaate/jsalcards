@@ -2636,7 +2636,7 @@ runs `snowlight live overrides`:
    from its branch, and GitHub builds a branch about 10 times an hour at most; a 5-minute
    heartbeat beside predict.yml's commits would hold builds back, a take-down with them). Each row is a status with no weather reason,
    posted at the time the admin set it, and marked in the day's `manual` column (row positions);
-   the school panel leads its note with "Confirmed by our team" and never names a list or a
+   the school panel leads its note with "Checked by Snowlight" and never names a list or a
    station. A closings file written before the column existed reads as having no manual rows.
    The private provenance line says `source_type` `admin`. Overrides that
    light nothing (ids not in the directory, days after tomorrow) write nothing while the public

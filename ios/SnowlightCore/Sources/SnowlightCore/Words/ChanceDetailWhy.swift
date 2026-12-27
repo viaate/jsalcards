@@ -28,6 +28,8 @@ struct WhyRow: Equatable {
     var parts: [(label: String, points: Int)] = []
     /// A row of 0 whose parts are not: it keeps its place.
     var holds = false
+    /// Its words say how cold the morning will feel.
+    var saysFeels = false
 
     /// "45%" for the start, "+12", "−8".
     var number: String {
@@ -343,14 +345,14 @@ enum ChanceSum {
         if !parts.isEmpty {
             parts = [(ChanceWords.snow, snowPart)] + parts + [(ChanceWords.partSum, snowAmount)]
         }
-        var rows = [WhyRow(key: "snow", points: snowAmount, title: ChanceWords.snowTitle(snow, day.end), text: said.joined(separator: " "), parts: parts)]
+        var rows = [WhyRow(key: "snow", points: snowAmount, title: ChanceWords.snowTitle(snow, day.end), text: said.joined(separator: " "), parts: parts, saysFeels: coldJoins)]
         if !iceJoins, iceLine != nil {
             rows.append(WhyRow(key: "ice", points: icePart, title: ChanceWords.iceTitle(ice, day.end), text: ChanceWords.iceAdds))
         }
         if !coldJoins, coldLine != nil, let feels = read.feels {
             rows.append(WhyRow(
                 key: "cold", points: coldPart, title: ChanceWords.coldTitle(day.onShort),
-                text: ChanceWords.coldLine(feels, day.on) + " " + ChanceWords.coldRow
+                text: ChanceWords.coldLine(feels, day.on) + " " + ChanceWords.coldRow, saysFeels: true
             ))
         }
         // The cap's sentence goes on the last amount row; a snow row that carries it and folds
@@ -359,7 +361,7 @@ enum ChanceSum {
         let capsSnow = capped && rows.count == 1
         if capped, let last = rows.popLast() {
             let text = last.text + " " + ChanceWords.capped
-            rows.append(WhyRow(key: last.key, points: last.points, title: last.title, text: text, parts: last.parts))
+            rows.append(WhyRow(key: last.key, points: last.points, title: last.title, text: text, parts: last.parts, saysFeels: last.saysFeels))
         }
         for (at, part) in reasons.enumerated() where !["snow_total", "ice", "wind_chill"].contains(part.reason.kind) {
             rows.append(try lineRow(part, at, context))

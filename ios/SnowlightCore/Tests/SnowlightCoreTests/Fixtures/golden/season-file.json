@@ -1,6 +1,6 @@
 {"family": "season-file", "min_cases": 200, "made_from": [
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
-{"path": "web/src/copy.ts", "sha256": "48189554dd4db9b0c78ddd8c672c12a21fb26066451bdf8b517014c83ea2cef8"},
+{"path": "web/src/copy.ts", "sha256": "3064e235aa0e6338953ce19b8b8676cf9fda51c9d5dd4b18d1144d22741528de"},
 {"path": "web/src/data/closings.ts", "sha256": "a716a86823af6a035413282e86bdda27dd0d409908fe2b6c827c8a5a45d0f66a"},
 {"path": "web/src/data/directory.ts", "sha256": "4b910c4ad18fe912d20bc97e20d43a9096c61cc5a70fd13db26bc4e2e21fc8d6"},
 {"path": "web/src/data/files.ts", "sha256": "b6d639032ecb4d35acd4e64ab4255726feaba216031b7709993684487a8b691e"},

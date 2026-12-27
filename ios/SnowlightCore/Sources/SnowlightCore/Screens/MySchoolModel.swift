@@ -14,7 +14,7 @@
 // before 3:30 PM; and "Closed today" in the evening after a closed day with no chance).
 //
 // The whole of the site's note is drawn (route step 13, sheet D's D8 in its details form): when it
-// was posted beside the day, as draft 3 draws it, and "Confirmed by our team" and the reason in
+// was posted beside the day, as draft 3 draws it, and "Checked by Snowlight" and the reason in
 // the draft's details line under it, before the details the listings state; and the campus cut off
 // the school's name stands under it.
 //
@@ -328,7 +328,7 @@ public struct MySchoolModel: Equatable, Sendable {
         /// "Posted 5:42 AM" on the viewer's clock (the site's `format.posted`); nil when the
         /// row has no time.
         public let posted: ShownText?
-        /// The rest of the site's note, "Confirmed by our team · Winter storm": who set the row,
+        /// The rest of the site's note, "Checked by Snowlight · Winter storm": who set the row,
         /// where our team did by hand, and the reason; nil for neither. Drawn in the details line,
         /// before the details (sheet D's D8).
         public let note: ShownText?
@@ -374,7 +374,7 @@ public struct MySchoolModel: Equatable, Sendable {
         public let day: ShownText
         /// "Posted 12:58 PM" on the viewer's clock; nil when the row has no time.
         public let posted: ShownText?
-        /// "Confirmed by our team · Winter storm", as the site's note says them; nil for neither.
+        /// "Checked by Snowlight · Winter storm", as the site's note says them; nil for neither.
         public let note: ShownText?
         /// The plain details its listings state, or nil.
         public let details: ShownText?

@@ -25,7 +25,7 @@
 // - The details line, when there is one, sits 6 below the day row, the content's full
 //   width, in `ink2`, wrapping if it must (H:33): the day's snow first, "5 to 8 in of snow forecast today.",
 //   where what is outside now has its place beside the word; from route step 13 the rest of the site's note
-//   first ("Confirmed by our team · Winter storm", sheet D's D8 in its details form,
+//   first ("Checked by Snowlight · Winter storm", sheet D's D8 in its details form,
 //   d8b-full-details-light.html), then, on a line of its own, the details the school posted.
 //
 // At the largest text sizes, which the draft does not draw (lead ruling R24, Apple's own

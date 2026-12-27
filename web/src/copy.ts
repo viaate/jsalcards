@@ -198,7 +198,7 @@ export const copy = deepFreeze({
     showOnMap: 'Show on map',
     posted: 'Posted',
     /** Leads the note of a status the site's own team set by hand. */
-    confirmed: 'Confirmed by our team',
+    confirmed: 'Checked by Snowlight',
     publicSchool: 'Public school',
     privateSchool: 'Private school',
     charterSchool: 'Charter school',

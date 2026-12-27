@@ -49,12 +49,12 @@ Bus hour
 Tuesday’s call
 Synthetic District One
 Not posted yet
-We use 7 AM as the bus hour for every school. Your own bus can come earlier or later.
+We use 7 AM for every school. Your bus can come earlier or later.
 Winter storm warning
 A winter storm warning is out for Tuesday. For Synthetic District One, days like that start at 45%. That number counts how often these alerts come here, too.
 45%
 About 5.6 inches of snow by noon
-The forecast has more snow than usual here, so the chance goes up. At 7 AM it will feel like 4 degrees or colder. The cold adds less than 1%.
+The forecast has more snow than usual here, so the chance goes up.
 +19
 All together
 64%

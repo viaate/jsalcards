@@ -1,7 +1,7 @@
 // Settings' Saved schools, as approved draft 3 draws the section (settings-light.html): the
 // heading with how many are saved beside it, a row for each school with the home school first,
-// marked with the app's own school glyph, and "Add a school" with how many more there is room
-// for. The draft's school logos are left out: the app holds none.
+// and "Add a school" with how many more there is room for. Nothing stands beside a school's name: the draft's
+// logos and its mark of the home school are left out.
 //
 // The rows are the system's own list, so that they move and go as in every other app: held and
 // dragged, a school changes its place, and the first is the home school; swiped, it offers the
@@ -168,7 +168,7 @@ struct AddSchoolRow: View {
     }
 }
 
-/// One saved school: its name, the home school's glyph beside it, its line and its grip.
+/// One saved school: its name, its line and its grip.
 struct SavedSchoolLabel: View {
     let row: SavedSchoolRow
 
@@ -177,23 +177,15 @@ struct SavedSchoolLabel: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 6) {
-                    if let name = row.name {
-                        // One line, as drawn; all of it at the accessibility text sizes, whose rows
-                        // are as high as it is, as the line under it.
-                        ShownLabel(name)
-                            .typeStyle(.textStrong)
-                            .lineLimit(textSize.isAccessibilitySize ? nil : 1)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if row.isHome {
-                        GlyphName.schoolFill.decorative
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 16, height: 16)
-                    }
+                if let name = row.name {
+                    // One line, as drawn; all of it at the accessibility text sizes, whose rows
+                    // are as high as it is, as the line under it.
+                    ShownLabel(name)
+                        .typeStyle(.textStrong)
+                        .foregroundStyle(Color.token(.ink))
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundStyle(Color.token(.ink))
                 if let line = row.line {
                     ShownLabel(line)
                         .typeStyle(.sub)

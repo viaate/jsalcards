@@ -114,7 +114,7 @@ The admin view has six parts:
   it covers, then **On the map**; a district status whose every school has a
   school status of its own that day shows **Each school has its own status**.
   **Clear** removes one. A note you add is seen only by admins. On the
-  map, a status you set says "Confirmed by our team" in the school's panel.
+  map, a status you set says "Checked by Snowlight" in the school's panel.
 - **Lists**: where each lit closing came from, for each local day the live reader's
   last publish covers and the day before (today and yesterday): the school's or
   district's name from the public directory, with its state and district, its NCES id
