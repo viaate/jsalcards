@@ -264,6 +264,7 @@ def test_no_chance_moves_against_the_district_s_own_number(storms: int) -> None:
     says of a move that the district's own past days raise or lower the chance, so no move has
     the other sign, not by a point."""
     pins = PredictConfig.load().own_part
+    assert pins.sha256 is not None
     known = own_part.standings(
         own_part.read(own_part.path_of(pins.edition).read_bytes(), pins.sha256)
     )

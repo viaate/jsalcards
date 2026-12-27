@@ -576,7 +576,9 @@ Missouri's own record in place of the class's level, with no standing and no reg
   or across it. A district whose class changed keeps its previous chance, and the next file
   compares as before. A pass reads this from the last public file only (a class has moved
   when some district's class base points differ between the two files), so a refit too small
-  to move any district's whole point is not seen. If the forecast read fails on that first
+  to move any district's whole point is not seen. With each district's own history on, only a
+  district without a number of its own tells of its class (`serve._class_moves`): a new storm
+  moves the starts of some districts, and then only those say no previous chance. If the forecast read fails on that first
   pass, an adjusted day shows its bare class level for that one pass, with no previous
   chance, and the next pass that reads the forecast shows the forecast's chance again. One
   thing this does not hold back: a refit can carry a chance across a person's 30, 50 or 70%
@@ -2871,6 +2873,10 @@ its own warning day: it stops short of both. A district whose part would take th
 its days has none on them: the forecast says more. A floor stays a floor. The strength of warning
 days is never more than the same direction's on advisory days.
 
+On a school day Missouri's record does not count (Jan 18, 2027 is one), its districts start from the
+class level as in the other states, but without the part, and the page has no row on it. The other
+states keep theirs that day.
+
 **This winter's days** come in every night once the switch is on, from the labels of
 `predictions/learn.json`, for the mornings from Jan 4, 2027 on. Only proven days count (half of the
 schools or more had no school; or the list was read whole that morning and named almost none of
@@ -2890,10 +2896,14 @@ what it is without the part.
 - **The frozen record** keeps `prb`, the chance without the part, on every row the part moved. The
   shadow parts, the scores of the parts and every fit read `prb` where it is there. If they read
   `pr`, the next fit would take the part out again.
-- **"Up from"**: the first file with the part, and any file with another strength, is a file whose
-  level moved, so no day says it was another chance before.
-- **The fair board** starts anew on `own_part.a_changed` (docs/competitor.md). That date does
-  nothing while the strength is 0.
+- **"Up from"**: a day whose start moved with the part (switched on or off, another strength, a new
+  storm of this winter) does not say it was another chance before, in that one file. A day whose
+  start stayed goes on saying it, in the same class too. A record's day (Missouri's, or a state's own
+  level's) that the forecast moves needs one thing more: the last file has to show that the advisory
+  and the warning level both held, on a day of a district with no number. Without that it says
+  nothing in that one file.
+- **The fair board** starts anew after `own_part.a_changed` (docs/competitor.md), the last day before
+  the chances changed: when the part comes on, and again when it is taken back.
 
 What the part adds to each district's day, in points, stands in the standing file (`history`), and the
 page says it in a row of its own ("The why, step by step", below). `latest.json` keeps its form.
@@ -3012,17 +3022,28 @@ Dec 27, 2026, before any of those days:
    `states`). With `serve: 0.0` nothing moves. A hash is of the text, not of the packed file. A wrong
    one would only show as a warning in the log, so a test reads every file the config pins
    (`test_own_part.py`).
-2. `serve: 1.0` and `a_changed` (the day before the first day served with it) switch it on.
-3. The pass's log then says how many districts have a part, how many move, the largest moves each way
-   and every state's balance. The pass itself takes every part out when a state's average moves by more
-   than a tenth of a point (`OWN PART OFF`). Go back if that line is there, or if the log shows a move
-   of more than 8 points up or 5 down, then look why: at these strengths edition 1 gives 6 and 4.
-   The log's moves are of a day's level. A chance that follows the snow in the forecast can move a
-   little further: in a made-up storm the shown chances moved by 7 points up and 3 down at the most.
+2. `serve: 1.0` and `a_changed` (the day before the first day served with it) switch it on. The first
+   chance of a school day is kept for good at 8:07 PM the evening before, on each time zone's clock, so
+   the new run has to be going by then: for Mon Jan 4, 2027 the last push is at 00:50Z that day, and
+   only with a forced hand-over. Is it later, `a_changed` moves a day with it, in the same commit.
+3. **Look at the public file**, since a run that is still going gives no log:
+   `predictions/standing/<stamp>.json`, the stamp in `latest.json`. Its field `history` has one row
+   for each district that moves, in points. No row: the pass took the part out itself, because a
+   state's average moved by more than a tenth of a point or a file is not the pinned one. Go back then,
+   or when a row says more than 8 points up or 5 down, and look why: at these strengths edition 1 gives
+   6 and 4. The pass's log says the same once the run is over: how many districts have a part, how many
+   move, the largest moves each way and every state's balance, or `OWN PART OFF` and why. These are
+   moves of a day's level. A chance that follows the snow in the forecast can move a little further: in
+   a made-up storm the shown chances moved by 7 points up and 3 down at the most.
 
-**The way back is `serve: 0.0`.** The next predict run serves the chances without it, at the latest
-after 320 minutes; the files may stay. The fair board then counts from Dec 22, 2026 again, the days
-that had the part among them.
+**The way back is to revert the commit that switched it on.** The words that say it is on (the How
+page, `social/facts.md`, this section, the test of the switch) are in that commit, so `serve: 0.0` alone
+leaves them untrue and the tests red. Where more was switched on after it, the newest goes first: a
+state's own level, then the part, then the rows of "How easily a school closes". A revert empties
+`a_changed`, or puts back an older day: where a school day was served with the part, set it to the last
+such day in the same push, or the fair board counts those days as today's. The next predict run serves
+the chances without it, at the latest after about five and a half hours, or in about 8 minutes with a
+forced hand-over; the files may stay.
 
 ### A state's own level (a second switch, off)
 
@@ -3082,7 +3103,11 @@ all days (the file's line `all`). The shares stand in `own-levels-ed<n>.csv`, pi
   floor of the day after. In Ohio that is lower than the first day's.
 - The night-before outlook, which is off, does not read it.
 
-The way back is `state_level: {}`.
+- **"Up from"**: when such a day's alert becomes another one (an advisory a storm warning, or the
+  other way), it says what its chance was, as everywhere else. Only a level switched on or off says
+  nothing in that one file. Missouri's record says nothing in both cases.
+
+The way back is to revert the commit that switched the state on, before the part's own (above).
 
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
@@ -3574,7 +3599,8 @@ by `pipeline/snowlight/predict/habit_files.py`, their shape is
 of the pinned file of "Each district's own history" (above), made with the same number the chance
 reads, so the page and the chance never tell two stories. A pass counts, fits and remembers nothing: a
 tier changes only with a new edition of that file. The switch needs `own_part.sha256`, and works with
-the part itself on or off (`own_part.serve`).
+the part itself on or off (`own_part.serve`). The way back is to revert the commit that switched it on,
+after the newer ones ("Switching it on, and the way back", above).
 
 **Counted inside the same storms**, so more snow never reads as an easier school:
 
@@ -8441,7 +8467,8 @@ chance with no words. Ice storm and blizzard warning days keep the class levels,
 record's advisory level for the same day (below); lake effect snow and tropical days, every
 private school (Missouri's too) and every other state keep the class levels. A day that
 moves onto the record from its class's level, or off it to the class's, makes no new previous
-chance (the level-moved rule's way); a class whose level moved elsewhere is still told from the
+chance (the level-moved rule's way), also where its alert became another one (an advisory an ice
+storm warning); a class whose level moved elsewhere is still told from the
 districts not on the record, and from a Missouri district's days off the record.
 
 - **The class order inside Missouri** (PHYS-R3-S1: an advisory day is never over a warning day

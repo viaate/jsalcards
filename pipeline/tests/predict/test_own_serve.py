@@ -12,7 +12,7 @@ import json
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
 
@@ -40,6 +40,7 @@ from snowlight.predict import (
 from snowlight.predict.anchor import Grid
 from snowlight.predict.config import OwnPartSettings, OwnStrength, PredictConfig
 from snowlight.predict.exposure import CLASSES
+from snowlight.predict.forecast_values import DistrictForecast, Forecasts
 from snowlight.predict.geography import state_of_leaid
 from snowlight.predict.outlook import OutlookMode
 from snowlight.predict.publish import Mode, State
@@ -833,6 +834,102 @@ def test_a_new_strength_makes_no_day_say_it_was_another_chance_before(
     warned = made(two, WeatherClass.SNOW_WARNING, first, at[2])
     said = [entry.days[0] for entry in warned.districts]
     assert sum(isinstance(day, Forecast) and day.previous is not None for day in said) > size // 2
+
+
+def storm_file(  # noqa: PLR0913 - what a pass reads
+    of: ServeModel,
+    weather: Sequence[WeatherClass],
+    snow: float,
+    last: PredictionsFile | None = None,
+    *,
+    hour: int = 21,
+    standing: str = "a" * 12,
+) -> PredictionsFile:
+    """A pass's file for one morning: each district's alert, and one forecast for them all that
+    this pass and the last one read."""
+    size = len(weather)
+    said = DistrictForecast(
+        code=round(snow), snow_low=snow, snow_high=snow, ice=0.0, ice_low=0.0, ice_high=0.0,
+        feels=25, snow=snow, snow_commute=snow / 2, snow_bus=snow / 2,
+    )  # fmt: skip
+    return serve.forecast_file(
+        of,
+        np.array(weather, dtype=np.int64)[:, None],
+        [MORNING],
+        datetime(2027, 1, 12, hour, tzinfo=UTC),
+        closed_on=lambda _day: frozenset(),
+        last=last,
+        forecasts=Forecasts({MORNING: dict.fromkeys(range(size), said)}),
+        adjust=True,
+        read_last=frozenset((i, MORNING) for i in range(size)),
+        standing=standing,
+    )
+
+
+def days_of(file: PredictionsFile) -> list[Forecast]:
+    days = [entry.days[0] for entry in file.districts]
+    assert all(isinstance(day, Forecast) for day in days)
+    return [day for day in days if isinstance(day, Forecast)]
+
+
+def test_one_district_s_new_storm_takes_the_last_chance_from_no_other(
+    world: World, moved: tuple[own_part.Parts, ServeModel]
+) -> None:
+    """The night a storm of this winter is added, a few districts start elsewhere and the
+    standing file has a new stamp. On more snow every other district still says what its chance
+    was, the record's days of Missouri among them; those few say nothing for that one file."""
+    parts, model = moved
+    known = np.flatnonzero(np.isfinite(parts.t) & ~parts.charter & (parts.t > 0.8))
+    few = [int(known[world.mine(state)[known]][0]) for state in ("oh", "mo")]
+    t = np.array(parts.t, copy=True)
+    t[few] = 0.1
+    storm = world.build(dataclasses.replace(parts, t=t), config_of())
+    size = len(world.state)
+    both = [WeatherClass.SNOW_WARNING if i % 3 == 0 else WeatherClass.ADVISORY for i in range(size)]
+    for i in few:
+        both[i] = WeatherClass.ADVISORY
+    first = storm_file(model, both, 3.0)
+    second = storm_file(storm, both, 9.0, first, hour=22, standing="b" * 12)
+    kept, silent = {"mo": 0, "oh": 0, "tx": 0}, []
+    for i, (a, b) in enumerate(zip(days_of(first), days_of(second), strict=True)):
+        if a.why.base.points != b.why.base.points:
+            assert b.previous is None
+            silent.append(i)
+        elif a.p_no_school != b.p_no_school:
+            assert b.previous is not None, world.state[i]
+            assert b.previous.p_no_school == a.p_no_school
+            kept[world.state[i]] = kept.get(world.state[i], 0) + 1
+    assert set(few) <= set(silent)
+    assert len(silent) < 12  # those the state's average moved a point with them
+    assert min(kept.values()) > 20
+    # Where no class day shows that both snow classes held, a record's day says nothing yet: how
+    # far the forecast moves it may have moved with them.
+    alone = [WeatherClass.ADVISORY] * size
+    first = storm_file(model, alone, 3.0)
+    second = storm_file(storm, alone, 9.0, first, hour=22, standing="b" * 12)
+    for i, b in enumerate(days_of(second)):
+        assert b.previous is None or world.state[i] != "mo"
+
+
+def test_a_class_moved_where_a_district_without_a_number_says_so(
+    world: World, moved: tuple[own_part.Parts, ServeModel]
+) -> None:
+    parts, model = moved
+    size = len(world.state)
+    file = storm_file(model, [WeatherClass.ADVISORY] * size, 3.0)
+    classes = np.full((size, 1), int(WeatherClass.ADVISORY), dtype=np.int64)
+    _, bases = serve._previous(file)
+    none = {MORNING: frozenset[int]()}
+
+    def seen(index: int) -> Mapping[str, bool]:
+        klass, points = bases[index, MORNING]
+        other = {**bases, (index, MORNING): (klass, points + 1)}
+        return serve._class_moves(model, classes, [MORNING], none, other)
+
+    numbered = [i for i, _ in bases if math.isfinite(parts.t[i])]
+    others = [i for i, _ in bases if not math.isfinite(parts.t[i])]
+    assert seen(numbered[0]) == seen(numbered[-1]) == {"advisory": False}
+    assert seen(others[0]) == seen(others[-1]) == {"advisory": True}
 
 
 # --- the file, the labels and the outlook, from the pass's side -------------------------------

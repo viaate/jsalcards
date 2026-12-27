@@ -727,6 +727,9 @@ class ServeModel:
     what a no-alert day and the A that C reads are worked out on where there is no
     ``earlier_model``, and what serves a district the morning after its own day without school
     where its part would lower it (:func:`served_from`). ``None``: no part is in."""
+    numbered: npt.NDArray[np.bool_] = field(default_factory=lambda: np.zeros(0, dtype=np.bool_))
+    """Beside ``plain``: the deployed districts with a number of their own. Their levels may move
+    alone, so they say nothing of their class's (:func:`_class_moves`). Empty: no part is in."""
     part_note: str | None = None
     """What the districts' own parts moved, one log line (``None``: none was given)."""
     part_error: str | None = None
@@ -1742,6 +1745,7 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
         _at(model, with_parts.at),
         alert_record=with_parts.alert_record,
         plain=model,
+        numbered=with_parts.numbered,
         part_note=with_parts.note,
     )
     if level_parts is not None and with_levels is not None and model.level_model is not None:
@@ -1909,6 +1913,8 @@ class _WithParts:
     at: _AtClass
     alert_record: dict[int, dict[tuple[int, bool], AlertLevel]]
     note: str
+    numbered: npt.NDArray[np.bool_]
+    """The districts with a number of their own (:attr:`ServeModel.numbered`)."""
 
 
 def _days_a_winter(anchor: Anchor, places: Sequence[forecast_adjust.Place]) -> Floats:
@@ -2300,6 +2306,7 @@ def _with_parts(  # noqa: PLR0913, PLR0917 - the model's rows, the parts and wha
         _AtClass(p, q, p_rate, solved.usual, solved.alone, cause, check),
         _moved_record(alert_record, moves, grid),
         own_part.describe(moves, level, after, kept),
+        np.isfinite(parts.t),
     )
 
 
@@ -3569,31 +3576,30 @@ def _off_records(
     return found
 
 
-def _moved_classes(  # noqa: PLR0913 - the model, the days and the last file's bases
+def _class_moves(
     model: ServeModel,
     classes: npt.NDArray[np.int64],
     days: Sequence[date],
     after_sets: Mapping[date, frozenset[int]],
     bases: LastBases,
-    *,
-    stood: bool = False,
-) -> frozenset[str]:
-    """The storm classes whose level moved since the last file (predict-next ONE-STORM): a
-    class some district-day holds a class base of in the last file and in this pass, with
-    base points that differ (lines on either base or not). Within a process the base never
-    changes, so this names a class only on the first file after a refit moved its level (a
-    new labeled date, a take-back, tier B entering or leaving) or after a deploy changed the
-    levels, a district's own part coming, going or changing its strength among them. It reads the
-    last public file only. ``stood``: no level moved, the standing file's stamp says: a district
-    whose own part stopped or started counting because it had no school the day before
-    (:func:`served_from`) then says nothing of its class."""
+) -> Mapping[str, bool]:
+    """The storm classes some district-day holds a class base of in the last file and in this
+    pass, each with whether its level moved since the last file (predict-next ONE-STORM): some
+    such base's points differ (lines on either base or not). Within a process the base never
+    changes, so a class moved only on the first file after a refit moved its level (a new labeled
+    date, a take-back, tier B entering or leaving) or after a deploy changed the levels. It reads
+    the last public file only.
+
+    Where the districts' own parts are in, a district with a number of its own says nothing here
+    (``ServeModel.numbered``): a new storm, a morning after its own day without school or another
+    strength moves its level alone, which is its own day's rule (:func:`_restarted`)."""
     if not bases or not model.classed:
-        return frozenset()
+        return {}
     position = {day: d for d, day in enumerate(days)}
-    moved: set[str] = set()
+    found: dict[str, bool] = {}
     for (index, day), (klass, points) in bases.items():
         d = position.get(day)
-        if d is None or klass in moved:
+        if d is None or found.get(klass) or (model.numbered.size and model.numbered[index]):
             continue
         weather = WeatherClass(int(classes[index, d]))
         if CLASS_OF_WEATHER.get(int(weather)) != klass:
@@ -3607,12 +3613,9 @@ def _moved_classes(  # noqa: PLR0913 - the model, the days and the last file's b
         serving = served_from(model, index, day, weather, after=after)
         if serving.own_level:
             continue  # served from its state's own level, as from a record
-        known = {percent(float(serving.p[index, k]))}
-        if stood and model.plain is not None:
-            known |= {percent(float(of.p[index, k])) for of in (model, model.plain)}
-        if model.classed[k] and points not in known:
-            moved.add(klass)
-    return frozenset(moved)
+        if model.classed[k]:
+            found[klass] = points != percent(float(serving.p[index, k]))
+    return found
 
 
 def _moved_private(
@@ -3622,7 +3625,7 @@ def _moved_private(
     after_sets: Mapping[date, frozenset[int]],
     bases: LastBases,
 ) -> frozenset[str]:
-    """:func:`_moved_classes` read from the private schools' own days (``bases`` by directory
+    """:func:`_class_moves` read from the private schools' own days (``bases`` by directory
     position), so a level that moved is known where no public district's day is served from the
     class (Missouri's are served from the state's record)."""
     if not bases or not private.classed:
@@ -3816,7 +3819,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     own parts (:class:`BareDays`: the frozen record asks it; nothing served does).
 
     The morning a level moves (predict-next ONE-STORM): where a storm class's level itself
-    moved since ``last`` (:func:`_moved_classes`: a refit on a new labeled date, a take-back,
+    moved since ``last`` (:func:`_class_moves`: a refit on a new labeled date, a take-back,
     a deploy that changes the levels), no day served from that class in both files makes a
     new previous chance from ``last``, a private school's neither: the level moving is not a
     change in the weather. A previous chance ``last`` already carried stays only while the
@@ -3925,6 +3928,13 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         and same.standing != standing
     )
     after_sets = {day: closed_before(closed_on, day) for day in days}
+    class_moves = _class_moves(model, classes, days, after_sets, bases)
+    moved = frozenset(klass for klass, went in class_moves.items() if went)
+    # With the districts' own parts in, one district's new number changes that stamp too: the
+    # levels then held where the last file shows it of both snow classes.
+    classes_held = model.plain is not None and all(
+        class_moves.get(klass) is False for klass in standing_file.SNOW_CLASSES
+    )
     # The record's own calendar (day_after.closed_day): the no-school day its pairs read the
     # day after from, so the days served are the days the record counts.
     alerted_sets: dict[date, frozenset[int]] = dict.fromkeys(days, frozenset())
@@ -3956,7 +3966,6 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         return before.high if found is None and before is not None else found
 
     stood = same is not None and same.standing is not None and same.standing == standing
-    moved = _moved_classes(model, classes, days, after_sets, bases, stood=stood)
     steady = stood and model.plain is None and model.level_model is None
     records_last = {} if steady else _record_bases(same)
     lined: Container[tuple[int, date]] = trial_guard.lazily(
@@ -3964,6 +3973,22 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     )
     if trial is not None and trial.served and trial_guard.count() != faults:
         raise TrialReadError("a reader of A failed on the last file's trial steps")
+
+    def other_alert(
+        of: ServeModel, serving: ServeModel, index: int, day: date, weather: WeatherClass
+    ) -> bool:
+        """Whether the day's own alert is of another storm class than in the last file (an
+        advisory became a warning, or the other way), where its state's own level serves it in
+        one of the two: it starts elsewhere because the weather changed. A state's record of its
+        alert days (Missouri's) keeps its rule: onto it or off it is another method."""
+        last_class, last_record = bases.get((index, day)), records_last.get((index, day))
+        if index in of.alert_record or not (serving.own_level or last_record is not None):
+            return False
+        now = CLASS_OF_WEATHER.get(int(weather))
+        then = last_class[0] if last_class is not None else None
+        if last_record is not None:
+            then = CLASS_OF_WEATHER.get(int(last_record[0][0]))
+        return now is not None and then is not None and now != then
 
     def day_call(  # noqa: PLR0913, PLR0917 - the model, the cell and what it keeps and notes
         of: ServeModel,
@@ -4133,7 +4158,10 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             )
         )
         before = high_last.get((index, day))
-        floored_now = after_floor is not None or high_floor is not None
+        floored_now, alert_changed = (
+            after_floor is not None or high_floor is not None,
+            other_alert(of, serving, index, day, weather),
+        )
         return functools.partial(
             _forecast,
             cell,
@@ -4168,19 +4196,27 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             # Onto an alert record (or the day after's floor) from the class's level, or off
             # it to the class's: the method changed, not the weather. So it did from one of the
             # day after's floors to the other.
-            or ((alert_level is not None or floored_now) and (index, day) in bases)
+            or (floored_now and (index, day) in bases)
+            or (alert_level is not None and (index, day) in bases and not alert_changed)
             or (
                 alert_level is None
                 and not floored_now
                 and weather is not WeatherClass.NONE
                 and (index, day) in alerted_last
+                and not alert_changed
             )
             or (
                 floored_now
                 and (index, day) in alerted_last
                 and (high_floor is not None) != (before is not None)
             )
-            or (alert_level is not None and forecast_read is not None and restood)
+            or (
+                alert_level is not None
+                and forecast_read is not None
+                and restood
+                and not classes_held
+                and not alert_changed
+            )
             # The district's own part started or stopped counting for the day.
             or _restarted(
                 of,
@@ -4191,6 +4227,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
                 alert_level,
                 floored is not None,
             ),
+            alert_changed=alert_changed,
             alert_out=weather is WeatherClass.NONE and index in alert_out.districts,
             alert_over=(index, d) in alert_over.districts,
             alert_from=alert_from.districts.get((index, d)),
@@ -5039,7 +5076,7 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     each in the order first named; ``records``: with the record days under own bases;
     ``bases``: the class bases the last file served the schools from (with ``earlier``,
     :func:`_previous_schools`); ``moved``: the storm classes whose level moved since the last
-    file as the districts' days show it (:func:`_moved_classes`), to which the schools' own days
+    file as the districts' days show it (:func:`_class_moves`), to which the schools' own days
     add theirs (:func:`_moved_private`); ``alert_out``: the schools (by directory
     position) a winter alert is out for now, whose days with no alert class say so;
     ``alert_over``: the days (by the school's order here and the day's) whose alert is over;
@@ -5404,7 +5441,7 @@ def _level_moved(
     moved: frozenset[str], last: tuple[str, int] | None, weather: WeatherClass
 ) -> bool:
     """Whether the last file served the unit-day from the storm class ``weather`` is in now,
-    and that class's level moved since (:func:`_moved_classes`)."""
+    and that class's level moved since (:func:`_class_moves`)."""
     return last is not None and last[0] in moved and last[0] == CLASS_OF_WEATHER.get(int(weather))
 
 
@@ -5429,6 +5466,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     trial: tuple[int, int, Callable[[int, int, float | None], TrialReason]] | None = None,
     trial_moved: bool = False,
     record_moved: bool = False,
+    alert_changed: bool = False,
     alert_out: bool = False,
     alert_over: bool = False,
     alert_from: AlertFrom | None = None,
@@ -5452,7 +5490,9 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     regime change, never a change in the weather: no new previous chance, the level-moved rule's
     way); ``record_moved``: one of the last file and this one serves the day from its state's
     record of the day after (or of the days off) and the other does not (the same: not a change in
-    the weather).
+    the weather); ``alert_changed``: the day's own alert is another than in the last file, and one
+    of the two is served from its state's own level and not its class's (a change in the weather,
+    whatever each starts from: its previous chance is made).
     ``alert_out``: a winter alert is out for the unit now though none counts for the day
     (``why.alert_out``), and ``alert_from`` the one that starts on the day too late to count
     (``why.alert_from``, only with the other). ``alert_over``: the day's class comes only from
@@ -5515,7 +5555,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         unread_change = arrived or lost
         if (
             last_at >= generated
-            or (last_classed != cell.classed and last_stormy and storm)
+            or (last_classed != cell.classed and last_stormy and storm and not alert_changed)
             or (cell.classed and last_classed and storm and unread_change)
             or (follow and unread_change)
         ):

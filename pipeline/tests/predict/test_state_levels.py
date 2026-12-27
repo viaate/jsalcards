@@ -441,10 +441,48 @@ def test_a_level_switched_on_or_off_is_no_change_in_the_weather(world: own.World
     _, bases = serve._previous(first)
     assert bases
     none = {WEEKDAY: frozenset[int]()}
-    assert serve._moved_classes(two, classes, [WEEKDAY], none, bases) == frozenset()
+    assert serve._class_moves(two, classes, [WEEKDAY], none, bases) == {"advisory": False}
     index, day = next(key for key in bases if world.state[key[0]] == "nd")
     other = {**bases, (index, day): ("advisory", bases[index, day][1] + 1)}
-    assert serve._moved_classes(two, classes, [WEEKDAY], none, other) == {"advisory"}
+    assert serve._class_moves(two, classes, [WEEKDAY], none, other) == {"advisory": True}
+
+
+@pytest.mark.parametrize("switch", ["on", "off"])
+@pytest.mark.parametrize("way", ["up", "down"])
+@pytest.mark.parametrize("with_parts", [False, True])
+def test_a_new_alert_says_what_the_chance_was_on_a_state_s_own_level_too(
+    world: own.World, with_parts: bool, way: str, switch: str
+) -> None:
+    """Ohio's advisory days start from its own level and its warning days from the class's. When
+    the advisory becomes a storm warning (or the other way), the alert is what changed, so the
+    day says what its chance was, as it does in every other state; also in the first file after
+    the level was switched off."""
+    parts = own.parts_for(world) if with_parts else None
+    model = built(world, OHIO_FIRST, parts)
+    next_ = model if switch == "on" else built(world, {}, parts)
+    size = len(world.state)
+    one, two = WeatherClass.ADVISORY, WeatherClass.SNOW_WARNING
+    if way == "down":
+        one, two = two, one
+    stamp = "a" * 12 if next_ is model else "b" * 12
+    first = own.storm_file(model, [one] * size, 5.0)
+    second = own.storm_file(next_, [two] * size, 5.0, first, hour=22, standing=stamp)
+    said = 0
+    for i, (a, b) in enumerate(zip(own.days_of(first), own.days_of(second), strict=True)):
+        if world.state[i] == "oh" and a.p_no_school != b.p_no_school:
+            assert b.previous is not None
+            assert b.previous.p_no_school == a.p_no_school
+            said += 1
+    assert said > 50
+    # Missouri's record keeps its rule: onto it or off it is another method.
+    ice = own.storm_file(next_, [WeatherClass.ICE] * size, 5.0, first, hour=22, standing=stamp)
+    plain = own.storm_file(
+        world.plain, [WeatherClass.ICE] * size, 5.0,
+        own.storm_file(world.plain, [one] * size, 5.0), hour=22,
+    )  # fmt: skip
+    pairs = zip(own.days_of(ice), own.days_of(plain), strict=True)
+    mine = [(a, b) for i, (a, b) in enumerate(pairs) if world.state[i] == "mo"]
+    assert [a.previous is None for a, _ in mine] == [b.previous is None for _, b in mine]
 
 
 @pytest.mark.parametrize(
