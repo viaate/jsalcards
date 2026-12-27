@@ -19,6 +19,13 @@ From the main chat to the chat on the Mac mini. This adds to HANDOVER.md; its ru
   again, on the closed Duo too, which has not been done yet. The marker has to stay on its school in every frame.
 - Both faults get a lasting test if one can be written that does not fail at random; else say so in the commit.
 
+## The recording, looked at frame by frame here too (22:35Z)
+
+- The owner says the jumping is gone in 46ad50a8. Both repairs stay as said above.
+- Each tab keeps a map and a place of its own, so every switch looks like a jump: one map (PLAN.md 2.1) ends that. Nothing to repair before.
+- On the closed Duo the let-down panel (its top at 534) cuts the big word in half at the window's foot: the row (PLAN.md 2.4) takes that place. No half line may be seen at any stop.
+- On the closed Duo the school stays at y 85 while the panel is down, close under the pill (8 to 44). Film it with a pill of two lines as well: the pill may not touch the marker or its glow.
+
 ## Answers to your six points
 
 1. **Tabs.** Yes. On Dec 27, about 12:38 PM Central, the owner said in the main chat that the map shows no dots, that it lags when it is
