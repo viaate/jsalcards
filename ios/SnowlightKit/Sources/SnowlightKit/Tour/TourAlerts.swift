@@ -3,7 +3,7 @@
 //     -tour.alerts <state>   the switch for alerts in Settings and on My School: off, asking, on, blocked, cannot or young. Without it there is no switch, as in an app built without alerts
 //     -tour.storm <state>    a storm card of a made-up school, started by the app itself, which no other launch does: chance,
 //                            low, closed, delayed, remote, early, open, none, stale or empty; or gone, which ends those there;
-//                            or morning: a chance, which turns into closed eight seconds after the app left the front and ends eight later
+//                            or morning: a chance, which turns into closed eight seconds after the app left the front, ends eight later and goes half a minute after that
 //     -tour.notice picture   an alert as the server sends it, as a notice of the phone's own with the made-up school's own
 //                            picture beside it, by the code of the part iOS hands an alert to; plain with no picture
 //
@@ -110,7 +110,8 @@ enum TourAlerts {
         await card.update(ActivityContent(state: closed, staleDate: nil))
         Tour.note("changed the storm card")
         try? await Task.sleep(for: .seconds(8))
-        await card.end(ActivityContent(state: closed, staleDate: nil), dismissalPolicy: .immediate)
+        // It stays for half a minute, however slow iOS draws the change, and then iOS takes it away itself.
+        await card.end(ActivityContent(state: closed, staleDate: nil), dismissalPolicy: .after(Date(timeIntervalSinceNow: 30)))
         Tour.note("ended the storm card")
         UIApplication.shared.endBackgroundTask(leave)
     }

@@ -236,9 +236,9 @@ final class AlertsProof: XCTestCase {
         let closed = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Lincoln High' AND label CONTAINS 'Closed today'")).firstMatch
         let isStarted = chance.waitForExistence(timeout: 6)
         shot("morning-1-start")
-        let isChanged = closed.waitForExistence(timeout: 20)
+        let isChanged = closed.waitForExistence(timeout: 30)
         shot("morning-2-closed")
-        let hasGone = closed.waitForNonExistence(timeout: 30)
+        let hasGone = closed.waitForNonExistence(timeout: 90)
         shot("morning-3-gone")
         say("one morning: started \(isStarted), changed \(isChanged), gone \(hasGone)")
         XCTAssertTrue(isStarted && isChanged && hasGone, "the card starts, changes and goes")
