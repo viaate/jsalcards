@@ -461,6 +461,18 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   from before the deploy and is not renewed in the 2 minutes. For a host that is down or says nothing
   this was always so. For one that sends a byte now and then it is new: the watcher used to end
   the reader before it got that far, and the files stood until the next run.
+
+  GitHub's API alone, however slow, blanks nothing while the site has a copy from after the
+  deploy. A check asks it three questions at most (which deploy is newest, its statuses, then
+  its run or its artifacts), each once, with 5 tries of 60 s and 10 s between them: 5 minutes 40
+  s for a question whose every try is slow. One of the first two left unanswered ends the check,
+  and so does the run of a deploy in progress, which is taken to be still in progress; the last
+  equal verdict stands for its 30 minutes, and after them passes are refused and the files still
+  stand. With no list of the artifacts the site's own files are read. A pass checks twice (while
+  it reads and before it publishes), so an API that is slow all the time holds one up for 11
+  minutes 20 s. Every try beats the pulse, 70 s apart at most, so the watcher waits. There is no
+  shorter time for the whole of it on purpose: it would send the reader to the site's own copy
+  sooner, while that may still be from before the deploy.
 - **Cancels.** The runner signals only the loop step's own shell on a cancel (a mode change,
   the stall drill, the job's timeout): SIGINT, then SIGTERM 7.5 s later. The step runs the
   watcher in a process group of its own and traps both: it passes a TERM to the watcher,
@@ -2647,7 +2659,7 @@ The check compares the deployed edition with this build's own. It runs at start,
 - **The same content under a new stamp:** one pass runs at once, so the new stamp is up within about a minute.
 - **A new deployment in progress:** the deployment before it is still the one served, so the last good verdict stands and nothing goes dark. The site is deployed about every 5 minutes (PAGES-REFRESH, docs/school-pages.md), and a deploy is in progress for up to about 80 s of each (33 to 81 s on Nov 30). Once it settles, the next check reads it: one read per deployment, of the run's 4 MB `pages-directory` artifact (`snowlight/directory/deployed.py`, the directory files of the very tar the deploy sent), not the whole site's 104 MB. The run's `deployed-edition` step (`live-read.yml`, "Build the directory") and the serving passes wait up to 4 minutes for a deploy in progress to end instead of failing (the reader's start) or going dark (a predict pass).
 - **A redeploy of the same directory:** the directory build keeps the deployed edition's date while its content is unchanged, so a redeploy every 5 minutes serves the same stamp and content: each check's verdict is `equal` (`kept` while the deploy is in progress), nothing is blanked, no pass is started for a new stamp, and no `edition` alert opens, nor "code ahead of the deploy" (`tests/live/test_pages_refresh.py` runs two hours of 60-s checks against 24 redeploys). A directory that does change (a push, or a supplement entry that goes stale on a date) is deployed within about 5 minutes and handled as above.
-- **The edition cannot be read:** the last good verdict stands for 30 min, then passes are refused and the alert is set. A new deployment that has settled and cannot be read gets no grace, because its content may have changed: every public file is blanked under its own stamp, the alert is set, and passes are refused until it reads.
+- **The edition cannot be read, or GitHub does not say whether a deploy in progress has ended:** the last good verdict stands for 30 min, then passes are refused and the alert is set. A new deployment that has settled and cannot be read gets no grace, because its content may have changed: every public file is blanked under its own stamp, the alert is set, and passes are refused until it reads.
 
 The ingest reacts within one 60 s check of a deploy going live. The host's cache adds its own delay before visitors see the blank: GitHub Pages serves the live files with `max-age=600` (S8-A), so up to 10 more minutes there.
 

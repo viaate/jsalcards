@@ -342,7 +342,7 @@ class Deploys:
         state = "in_progress" if now < self.settles else "success"
         return LiveDeployment(state, self.begins, 2, "b" * 40)
 
-    def read(self) -> DeployedEdition:
+    def read(self, _newest: LiveDeployment | None = None) -> DeployedEdition:
         if self.begins <= self.clock.now < self.settles:
             raise DeployInProgressError(
                 "a deploy is in progress (its state is 'in_progress'); run again after it"

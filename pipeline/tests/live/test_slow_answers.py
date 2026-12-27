@@ -532,6 +532,87 @@ def test_a_slow_site_ends_the_check_as_a_dead_one_does(slow: slow_host.Serve, ga
     assert watch.check(MORNING + timedelta(minutes=3)).state is EditionState.EQUAL
 
 
+def _slow_after(
+    gate: Gate, pages: deployed_site.Pages, answers: int, slow: slow_host.Serve
+) -> None:
+    """GitHub's API gives this many more answers, and then only slow ones."""
+    pages.calls.clear()
+    gate.slow[GITHUB] = slow
+    gate.when = lambda: len(_asked(pages)) >= answers
+
+
+def _asked(pages: deployed_site.Pages) -> list[str]:
+    """What GitHub's API answered well."""
+    return [call for call in pages.calls if call.startswith("api ")]
+
+
+@pytest.mark.parametrize("answers", [2, 3])
+@each_drip
+def test_a_github_that_turns_slow_in_a_check_blanks_nothing_while_the_site_is_well(
+    slow: slow_host.Serve, answers: int, gate: Gate
+) -> None:
+    """GitHub has said which deploy is live, a new one, and then answers no more in time."""
+    pages = _pages(gate)
+    watch = _watch()
+    assert watch.check(MORNING).state is EditionState.EQUAL
+    pages.deploy(at=deployed_site.DEPLOYED_AT - timedelta(hours=1))
+    _slow_after(gate, pages, answers, slow)
+    found = _ended(lambda: watch.check(MORNING + timedelta(minutes=1)))
+    assert (found.state, found.wants_blank) == (EditionState.EQUAL, False), found.note
+
+
+def test_a_check_of_a_new_deploy_asks_github_each_question_once(gate: Gate) -> None:
+    pages = _pages(gate)
+    watch = _watch()
+    assert watch.check(MORNING).state is EditionState.EQUAL
+    pages.deploy(at=deployed_site.DEPLOYED_AT - timedelta(hours=1))
+    pages.calls.clear()
+    assert watch.check(MORNING + timedelta(minutes=1)).state is EditionState.EQUAL
+    assert [call.rpartition("/")[2] for call in _asked(pages)] == [
+        "deployments",
+        "statuses",
+        "artifacts",
+    ]
+
+
+@each_drip
+def test_a_deploy_in_progress_keeps_the_map_while_github_is_slow_to_say_if_it_ended(
+    slow: slow_host.Serve, gate: Gate
+) -> None:
+    """The deploy before it is served until it settles, so the last verdict stands, for its 30
+    minutes and no longer; then passes are refused, and still nothing is blanked."""
+    pages = _pages(gate)
+    watch = _watch()
+    assert watch.check(MORNING).state is EditionState.EQUAL
+    pages.deploy("in_progress", at=deployed_site.DEPLOYED_AT - timedelta(hours=1))
+    for minutes, state in ((1, EditionState.KEPT), (31, EditionState.UNREADABLE)):
+        _slow_after(gate, pages, 2, slow)
+        now = MORNING + timedelta(minutes=minutes)
+        found = _ended(functools.partial(watch.check, now))
+        assert {one.rpartition("/")[2] for one in gate.dripped} == {"7"}  # the deploy's run
+        assert (found.state, found.wants_blank) == (state, False), found.note
+        gate.slow.clear()
+    pages.deploy(at=deployed_site.DEPLOYED_AT - timedelta(hours=1))
+    assert watch.check(MORNING + timedelta(minutes=32)).state is EditionState.EQUAL
+
+
+def test_a_deploy_whose_run_ended_and_that_no_source_can_read_still_blanks(gate: Gate) -> None:
+    """GitHub says that the run was cancelled: whether its deploy went live is not known."""
+    pages = _pages(gate)
+    watch = _watch()
+    assert watch.check(MORNING).state is EditionState.EQUAL
+    ended = deployed_site.DEPLOYED_AT - timedelta(hours=1)
+    pages.deploy("in_progress", at=ended)
+    pages.run = {
+        "status": "completed",
+        "conclusion": "cancelled",
+        "updated_at": deployed_site._iso(ended),
+    }
+    gate.slow[SITE] = _hangs_up
+    found = _ended(lambda: watch.check(MORNING + timedelta(minutes=1)))
+    assert (found.state, found.wants_blank) == (EditionState.UNREADABLE, True)
+
+
 def _over_the_bytes(gate: Gate) -> deployed_site.Pages:
     """The made-up site with no small artifact, its whole one over the bytes any other answer
     may have."""

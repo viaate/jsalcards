@@ -173,6 +173,11 @@ class DeployInProgressError(DeployedEditionError):
     """The newest deployment has not settled: until it does, the one before it is served."""
 
 
+class UnsettledDeployError(DeployedEditionError):
+    """The newest deployment had not settled, and GitHub did not say whether its run has ended:
+    as far as is known the one before it is still served."""
+
+
 class EditionMismatchError(DeployedEditionError):
     """The live deploy's ``edition.json`` names another directory than the one beside it.
 
@@ -266,15 +271,16 @@ class Reader:
     pause: Callable[[httpx.Client, float], None] | None = None
     before_downloads: Callable[[], None] | None = None
 
-    def read(self) -> DeployedEdition:
-        """Return the edition the site serves.
+    def read(self, newest: LiveDeployment | None = None) -> DeployedEdition:
+        """Return the edition the site serves. A caller that has just read the ``newest``
+        deployment gives it, so that GitHub is not asked for it again.
 
         Raises:
             DeployedEditionError: it cannot be known for certain.
         """
         if not self.site_url.startswith("https://"):
             raise DeployedEditionError(f"the site URL is not HTTPS: {self.site_url!r}")
-        live = self.newest_settled()
+        live = self.newest_settled(newest)
         if live is None:
             # Nothing was ever deployed; the CDN must agree.
             return self.from_cdn(None, None)
@@ -356,19 +362,21 @@ class Reader:
             sha=sha,
         )
 
-    def newest_settled(self) -> LiveDeployment | None:
-        """The newest deployment once it can change no more (:meth:`ended`), or ``None``.
+    def newest_settled(self, newest: LiveDeployment | None = None) -> LiveDeployment | None:
+        """The newest deployment (``newest``, when just read) once it can change no more
+        (:meth:`ended`), or ``None``.
 
         A deploy in progress is asked about again every :data:`DEPLOY_POLL` for up to
         ``deploy_wait``, a newer deployment taking its place.
 
         Raises:
             DeployInProgressError: one is still in progress when the wait is over.
+            UnsettledDeployError: whether it is could not be asked.
         """
         deadline = self.now() + self.deploy_wait
         waited = False
         while True:
-            live = self.newest_deployment()
+            live, newest = newest or self.newest_deployment(), None
             if live is None or live.state in SETTLED_STATES:
                 return live
             try:
@@ -396,9 +404,15 @@ class Reader:
         """
         run = None
         if live.run_id is not None:
-            run = self._api_json(
-                f"/repos/{self.repository}/actions/runs/{live.run_id}", missing_ok=True
-            )
+            try:
+                run = self._api_json(
+                    f"/repos/{self.repository}/actions/runs/{live.run_id}", missing_ok=True
+                )
+            except DeployedEditionError as error:
+                raise UnsettledDeployError(
+                    f"whether the deploy has ended is not known (its state is {live.state!r}): "
+                    f"{error}"
+                ) from error
         if run is None:
             return self._stuck(live)
         try:

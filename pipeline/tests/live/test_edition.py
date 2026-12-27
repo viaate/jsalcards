@@ -150,7 +150,7 @@ class FakeReader:
     def newest_deployment(self) -> LiveDeployment | None:
         return self.newest
 
-    def read(self) -> DeployedEdition:
+    def read(self, _newest: LiveDeployment | None = None) -> DeployedEdition:
         self.reads += 1
         return DeployedEdition(data=OWN.to_json_bytes(), source="synthetic")
 
