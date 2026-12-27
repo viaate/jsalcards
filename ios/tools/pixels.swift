@@ -513,15 +513,24 @@ func outsideNowPoints(look dark: Bool, variant: String) -> [NamedPoint] {
 /// The points of the made-up town behind My School (<look>-myschool-map; Tour/TourMap.swift), whose school stands at
 /// the marker's 175, 151 at zoom 11: two of the schools around it, lit, at 329.1, 79.2 and 236.1, 173.2 pt, and
 /// its freeway, which runs from 88, 244 to 221, 157, in the box between.
-func townPoints(look dark: Bool) -> [NamedPoint] {
+///
+/// Behind Call it (<look>-callit-town) it is 5:14 PM, the map is tomorrow's and nobody has posted for it: the same two
+/// schools are unlit, and whose map it is stands three hundredths lower, over a panel that begins lower.
+func townPoints(look dark: Bool, tomorrow: Bool = false) -> [NamedPoint] {
     let ground = dark ? Wanted.mapBgDark : Wanted.mapBgLight
-    return [
+    let schools = tomorrow ? [
+        NamedPoint(x: 82, y: 9, expect: .near(ground, 12), what: "a school of the town, unlit for tomorrow, right of the callout", judged: placesMeasuredHere),
+        NamedPoint(x: 59, y: 20, expect: .near(ground, 12), what: "a school of the town, unlit for tomorrow, under the callout", judged: placesMeasuredHere),
+    ] : [
         NamedPoint(x: 82, y: 9, expect: .awayFrom(ground, 60), what: "a school of the town, lit, right of the callout", judged: placesMeasuredHere),
         NamedPoint(x: 59, y: 20, expect: .awayFrom(ground, 60), what: "a school of the town, lit, under the callout", judged: placesMeasuredHere),
+    ]
+    let from = tomorrow ? 30 : 27
+    return schools + [
         NamedPoint(x: 22, y: 22, expect: .awayFrom(ground, 24), what: "the town's streets drawn: some line in the box to x 50%, 25%", judged: placesMeasuredHere,
                    runTo: 25, run: .someAwayFrom(ground, 24), runAcrossTo: 50),
-        NamedPoint(x: 70, y: 27, expect: .awayFrom(ground, 120), what: "whose map it is, over the panel: ink in the box to x 95%, 28%", judged: placesMeasuredHere,
-                   runTo: 28, run: .someAwayFrom(ground, 120), runAcrossTo: 95),
+        NamedPoint(x: 70, y: from, expect: .awayFrom(ground, 120), what: "whose map it is, over the panel: ink in the box to x 95%, " + String(from + 1) + "%", judged: placesMeasuredHere,
+                   runTo: from + 1, run: .someAwayFrom(ground, 120), runAcrossTo: 95),
     ]
 }
 
@@ -920,7 +929,7 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     let solid = pick(Wanted.solidLight, Wanted.solidDark)
     // Over the drawn town (<look>-callit-town) the ground there may be a street: the town's own points are read.
     let ground = NamedPoint(x: 5, y: 23, expect: .near(mapBg, 8), what: "the map's ground, mapBg " + mapBg.hex, judged: placesMeasuredHere)
-    var points = (variant == "town" ? townPoints(look: dark) : [ground]) + [
+    var points = (variant == "town" ? townPoints(look: dark, tomorrow: true) : [ground]) + [
         NamedPoint(x: 43, y: 17, expect: .near(dot, 12), what: "the school's dot " + dot.hex, judged: placesMeasuredHere),
         NamedPoint(x: 50, y: 34, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere && !largest),
     ]

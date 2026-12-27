@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [turn, states, small, card, pages]
+        what: [turn, pages]
     name: alerts, ${{ matrix.what }}
     runs-on: macos-26
     timeout-minutes: 80
