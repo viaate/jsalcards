@@ -155,6 +155,33 @@ async function mapReady(page: Page): Promise<void> {
   );
 }
 
+/**
+ * Puts a theme on in the page, and answers what the engine says: true once it is on. Null is
+ * Midnight, and `how` 'previewTheme' only tries it, keeping nothing.
+ *
+ * The page acts on the change in the same turn as the engine's answer, so this wait ends in a turn
+ * of its own, as fontsReady's does: Chromium 141 can throw an answer away while the page's work
+ * runs ahead of it (e2e/waits.ts, docs/checks.md).
+ */
+async function putOn(
+  page: Page,
+  id: ThemeId | null,
+  how: 'useTheme' | 'previewTheme' = 'useTheme',
+): Promise<boolean | undefined> {
+  return page.evaluate(
+    async ([theme, call]) => {
+      const engine = window.snowlightTheme;
+      const on =
+        call === 'previewTheme' && theme !== null
+          ? await engine?.previewTheme(theme)
+          : await engine?.useTheme(theme);
+      await new Promise((resolve) => setTimeout(resolve));
+      return on;
+    },
+    [id, how] as const,
+  );
+}
+
 /** The map's ground as its style has it: the color, or the sea's and the street ground's by zoom. */
 async function mapGround(page: Page): Promise<string> {
   return page.evaluate(
@@ -197,7 +224,7 @@ test('switches the whole app at run time, with no reload and no layout shift', a
     search: document.querySelector('.search')?.getBoundingClientRect().toJSON() as unknown,
   }));
 
-  expect(await page.evaluate(() => window.snowlightTheme?.useTheme('aurora'))).toBe(true);
+  expect(await putOn(page, 'aurora')).toBe(true);
   await expect.poll(() => mapGround(page)).toContain(THEMES.aurora.tokens.ground);
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
     rgb(THEMES.aurora.tokens.bg),
@@ -216,7 +243,7 @@ test('switches the whole app at run time, with no reload and no layout shift', a
   expect(lines.map).toBe(lines.page);
 
   // Back to Midnight: the page's own colors, and the map's.
-  expect(await page.evaluate(() => window.snowlightTheme?.useTheme(null))).toBe(true);
+  expect(await putOn(page, null)).toBe(true);
   await expect.poll(() => mapGround(page)).toBe('"#000"');
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-theme'))).toBe(
     false,
@@ -331,7 +358,7 @@ test('tries Snowball, puts it on and keeps it across a reload, its face fetched 
   expect(asked).toEqual([]);
 
   // Tried: the whole page and the map in Snowball, in its own face, and nothing kept.
-  expect(await page.evaluate(() => window.snowlightTheme?.previewTheme('snowball'))).toBe(true);
+  expect(await putOn(page, 'snowball', 'previewTheme')).toBe(true);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.dataset.theme))
     .toBe('snowball');
@@ -360,7 +387,7 @@ test('tries Snowball, puts it on and keeps it across a reload, its face fetched 
   expect(await page.evaluate(() => window.snowlightTheme?.current)).toBe('aurora');
 
   // Put on and kept.
-  expect(await page.evaluate(() => window.snowlightTheme?.useTheme('snowball'))).toBe(true);
+  expect(await putOn(page, 'snowball')).toBe(true);
   await expect.poll(() => page.evaluate(() => window.snowlightTheme?.current)).toBe('snowball');
   expect(await page.evaluate((key) => localStorage.getItem(key), THEME_STORAGE_KEY)).toBe(
     JSON.stringify({ id: 'snowball' }),
@@ -424,7 +451,7 @@ test('a kept Snowball whose sheet cannot load shows Midnight, bar and all, until
   expect(await page.evaluate(() => window.themeShifts)).toBe(0);
   // Put on again once the sheet can load: Snowball, in one change.
   refuse = false;
-  expect(await page.evaluate(() => window.snowlightTheme?.useTheme('snowball'))).toBe(true);
+  expect(await putOn(page, 'snowball')).toBe(true);
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('snowball');
   expect(await bar()).toBe(THEMES.snowball.tokens.bg);
   expect(
@@ -446,7 +473,7 @@ test('every open tab follows Snowball put on in one', async ({ context }) => {
   await keep(second, 'daylight');
   await second.goto('/');
   await mapReady(second);
-  expect(await second.evaluate(() => window.snowlightTheme?.useTheme('snowball'))).toBe(true);
+  expect(await putOn(second, 'snowball')).toBe(true);
   // The first tab, in Midnight with no engine yet, starts it and follows, page and map.
   await expect
     .poll(() => first.evaluate(() => document.documentElement.getAttribute('data-theme')), {
@@ -462,7 +489,7 @@ test('every open tab follows Snowball put on in one', async ({ context }) => {
       (frame) => frame.theme === 'snowball' && frame.ground !== rgb(THEMES.snowball.tokens.bg),
     ),
   ).toEqual([]);
-  await second.evaluate(() => window.snowlightTheme?.useTheme(null));
+  await putOn(second, null);
   await expect
     .poll(() => first.evaluate(() => document.documentElement.hasAttribute('data-theme')))
     .toBe(false);
@@ -520,11 +547,11 @@ test.describe('a tab of a build that does not carry the kept theme', () => {
 
     // The newer tab takes Daylight off and puts it on again: the older tab hears both, starts
     // its engine, and shows Midnight, writing nothing.
-    expect(await newer.evaluate(() => window.snowlightTheme?.useTheme(null))).toBe(true);
+    expect(await putOn(newer, null)).toBe(true);
     await older.waitForFunction(() => window.snowlightTheme !== undefined, null, {
       timeout: 30_000,
     });
-    expect(await newer.evaluate(() => window.snowlightTheme?.useTheme('daylight'))).toBe(true);
+    expect(await putOn(newer, 'daylight')).toBe(true);
     await older.waitForTimeout(2500);
     expect(await older.evaluate(() => window.snowlightTheme?.current)).toBe('midnight');
     expect(await stored(older)).toBe(daylight);
@@ -580,9 +607,9 @@ test('the browser bar follows a change at run time', async ({ page }) => {
       document.querySelector('meta[name="theme-color"]')?.getAttribute('content'),
     );
   expect(await barColor()).toBe(THEMES.ember.tokens.bg);
-  await page.evaluate(() => window.snowlightTheme?.useTheme('daylight'));
+  await putOn(page, 'daylight');
   expect(await barColor()).toBe(THEMES.daylight.tokens.bg);
-  await page.evaluate(() => window.snowlightTheme?.useTheme(null));
+  await putOn(page, null);
   expect(await barColor()).toBe('#000000');
 });
 
@@ -596,13 +623,13 @@ test('every open tab follows a change made in one', async ({ context }) => {
   await keep(second, 'daylight');
   await second.goto('/');
   await mapReady(second);
-  expect(await second.evaluate(() => window.snowlightTheme?.useTheme('gold'))).toBe(true);
+  expect(await putOn(second, 'gold')).toBe(true);
   // The first tab, in Midnight with no engine yet, starts it and follows.
   await expect
     .poll(() => first.evaluate(() => document.documentElement.getAttribute('data-theme')))
     .toBe('gold');
   await expect.poll(() => mapGround(first)).toContain(THEMES.gold.tokens.ground);
-  await second.evaluate(() => window.snowlightTheme?.useTheme(null));
+  await putOn(second, null);
   await expect
     .poll(() => first.evaluate(() => document.documentElement.hasAttribute('data-theme')))
     .toBe(false);
@@ -630,10 +657,10 @@ test('a flat theme’s marks go under the national names, and the glow back over
   let now = await order();
   expect(now.names.length).toBeGreaterThan(1);
   for (const name of now.names) expect(now.glow).toBeLessThan(name);
-  await page.evaluate(() => window.snowlightTheme?.useTheme('aurora'));
+  await putOn(page, 'aurora');
   now = await order();
   for (const name of now.names) expect(now.glow).toBeGreaterThan(name);
-  await page.evaluate(() => window.snowlightTheme?.useTheme('daylight'));
+  await putOn(page, 'daylight');
   now = await order();
   for (const name of now.names) expect(now.glow).toBeLessThan(name);
 });

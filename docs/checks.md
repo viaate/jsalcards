@@ -86,11 +86,13 @@ A test that fails only because its machine was busy holds up a fix. So:
   seconds. A browser test waits up to 30 s for a state, a unit test runs up to 30 s: these stop a
   hang, they prove nothing about speed.
 - When a browser test waits inside the page on something the page also acts on (a map event, the
-  fonts), end the wait in a turn of its own: `setTimeout(resolve)`, not `resolve()`. The page's own
-  work otherwise runs between the end of the wait and its answer, and a memory clean-up in there
-  makes Chromium 141 throw the answer away. Playwright then says "Execution context was destroyed,
-  most likely because of a navigation", though the page went nowhere. `fontsReady` in
-  `web/e2e/waits.ts` waits for the fonts this way.
+  fonts, a theme going on), end the wait in a turn of its own: `setTimeout(resolve)`, not
+  `resolve()`. The page's own work otherwise runs between the end of the wait and its answer, and a
+  memory clean-up in there makes Chromium 141 throw the answer away. Playwright then says "Execution
+  context was destroyed, most likely because of a navigation", though the page went nowhere.
+  `fontsReady` in `web/e2e/waits.ts` waits for the fonts this way, and `putOn` in
+  `web/e2e/themes.spec.ts` for a theme. A newer Chromium does not show this (159 never did here), so
+  a test that passes on your machine is no proof.
 - When speed is what the test proves, give it its own limit and say so. Read the time where a busy
   machine does not stretch it: the page's own clock, CPU time, or the best of several runs.
 - In such a test, fix the date alone (`fixDate` in `web/e2e/flights.spec.ts`), not with Playwright's
