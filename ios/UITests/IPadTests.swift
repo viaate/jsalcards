@@ -92,8 +92,11 @@ final class IPadTests: XCTestCase {
         let isThere = said.firstMatch.waitForExistence(timeout: IPadTests.patience)
         // The turn, and the screen's own first movement, are over by then.
         Thread.sleep(forTimeInterval: 2)
-        // The highest of them: Settings' title says what its tab at the foot says.
-        let title = said.allElementsBoundByIndex.min { one, other in one.frame.minY < other.frame.minY } ?? said.firstMatch
+        // The highest that is no button: Settings' title says what its tab at the foot says, and "Pick your school" what a
+        // button of the tab under Pick says. iPadOS 27 lists that button too, and turns the frames with the iPad.
+        let all = said.allElementsBoundByIndex
+        let titles = all.filter { one in one.elementType != XCUIElement.ElementType.button }
+        let title = titles.min { one, other in one.frame.minY < other.frame.minY } ?? said.firstMatch
 
         let picture = XCUIScreen.main.screenshot()
         let kept = XCTAttachment(screenshot: picture)

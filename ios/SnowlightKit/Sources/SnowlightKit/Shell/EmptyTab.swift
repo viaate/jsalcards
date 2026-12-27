@@ -35,6 +35,9 @@ struct EmptyTab: View {
 struct PageTitle: View {
     private let title: ShownText
 
+    @Environment(\.windowDots) private var dots
+    @Environment(\.onGlass) private var onGlass
+
     init(_ title: ShownText) {
         self.title = title
     }
@@ -44,7 +47,9 @@ struct PageTitle: View {
             .typeStyle(.titlePage)
             .foregroundStyle(Color.token(.ink))
             .accessibilityAddTraits(.isHeader)
-            .padding(.horizontal, 20)
+            // Beside the three dots of an iPad's window. A panel stands beside them as a whole.
+            .padding(.leading, onGlass ? 20 : max(20, dots))
+            .padding(.trailing, 20)
             .padding(.top, 8)
     }
 }

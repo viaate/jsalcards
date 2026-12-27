@@ -50,6 +50,7 @@ struct MapScreen: View {
     let open: (HomeSchool) -> Void
     let add: () -> Void
 
+    @Environment(\.windowDots) private var dots
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.outsideScreen) private var outsideScreen
@@ -301,7 +302,9 @@ struct MapScreen: View {
                     }
                 }
                 .frame(minHeight: CGFloat(line))
-                .padding(.horizontal, edge)
+                // Beside an iPad's three dots, where the window is no wider than a phone's.
+                .padding(.leading, sizeClass == .regular ? edge : max(edge, dots))
+                .padding(.trailing, edge)
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
                     MapButtons(layer: $layer, hasRoads: $hasRoads, hasSchool: live.school != nil, country: host.wholeCountry) {

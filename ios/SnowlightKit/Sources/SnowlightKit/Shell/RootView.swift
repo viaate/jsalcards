@@ -174,9 +174,9 @@ public struct RootView: View {
         // of the shell; on a launch that asks to switch to the Map tab, it makes the switch
         // through the tab's own selection. A release build holds none of it.
         #if DEBUG
-        window.modifier(TourStage(appearance: appearance, outside: outside, selection: $selection))
+        window.modifier(TourStage(appearance: appearance, outside: outside, selection: $selection)).modifier(ReadsWindowDots())
         #else
-        window
+        window.modifier(ReadsWindowDots())
         #endif
     }
 

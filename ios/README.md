@@ -1855,6 +1855,9 @@ the iPad upright and seven with it on its side, then turns it back with the app 
 tab bar must be inside the window, and each of the bar's buttons must take a tap. `tools/ipad.sh` says which iPad.
 The window's three dots hang a little under its safe area's top on an iPad held sideways, so under so low a top the map's day
 pill stands 8 points under it, as My School's callout does, and not 4 over it (`MapBands.pillTop`).
+On iPadOS 27 they hang under it held upright too, over the first words of a page. The system says how far they reach
+(`Layout/WindowDots.swift`): the page's title, Pick's wordmark and the map's day pill start beside them, and on a wide window
+the panel over the map stands beside them as a whole.
 
 ## Pick your school, Search and the saved schools (lane PICK, R36)
 

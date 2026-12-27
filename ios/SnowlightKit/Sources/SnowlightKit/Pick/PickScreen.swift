@@ -56,6 +56,7 @@ struct PickScreen: View {
 
     @State private var query: SearchQuery
     @FocusState private var typing: Bool
+    @Environment(\.windowDots) private var dots
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -192,7 +193,7 @@ struct PickScreen: View {
                         ShownLabel(model.brand)
                             .typeStyle(.wordmark)
                             .foregroundStyle(Color.token(.mapInk))
-                            .padding(.leading, margin)
+                            .padding(.leading, max(margin, dots))
                             .padding(.top, brand)
                     }
                     let heights = PanelHeights.picking(windowHeight: Double(height), topInset: Double(top), outside: isOutside)
