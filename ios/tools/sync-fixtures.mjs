@@ -139,9 +139,41 @@ const TOUR_WORDS = [
   'dark-callit-back.txt',
   'light-callit-break.txt',
   'dark-callit-break.txt',
+  // The friends on it, every state of -tour.friends.
+  'light-callit-friends-unpicked.txt',
+  'light-callit-friends-before.txt',
+  'light-callit-friends-looked.txt',
+  'dark-callit-friends-looked.txt',
+  'light-callit-friends-looked-ax5.txt',
+  'light-callit-friends-told.txt',
+  'light-callit-friends-ten.txt',
+  'light-callit-friends-make.txt',
+  'light-callit-friends-ready.txt',
+  'light-callit-friends-join.txt',
   'light-search-saved.txt',
   'light-search.txt',
 ];
+
+/** The server's examples of a group of friends and its list of made-up names, held to the app's own (FriendsBookTests.swift). */
+const FRIENDS_TARGET = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'friends');
+const FRIENDS = [['api/test/friends-golden.json', 'golden.json'], ['api/src/friend-names.json', 'names.json']];
+
+/**
+ * The copies of the server's two files that differ. The server's part for friends (api/src/friends.ts) is joined on a branch
+ * of its own: until it is here with them, there is nothing to hold the copies to, and that is said.
+ */
+function friendsDiffering(copies) {
+  if (!existsSync(join(REPO, 'api', 'src', 'friends.ts'))) {
+    say("fixtures: the server's part for friends is not on this branch, so its two copies are not compared");
+    return [];
+  }
+  return FRIENDS.filter(([from, to]) => {
+    const source = readFileSync(join(REPO, ...from.split('/')));
+    const copy = join(FRIENDS_TARGET, to);
+    if (copies) writeFileSync(copy, source);
+    return !existsSync(copy) || !source.equals(readFileSync(copy));
+  }).map(([from, to]) => `friends/${to} is not a copy of ${from}`);
+}
 
 function say(line) {
   process.stdout.write(`${line}\n`);
@@ -312,7 +344,9 @@ function main(argv) {
     if (!tourSame) {
       say(`The tour's fixtures and ${TOUR_FILE} differ. Write it again (node ios/tools/sync-fixtures.mjs); it is never edited by hand.`);
     }
-    if (differing.size > 0 || !tourSame) return 1;
+    const friends = friendsDiffering(false);
+    for (const line of friends) say(`differs: ${line}. Copy it again (node ios/tools/sync-fixtures.mjs).`);
+    if (differing.size > 0 || !tourSame || friends.length > 0) return 1;
     say(`fixtures: ${site.names.length} copies match the pipeline's files, ${words.names.length} the tour's word files; ${TOUR_FILE} matches Fixtures/tour/ (${tourCount} files: ${tourNames.join(', ')})`);
     return 0;
   }
@@ -330,6 +364,7 @@ function main(argv) {
       writeFileSync(copy, readFileSync(join(source, ...name.split('/'))));
     }
   }
+  friendsDiffering(true);
   writeFileSync(join(REPO, ...TOUR_FILE.split('/')), tour);
   say(`fixtures: copied ${site.names.length + words.names.length} files${removed > 0 ? `, removed ${removed}` : ''}; wrote ${TOUR_FILE} (${tourCount} files: ${tourNames.join(', ')})`);
   return 0;

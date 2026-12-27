@@ -2,7 +2,7 @@
 
 Files the core tests read from the test bundle. No test reads the network.
 
-Three folders arrive here with the tools that make them, and none is edited by hand:
+Four folders arrive here with the tools that make them, and none is edited by hand:
 
 - `golden/`: answers made by running the site's own code, one file per family
   (`ios/tools/gen-golden.mjs`).
@@ -10,6 +10,9 @@ Three folders arrive here with the tools that make them, and none is edited by h
   (`ios/tools/sync-fixtures.mjs`).
 - `tour-words/`: byte-for-byte copies of the words files of the tour's pictures that
   TourWordsTests holds to the model (`ios/tools/tour-words/`, by the same tool).
+- `friends/`: byte-for-byte copies of the server's examples of a group of friends
+  (`api/test/friends-golden.json`) and of its list of made-up names (`api/src/friend-names.json`), by the same
+  tool where the server's part for friends is on the branch.
 
 Beside them:
 

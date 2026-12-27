@@ -37,3 +37,4 @@ Wed, Jan 6. Picked Closed. Got back 100.
 Tue, Jan 5
 −100
 Tue, Jan 5. Picked Closed. Lost 100.
+Play with friends

@@ -232,6 +232,8 @@ public struct RootView: View {
                 } else {
                     // Or the invitation of a friend.
                     invitation = JoinLink(opened: address)
+                    // Its school is named from the site's files, also over Pick.
+                    opensLink = opensLink || invitation != nil
                 }
             }
             // The game hears every read, whichever tab is shown, so a pick settles.
@@ -708,9 +710,21 @@ public struct RootView: View {
 
     /// What the parts that stand on several pages need (Shell/AppDesk.swift).
     private var desk: AppDesk {
-        AppDesk(schools: schools, callIt: callIt) { school in
-            openPage(school)
-        }
+        AppDesk(
+            schools: schools,
+            callIt: callIt,
+            record: { [days = days] school in
+                #if DEBUG
+                if let made = TourFriends.record(of: school), TourPlan.ofThisLaunch != nil {
+                    return made
+                }
+                #endif
+                return await days.record(of: school)
+            },
+            open: { school in
+                openPage(school)
+            }
+        )
     }
 
     /// What opens a school's page, and what the page asks for.

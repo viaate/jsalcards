@@ -68,7 +68,7 @@ struct CallItHead: View {
 }
 
 /// The "?" as it is drawn, with a finger's reach around it, which whatever holds it takes back.
-private struct HelpMark: View {
+struct HelpMark: View {
     @Environment(\.onGlass) private var onGlass
 
     static let reach: CGFloat = (CallItLength.reach - CallItLength.help) / 2
@@ -274,7 +274,7 @@ struct CallItAsks: View {
 }
 
 /// A button on a card as it is drawn: an amount's height and ends, the panel's own color.
-private struct CardPill: View {
+struct CardPill: View {
     let words: ShownText
     /// Whether it takes its share of the card's width, or no more than its words.
     var isWide = false
@@ -690,7 +690,7 @@ private struct AmountPill: View {
 }
 
 /// The page's one filled button, as wide as the page.
-private struct CardButton: View {
+struct CardButton: View {
     let shown: ShownText
     let spoken: ShownText
     let act: () -> Void
@@ -699,22 +699,31 @@ private struct CardButton: View {
         Button {
             act()
         } label: {
-            ShownLabel(shown)
-                .modifier(CallItType(18, Font.Weight.semibold, growsWith: Font.TextStyle.headline))
-                .foregroundStyle(Color.token(.onSolid))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, CallItLength.tileSide)
-                .padding(.vertical, CallItLength.chipGap)
-                .frame(maxWidth: .infinity, minHeight: CallItLength.button)
-                .background {
-                    RoundedRectangle(cornerRadius: CallItLength.button / 2, style: RoundedCornerStyle.circular)
-                        .fill(Color.token(.solid))
-                }
-                .contentShape(Rectangle())
+            CardButtonLabel(words: shown)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(spoken.text)
+    }
+}
+
+/// That button as it is drawn, for the share sheet's own too.
+struct CardButtonLabel: View {
+    let words: ShownText
+
+    var body: some View {
+        ShownLabel(words)
+            .modifier(CallItType(18, Font.Weight.semibold, growsWith: Font.TextStyle.headline))
+            .foregroundStyle(Color.token(.onSolid))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, CallItLength.tileSide)
+            .padding(.vertical, CallItLength.chipGap)
+            .frame(maxWidth: .infinity, minHeight: CallItLength.button)
+            .background {
+                RoundedRectangle(cornerRadius: CallItLength.button / 2, style: RoundedCornerStyle.circular)
+                    .fill(Color.token(.solid))
+            }
+            .contentShape(Rectangle())
     }
 }
 

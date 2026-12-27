@@ -5,6 +5,8 @@
 //
 //     -tour.callit free     Sunday evening, Monday's chance at 3% (the fixture tour-callit-calm): nothing is picked and
 //                           no flakes can go on
+//     -tour.callit unpicked Monday at 5:10 PM, Tuesday's chance at 88% (tour-callit-sure), before a pick is made
+//     -tour.callit sure     the same with Closed picked: no flakes can go on, so what follows the question stands close under it
 //     -tour.callit picked   Monday at 5:10 PM, Tuesday's chance at 64% (tour-callit-storm): Closed is picked, and the
 //                           amounts are there
 //     -tour.callit chosen   the same with 100 chosen, and not put on
@@ -63,13 +65,14 @@ enum TourCallIt {
         }
     }
 
-    /// The words of the picture: the page's with the amount chosen, and those of the sheet over it.
-    static var lines: [String]? {
-        guard let page = game?.model?.choosing(chosen) else {
+    /// The words of the picture: the page's with the amount chosen, the friends' on it, and those of the sheet over it.
+    @MainActor static var lines: [String]? {
+        guard let store = game, let made = store.model?.choosing(chosen) else {
             return nil
         }
+        let page = made.over(TourFriends.store?.model(store.friendsGame, TourFriends.schools)?.count)
         let open = help.map { page.howItWorks.words(allRules: $0 == CallItHelpPage.rules) } ?? []
-        return (shownTexts(in: page) + open).map { $0.drawnString }
+        return shownTexts(in: page).map { $0.drawnString } + TourFriends.words(store) + open.map { $0.drawnString }
     }
 
     private static var state: String? {
@@ -93,7 +96,7 @@ enum TourCallIt {
         book.keep(in: store)
         let game = CallItStore(store: store)
         game.see(fixture: input)
-        if ["picked", "chosen", "on", "sold", "won", "closed", "used"].contains(state) {
+        if ["sure", "picked", "chosen", "on", "sold", "won", "closed", "used"].contains(state) {
             game.pick(CallSide.closed)
             if ["on", "sold", "won"].contains(state) {
                 game.put(100, for: 156)
@@ -111,6 +114,11 @@ enum TourCallIt {
         if state == "sold" {
             game.sell(for: 123)
         }
+        // A group whose picks the person has looked at keeps theirs.
+        let friends: FriendsBook? = MainActor.assumeIsolated { TourFriends.store?.book }
+        if let looked = friends {
+            game.hear(looked)
+        }
         Tour.note("the Call it game stands at " + state + " for the picture " + plan.name)
         return game
     }
@@ -120,7 +128,8 @@ enum TourCallIt {
     }
 
     private static let books = [
-        "free": TourCallIt.calmBook, "picked": TourCallIt.stormBook, "chosen": TourCallIt.stormBook, "on": TourCallIt.stormBook,
+        "free": TourCallIt.calmBook, "unpicked": TourCallIt.stormBook, "sure": TourCallIt.stormBook,
+        "picked": TourCallIt.stormBook, "chosen": TourCallIt.stormBook, "on": TourCallIt.stormBook,
         "sold": TourCallIt.stormBook, "won": TourCallIt.stormBook, "closed": TourCallIt.book, "waits": TourCallIt.oldBook,
         "told": TourCallIt.lostBook, "asks": TourCallIt.askedBook, "first": TourCallIt.newBook,
         "used": TourCallIt.usedBook, "how": TourCallIt.stormBook, "rules": TourCallIt.stormBook, "detail": TourCallIt.lostBook, "back": TourCallIt.backBook,
@@ -129,7 +138,7 @@ enum TourCallIt {
 
     /// The fixture a state begins on, where it is not tour-callit, and the later one it ends on, where there is one.
     private static let starts = [
-        "free": "tour-callit-calm", "picked": "tour-callit-storm", "chosen": "tour-callit-storm", "on": "tour-callit-storm",
+        "free": "tour-callit-calm", "unpicked": "tour-callit-sure", "sure": "tour-callit-sure", "picked": "tour-callit-storm", "chosen": "tour-callit-storm", "on": "tour-callit-storm",
         "sold": "tour-callit-storm", "won": "tour-callit-storm", "waits": "tour-closed",
         "used": "tour-callit-storm", "how": "tour-callit-storm", "rules": "tour-callit-storm", "break": "tour-callit-break",
     ]

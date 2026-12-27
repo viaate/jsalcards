@@ -11,7 +11,7 @@ final class SavedDaysTests: XCTestCase {
 
     /// The tour's My School fixtures, each with the school it is of.
     private func fixtures() throws -> [(path: String, input: MySchoolInput)] {
-        return try FixtureFiles.paths(under: "tour").filter { !$0.hasPrefix("tour/tour-map-") && $0.hasSuffix(".json") }.map { path in
+        return try FixtureFiles.paths(under: "tour").filter { !$0.hasPrefix("tour/tour-map-") && !$0.hasPrefix("tour/tour-friends-") && $0.hasSuffix(".json") }.map { path in
             (path: path, input: try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data(path), viewerZone: nil), path))
         }
     }

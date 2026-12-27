@@ -144,6 +144,28 @@ final class CallItStore: ObservableObject {
         fixture == nil ? input.map { book.days($0) } ?? [] : []
     }
 
+    /// The game as a group of friends is told of it (Friends/FriendsStore.swift); nil with no school or before its files.
+    var friendsGame: FriendsGame? {
+        input.flatMap { seen in FriendsGame(book, seen) }
+    }
+
+    /// The moment they are told of: the game's, or the phone's before it has one.
+    var friendsMoment: Int64 {
+        guard let own = friendsGame else {
+            return DeviceClock.wall()
+        }
+        return own.now
+    }
+
+    /// What the friends' server says of the person's own pick: once they have looked at the others', it stays.
+    func hear(_ friends: FriendsBook) {
+        let next = book.hearing(friends)
+        if next != book {
+            take(next)
+            look()
+        }
+    }
+
     /// Settles what the files tell and shows the game, at this moment.
     func look() {
         guard let seen = input else {

@@ -39,6 +39,9 @@
 // "14 of 17 right". While a pick can be made the list makes way for it; what the forecast had right and the best
 // streak are in the rules.
 //
+// The person's friends are a model of their own (Screens/FriendsModel.swift). A look at their picks keeps the side, which
+// one short line then says (`why`, its lock before it).
+//
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
 import Foundation
@@ -49,7 +52,7 @@ public struct CallItModel: Equatable, Sendable {
     public let tabs: [ShownText]
     /// The callout over the school's marker, as My School's map draws it, or nil; its form is the
     /// marker's too.
-    public let callout: MySchoolModel.Callout?
+    public private(set) var callout: MySchoolModel.Callout?
     public let title: ShownText
     /// What the "?" beside it opens.
     public let howItWorks: HowItWorks
@@ -129,7 +132,7 @@ public struct CallItModel: Equatable, Sendable {
         public let fine: CallItLine?
         /// What `fine` would say, where it is nil, for VoiceOver to hear with the question.
         public let unshown: ShownText?
-        /// Whether picks for the day have closed: a lock stands before the line.
+        /// Whether picks for the day have closed, or the side stays for a look at the friends' picks: a lock stands before the line.
         public let isLocked: Bool
         /// "Send to a friend": the pick made, asking for theirs. Nil with none, and where the site gives no chance
         /// for its day (posted, from 7:30 AM of the day itself, the file too old), which the text says.
@@ -146,7 +149,7 @@ public struct CallItModel: Equatable, Sendable {
         /// After the word, to VoiceOver: "64% chance of no school."; with flakes on, "Win 156 flakes." or "Sell to switch."
         public let spoken: ShownText?
         public let isPicked: Bool
-        /// Whether a tap picks it: not once picks have closed, and not while flakes are on the pick.
+        /// Whether a tap picks it: not once picks have closed or the friends' picks were seen, and not while flakes are on the pick.
         public let canTap: Bool
     }
 
@@ -248,6 +251,16 @@ public struct CallItModel: Equatable, Sendable {
             tabs: tabs, callout: callout, title: title, howItWorks: howItWorks, flakes: self.flakes, streak: streak, school: school, asks: asks, result: result, question: chosen,
             noPick: noPick, line: line, listTitle: listTitle, record: record, rows: rows, nextLook: nextLook
         )
+    }
+
+    /// The same page with other words over the school's marker: how many friends picked a side (Screens/FriendsModel.swift).
+    public func over(_ count: ShownText?) -> CallItModel {
+        guard let words = count, let had = callout else {
+            return self
+        }
+        var page = self
+        page.callout = MySchoolModel.Callout(name: words, chip: nil, form: had.form)
+        return page
     }
 }
 
@@ -468,16 +481,18 @@ public func callItModel(_ book: CallItBook, _ input: MySchoolInput, keepsResult:
             canSell = true
         }
         let why = pick.flatMap { made in try? CallItLines.why(flakes, made) }
-        let whole = try? CallItLines.fine(pick: pick, why: why, closes: open.closesAt, zone: input.viewerZone)
+        // A look at the friends' picks keeps the side, sold or not.
+        let isKept = pick?.looked == true
+        let whole = try? CallItLines.fine(pick: pick, why: why ?? (isKept ? AppWords.callItLooked : nil), closes: open.closesAt, zone: input.viewerZone)
         // One short line: a question to the person, or the button that sells, stands without it.
         let fine = why == nil && (asked != nil || canSell) ? nil : whole
         question = try? CallItModel.Question(
             asks: CallItLines.question(open.day),
-            tiles: tiles(pick, percent: open.percent, canSell: canSell, canTap: pick?.isOn != true),
+            tiles: tiles(pick, percent: open.percent, canSell: canSell && !isKept, canTap: pick?.isOn != true && !isKept),
             card: pick.flatMap { made in try card(flakes, made, percent: open.percent, closes: open.closesAt, zone: input.viewerZone) },
             fine: why == nil ? elsewhere.map { CallItLines.instead($0, of: whole) } ?? fine : fine,
             unshown: fine == nil && elsewhere == nil ? whole?.spoken : nil,
-            isLocked: false,
+            isLocked: isKept && why == nil && elsewhere == nil,
             send: pick.map { made in try CallItLines.asking(made, shown: open.percent) }
         )
         shownDay = open.day

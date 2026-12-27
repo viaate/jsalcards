@@ -34,6 +34,18 @@ final class TourWordsTests: XCTestCase {
         "back": ["light-callit-back.txt", "dark-callit-back.txt"],
         "break": ["light-callit-break.txt", "dark-callit-break.txt"],
     ]
+
+    /// The friends' on the same page: by the states of `-tour.callit` and `-tour.friends`.
+    private static let friends = [
+        "unpicked before": ["light-callit-friends-unpicked.txt"],
+        "sure before": ["light-callit-friends-before.txt"],
+        "sure looked": ["light-callit-friends-looked.txt", "dark-callit-friends-looked.txt", "light-callit-friends-looked-ax5.txt"],
+        "closed told": ["light-callit-friends-told.txt"],
+        "sure ten": ["light-callit-friends-ten.txt"],
+        "sure make": ["light-callit-friends-make.txt"],
+        "sure ready": ["light-callit-friends-ready.txt"],
+        "sure join": ["light-callit-friends-join.txt"],
+    ]
     private static let slow = ["light-myschool-slow.txt"]
     private static let cantReach = ["light-myschool-cant-reach.txt", "dark-myschool-cant-reach.txt"]
     private static let cut = ["light-myschool-cant-reach-named.txt"]
@@ -209,8 +221,16 @@ final class TourWordsTests: XCTestCase {
     /// changed there alone fails on the Mac, on the words the app then writes.
     func testCallIt() throws {
         for (state, files) in Self.callIt {
-            let page = try played(state)
-            try hold(files, to: page, ["how", "rules"].contains(state) ? page.howItWorks.words(allRules: state == "rules") : [])
+            let open = ["how", "rules"].contains(state) ? try played(state).howItWorks.words(allRules: state == "rules") : []
+            try hold(files, to: try shown(state, friends: nil) + open)
+        }
+    }
+
+    /// The same with a group of friends, as Tour/TourFriends.swift has it: the page's words, and the friends' or their sheet's.
+    func testCallItsFriends() throws {
+        for (states, files) in Self.friends {
+            let words = states.split(separator: " ").map { String($0) }
+            try hold(files, to: try shown(words[0], friends: words[1]))
         }
     }
 
@@ -265,15 +285,50 @@ final class TourWordsTests: XCTestCase {
         }
     }
 
+    /// A state of the game with its friends, as the tour writes its words.
+    private func shown(_ state: String, friends: String?) throws -> [ShownText] {
+        let (alone, at) = try game(state)
+        var group = FriendsBook()
+        if let name = friends, !["make", "join"].contains(name) {
+            let file = try FixtureFile.data("tour/tour-friends-\(name == "ready" ? "before" : name).json")
+            group = try XCTUnwrap(FriendsBook.decode(file), name)
+        }
+        // A group whose picks the person has looked at keeps theirs.
+        let book = alone.hearing(group)
+        let page = callItModel(book, at).choosing(state == "chosen" ? 100 : nil)
+        let own = FriendsGame(book, at)
+        let model = friendsModel(group, own, ChosenSchools(), FriendsNow(now: at.now))
+        let face = FriendFace(name: try XCTUnwrap(FriendName(number: 497)), color: 2)
+        var said = model.map { shownTexts(in: $0) } ?? []
+        switch friends {
+        case "make":
+            said = shownTexts(in: FriendsForm(making: face, problem: nil))
+        case "ready":
+            said = shownTexts(in: try XCTUnwrap(FriendsReady(group, at: at.now)))
+        case "join":
+            let link = try XCTUnwrap(JoinLink(opened: "snowlight:" + "//join/K7QM2XWD9FTR.000000000002"))
+            said = shownTexts(in: FriendsForm(joining: link, at.shownRecord, isLost: false, isIn: false, as: face, ChosenSchools(), problem: nil))
+        default:
+            break
+        }
+        return shownTexts(in: page.over(model?.count)) + said
+    }
+
     private func played(_ state: String) throws -> CallItModel {
+        let (book, at) = try game(state)
+        return callItModel(book, at).choosing(state == "chosen" ? 100 : nil)
+    }
+
+    private func game(_ state: String) throws -> (CallItBook, MySchoolInput) {
         func input(_ name: String) throws -> MySchoolInput {
             return try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/\(name).json"), viewerZone: nil), name)
         }
-        let story = ["picked", "chosen", "on", "sold", "won", "used", "how", "rules"].contains(state)
+        let isSure = ["unpicked", "sure"].contains(state)
+        let story = isSure || ["picked", "chosen", "on", "sold", "won", "used", "how", "rules"].contains(state)
         var book = try XCTUnwrap(CallItBook.decode(Data(try XCTUnwrap(Self.books[state], state).utf8)), state)
-        var at = try input(story ? "tour-callit-storm" : state == "free" ? "tour-callit-calm" : state == "waits" ? "tour-closed" : state == "break" ? "tour-callit-break" : "tour-callit")
+        var at = try input(isSure ? "tour-callit-sure" : story ? "tour-callit-storm" : state == "free" ? "tour-callit-calm" : state == "waits" ? "tour-closed" : state == "break" ? "tour-callit-break" : "tour-callit")
         book = book.seen(at)
-        if story && !["how", "rules"].contains(state) || state == "closed" {
+        if story && !["how", "rules", "unpicked"].contains(state) || state == "closed" {
             book = book.picking(.closed, in: at)
         }
         if ["on", "sold", "won"].contains(state) {
@@ -286,7 +341,7 @@ final class TourWordsTests: XCTestCase {
         if state == "sold" {
             book = book.selling(for: 123, in: at)
         }
-        return callItModel(book, at).choosing(state == "chosen" ? 100 : nil)
+        return (book, at)
     }
 
     /// The books of Tour/TourCallIt.swift.
@@ -310,7 +365,7 @@ final class TourWordsTests: XCTestCase {
             + school + #""2026-12-15","closed":true,"percent":55},"#
             + school + #""2026-12-14","closed":true,"percent":40,"right":false}]}"#
         return [
-            "free": calm, "picked": storm, "chosen": storm, "on": storm, "sold": storm, "won": storm,
+            "free": calm, "unpicked": storm, "sure": storm, "picked": storm, "chosen": storm, "on": storm, "sold": storm, "won": storm,
             "closed": #"{"version":1,"flakes":1340,"streak":2,"open":[],"past":["# + four,
             // From before the winter break: a result shows for a week.
             "waits": #"{"version":1,"flakes":1340,"streak":2,"open":[],"past":["# + old,
@@ -377,7 +432,7 @@ final class TourWordsTests: XCTestCase {
         let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
         let known = Self.first + Self.town + Self.openTown + Self.late + Self.after + Self.why + Self.cold + Self.slow + Self.cantReach
             + Self.cut + Self.search + Self.searchSaved + Self.chances + Self.opens + Self.opensChance + Self.cardFiles
-            + Self.searchNow + Self.now.values.flatMap { $0 } + Self.callIt.values.flatMap { $0 }
+            + Self.searchNow + Self.now.values.flatMap { $0 } + Self.callIt.values.flatMap { $0 } + Self.friends.values.flatMap { $0 }
         XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), known.sorted())
     }
 }

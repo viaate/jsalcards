@@ -40,6 +40,8 @@ struct SymbolName {
     static let lock = SymbolName(name: "lock.fill")
     /// "Add a school".
     static let plus = SymbolName(name: "plus")
+    /// "Play with friends".
+    static let friends = SymbolName(name: "person.2.fill")
     /// "Remind me the day before".
     static let bell = SymbolName(name: "bell")
     /// A saved school's grip.

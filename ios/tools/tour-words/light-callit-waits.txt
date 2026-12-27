@@ -29,3 +29,4 @@ Tue, Dec 15. Picked Closed. Got back 100.
 Mon, Dec 14
 −100
 Mon, Dec 14. Picked Closed. Lost 100.
+Play with friends

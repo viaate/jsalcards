@@ -53,6 +53,8 @@ struct MapWindow: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.mapBehind) private var mapBehind
     @Environment(\.mapKnowsSchool) private var mapKnowsSchool
+    /// The friends round the school, behind Call it's panel (Friends/FriendsPart.swift).
+    @Environment(\.friendsRing) private var friendsRing
 
     var body: some View {
         let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
@@ -124,13 +126,19 @@ struct MapWindow: View {
     /// school has gone. There it slides under the panel and out of the window as the map does, and VoiceOver
     /// passes over it once it is out of sight.
     private func school(_ form: MySchoolModel.CalloutForm, on moved: MovedMarker?) -> some View {
-        SchoolOnMap(
-            form: form,
-            callout: callout,
-            at: CGPoint(x: moved?.x ?? place.markerX, y: moved?.y ?? place.markerY),
-            from: CGFloat(moved?.calloutFrom ?? place.calloutFrom),
-            to: CGFloat(moved?.calloutTo ?? place.calloutTo)
-        )
+        let point = CGPoint(x: moved?.x ?? place.markerX, y: moved?.y ?? place.markerY)
+        return ZStack(alignment: .topLeading) {
+            if !friendsRing.isEmpty {
+                FriendsRing(ring: friendsRing, at: point, room: place.floating == nil ? CGFloat(place.rest) - point.y : CGFloat.infinity)
+            }
+            SchoolOnMap(
+                form: form,
+                callout: callout,
+                at: point,
+                from: CGFloat(moved?.calloutFrom ?? place.calloutFrom),
+                to: CGFloat(moved?.calloutTo ?? place.calloutTo)
+            )
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(moved.map { at in !isSeen(at) } ?? false)
     }

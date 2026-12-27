@@ -143,7 +143,9 @@ const WINDOW_STYLE = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/WindowStyle.sw
 /** The schools picked on the phone (lane PICK): the other view file that holds the settings store, which SnowlightCore reads and writes (ChosenSchools). */
 const SCHOOL_STORE = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/SchoolStore.swift';
 /** The view files that may hold the settings store and hand it to SnowlightCore. */
-const STORE_FILES = new Set([WINDOW_STYLE, SCHOOL_STORE]);
+/** The one file of the friends that keeps their group (SnowlightCore's FriendsBook). */
+const FRIENDS_STORE = 'ios/SnowlightKit/Sources/SnowlightKit/Friends/FriendsStore.swift';
+const STORE_FILES = new Set([WINDOW_STYLE, SCHOOL_STORE, FRIENDS_STORE]);
 /**
  * The one view file that knows which phone the app runs on (the iPhone Duo has an outside
  * screen, and no documented call says so). It alone may hold these two names and read
@@ -1379,7 +1381,7 @@ const WIDGET_NAMES = /(?<![A-Za-z0-9_])(?:Widget(?:Kit|Center|Bundle|Family)|Tim
 const WIDGET_IN_PROJECT = /widget|SnowlightAlerts|project-alerts|SNOWLIGHT_PUSH|LiveActivities|SnowlightCard|project-card|Card\/|URLTypes|app-extension|application-groups|CODE_SIGN_ENTITLEMENTS/i;
 
 /**
- * (k) What the app sends, and what it keeps to be able to (alerts and friends). Five files hold it, and each piece of them
+ * (k) What the app sends, and what it keeps to be able to (alerts and friends). Six files hold it, and each piece of them
  * that can reach the network, the Keychain, iOS's own word on an age or an address is held here whole, as it is written but
  * for its comments: [the file, the piece, what it is, changes that break it]. Outside these pieces the files name none of it,
  * and no other file names any of it at all. A change to one of them is a change here too, with its reason.
@@ -1389,8 +1391,11 @@ const PHONE_KEYS = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/PhoneKeys.swift'
 const AGE_SHEET = 'ios/SnowlightKit/Sources/SnowlightKit/Age/AgeSheet.swift';
 const SERVER_ADDRESS = 'ios/SnowlightCore/Sources/SnowlightCore/Files/ServerAddress.swift';
 const JOIN_LINK = 'ios/SnowlightCore/Sources/SnowlightCore/Files/JoinLink.swift';
+const INVITE_LINK = 'ios/SnowlightCore/Sources/SnowlightCore/Files/InviteLink.swift';
+/** Where a mail to us goes, the one address any file may hold, and that file alone (rules core.link, signing.email). */
+const OUR_MAIL = ['hello', 'snowlightmap.com'].join('@');
 /** The rule of each. */
-const SENT_RULES = new Map([[SERVER_FETCHER, 'net.server'], [PHONE_KEYS, 'phone.keys'], [AGE_SHEET, 'phone.age'], [SERVER_ADDRESS, 'core.server'], [JOIN_LINK, 'core.card']]);
+const SENT_RULES = new Map([[SERVER_FETCHER, 'net.server'], [PHONE_KEYS, 'phone.keys'], [AGE_SHEET, 'phone.age'], [SERVER_ADDRESS, 'core.server'], [JOIN_LINK, 'core.card'], [INVITE_LINK, 'core.card']]);
 /** The kit's two folders that may send a call and hold a key: the alerts and the friends. */
 const SENDERS = ['ios/SnowlightKit/Sources/SnowlightKit/Alerts/', 'ios/SnowlightKit/Sources/SnowlightKit/Friends/'];
 const SENT_TEXTS = [
@@ -1422,6 +1427,10 @@ const SENT_TEXTS = [
   [JOIN_LINK, "private let joinPage = \"snowlight://join/\"\n", "the address of an invitation in the app", [["snowlight://join/", "https://join/"]]],
   [JOIN_LINK, "    init?(opened text: String) {\n        guard text.hasPrefix(joinPage) else {\n            return nil\n        }\n        let parts = text.dropFirst(joinPage.count).split(separator: \".\", omittingEmptySubsequences: false).map { String($0) }\n        guard parts.count == 2, isGroupCode(parts[0]), let id = parseSchoolId(parts[1]), id == parts[1] else {\n            return nil\n        }\n        code = parts[0]\n        school = HomeSchool(id: id)\n    }\n", "an invitation taken only in its one form", [["isGroupCode(parts[0]), ", ""], ["parts.count == 2, ", ""]]],
   [JOIN_LINK, "func isGroupCode(_ text: String) -> Bool {\n    let letters = Array(\"23456789BCDFGHJKMNPQRSTVWXYZ\".utf8)\n    let bytes = Array(text.utf8)\n    return bytes.count == 12 && bytes.allSatisfy { letters.contains($0) }\n}\n", "the form of a group's code", [["bytes.count == 12 && ", ""]]],
+  [INVITE_LINK, "private let invitePage = \"https://snowlightmap.com/join/#\"\n", "the site's page of an invitation", [["snowlightmap.com/join/#", "example.com/join/#"], ["/join/#", "/join/?code="]]],
+  [INVITE_LINK, `let reportAddress = "${OUR_MAIL}"\nprivate let reportMail = "mailto:" + reportAddress + "?subject=Report%20a%20friend&body=Code%3A%20"\n`, "the mail that reports somebody, to us", [["mailto:", "sms:"]]],
+  [INVITE_LINK, "    init?(code: String, school id: String) {\n        guard isGroupCode(code), isSchoolId(id) else {\n            return nil\n        }\n        text = invitePage + code + \".\" + id\n    }\n", "an invitation of a code and a school's id alone", [["isGroupCode(code), ", ""]]],
+  [INVITE_LINK, "    init?(ref: String) {\n        guard isFriendRef(ref), let address = URL(string: reportMail + ref) else {\n            return nil\n        }\n        self.address = address\n    }\n", "a report by the server's name for a person alone", [["isFriendRef(ref), ", ""], ["reportMail + ref", "ref"]]],
 ];
 const SENT_FORMS = SENT_TEXTS.map(([path, text, what]) => [path, asWritten(text), what]);
 const sentSpans = (path, swift) => formSpans(swift.uncommented, SENT_FORMS.filter(([file]) => file === path).map((one) => one[1]));
@@ -1432,6 +1441,7 @@ const SENT_NAMES = [
   [AGE_SHEET, /(?<![A-Za-z0-9_])(?:DeclaredAgeRange[A-Za-z0-9_]*|AgeRangeService|requestAgeRange|Ages\s*\.\s*keep)(?![A-Za-z0-9_])/, 'DeclaredAgeRange', 'let answer = try await AgeRangeService.shared.requestAgeRange(ageGates: 13)'],
   [SERVER_ADDRESS, /(?<![A-Za-z0-9_])(?:serverRoot|URL\s*(?:\.\s*init\s*)?\()/, null, null],
   [JOIN_LINK, /(?<![A-Za-z0-9_])(?:joinPage|URL\s*(?:\.\s*init\s*)?\()/, null, null],
+  [INVITE_LINK, /(?<![A-Za-z0-9_])(?:invitePage|reportMail|URL\s*(?:\.\s*init\s*)?\()/, null, null],
 ];
 
 /**
@@ -2328,13 +2338,13 @@ function checkTree(files, banned) {
         for (const found of matches(swift.code, pattern)) hit('core.device', path, found.line, `the machine: ${what}`);
       }
       checkMachinePaths(path, swift, 'core.device', hit);
-      // (c), (j), (k) Six files of SnowlightCore make addresses, each in its own forms, and one reads an invitation's.
+      // (c), (j), (k) Seven files of SnowlightCore make addresses, each in its own forms, and one reads an invitation's.
       if (path === SITE_FILES) checkSiteFiles(path, swift, hit);
       else if (path === LIVE_ADDRESS) checkLiveAddress(path, swift, hit);
       else if (path === SCHOOL_LINK) checkSchoolLink(path, swift, hit);
       else if (path === SITE_PAGES) checkSitePages(path, swift, files, hit);
       else if (path === CARD_LINK) checkCardLink(path, swift, hit);
-      else if (path === SERVER_ADDRESS || path === JOIN_LINK) checkSentNetwork(path, swift, 'core.network', hit);
+      else if (path === SERVER_ADDRESS || path === JOIN_LINK || path === INVITE_LINK) checkSentNetwork(path, swift, 'core.network', hit);
       else checkNetwork(path, swift, 'core.network', hit);
       checkUnsafe(path, swift, hit);
       for (const [pattern, what] of CORE_FORMATTER) {
@@ -2823,6 +2833,7 @@ function checkCard(files, hit) {
 function checkSharing(path, swift, hit) {
   if (path !== SCHOOL_LINK) {
     for (const literal of swift.literals) {
+      if (path === INVITE_LINK && literal.value === 'mailto:' && isInSent(path, swift, literal.line)) continue;
       if (CONTACT_LITERAL.test(literal.value)) hit('core.link', path, literal.line, `"${literal.value}" outside Files/SchoolLink.swift, which makes the one call`);
     }
   }
@@ -3449,6 +3460,7 @@ function checkPrivate(path, text, hit) {
     if (ECID_VALUE.test(line) || SERIAL_VALUE.test(line)) hit('signing.device', path, number, "a phone's ECID or serial number");
     if (DEVICE_NAME.test(line)) hit('signing.device', path, number, "a device's own name, such as <Name>'s iPhone");
     for (const found of line.matchAll(EMAIL)) {
+      if (path === INVITE_LINK && found[0] === OUR_MAIL) continue;
       if (!isPlaceholderAddress(found[0])) hit('signing.email', path, number, 'an email address, which is how an Apple ID is written (a placeholder uses example.com)');
     }
   });
@@ -4362,7 +4374,7 @@ const THIS_APP_CLEAN = `import Foundation\n\nenum ThisApp {\n    static let hasC
 /** (k) The clean files of what is sent and kept: their imports, and their pieces one after another. */
 const SENT_CLEAN = new Map([
   [SERVER_FETCHER, ['import Foundation\nimport SnowlightCore\n']], [PHONE_KEYS, ['import Foundation\nimport Security\nimport SnowlightCore\n']],
-  [AGE_SHEET, ['import DeclaredAgeRange\nimport SnowlightCore\nimport SwiftUI\n']], [SERVER_ADDRESS, ['import Foundation\n']], [JOIN_LINK, ['import Foundation\n']],
+  [AGE_SHEET, ['import DeclaredAgeRange\nimport SnowlightCore\nimport SwiftUI\n']], [SERVER_ADDRESS, ['import Foundation\n']], [JOIN_LINK, ['import Foundation\n']], [INVITE_LINK, ['import Foundation\n']],
 ].map(([path, [imports]]) => [path, imports + SENT_TEXTS.filter(([file]) => file === path).map((one) => one[1]).join('\n')]));
 const plistOf = (words) => `<plist version="1.0">${words.split(' ').map((word) => `<string>${word}</string>`).join('')}</plist>\n`;
 const ALERTS_CLEAN = new Map([
@@ -4483,6 +4495,7 @@ const CLEAN = new Map([
   [LAYOUT_VIEW, view('Color.clear.frame(width: 62, height: 299.5).padding(0.5).opacity(sizeClass == .regular ? 1 : 0x0)')],
   [WINDOW_STYLE, 'import SwiftUI\nfinal class AppearanceStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n'],
   [SCHOOL_STORE, 'import SwiftUI\n@MainActor final class SchoolStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n'],
+  [FRIENDS_STORE, 'import SwiftUI\n@MainActor final class FriendsStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n'],
   // (g) The one file that asks where the phone is, once, after a tap.
   [PHONE_LOCATION, LOCATION_CLEAN],
   [PHONE_SETTINGS, SETTINGS_CLEAN],
@@ -4603,6 +4616,7 @@ const SAMPLES = [
   { name: 'one of its names in a view other than the one that knows the phone', rules: ['words.literal'], files: [[VIEW, view('let key = "hw.machine"')]] },
   { name: 'a stored value read as it is, in the one file that holds the store', rules: ['view.device'], files: [[WINDOW_STYLE, 'import SwiftUI\nfinal class AppearanceStore {\n    private let store: UserDefaults\n    var said: String? {\n        store.string(forKey: name)\n    }\n}\n']] },
   { name: 'a stored value read as it is, in the file that holds the picked schools', rules: ['view.device'], files: [[SCHOOL_STORE, 'import SwiftUI\nfinal class SchoolStore {\n    private let store: UserDefaults\n    var said: [String]? {\n        store.stringArray(forKey: name)\n    }\n}\n']] },
+  { name: 'a stored value read as it is, in the file that holds the group of friends', rules: ['view.device'], files: [[FRIENDS_STORE, 'import SwiftUI\nfinal class FriendsStore {\n    private let store: UserDefaults\n    var said: [String]? {\n        store.stringArray(forKey: name)\n    }\n}\n']] },
   { name: 'the settings store in the Settings screen', rules: ['view.device'], files: [['ios/SnowlightKit/Sources/SnowlightKit/Settings/SettingsScreen.swift', view('let store = UserDefaults.standard')]] },
   { name: 'a view that names SiteWords', rules: ['words.table'], files: [[VIEW, view('ShownLabel(SiteWords.appName)')]] },
   { name: 'a view that names AppWords', rules: ['words.table'], files: [[APP + 'Sample.swift', view('ShownLabel(AppWords.map)')]] },
@@ -5367,6 +5381,10 @@ SAMPLES.push(
   { name: 'a URL made once more in Files/ServerAddress.swift', rules: ['core.server', 'core.network'], files: [[SERVER_ADDRESS, `${SENT_CLEAN.get(SERVER_ADDRESS)}let other = URL(string: name)\n`]] },
   { name: "the server's address in another file of SnowlightCore", rules: ['core.network'], files: [[CORE_FILE, core('let root = "https://snowlight-api.claudette-speaking.workers.dev/v1/"')]] },
   { name: "another address in Files/JoinLink.swift", rules: ['core.card'], files: [[JOIN_LINK, `${SENT_CLEAN.get(JOIN_LINK)}private let other = "https://example.com/"\n`]] },
+  { name: "another address in Files/InviteLink.swift", rules: ['core.card'], files: [[INVITE_LINK, `${SENT_CLEAN.get(INVITE_LINK)}private let other = "https://example.com/"\n`]] },
+  { name: "another person's mail in Files/InviteLink.swift", rules: ['signing.email'], files: [[INVITE_LINK, `${SENT_CLEAN.get(INVITE_LINK)}// ${EMAIL_LIKE}\n`]] },
+  { name: 'a second mail in Files/InviteLink.swift', rules: ['core.link'], files: [[INVITE_LINK, `${SENT_CLEAN.get(INVITE_LINK)}private let other = "mailto:"\n`]] },
+  { name: 'our mail in another file', rules: ['signing.email'], files: [[CORE_FILE, `// ${OUR_MAIL}\n`]] },
   { name: "another file in the alerts' folder", rules: ['alerts.part'], files: [[`${ALERTS}Other.swift`, 'import Foundation\n']] },
   { name: "words written in the alerts' part", rules: ['words.literal'], files: [[`${ALERTS}AlertPart.swift`, `${ALERTS_CLEAN.get(`${ALERTS}AlertPart.swift`)}let line = "Closed"\n`]] },
   { name: "a request in the alerts' part", rules: ['view.network'], files: [[`${ALERTS}AlertPart.swift`, `${ALERTS_CLEAN.get(`${ALERTS}AlertPart.swift`)}let other = URLSession.shared\n`]] },

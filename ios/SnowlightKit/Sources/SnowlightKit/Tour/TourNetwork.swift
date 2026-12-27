@@ -29,6 +29,9 @@ final class TourNetwork: URLProtocol {
     private static let lock = NSLock()
     private static var started = 0
 
+    /// The made-up invitation of a group of friends that TourFriends.swift opens: an address that asks nobody anything.
+    static let invitation = URL(string: "snowlight://join/K7QM2XWD9FTR.000000000002")
+
     /// How many requests have started loading since the guard was put in place.
     static var requests: Int {
         lock.lock()

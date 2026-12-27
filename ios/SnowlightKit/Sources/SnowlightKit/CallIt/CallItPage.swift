@@ -1,8 +1,8 @@
 // The Call it tab (R36, lane CALLIT) with almost no words, as drawn on December 26, 2026: a state shows one question or one
 // result, the numbers, and at most one short line. The panel over the map has the title with a small "?", the flakes
 // and the streak; under them the card that says how the last pick went, while it is news, or asks the person about a day
-// nothing was found for; the question with its two tiles and the line under them; and, where no pick can be made, the
-// school's last picks. All else is behind the "?" (CallIt/CallItHelp.swift), which never opens by itself.
+// nothing was found for; the question with its two tiles and the line under them; the friends (Friends/FriendsPart.swift),
+// who stand round the school on the map too; and, where no pick can be made, the school's last picks. All else is behind the "?" (CallIt/CallItHelp.swift), which never opens by itself.
 //
 // The school is named by the callout on the map. Where that cannot be seen, its name stands as one small line under the
 // title: always at the largest text sizes and on the closed iPhone Duo, and elsewhere for as long as the page is
@@ -36,12 +36,15 @@ struct CallItPage: View {
     let plain: PlainScreenModel
     let start: CallItStart
 
+    @ObservedObject private var friends = FriendsStore.shared
+    @Environment(\.appDesk) private var desk
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         if let model = game.model {
             CallItScreen(
                 model: model,
+                friends: desk.flatMap { desk in friends.model(game.friendsGame, desk.schools.chosen) },
                 plain: plain,
                 start: start,
                 pick: { side in game.pick(side) },
@@ -82,6 +85,8 @@ struct CallItPage: View {
 
 struct CallItScreen: View {
     private let model: CallItModel
+    /// The person's friends, or the row that starts a group; nil where there is neither.
+    private let friends: FriendsModel?
     private let plain: PlainScreenModel
     /// Called with the tile that was tapped.
     private let pick: (CallSide) -> Void
@@ -113,6 +118,7 @@ struct CallItScreen: View {
 
     init(
         model: CallItModel,
+        friends: FriendsModel?,
         plain: PlainScreenModel,
         start: CallItStart,
         pick: @escaping (CallSide) -> Void,
@@ -121,7 +127,9 @@ struct CallItScreen: View {
         answer: @escaping (CallItModel.Ask, Bool) -> Void,
         sayClosed: @escaping () -> Void
     ) {
-        self.model = model
+        // Once two friends' sides are seen, the words over the school say how many picked one.
+        self.model = model.over(friends?.count)
+        self.friends = friends
         self.plain = plain
         self.pick = pick
         self.put = put
@@ -157,6 +165,7 @@ struct CallItScreen: View {
         }
         .environment(\.pageShows, shows)
         .modifier(CallItHelpSheet(works: model.howItWorks, page: $help))
+        .environment(\.friendsRing, friends?.ring ?? [])
         // An amount is chosen for one side, at one chance and with so many flakes: with another it is chosen no more.
         .onChange(of: model.question?.card?.amounts) {
             chosen = nil
@@ -237,15 +246,15 @@ struct CallItScreen: View {
                 )
                 .padding(.top, CallItLength.askGap)
             }
-            // Friends stand under the tiles and over the person's own picks (Friends/FriendsPart.swift).
-            FriendsPart()
             if model.noPick != nil || model.line != nil {
                 CallItRest(title: model.noPick, line: model.line)
                     .padding(.top, model.asks == nil && model.result == nil ? CallItLength.restGap : CallItLength.cardGap)
             }
+            // Under the tiles, and over the person's own picks.
+            FriendsPart(model: friends)
             if let title = model.listTitle {
                 CallItListHead(title: title, record: model.record)
-                    .padding(.top, model.noPick == nil ? CallItLength.listGap : CallItLength.restFoot)
+                    .padding(.top, model.noPick == nil || friends != nil ? CallItLength.listGap : CallItLength.restFoot)
                 ForEach(model.rows.indices, id: \.self) { index in
                     CallItRow(row: model.rows[index])
                 }

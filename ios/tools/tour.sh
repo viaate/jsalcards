@@ -190,7 +190,9 @@ start_app() {  # start_app <picture name> <screen> [more launch arguments]; 0 wh
 # settle <picture> <picture name>: takes it again until two in a row are the same, five times at most. A map says it is
 # idle once its last frame is made, and that frame can reach a slow hosted simulator's screen seconds later: on December
 # 25, 2026 the first map of a run was taken 2 s after it was idle with half of its streets not there yet. A map that
-# stays half drawn comes out the same twice, and its pixel line fails as before.
+# stays half drawn comes out the same twice, and its pixel line fails as before. A look switched in code (-tour.then) is
+# taken the same way: iOS turns its tab bar over some time later, and on December 27, 2026 a slow Mac's picture had it
+# half way, #7f7f7f on a white page.
 settle() {
   local shot=$1 name=$2 again=0
   while [ $again -lt 5 ]; do
@@ -199,7 +201,7 @@ settle() {
     if ! xcrun simctl io "$UDID" screenshot --type=png "$shot.next"; then rm -f "$shot.next"; return 0; fi
     if cmp -s "$shot" "$shot.next"; then rm -f "$shot.next"; return 0; fi
     mv "$shot.next" "$shot"
-    echo "The map in '$name' was still being drawn: taken again ($again)."
+    echo "'$name' was still being drawn: taken again ($again)."
   done
   echo "::warning::The picture '$name' was not the same twice in $again tries: the last one is kept."
 }
@@ -251,7 +253,7 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
     xcrun simctl io "$UDID" screenshot --type=png "$OUT/full/$mode/$name.png" \
       || { echo "::error::No picture of '$name' could be taken."; FAILED=1; }
   fi
-  if [ -f "$DATA/Documents/tour/$name.facts.txt" ] && [ -f "$OUT/full/$mode/$name.png" ]; then
+  if { [ -f "$DATA/Documents/tour/$name.facts.txt" ] || [[ " $* " == *" -tour.then "* ]]; } && [ -f "$OUT/full/$mode/$name.png" ]; then
     settle "$OUT/full/$mode/$name.png" "$name"
   fi
   if [ -f "$OUT/full/$mode/$name.png" ]; then
@@ -939,6 +941,16 @@ status_bar_at "5:10"
 callit picked chosen how rules used
 callit_largest chosen
 callit_largest how
+# The friends of a made-up group on it (Tour/TourFriends.swift), the chance at 88%, when no flakes can go on: before a pick,
+# before the others' picks are looked at, looked at in both looks and at the largest text, a group of ten, and the three
+# sheets: a group is made, its link, and an invitation. The same after 9 PM stands with the closed picks below.
+shoot light light-callit-friends-unpicked callit diff -tour.callit unpicked -tour.friends before
+for state in before looked ten make ready join; do
+  shoot light "light-callit-friends-$state" callit diff -tour.callit sure -tour.friends "$state"
+done
+shoot dark dark-callit-friends-looked callit diff -tour.callit sure -tour.friends looked
+shoot light light-callit-friends-looked-ax5 callit diff -tour.callit sure -tour.friends looked \
+  -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
 status_bar_at "8:20"
 callit free on sold waits told detail back asks first break
 callit_largest on
@@ -947,6 +959,7 @@ status_bar_at "7:05"
 callit won
 status_bar_at "10:05"
 callit closed
+shoot light light-callit-friends-told callit diff -tour.callit closed -tour.friends told
 status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing

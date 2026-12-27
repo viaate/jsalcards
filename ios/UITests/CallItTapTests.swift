@@ -13,6 +13,8 @@
 //   - With Monday's card still there, the card with the flakes stands lower than drawn: an amount chosen, its button is
 //     seen whole over the tab bar.
 //   - The tab with no school picked: its button opens Pick.
+//   - Friends, on the tour's made-up groups (Tour/TourFriends.swift): a group is made and left again; their picks are seen, and
+//     the person's own stays from then on; a held row has a name of one's own and takes a friend out.
 //   - Every button of the page at the largest text size: inside the window, a finger high, over none of the others.
 //
 // On the way they read where "Send to a friend" stands: beside the question once a pick is made, and on a card until its
@@ -215,6 +217,103 @@ final class CallItTapTests: XCTestCase {
         app.terminate()
     }
 
+    /// "Play with friends", what is sent, a group made, and "Leave the group": the row is back.
+    @MainActor
+    func testAGroupIsMadeAndLeft() throws {
+        let app = CallItTapTests.start("sure", ["-age13", "yes"])
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play with friends")).firstMatch
+        CallItTapTests.wait { play.exists }
+        XCTAssertTrue(play.exists, "the row that starts a group is not on the screen")
+        CallItTapTests.bring(play, in: app)
+        play.tap()
+
+        let make = app.buttons["Make a group"]
+        CallItTapTests.wait { make.exists && make.isHittable }
+        XCTAssertTrue(make.exists, "no sheet came up")
+        XCTAssertEqual(CallItTapTests.starting("Friends see your pick, streak and flakes.", in: app).count, 1, "what is sent is said first")
+        app.buttons["What friends see"].tap()
+        let whole = CallItTapTests.starting("Your friends will see your pick, your streak and your flakes.", in: app)
+        CallItTapTests.wait { whole.count > 0 }
+        XCTAssertGreaterThan(whole.count, 0, "all of it is one tap away")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        CallItTapTests.wait { make.isHittable && whole.count == 0 }
+        app.buttons["Pick another"].tap()
+        make.tap()
+
+        let done = app.buttons["Done"]
+        CallItTapTests.wait { done.exists && done.isHittable }
+        XCTAssertTrue(CallItTapTests.says("Your group is ready", in: app))
+        XCTAssertTrue(app.buttons["Invite a friend"].exists, "the link can be sent from here")
+        done.tap()
+
+        let leave = app.buttons["Leave the group"].firstMatch
+        CallItTapTests.wait { leave.exists && !done.exists }
+        XCTAssertEqual(CallItTapTests.starting("1. You. ", in: app).count, 1, "the person's own row alone")
+        XCTAssertFalse(play.exists, "in a group the row is gone")
+        CallItTapTests.bring(leave, in: app)
+        leave.tap()
+        let sure = app.buttons.matching(NSPredicate(format: "label == %@", "Leave the group"))
+        CallItTapTests.wait { sure.count > 1 }
+        XCTAssertEqual(CallItTapTests.starting("We delete your picks, streak and flakes.", in: app).count, 1, "what leaving does is said")
+        // The page's own button has the same name and stands under the question.
+        let answer = sure.allElementsBoundByIndex.last { button in button.isHittable }
+        XCTAssertNotNil(answer, "the question has no button that can be tapped")
+        answer?.tap()
+        CallItTapTests.wait { play.exists }
+        print("ui-read\tcallit friends\tleft, the first row back \(play.exists)")
+        XCTAssertTrue(play.exists, "out of the group the row is back")
+        app.terminate()
+    }
+
+    /// "See their picks": what each picked is there, and the person's own tile can't be left any more.
+    @MainActor
+    func testTheirPicksAreSeenAndYoursStays() throws {
+        let app = CallItTapTests.start("sure", ["-tour.friends", "before"])
+        let see = app.buttons["See their picks"]
+        CallItTapTests.wait { see.exists }
+        XCTAssertTrue(see.exists, "the button is not on the screen")
+        XCTAssertTrue(CallItTapTests.tile("Open", in: app).exists, "until then the pick can change")
+        XCTAssertEqual(CallItTapTests.starting("1. Snowy Llama. Picked. ", in: app).count, 1, "that they picked, and not what")
+
+        CallItTapTests.bring(see, in: app)
+        see.tap()
+        CallItTapTests.wait { !see.exists }
+        XCTAssertFalse(see.exists, "looked at once")
+        XCTAssertEqual(CallItTapTests.starting("1. Snowy Llama. Picked Closed. ", in: app).count, 1)
+        XCTAssertEqual(CallItTapTests.starting("3. Lucky Owl. Picked Open. ", in: app).count, 1)
+        XCTAssertGreaterThan(CallItTapTests.starting("Your pick is locked", in: app).count, 0)
+        let canChange = CallItTapTests.tile("Open", in: app).exists
+        print("ui-read\tcallit friends\tlooked, the other tile is a button \(canChange)")
+        XCTAssertFalse(canChange, "the side stays")
+        app.terminate()
+    }
+
+    /// A held row: a name only the person sees, and out of the group.
+    @MainActor
+    func testAFriendsRowIsHeld() throws {
+        let app = CallItTapTests.start("sure", ["-tour.friends", "looked"])
+        let owl = CallItTapTests.starting("3. Lucky Owl", in: app).firstMatch
+        CallItTapTests.wait { owl.exists }
+        XCTAssertTrue(owl.exists, "the friend's row is not on the screen")
+        CallItTapTests.bring(owl, in: app)
+        owl.press(forDuration: 1.5)
+        let rename = app.buttons["Name only you see"]
+        CallItTapTests.wait { rename.exists && rename.isHittable }
+        XCTAssertTrue(rename.exists && app.buttons["Report"].exists && app.buttons["Remove from group"].exists, "the row's three are not there")
+        rename.tap()
+        let field = app.alerts.textFields.firstMatch
+        CallItTapTests.wait { field.exists }
+        XCTAssertTrue(field.exists, "no field for the name")
+        field.tap()
+        field.typeText("Rio")
+        app.alerts.buttons["Save"].tap()
+        let named = CallItTapTests.starting("3. Rio. Picked Open", in: app)
+        CallItTapTests.wait { named.count == 1 }
+        print("ui-read\tcallit friends\tnamed \(named.count)")
+        XCTAssertEqual(named.count, 1, "the row has the person's own name for them")
+        app.terminate()
+    }
+
     @MainActor
     func testTheButtonsAtTheLargestText() throws {
         let states = [
@@ -265,6 +364,21 @@ final class CallItTapTests: XCTestCase {
     @MainActor
     private static func sends(in app: XCUIApplication) -> XCUIElementQuery {
         app.buttons.matching(NSPredicate(format: "label == %@", "Send to a friend"))
+    }
+
+    /// What on the screen has a label that starts so.
+    @MainActor
+    private static func starting(_ label: String, in app: XCUIApplication) -> XCUIElementQuery {
+        app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label BEGINSWITH %@", label))
+    }
+
+    /// Takes the page up until all of something stands over the tab bar.
+    @MainActor
+    private static func bring(_ element: XCUIElement, in app: XCUIApplication) {
+        let bar = app.buttons["Map"].firstMatch.frame.minY
+        for _ in 0..<8 where element.frame.maxY > bar - 8 {
+            app.swipeUp(velocity: XCUIGestureVelocity.slow)
+        }
     }
 
     /// Reads the screen once a second until something holds, or the tries are up.
