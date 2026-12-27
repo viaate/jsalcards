@@ -2326,10 +2326,13 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   a server's error, is asked for again each time the menu opens, and what it brings shows from the
   opening after that. The line over the key that names the day the map shows
   (`web/src/ui/map-day-host.ts`) is tried for as long as there is a day to name, and the page does
-  not load again for it. Two late parts are asked for once, as the page is whole without them: the
-  later days' rings with their line in the key (`web/src/ui/later-host.ts`), and the location a
-  `?near` link asks the browser for (`web/src/app/near-link.ts`), where the map stays on the country
-  and its location button does the same.
+  not load again for it. Two late parts are imported plainly, as the page is whole without them, and
+  a request for either that gets no answer is not asked for again: the later days' rings with their
+  line in the key (`web/src/ui/later-host.ts`), and the location a `?near` link asks the browser for
+  (`web/src/app/near-link.ts`), where the map stays on the country and its location button does the
+  same. After a request that failed, the later days' code is imported again the next time the map
+  lights the closings, which brings it where the browser asks again for a module that failed
+  (Chromium 159 does, 141 does not); `?near`'s is not.
   The app's own code (`web/src/app/boot.ts`) is fetched first too, each file again after a failed
   or stalled download, but for the chunks it shares with the address store and the map's code,
   which ask for them before it. Some browsers keep a module that failed to download failed, with
