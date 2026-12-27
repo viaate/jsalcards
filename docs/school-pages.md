@@ -62,8 +62,9 @@ name has "School" in it). No title has a date, and only titles and descriptions 
 
 A state's page starts with one large sentence that counts what is posted (`posted.ts`
 `stateAnswer`), with the closings file's `Updated` time under it: "60 districts and 3 private
-schools have closings or delays Tue, Dec 1." It names one or two kinds; with more, or with remote
-days and early dismissals alone, it says "schedule changes". Its schools are "private schools" where
+schools have closings or delays Tue, Dec 1." It names one or two kinds; with more it
+says "closings or other changes", or "schedule changes" where nothing is closed, as with remote days
+and early dismissals alone. Its schools are "private schools" where
 all of them are, or the number reads as the state's. With nothing posted it says "No closings or
 delays posted for Mon, Dec 28." It says that for today (on a weekend, for the next school day), and
 a second, smaller sentence is there for the next school day only where something is posted for it.
@@ -72,8 +73,8 @@ one that has a closing, delay, early dismissal or remote day, each linked to its
 nothing has no list. A list has its day for a heading, but for the one day the sentence names alone.
 
 Once the school day is over, at 3 PM on the state's own clock when the site is built, the sentence
-is about tomorrow, and the day that is over is one row under the other lists, with its counts, that
-unfolds to its own. A state of two zones keeps the clock most of its schools have. The turn moves no
+is about tomorrow, and the day that is over is one row under the other lists, with its counts in
+gray, that unfolds to its own. A state of two zones keeps the clock most of its schools have. The turn moves no
 lastmod (`postedKey`).
 
 A row gives its status at the right, in words and in the status's color (`rowSays`): "Closed",
@@ -100,7 +101,8 @@ row there leads to the live map.
 
 `/schools/` lists the states with something posted first, under the first such day of each that is
 not over there, with its counts ("60 closed", "12 delayed"); the others follow as names alone. Where
-no state has anything, a sentence says so. Its `Updated` time is there whenever the file was read.
+no state has anything, a sentence at the top says so. Its `Updated` time is over the button, as on a
+state's page, whenever the file was read.
 
 A row that opens a page has an arrow to the right, one that unfolds an arrow down; the closings' own
 rows have none. Folding is the browser's own `<details>`, with no script, and every link is in the

@@ -154,7 +154,7 @@ describe('a state’s page says what is closed', () => {
     const html = htmlOf(files, KANSAS);
     expect(topOf(html)).toEqual([
       'School closings in Kansas',
-      '2 districts and 1 private school have schedule changes Tue, Dec 1. ' +
+      '2 districts and 1 private school have closings or other changes Tue, Dec 1. ' +
         '1 district has a closing and an early dismissal Wed, Dec 2.',
       'Updated Tue, Dec 1, 6:00 AM CST',
       'Show my area',
@@ -880,8 +880,11 @@ describe('a state’s page says what is closed', () => {
 });
 
 describe('the list of states says what is closed in each', () => {
-  /** All of it under the button. */
-  const rowsOf = (html: string): string[] => lines(mainOf(html)).slice(3);
+  /** All of it under its name, but for the button and the line that says what it is for. */
+  const rowsOf = (html: string): string[] =>
+    lines(mainOf(html))
+      .slice(1)
+      .filter((line) => line !== 'Show my area' && line !== pagesCopy.nearYouLine);
 
   it('puts those with something posted first, by day, counted as each one’s own page does', () => {
     const files = road({
@@ -912,6 +915,13 @@ describe('the list of states says what is closed in each', () => {
       '<span><b class=closed>2 closed</b><span>, </span><b class=delayed>1 delayed</b><span>, </span><b class=remote>',
     );
     expect(html).toContain('<ul class="rows go" role=list><li><a href=/schools/ks/>');
+    // The time stands over the button, as on a state's page.
+    expect(topOf(html)).toEqual([
+      'School closings near you',
+      'See which schools near you are closed, delayed or remote.',
+      'Updated Tue, Dec 1, 7:00 AM EST',
+      'Show my area',
+    ]);
     // A state with nothing posted goes under the others, by its name alone.
     const one = htmlOf(road({ [TODAY]: [{ school: 7, status: 0 }] }), 'schools/index.html');
     expect(rowsOf(one)).toEqual([
@@ -938,9 +948,10 @@ describe('the list of states says what is closed in each', () => {
       'Kansas',
       'Missouri',
     ]);
-    expect(topOf(html).slice(0, 3)).toEqual([
+    expect(topOf(html)).toEqual([
       'School closings near you',
-      'See which schools near you are closed, delayed or remote.',
+      'No closings or delays posted for Tue, Dec 1.',
+      'Updated Tue, Dec 1, 7:00 AM EST',
       'Show my area',
     ]);
     expect(html).toContain('<li><a href=/schools/ks/><span>Kansas</span></a></li>');
@@ -1003,14 +1014,13 @@ describe('the words of the lists', () => {
         { districts: 174, schools: 42 },
         { districts: 0, schools: 1200 },
       ].flatMap((of) =>
-        [false, ...(of.districts === 0 ? [true] : [])].map((privates) => [
-          some.length,
+        [false, ...(of.districts === 0 ? [true] : [])].map((privates) =>
           listFormat.dayPosted(TODAY, of, some, privates),
-        ]),
+        ),
       ),
-    ) as [number, string][];
+    );
     const words = [
-      ...said.map(([, text]) => text),
+      ...said,
       ...[false, true].map((privates) => listFormat.dayClear(TODAY, privates)),
       ...[pagesCopy.closedOnMap, pagesCopy.otherCounties, pagesCopy.otherCountiesPrivate],
       pagesCopy.otherStates,
@@ -1021,9 +1031,9 @@ describe('the words of the lists', () => {
     ];
     for (const text of words) expect(problems(text), text).toEqual([]);
     // Twelve words for the closings and delays a storm brings, thirteen where the schools are
-    // private; one kind with a longer name takes one more, and more than that is not named.
+    // private; a kind with a longer name takes one more, and so do closings with other changes.
     const wordsIn = (text: string): number => text.split(/\s/u).length;
-    for (const [n, text] of said) expect(wordsIn(text), text).toBeLessThanOrEqual(n < 3 ? 14 : 12);
+    for (const text of said) expect(wordsIn(text), text).toBeLessThanOrEqual(14);
     const storm = (privates: boolean): string =>
       listFormat.dayPosted(TODAY, { districts: 174, schools: 42 }, ['closed', 'delayed'], privates);
     expect(plain(storm(false))).toBe(
@@ -1035,10 +1045,14 @@ describe('the words of the lists', () => {
     expect([wordsIn(storm(false)), wordsIn(storm(true))]).toEqual([12, 13]);
     expect(
       plain(listFormat.dayPosted(TODAY, { districts: 0, schools: 1200 }, STATUS_KEYS, true)),
-    ).toBe('1,200 private schools have schedule changes Tue, Dec 1.');
+    ).toBe('1,200 private schools have closings or other changes Tue, Dec 1.');
     expect(
       plain(listFormat.dayPosted(TODAY, { districts: 1, schools: 0 }, STATUS_KEYS, false)),
-    ).toBe('1 district has schedule changes Tue, Dec 1.');
+    ).toBe('1 district has a closing and other changes Tue, Dec 1.');
+    // With no closing among them it does not speak of one.
+    expect(
+      plain(listFormat.dayPosted(TODAY, { districts: 9, schools: 0 }, STATUS_KEYS.slice(1), false)),
+    ).toBe('9 districts have schedule changes Tue, Dec 1.');
     // The day never breaks over two lines.
     expect(storm(false)).toContain('Tue,\u00a0Dec\u00a01.');
     expect(listFormat.dayClear(TODAY, false)).toContain('Tue,\u00a0Dec\u00a01.');
@@ -1344,7 +1358,7 @@ describe('titles and first sentences answer the question', () => {
 
   it('counts a state’s districts and schools for the day, and for the next where any are posted', () => {
     expect(answerIn(storm.get('schools/ks/index.html') ?? '')).toBe(
-      '2 districts and 1 private school have schedule changes Tue, Dec 1. ' +
+      '2 districts and 1 private school have closings or other changes Tue, Dec 1. ' +
         '1 district has an early dismissal Wed, Dec 2.',
     );
     // The first is the answer; the next day's is smaller, under it.

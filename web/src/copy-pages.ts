@@ -419,7 +419,10 @@ const KINDS: Readonly<Record<StatusKey, readonly [one: string, several: string]>
   earlyDismissal: ['an early dismissal', 'early dismissals'],
 };
 
-/** What it says instead of three kinds or four, or of the two longest, whose names would be a line. */
+/** What it says instead of three kinds or four, whose names would be a line: a closing is named. */
+const CLOSINGS_AND_MORE = ['a closing and other changes', 'closings or other changes'] as const;
+
+/** The same where nothing is closed, and instead of the two longest kinds. */
 const MANY_KINDS = 'schedule changes';
 
 /** "Tue, Dec 1" as one piece, so no line of a large sentence ends inside it. */
@@ -457,9 +460,11 @@ function dayPosted(
   const one = of.districts + of.schools === 1;
   const longest = kinds.length === 2 && !kinds.includes('closed') && !kinds.includes('delayed');
   const what =
-    kinds.length > 2 || (longest && !one)
-      ? MANY_KINDS
-      : kinds.map((kind) => KINDS[kind][one ? 0 : 1]).join(one ? ' and ' : ' or ');
+    kinds.length > 2 && kinds.includes('closed')
+      ? CLOSINGS_AND_MORE[one ? 0 : 1]
+      : kinds.length > 2 || (longest && !one)
+        ? MANY_KINDS
+        : kinds.map((kind) => KINDS[kind][one ? 0 : 1]).join(one ? ' and ' : ' or ');
   return `${who.join(' and ')} ${one ? 'has' : 'have'} ${what} ${wholeDay(day)}.`;
 }
 

@@ -980,7 +980,7 @@ const INDEX_ZONE = 'America/New_York';
 /**
  * The list of states. Those with something posted come first, under the first day of each that is
  * not over by its own clock, with how many of its districts and schools have it; the others have
- * their names alone. Where none has anything, a sentence says so, for the latest day any of them
+ * their names alone. Where none has anything, a sentence says so at the top, for the latest day any of them
  * speaks of: from 3 PM on in the east that is tomorrow, while the west still has today.
  */
 export function indexPage(states: readonly StateEntry[], schools: number, css: string): string {
@@ -1015,12 +1015,11 @@ export function indexPage(states: readonly StateEntry[], schools: number, css: s
       : `<section class="all"><h2>${escapeHtml(heading)}</h2>${rowList(rows, true)}</section>`;
   const body = [
     `<h1>${escapeHtml(pagesCopy.nearYou)}</h1>`,
-    `<p>${escapeHtml(pagesCopy.nearYouLine)}</p>`,
-    AREA_BUTTON,
     groups.length > 0 || last === undefined
-      ? ''
+      ? `<p>${escapeHtml(pagesCopy.nearYouLine)}</p>`
       : `<p class="answer">${escapeHtml(listFormat.dayClear(last, false))}</p>`,
     read[0] === undefined ? '' : updatedLine({ at: read[0].at, timeZone: INDEX_ZONE }),
+    AREA_BUTTON,
     ...groups.map(([day, rows]) => list(format.day(day), rows)),
     list(groups.length === 0 ? pagesCopy.schoolsByState : pagesCopy.otherStates, others),
   ].join('');
@@ -1072,6 +1071,8 @@ summary::-webkit-details-marker{display:none}
 summary,.rows b,summary b,.all>.rows a{font-weight:600}
 .rows small{display:block;font-size:13px;line-height:1.4;color:#bbb}
 .rows span>b,summary span>b{display:block}
+.rows b:not(:only-child),summary b:not(:only-child){line-height:1.35}
+div.day>details>summary b{color:#bbb}
 .rows i,summary i{font-style:normal;font-weight:400;color:#bbb}
 .rows a>span>span,summary>span>span>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .go a::after,summary>span::after{content:"";flex:none;width:.45em;height:.45em;margin:0 5px 0 -2px;border:solid #8e8e93;border-width:0 2px 2px 0;transform:rotate(-45deg)}
@@ -1079,7 +1080,7 @@ summary>span::after{margin:-4px 3px 0 0;transform:rotate(45deg)}
 details[open]>summary>span::after{margin-top:4px;transform:rotate(-135deg)}
 details .rows{padding-left:16px}
 details details{margin-left:16px}
-.rest{margin:0;padding:12px 0;border-top:1px solid #2a2a2c;font-size:14px;color:#bbb}
+.rest{text-wrap:balance;margin:0;padding:12px 0;border-top:1px solid #2a2a2c;font-size:14px;color:#bbb}
 .closed{color:#7fd4ff}
 .delayed{color:#ffc46b}
 .remote{color:#b79cff}
