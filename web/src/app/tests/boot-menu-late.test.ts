@@ -53,6 +53,30 @@ const SEASON = {
   schools: 51,
   districts: 9,
 };
+/** SYNTHETIC: the chances given the day before, scored, which the menu has a page of too. */
+const RECORD = {
+  schema_version: 1,
+  generated_at: '2026-01-13T12:00:00Z',
+  first_day: '2025-12-01',
+  last_day: '2026-01-12',
+  leads: [
+    {
+      lead_days: 1,
+      no_school: scored(40, 2),
+      delay: scored(0, 0),
+    },
+  ],
+};
+/** Chances given under 10%, `outcomes` of them right, and none given above. */
+function scored(forecasts: number, outcomes: number) {
+  return {
+    forecasts,
+    outcomes,
+    bins: Array.from({ length: 10 }, (_, n) =>
+      n === 0 ? [0, 10, forecasts, outcomes] : [n * 10, (n + 1) * 10, 0, 0],
+    ),
+  };
+}
 
 // The page's own files, ready before the tests: their waits are for the page, not for its code.
 beforeAll(async () => {
@@ -82,7 +106,9 @@ beforeEach(() => {
       const body = (): Response =>
         url.startsWith('/assets/')
           ? new Response('export {};')
-          : jsonResponse(url.includes('closings') ? LIVE : SEASON);
+          : jsonResponse(
+              url.includes('closings') ? LIVE : url.includes('/track-record.') ? RECORD : SEASON,
+            );
       if (silent === '' || !url.includes(silent)) return Promise.resolve(body());
       return new Promise<Response>((resolve, reject) => {
         asked.push(() => {
@@ -129,7 +155,8 @@ async function pass(ms: number): Promise<void> {
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
 }
 
-function start() {
+/** The page; `more` are files it ships beside the usual ones. */
+function start(more: readonly string[] = []) {
   const stage = document.createElement('div');
   stage.className = 'stage';
   const button = document.createElement('button');
@@ -160,7 +187,13 @@ function start() {
     onReplay: () => undefined,
     data: {
       files: createDataFiles(
-        ['live/closings.json', 'stats/season.json', 'schools/meta.json', 'schools/points.bin'],
+        [
+          'live/closings.json',
+          'stats/season.json',
+          'schools/meta.json',
+          'schools/points.bin',
+          ...more,
+        ],
         'https://snow.test/data/',
       ),
       directories: () =>
@@ -307,6 +340,63 @@ describe('the menu whose code gets no answer', () => {
     expect(page.menu()).toBeNull();
     await pass(300);
     expect(page.menu()).toEqual(['about']);
+    page.stop();
+  });
+
+  it('reads such a file again the next time it opens, and shows what it brings from the opening after that', async () => {
+    silent = '/stats/season.';
+    const page = start();
+    page.press();
+    await until(() => {
+      expect(asked).toHaveLength(1);
+    });
+    await pass(10_100);
+    expect(page.menu()).toEqual(['about']);
+    const before = asked.length;
+    await pass(60_000);
+    // Nothing is asked while no one opens it.
+    expect(asked).toHaveLength(before);
+    answers = true;
+    page.press();
+    page.press();
+    // Nothing in it moves while it is open.
+    expect(page.menu()).toEqual(['about']);
+    await until(() => {
+      expect(asked).toHaveLength(before + 1);
+    });
+    await pass(0);
+    expect(page.menu()).toEqual(['about']);
+    page.press();
+    page.press();
+    expect(page.menu()).toEqual(['season', 'about']);
+    // Read whole: no opening asks again.
+    page.press();
+    page.press();
+    await pass(30_000);
+    expect(page.menu()).toEqual(['season', 'about']);
+    expect(asked).toHaveLength(before + 1);
+    page.stop();
+  });
+
+  it('asks again only for the file that got no answer, and keeps what the others brought', async () => {
+    silent = '/track-record.';
+    const page = start(['track-record.json']);
+    page.press();
+    await until(() => {
+      expect(asked).toHaveLength(1);
+    });
+    await pass(10_100);
+    expect(page.menu()).toEqual(['season', 'about']);
+    // From here the record comes, and the season's file would not.
+    silent = '/stats/season.';
+    asked = [];
+    page.press();
+    page.press();
+    await pass(10_100);
+    page.press();
+    page.press();
+    expect(page.menu()).toEqual(['season', 'record', 'about']);
+    expect(asked).toEqual([]);
     page.stop();
   });
 

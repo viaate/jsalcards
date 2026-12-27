@@ -19,7 +19,9 @@
  *
  * A file this build does not ship is never asked for, and one that cannot be
  * read or breaks its rules (data/stats.ts) leaves its part out. Nothing is
- * filled in, and no part says it has nothing to show.
+ * filled in, and no part says it has nothing to show. A view for which a file
+ * got no answer says so (`unread`), and is read again the next time the menu
+ * opens.
  */
 
 import { STATUS_KEYS, copy } from '../copy';
@@ -27,7 +29,7 @@ import { format } from '../copy-format';
 import type { StatusKey } from '../copy';
 import { DETAILS_INDEX_PATH } from '../data/details-format';
 import { parseShardIndex } from '../data/details';
-import { fetchFile, fetchJson, replayIndexUrl } from '../data/files';
+import { fetchFile, fetchJson, noAnswer, replayIndexUrl } from '../data/files';
 import type { DataFiles, Fetch } from '../data/files';
 import { parseReplayIndex, shownReplays } from '../data/replay';
 import { parseSeasonStats, parseTrackRecord } from '../data/stats';
@@ -89,6 +91,8 @@ export interface MenuView {
   readonly map: MenuSection | null;
   /** Null when this build ships no replay day to offer now. */
   readonly replays: ReplayMenu | null;
+  /** Set where a file of these got no answer: a part may be missing that a later read brings. */
+  readonly unread?: true;
 }
 
 /** What parts a line in two, as copy.ts's own lines are parted: "2025–26 · Through Jan 12". */
@@ -234,7 +238,7 @@ async function read<T>(
   files: DataFiles,
   path: string,
   parse: (value: unknown) => T | null,
-  fetchImpl?: Fetch,
+  fetchImpl: Fetch,
 ): Promise<T | null> {
   if (!files.has(path)) return null;
   try {
@@ -244,22 +248,38 @@ async function read<T>(
   }
 }
 
-/** Reads what the menu shows beside About; parts whose files are missing or wrong are left out. */
+/**
+ * Reads what the menu shows beside About; parts whose files are missing or wrong are left out.
+ * `fetchImpl` brings each file whole or fails (app/asked-again.ts), so one it fails is `unread`.
+ */
 export async function readMenu(
   files: DataFiles,
-  fetchImpl?: Fetch,
+  fetchImpl: Fetch = fetchFile,
   now: () => Date = () => new Date(),
 ): Promise<MenuView> {
+  /** The addresses that got no answer. */
+  const silent = new Set<string>();
+  const get: Fetch = async (...request) => {
+    try {
+      const response = await fetchImpl(...request);
+      if (noAnswer(response.status)) silent.add(request[0]);
+      return response;
+    } catch (error) {
+      silent.add(request[0]);
+      throw error;
+    }
+  };
   const [season, record, index, replays] = await Promise.all([
-    read(files, PUBLISHED_PATHS.seasonStats, parseSeasonStats, fetchImpl),
-    read(files, PUBLISHED_PATHS.trackRecord, parseTrackRecord, fetchImpl),
-    read(files, DETAILS_INDEX_PATH, parseShardIndex, fetchImpl),
-    readReplayIndex(files, fetchImpl ?? fetchFile),
+    read(files, PUBLISHED_PATHS.seasonStats, parseSeasonStats, get),
+    read(files, PUBLISHED_PATHS.trackRecord, parseTrackRecord, get),
+    read(files, DETAILS_INDEX_PATH, parseShardIndex, get),
+    readReplayIndex(files, get),
   ]);
   return {
     season: seasonSection(season),
     record: recordTable(record),
     map: mapSection(index?.directory ?? null),
     replays: replayMenu(replays, files, now()),
+    ...(silent.size > 0 ? { unread: true } : {}),
   };
 }

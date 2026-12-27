@@ -81,7 +81,7 @@ import { AREAS_INDEX_PATH } from '../data/areas-format';
 import type { AreaSource } from '../data/areas';
 import type { DetailsSource } from '../data/details';
 import { DATA_PATHS } from '../data/files';
-import { askedAgain } from './asked-again';
+import { askedAgain, keepingAnswers } from './asked-again';
 import { createAppData, dustSource, locate, startLiveGlow } from './data';
 import { codeInTime, lateCode } from './late-code';
 import type { AppData, LiveGlow, Target } from './data';
@@ -297,7 +297,8 @@ export interface Services {
    * What the menu shows beside About (app/menu.ts), read once, the first
    * time the menu opens; a part whose file this build does not ship, or that
    * cannot be read, is left out. Rejects where the code that reads them cannot
-   * be had: the next call asks for it again.
+   * be had: the next call asks for it again, as it does for a file that got no
+   * answer (`unread`).
    */
   menu(): Promise<MenuView>;
   /**
@@ -850,6 +851,8 @@ export function boot(options: BootOptions): Services {
 
   /** The menu's view, read the first time the menu opens. */
   let menuView: Promise<MenuView> | null = null;
+  /** Its files; read again, the view asks only for those that got no answer. */
+  const menuFetch = keepingAnswers(askedAgain(MENU_WAIT_MS));
   // Clicks on schools, from the moment the map takes input. Until their code is in (it loads
   // on the first click, or once the map is on screen) each is kept, and handed on only if the
   // map has not moved since (map/kept-clicks.ts). A lit school, and a school drawn as dust, is
@@ -1084,7 +1087,7 @@ export function boot(options: BootOptions): Services {
           .then(() => menuCode.wait())
           .then((code) => {
             if (code === null) throw new Error('Snowlight: the code of the menu did not come');
-            return code.readMenu(data.files, askedAgain(MENU_WAIT_MS));
+            return code.readMenu(data.files, menuFetch);
           })
           .then((view) => {
             // A day to offer: replay mode's code comes now, so a press on a day waits for its file alone.
@@ -1092,10 +1095,14 @@ export function boot(options: BootOptions): Services {
             return view;
           });
         menuView = reading;
-        // Its code could not be had (offline, a deploy in flight): the next open asks again.
-        reading.catch(() => {
+        // Its code could not be had (offline, a deploy in flight), or a file it reads got no
+        // answer: the next open asks again.
+        const again = (): void => {
           if (menuView === reading) menuView = null;
-        });
+        };
+        reading.then(({ unread }) => {
+          if (unread === true) again();
+        }, again);
       }
       return menuView;
     },

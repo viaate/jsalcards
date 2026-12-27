@@ -192,7 +192,7 @@ describe('readMenu', () => {
     expect(view.map).not.toBeNull();
   });
 
-  it('shows About alone when every read fails', async () => {
+  it('shows About alone when every read fails, and says that they did', async () => {
     const files = createDataFiles(['stats/season.json', 'schools/details/index.json'], ROOT);
     const fetch = vi.fn(() => Promise.reject(new TypeError('offline')));
     expect(await readMenu(files, fetch)).toEqual({
@@ -200,7 +200,28 @@ describe('readMenu', () => {
       record: null,
       map: null,
       replays: null,
+      unread: true,
     });
+  });
+
+  it.each([
+    [503, true],
+    [429, true],
+    [404, undefined],
+    [200, undefined],
+  ])('takes an answer of %i for a file not read, or for its word on it', async (status, unread) => {
+    const files = createDataFiles(['stats/season.json', 'schools/details/index.json'], ROOT);
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes('season')
+          ? new Response('{}', { status })
+          : new Response(JSON.stringify(INDEX)),
+      ),
+    );
+    const view = await readMenu(files, fetch);
+    expect(view.season).toBeNull();
+    expect(view.map).not.toBeNull();
+    expect(view.unread).toBe(unread);
   });
 
   describe('replays', () => {

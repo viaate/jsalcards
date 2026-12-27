@@ -1358,41 +1358,44 @@ test('the menu opens whole, and the map says whose day it shows, when the first 
   }
 });
 
-test('the menu opens without the pages whose code never comes, and with them once it does', async ({
-  browser,
-}) => {
-  if (first === undefined) throw new Error('no build');
-  const { dir } = first;
-  let up = false;
-  const fault: Fault = {
-    file: chunkOf(dir, 'src/app/menu.ts'),
-    how: () => (up ? 'answer' : 'silence'),
-    asked: 0,
-  };
-  const own = await serve(dir, [fault]);
-  try {
-    const { page, context } = await visit(browser, own.url);
-    await waitForLit(page, LIVE_ROWS.length);
-    await page.locator('.menu-button').click();
-    // 10 s after it asked (src/app/boot.ts MENU_WAIT_MS).
-    await expect(page.locator('aside.menu [data-page="about"]')).toBeVisible({ timeout: 25_000 });
-    await expect(page.locator('aside.menu [data-page="replay"]')).toHaveCount(0);
-    up = true;
-    const asked = fault.asked;
-    await page.locator('.menu-button').click();
-    await expect(page.locator('aside.menu')).toHaveCount(0);
-    // Open again it shows at once as it was, and asks: nothing in it moves while it is open.
-    await page.locator('.menu-button').click();
-    await expect(page.locator('aside.menu [data-page="about"]')).toBeVisible({ timeout: 2_000 });
-    await expect.poll(() => fault.asked, { timeout: 25_000 }).toBeGreaterThan(asked);
-    await expect(async () => {
+for (const what of ['code', 'file'])
+  test(`the menu opens without the pages whose ${what} never comes, and with them once it does`, async ({
+    browser,
+  }) => {
+    if (first === undefined) throw new Error('no build');
+    const { dir } = first;
+    let up = false;
+    const fault: Fault = {
+      file: what === 'code' ? chunkOf(dir, 'src/app/menu.ts') : '/data/replays/index.json',
+      how: () => (up ? 'answer' : 'silence'),
+      asked: 0,
+    };
+    const own = await serve(dir, [fault]);
+    try {
+      const { page, context } = await visit(browser, own.url);
+      await waitForLit(page, LIVE_ROWS.length);
+      await page.locator('.menu-button').click();
+      // 10 s after it asked (src/app/boot.ts MENU_WAIT_MS).
+      await expect(page.locator('aside.menu [data-page="about"]')).toBeVisible({ timeout: 25_000 });
+      await expect(page.locator('aside.menu [data-page="replay"]')).toHaveCount(0);
+      up = true;
+      const asked = fault.asked;
       await page.locator('.menu-button').click();
       await expect(page.locator('aside.menu')).toHaveCount(0);
+      // Open again it shows at once as it was, and asks: nothing in it moves while it is open.
       await page.locator('.menu-button').click();
-      await expect(page.locator('aside.menu [data-page="replay"]')).toBeVisible({ timeout: 1_000 });
-    }).toPass({ timeout: 25_000 });
-    await context.close();
-  } finally {
-    await own.stop();
-  }
-});
+      await expect(page.locator('aside.menu [data-page="about"]')).toBeVisible({ timeout: 2_000 });
+      await expect.poll(() => fault.asked, { timeout: 25_000 }).toBeGreaterThan(asked);
+      await expect(async () => {
+        await page.locator('.menu-button').click();
+        await expect(page.locator('aside.menu')).toHaveCount(0);
+        await page.locator('.menu-button').click();
+        await expect(page.locator('aside.menu [data-page="replay"]')).toBeVisible({
+          timeout: 1_000,
+        });
+      }).toPass({ timeout: 25_000 });
+      await context.close();
+    } finally {
+      await own.stop();
+    }
+  });

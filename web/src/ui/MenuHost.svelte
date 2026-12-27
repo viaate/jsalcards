@@ -47,8 +47,9 @@
   let view = $state<MenuView | null>(null);
   let reading = false;
   /**
-   * Whether that could not be read: it shows without it, and reads again each time it opens. What
-   * that brings shows from the next time on (`later`), as nothing in it moves while it is open.
+   * Whether that, or a file of it, could not be read: it shows without it, and reads again each time
+   * it opens. What that brings shows from the next time on (`later`), as nothing in it moves while
+   * it is open.
    */
   let unread = false;
   let later: MenuView | null = null;
@@ -90,7 +91,7 @@
     void read()
       .then(
         (found) => {
-          unread = false;
+          unread = found.unread === true;
           if (view === null) view = found;
           else later = found;
         },

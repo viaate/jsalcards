@@ -87,3 +87,16 @@ export function askedAgain(
     return response;
   };
 }
+
+/**
+ * `fetchImpl`, keeping what it brings, for files read more than once: only one that got no answer
+ * is asked for again.
+ */
+export function keepingAnswers(fetchImpl: Fetch): Fetch {
+  const kept = new Map<string, Response>();
+  return async (input, init) => {
+    const response = kept.get(input) ?? (await fetchImpl(input, init));
+    if (!noAnswer(response.status)) kept.set(input, response);
+    return response.clone();
+  };
+}

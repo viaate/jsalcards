@@ -2322,9 +2322,9 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   it is in, however often the button was pressed meanwhile. What the menu shows beside its controls
   and About (`web/src/app/menu.ts`) is waited for until nothing more of it has come for 10 s, and so
   is each file it reads, asked for again beside a request that has stalled: the menu then opens
-  without what did not come
-  (`MENU_WAIT_MS`). Code that did not come is asked for again each time the menu opens, and what it
-  brings shows from the opening after that. The line over the key that names the day the map shows
+  without what did not come (`MENU_WAIT_MS`). Code that did not come, or a file that got no answer or
+  a server's error, is asked for again each time the menu opens, and what it brings shows from the
+  opening after that. The line over the key that names the day the map shows
   (`web/src/ui/map-day-host.ts`) is tried for as long as there is a day to name, and the page does
   not load again for it. Two late parts are asked for once, as the page is whole without them: the
   later days' rings with their line in the key (`web/src/ui/later-host.ts`), and the location a
