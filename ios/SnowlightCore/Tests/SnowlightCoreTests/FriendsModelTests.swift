@@ -246,6 +246,9 @@ final class FriendsModelTests: XCTestCase {
         XCTAssertNotNil(page.remove, "this one made the group")
         XCTAssertNil(try model(group([(1, 1, nil)]), start(), storm).remove)
         XCTAssertNil(try model(group([(1, 1, nil)]), start(), storm).link, "a new code has to be asked for")
+        XCTAssertEqual(try model(group([(1, 1, nil)]), start(), storm).newLink?.drawnString, "A new link ends the old one.", "which is said before it is")
+        XCTAssertNil(try model(friends("looked"), start(), storm).newLink)
+        XCTAssertNil(page.newLink)
         let link = try XCTUnwrap(model(friends("looked"), start(), storm).link)
         XCTAssertEqual(link.text.drawnString.hasSuffix("#K7QM2XWD9FTR.000000000002"), true)
     }

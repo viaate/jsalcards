@@ -658,6 +658,8 @@ enum AppWords {
     static let friendsSendLink = ShownText("Send it only to people you know.")
     /// Pending: the button that opens the share sheet.
     static let friendsInvite = ShownText("Invite a friend")
+    /// Pending: under it, where the tap makes a new link.
+    static let friendsNewLink = ShownText("A new link ends the old one.")
     /// Pending: the button that closes a sheet.
     static let friendsDone = ShownText("Done")
     /// Pending: an invitation: the title.

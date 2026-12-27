@@ -308,6 +308,7 @@ pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the but
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: once the group is there: the title, and the line under it	Your group is ready
 pending	proposed by lane real-join, Dec 27, 2026: friends in Call it: once the group is there: the title, and the line under it	Send it only to people you know.
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button that opens the share sheet	Invite a friend
+pending	proposed by lane app-final, Dec 27, 2026: friends in Call it: under that button, where the tap makes a new link	A new link ends the old one.
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button that closes a sheet	Done
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: an invitation: the title	Join this group?
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button	Join

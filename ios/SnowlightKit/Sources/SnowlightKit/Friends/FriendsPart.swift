@@ -254,7 +254,7 @@ private struct FriendsList: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                // The code has ended: a new one is asked for, and its sheet has the button that sends it.
+                // This phone has no code that still works: a new one is asked for, which ends the one a friend may have, and its sheet has the button that sends it.
                 Button {
                     act {
                         let problem = await friends.invite()
@@ -264,7 +264,7 @@ private struct FriendsList: View {
                         return problem
                     }
                 } label: {
-                    FriendsRow(symbol: SymbolName.share, title: invite)
+                    FriendsRow(symbol: SymbolName.share, title: invite, line: model.newLink)
                 }
                 .buttonStyle(.plain)
                 .disabled(isBusy)
@@ -342,6 +342,8 @@ private struct FriendsList: View {
 struct FriendsRow: View {
     let symbol: SymbolName
     let title: ShownText
+    /// One short line under it; nil for none.
+    var line: ShownText?
 
     @Environment(\.onGlass) private var onGlass
 
@@ -355,10 +357,19 @@ struct FriendsRow: View {
                         .fill(Color.panelFill(onGlass: onGlass))
                 }
                 .accessibilityHidden(true)
-            ShownLabel(title)
-                .typeStyle(.counts)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: FriendLength.lines) {
+                ShownLabel(title)
+                    .typeStyle(.counts)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let line = line {
+                    ShownLabel(line)
+                        .typeStyle(.sub)
+                        .foregroundStyle(Color.token(.ink2))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
         .foregroundStyle(Color.token(.ink))
         .frame(maxWidth: .infinity, minHeight: CallItLength.row, alignment: .leading)

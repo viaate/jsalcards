@@ -68,6 +68,8 @@ public struct FriendsModel: Equatable, Sendable {
     /// "Invite a friend", with the link or, where a new code has to be asked for first, without; nil for a group of ten.
     public let invite: ShownText?
     public let link: FriendInvite?
+    /// Under it where a new link has to be made: that it ends the one before, which a friend may still have.
+    public let newLink: ShownText?
     public let leave: ShownText?
     /// What a held row offers; the last nil for a person who may take nobody out.
     public let rename: ShownText?
@@ -113,7 +115,7 @@ public func friendsModel(_ book: FriendsBook, _ game: FriendsGame?, _ schools: C
         return game == nil ? nil : FriendsModel(
             title: nil, play: AppWords.friendsPlay,
             note: state.isTooYoung ? AppWords.friendsTooYoung : state.isOver ? AppWords.friendsOver : nil, elsewhere: nil, line: nil, look: .none, rows: [],
-            updated: nil, invite: nil, link: nil, leave: nil, rename: nil, report: nil, remove: nil, count: nil
+            updated: nil, invite: nil, link: nil, newLink: nil, leave: nil, rename: nil, report: nil, remove: nil, count: nil
         )
     }
     let own = game.flatMap { book.isOf($0) ? $0 : nil }
@@ -136,6 +138,7 @@ public func friendsModel(_ book: FriendsBook, _ game: FriendsGame?, _ schools: C
         updated: state.isOffline && isHome ? book.readAt.flatMap { try? SiteFormat.updatedAt($0, zone: own?.viewer ?? group.zone, now: state.now) } : nil,
         invite: isFull ? nil : AppWords.friendsInvite,
         link: isFull ? nil : link,
+        newLink: isFull || link != nil ? nil : AppWords.friendsNewLink,
         leave: AppWords.friendsLeave,
         rename: AppWords.friendsNameOnlyYou,
         report: AppWords.friendsReport,

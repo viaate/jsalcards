@@ -274,7 +274,10 @@ final class CallItWaitTests: XCTestCase {
             return (callItModel(book.seen(input), input), mySchoolModel(input))
         }
         let early = try page(7, 29)
-        XCTAssertEqual(early.game.callout, early.school.callout, "Tuesday's percent, Tuesday's question")
+        // Call it's tag is My School's without the person's own picture.
+        var tag = early.school.callout
+        tag?.school = nil
+        XCTAssertEqual(early.game.callout, tag, "Tuesday's percent, Tuesday's question")
         XCTAssertNotNil(early.game.callout?.chip)
         XCTAssertNil(early.school.unposted, "Tuesday's chance leads")
         for (hour, minutes) in [(7, 30), (10, 0), (15, 29)] as [(Int64, Int64)] {

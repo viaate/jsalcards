@@ -1386,6 +1386,10 @@ and `light-myschool-why-calm` (`tour-calm`, with `-tour.why open`); `<look>-mysc
 Duo `duo-closed-light-myschool-why` (`tour-chance`). The last four were first drawn in iOS app run
 51689163344 and looked at there; `TourWordsTests` holds their words on every machine.
 
+**Nothing runs through the clock.** On a page without a bar of iOS's own (Settings, the panels of My School and Call it, and Call it with
+no school) what is scrolled up fades out before it reaches the clock and the battery (`Panel/ClockVeil.swift`): the page's own color lies
+behind them once the page is scrolled, and nothing of it is there at rest.
+
 Under the Why page's bar the page asks for iOS's soft fade (`.scrollEdgeEffectStyle(.soft, for: .top)`).
 iOS 26 fades there by itself; iOS 27, left to itself, drew a flat band that ended in a line 115.7 pt down,
 on all three of its Why pictures. With the soft fade there is no line: on the three of iOS app run 51689163344
@@ -2524,6 +2528,8 @@ Settings, and `JoinPlace.swift` answers an invitation wherever the app stands.
 - *A look.* A person picks first. "See their picks" then shows what the others picked, and that person's side stays for the day ("Your pick is locked"; `looked`,
   `State/CallIt.swift`): the phone locks it only once the server has the look, so without a network nothing is lost and nothing is seen.
   Who does not look can change until 9 PM at the school, when everybody's picks show.
+- *The link.* It works for about a week, and a new one ends the one before it at the server. Where the phone has no link that still works, a line
+  says so under "Invite a friend" before the tap that makes one: "A new link ends the old one."
 - *The order.* By streak, then by right picks; equals share a place, which VoiceOver says. A streak is grey until that friend has picked for the day. "3 of 4 picked
   Closed" counts those whose side is seen, from two on, and stands over the school in its name's place.
 - *On the map* their letters stand in a fixed ring round the school (`FriendsRing`), the same seat for each whatever the order: where nobody is.
