@@ -61,6 +61,7 @@ import { awaitStanding, heldStanding, readStanding } from '../data/standing';
 import { STATES } from '../search/states';
 import { parseInstant } from '../state/instant';
 import { stateOfId } from '../text/school-names';
+import { districtPath } from '../pages/slug';
 import { PUBLISHED_PATHS } from '../types/generated';
 import type {
   ClosingsFile,
@@ -152,6 +153,12 @@ export interface DistrictView {
   readonly schools: readonly DistrictSchoolView[];
   /** True until the directory is read. */
   readonly loading: boolean;
+  /**
+   * The district's own page ("/districts/ks/…/", src/pages/slug.ts); absent until the directory is
+   * read (its first school's record, where its id names no state), and where it has none (no school
+   * of its own).
+   */
+  readonly page?: string;
 }
 
 export interface DistrictInput {
@@ -333,6 +340,9 @@ export function districtView(input: DistrictInput): DistrictView | null {
   const stateName = STATES.find(([code]) => code === state)?.[1] ?? null;
   const told = 'told' in input ? input.told : null;
   const members = membersWithClocks(directory, district, told, state ?? '');
+  // A district whose id names no state (the Bureau of Indian Education's) has its page under its
+  // first school's, as the build files it (src/pages/build.ts).
+  const folder = state ?? input.records?.get(members[0]?.id ?? '')?.state ?? null;
   const stamp = stampOf(directory);
   const names = input.names === undefined ? namesOf(directory) : input.names;
   const outlook = outlookOf(district, directory, input);
@@ -462,6 +472,7 @@ export function districtView(input: DistrictInput): DistrictView | null {
     heading: areaFormat.schoolCount(count),
     schools,
     loading: false,
+    ...(folder === null || members.length === 0 ? {} : { page: districtPath(folder, name, id) }),
   };
 }
 

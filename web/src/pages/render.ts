@@ -15,10 +15,8 @@ import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
 import type { Block } from './lines.ts';
-import { INDEX_PATH } from './slug.ts';
+import { INDEX_PATH, SITE } from './slug.ts';
 
-/** The site's own address, which every canonical address starts with. */
-export const SITE = 'https://snowlightmap.com';
 const SITE_URL = `${SITE}/`;
 const DOT = ' · ';
 

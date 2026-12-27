@@ -319,10 +319,17 @@ test.describe('the open site', () => {
     await expect(page).toHaveTitle(
       /^Shawnee Mission Public Schools, KS: school closings and snow day chance \| Snowlight$/u,
     );
+    // And the map says whose page it is on: the district's own, once.
+    const canonical = page.locator('link[rel="canonical"]');
+    await expect(canonical).toHaveAttribute(
+      'href',
+      'https://snowlightmap.com/districts/ks/shawnee-mission-public-schools-2011640/',
+    );
     await page.goto(`${site}/schools/ks/`);
     await expect(page).toHaveURL(`${site}/`);
     // From the map's menu the lists stay, state by state, down to a school, which opens in the map.
     await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
+    await expect(canonical).toHaveAttribute('href', 'https://snowlightmap.com/');
     await page.locator('aside.menu').getByRole('link', { name: frontLinksCopy.schools }).click();
     await expect(page.locator('h1')).toHaveText(frontLinksCopy.schools);
     await expect(page).toHaveURL(`${site}/schools/`);
@@ -342,6 +349,10 @@ test.describe('the open site', () => {
     await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High', {
       timeout: 90_000,
     });
+    await expect(canonical).toHaveAttribute('href', `https://snowlightmap.com${EAST}`);
+    await page.goto(`${site}/?school=201164001574&privacy`);
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(canonical).toHaveAttribute('href', 'https://snowlightmap.com/?privacy');
     await context.close();
   });
 

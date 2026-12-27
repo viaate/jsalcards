@@ -30,9 +30,10 @@ import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
 import { lookupFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { Block } from './lines.ts';
-import { escapeHtml, gradesOf, isoOf, placeOf, SITE } from './render.ts';
+import { escapeHtml, gradesOf, isoOf, placeOf } from './render.ts';
 import type { SchoolEntry } from './render.ts';
 import {
+  SITE,
   ID_KEY_OTHER,
   ID_KEY_PUBLIC,
   idKey,

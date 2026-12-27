@@ -6,15 +6,19 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 
+import { DISTRICT_NAME_FIXES, SCHOOL_NAME_FIXES } from 'virtual:snowlight/school-names';
 import { describe, expect, it } from 'vitest';
 
 import { chanceView } from '../src/app/chance';
 import type { WhyView } from '../src/app/chance';
-import { ownSchool } from '../src/app/school';
+import { districtView } from '../src/app/district';
+import { ownSchool, schoolView } from '../src/app/school';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import { lookupFormat, pagesFormat } from '../src/copy-pages';
-import { schoolOutlook } from '../src/data/school-day';
+import { parseShard, recordOf } from '../src/data/details';
+import { createDirectory, parseMeta, parsePoints } from '../src/data/directory';
+import { NO_STATUS, schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
 import { buildPages, ownName, PAGE_CSS } from '../src/pages/build';
@@ -61,6 +65,7 @@ import {
   kansasMoment,
   liveFiles,
   meta,
+  points,
   predictions,
   shard,
 } from './fixtures/school-pages';
@@ -344,6 +349,42 @@ describe('addresses (src/pages/slug.ts)', () => {
     expect(address(files, SHAWNEE_MISSION_EAST)).toBe(
       schoolPath('KS', 'Shawnee Mission East High', '201164001574'),
     );
+  });
+});
+
+describe('the page the map names for an open panel (src/app/page-link.ts)', () => {
+  const now = new Date(MORNING);
+  const timeZone = 'America/Chicago';
+
+  it('is a page the build writes, for every school and every district', () => {
+    // Named by the page's own fixes, as the panels name them.
+    const files = build({ fixes: { schools: SCHOOL_NAME_FIXES, districts: DISTRICT_NAME_FIXES } });
+    const read = parseShard(shard());
+    const directoryMeta = parseMeta(meta());
+    const bytes = points();
+    if (read === null || directoryMeta === null) throw new Error('no directory');
+    const located = parsePoints(new Uint8Array(bytes).buffer, directoryMeta);
+    if (located === null) throw new Error('no points');
+    const directory = createDirectory(directoryMeta, located);
+    const pages = new Set<string>();
+    read.rows.forEach((row, index) => {
+      const record = recordOf(row, index, STAMP);
+      const input = { id: record.id, hint: null, settled: true, now, timeZone };
+      const view = { ...input, record, status: NO_STATUS, outlook: null };
+      pages.add(schoolView(view)?.page ?? `none for ${record.id}`);
+      // Until its record is read, a school has a name at most, and no page.
+      expect(schoolView({ ...view, record: null, settled: false })?.page).toBeUndefined();
+    });
+    const live = { closings: null, covered: null, predictions: null };
+    for (const id of directory.meta.districts.ids) {
+      const view = { id, directory, settled: true, live, shipped: true, now, timeZone };
+      pages.add(districtView(view)?.page ?? `none for ${id}`);
+      expect(districtView({ ...view, directory: null, settled: false })?.page).toBeUndefined();
+    }
+    const built = [...files.keys()]
+      .filter((file) => /^(?:schools|districts)\/[a-z]{2}\/[^/]+-\w+\/index\.html$/u.test(file))
+      .map((file) => `/${file.replace(/index\.html$/u, '')}`);
+    expect([...pages].sort()).toEqual(built.sort());
   });
 });
 

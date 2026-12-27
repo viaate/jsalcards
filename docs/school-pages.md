@@ -84,6 +84,14 @@ while its page said it was closed for a power outage. So the open site now has:
   lists (`/schools/`, a state's, its private schools) stay for a person who came by a link of the
   site's own (`document.referrer`), so the menu's link leads on to a state, then to a school in
   the map; from anywhere else they too go on to the map. Crawlers stay on every page (`CRAWLERS`).
+- **One address per place** (`src/app/page-link.ts`). The map's own addresses all serve the same
+  `index.html`, which names no canonical address. Once the app's services start, the page has
+  exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,
+  made by `slug.ts` as the build makes it), `/?privacy`, `/?terms` or `/?how` while that page is
+  shown, and `https://snowlightmap.com/` for anything else (`?at=`, a ZIP code, a past day). Over
+  the directory of Dec 27 the address the panels give is a page the build writes for all 118,211
+  schools and all 18,227 districts. `node scripts/crawler-view.mjs <dist>` prints what a crawler
+  finds at each kind of address of a finished build: title, canonical address and links.
 - **`/404.html`** (`site-files.ts` `notFoundPage`, 1,717 B), which GitHub Pages serves for every
   address with no file. Its markup says how to find a school: by name through
   `/schools/<st>/names/<ab>.txt`, by NCES id through `/schools/ids/<key>.txt`, or from

@@ -243,6 +243,19 @@ describe('the district panel’s view', () => {
     );
   });
 
+  it('names its own page, under its first school’s state where its id names none', () => {
+    expect(view().page).toBe('/districts/mo/kansas-city-33-2916400/');
+    const meta = DIRECTORY.meta;
+    const ids = meta.districts.ids.map((id) => (id === KC33 ? '5900001' : id));
+    const directory = {
+      ...DIRECTORY,
+      meta: { ...meta, districts: { ...meta.districts, ids } },
+      districtIndex: (id: string) => ids.indexOf(id),
+    };
+    expect(view({ id: '5900001', directory }).page).toBe('/districts/mo/kansas-city-33-5900001/');
+    expect(view({ id: '5900001', directory, records: new Map() }).page).toBeUndefined();
+  });
+
   it('lists every school of the district by name, with what it is once its record is read', () => {
     const found = view();
     expect(found.schools.map((row) => [row.id, row.name])).toEqual([
