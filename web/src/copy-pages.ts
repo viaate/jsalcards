@@ -58,9 +58,13 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   districts: 'All districts',
   allPrivate: 'All private schools',
   otherSchools: 'Other public schools',
-  /** A state page's words where the live file could not be read. */
-  whatsClosed: 'What’s closed',
-  closedMissing: 'What is closed is on the live map.',
+  /** The row to the map on a state's page, where the live file could not be read. */
+  closedOnMap: 'See what’s closed on the live map',
+  /** Under the counties of a day, of the state's others; and on its private schools' page. */
+  otherCounties: 'Nothing posted in the other counties.',
+  otherCountiesPrivate: 'Nothing posted for private schools in the other counties.',
+  /** On /schools/, over the states with nothing posted, under those with something. */
+  otherStates: 'Other states',
   /** A district's and a school's section on the districts around it (near.ts). */
   nearHere: 'Near here',
   /** Under it, where some of those districts have something posted: of the rest. */
@@ -415,11 +419,12 @@ const KINDS: Readonly<Record<StatusKey, readonly [one: string, several: string]>
   earlyDismissal: ['an early dismissal', 'early dismissals'],
 };
 
-/** "a, b or c". */
-function listed(words: readonly string[], last: 'and' | 'or'): string {
-  return words.length < 2
-    ? words.join('')
-    : `${words.slice(0, -1).join(', ')} ${last} ${words[words.length - 1] ?? ''}`;
+/** What it says instead of three kinds or four, or of the two longest, whose names would be a line. */
+const MANY_KINDS = 'schedule changes';
+
+/** "Tue, Dec 1" as one piece, so no line of a large sentence ends inside it. */
+function wholeDay(day: string): string {
+  return format.day(day).replace(/ /gu, '\u00a0');
 }
 
 /** How many of a county's or a state's districts and schools have a status: "10 closed", "2 out early". */
@@ -434,8 +439,8 @@ function someOf(some: number, all: number, status: StatusKey): string {
 
 /**
  * A state's first sentence for a day with something posted, and its private schools', with only
- * the kinds that are posted: "60 districts and 3 schools have closings or delays Tue, Dec 1.";
- * "1 private school has a closing Tue, Dec 1."
+ * the kinds that are posted: "60 districts and 3 private schools have closings or delays Tue, Dec
+ * 1."; "1 school has a closing Tue, Dec 1." `privates` where every one of `schools` is private.
  */
 function dayPosted(
   day: string,
@@ -450,13 +455,17 @@ function dayPosted(
     ...count(of.schools, privates ? 'private school' : 'school'),
   ];
   const one = of.districts + of.schools === 1;
-  const what = kinds.map((kind) => KINDS[kind][one ? 0 : 1]);
-  return `${listed(who, 'and')} ${one ? 'has' : 'have'} ${listed(what, one ? 'and' : 'or')} ${format.day(day)}.`;
+  const longest = kinds.length === 2 && !kinds.includes('closed') && !kinds.includes('delayed');
+  const what =
+    kinds.length > 2 || (longest && !one)
+      ? MANY_KINDS
+      : kinds.map((kind) => KINDS[kind][one ? 0 : 1]).join(one ? ' and ' : ' or ');
+  return `${who.join(' and ')} ${one ? 'has' : 'have'} ${what} ${wholeDay(day)}.`;
 }
 
 /** The same with nothing posted: "No closings or delays posted for Mon, Dec 28." */
 function dayClear(day: string, privates: boolean): string {
-  return `No ${privates ? 'private school ' : ''}closings or delays posted for ${format.day(day)}.`;
+  return `No ${privates ? 'private school ' : ''}closings or delays posted for ${wholeDay(day)}.`;
 }
 
 /**

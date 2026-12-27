@@ -12,13 +12,13 @@
 import { copy } from '../copy.ts';
 import type { StatusKey } from '../copy.ts';
 import { format } from '../copy-format.ts';
-import { pagesCopy, pagesFormat } from '../copy-pages.ts';
+import { listFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
 import type { Block } from './lines.ts';
-import { answeredDays, byCounty, countSays, LIST_WHOLE, postLine, rowSays } from './posted.ts';
-import { saidDays, stateAnswer } from './posted.ts';
-import type { DayEntry, Said, StatePosts, UnitPosts } from './posted.ts';
+import { answeredDays, byCounty, countSays, firstPosted, LIST_WHOLE } from './posted.ts';
+import { postLine, rowSays, saidDays, stateAnswer } from './posted.ts';
+import type { DayEntry, FirstPosted, PostedDays, Said, StatePosts, UnitPosts } from './posted.ts';
 import { INDEX_PATH, SITE } from './slug.ts';
 import { tight } from './tight.ts';
 
@@ -100,6 +100,8 @@ export interface DistrictEntry extends DistrictRef {
   readonly town: string | null;
   readonly towns: readonly string[];
   readonly counties: readonly string[];
+  /** Its town again, where another district of its state has the same name: its lists say it. */
+  readonly listTown: string | null;
   readonly status: Block | null;
   readonly chance: Block | null;
   /** When the page last really changed (changes.ts), or null where no build could tell. */
@@ -250,6 +252,8 @@ interface Frame {
    * map shows of no one place.
    */
   readonly app?: string;
+  /** Whether it has rows that unfold: it then remembers which are open (KEEP_FOLDS). */
+  readonly folds?: true;
   /**
    * When the page was built, on the school's clock, shown first so a tool can tell its age. A
    * search engine leaves it out of its result (data-nosnippet), which says what the page is for.
@@ -322,6 +326,8 @@ function page(frame: Frame, css: string): string {
     '<link rel=icon href=/favicon-32.v2.png>',
     `<link rel=stylesheet href=${escapeHtml(css)}>`,
     frame.live === undefined ? '' : `<script src=${escapeHtml(frame.live.script)} defer></script>`,
+    // A module waits for the whole page, so it can stand here and leave the body to what is said.
+    frame.folds === true ? `<script type=module>${KEEP_FOLDS}</script>` : '',
     jsonLdScript(frame.jsonLd),
     tight(
       [
@@ -334,17 +340,27 @@ function page(frame: Frame, css: string): string {
           ? ''
           : `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
         `<main${frame.app === undefined ? ' class="list"' : ''}${frame.live?.attributes ?? ''}>${frame.body}</main>`,
+        // The style sheet sets a list's footer apart; a school's and a district's page has dots.
         `<footer>${[
           link(INDEX_PATH, pagesCopy.schoolsByState),
           link('/', pagesCopy.liveMap),
           link('/?privacy', pagesCopy.privacy),
           link('/?terms', pagesCopy.terms),
-        ].join(DOT)}</footer>`,
-        '</body></html>\n',
+        ].join(frame.app === undefined ? ' ' : DOT)}</footer>`,
       ].join(''),
     ),
+    '</body></html>\n',
   ].join('');
 }
+
+/**
+ * Which rows are unfolded, kept with the page's place in the browser's history: a person who opens
+ * a county, then a district in it, and goes back finds the county open and the place the same,
+ * where the browser has let the page go meanwhile. A row is known by the start of what it stands
+ * under (its day) and its own name. Folding itself needs no script.
+ */
+const KEEP_FOLDS =
+  "const a=[...document.querySelectorAll('details')].map(d=>[d,d.parentNode.firstChild.textContent.slice(0,11)+d.querySelector('span span').firstChild.data]),s=history.state||[];for(const[d,k]of a)s.includes(k)&&(d.open=!0);addEventListener('toggle',()=>history.replaceState(a.filter(([d])=>d.open).map(([,k])=>k),''),!0)";
 
 /** "Updated <time>", in the block's own zone, the time element carrying the file's instant. */
 function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {
@@ -712,8 +728,20 @@ function districtApp(district: DistrictEntry): string {
  */
 const PAUSE = '<span>, </span>';
 
-/** "Alder Valley School District of the City of": NCES's loose end, left off in a list. */
-const LOOSE_END = / of the City of$/u;
+/**
+ * NCES's loose ends, left off a name in a list: "Alder School District of the City of", and what
+ * is left of the county in a long one, cut at 60 letters: "Birch School District No. 4 in the
+ * county of Cedar and St". A district with a number for a name keeps its county, without the state:
+ * "School District No. 3 in the county of Cedar and State of".
+ */
+const LOOSE_END = / (?:of the City of|(?:in|of) the count(?:y|ies)?\b.*)$/iu;
+const LOOSE_STATE = / (?:and|&) State(?: o.*)?$/u;
+const NUMBER_ALONE = /^School District \S+ \S+ /u;
+
+/** A name as a list shows it. */
+export function listName(name: string): string {
+  return name.replace(NUMBER_ALONE.test(name) ? LOOSE_STATE : LOOSE_END, '');
+}
 
 /** Each status's color, by its class. */
 const STATUS_CLASS: Readonly<Record<StatusKey, string>> = {
@@ -731,15 +759,20 @@ function saidMarkup(says: readonly Said[]): string {
   return says.length > 1 ? `<span>${each}</span>` : each;
 }
 
-/** A count at the right of a row, in gray; `of` says of what to whoever does not see the heading. */
-function countMarkup(n: number, of = ''): string {
-  return `<i>${escapeHtml(format.number(n))}${of === '' ? '' : `<span>${escapeHtml(of)}</span>`}</i>`;
+/** How many pages a row leads to, at its right, in gray. */
+function countMarkup(n: number): string {
+  return `<i>${escapeHtml(format.number(n))}</i>`;
 }
 
 /** What a row is for, at its left: its name, and a small line under it. */
 function nameMarkup(name: string, small: string | null, right: string): string {
   const under = small === null ? '' : `${PAUSE}<small>${escapeHtml(small)}</small>`;
-  return `<span>${escapeHtml(name.replace(LOOSE_END, ''))}${under}${right === '' ? '' : PAUSE}</span>${right}`;
+  return `<span>${escapeHtml(listName(name))}${under}${right === '' ? '' : PAUSE}</span>${right}`;
+}
+
+/** A row's small line, of the parts it has: "Fernside · Tue, Dec 1"; or null for none. */
+function smallLine(...parts: readonly (string | null)[]): string | null {
+  return parts.filter((part) => part !== null).join(DOT) || null;
 }
 
 /** A row that opens a page: its name, a small line under it, and what stands at its right. */
@@ -747,9 +780,12 @@ function row(path: string, name: string, small: string | null, right: string): s
   return `<li><a href="${escapeHtml(path)}">${nameMarkup(name, small, right)}</a></li>`;
 }
 
-/** Rows in a list; "go" gives each the arrow of a row that opens another page. */
+/**
+ * Rows in a list; "go" gives each the arrow of a row that opens another page. Safari takes a list
+ * without bullets for no list, unless its role says so.
+ */
 function rowList(rows: readonly string[], go: boolean): string {
-  return `<ul class="${go ? 'rows go' : 'rows'}">${rows.join('')}</ul>`;
+  return `<ul class="${go ? 'rows go' : 'rows'}" role="list">${rows.join('')}</ul>`;
 }
 
 /** A row that unfolds, with the browser's own details element: no script. */
@@ -757,38 +793,68 @@ function fold(title: string, right: string, inner: string): string {
   return `<details><summary><span>${nameMarkup(title, null, right)}</span></summary>${inner}</details>`;
 }
 
-/** Schools as rows: each with its town. */
-function schoolRows(schools: readonly SchoolEntry[]): string {
+/** A page in the list of every page of its kind in the state. */
+interface ListedPage {
+  readonly path: string;
+  readonly name: string;
+  readonly town: string | null;
+}
+
+/**
+ * Every page of a kind as rows: each with its town where its name may not say which it is, and
+ * with the first thing posted for it, and its day, where anything is. Whoever looks a school up
+ * here reads the same as further up.
+ */
+function pageRows(pages: readonly ListedPage[], posted: ReadonlyMap<string, FirstPosted>): string {
   return rowList(
-    schools.map((school) => row(school.path, school.name, school.city, '')),
+    pages.map(({ path, name, town }) => {
+      const first = posted.get(path);
+      if (first === undefined) return row(path, name, town, '');
+      const { says, some } = rowSays(first.posts);
+      return row(path, name, smallLine(town, some, format.day(first.day)), saidMarkup(says));
+    }),
     true,
+  );
+}
+
+/** Schools in such a list: a school's name seldom says which it is, so each has its town. */
+function schoolRows(
+  schools: readonly SchoolEntry[],
+  posted: ReadonlyMap<string, FirstPosted>,
+): string {
+  return pageRows(
+    schools.map(({ path, name, city }) => ({ path, name, town: city })),
+    posted,
   );
 }
 
 /**
  * A day's entries, each with its status: in one list, or where there are many a row for each
- * county, with how many are closed there, that unfolds to them.
+ * county, with how many are closed there, that unfolds to them. `rest` is said under the counties
+ * where the state has more, unless a school whose county is not known may be in one of those.
  */
-function dayList(entries: readonly DayEntry[]): string {
+function dayList(entries: readonly DayEntry[], counties: number, rest: string | null): string {
   const list = (some: readonly DayEntry[]): string =>
     rowList(
       some.map(({ unit, posts }) => {
         const { says, some: count } = rowSays(posts);
-        return row(unit.path, unit.name, count, saidMarkup(says));
+        return row(unit.path, unit.name, smallLine(unit.town, count), saidMarkup(says));
       }),
       false,
     );
-  const counties = entries.length <= LIST_WHOLE ? [] : byCounty(entries);
-  if (counties.length < 2) return list(entries);
-  return counties
-    .map((group) =>
+  const groups = entries.length <= LIST_WHOLE ? [] : byCounty(entries);
+  if (groups.length < 2) return list(entries);
+  const more = groups.length < counties && groups.every(({ county }) => county !== null);
+  return [
+    ...groups.map((group) =>
       fold(
         group.county ?? pagesCopy.noCounty,
         saidMarkup(countSays(group.entries)),
         list(group.entries),
       ),
-    )
-    .join('');
+    ),
+    more && rest !== null ? `<p class="rest">${escapeHtml(rest)}</p>` : '',
+  ].join('');
 }
 
 /**
@@ -797,29 +863,41 @@ function dayList(entries: readonly DayEntry[]): string {
  */
 function postedTop(posted: StatePosts | null, privates: boolean): string {
   if (posted === null) return '';
-  // A line each: a day ends in a number, and the next sentence starts with one.
-  const said = stateAnswer(posted, privates).map(escapeHtml).join(' <br>');
+  const [first = '', ...more] = stateAnswer(posted, privates).map(escapeHtml);
+  const said = [first, ...more.map((text) => `<small>${text}</small>`)].join(' ');
   return `<p class="answer">${said}</p>${updatedLine(posted)}`;
 }
 
 /**
  * Each day something is posted for, whole. A day has its heading, but for the one day the first
- * sentence names alone; its list says the day to a screen reader all the same.
+ * sentence names alone; its list says the day to a screen reader all the same. A day that is over
+ * is one row, with its counts, that unfolds to its list: in the evening tomorrow is the answer.
  */
-function postedDays(posted: StatePosts | null): string {
-  if (posted === null) {
-    return `<section><h2>${escapeHtml(pagesCopy.whatsClosed)}</h2><p>${escapeHtml(pagesCopy.closedMissing)}</p></section>`;
-  }
+function postedDays(posted: StatePosts | null, privates: boolean): string {
+  if (posted === null) return '';
+  const { days, counties } = posted;
   const named = answeredDays(posted);
-  return posted.days
-    .map(({ day, entries }) => {
-      const said = escapeHtml(format.day(day));
-      const alone = posted.days.length === 1 && named.length === 1 && named[0] === day;
-      return alone
-        ? `<section class="day" aria-label="${said}">${dayList(entries)}</section>`
-        : `<section class="day"><h2>${said}</h2>${dayList(entries)}</section>`;
-    })
-    .join('');
+  const rest = privates ? pagesCopy.otherCountiesPrivate : pagesCopy.otherCounties;
+  const markup = ({ day, over, entries }: PostedDays): string => {
+    const said = format.day(day);
+    if (over) {
+      const list = dayList(entries, counties, null);
+      return `<div class="day">${fold(said, saidMarkup(countSays(entries)), list)}</div>`;
+    }
+    const alone = days.length === 1 && named.length === 1 && named[0] === day;
+    return [
+      alone
+        ? `<section class="day" aria-label="${escapeHtml(said)}">`
+        : `<section class="day"><h2>${escapeHtml(said)}</h2>`,
+      `${dayList(entries, counties, rest)}</section>`,
+    ].join('');
+  };
+  return days.map(markup).join('');
+}
+
+/** A row to the map, where the page could not read what is closed. */
+function mapRow(posted: StatePosts | null): string {
+  return posted === null ? rowList([row('/', pagesCopy.closedOnMap, null, '')], true) : '';
 }
 
 export function statePage(state: StateEntry, css: string): string {
@@ -830,24 +908,19 @@ export function statePage(state: StateEntry, css: string): string {
     crumbs: [{ name: pagesCopy.schools, path: INDEX_PATH }],
     here: state.name,
   };
-  const districts = state.districts.map((district) =>
-    row(
-      district.path,
-      district.name,
-      null,
-      countMarkup(
-        district.schools,
-        format.schools(district.schools).slice(format.number(district.schools).length),
-      ),
-    ),
-  );
+  const first = firstPosted(state.posted);
+  const districts = state.districts.map(({ path, name, listTown }) => ({
+    path,
+    name,
+    town: listTown,
+  }));
   const body = [
     `<h1>${escapeHtml(pagesFormat.closingsIn(state.name))}</h1>`,
     postedTop(state.posted, false),
     AREA_BUTTON,
-    postedDays(state.posted),
-    '<section class="all">',
-    fold(pagesCopy.districts, countMarkup(districts.length), rowList(districts, true)),
+    postedDays(state.posted, false),
+    `<section class="all">${mapRow(state.posted)}`,
+    fold(pagesCopy.districts, countMarkup(districts.length), pageRows(districts, first)),
     state.privates.length === 0
       ? ''
       : rowList(
@@ -863,13 +936,15 @@ export function statePage(state: StateEntry, css: string): string {
         ),
     state.others.length === 0
       ? ''
-      : fold(pagesCopy.otherSchools, countMarkup(state.others.length), schoolRows(state.others)),
+      : fold(
+          pagesCopy.otherSchools,
+          countMarkup(state.others.length),
+          schoolRows(state.others, first),
+        ),
     '</section>',
   ].join('');
-  return page(
-    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, state.modified, null), body },
-    css,
-  );
+  const jsonLd = pageLd('CollectionPage', frame.path, state.modified, null);
+  return page({ ...frame, folds: true, jsonLd, body }, css);
 }
 
 export function privatePage(state: StateEntry, css: string): string {
@@ -886,21 +961,27 @@ export function privatePage(state: StateEntry, css: string): string {
   const body = [
     `<h1>${escapeHtml(pagesFormat.privateClosingsIn(state.name))}</h1>`,
     postedTop(state.privatePosted, true),
-    postedDays(state.privatePosted),
-    `<section class="all">${fold(pagesCopy.allPrivate, countMarkup(state.privates.length), schoolRows(state.privates))}</section>`,
+    postedDays(state.privatePosted, true),
+    `<section class="all">${mapRow(state.privatePosted)}`,
+    fold(
+      pagesCopy.allPrivate,
+      countMarkup(state.privates.length),
+      schoolRows(state.privates, firstPosted(state.privatePosted)),
+    ),
+    '</section>',
   ].join('');
-  return page(
-    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, state.privateModified, null), body },
-    css,
-  );
+  const jsonLd = pageLd('CollectionPage', frame.path, state.privateModified, null);
+  return page({ ...frame, folds: true, jsonLd, body }, css);
 }
 
 /** The clock /schools/ tells its time by: most of the country's schools keep it. */
 const INDEX_ZONE = 'America/New_York';
 
 /**
- * The list of states: each with how many of its districts and schools have something posted for
- * the first day its own page lists, and that day; a state with nothing posted has its name alone.
+ * The list of states. Those with something posted come first, under the first day of each that is
+ * not over by its own clock, with how many of its districts and schools have it; the others have
+ * their names alone. Where none has anything, a sentence says so, for the latest day any of them
+ * speaks of: from 3 PM on in the east that is tomorrow, while the west still has today.
  */
 export function indexPage(states: readonly StateEntry[], schools: number, css: string): string {
   const frame = {
@@ -910,20 +991,38 @@ export function indexPage(states: readonly StateEntry[], schools: number, css: s
     crumbs: [],
     here: pagesCopy.schools,
   };
-  const read = states.find(({ posted }) => (posted?.days.length ?? 0) > 0)?.posted ?? null;
-  const rows = states.map((state) => {
-    const first = state.posted?.days[0];
-    return first === undefined
-      ? row(state.path, state.name, null, '')
-      : row(state.path, state.name, format.day(first.day), saidMarkup(countSays(first.entries)));
-  });
+  const days = new Map<string, string[]>();
+  const others: string[] = [];
+  for (const { path, name, posted } of states) {
+    const first = posted?.days.find(({ over }) => !over);
+    if (first === undefined) {
+      others.push(row(path, name, null, ''));
+      continue;
+    }
+    const rows = days.get(first.day) ?? [];
+    days.set(first.day, rows);
+    rows.push(row(path, name, null, saidMarkup(countSays(first.entries))));
+  }
+  const groups = [...days].sort(([a], [b]) => (a < b ? -1 : 1));
+  const read = states.flatMap(({ posted }) => posted ?? []);
+  const last = read
+    .flatMap(({ said }) => said.slice(0, 1))
+    .sort()
+    .at(-1);
+  const list = (heading: string, rows: readonly string[]): string =>
+    rows.length === 0
+      ? ''
+      : `<section class="all"><h2>${escapeHtml(heading)}</h2>${rowList(rows, true)}</section>`;
   const body = [
     `<h1>${escapeHtml(pagesCopy.nearYou)}</h1>`,
     `<p>${escapeHtml(pagesCopy.nearYouLine)}</p>`,
     AREA_BUTTON,
-    `<section><h2>${escapeHtml(pagesCopy.schoolsByState)}</h2>`,
-    read === null ? '' : updatedLine({ at: read.at, timeZone: INDEX_ZONE }),
-    `${rowList(rows, true)}</section>`,
+    groups.length > 0 || last === undefined
+      ? ''
+      : `<p class="answer">${escapeHtml(listFormat.dayClear(last, false))}</p>`,
+    read[0] === undefined ? '' : updatedLine({ at: read[0].at, timeZone: INDEX_ZONE }),
+    ...groups.map(([day, rows]) => list(format.day(day), rows)),
+    list(groups.length === 0 ? pagesCopy.schoolsByState : pagesCopy.otherStates, others),
   ].join('');
   return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
 }
@@ -943,7 +1042,7 @@ header a{font-weight:600;text-decoration:none}
 header+main{padding-top:20px}
 nav ol{display:flex;flex-wrap:wrap;align-items:center;gap:0 .5em;min-height:44px;margin:0 0 8px;padding:0;list-style:none;font-size:14px;color:#bbb}
 nav li+li::before{content:"\\203A";margin-right:.5em}
-nav a{color:#bbb}
+nav a{color:#bbb;text-decoration:none}
 h1{font-size:28px;line-height:1.2;margin:0 0 4px}
 h2{font-size:18px;margin:24px 0 8px}
 h3{font-size:16px;margin:16px 0 4px}
@@ -958,6 +1057,7 @@ dd{margin:0}
 main:not(.list)>${ANSWER_LINE}{margin:12px 0}
 .answer{font-size:20px;line-height:1.35;font-weight:600;margin:12px 0 4px}
 .answer+.at{margin:0 0 16px}
+.answer small{display:block;margin-top:4px;font-size:16px;font-weight:400;color:#bbb}
 .list h1,.answer{text-wrap:balance}
 .area a{display:inline-block;padding:10px 20px;border-radius:999px;background:#fff;color:#000;font-weight:600;text-decoration:none}
 .map a,main:not(.list) a[href^="/?"]{display:inline-block;padding:8px 0;font-weight:600}
@@ -973,19 +1073,24 @@ summary,.rows b,summary b,.all>.rows a{font-weight:600}
 .rows small{display:block;font-size:13px;line-height:1.4;color:#bbb}
 .rows span>b,summary span>b{display:block}
 .rows i,summary i{font-style:normal;font-weight:400;color:#bbb}
-.rows a>span>span,summary>span>span>span,i>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.go a::after,summary>span::after{content:"";flex:none;width:7px;height:7px;margin:0 5px 0 -2px;border:solid #8e8e93;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.rows a>span>span,summary>span>span>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.go a::after,summary>span::after{content:"";flex:none;width:.45em;height:.45em;margin:0 5px 0 -2px;border:solid #8e8e93;border-width:0 2px 2px 0;transform:rotate(-45deg)}
 summary>span::after{margin:-4px 3px 0 0;transform:rotate(45deg)}
 details[open]>summary>span::after{margin-top:4px;transform:rotate(-135deg)}
 details .rows{padding-left:16px}
+details details{margin-left:16px}
+.rest{margin:0;padding:12px 0;border-top:1px solid #2a2a2c;font-size:14px;color:#bbb}
 .closed{color:#7fd4ff}
 .delayed{color:#ffc46b}
 .remote{color:#b79cff}
 .early{color:#fff}
 .day{margin-top:24px}
 .all{margin-top:32px}
+.rows a,summary{-webkit-tap-highlight-color:#ffffff1f}
 summary:focus-visible{outline:0}
 .rows a:focus-visible,summary:focus-visible>span{outline:2px solid #fff;outline-offset:-2px}
-@media(hover:hover){.rows a:hover,summary>span:hover{background:#111}}
 footer{margin-top:32px;padding-top:4px;border-top:1px solid #333;font-size:14px;color:#bbb}
+.list+footer{display:flex;flex-wrap:wrap;gap:0 clamp(8px,12vw - 30px,24px)}
+.list+footer a{color:#bbb;text-decoration:none}
+@media(hover:hover){.rows a:hover,summary>span:hover{background:#111}nav a:hover,footer a:hover{color:#fff}}
 `;

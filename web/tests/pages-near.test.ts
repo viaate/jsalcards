@@ -12,6 +12,7 @@ import { buildPages, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
 import { NEAR_COUNT, NEAR_LISTED_MOST, NEAR_ON_SCHOOL } from '../src/pages/near';
 import { LIST_WHOLE, saidDays } from '../src/pages/posted';
+import { listName } from '../src/pages/render';
 import { idsOf, madeInputs } from './fixtures/made-up';
 import type { MadeRow, World } from './fixtures/made-up';
 
@@ -60,6 +61,9 @@ const mainOf = (html: string): string => /<main[^>]*>.*<\/main>/u.exec(html)?.[0
 
 /** What a list page says above what it folds away at its end. */
 const topOf = (html: string): string[] => lines(mainOf(html).split('<section class=all>')[0] ?? '');
+
+/** What it folds away there. */
+const allOf = (html: string): string[] => lines(mainOf(html).split('<section class=all>')[1] ?? '');
 
 /** A list's rows for the days something is posted for, with the headings of the days. */
 const postedOf = (html: string): string[] => {
@@ -119,8 +123,8 @@ describe('a state’s page says what is closed', () => {
       'Updated Tue, Dec 1, 6:00 AM CST',
       'Show my area',
       'All districts, 2',
-      'Alder Valley, 3 schools',
-      'Birch Creek, 2 schools',
+      'Alder Valley',
+      'Birch Creek',
       'Private schools, 1',
     ]);
     expect(lines(mainOf(htmlOf(files, KANSAS_PRIVATE)))).toEqual([
@@ -150,7 +154,7 @@ describe('a state’s page says what is closed', () => {
     const html = htmlOf(files, KANSAS);
     expect(topOf(html)).toEqual([
       'School closings in Kansas',
-      '2 districts and 1 school have closings, delays or remote days Tue, Dec 1. ' +
+      '2 districts and 1 private school have schedule changes Tue, Dec 1. ' +
         '1 district has a closing and an early dismissal Wed, Dec 2.',
       'Updated Tue, Dec 1, 6:00 AM CST',
       'Show my area',
@@ -158,7 +162,7 @@ describe('a state’s page says what is closed', () => {
       // The online school of it is not counted: the closing is the whole district's.
       'Alder Valley, Closed',
       'Birch Creek, 1 of 2 schools, 2-hour delay',
-      'Cedar Hill Academy, Remote',
+      'Cedar Hill Academy, Exampleton, Remote',
       'Wed, Dec 2',
       'Birch Creek, 1 of 2 closed, 1 of 2 out early',
     ]);
@@ -179,9 +183,90 @@ describe('a state’s page says what is closed', () => {
       'Private school closings in Kansas',
       '1 private school has a remote day Tue, Dec 1.',
       'Updated Tue, Dec 1, 6:00 AM CST',
-      'Cedar Hill Academy, Remote',
+      'Cedar Hill Academy, Exampleton, Remote',
     ]);
-    expect(privates).toMatch(/<section class=day aria-label="Tue, Dec.1"><ul class=rows>/u);
+    expect(privates).toMatch(
+      /<section class=day aria-label="Tue, Dec.1"><ul class=rows role=list>/u,
+    );
+  });
+
+  it('says the same in the list of every district and private school, with its day', () => {
+    const files = small({
+      [TODAY]: [
+        { school: 0, status: 0 },
+        { school: 1, status: 0 },
+        { school: 5, status: 1, shift: 120 },
+      ],
+      [TOMORROW]: [
+        { school: 0, status: 1 },
+        { school: 3, status: 0 },
+        { school: 5, status: 0 },
+      ],
+    });
+    // The first day each has something for, and how much of a district; the rest by name alone.
+    expect(allOf(htmlOf(files, KANSAS))).toEqual([
+      'All districts, 2',
+      'Alder Valley, Tue, Dec 1, Closed',
+      'Birch Creek, 1 of 2 schools · Wed, Dec 2, Closed',
+      'Private schools, 1',
+    ]);
+    expect(allOf(htmlOf(files, KANSAS_PRIVATE))).toEqual([
+      'All private schools, 1',
+      'Cedar Hill Academy, Exampleton · Tue, Dec 1, 2-hour delay',
+    ]);
+    // In the evening, the next day's: a day that is over is no answer.
+    const evening = build(
+      madeInputs(SMALL, '2026-12-01T21:00:00Z', {
+        [TODAY]: [
+          { school: 0, status: 0 },
+          { school: 3, status: 0 },
+        ],
+        [TOMORROW]: [
+          { school: 3, status: 1 },
+          { school: 4, status: 1 },
+        ],
+      }),
+    );
+    expect(allOf(htmlOf(evening, KANSAS))).toEqual([
+      'All districts, 2',
+      'Alder Valley',
+      'Birch Creek, Wed, Dec 2, Delayed',
+      'Private schools, 1',
+    ]);
+  });
+
+  it('tells two schools of one name apart by their towns, and two districts', () => {
+    const world: World = {
+      districts: [
+        { id: '2000001', name: 'Pine Gate' },
+        { id: '2000002', name: 'Pine Gate' },
+        { id: '2000003', name: 'Oak Hollow' },
+      ],
+      schools: [
+        { name: 'One', district: 0, city: 'Fernside' },
+        { name: 'Two', district: 1, city: 'Elmwick' },
+        { name: 'Three', district: 1, city: 'Elmwick' },
+        { name: 'Four', district: 2, city: 'Birchford' },
+        { name: 'Pine Gate Academy', district: null, city: 'Fernside' },
+        { name: 'Pine Gate Academy', district: null, city: 'Elmwick' },
+      ],
+    };
+    const files = build(
+      madeInputs(world, MORNING, {
+        [TODAY]: [1, 3, 4, 5].map((school) => ({ school, status: 0 })),
+      }),
+    );
+    expect(postedOf(htmlOf(files, KANSAS)).sort()).toEqual([
+      'Oak Hollow, Closed',
+      'Pine Gate Academy, Elmwick, Closed',
+      'Pine Gate Academy, Fernside, Closed',
+      'Pine Gate, Elmwick · 1 of 2 schools, Closed',
+    ]);
+    expect(allOf(htmlOf(files, KANSAS)).slice(1, 4).sort()).toEqual([
+      'Oak Hollow, Tue, Dec 1, Closed',
+      'Pine Gate, Elmwick · 1 of 2 schools · Tue, Dec 1, Closed',
+      'Pine Gate, Fernside',
+    ]);
   });
 
   it('colors each status and says it in words, whatever its color', () => {
@@ -197,7 +282,8 @@ describe('a state’s page says what is closed', () => {
       }),
       KANSAS,
     );
-    const rows = [...mainOf(html).matchAll(/<b class=(\w+)>(.*?)<\/b>/gu)];
+    const top = mainOf(html).split('<section class=all>')[0] ?? '';
+    const rows = [...top.matchAll(/<b class=(\w+)>(.*?)<\/b>/gu)];
     expect(rows.map(([, name, text]) => [name, lines(text ?? '')[0]])).toEqual([
       ['closed', '1 of 2 closed'],
       ['delayed', '1 of 2 delayed'],
@@ -220,17 +306,23 @@ describe('a state’s page says what is closed', () => {
       { builtAt: new Date('2026-12-01T13:31:00Z') },
     ]) {
       const files = build({ ...inputs, ...change });
-      expect(topOf(htmlOf(files, KANSAS))).toEqual([
+      expect(lines(mainOf(htmlOf(files, KANSAS)))).toEqual([
         'School closings in Kansas',
         'Show my area',
-        'What’s closed',
-        'What is closed is on the live map.',
+        'See what’s closed on the live map',
+        'All districts, 2',
+        'Alder Valley',
+        'Birch Creek',
+        'Private schools, 1',
       ]);
-      expect(topOf(htmlOf(files, KANSAS_PRIVATE))).toEqual([
+      expect(lines(mainOf(htmlOf(files, KANSAS_PRIVATE)))).toEqual([
         'Private school closings in Kansas',
-        'What’s closed',
-        'What is closed is on the live map.',
+        'See what’s closed on the live map',
+        'All private schools, 1',
+        'Cedar Hill Academy, Exampleton',
       ]);
+      for (const file of [KANSAS, KANSAS_PRIVATE])
+        expect(htmlOf(files, file)).toContain('<li><a href=/><span>See what’s closed');
       // The list of states says nothing either, and every page is still in reach.
       expect(lines(section(htmlOf(files, 'schools/index.html'), 'Schools by state'))).toEqual([
         'Schools by state',
@@ -258,13 +350,13 @@ describe('a state’s page says what is closed', () => {
     );
     expect(topOf(htmlOf(friday, KANSAS))).toEqual([
       'School closings in Kansas',
-      'No closings or delays posted for Fri, Dec 4. 1 school has a closing Mon, Dec 7.',
+      'No closings or delays posted for Fri, Dec 4. 1 private school has a closing Mon, Dec 7.',
       'Updated Fri, Dec 4, 6:00 AM CST',
       'Show my area',
       'Mon, Dec 7',
-      'Cedar Hill Academy, Closed',
+      'Cedar Hill Academy, Exampleton, Closed',
       'Wed, Dec 9',
-      'Cedar Hill Academy, Delayed',
+      'Cedar Hill Academy, Exampleton, Delayed',
     ]);
     // On a Saturday the sentence is Monday's; a day it does not name has its heading.
     const saturday = build(madeInputs(SMALL, '2026-12-05T18:10:00Z', later));
@@ -273,7 +365,7 @@ describe('a state’s page says what is closed', () => {
       'Updated Sat, Dec 5, 12:00 PM CST',
       'Show my area',
       'Wed, Dec 9',
-      'Cedar Hill Academy, Delayed',
+      'Cedar Hill Academy, Exampleton, Delayed',
     ]);
   });
 
@@ -338,6 +430,65 @@ describe('a state’s page says what is closed', () => {
     expect(lines(html)).toContain('Made-up District 001, 1 of 3 closed, 2 of 3 delayed');
   });
 
+  it('lists a district in each county with a closed school of it, and says so of the others', () => {
+    // District 0 has its other school in Elm County, where no other closing is; Fir County's only
+    // district has nothing posted.
+    const world: World = {
+      districts: [...WIDE.districts, { id: '2009999', name: 'Fir Hollow' }],
+      schools: [
+        ...WIDE.schools,
+        { name: 'Second School', district: 0, county: 'Elm County' },
+        { name: 'Third School', district: 0, county: 'Aspen County' },
+        { name: 'Fir Hollow School', district: 400, county: 'Fir County' },
+        ...Array.from({ length: LIST_WHOLE + 1 }, (_, i) => ({
+          name: `Made-up Academy ${String(i)}`,
+          district: null,
+          county: COUNTIES[i % 2] ?? null,
+        })),
+      ],
+    };
+    const at = (rows: readonly MadeRow[], file = KANSAS, day = TODAY, now = MORNING): string[] =>
+      topOf(htmlOf(build(madeInputs(world, now, { [day]: rows })), file));
+    const folds = (some: readonly string[]): string[] =>
+      some.filter((line) => / County, \d|other counties/u.test(line));
+    const rest = 'Nothing posted in the other counties.';
+    const all = at([...closedAt(41), { school: 400, status: 0 }]);
+    expect(folds(all)).toEqual([
+      'Aspen County, 11 closed',
+      'Beech County, 10 closed',
+      'Clover County, 10 closed',
+      'Dogwood County, 10 closed',
+      'Elm County, 1 closed',
+      rest,
+    ]);
+    expect(all[all.indexOf('Elm County, 1 closed') + 1]).toBe(
+      'Made-up District 000, 2 of 3 schools, Closed',
+    );
+    // Its school there has nothing posted: the county is one of the others.
+    expect(folds(at(closedAt(41))).slice(3)).toEqual(['Dogwood County, 10 closed', rest]);
+    // Every county listed: there are no others.
+    const every = [
+      ...closedAt(41),
+      { school: 400, status: 0 as const },
+      { school: 402, status: 0 as const },
+    ];
+    expect(folds(at(every)).slice(4)).toEqual(['Elm County, 1 closed', 'Fir County, 1 closed']);
+    // A list short enough to read whole says nothing of counties, nor does a day that is over.
+    expect(folds(at(closedAt(LIST_WHOLE)))).toEqual([]);
+    expect(folds(at(closedAt(41), KANSAS, TODAY, '2026-12-01T21:00:00Z')).at(-1)).toBe(
+      'Dogwood County, 10 closed',
+    );
+    // The private schools' page speaks for them alone.
+    const academies = world.schools.flatMap(({ district }, school): MadeRow[] =>
+      district === null ? [{ school, status: 0 }] : [],
+    );
+    expect(folds(at(academies, KANSAS_PRIVATE))).toEqual([
+      'Aspen County, 21 closed',
+      'Beech County, 20 closed',
+      'Nothing posted for private schools in the other counties.',
+    ]);
+  });
+
   it('is one list where no county is known, and puts the unknown ones last where some are', () => {
     const at = (world: World): string =>
       htmlOf(build(madeInputs(world, MORNING, { [TODAY]: closedAt(41) })), KANSAS).split(
@@ -350,6 +501,13 @@ describe('a state’s page says what is closed', () => {
     expect(
       [...some.matchAll(/<summary>(.*?)<\/summary>/gu)].map((m) => lines(m[1] ?? '')[0]),
     ).toEqual(['Aspen County, 31 closed', 'No county listed, 10 closed']);
+    // One of those may be in any county, so nothing is said of the others.
+    const more = at({
+      ...WIDE,
+      schools: wide((i) => (i < 10 ? null : i < 50 ? 'Aspen County' : 'Beech County')).schools,
+    });
+    expect(more).toContain('No county listed');
+    expect(more).not.toContain('class=rest');
   });
 
   it('says how much of a district is closed, and Closed from half of it on', () => {
@@ -413,12 +571,12 @@ describe('a state’s page says what is closed', () => {
       expect(postedOf(at(rows(3)))).toEqual([`Birch Creek, ${part}`]);
       expect(topOf(at(rows(3)))[1]).toBe(`1 district has ${says} Tue, Dec 1.`);
       expect(topOf(at(rows(3, 5)))[1]).toBe(
-        `1 district and 1 school have ${status === 2 ? 'remote days' : 'early dismissals'} Tue, Dec 1.`,
+        `1 district and 1 private school have ${status === 2 ? 'remote days' : 'early dismissals'} Tue, Dec 1.`,
       );
     }
   });
 
-  it('puts tomorrow first from 3 PM on, by the build’s clock', () => {
+  it('is about tomorrow from 3 PM on, by the build’s clock, with the day that is over in one row', () => {
     const days = {
       [TODAY]: [
         { school: 0, status: 0 as const },
@@ -432,37 +590,47 @@ describe('a state’s page says what is closed', () => {
     };
     // 2:59 PM in Kansas, and 3:00.
     expect(at('2026-12-01T20:59:00Z')).toEqual([
-      '1 district has a closing Tue, Dec 1. 1 school has a delay Wed, Dec 2.',
+      '1 district has a closing Tue, Dec 1. 1 private school has a delay Wed, Dec 2.',
       'Tue, Dec 1',
       'Alder Valley, Closed',
       'Wed, Dec 2',
-      'Cedar Hill Academy, Delayed',
+      'Cedar Hill Academy, Exampleton, Delayed',
     ]);
     expect(at('2026-12-01T21:00:00Z')).toEqual([
-      '1 school has a delay Wed, Dec 2. 1 district has a closing Tue, Dec 1.',
+      '1 private school has a delay Wed, Dec 2.',
       'Wed, Dec 2',
-      'Cedar Hill Academy, Delayed',
-      'Tue, Dec 1',
+      'Cedar Hill Academy, Exampleton, Delayed',
+      'Tue, Dec 1, 1 closed',
       'Alder Valley, Closed',
     ]);
     // A list never stands under a sentence about another day without its own.
     expect(at('2026-12-01T21:00:00Z', { [TODAY]: days[TODAY] })).toEqual([
-      'No closings or delays posted for Wed, Dec 2. 1 district has a closing Tue, Dec 1.',
-      'Tue, Dec 1',
+      'No closings or delays posted for Wed, Dec 2.',
+      'Tue, Dec 1, 1 closed',
       'Alder Valley, Closed',
     ]);
+    // That row unfolds, to counties where there are many, and every link is in the page.
+    const html = htmlOf(
+      build(madeInputs(WIDE, '2026-12-01T21:00:00Z', { [TODAY]: closedAt(41) })),
+      KANSAS,
+    );
+    const over = /<div class=day>.*?<\/div>/u.exec(html)?.[0] ?? '';
+    expect(over).toMatch(
+      /^<div class=day><details><summary><span><span>Tue, Dec.1<span>, <\/span>/u,
+    );
+    expect(over.match(/<details>/gu)).toHaveLength(1 + COUNTIES.length);
+    expect(over.match(/<li><a href=\/districts\//gu)).toHaveLength(41);
+    expect(html).not.toContain('<section class=day');
     expect(at('2026-12-01T21:00:00Z', {})).toEqual([
       'No closings or delays posted for Wed, Dec 2.',
     ]);
     // Tomorrow's alone, in the evening: the sentence has its day.
     expect(at('2026-12-01T21:00:00Z', { [TOMORROW]: days[TOMORROW] })).toEqual([
-      '1 school has a delay Wed, Dec 2.',
-      'Cedar Hill Academy, Delayed',
+      '1 private school has a delay Wed, Dec 2.',
+      'Cedar Hill Academy, Exampleton, Delayed',
     ]);
     // A build just past midnight, with files of just before it: the day over is still over.
-    expect(at('2026-12-02T06:05:00Z')[0]).toBe(
-      '1 school has a delay Wed, Dec 2. 1 district has a closing Tue, Dec 1.',
-    );
+    expect(at('2026-12-02T06:05:00Z')[0]).toBe('1 private school has a delay Wed, Dec 2.');
   });
 
   it('tells a state of two zones by the clock most of its schools keep', () => {
@@ -495,22 +663,37 @@ describe('a state’s page says what is closed', () => {
           KANSAS,
         ),
       ).slice(1, 3);
-    const order = (first: string, last: string): string =>
-      `1 district has a closing ${first}. 1 district has a closing ${last}.`;
-    expect(at('2026-12-01T20:59:00Z', 1)).toEqual([
-      order('Tue, Dec 1', 'Wed, Dec 2'),
-      'Updated Tue, Dec 1, 2:49 PM CST',
-    ]);
+    const both = '1 district has a closing Tue, Dec 1. 1 district has a closing Wed, Dec 2.';
+    expect(at('2026-12-01T20:59:00Z', 1)).toEqual([both, 'Updated Tue, Dec 1, 2:49 PM CST']);
     // 3:00 PM on Central time, 2:00 on Mountain.
-    expect(at('2026-12-01T21:00:00Z', 1)[0]).toBe(order('Wed, Dec 2', 'Tue, Dec 1'));
+    expect(at('2026-12-01T21:00:00Z', 1)[0]).toBe('1 district has a closing Wed, Dec 2.');
     // With all of them on Mountain time, it is not yet 3.
-    expect(at('2026-12-01T21:00:00Z', 0)).toEqual([
-      order('Tue, Dec 1', 'Wed, Dec 2'),
-      'Updated Tue, Dec 1, 1:50 PM MST',
-    ]);
+    expect(at('2026-12-01T21:00:00Z', 0)).toEqual([both, 'Updated Tue, Dec 1, 1:50 PM MST']);
   });
 
   it('leaves the loose end off a name, on these lists alone', () => {
+    for (const [name, says] of [
+      ['Alder School District of the City of', 'Alder School District'],
+      ['Alder School District No. 4 in the county of Cedar and', 'Alder School District No. 4'],
+      ['Alder School District No. 12 in the county of Ced', 'Alder School District No. 12'],
+      ['Alder Joint District No. 3J of the counties of Cedar a', 'Alder Joint District No. 3J'],
+      ['Alder School District No. 26 Jt. of the count', 'Alder School District No. 26 Jt.'],
+      ['Alder School District in the Counties of Cedar and Bir', 'Alder School District'],
+      // Its number alone would not say which it is.
+      [
+        'School District No. 3 in the county of Cedar and State of',
+        'School District No. 3 in the county of Cedar',
+      ],
+      [
+        'School District N. 14 in the county of Cedar & State of Colo',
+        'School District N. 14 in the county of Cedar',
+      ],
+      ['School District No. R-4 in the county of Cedar', null],
+      // Whole names.
+      ['Board of Education of the City of Alder', null],
+      ['Alder County and State Line Academy', null],
+    ] as const)
+      expect(listName(name)).toBe(says ?? name);
     const world: World = {
       ...SMALL,
       districts: [
@@ -522,7 +705,7 @@ describe('a state’s page says what is closed', () => {
       madeInputs(world, MORNING, { [TODAY]: [0, 1].map((school) => ({ school, status: 0 })) }),
     );
     expect(postedOf(htmlOf(files, KANSAS))).toEqual(['Alder School District, Closed']);
-    expect(lines(htmlOf(files, KANSAS))).toContain('Alder School District, 3 schools');
+    expect(lines(htmlOf(files, KANSAS))).toContain('Alder School District, Tue, Dec 1, Closed');
     expect(htmlOf(files, KANSAS)).not.toContain('City of<');
     const own = page(files, 'districts/ks/alder-school-district-of-the-city-of-2000001');
     expect(own).toContain('<h1>Alder School District of the City of</h1>');
@@ -540,17 +723,15 @@ describe('a state’s page says what is closed', () => {
     const all = /<section class=all>.*<\/section>/u.exec(htmlOf(files, KANSAS))?.[0] ?? '';
     expect(lines(all)).toEqual([
       'All districts, 2',
-      'Alder Valley, 3 schools',
-      'Birch Creek, 2 schools',
+      'Alder Valley',
+      'Birch Creek',
       'Private schools, 1',
       'Other public schools, 1',
       'Prairie State School, Fernside',
     ]);
-    // The number alone is seen; its word is for whoever hears it.
-    expect(all).toContain('<span>Alder Valley<span>, </span></span><i>3<span> schools</span></i>');
     expect(all.match(/<details>/gu)).toHaveLength(2);
     // Each row that opens a page has the arrow that says so.
-    expect(all.match(/<ul class="rows go">/gu)).toHaveLength(3);
+    expect(all.match(/<ul class="rows go" role=list>/gu)).toHaveLength(3);
     expect([...all.matchAll(/href=([^>]+)>/gu)].map((m) => m[1])).toEqual([
       '/districts/ks/alder-valley-2000001/',
       '/districts/ks/birch-creek-2000002/',
@@ -575,6 +756,8 @@ describe('a state’s page says what is closed', () => {
         const doc = new DOMParser().parseFromString(html, 'text/html');
         for (const list of doc.querySelectorAll('ul,ol')) {
           expect([...list.children].every((item) => item.tagName === 'LI')).toBe(true);
+          // Safari drops the list a style without bullets is on, but for its role.
+          if (list.tagName === 'UL') expect(list.getAttribute('role')).toBe('list');
         }
         for (const fold of doc.querySelectorAll('details')) {
           expect(fold.firstElementChild?.tagName).toBe('SUMMARY');
@@ -595,10 +778,50 @@ describe('a state’s page says what is closed', () => {
               part.firstElementChild?.tagName === 'H2',
           ).toBe(true);
         }
-        // Folding needs no script: the page has none but its data.
-        expect([...doc.scripts].map((script) => script.type)).toEqual(['application/ld+json']);
+        // Its data, and on a page with folds the few lines that remember which are open.
+        expect([...doc.scripts].map(({ type }) => type)).toEqual([
+          ...(file === 'schools/index.html' ? [] : ['module']),
+          'application/ld+json',
+        ]);
       }
     }
+  });
+
+  it('opens again what was open when a person comes back, by its day and its name', () => {
+    const rows = closedAt(60);
+    const html = (now: string, today: readonly MadeRow[]): string =>
+      htmlOf(build(madeInputs(WIDE, now, { [TODAY]: today, [TOMORROW]: rows })), KANSAS);
+    /** The page as the browser opens it, with what its history kept; and which rows are open. */
+    const opened = (page: string): { folds: HTMLDetailsElement[]; open: () => string[] } => {
+      const doc = new DOMParser().parseFromString(page, 'text/html');
+      const script = doc.querySelector('script[type=module]')?.textContent ?? '';
+      document.body.innerHTML = doc.querySelector('main')?.outerHTML ?? '';
+      window.eval(`{${script}}`);
+      const folds = [...document.querySelectorAll('details')];
+      const open = (): string[] =>
+        folds
+          .filter((fold) => fold.open)
+          .map((fold) =>
+            [fold.parentElement, fold].map((part) => lines(part?.outerHTML ?? '')[0]).join(': '),
+          );
+      return { folds, open };
+    };
+    history.replaceState(null, '');
+    const first = opened(html(MORNING, rows));
+    expect(first.open()).toEqual([]);
+    // The second county of the second day.
+    const county = first.folds[COUNTIES.length + 1];
+    if (county === undefined) throw new Error('no such fold');
+    county.open = true;
+    county.dispatchEvent(new Event('toggle'));
+    // Built again meanwhile, with one more district closed today: the same row, by its name.
+    expect(
+      opened(html(MORNING, closedAt(61)))
+        .open()
+        .map((line) => line.replace(/\u00a0/gu, ' ')),
+    ).toEqual(['Wed, Dec 2: Beech County, 15 closed']);
+    history.replaceState(null, '');
+    document.body.innerHTML = '';
   });
 
   it('moves its lastmod for a new closing, never for the hour or for a storm’s name', () => {
@@ -657,9 +880,10 @@ describe('a state’s page says what is closed', () => {
 });
 
 describe('the list of states says what is closed in each', () => {
-  const rowsOf = (html: string): string[] => lines(section(html, 'Schools by state'));
+  /** All of it under the button. */
+  const rowsOf = (html: string): string[] => lines(mainOf(html)).slice(3);
 
-  it('counts what each state’s own page lists for its first day, with the day', () => {
+  it('puts those with something posted first, by day, counted as each one’s own page does', () => {
     const files = road({
       [TODAY]: [
         // Kansas: two closed, one delayed, one with a part of it closed; Missouri: nothing today.
@@ -672,13 +896,14 @@ describe('the list of states says what is closed in each', () => {
     });
     const html = htmlOf(files, 'schools/index.html');
     expect(rowsOf(html)).toEqual([
-      'Schools by state',
       'Updated Tue, Dec 1, 7:00 AM EST',
-      'Kansas, Tue, Dec 1, 2 closed, 1 delayed, 1 remote',
-      'Missouri, Wed, Dec 2, 1 out early',
+      'Tue, Dec 1',
+      'Kansas, 2 closed, 1 delayed, 1 remote',
+      'Wed, Dec 2',
+      'Missouri, 1 out early',
     ]);
     // The same count as its own page's sentence: 2 + 1 + 1.
-    expect(topOf(htmlOf(files, KANSAS))[1]).toMatch(/^3 districts and 1 school have /u);
+    expect(topOf(htmlOf(files, KANSAS))[1]).toMatch(/^3 districts and 1 private school have /u);
     expect(topOf(htmlOf(files, 'schools/mo/index.html'))[1]).toBe(
       'No closings or delays posted for Tue, Dec 1. 1 district has an early dismissal Wed, Dec 2.',
     );
@@ -686,12 +911,33 @@ describe('the list of states says what is closed in each', () => {
     expect(html).toContain(
       '<span><b class=closed>2 closed</b><span>, </span><b class=delayed>1 delayed</b><span>, </span><b class=remote>',
     );
-    expect(html).toContain('<ul class="rows go"><li><a href=/schools/ks/>');
+    expect(html).toContain('<ul class="rows go" role=list><li><a href=/schools/ks/>');
+    // A state with nothing posted goes under the others, by its name alone.
+    const one = htmlOf(road({ [TODAY]: [{ school: 7, status: 0 }] }), 'schools/index.html');
+    expect(rowsOf(one)).toEqual([
+      'Updated Tue, Dec 1, 7:00 AM EST',
+      'Tue, Dec 1',
+      'Missouri, 1 closed',
+      'Other states',
+      'Kansas',
+    ]);
   });
 
-  it('has the names alone where nothing is posted, and no time and no count', () => {
+  it('says so where nothing is posted, with the day and the time it was read', () => {
     const html = htmlOf(road({}), 'schools/index.html');
-    expect(rowsOf(html)).toEqual(['Schools by state', 'Kansas', 'Missouri']);
+    expect(rowsOf(html)).toEqual([
+      'No closings or delays posted for Tue, Dec 1.',
+      'Updated Tue, Dec 1, 7:00 AM EST',
+      'Schools by state',
+      'Kansas',
+      'Missouri',
+    ]);
+    // Where no live file could be read it says neither.
+    expect(rowsOf(htmlOf(road({}, { closings: null }), 'schools/index.html'))).toEqual([
+      'Schools by state',
+      'Kansas',
+      'Missouri',
+    ]);
     expect(topOf(html).slice(0, 3)).toEqual([
       'School closings near you',
       'See which schools near you are closed, delayed or remote.',
@@ -704,24 +950,47 @@ describe('the list of states says what is closed in each', () => {
   });
 
   it('turns to tomorrow with each state’s own clock', () => {
-    const days = {
-      [TODAY]: [0, 7].map((school) => ({ school, status: 0 as const })),
-      [TOMORROW]: [0, 7].map((school) => ({ school, status: 1 as const })),
-    };
+    const today = [0, 7].map((school) => ({ school, status: 0 as const }));
+    const tomorrow = [0, 7].map((school) => ({ school, status: 1 as const }));
     // Kansas on Mountain time here, Missouri on Central: at 3:10 PM there it is 2:10 PM here.
-    const files = build(
-      madeInputs(ROAD, '2026-12-01T21:10:00Z', days, {
-        zone: (district) => (district < 5 || district > 10 ? 'America/Denver' : 'America/Chicago'),
-      }),
-    );
-    expect(rowsOf(htmlOf(files, 'schools/index.html')).slice(2)).toEqual([
-      'Kansas, Tue, Dec 1, 1 closed',
-      'Missouri, Wed, Dec 2, 1 delayed',
+    const at = (builtAt: string, days: Readonly<Record<string, readonly MadeRow[]>>): string[] => {
+      const files = build(
+        madeInputs(ROAD, builtAt, days, {
+          zone: (district) =>
+            district < 5 || district > 10 ? 'America/Denver' : 'America/Chicago',
+        }),
+      );
+      return rowsOf(htmlOf(files, 'schools/index.html')).filter(
+        (line) => !line.startsWith('Updated'),
+      );
+    };
+    expect(at('2026-12-01T21:10:00Z', { [TODAY]: today, [TOMORROW]: tomorrow })).toEqual([
+      'Tue, Dec 1',
+      'Kansas, 1 closed',
+      'Wed, Dec 2',
+      'Missouri, 1 delayed',
     ]);
+    // A day that is over is no number here, with nothing for the next.
+    expect(at('2026-12-01T21:10:00Z', { [TODAY]: today })).toEqual([
+      'Tue, Dec 1',
+      'Kansas, 1 closed',
+      'Other states',
+      'Missouri',
+    ]);
+    // Over in every state; and where the first of them alone is past it, nothing being posted.
+    const none = [
+      'No closings or delays posted for Wed, Dec 2.',
+      'Schools by state',
+      'Kansas',
+      'Missouri',
+    ];
+    expect(at('2026-12-01T22:10:00Z', { [TODAY]: today })).toEqual(none);
+    expect(at('2026-12-01T21:10:00Z', {})).toEqual(none);
   });
 });
 
 describe('the words of the lists', () => {
+  const plain = (text: string): string => text.replace(/\u00a0/gu, ' ');
   const kinds = STATUS_KEYS.flatMap((_, i) =>
     STATUS_KEYS.slice(i).map((_key, n) => STATUS_KEYS.slice(i, i + n + 1)),
   );
@@ -743,26 +1012,36 @@ describe('the words of the lists', () => {
     const words = [
       ...said.map(([, text]) => text),
       ...[false, true].map((privates) => listFormat.dayClear(TODAY, privates)),
+      ...[pagesCopy.closedOnMap, pagesCopy.otherCounties, pagesCopy.otherCountiesPrivate],
+      pagesCopy.otherStates,
       ...STATUS_KEYS.flatMap((status) => [
         listFormat.counted(1200, status),
         listFormat.someOf(1, 1200, status),
       ]),
     ];
     for (const text of words) expect(problems(text), text).toEqual([]);
-    // Twelve words for the two kinds a storm brings; more only where a third and a fourth are named.
-    for (const [n, text] of said) {
-      const count = text.split(/\s/u).length;
-      expect(count, text).toBeLessThanOrEqual(n <= 2 ? 14 : 18);
-    }
+    // Twelve words for the closings and delays a storm brings, thirteen where the schools are
+    // private; one kind with a longer name takes one more, and more than that is not named.
+    const wordsIn = (text: string): number => text.split(/\s/u).length;
+    for (const [n, text] of said) expect(wordsIn(text), text).toBeLessThanOrEqual(n < 3 ? 14 : 12);
+    const storm = (privates: boolean): string =>
+      listFormat.dayPosted(TODAY, { districts: 174, schools: 42 }, ['closed', 'delayed'], privates);
+    expect(plain(storm(false))).toBe(
+      '174 districts and 42 schools have closings or delays Tue, Dec 1.',
+    );
+    expect(plain(storm(true))).toBe(
+      '174 districts and 42 private schools have closings or delays Tue, Dec 1.',
+    );
+    expect([wordsIn(storm(false)), wordsIn(storm(true))]).toEqual([12, 13]);
     expect(
-      listFormat.dayPosted(TODAY, { districts: 174, schools: 42 }, ['closed', 'delayed'], false),
-    ).toBe('174 districts and 42 schools have closings or delays Tue, Dec 1.');
-    expect(listFormat.dayPosted(TODAY, { districts: 0, schools: 1200 }, STATUS_KEYS, true)).toBe(
-      '1,200 private schools have closings, delays, remote days or early dismissals Tue, Dec 1.',
-    );
-    expect(listFormat.dayPosted(TODAY, { districts: 1, schools: 0 }, STATUS_KEYS, false)).toBe(
-      '1 district has a closing, a delay, a remote day and an early dismissal Tue, Dec 1.',
-    );
+      plain(listFormat.dayPosted(TODAY, { districts: 0, schools: 1200 }, STATUS_KEYS, true)),
+    ).toBe('1,200 private schools have schedule changes Tue, Dec 1.');
+    expect(
+      plain(listFormat.dayPosted(TODAY, { districts: 1, schools: 0 }, STATUS_KEYS, false)),
+    ).toBe('1 district has schedule changes Tue, Dec 1.');
+    // The day never breaks over two lines.
+    expect(storm(false)).toContain('Tue,\u00a0Dec\u00a01.');
+    expect(listFormat.dayClear(TODAY, false)).toContain('Tue,\u00a0Dec\u00a01.');
   });
 
   it('name a status short, and count it', () => {
@@ -1023,9 +1302,9 @@ describe('every page is a few clicks from the list of states', () => {
 
 /** A page's first sentence: under its name, and on a school's or a district's page what it is. */
 const answerIn = (html: string): string | null =>
-  /<h1>[^<]*<\/h1>(?:<p class=answer>|<p>(?:[^<]|<a |<\/a>)*<\/p><p>)((?:[^<]|<br>)*)<\/p>/u
+  /<h1>[^<]*<\/h1>(?:<p class=answer>|<p>(?:[^<]|<a |<\/a>)*<\/p><p>)((?:[^<]|<\/?small>)*)<\/p>/u
     .exec(html)?.[1]
-    ?.replace(/<br>/gu, '')
+    ?.replace(/<\/?small>/gu, '')
     .replace(/\u00a0/gu, ' ') ?? null;
 const head = (html: string, tag: 'title' | 'h1'): string =>
   new RegExp(`<${tag}>(.*?)</${tag}>`, 'u').exec(html)?.[1] ?? '';
@@ -1065,8 +1344,12 @@ describe('titles and first sentences answer the question', () => {
 
   it('counts a state’s districts and schools for the day, and for the next where any are posted', () => {
     expect(answerIn(storm.get('schools/ks/index.html') ?? '')).toBe(
-      '2 districts and 1 school have closings, delays or remote days Tue, Dec 1. ' +
+      '2 districts and 1 private school have schedule changes Tue, Dec 1. ' +
         '1 district has an early dismissal Wed, Dec 2.',
+    );
+    // The first is the answer; the next day's is smaller, under it.
+    expect(storm.get('schools/ks/index.html')).toMatch(
+      /Dec.1\. <small>1 district has [^<]+<\/small><\/p>/u,
     );
     expect(answerIn(storm.get('schools/ks/private/index.html') ?? '')).toBe(
       '1 private school has a remote day Tue, Dec 1.',

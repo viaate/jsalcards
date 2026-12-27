@@ -242,11 +242,12 @@ test.describe('the open site', () => {
     for (const width of [320, 393, 1280]) {
       await page.setViewportSize({ width, height: 700 });
       await page.goto(`${site}/schools/`);
-      // What a screen reader says of a row: its state, the day and what is posted for it.
+      // What a screen reader says of a row: its state and what is posted there, under the day; its
+      // name alone once that day is over in Kansas, at 3 PM.
       const kansas = page.getByRole('link', { name: /^Kansas/u });
-      await expect(kansas).toHaveAccessibleName(
-        new RegExp(`^Kansas ?, ${day.replace(/\s/gu, '\\s')} ?, 1 closed$`, 'u'),
-      );
+      const over = (await page.locator('h2').first().textContent()) === pagesCopy.schoolsByState;
+      if (!over) await expect(page.locator('h2').first()).toHaveText(day);
+      await expect(kansas).toHaveAccessibleName(over ? 'Kansas' : /^Kansas ?, 1 closed$/u);
       await expect(page.getByRole('link', { name: 'Missouri', exact: true })).toBeVisible();
       const fits = async (): Promise<void> => {
         const small = await page.evaluate(() => ({
@@ -261,26 +262,54 @@ test.describe('the open site', () => {
       await fits();
       await kansas.click();
       await expect(page).toHaveURL(`${site}/schools/ks/`);
-      const row = page.locator('section.day').getByRole('link');
-      await expect(row).toHaveAccessibleName(/^Shawnee Mission Public Schools ?, 1 of 4 closed$/u);
+      // A day that is over is one row, that unfolds to its list.
+      if (over) await page.locator('.day > details > summary', { hasText: day }).click();
+      const row = page.locator('.day').getByRole('link');
+      await expect(row).toHaveAccessibleName(/, 1 of 4 closed$/u);
       // Blue, as the map paints it, and the row a finger's height; its commas are out of sight.
       await expect(row.locator('b')).toHaveCSS('color', 'rgb(127, 212, 255)');
       expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(52);
       expect((await row.locator('span span').first().boundingBox())?.width).toBeLessThanOrEqual(1);
       await fits();
       // The state's districts, folded away; the keyboard opens them as a tap does.
-      const all = page.locator('section.all');
-      await expect(all.getByRole('link', { name: /^Shawnee Mission/u })).toBeHidden();
+      const all = page.locator('.all > details');
+      const said = all.locator('a');
+      await expect(said).toBeHidden();
       const fold = all.locator('summary', { hasText: pagesCopy.districts });
       await fold.focus();
       await page.keyboard.press('Enter');
-      await expect(all.getByRole('link', { name: /^Shawnee Mission/u })).toHaveAccessibleName(
-        /^Shawnee Mission Public Schools ?, \d+ schools$/u,
-      );
+      // There it says the same, with the day.
+      await expect(said).toBeVisible();
+      if (!over) await expect(said).toHaveAccessibleName(/\d ?, 1 of 4 closed$/u);
       await fits();
       await fold.click();
-      await expect(all.getByRole('link', { name: /^Shawnee Mission/u })).toBeHidden();
+      await expect(said).toBeHidden();
     }
+    await context.close();
+  });
+
+  test('a person who goes back to a list finds open what they had opened', async ({ browser }) => {
+    // The back button loads the page anew here: Playwright's browser keeps none it has left.
+    const context = await browser.newContext({
+      viewport: { width: 393, height: 500 },
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.goto(`${site}/schools/ks/`);
+    const fold = page.locator('details', { hasText: pagesCopy.districts });
+    await expect(fold).not.toHaveAttribute('open');
+    await fold.locator('summary').click();
+    const other = page.getByRole('link', { name: pagesCopy.schoolsByState });
+    await other.scrollIntoViewIfNeeded();
+    const place = (): Promise<number> => page.evaluate(() => Math.round(scrollY));
+    const left = await place();
+    expect(left).toBeGreaterThan(0);
+    await other.click();
+    await expect(page).toHaveURL(`${site}/schools/`);
+    await page.goBack();
+    await expect(page).toHaveURL(`${site}/schools/ks/`);
+    await expect(fold).toHaveAttribute('open');
+    await expect.poll(place).toBe(left);
     await context.close();
   });
 
@@ -343,7 +372,7 @@ test.describe('the open site', () => {
     await expect(still.locator('main a')).toHaveText(['Live map', 'Schools by state']);
     await still.getByRole('link', { name: 'Schools by state' }).click();
     await expect(still.locator('h1')).toHaveText('School closings near you');
-    await expect(still.locator('h2').first()).toHaveText('Schools by state');
+    await expect(still).toHaveURL(`${site}/schools/`);
     await still.goBack();
     expect(still.url()).toBe(`${site}${guess}`);
     await plain.close();
@@ -402,7 +431,7 @@ test.describe('the open site', () => {
     // The map's menu leads to them, state by state, down to a school, which opens in the map.
     await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
     await page.locator('aside.menu').getByRole('link', { name: frontLinksCopy.schools }).click();
-    await expect(page.locator('h2').first()).toHaveText(frontLinksCopy.schools);
+    await expect(page.locator('h1')).toHaveText(pagesCopy.nearYou);
     await expect(page).toHaveURL(`${site}/schools/`);
     await page.getByRole('link', { name: /^Kansas\b/u }).click();
     await expect(page.locator('h1')).toHaveText('School closings in Kansas');

@@ -38,6 +38,8 @@ export interface Posted {
   readonly reason: string | null;
   /** A delay's length alone, without when it starts ("2-hour delay"), likewise. */
   readonly delay: string | null;
+  /** The schools that have it, by position in the directory. */
+  readonly schools: readonly number[];
 }
 
 /** What the closings file says of a district or a school. */
@@ -78,23 +80,23 @@ export function unitPosts(
   try {
     const today = format.localDay(at, timeZone);
     const counted = schools.filter((s) => !virtual(s) || context.listed.has(s)).length;
-    const found = new Map<LocalDate, Map<StatusKey, StatusRow[]>>();
+    const found = new Map<LocalDate, Map<StatusKey, Map<number, StatusRow>>>();
     for (const school of schools) {
       if (!context.listed.has(school)) continue;
       for (const { day, row } of postedRows(statusAt(context, school, timeZone, at), today)) {
-        const statuses = found.get(day) ?? new Map<StatusKey, StatusRow[]>();
+        const statuses = found.get(day) ?? new Map<StatusKey, Map<number, StatusRow>>();
         found.set(day, statuses);
         const key = statusKey(row.status);
-        const rows = statuses.get(key) ?? [];
-        statuses.set(key, rows);
-        rows.push(row);
+        const having = statuses.get(key) ?? new Map<number, StatusRow>();
+        statuses.set(key, having.set(school, row));
       }
     }
     const posts: Posted[] = [];
     for (const day of [...found.keys()].sort()) {
       for (const status of STATUS_KEYS) {
-        const rows = found.get(day)?.get(status);
-        if (rows === undefined) continue;
+        const having = found.get(day)?.get(status);
+        if (having === undefined) continue;
+        const rows = [...having.values()];
         posts.push({
           day,
           status,
@@ -103,6 +105,7 @@ export function unitPosts(
           detail: shared(rows.map(rowDetail)),
           reason: shared(rows.map(rowReason)),
           delay: shared(rows.map(rowDelay)),
+          schools: [...having.keys()],
         });
       }
     }
@@ -195,9 +198,12 @@ function mostPosted(unit: UnitPosts, day: LocalDate): PostedDay {
 export interface ListedUnit {
   readonly name: string;
   readonly path: string;
+  /** Its county: for a district, the one most of its schools are in. */
   readonly county: string | null;
-  /** Whether it is a district, or a school outside one. */
-  readonly district: boolean;
+  /** Its town, where its name may not say which it is: a school's, and a district's that shares its name. */
+  readonly town: string | null;
+  /** A district, or a school outside one, private or public. */
+  readonly kind: 'district' | 'private' | 'public';
   readonly posts: UnitPosts | null;
 }
 
@@ -205,22 +211,39 @@ export interface ListedUnit {
 export interface DayEntry {
   readonly unit: ListedUnit;
   readonly posts: readonly Posted[];
+  /**
+   * The counties it is listed under on a long day: its own, and each that a school of it with
+   * something posted is in, so a parent there finds it too. None where no county is known.
+   */
+  readonly counties: readonly string[];
 }
 
 /** A day of a state's list, with everyone who has something posted for it. */
 export interface PostedDays {
   readonly day: LocalDate;
+  /** Whether its school day is over by the state's clock at the build. */
+  readonly over: boolean;
   readonly entries: readonly DayEntry[];
+}
+
+/** What a state's list is told by, besides its units. */
+export interface StatePlace {
+  /** The state's own clock: the one most of its schools keep; null where none is known. */
+  readonly timeZone: string | null;
+  /** How many counties its schools are in. */
+  readonly counties: number;
+  /** The county of a school, by its position in the directory. */
+  readonly countyOf: (school: number) => string | null;
 }
 
 /** What is posted across a state, by day. */
 export interface StatePosts {
   readonly at: Date;
-  /** The state's own clock: the one most of its schools keep. */
   readonly timeZone: string;
-  /** The days its first sentence speaks of (saidDays), in the order its page gives days in. */
+  readonly counties: number;
+  /** The days its first sentence speaks of: today and the next school day (saidDays), but none that is over. */
   readonly said: readonly LocalDate[];
-  /** Each day something is posted for, in that order; empty where nothing is. */
+  /** Each day something is posted for, those that are over last; empty where nothing is. */
   readonly days: readonly PostedDays[];
 }
 
@@ -234,7 +257,7 @@ const SCHOOL_DAY_ENDS_HOUR = 15;
  */
 export function statePosts(
   units: readonly ListedUnit[],
-  timeZone: string | null,
+  { timeZone, counties, countyOf }: StatePlace,
   now: Date,
 ): StatePosts | null {
   const at = units.find(({ posts }) => posts !== null)?.posts?.at;
@@ -245,21 +268,46 @@ export function statePosts(
     for (const post of unit.posts?.posts ?? []) {
       by.set(post.day, [...(by.get(post.day) ?? []), post]);
     }
-    for (const [day, posts] of by) days.set(day, [...(days.get(day) ?? []), { unit, posts }]);
+    for (const [day, posts] of by) {
+      const places = [unit.county, ...posts.flatMap(({ schools }) => schools.map(countyOf))];
+      const known = new Set(places.filter((county) => county !== null));
+      days.set(day, [...(days.get(day) ?? []), { unit, posts, counties: [...known] }]);
+    }
   }
   const today = format.localDay(now, timeZone);
   const ended = localHour(now, timeZone) >= SCHOOL_DAY_ENDS_HOUR;
-  const inOrder = (some: Iterable<LocalDate>): LocalDate[] => {
-    const over = (day: LocalDate): boolean => day < today || (ended && day === today);
-    const sorted = [...some].sort();
-    return [...sorted.filter((day) => !over(day)), ...sorted.filter(over)];
-  };
+  const over = (day: LocalDate): boolean => day < today || (ended && day === today);
+  const listed = [...days]
+    .map(([day, entries]): PostedDays => ({ day, over: over(day), entries }))
+    .sort((a, b) => Number(a.over) - Number(b.over) || (a.day < b.day ? -1 : 1));
   return {
     at,
     timeZone,
-    said: inOrder(saidDays(format.localDay(at, timeZone))),
-    days: inOrder(days.keys()).map((day) => ({ day, entries: days.get(day) ?? [] })),
+    counties,
+    said: saidDays(format.localDay(at, timeZone)).filter((day) => !over(day)),
+    days: listed,
   };
+}
+
+/** What a unit has posted for a day. */
+export interface FirstPosted {
+  readonly day: LocalDate;
+  readonly posts: readonly Posted[];
+}
+
+/**
+ * What each unit has posted for the first day that is not over, by its page's address: what its
+ * row in the list of every district or private school says.
+ */
+export function firstPosted(posted: StatePosts | null): ReadonlyMap<string, FirstPosted> {
+  const first = new Map<string, FirstPosted>();
+  for (const { day, over, entries } of posted?.days ?? []) {
+    if (over) continue;
+    for (const { unit, posts } of entries) {
+      if (!first.has(unit.path)) first.set(unit.path, { day, posts });
+    }
+  }
+  return first;
 }
 
 /** The days a state's first sentence names: the first it speaks of, and the next where something is posted for it. */
@@ -269,18 +317,21 @@ export function answeredDays(posted: StatePosts): LocalDate[] {
   );
 }
 
-/** A state's first sentence, or its private schools', for each of those days. */
+/**
+ * A state's first sentence, or its private schools', for each of those days. Schools that are all
+ * private are called so, or "174 districts and 42 schools" reads as if only 42 schools were closed.
+ */
 export function stateAnswer(posted: StatePosts, privates: boolean): string[] {
   return answeredDays(posted).map((day) => {
     const entries = posted.days.find((listed) => listed.day === day)?.entries ?? [];
     if (entries.length === 0) return listFormat.dayClear(day, privates);
-    const districts = entries.filter(({ unit }) => unit.district).length;
+    const districts = entries.filter(({ unit }) => unit.kind === 'district').length;
     const has = new Set(entries.flatMap(({ posts }) => posts.map(({ status }) => status)));
     return listFormat.dayPosted(
       day,
       { districts, schools: entries.length - districts },
       STATUS_KEYS.filter((status) => has.has(status)),
-      privates,
+      entries.every(({ unit }) => unit.kind !== 'public'),
     );
   });
 }
@@ -353,15 +404,20 @@ export function postedKey(posted: StatePosts | null): string | null {
 /** The most entries a day lists in one run; a longer day is folded by county, whole. */
 export const LIST_WHOLE = 40;
 
-/** A day's entries by county, by name, with those whose county is not known last (null). */
+/**
+ * A day's entries by county, by name, with those whose county is not known last (null). A district
+ * with something posted in two counties is under both.
+ */
 export function byCounty(
   entries: readonly DayEntry[],
 ): { readonly county: string | null; readonly entries: readonly DayEntry[] }[] {
   const groups = new Map<string | null, DayEntry[]>();
   for (const entry of entries) {
-    const group = groups.get(entry.unit.county);
-    if (group === undefined) groups.set(entry.unit.county, [entry]);
-    else group.push(entry);
+    for (const county of entry.counties.length === 0 ? [null] : entry.counties) {
+      const group = groups.get(county);
+      if (group === undefined) groups.set(county, [entry]);
+      else group.push(entry);
+    }
   }
   return [...groups.entries()]
     .map(([county, group]) => ({ county, entries: group }))

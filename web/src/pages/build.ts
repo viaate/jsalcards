@@ -46,11 +46,12 @@ import type { ChanceUnit, LiveInputs } from './lines.ts';
 import { middleOf, NEAR_LISTED_MOST, NEAR_ON_SCHOOL, nearFinder } from './near.ts';
 import type { Spot } from './near.ts';
 import { districtBlock, postedKey, saidOf, statePosts, unitPosts } from './posted.ts';
-import type { ListedUnit, UnitPosts } from './posted.ts';
+import type { ListedUnit, StatePlace, UnitPosts } from './posted.ts';
 import {
   districtPage,
   gradesOf,
   indexPage,
+  listName,
   placeOf,
   privatePage,
   schoolPage,
@@ -537,23 +538,28 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     (i) => `${districtBase[i]?.name ?? ''}\u0000${districtBase[i]?.state ?? ''}`,
     (i) => [`NCES ${districtBase[i]?.id ?? ''}`],
   );
+  // Names two districts of a state have alike, as its lists show them: each has its town there.
+  const listed = districtBase.map(({ name, state }) => `${listName(name)}\u0000${state}`);
+  const once = new Set<string>();
+  const twice = new Set(listed.filter((name) => once.has(name) || !once.add(name)));
   /** What a district's schools have posted, each by its id. */
   const membersKey = (posts: ReadonlyMap<number, UnitPosts>): unknown =>
     [...posts].map(([i, own]) => [records[i]?.id, own.posts.map(saidOf)]);
   const districts: DistrictEntry[] = districtBase.map((district, i) => {
     const extra = districtTaken[i] === 0 ? [] : [`NCES ${district.id}`];
     const { id, name, path, past, chance, status, memberPosts, towns, counties } = district;
-    const listed = district.members.map((school) => [school.path, school.name, school.city]);
+    const own = district.members.map((school) => [school.path, school.name, school.city]);
     return {
       ...district,
       extra,
+      listTown: twice.has(listed[i] ?? '') ? district.town : null,
       modified: changes.see(
         id,
         path,
         {
           status: status === null ? null : shortKey([status.key, membersKey(memberPosts)]),
           chance: chance?.key ?? null,
-          facts: factsKey([name, path, past, listed, extra, towns, counties]),
+          facts: factsKey([name, path, past, own, extra, towns, counties]),
         },
         chance?.chance,
       ),
@@ -563,7 +569,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     name: district.name,
     path: district.path,
     county: mostOf(district.members.map((school) => school.county)),
-    district: true,
+    town: district.listTown,
+    kind: 'district',
     posts: districtPosts.get(district.index) ?? null,
   });
   /** A school outside a district, on its state's list. */
@@ -571,7 +578,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     name: school.name,
     path: school.path,
     county: school.county,
-    district: false,
+    town: school.city,
+    kind: school.kind === 'private' ? 'private' : 'public',
     posts: unitPosts(context, [school.index], -1),
   });
 
@@ -601,19 +609,23 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         .sort(byName);
       const privateListed = privates.map(schoolListed);
       // Its own clock, which decides whether its school day is over: most of its schools'.
-      const zone = mostOf(
-        found.schools.map((school) =>
-          schoolZoneOf(context, school.index, records[school.index]?.district?.index ?? -1),
+      const place: StatePlace = {
+        timeZone: mostOf(
+          found.schools.map((school) =>
+            schoolZoneOf(context, school.index, records[school.index]?.district?.index ?? -1),
+          ),
         ),
-      );
+        counties: new Set(found.schools.flatMap(({ county }) => county ?? [])).size,
+        countyOf: (school) => records[school]?.county ?? null,
+      };
       const posted = statePosts(
         [...inState.map(districtListed), ...privateListed, ...others.map(schoolListed)].sort(
           byName,
         ),
-        zone,
+        place,
         raw.builtAt,
       );
-      const privatePosted = statePosts(privateListed, zone, raw.builtAt);
+      const privatePosted = statePosts(privateListed, place, raw.builtAt);
       const named = (some: readonly { readonly path: string; readonly name: string }[]): unknown =>
         some.map(({ path, name }) => [path, name]);
       return {
@@ -632,7 +644,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
           chance: null,
           facts: shortKey([
             named(others),
-            inState.map(({ path, name, schools }) => [path, name, schools]),
+            inState.map(({ path, name, listTown }) => [path, name, listTown]),
             privates.length,
           ]),
         }),
