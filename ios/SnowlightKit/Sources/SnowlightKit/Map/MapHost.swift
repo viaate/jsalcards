@@ -128,8 +128,9 @@ final class MapHost {
     var track: MapTrack {
         watch.track
     }
-    /// Behind a panel at a phone's foot, what a tap where no school is does on the page the finger is on, and the
-    /// place in the middle of the map that is seen there (Map/MapPad.swift).
+    /// Behind a panel, what a tap where no school is does on the page the finger is on, and the place in the middle
+    /// of the map that is seen there: at a phone's foot as the finger comes down (Map/MapPad.swift), on the open
+    /// iPhone Duo as the page says where its map stands.
     var emptyTap: MapEmptyTap?
     /// Hears that place, and how close the map is, before the page does anything: the Map tab then opens there.
     var opensThere: ((MapPlace, Double) -> Void)?
@@ -276,6 +277,7 @@ final class MapHost {
     func measured(_ stand: MapStand) {
         if stand.columns == Columns.two {
             hear(on: nil)
+            emptyTap = stand.tapped.map { act in MapEmptyTap(middle: stand.middle, act: act) }
         }
         watch.marker = stand.marker
         watch.columns = stand.columns
@@ -390,7 +392,7 @@ final class MapHost {
     /// A tap on the map where no school is, with no card open.
     @MainActor
     func tappedEmpty() {
-        guard watch.columns == Columns.one, let map = watch.map, let page = emptyTap, let act = page.act else {
+        guard let map = watch.map, let page = emptyTap, let act = page.act else {
             return
         }
         let middle: CLLocationCoordinate2D = map.convert(page.middle, toCoordinateFrom: map)
@@ -456,12 +458,22 @@ final class WholeCountry: ObservableObject {
 /// The window behind a panel, and the point the school's marker stands at in it, as the page
 /// that shows the map measures them (Map/SchoolMap.swift); no point where the page shows the whole
 /// country (Pick/CountryMap.swift).
-struct MapStand: Equatable {
+struct MapStand {
     let layout: MapLayout
     let marker: CGPoint?
     /// One for the strip over a panel, where the map shows the towns around the school; two for the
     /// open iPhone Duo's whole window.
     var columns: Columns = Columns.two
+    /// What a tap where no school is does on the open iPhone Duo; nil for nothing.
+    var tapped: (() -> Void)?
+
+    /// The middle of the room the window's insets leave.
+    var middle: CGPoint {
+        CGPoint(
+            x: (layout.leading + layout.width - layout.trailing) / 2,
+            y: (layout.top + layout.height - layout.bottom) / 2
+        )
+    }
 }
 
 /// A place the one map view is shown: it adds the host's view as its subview, filling it.

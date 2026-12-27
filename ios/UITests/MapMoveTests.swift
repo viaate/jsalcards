@@ -145,6 +145,45 @@ final class MapMoveTests: XCTestCase {
         app.terminate()
     }
 
+    /// The open iPhone Duo, whose map fills the window beside the panel, drawn small on this phone, with no tabs:
+    /// once a finger has moved it, a tap on empty map opens the Map tab there too.
+    @MainActor
+    func testATapOnTheOpenDuosMovedMapOpensTheMapTab() throws {
+        let app = start("ui-move-open", ["-tour.room", "open", "-tour.row", "shown"])
+        let start = stands(app, "open, the map stands at the school")
+        let place = emptyWhenOpen(start)
+        drag(from: place, by: CGVector(dx: -20, dy: 60), in: app)
+        _ = moves(app, from: start, "open, a finger moves the map") { now in now.midY - start.midY > 35 }
+        XCTAssertTrue(back(app).waitForExistence(timeout: 10), "open, the button back is there")
+        XCTAssertTrue(grabber(app).exists, "open, beside My School's panel")
+
+        spot(place, in: app).tap()
+        goes(back(app), "open, a tap on empty map leaves My School")
+        XCTAssertTrue(app.buttons["Map layers"].firstMatch.waitForExistence(timeout: 20), "open, for the Map tab")
+        app.terminate()
+    }
+
+    /// Behind Call it on the open Duo a tap on empty map does nothing, as on every phone.
+    @MainActor
+    func testATapOnTheOpenDuosMapBehindCallItDoesNothing() throws {
+        let app = start("ui-move-open-callit", ["-tour.screen", "callit", "-tour.callit", "picked", "-tour.room", "open", "-tour.row", "shown"])
+        let callout = saying("Synthetic Middle School B, 64%", in: app)
+        XCTAssertTrue(callout.waitForExistence(timeout: 20), "open, the map stands at the school behind Call it")
+        let start: CGFloat = stillTop(callout)
+        let place = emptyWhenOpen(callout.frame)
+        drag(from: place, by: CGVector(dx: -20, dy: 60), in: app)
+        XCTAssertTrue(back(app).waitForExistence(timeout: 20), "open, a finger moves the map behind Call it")
+        let moved: CGFloat = stillTop(callout)
+        XCTAssertGreaterThan(moved - start, 35, "as far as it goes")
+
+        spot(place, in: app).tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(app.buttons["Call it"].firstMatch.isSelected, "open, a tap on empty map leaves Call it there")
+        XCTAssertEqual(stillTop(callout), moved, accuracy: 0.5, "open, and its map where it was")
+        XCTAssertTrue(back(app).exists)
+        app.terminate()
+    }
+
     /// Kept over the tabs, and one map with Call it's: moved there by the same finger, and back by the same button.
     @MainActor
     func testTheMovedMapStaysOverTheTabsAndMovesBehindCallIt() throws {
@@ -194,6 +233,11 @@ extension MapMoveTests {
     @MainActor
     private func grabber(_ app: XCUIApplication) -> XCUIElement {
         app.buttons["Lower the panel"].firstMatch
+    }
+
+    /// Empty map in the open Duo's small room, clear of the callout and of the marker under it.
+    private func emptyWhenOpen(_ callout: CGRect) -> CGVector {
+        CGVector(dx: callout.midX, dy: callout.maxY + 90)
     }
 
     /// The callout: the school's name with what is posted, in one element.

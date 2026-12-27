@@ -8,7 +8,7 @@
 // them on (Map/MapPad.swift). It reaches a little below the panel's top edge, so the
 // panel's round corners have map behind them, and no farther: what the panel covers is never
 // drawn. In that strip the map stands far enough out to show the towns around the school and their lights
-// (`MapStand.columns`), and a tap on it over My School where no school is opens the Map tab (Panel/PanelStage.swift). Once
+// (`MapStand.columns`). A tap on it over My School where no school is opens the Map tab (Panel/PanelStage.swift). Once
 // the panel has been let down it runs on to the window's foot (PanelPlace.mapFoot). On the closed iPhone Duo Beside the map, where the panel stops at the system's side controls, it
 // runs on under them to the window's foot, as the Duo's drawings have it; and on the open one, where
 // the panel floats over it, it fills the window.
@@ -28,6 +28,8 @@ struct SchoolMap: View {
     let place: PanelPlace
     /// Whether the panel has been taken off its rest since the page was made.
     let isFree: Bool
+    /// What a tap on it where no school is does on the open iPhone Duo; nil for nothing. On a phone the pad says it.
+    let tapped: (() -> Void)?
 
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -66,7 +68,8 @@ struct SchoolMap: View {
                 ? MapLayout(width: width, height: height, top: 0, leading: 0, bottom: 0, trailing: 0)
                 : place.countryLayout(windowWidth: width, windowHeight: height),
             marker: CGPoint(x: place.markerX, y: place.markerY),
-            columns: place.floating == nil ? Columns.one : Columns.two
+            columns: place.floating == nil ? Columns.one : Columns.two,
+            tapped: tapped
         )
     }
 }

@@ -42,7 +42,7 @@ struct PanelStage<Content: View>: View {
     let foot: CGFloat
     /// Whether the page ends at the tab bar's top edge and does not run on behind its glass.
     let endsAtBar: Bool
-    /// Called at a tap on the map over the panel at the window's foot, where no school is; nil where one does nothing.
+    /// Called at a tap on the map where no school is; nil where one does nothing.
     let tapped: (() -> Void)?
     let content: Content
 
@@ -78,7 +78,7 @@ struct PanelStage<Content: View>: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            MapWindow(place: place, callout: callout, marker: marker, isFree: isFree)
+            MapWindow(place: place, callout: callout, marker: marker, isFree: isFree, tapped: tapped)
             if let floating = place.floating {
                 GlassPanel(floating: floating, kept: kept) {
                     content

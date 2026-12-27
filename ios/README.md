@@ -1212,9 +1212,9 @@ the callout (the name, then what its chip means, "62% chance of no school Tuesda
 one element: "62% chance of no school Tuesday" for the number, its sign and the line under them, and, under
 D1b, the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. What is drawn
 short is read whole, "6 to 9 inches" for "6 to 9 in" and "4 hours 46 minutes" for "4h 46m"
-(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (62: the six of S1
+(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (64: the six of S1
 to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's twelve, the twelve on Pick,
-Search, the saved schools and the next day's Why, the eight on the map, the five that move the map behind My School and Call it, the four that drag the panels, the two of "How cooked are you" and the two on an iPad). Under
+Search, the saved schools and the next day's Why, the eight on the map, the seven that move the map behind My School and Call it, the four that drag the panels, the two of "How cooked are you" and the two on an iPad). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line, what happens next, the button "Try again" and the grabber; under the update line, the closed screen's elements and the
 line as one more.
@@ -3659,7 +3659,7 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   runs, over the tabs and a fold; another home school or a new start begins at the school.
 - *A tap on the map behind My School* that means a school opens its card, or comes closer to several, as on the
   Map tab. One where no school is opens the Map tab, as the card of the schools around does, and that map then opens at
-  the place this one shows (not on the open Duo). Over the plain ground, with no live map, a drag is the page's.
+  the place this one shows, on the open Duo too. Over the plain ground, with no live map, a drag is the page's.
 - My School and Call it, and on the open Duo Settings, Pick and Search, draw over the same one map
   view. The page shown last holds it, and only the page that holds it says its look and where it stands (`MapSlotView`): opening one takes the
   map from the other only while it is shown, and news for a page behind the tabs changes nothing on

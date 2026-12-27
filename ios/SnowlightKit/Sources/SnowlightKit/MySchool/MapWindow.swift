@@ -49,6 +49,8 @@ struct MapWindow: View {
     /// Whether the panel at the window's foot has been taken off its rest, so that the map shows
     /// under where it stood (Panel/PanelStage.swift).
     var isFree: Bool = false
+    /// What a tap on the open iPhone Duo's map where no school is does; nil for nothing.
+    var tapped: (() -> Void)?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.mapBehind) private var mapBehind
@@ -66,7 +68,7 @@ struct MapWindow: View {
             // The live map, once the school's place on it is known, and on the open Duo from the
             // start (Map/SchoolMap.swift).
             if let host = mapBehind {
-                SchoolMap(host: host, place: place, isFree: isFree)
+                SchoolMap(host: host, place: place, isFree: isFree, tapped: tapped)
             }
             // Under the system's time at the top; on the open Duo, whose time stands at the side
             // and whose panel floats, there is none (duo/NOTES.md, round 6b, change 9).
