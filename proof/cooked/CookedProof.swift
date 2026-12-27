@@ -1,77 +1,106 @@
 import XCTest
 
-/// "How cooked are you", photographed from its page's top to its foot on the smallest phone and on a usual one, by the picture tour's
-/// own launches on made-up schools, with the share sheet each picture opens. Nothing is read or sent.
+/// A try, on one branch only: the chosen tab over the black card, over light ground and back, in each way of Tour/BarTry.swift, with
+/// what the bar says of itself; then the pages, whose own controls must stay as they are.
 final class CookedProof: XCTestCase {
     private let app = XCUIApplication()
     private let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["OUT"] ?? "/tmp/proof")
     private let mark = ProcessInfo.processInfo.environment["MARK"] ?? ""
+    private let ways = (ProcessInfo.processInfo.environment["WAYS"] ?? "now,proxy,live,primary,label,style,scheme,shown,look,none").split(separator: ",").map(String.init)
 
     override func setUp() {
         continueAfterFailure = true
     }
 
+    private var told: URL { out.appendingPathComponent("bar-now.txt") }
+
     private func shot(_ name: String) {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: out.appendingPathComponent(mark + name + ".png"))
+        try? FileManager.default.removeItem(at: out.appendingPathComponent(mark + name + ".txt"))
+        try? FileManager.default.copyItem(at: told, to: out.appendingPathComponent(mark + name + ".txt"))
     }
 
-    private func tour(_ name: String, _ words: [String]) {
-        app.launchArguments = ["-tour.name", "ui-" + name] + words
+    private func tour(_ way: String, _ words: [String]) {
+        app.launchArguments = ["-tour.name", "ui-try", "-tour.bar", way] + words
+        app.launchEnvironment["BAR_OUT"] = told.path
         app.launch()
-        sleep(3)
+        sleep(2)
     }
 
     private func drag(_ share: Double) {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.8))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.8 - share)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: share > 0 ? 0.8 : 0.4))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: (share > 0 ? 0.8 : 0.4) - share)), withVelocity: .slow, thenHoldForDuration: 0.1)
         sleep(1)
     }
 
-    private static let night = ["-tour.screen", "myschool", "-tour.fixture", "tour-night", "-tour.read", "live"]
-    private static let closed = ["-tour.screen", "myschool", "-tour.fixture", "tour-closed-next", "-tour.read", "live"]
+    private static let night = ["-tour.screen", "myschool", "-tour.fixture", "tour-night", "-tour.read", "live", "-tour.habit", "2"]
+    private static let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
 
-    private func pages(_ all: [(String, [String])], steps: Int) {
-        for (name, words) in all {
-            tour(name, words)
-            for step in 0..<steps {
-                shot("\(name)-\(step)")
-                drag(step == 0 ? 0.15 : 0.4)
+    func testTheBar() {
+        for way in ways {
+            tour(way, Self.night)
+            if way == ways.first {
+                let bar = app.tabBars.firstMatch
+                if bar.exists {
+                    let all = bar.buttons.allElementsBoundByIndex.map { "\($0.label) \($0.frame)" }
+                    try? (["bar \(bar.frame)", "app \(app.frame)"] + all).joined(separator: "\n").write(to: out.appendingPathComponent(mark + "frames.txt"), atomically: true, encoding: .utf8)
+                }
+            }
+            shot("\(way)-rest")
+            drag(0.38)
+            shot("\(way)-up")
+            drag(-0.38)
+            shot("\(way)-back")
+            tour(way, Self.night + Self.large)
+            shot("\(way)-large")
+            drag(0.38)
+            shot("\(way)-largeup")
+        }
+    }
+
+    /// The counts of all five places, none of them over two lines.
+    func testTheCounts() {
+        for place in 1...5 {
+            for (size, words) in [("", []), ("-xxxl", Self.large)] {
+                tour("now", ["-tour.screen", "myschool", "-tour.fixture", "tour-night", "-tour.read", "live", "-tour.habit", String(place)] + words)
+                drag(0.38)
+                shot("counts-\(place)\(size)")
             }
         }
     }
 
-    func testTheBlock() {
-        pages([1, 3, 5].map { ("night-\($0)", Self.night + ["-tour.habit", String($0)]) } + [("closed-1", Self.closed + ["-tour.habit", "1"])], steps: 3)
-    }
-
-    /// The other places, the open button, another school's page and the why.
-    func testTheRest() {
-        pages([
-            ("night-2", Self.night + ["-tour.habit", "2"]), ("night-4", Self.night + ["-tour.habit", "4"]),
-            ("shapes", Self.night + ["-tour.habit", "1", "-tour.habitShow", "open"]),
-            ("page", ["-tour.screen", "settings", "-tour.page", "tour-night", "-tour.habit", "2"]),
-            ("why", ["-tour.screen", "myschool", "-tour.fixture", "tour-before", "-tour.read", "live", "-tour.habit", "5", "-tour.why", "rows"]),
-        ], steps: 3)
-    }
-
-    /// The largest text of all, whose page is long.
-    func testLargest() {
-        pages([("largest", Self.night + ["-tour.habit", "1"]), ("largest-shapes", Self.night + ["-tour.habit", "3", "-tour.habitShow", "open"])], steps: 6)
-    }
-
-    /// iOS's own sheet, over each picture.
-    func testTheSheet() {
-        for name in ["Story", "Group chat"] {
-            tour("sheet", Self.night + ["-tour.habit", "1"])
-            let show = app.buttons["Show a friend"].firstMatch
-            XCTAssertTrue(show.waitForExistence(timeout: 20))
-            for _ in 0..<8 where !show.isHittable || show.frame.maxY > app.frame.maxY - 110 { drag(0.2) }
-            show.tap()
-            let shape = app.buttons[name].firstMatch
-            XCTAssertTrue(shape.waitForExistence(timeout: 20))
-            shape.tap()
+    /// The pages, as they are now and with the tint on each of them.
+    func testThePages() {
+        for way in ["now", "proxy"] {
+            tour(way, ["-tour.screen", "settings", "-tour.schools", "two"])
+            shot("page-settings-\(way)")
+            drag(0.4)
+            shot("page-settings2-\(way)")
+            tour(way, ["-tour.screen", "callit", "-tour.callit", "picked"])
+            shot("page-callit-\(way)")
+            tour(way, ["-tour.screen", "settings", "-tour.page", "tour-night", "-tour.habit", "2"])
+            shot("page-school-\(way)")
+            tour(way, ["-tour.screen", "myschool", "-tour.fixture", "tour-before", "-tour.read", "live", "-tour.habit", "5", "-tour.why", "rows"])
+            shot("page-why-\(way)")
+            tour(way, ["-tour.screen", "search", "-tour.schools", "two", "-tour.recent", "shown"])
+            shot("page-search-\(way)")
+            let field = app.searchFields.firstMatch
+            if field.waitForExistence(timeout: 5) {
+                field.tap()
+                sleep(1)
+                field.typeText("syn")
+                sleep(1)
+                shot("page-searched-\(way)")
+            }
+            tour(way, ["-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "storm"])
             sleep(4)
-            shot("sheet-\(name == "Story" ? "story" : "chat")")
+            shot("page-map-\(way)")
+            for menu in app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'map' OR label CONTAINS[c] 'layer'")).allElementsBoundByIndex where menu.isHittable && menu.frame.minX > app.frame.width / 2 && menu.frame.maxY < app.frame.height * 0.85 {
+                menu.tap()
+                sleep(1)
+                shot("page-mapmenu-\(way)")
+                break
+            }
         }
     }
 }

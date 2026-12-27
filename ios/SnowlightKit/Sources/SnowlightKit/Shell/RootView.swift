@@ -122,6 +122,7 @@ public struct RootView: View {
         // A launch of the picture tour first puts the look it asks for where the app
         // keeps its own choice, so that the app then reads it as it would on any launch.
         Tour.prepare()
+        BarTry.prepare()
         #endif
         _appearance = StateObject(wrappedValue: AppearanceStore())
         _outside = StateObject(wrappedValue: OutsideScreenStore())
@@ -622,6 +623,7 @@ public struct RootView: View {
     private var tabs: some View {
         TabView(selection: $selection) {
             Tab(value: ScreenID.mySchool) {
+                Group {
                 if let shown = school, !schools.chosen.allLost {
                     MySchoolScreen(
                         model: shown,
@@ -639,24 +641,33 @@ public struct RootView: View {
                 } else {
                     EmptyTab(model: model.mySchool)
                 }
+                }
+                .modifier(BarTryPage())
             } label: {
                 tabLabel(model.tabs.mySchool, ScreenID.mySchool, GlyphName.schoolFill, GlyphName.schoolLine)
             }
             Tab(value: ScreenID.map) {
+                Group {
                 mapPage
+                }
+                .modifier(BarTryPage())
             } label: {
                 tabLabel(model.tabs.map, ScreenID.map, GlyphName.mapFill, GlyphName.mapLine)
             }
             Tab(value: ScreenID.callIt) {
+                Group {
                 if (callIt.model == nil && schools.chosen.hasNone) || schools.chosen.allLost {
                     noSchool(model.callIt, GlyphName.pickLine)
                 } else {
                     CallItPage(game: callIt, plain: model.callIt, start: RootView.callItStart)
                 }
+                }
+                .modifier(BarTryPage())
             } label: {
                 tabLabel(model.tabs.callIt, ScreenID.callIt, GlyphName.pickFill, GlyphName.pickLine)
             }
             Tab(value: ScreenID.settings) {
+                Group {
                 SettingsScreen(
                     model: model.settings,
                     choose: { choice in
@@ -668,11 +679,14 @@ public struct RootView: View {
                     schools: savedActions,
                     behind: school
                 )
+                }
+                .modifier(BarTryPage())
             } label: {
                 tabLabel(model.tabs.settings, ScreenID.settings, GlyphName.gearFill, GlyphName.gearLine)
             }
             // The system gives this tab its own place beside the bar, and its symbol.
             Tab(value: ScreenID.search, role: .search) {
+                Group {
                 SearchTab(
                     model: model.search,
                     search: find,
@@ -693,6 +707,8 @@ public struct RootView: View {
                         schools.clearRecent()
                     }
                 )
+                }
+                .modifier(BarTryPage())
             }
         }
     }
@@ -822,6 +838,7 @@ public struct RootView: View {
     /// compiler reads each on its own.
     private var shell: some View {
         tabs
+        .modifier(BarTryBar())
         .modifier(SchoolPageCover(days: days, pages: pagesOfSchools))
         .environment(\.schoolPages, pagesOfSchools)
         // The button of a page whose data cannot be reached, on My School and on any school's page.
