@@ -147,7 +147,7 @@ struct GlyphName {
     }
 
     #if DEBUG
-    var tryImage: Image {
+    @MainActor var tryImage: Image {
         BarTry.image(name) ?? tabImage
     }
     #endif
