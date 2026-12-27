@@ -408,6 +408,10 @@ class Reader:
                 run = self._api_json(
                     f"/repos/{self.repository}/actions/runs/{live.run_id}", missing_ok=True
                 )
+                if run is not None and (not isinstance(run, dict) or "status" not in run):
+                    raise DeployedEditionError(
+                        f"GitHub API: workflow run {live.run_id} is of an unexpected shape"
+                    )
             except DeployedEditionError as error:
                 raise UnsettledDeployError(
                     f"whether the deploy has ended is not known (its state is {live.state!r}): "

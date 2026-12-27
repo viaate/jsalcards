@@ -468,12 +468,13 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   s for a question whose every try is slow. For a new deploy the artifacts' downloads follow,
   whose links are on that API too; they have their own time (above). One of the first two left
   unanswered ends the check, and so does the run of a deploy in progress, which is taken to be
-  still in progress; the last equal verdict stands for its 30 minutes, and after them passes are
-  refused and the files still stand. With no list of the artifacts the site's own files are read.
-  A pass checks twice (while it reads and before it publishes), so an API that is slow all the
-  time holds one up for 11 minutes 20 s. Every try beats the pulse, 70 s apart at most, so the
-  watcher waits. There is no shorter time for the whole of it on purpose: it would send the
-  reader to the site's own copy sooner, while that may still be from before the deploy.
+  still in progress (an answer with no word on how the run stands is the same); the last equal
+  verdict stands for its 30 minutes, and after them passes are refused and the files still stand.
+  With no list of the artifacts the site's own files are read. A pass checks twice (while it
+  reads and before it publishes), so an API that is slow all the time holds one up for 11 minutes
+  20 s. Every try beats the pulse, 70 s apart at most, so the watcher waits. There is no shorter
+  time for the whole of it on purpose: it would send the reader to the site's own copy sooner,
+  while that may still be from before the deploy.
 - **Cancels.** The runner signals only the loop step's own shell on a cancel (a mode change,
   the stall drill, the job's timeout): SIGINT, then SIGTERM 7.5 s later. The step runs the
   watcher in a process group of its own and traps both: it passes a TERM to the watcher,

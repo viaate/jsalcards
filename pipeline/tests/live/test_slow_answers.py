@@ -596,6 +596,22 @@ def test_a_deploy_in_progress_keeps_the_map_while_github_is_slow_to_say_if_it_en
     assert watch.check(MORNING + timedelta(minutes=32)).state is EditionState.EQUAL
 
 
+@pytest.mark.parametrize("run", [{}, [], {"message": "Server Error"}, "in progress"])
+def test_a_deploy_in_progress_keeps_the_map_when_github_does_not_say_how_its_run_stands(
+    run: Any, gate: Gate
+) -> None:
+    """An answer with no status in it tells as little as none."""
+    pages = _pages(gate)
+    watch = _watch()
+    assert watch.check(MORNING).state is EditionState.EQUAL
+    pages.deploy("in_progress", at=deployed_site.DEPLOYED_AT - timedelta(hours=1))
+    pages.run = run
+    for minutes, state in ((1, EditionState.KEPT), (31, EditionState.UNREADABLE)):
+        found = watch.check(MORNING + timedelta(minutes=minutes))
+        assert (found.state, found.wants_blank) == (state, False), found.note
+        assert "UnsettledDeployError" in found.note
+
+
 def test_a_deploy_whose_run_ended_and_that_no_source_can_read_still_blanks(gate: Gate) -> None:
     """GitHub says that the run was cancelled: whether its deploy went live is not known."""
     pages = _pages(gate)
