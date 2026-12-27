@@ -60,6 +60,14 @@ describe('parseSeason', () => {
     expect(parseSeason(changed(fields))).toBeNull();
   });
 
+  it('reads the same counts with the days behind them, whatever those say', () => {
+    for (const marks of [[4, 9, 13, 2, 6, 10, 15, 0], [1], [], null, 'x']) {
+      const file = parseSeason(changed({ marks }));
+      expect(file).not.toBeNull();
+      expect({ ...file, marks: undefined }).toEqual({ ...FILE, marks: undefined });
+    }
+  });
+
   it('refuses what is not an object', () => {
     for (const value of [null, 3, 'season', []]) expect(parseSeason(value)).toBeNull();
   });

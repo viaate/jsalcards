@@ -54,6 +54,7 @@ from snowlight.predict.serve import (
     AdjustDetail,
     AfterRecord,
     AlertLevel,
+    HighStart,
     Noted,
     ServeModel,
     adjust_detail,
@@ -63,9 +64,11 @@ from snowlight.predict.serve import (
     exposure_offsets,
 )
 from snowlight.predict.situations import SITUATIONS, Situation, WeatherClass, Window, counts
-from snowlight.predict.why import ALERT_KIND
+from snowlight.predict.why import ALERT_KIND, DAYS_OFF_STORM
 from snowlight.schemas.predictions import (
+    AfterHighBase,
     ClassBase,
+    DaysOffBase,
     Forecast,
     PredictionsFile,
     StateRecordBase,
@@ -124,6 +127,8 @@ ROW_KEYS: Final[Mapping[str, str]] = {
     "b": "the base's kind",
     "lv": "the district's class level before rounding (a class day)",
     "pts": "the class level as published, in points (a class day)",
+    "hi": "the day's forecast high the chance follows (whole degrees F), null where it was not "
+    "read; only on a day right after a winter closing served by it",
     "o": "the exposure offset of the district in its class (log odds)",
     "rs": "the reasons shown: [kind, points] each",
     "sa": "1 when the district said school is on",
@@ -620,6 +625,11 @@ def _watches(
     return {i: label for i, (_, label) in watches.items()}
 
 
+def _calm(base: StateRecordBase | AfterHighBase) -> bool:
+    """Whether a base of the day after a closing names no alert: the day has no alert class."""
+    return base.alert is None and base.weather is None
+
+
 def _unrounded(  # noqa: PLR0913, PLR0917 - the model, the cell, what was served and how
     model: ServeModel,
     i: int,
@@ -630,11 +640,14 @@ def _unrounded(  # noqa: PLR0913, PLR0917 - the model, the cell, what was served
 ) -> tuple[float | None, float | None]:
     """The chance of no school and of a delay before publishing rounded them, where the pass's
     model says (``None``: the file's lines come from elsewhere, so it is not known here). A day
-    served from a state's record (of the day after, or of an alert class) has the record's share
-    and late start."""
+    served from a state's record (of the day after, of an alert class, or of a storm over the days
+    off) has the record's share and late start; one that follows its forecast high, the rule's."""
     base = item.why.base
-    record: AfterRecord | AlertLevel | None = None
-    floor = isinstance(base, StateRecordBase) and base.floor is not None
+    record: AfterRecord | AlertLevel | HighStart | None = None
+    # A day held up by a floor has that floor's share and its own class's late-start share.
+    floor = (isinstance(base, StateRecordBase) and base.floor is not None) or (
+        isinstance(base, AfterHighBase) and not _calm(base)
+    )
     if isinstance(base, StateRecordBase):
         # An ice storm or blizzard warning day at the record's advisory days' share (its floor),
         # or an alert day at the record of the day after's (the day after's floor), has that
@@ -645,6 +658,11 @@ def _unrounded(  # noqa: PLR0913, PLR0917 - the model, the cell, what was served
             if (base.alert is None and base.weather is None) or base.floor == "day_after"
             else model.alert_record.get(i, {}).get((int(weather), base.after))
         )
+    elif isinstance(base, DaysOffBase):
+        by_storm = model.days_off_record.get(i, {})
+        record = next((r for w, r in by_storm.items() if DAYS_OFF_STORM[w] == base.storm), None)
+    elif isinstance(base, AfterHighBase) and model.after_high is not None:
+        record = model.after_high.start(i, base.high)
     q_rate = (
         record.q_rate
         if record is not None and not floor
@@ -774,9 +792,10 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
     weather = WeatherClass(int(inputs.classes[i, d]))
     # A day served from a state's record of the day after is one, by the record's calendar; an
     # alert day served from a state's record is a later day as its base says; an alert day at the
-    # day after's floor is its class's day, after a day off as the site's calendar says.
+    # day after's floor is its class's day, after a day off as the site's calendar says. A day
+    # that follows its forecast high is read as the record of the day after's.
     base = item.why.base
-    on_record = isinstance(base, StateRecordBase) and base.alert is None and base.weather is None
+    on_record = isinstance(base, StateRecordBase | AfterHighBase) and _calm(base)
     situation = (
         Situation.of(weather, base.after)
         if isinstance(base, StateRecordBase) and not on_record and base.floor != "day_after"
@@ -798,6 +817,8 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
         row["pts"] = item.why.base.points
         if regular and model.p_rate.size:
             row["lv"] = _r(float(model.p_rate[i, k]))
+    if isinstance(base, AfterHighBase):
+        row["hi"] = base.high
     if regular and klass in CLASSES:
         row["o"] = _r(float(offsets[i, CLASSES.index(klass)]), TERM_ROUND)
     if item.why.reasons:
@@ -1552,6 +1573,9 @@ class FrozenRow:
     switch: Mapping[str, Any] = field(default_factory=dict)
     """The freeze header's live switch terms (``arm``, ``sha256``, ``model_sha256`` each; empty
     in rows frozen before predict-next TIMING-AUTO)."""
+    high: int | None = None
+    """The forecast high a day right after a winter closing follows (base ``after_high``); ``None``
+    on any other day, and where it was not read."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1609,6 +1633,7 @@ def _make_row(header: Mapping[str, Any], row: Mapping[str, Any]) -> FrozenRow:
         base=row.get("b"),
         level=_float(row.get("lv")),
         points=None if points is None else int(points),
+        high=None if row.get("hi") is None else int(row["hi"]),
         offset=_float(row.get("o")),
         reasons=tuple((str(kind), int(n)) for kind, n in row.get("rs") or ()),
         said_open=row.get("sa") == 1,

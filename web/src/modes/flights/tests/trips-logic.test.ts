@@ -18,6 +18,8 @@ import {
   lateWords,
   liveBackups,
   percentName,
+  quietNote,
+  reasonSentence,
   riskWord,
   settingTime,
   tripTitle,
@@ -30,11 +32,14 @@ import {
   cancelAnswer,
   cellChance,
   cellLabel,
+  flightsCopy,
   percent,
   spoken,
   stormRowLabel,
   unbroken,
   usualAnswer,
+  usualNote,
+  usualNoteFor,
   valueWords,
 } from '../../../copy-flights';
 import type {
@@ -249,11 +254,9 @@ describe('Backup plans (D18)', () => {
     });
     expect(must(tripPlan(base)).legs[0]).toMatchObject({ usual: false, allUsual: false });
     // What the panel says then: no plan, no on-time number, no verdict built on the usual rate.
+    // One line for both, as neither flight has a full forecast.
     expect(tripsCopy.backup.usualOwn).toBe(
-      'This flight’s chance is the usual rate, not a forecast. We rank backup plans only from a forecast.',
-    );
-    expect(tripsCopy.backup.usualOwnPart).toBe(
-      'Part of this flight’s chance is the usual rate. We rank backup plans only from a forecast.',
+      'We have no full forecast for this flight, so we cannot say which other flight is safer.',
     );
     expect(tripsCopy.backup.noneForecast).toBe(
       'We found no other flight with a forecast for this trip.',
@@ -838,7 +841,7 @@ describe('alert facts and their words (D12)', () => {
     expect(goneMail.text).not.toContain(tripsCopy.alert.safer);
     expect(goneMail.text).toContain(tripsCopy.alert.noBackup);
     // Shown on time it still says safer, and names the flight.
-    expect(alertBody(safer, must(safer.at))).toMatch(/^Another usual flight looks safer\./);
+    expect(alertBody(safer, must(safer.at))).toMatch(/^Another flight looks safer\./);
   });
   it('a push or email shown 21 to 45 minutes late, whose top two have left, names a later safer flight, never "none left" (TRAV-R5-B1)', () => {
     // The sender's own facts: its top two (same airline) leave 2 h 05 min and 2 h 20 min on; it
@@ -893,7 +896,7 @@ describe('alert facts and their words (D12)', () => {
     // and says a safer flight.
     for (const lateBy of [0, 10, 30]) {
       expect(alertRings(safer, at + lateBy * 60)).toBe(true);
-      expect(alertBody(safer, at + lateBy * 60)).toMatch(/^Another usual flight looks safer\./);
+      expect(alertBody(safer, at + lateBy * 60)).toMatch(/^Another flight looks safer\./);
     }
     expect(alertBody(safer, at + 30 * 60)).toContain('AA 77, Mon, Jan 5 at 3:15 pm, 91%');
     // Once the new one has left (under 2 h before it leaves), even with the older one still
@@ -967,7 +970,7 @@ describe('alert facts and their words (D12)', () => {
     const aa = 'Leave a day early: AA 88, Mon, Jan 5 at 6:00 pm, 92% chance to get there on time.';
     const body = alertBody(safer, at);
     expect(body).toBe(
-      `Another usual flight looks safer. Leaves Tue, Jan 6 at 10:00 am. 31% chance of a cancel. Snow in the forecast at MCI. ${wn} ${aa} ${tripsCopy.backup.money}`,
+      `Another flight looks safer. Leaves Tue, Jan 6 at 10:00 am. 31% chance of a cancel. Snow in the forecast at MCI. ${wn} ${aa} ${tripsCopy.backup.money}`,
     );
     // Same airline stays first; the money words come after both.
     expect(body.indexOf(wn)).toBeLessThan(body.indexOf(aa));
@@ -985,7 +988,7 @@ describe('alert facts and their words (D12)', () => {
       backups: safer.backups.map((b, i) => (i === 1 ? { ...b, departs: at + 5 * 3600 } : b)),
     };
     const late = alertBody(later, at + 70 * 60);
-    expect(late).toMatch(/^Checked Mon, Jan 5 at 4:00 pm, MCI time\. Another usual flight/);
+    expect(late).toMatch(/^Checked Mon, Jan 5 at 4:00 pm, MCI time\. Another flight looks safer\./);
     expect(late).toContain(`${wn} ${aa} ${tripsCopy.backup.money}`);
     expect(alertRings(later, at + 70 * 60)).toBe(true);
     // When the first plan is the one that made it, the push names it alone.
@@ -1047,10 +1050,12 @@ describe('alert facts and their words (D12)', () => {
       'The risk for this trip went down. Leaves Tue, Jan 6 at 10:00 am. 2% chance of a cancel. 6% chance of a 45+ minute delay.',
     );
     expect(alertBody(facts('safer'))).toMatch(
-      /^Another usual flight looks safer\. Leaves Tue, Jan 6 at 10:00 am\. 31% chance/,
+      /^Another flight looks safer\. Leaves Tue, Jan 6 at 10:00 am\. 31% chance/,
     );
     // The evening check names the day, never "Tomorrow" (a push left in the tray, a late email).
-    expect(alertBody(facts('night'))).toMatch(/^Evening check: Tue, Jan 6 at 10:00 am\. 11%/);
+    expect(alertBody(facts('night'))).toMatch(
+      /^Evening check\. Your flight leaves Tue, Jan 6 at 10:00 am\. 11%/,
+    );
     expect(alertBody(facts('faa'))).toBe(
       'The FAA has a ground stop at MCI until 7:30 am. Leaves Mon, Jan 5 at 10:00 am.',
     );
@@ -1091,21 +1096,92 @@ describe('alert facts and their words (D12)', () => {
       readAlert({ ...SENT.night, cancel: null, late: null, level: null, why: null, backups: [] }),
     );
     expect(alertBody(none)).toBe(
-      `Evening check: Tue, Jan 6 at 10:00 am. ${tripsCopy.alert.nightNone}`,
+      `Evening check. Your flight leaves Tue, Jan 6 at 10:00 am. ${tripsCopy.alert.nightNone}`,
     );
     expect(alertEmail(none, 'https://snowlightmap.com/').text).toContain(tripsCopy.alert.nightNone);
     expect(alertBody(must(readAlert(SENT.night_none)))).toBe(
-      `Evening check: Tue, Jan 6 at 10:00 am. ${tripsCopy.alert.nightNone}`,
+      `Evening check. Your flight leaves Tue, Jan 6 at 10:00 am. ${tripsCopy.alert.nightNone}`,
     );
   });
   it('an evening check whose forecast has no chance for the flight says so (TRAV-R3-S1)', () => {
     const usual = must(readAlert(SENT.night_usual));
     expect(usual.noForecast).toBe(true);
     expect(alertBody(usual)).toBe(
-      `Evening check: Tue, Jan 6 at 10:00 am. ${tripsCopy.alert.nightUsual}`,
+      `Evening check. Your flight leaves Tue, Jan 6 at 10:00 am. ${tripsCopy.alert.nightUsual}`,
     );
     // Only an evening check with no chance says it.
     expect(must(readAlert({ ...SENT.night, no_forecast: true })).noForecast).toBe(false);
+  });
+  it('names the airport of every reason, but for the storms at other airports', () => {
+    // Every code a file may hold (snowlight.schemas FlightsWhy), and one past them.
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map((code) => reasonSentence(code, 'MCI'))).toEqual([
+      'Snow in the forecast at MCI.',
+      'Freezing rain in the forecast at MCI.',
+      'Thunderstorms in the forecast at MCI.',
+      'Strong wind in the forecast at MCI.',
+      'Low clouds or fog in the forecast at MCI.',
+      'Deep cold in the forecast at MCI.',
+      'Storms at big airports.',
+      'A storm the day before at MCI.',
+      null,
+    ]);
+    expect(reasonSentence(6)).toBe('Storms at big airports.');
+    expect(reasonSentence(null, 'MCI')).toBeNull();
+    // The push and the email say it the same way.
+    const facts = must(readAlert({ ...SENT.chance, why: 6, why_at: 'MCI' }));
+    expect(facts.whyAt).toBe('MCI');
+    const mail = alertEmail(facts, 'https://snowlightmap.com/');
+    for (const said of [alertBody(facts), mail.text, mail.html]) {
+      expect(said).toContain('Storms at big airports.');
+      expect(said).not.toContain('airports at');
+    }
+  });
+  it('says when the alerts come and when they do not', () => {
+    expect(tripsCopy.notify.thresholdHint).toBe(
+      'We alert you when the chance of a cancel or a 45+ minute delay reaches this number. The evening check comes even when the chance is low.',
+    );
+    expect(quietNote('10:00 pm', '5:00 am')).toBe(
+      'We do not send these alerts in your quiet hours, 10:00 pm to 5:00 am. FAA ground stops and delays still come through.',
+    );
+    expect(tripsCopy.alert.nightUsual).toBe(
+      'We have no full forecast for this flight, so we cannot say how risky it is.',
+    );
+    expect(tripsCopy.alert.noBackup).toBe('We see no safer flight you can still catch.');
+  });
+  it('never again says the words nobody could read, in any text of Flights', () => {
+    const texts = (value: unknown): string[] =>
+      typeof value === 'string'
+        ? [value]
+        : typeof value === 'object' && value !== null
+          ? Object.values(value).flatMap(texts)
+          : [];
+    const shares = ['all', 'part', 'none'] as const;
+    const notes = shares.flatMap((cancel) =>
+      [...shares, null].flatMap((late) =>
+        [true, false].flatMap((each) =>
+          [[], ['MCI'], ['MCI', 'LAX']].map((codes) => usualNote(cancel, late, codes, each) ?? ''),
+        ),
+      ),
+    );
+    const alerts = Object.values(SENT).flatMap((sent) =>
+      [sent, { ...sent, why: 6, why_at: 'MCI' }].flatMap((each) => {
+        const facts = must(readAlert(each));
+        const mail = alertEmail(facts, 'https://snowlightmap.com/');
+        return [alertBody(facts), mail.subject, mail.text, mail.html];
+      }),
+    );
+    const all = [
+      ...texts(flightsCopy),
+      ...texts(tripsCopy),
+      ...notes,
+      ...alerts,
+      usualNoteFor(['MCI', 'LAX']),
+      quietNote('10:00 pm', '5:00 am'),
+    ];
+    expect(all.length).toBeGreaterThan(400);
+    const retired =
+      /rests (?:in part )?on the usual rate|usual flight looks|safer usual flight|leaves out the weather and the FAA|count the FAA\b|hubs|Evening check:|reaches this\.|hold these alerts/iu;
+    expect([...new Set(all.filter((text) => retired.test(text)))]).toEqual([]);
   });
   it('says Settings times in the alerts’ own style (TRAV-R3-S3)', () => {
     expect(settingTime('20:00')).toBe('8:00 pm');

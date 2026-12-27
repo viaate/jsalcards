@@ -1,0 +1,99 @@
+{
+  "docs": "docs/predict.md, \"No alert, right after a storm: the test on other states' files\"",
+  "limits": {
+    "first_season": 2015,
+    "last_season": 2025,
+    "not_from": "2020-03-01",
+    "not_until": "2021-05-31",
+    "never": [
+      "IL",
+      "KY",
+      "MO",
+      "ND",
+      "NY",
+      "OH",
+      "RI"
+    ],
+    "both": [
+      "NM",
+      "WV"
+    ],
+    "one_alone_from": "2027-01-26",
+    "last_day": "2027-03-31",
+    "base_percent": 1,
+    "floor_days": 100,
+    "floor_dates": 5,
+    "most_points_over": 10,
+    "draws": 2000,
+    "range_rank": 100,
+    "seed": "snowlight state-test 1"
+  },
+  "levels": {
+    "next_day": {
+      "closed": 1246,
+      "days": 3684,
+      "dates": 42,
+      "percent": 34,
+      "is_set": true,
+      "brier_floor": 0.3316,
+      "brier_held_out": 0.2469,
+      "log_floor": 1.5642,
+      "log_held_out": 0.6917,
+      "without_largest_date": {
+        "closed": 1245,
+        "days": 3387
+      }
+    },
+    "after_off": {
+      "closed": 140,
+      "days": 849,
+      "dates": 9,
+      "percent": 16,
+      "is_set": true,
+      "brier_floor": 0.1617,
+      "brier_held_out": 0.1493,
+      "log_floor": 0.7678,
+      "log_held_out": 0.4915,
+      "without_largest_date": {
+        "closed": 71,
+        "days": 419
+      }
+    },
+    "off_advisory": {
+      "closed": 699,
+      "days": 3346,
+      "dates": 22,
+      "percent": 21,
+      "is_set": true,
+      "brier_floor": 0.2048,
+      "brier_held_out": 0.202,
+      "log_floor": 0.97,
+      "log_held_out": 0.6227,
+      "without_largest_date": {
+        "closed": 571,
+        "days": 2905
+      }
+    },
+    "off_warning": {
+      "closed": 253,
+      "days": 596,
+      "dates": 7,
+      "percent": 42,
+      "is_set": true,
+      "brier_floor": 0.4161,
+      "brier_held_out": 0.3163,
+      "log_floor": 1.9607,
+      "log_held_out": 0.8419,
+      "without_largest_date": {
+        "closed": 104,
+        "days": 344
+      }
+    }
+  },
+  "missouri_files": {
+    "mo-days-ed1.csv": "415e2b1b657b6f73c8f5e60b6dce467f7e8d9f4912a84b237d95ae338ea85519",
+    "weather.parquet": "43dd6732a73c7649a44c98622913e127564e7de8260cc9986463f6a317fb77d0",
+    "weather-off.parquet": "7428c95563f93fb9ee5c98e1779f4509bd3eac0cfdc7a79249dbf027e7218b04",
+    "weather-left.parquet": "63fd799dece0f3ee4a72403adc0eac5a572b3ec605e0d5dc4f9203dd6ff9d267"
+  }
+}

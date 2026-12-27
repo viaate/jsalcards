@@ -172,7 +172,7 @@
   );
   /**
    * The answer's one note: which numbers shown are the usual rate, by value, on an old file too
-   * (LR-SF8; it says the FAA is left out); with none usual and an FAA row under a chance, a note
+   * (LR-SF8; it says FAA delays are not in it); with none usual and an FAA row under a chance, a note
    * under the rows that the chance does not count the FAA (LR-F4).
    */
   const note = $derived(usualNote(cancelShare, lateShare));

@@ -288,7 +288,8 @@ async function whenIdle(page: Page): Promise<void> {
           return;
         }
         map.once('idle', () => {
-          resolve();
+          // Told in a turn of its own, after the page's work (docs/checks.md).
+          setTimeout(resolve);
         });
       }),
   );
@@ -1966,7 +1967,8 @@ test.describe('the map at rest', () => {
               const map = window.snowlightMap;
               if (map === undefined) throw new Error('no map');
               map.once('moveend', () => {
-                resolve();
+                // Told in a turn of its own, after the page's work (docs/checks.md).
+                setTimeout(resolve);
               });
               map.easeTo({ center, zoom: to, duration: 300 });
             }),

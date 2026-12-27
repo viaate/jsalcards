@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,7 +29,7 @@ import { frontLinksCopy } from './copy-front-links';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
 import { mapLocale } from './map/basemap/locale';
-import { howCopy } from './copy-how';
+import { daysOffCopy, howCopy, nextDayCopy } from './copy-how';
 import { legalLinksCopy } from './copy-legal-links';
 import { waitlistCopy } from './copy-waitlist';
 import { oldNames } from './admin/tests/names';
@@ -3108,6 +3109,24 @@ describe('account copy (src/copy-account.ts)', () => {
     expect(allProblems(copyLeaves(adminCopy).map(([, text]) => text))).toEqual([]);
   });
 
+  it('says who sees a username, names both numbers a join number, and how to pin a school', () => {
+    expect(accountCopy.sheet.usernameHint).toBe(
+      '3 to 20 letters, numbers or underscores. Other people can see it.',
+    );
+    expect(accountCopy.username.intro).toBe(
+      'Your account needs a username. Other people can see it.',
+    );
+    // "Your number" reads as a phone number: the account's own is its join number, as the
+    // privacy policy calls it.
+    expect(accountCopy.settings.privacy).toContain('your username and join number');
+    // A school is pinned from its open panel (copy.actions.pin): there is no Save button.
+    expect(accountCopy.schools.empty).toBe(
+      'Open a school on the map and pin it. It shows here, on every device you log in on.',
+    );
+    expect(notifyCopy.settings.noSchools).toBe('Pin a school first');
+    expect(tripsCopy.notify.noSchools).toBe('School alerts start when you pin a school.');
+  });
+
   it('says Snowlight, Competitor and the test version’s name in the admin view, never a letter', () => {
     // The three have the same names in every tab, under one legend.
     const { trial, fair } = adminCopy.competitor;
@@ -4605,6 +4624,35 @@ ${aliases}
     ]);
   }, 30_000);
 
+  // The command by itself (node scripts/check-copy.mjs) reads as the tests here do; these hold
+  // what it adds: its words and its exit code.
+  it('says and exits by what it finds, run as a command', () => {
+    const run = (...args: string[]) => {
+      const { status, stdout, stderr } = spawnSync(process.execPath, [checkCopyModule, ...args], {
+        encoding: 'utf8',
+      });
+      return { status, stdout, stderr };
+    };
+    const root = project({ 'src/copy.ts': cleanCopy });
+    expect(run('--root', root)).toEqual({
+      status: 0,
+      stdout: expect.stringMatching(/^check-copy: clean \([1-9]\d* strings, .*\)\.\n$/u) as string,
+      stderr: '',
+    });
+    writeFileSync(path.join(root, 'src/App.svelte'), '<p>Hello there</p>\n');
+    const found = run('--root', root);
+    expect(found.status).toBe(1);
+    expect(found.stdout).toMatch(
+      /^src\/App\.svelte:1:\d+ {2}.*Hello there.*\ncheck-copy: 1 problem in 1 file \(/u,
+    );
+    const { findings } = JSON.parse(run('--root', root, '--json').stdout) as {
+      findings: Finding[];
+    };
+    expect(findings.map(({ file }) => file)).toEqual(['src/App.svelte']);
+    expect(run('--unknown')).toMatchObject({ status: 2, stdout: '' });
+  }, 30_000);
+
+  // The one read of the whole site, for npm run lint:copy, npm run test and CI alike.
   it('passes this project', async () => {
     const { findings, scanned } = await lintProject({ root: WEB_ROOT });
     expect(findings).toEqual([]);
@@ -4636,14 +4684,15 @@ ${aliases}
         copyLeaves(legalCopy).length +
         copyLeaves(legalLinksCopy).length +
         copyLeaves(howCopy).length +
+        copyLeaves(daysOffCopy).length +
+        copyLeaves(nextDayCopy).length +
         copyLeaves(modesCopy).length +
         copyLeaves(flightsCopy).length +
         copyLeaves(tripsCopy).length +
         copyLeaves(pagesCopy).length,
     );
     expect(scanned.svelte).toBeGreaterThan(0);
-    // The whole site read as one program: about 37 s of one core with the chance section (50 s
-    // before its short lists were made distinct pair by pair), and longer on a busy machine:
-    // 169 s once at load 15, so the bound is 300 s (R3-S1).
+    // The whole site read as one program, on one core: 100 s on GitHub's machine and 154 s on a
+    // slow one (Dec 25, 2026), so the bound is 300 s (R3-S1).
   }, 300_000);
 });

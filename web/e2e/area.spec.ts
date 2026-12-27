@@ -39,6 +39,7 @@ import type { PreviewServer } from 'vite';
 import { copy } from '../src/copy';
 import { chanceFormat } from '../src/copy-chance';
 import { pagesFormat } from '../src/copy-pages';
+import { fontsReady } from './waits';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GPU_DRIVER_NOISE =
@@ -1446,7 +1447,9 @@ test.describe('the wordmark', () => {
           });
           await expect(wordmarkOf(page)).toBeVisible();
         }
-        await page.evaluate(() => document.fonts.ready);
+        // A page with its scripts off runs no timer, and has no work of its own to wait behind.
+        if (javaScriptEnabled) await fontsReady(page);
+        else await page.evaluate(() => document.fonts.ready);
         const found = await Promise.all(
           ['h1.wordmark', 'form.search'].map((selector) => page.locator(selector).boundingBox()),
         );
