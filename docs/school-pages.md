@@ -6,20 +6,20 @@ district, each state and each state's private schools, with the sitemaps, `robot
 
 ## What is built
 
-| Address | What it is |
-|---|---|
-| `/schools/` | "School closings near you": the button "Show my area" to `/?near` (below), then every state |
-| `/schools/<st>/` | a state: the same button, what is closed (below), then its districts (and any public school outside one) |
-| `/schools/<st>/private/` | a state's private schools, with what is closed among them |
-| `/schools/<st>/<name>-<NCES id>/` | a school |
-| `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it |
-| `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
-| `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
-| `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
-| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map and the lists), the names search engines have read since Dec 1 |
-| `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
-| `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
-| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), the name lists and id files, and the credit request |
+| Address                             | What it is                                                                                                                                                                                                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/schools/`                         | "School closings near you": the button "Show my area" to `/?near` (below), then every state with what is posted there (below)                                                                                                                                    |
+| `/schools/<st>/`                    | a state: what is closed (below) and the same button, then, folded, its districts (and any public school outside one)                                                                                                                                             |
+| `/schools/<st>/private/`            | a state's private schools: what is closed among them, then, folded, all of them                                                                                                                                                                                  |
+| `/schools/<st>/<name>-<NCES id>/`   | a school                                                                                                                                                                                                                                                         |
+| `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it                                                                                                                                                                             |
+| `/schools/<st>/names/<ab>.txt`      | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
+| `/schools/ids/<key>.txt`            | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap)                                            |
+| `/404.html`                         | what GitHub Pages serves for any address with no file: how to find a school (below)                                                                                                                                                                              |
+| `/sitemap.xml`, `/sitemaps/*.xml`   | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map and the lists), the names search engines have read since Dec 1                               |
+| `/<key>.txt`                        | IndexNow's key ("Telling search engines", below)                                                                                                                                                                                                                 |
+| `/robots.txt`                       | every crawler let in, the main AI crawlers by name, the sitemap                                                                                                                                                                                                  |
+| `/llms.txt`                         | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), the name lists and id files, and the credit request                                     |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -51,27 +51,57 @@ indexed", Dec 5). There is no section where the standing file could not be read,
 directory than the predictions file's (or that file for another than the pages'), or says
 nothing of the district.
 
-The first sentence of a school's, a district's and a state's page says whether it is closed, with
-its day ("Alder Valley is closed Tue, Dec 1."), for the day and the next one the lines under it
-give (`copy-pages.ts` `answer`, `stateAnswer`); where the page points to the live map there is none.
+The first sentence of a school's and a district's page says whether it is closed, with its day
+("Alder Valley is closed Tue, Dec 1."), for the day and the next one the lines under it give
+(`copy-pages.ts` `answer`); where the page points to the live map there is none. A state's page
+starts with one of its own (below).
 Titles say what people type: "School closings in Kansas today and tomorrow", and for a district its
 town and state, "school closings today and tomorrow, snow day chance" ("closings" alone where its
 name has "School" in it). No title has a date, and only titles and descriptions say "today" or
 "tomorrow". A district's page also names the towns and counties its schools are in.
 
-A state's page starts with what is closed (`posted.ts`): by day, every district and every school
-outside one with a closing, delay, early dismissal or remote day posted for today, the next school
-day or a later one, each linked, with its status, and the closings file's `Updated` time. Each
-school's status is read as its own page reads it, by the same file and age limit, so nothing is
-listed that the map does not show. A district some of whose schools have the status says how many
-("12 of 41 schools"); an online school counts only where something is posted for it. A day with more
-than 40 entries is grouped by county, whole. A day with none says so, and without a file to read the
-page points to the live map. The state's private schools have the same on their own page. People
-stay on these pages and on `/schools/`; only a school's and a district's page sends them on to the
-map.
+A state's page starts with one large sentence that counts what is posted (`posted.ts`
+`stateAnswer`), with the closings file's `Updated` time under it: "60 districts and 3 schools have
+closings or delays Tue, Dec 1.", naming only the kinds that are posted, or "No closings or delays
+posted for Mon, Dec 28." It says that for today (on a weekend, for the next school day), and in a
+second sentence for the next school day only where something is posted for it. Then comes a list for
+each day something is posted for, with every district and every school outside one that has a
+closing, delay, early dismissal or remote day, each linked to its page. A day with nothing has no
+list. A list has its day for a heading, but for the one day the sentence names alone.
 
-A district's page has the same lines for the district alone, under "Latest status", and beside each
-of its schools where not all have the same.
+Once the school day is over, at 3 PM on the state's own clock when the site is built, that day's
+sentence and list go last, so tomorrow stands first in the evening. A state of two zones keeps the
+clock most of its schools have. The turn moves no lastmod (`postedKey`).
+
+A row gives its status at the right, in words and in the status's color (`rowSays`): "Closed",
+"2-hour delay" ("Delayed" where the length is not known or not the same for all), "Remote", "Early
+dismissal". A district with at least half its schools closed says "Closed", with "11 of 12 schools"
+under its name where not all are; with fewer than half, or with two statuses on one day, "1 of 12
+closed", a line for each. The weather is on its own page. A day with more than 40 entries has a row
+for each county instead, by name, with its counts ("10 closed", "1 delayed"), which unfolds to its
+entries; where all are in one county, or no county is known, it stays one list. A district with two
+statuses counts once, by the one most of its schools have. Each school's status is read as its own
+page reads it, by the same file and age limit, so nothing is listed that the map does not show; an
+online school counts only where something is posted for it. Without a file to read the page points to
+the live map.
+
+At its end the page folds away every other page of the state: "All districts", each with its number
+of schools, "Other public schools", and between them a row to the private schools, whose page says
+the same of them alone and folds away "All private schools". On `/schools/` each state's row counts
+the first day its own page lists ("60 closed", "12 delayed"), with that day under the state's name;
+a state with nothing posted has its name alone, and the page has an `Updated` time only where a row
+says something. A row that opens a page has an arrow to the right, one that unfolds an arrow down;
+the closings' own rows have none. Folding is the browser's own `<details>`, with no script, and
+every link is in the page either way. A row's parts are told apart for a screen reader, and for a
+tool that reads the page as text, by commas kept out of sight: "Alder Valley, 11 of 12 schools,
+Closed". On these lists a name NCES left hanging ("… School District of the City of") loses its
+end; its own page and the map keep it.
+
+People stay on these pages and on `/schools/`; only a school's and a district's page sends them on
+to the map.
+
+A district's page has a line for each day and status of the district, under "Latest status", and the
+same beside each of its schools where not all have it.
 
 Under the map link, both a district's and a school's page have "Near here" (`near.ts`): the 8
 districts whose nearest school is nearest, up to 100 miles away and across state lines too, each
@@ -83,9 +113,9 @@ all 8 on each would add 46 MB more. With more than 20,000 schools listed, it nam
 alone. Without a closings file to read, the names and links stand alone; without the schools' places
 there is no section. A closing near a page moves no lastmod of it. Over the directory of Oct 14 and
 a storm day's closings (Dec 15, 1,693 schools) "Near here" is 79 MB of the pages, and the whole site
-about 846 MB. With half the country's schools closed on both days and a chance with its reason for
-every district (made up) the site came to 1,005 MB, past the limit below, so its school pages went
-without "Near here": 854 MB, written in 97 seconds (26 on the storm day).
+about 847 MB. With half the country's schools closed on both days and a chance with its reason for
+every district (made up) the site came to 1,009 MB, past the limit below, so its school pages went
+without "Near here": 859 MB, written in 99 seconds (28 on the storm day).
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
@@ -133,7 +163,7 @@ while its page said it was closed for a power outage. So the open site now has:
   private ids of Oct 14, 4 characters make 206 files of up to 1,150 schools, 5 make 724 files of
   up to 350 (median 15), 6 make 4,379 files of up to 70: 5 keeps the largest under the largest
   district's 783 with few files. Each line is `NCES id | name | city, state | latest status ·
-  Updated time | snow day chance · Updated time | page`: the very blocks the school's page shows
+Updated time | snow day chance · Updated time | page`: the very blocks the school's page shows
   (`lines.ts` `statusBlock` and `chanceBlock`, worked out once in `build.ts`), with the same
   `Updated` times, a status of several lines joined by `; `, and where the page points to the
   live map, its same words. They are rebuilt with every deploy, as the pages are, and are in no

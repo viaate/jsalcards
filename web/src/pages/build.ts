@@ -40,11 +40,12 @@ import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
 import { PageChanges, shortKey } from './changes.ts';
 import type { ChangedPage, ChangesFile } from './changes.ts';
-import { chanceBlock, liveContext, reasonOf, standingFor, statusBlock } from './lines.ts';
+import { chanceBlock, liveContext, reasonOf } from './lines.ts';
+import { schoolZoneOf, standingFor, statusBlock } from './lines.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
 import { middleOf, NEAR_LISTED_MOST, NEAR_ON_SCHOOL, nearFinder } from './near.ts';
 import type { Spot } from './near.ts';
-import { districtBlock, postedKey, statePosts, unitPosts } from './posted.ts';
+import { districtBlock, postedKey, saidOf, statePosts, unitPosts } from './posted.ts';
 import type { ListedUnit, UnitPosts } from './posted.ts';
 import {
   districtPage,
@@ -538,7 +539,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   );
   /** What a district's schools have posted, each by its id. */
   const membersKey = (posts: ReadonlyMap<number, UnitPosts>): unknown =>
-    [...posts].map(([i, own]) => [records[i]?.id, own.posts]);
+    [...posts].map(([i, own]) => [records[i]?.id, own.posts.map(saidOf)]);
   const districts: DistrictEntry[] = districtBase.map((district, i) => {
     const extra = districtTaken[i] === 0 ? [] : [`NCES ${district.id}`];
     const { id, name, path, past, chance, status, memberPosts, towns, counties } = district;
@@ -599,12 +600,20 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         .filter((school) => school.kind !== 'private' && school.district === null)
         .sort(byName);
       const privateListed = privates.map(schoolListed);
+      // Its own clock, which decides whether its school day is over: most of its schools'.
+      const zone = mostOf(
+        found.schools.map((school) =>
+          schoolZoneOf(context, school.index, records[school.index]?.district?.index ?? -1),
+        ),
+      );
       const posted = statePosts(
         [...inState.map(districtListed), ...privateListed, ...others.map(schoolListed)].sort(
           byName,
         ),
+        zone,
+        raw.builtAt,
       );
-      const privatePosted = statePosts(privateListed);
+      const privatePosted = statePosts(privateListed, zone, raw.builtAt);
       const named = (some: readonly { readonly path: string; readonly name: string }[]): unknown =>
         some.map(({ path, name }) => [path, name]);
       return {

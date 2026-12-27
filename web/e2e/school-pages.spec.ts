@@ -33,7 +33,7 @@ import type { Plugin, PreviewServer } from 'vite';
 
 import { copy } from '../src/copy';
 import { frontLinksCopy } from '../src/copy-front-links';
-import { nearCopy } from '../src/copy-pages';
+import { nearCopy, pagesCopy } from '../src/copy-pages';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import {
@@ -233,6 +233,57 @@ test.describe('the open site', () => {
     await context.close();
   });
 
+  test('the lists are rows with a status each, that fold with no script and fit a small phone', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    const day = format.day(today);
+    for (const width of [320, 393, 1280]) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto(`${site}/schools/`);
+      // What a screen reader says of a row: its state, the day and what is posted for it.
+      const kansas = page.getByRole('link', { name: /^Kansas/u });
+      await expect(kansas).toHaveAccessibleName(
+        new RegExp(`^Kansas ?, ${day.replace(/\s/gu, '\\s')} ?, 1 closed$`, 'u'),
+      );
+      await expect(page.getByRole('link', { name: 'Missouri', exact: true })).toBeVisible();
+      const fits = async (): Promise<void> => {
+        const small = await page.evaluate(() => ({
+          over: document.documentElement.scrollWidth - innerWidth,
+          low: [...document.querySelectorAll('a,summary')]
+            .filter((one) => one.checkVisibility())
+            .filter((one) => one.getBoundingClientRect().height < 44)
+            .map((one) => one.textContent),
+        }));
+        expect(small, `${page.url()} at ${String(width)}`).toEqual({ over: 0, low: [] });
+      };
+      await fits();
+      await kansas.click();
+      await expect(page).toHaveURL(`${site}/schools/ks/`);
+      const row = page.locator('section.day').getByRole('link');
+      await expect(row).toHaveAccessibleName(/^Shawnee Mission Public Schools ?, 1 of 4 closed$/u);
+      // Blue, as the map paints it, and the row a finger's height; its commas are out of sight.
+      await expect(row.locator('b')).toHaveCSS('color', 'rgb(127, 212, 255)');
+      expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(52);
+      expect((await row.locator('span span').first().boundingBox())?.width).toBeLessThanOrEqual(1);
+      await fits();
+      // The state's districts, folded away; the keyboard opens them as a tap does.
+      const all = page.locator('section.all');
+      await expect(all.getByRole('link', { name: /^Shawnee Mission/u })).toBeHidden();
+      const fold = all.locator('summary', { hasText: pagesCopy.districts });
+      await fold.focus();
+      await page.keyboard.press('Enter');
+      await expect(all.getByRole('link', { name: /^Shawnee Mission/u })).toHaveAccessibleName(
+        /^Shawnee Mission Public Schools ?, \d+ schools$/u,
+      );
+      await fits();
+      await fold.click();
+      await expect(all.getByRole('link', { name: /^Shawnee Mission/u })).toBeHidden();
+    }
+    await context.close();
+  });
+
   test('the sitemaps, robots.txt and llms.txt are served', async ({ request }) => {
     const index = await (await request.get(`${site}/sitemap.xml`)).text();
     expect(index).toContain('<loc>https://snowlightmap.com/sitemaps/schools-1.xml</loc>');
@@ -353,13 +404,14 @@ test.describe('the open site', () => {
     await page.locator('aside.menu').getByRole('link', { name: frontLinksCopy.schools }).click();
     await expect(page.locator('h2').first()).toHaveText(frontLinksCopy.schools);
     await expect(page).toHaveURL(`${site}/schools/`);
-    await page.getByRole('link', { name: 'Kansas', exact: true }).click();
+    await page.getByRole('link', { name: /^Kansas\b/u }).click();
     await expect(page.locator('h1')).toHaveText('School closings in Kansas');
     await expect(page).toHaveURL(`${site}/schools/ks/`);
     been.length = 0;
+    await page.locator('summary', { hasText: pagesCopy.districts }).click();
     await page
-      .getByRole('link', { name: 'Shawnee Mission Public Schools', exact: true })
-      .last()
+      .locator('section.all')
+      .getByRole('link', { name: /^Shawnee Mission Public Schools\b/u })
       .click();
     await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?district=2011640`);
     await page.goto(`${site}${EAST}`);

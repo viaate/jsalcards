@@ -15,11 +15,14 @@ export interface MadeSchool {
   readonly district: number | null;
   readonly state?: string;
   readonly city?: string;
-  readonly county?: string;
+  /** Null for a school whose county the directory does not give. */
+  readonly county?: string | null;
   readonly lon?: number;
   readonly lat?: number;
   readonly virtual?: boolean;
   readonly charter?: boolean;
+  /** A public school outside a district. */
+  readonly stateRun?: boolean;
 }
 
 /** A district to be: its NCES id's first two digits are its state's (20 Kansas, 29 Missouri). */
@@ -38,6 +41,8 @@ export interface MadeRow {
   readonly school: number;
   readonly status: 0 | 1 | 2 | 3;
   readonly shift?: number;
+  /** The minute of the day it starts or ends at. */
+  readonly clock?: number;
   readonly reason?: number;
 }
 
@@ -86,12 +91,14 @@ export function madeInputs(
     points.setInt32(at, Math.round((school.lon ?? -95) * 1e6), true);
     points.setInt32(at + 4, Math.round((school.lat ?? 39) * 1e6), true);
     points.setUint32(at + 8, school.district ?? 0xffffffff, true);
-    points.setUint8(at + 12, school.district === null ? 1 : 0);
+    points.setUint8(at + 12, school.district === null && !school.stateRun ? 1 : 0);
   });
   const rows = world.schools.map((school, i) => {
     const district = school.district === null ? undefined : world.districts[school.district];
     const flags =
-      (district === undefined ? 1 : 0) | (school.charter ? 2 : 0) | (school.virtual ? 4 : 0);
+      (district === undefined && !school.stateRun ? 1 : 0) |
+      (school.charter ? 2 : 0) |
+      (school.virtual ? 4 : 0);
     return [
       ids[i],
       school.name,
@@ -103,7 +110,7 @@ export function madeInputs(
       school.city ?? 'Exampleton',
       school.state ?? (district?.id.startsWith('29') === true ? 'MO' : 'KS'),
       '66000',
-      school.county ?? 'Example County',
+      school.county === undefined ? 'Example County' : school.county,
       'KG',
       '05',
       100,
@@ -159,7 +166,7 @@ export function madeInputs(
             reasons: list.map((row) => row.reason ?? null),
             announced: list.map(() => 30),
             shifts: shifted.map((row) => row.shift ?? null),
-            clocks: shifted.map(() => null),
+            clocks: shifted.map((row) => row.clock ?? null),
             manual: [],
             details: [],
           };

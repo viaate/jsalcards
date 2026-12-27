@@ -155,7 +155,7 @@ describe('a page with its head and body apart, and no class on its first lines',
   it('is styled by their place: what it is, whether it is closed, and the link to the map', () => {
     for (const rule of [
       `main:not(.list)>${KIND_LINE},.at,.for,.key{color:#bbb}`,
-      `main:not(.list)>${ANSWER_LINE},.answer{margin:12px 0}`,
+      `main:not(.list)>${ANSWER_LINE}{margin:12px 0}`,
       '.map a,main:not(.list) a[href^="/?"]{display:inline-block;padding:8px 0;font-weight:600}',
     ])
       expect(PAGE_CSS).toContain(rule);

@@ -270,6 +270,11 @@ export function rowDetail(row: StatusRow): string | null {
   return null;
 }
 
+/** How long a row's delay is, without when it starts ("2-hour delay"), or null. */
+export function rowDelay(row: StatusRow): string | null {
+  return row.status === Status.delayed ? format.delay(row.shiftMinutes, null) : null;
+}
+
 /** The weather a row names ("Winter storm"), or null. */
 export function rowReason(row: StatusRow): string | null {
   const reason = row.reason === null ? undefined : REASON_KEYS[row.reason];
