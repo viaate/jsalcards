@@ -66,6 +66,8 @@ final class CookedProof: XCTestCase {
                 app.tabBars.buttons[tab].firstMatch.tap()
                 sleep(2)
                 shot("\(way)-switch-\(tab == "Map" ? "map" : "again")")
+                sleep(8)
+                shot("\(way)-switch-\(tab == "Map" ? "map" : "again")-later")
             }
             tour(way, ["-tour.screen", "settings"])
             for look in ["Dark", "Light"] {
@@ -73,6 +75,26 @@ final class CookedProof: XCTestCase {
                 sleep(3)
                 shot("\(way)-switch-\(look.lowercased())")
             }
+        }
+    }
+
+    /// The search field's own clear button, soon after the letters and long after.
+    func testTheSearch() {
+        for way in ways {
+            tour(way, ["-tour.screen", "search", "-tour.schools", "two", "-tour.recent", "shown"])
+            let field = app.searchFields.firstMatch
+            guard field.waitForExistence(timeout: 5) else {
+                XCTFail("no search field, \(way)")
+                continue
+            }
+            field.tap()
+            sleep(1)
+            field.typeText("syn")
+            sleep(1)
+            shot("\(way)-clear-soon")
+            sleep(6)
+            shot("\(way)-clear-later")
+            print("clear button, \(way): \(field.buttons.count) in the field")
         }
     }
 

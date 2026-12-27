@@ -12,9 +12,10 @@ bash ios/tools/get-xcodegen.sh || exit 1
 KIND=$(xcrun simctl list devicetypes -j | jq -r --arg d "$PHONE" '[.devicetypes[]|select(.name==$d)|.identifier]|first // empty')
 # make <kind> <system>: a simulator of it on the newest such system that makes one.
 make() {
-  local one
+  local one made
   for one in $(xcrun simctl list runtimes -j | jq -r --arg s "$2" '[.runtimes[]|select(.isAvailable and (.name|startswith($s)))]|sort_by(.version|split(".")|map(tonumber))|reverse|.[].identifier'); do
-    xcrun simctl create "cooked-try" "$1" "$one" 2>/dev/null && { echo "$1 on $one" >&2; return 0; }
+    # A refusal is printed on the way out too, so only what a success printed is handed on.
+    made=$(xcrun simctl create "cooked-try" "$1" "$one" 2>/dev/null) && { echo "$1 on $one" >&2; echo "$made"; return 0; }
   done
   return 1
 }
@@ -63,9 +64,9 @@ duo() {  # the closed Duo, whose tabs stand at its side
   dress
 }
 case $PART in
-  small) WAYS="end"; looks "" testTheBar ;;
-  usual) WAYS="end,look"; looks "" testTheBar; WAYS="end"; looks "" testThePages testTheSwitch ;;
-  next) WAYS="now,end,look,live,proxy"; looks "" testTheBar ;;
+  small) WAYS="now,end"; looks "" testTheSearch ;;
+  usual) WAYS="now,end,look"; looks "" testTheSearch testTheSwitch ;;
+  next) WAYS="now,end,look"; looks "" testTheBar testTheSearch testTheSwitch ;;
 esac
 if [ "$PART" = usual ]; then
   # The tour's own pictures of the block, launched and judged as the map job does.
