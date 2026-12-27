@@ -15,6 +15,8 @@ import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
 import type { Block } from './lines.ts';
+import { byCounty, LIST_WHOLE, postText } from './posted.ts';
+import type { DayEntry, StatePosts } from './posted.ts';
 import { INDEX_PATH } from './slug.ts';
 
 /** The site's own address, which every canonical address starts with. */
@@ -89,6 +91,10 @@ export interface StateEntry {
   /** Its public schools outside a district, listed on the state's page. */
   readonly others: readonly SchoolEntry[];
   readonly schools: number;
+  /** What is posted for its districts and its schools outside one; null where no page may say. */
+  readonly posted: StatePosts | null;
+  /** The same for its private schools alone, for their own page. */
+  readonly privatePosted: StatePosts | null;
 }
 
 /** `&`, `<`, `>` and `"` as HTML writes them. */
@@ -212,7 +218,9 @@ interface Frame {
   readonly live?: { readonly script: string; readonly attributes: string };
   /**
    * Where a person is sent in the Snowlight app itself (the map with this school or district
-   * open, or the map); a reader without JavaScript stays and reads the page.
+   * open); a reader without JavaScript stays and reads the page. None for a state's page, its
+   * private schools' and the list of states: people stay there too, as those pages say what the
+   * map shows of no one place.
    */
   readonly app?: string;
   /** When the page was built, on the school's clock, shown first so a reader can tell its age. */
@@ -268,7 +276,9 @@ function page(frame: Frame, css: string): string {
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
     // People go on into the map; search engines and AI tools, which name themselves, stay and read
     // the same school, status and chance here.
-    `<script>if(!${CRAWLERS}.test(navigator.userAgent))location.replace(${JSON.stringify(frame.app ?? '/').replace(/</gu, '\\u003c')})</script>`,
+    frame.app === undefined
+      ? ''
+      : `<script>if(!${CRAWLERS}.test(navigator.userAgent))location.replace(${JSON.stringify(frame.app).replace(/</gu, '\\u003c')})</script>`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${title}</title>`,
     `<meta name="description" content="${escapeHtml(frame.description)}">`,
@@ -297,7 +307,7 @@ function page(frame: Frame, css: string): string {
 }
 
 /** "Updated <time>", in the block's own zone, the time element carrying the file's instant. */
-function updatedLine(block: Block): string {
+function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {
   const shown = pagesFormat.moment(block.at, block.timeZone);
   return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time></p>`;
 }
@@ -548,6 +558,33 @@ function districtApp(district: DistrictEntry): string {
   return `/?district=${district.id}`;
 }
 
+/** A day's entries, each with its status there: in one list, or by county where there are many. */
+function dayList(entries: readonly DayEntry[]): string {
+  const list = (some: readonly DayEntry[]): string =>
+    `<ul>${some.map(({ unit, posts }) => listItem(unit.path, unit.name, [posts.map(postText).join('; ')])).join('')}</ul>`;
+  if (entries.length <= LIST_WHOLE) return list(entries);
+  return byCounty(entries)
+    .map(
+      (group) => `<h4>${escapeHtml(group.county ?? pagesCopy.noCounty)}</h4>${list(group.entries)}`,
+    )
+    .join('');
+}
+
+/** What is posted across a state, by day, whole, with the time it was read. */
+function postedSection(posted: StatePosts | null): string {
+  const inner =
+    posted === null
+      ? `<p>${escapeHtml(pagesCopy.closedMissing)}</p>`
+      : `${posted.days
+          .map(({ day, entries }) =>
+            entries.length === 0
+              ? `<p>${escapeHtml(pagesFormat.nothingPosted(day))}</p>`
+              : `<h3>${escapeHtml(format.day(day))}</h3>${dayList(entries)}`,
+          )
+          .join('')}${updatedLine(posted)}`;
+  return `<section><h2>${escapeHtml(pagesCopy.whatsClosed)}</h2>${inner}</section>`;
+}
+
 export function statePage(state: StateEntry, css: string): string {
   const frame = {
     path: state.path,
@@ -561,6 +598,7 @@ export function statePage(state: StateEntry, css: string): string {
     .join('');
   const body = [
     `<h1>${escapeHtml(pagesFormat.schoolsIn(state.name))}</h1>`,
+    postedSection(state.posted),
     state.privates.length === 0
       ? ''
       : `<p>${link(state.privatePath, pagesFormat.privateIn(state.name))}${escapeHtml(`${DOT}${format.schools(state.privates.length)}`)}</p>`,
@@ -585,6 +623,7 @@ export function privatePage(state: StateEntry, css: string): string {
   };
   const body = [
     `<h1>${escapeHtml(pagesFormat.privateIn(state.name))}</h1>`,
+    postedSection(state.privatePosted),
     memberItems(state.privates),
   ].join('');
   return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
@@ -617,6 +656,7 @@ nav a{color:#bbb}
 h1{font-size:28px;line-height:1.2;margin:0 0 4px}
 h2{font-size:18px;margin:24px 0 8px}
 h3{font-size:16px;margin:16px 0 4px}
+h4{font-size:14px;margin:12px 0 4px;color:#bbb}
 .kind,.at,.for,.key{color:#bbb}
 .at{font-size:14px;margin-top:4px}
 .for,.key{font-size:14px}

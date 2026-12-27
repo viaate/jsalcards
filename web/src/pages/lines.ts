@@ -70,6 +70,14 @@ export interface Block {
   readonly timeZone: string;
   /** A chance's one plain reason, as the panel says it under the chance, or null for none. */
   readonly reason?: string | null;
+  /** A status's days, as its first sentence answers for them (copy-pages.ts answer); null for none posted. */
+  readonly days?: readonly PostedDay[];
+}
+
+/** A day a status block has a line for, and what is posted for it, or null for nothing. */
+export interface PostedDay {
+  readonly day: LocalDate;
+  readonly status: StatusKey | null;
 }
 
 /** The live inputs with the zones read from the predictions file, for one directory. */
@@ -227,29 +235,43 @@ function freshAt(generatedAt: string, builtAt: Date): Date | null {
   return age <= PREDICTIONS_FRESH_MS && age >= -PREDICTIONS_AHEAD_MS ? at : null;
 }
 
-function statusKey(status: Status): StatusKey {
+export function statusKey(status: Status): StatusKey {
   return STATUS_KEYS[status] ?? 'closed';
+}
+
+/** How late a row's day starts or how early it ends ("2-hour delay"), or null. */
+export function rowDetail(row: StatusRow): string | null {
+  if (row.status === Status.delayed) return format.delay(row.shiftMinutes, row.clockMinute);
+  if (row.status === Status.early_dismissal)
+    return format.dismissal(row.shiftMinutes, row.clockMinute);
+  return null;
+}
+
+/** The weather a row names ("Winter storm"), or null. */
+export function rowReason(row: StatusRow): string | null {
+  const reason = row.reason === null ? undefined : REASON_KEYS[row.reason];
+  return reason === undefined ? null : copy.reason[reason];
 }
 
 /** One row's line: "Delayed start Mon, Nov 30 · 2-hour delay · Ice · Posted Mon, Nov 30, 5:12 AM CST". */
 function rowLine(row: StatusRow, day: LocalDate, timeZone: string): string {
   const parts = [pagesFormat.statusOn(statusKey(row.status), day)];
-  const detail =
-    row.status === Status.delayed
-      ? format.delay(row.shiftMinutes, row.clockMinute)
-      : row.status === Status.early_dismissal
-        ? format.dismissal(row.shiftMinutes, row.clockMinute)
-        : null;
+  const detail = rowDetail(row);
   if (detail !== null) parts.push(detail);
   if (row.manual) parts.push(copy.detail.confirmed);
-  const reason = row.reason === null ? undefined : REASON_KEYS[row.reason];
-  if (reason !== undefined) parts.push(copy.reason[reason]);
+  const reason = rowReason(row);
+  if (reason !== null) parts.push(reason);
   if (row.announcedAt !== null) parts.push(pagesFormat.posted(row.announcedAt, timeZone));
   return parts.join(DOT);
 }
 
 /** The status read at `at` on the school's clock (NO_STATUS without a closings file for it). */
-function statusAt(context: LiveContext, school: number, timeZone: string, at: Date): SchoolStatus {
+export function statusAt(
+  context: LiveContext,
+  school: number,
+  timeZone: string,
+  at: Date,
+): SchoolStatus {
   const { closings } = context.live;
   if (closings === null || !sameStamp(closings.directory, context.stamp)) return NO_STATUS;
   // A school with no row on any day: what schoolStatus gives it, without reading the rows.
@@ -274,6 +296,25 @@ export function schoolZoneOf(
   return context.zones === null ? null : zoneOf(context.zones, school, district);
 }
 
+/** The closings file's time, where a build may say what it holds (freshAt); null otherwise. */
+export function closingsAt(context: LiveContext): Date | null {
+  const { closings, builtAt } = context.live;
+  if (closings === null || !sameStamp(closings.directory, context.stamp)) return null;
+  return freshAt(closings.generated_at, builtAt);
+}
+
+/** Each of a status's rows with its day, earliest first: today's, tomorrow's, then the later ones. */
+export function postedRows(
+  status: SchoolStatus,
+  today: LocalDate,
+): { readonly day: LocalDate; readonly row: StatusRow }[] {
+  const rows: { day: LocalDate; row: StatusRow }[] = [];
+  if (status.today !== null && status.today !== 'open')
+    rows.push({ day: today, row: status.today });
+  if (status.tomorrow !== null) rows.push({ day: nextDay(today), row: status.tomorrow });
+  return [...rows, ...(status.later ?? [])];
+}
+
 /**
  * The status block: one line for each day the panel would show a row for at the file's time (its
  * today, its tomorrow and any later day), and for the day the map shows the school at that time
@@ -288,20 +329,17 @@ export function statusBlock(context: LiveContext, school: number, district: numb
   if (timeZone === null || at === null) return null;
   try {
     const status = statusAt(context, school, timeZone, at);
-    const rows: { day: LocalDate; line: string }[] = [];
-    const today = format.localDay(at, timeZone);
-    const tomorrow = nextDay(today);
-    if (status.today !== null && status.today !== 'open') {
-      rows.push({ day: today, line: rowLine(status.today, today, timeZone) });
-    }
-    if (status.tomorrow !== null) {
-      rows.push({ day: tomorrow, line: rowLine(status.tomorrow, tomorrow, timeZone) });
-    }
-    for (const { day, row } of status.later ?? [])
-      rows.push({ day, line: rowLine(row, day, timeZone) });
+    const rows: { day: LocalDate; line: string; status: StatusKey | null }[] = postedRows(
+      status,
+      format.localDay(at, timeZone),
+    ).map(({ day, row }) => ({
+      day,
+      line: rowLine(row, day, timeZone),
+      status: statusKey(row.status),
+    }));
     const shown = mapDay(at, timeZone);
     if (shown !== null && !rows.some((row) => row.day === shown)) {
-      rows.push({ day: shown, line: pagesFormat.nothingPosted(shown) });
+      rows.push({ day: shown, line: pagesFormat.nothingPosted(shown), status: null });
     }
     if (rows.length === 0) return null;
     rows.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
@@ -310,6 +348,7 @@ export function statusBlock(context: LiveContext, school: number, district: numb
       at,
       generatedAt: closings.generated_at,
       timeZone,
+      days: rows.map((row) => ({ day: row.day, status: row.status })),
     };
   } catch {
     // A zone or a value the formatters refuse: no status rather than a wrong one.
@@ -318,7 +357,7 @@ export function statusBlock(context: LiveContext, school: number, district: numb
 }
 
 /** The calendar day after `day`. */
-function nextDay(day: LocalDate): LocalDate {
+export function nextDay(day: LocalDate): LocalDate {
   return new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 }
 
@@ -328,7 +367,8 @@ function nextDay(day: LocalDate): LocalDate {
  * closings file. `school` is the school's position, or null for a district's page; `district`
  * its district's, or -1 for a private school; `unit`, who its chance section names, for a
  * school's reason, and `explain`, what finds it (reasonOf): the build gives it, the page's live
- * refresh (live.ts) does not, so its script carries none of the panel's why.
+ * refresh (live.ts) does not, so its script carries none of the panel's why. `settled` is which of
+ * a district's days every school of it has a status for: as in its panel, no chance is given then.
  */
 export function chanceBlock(
   context: LiveContext,
@@ -336,6 +376,7 @@ export function chanceBlock(
   district: number,
   unit: ChanceUnit | null = null,
   explain: typeof reasonOf | null = null,
+  settled: { readonly today: boolean; readonly tomorrow: boolean } | null = null,
 ): Block | null {
   const { predictions, builtAt } = context.live;
   if (predictions === null || !sameStamp(predictions.directory, context.stamp)) return null;
@@ -360,7 +401,7 @@ export function chanceBlock(
     } else outlook = read();
     if (outlook === null) return null;
     const status = school === null ? NO_STATUS : statusAt(context, school, outlook.timeZone, at);
-    const decided = {
+    const decided = settled ?? {
       today: status.today !== null && status.today !== 'open',
       tomorrow: status.tomorrow !== null,
     };

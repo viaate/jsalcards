@@ -48,6 +48,11 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   chanceMissing: 'The chance of a snow day is on the live map.',
   districts: 'Districts',
   otherSchools: 'Other public schools',
+  /** A state page's list of what is posted, and its words where the live file could not be read. */
+  whatsClosed: 'What’s closed',
+  closedMissing: 'What is closed is on the live map.',
+  /** Over the schools whose county the directory does not give, in a list by county. */
+  noCounty: 'No county listed',
   kind: {
     public: 'Public school',
     charter: 'Public charter school',
@@ -112,6 +117,16 @@ function statusOn(status: StatusKey, day: string): string {
 /** When a status was posted, dated: "Posted Mon, Nov 30, 5:12 AM CST". */
 function posted(instant: Date, timeZone: string): string {
   return `${copy.detail.posted} ${moment(instant, timeZone)}`;
+}
+
+/** A school's status under a heading that names its day: "Closed", "Delayed start". */
+function statusName(status: StatusKey): string {
+  return copy.statusLine[status].on;
+}
+
+/** How many of a district's schools have a status, where not all do: "12 of 41 schools". */
+function someSchools(some: number, all: number): string {
+  return `${format.number(some)} of ${format.schools(all)}`;
 }
 
 /** A day with no row: "No closing, delay or remote day posted for Mon, Nov 30." */
@@ -264,6 +279,8 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   statusOn,
   posted,
   nothingPosted,
+  statusName,
+  someSchools,
   chanceLine,
   forecastFor,
   namesHeader,

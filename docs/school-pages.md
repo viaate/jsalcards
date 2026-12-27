@@ -9,8 +9,8 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | Address | What it is |
 |---|---|
 | `/schools/` | every state |
-| `/schools/<st>/` | a state: its districts (and any public school outside one) |
-| `/schools/<st>/private/` | a state's private schools |
+| `/schools/<st>/` | a state: what is closed (below), then its districts (and any public school outside one) |
+| `/schools/<st>/private/` | a state's private schools, with what is closed among them |
 | `/schools/<st>/<name>-<NCES id>/` | a school |
 | `/districts/<st>/<name>-<NCES id>/` | a district: every school of it |
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
@@ -43,6 +43,17 @@ only in their names and addresses facts of their own (Search Console's "Crawled 
 indexed", Dec 5). There is no section where the standing file could not be read, is for another
 directory than the predictions file's (or that file for another than the pages'), or says
 nothing of the district.
+
+A state's page starts with what is closed (`posted.ts`): by day, every district and every school
+outside one with a closing, delay, early dismissal or remote day posted for today, the next school
+day or a later one, each linked, with its status, and the closings file's `Updated` time. Each
+school's status is read as its own page reads it, by the same file and age limit, so nothing is
+listed that the map does not show. A district some of whose schools have the status says how many
+("12 of 41 schools"); an online school counts only where something is posted for it. A day with more
+than 40 entries is grouped by county, whole. A day with none says so, and without a file to read the
+page points to the live map. The state's private schools have the same on their own page. People
+stay on these pages and on `/schools/`; only a school's and a district's page sends them on to the
+map.
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files

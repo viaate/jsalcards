@@ -37,6 +37,8 @@ import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
 import { chanceBlock, liveContext, reasonOf, standingFor, statusBlock } from './lines.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
+import { statePosts, unitPosts } from './posted.ts';
+import type { ListedUnit, UnitPosts } from './posted.ts';
 import {
   districtPage,
   gradesOf,
@@ -205,6 +207,16 @@ function kindOf(record: SchoolRecord): SchoolKind {
 
 function byName(a: { readonly name: string }, b: { readonly name: string }): number {
   return a.name.localeCompare(b.name, 'en') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+}
+
+/** What most of the schools give, the first by name of those most give; null where none gives any. */
+function mostOf(values: readonly (string | null)[]): string | null {
+  const counts = new Map<string, number>();
+  for (const value of values) {
+    if (value !== null) counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  return sorted[0]?.[0] ?? null;
 }
 
 /** A page's file under the out dir: "schools/ca/x-1/index.html" for "/schools/ca/x-1/". */
@@ -382,6 +394,34 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     extra: districtTaken[i] === 0 ? [] : [`NCES ${district.id}`],
   }));
 
+  // What is posted for each district, from its schools' statuses.
+  const districtPosts = new Map<string, UnitPosts | null>(
+    districts.map((district) => [
+      district.id,
+      unitPosts(
+        context,
+        district.members.map((school) => school.index),
+        district.index,
+        (school) => records[school]?.virtual === true,
+      ),
+    ]),
+  );
+  const districtListed = (district: DistrictEntry): ListedUnit => ({
+    name: district.name,
+    path: district.path,
+    county: mostOf(district.members.map((school) => school.county)),
+    district: true,
+    posts: districtPosts.get(district.id) ?? null,
+  });
+  /** A school outside a district, on its state's list. */
+  const schoolListed = (school: SchoolEntry): ListedUnit => ({
+    name: school.name,
+    path: school.path,
+    county: school.county,
+    district: false,
+    posts: unitPosts(context, [school.index], -1),
+  });
+
   const byState = new Map<string, { schools: SchoolEntry[]; districts: DistrictEntry[] }>();
   const stateOf = (code: string): { schools: SchoolEntry[]; districts: DistrictEntry[] } => {
     let found = byState.get(code);
@@ -400,18 +440,30 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     stateOf(district.state).districts.push(district);
   }
   const states: StateEntry[] = [...byState.entries()]
-    .map(([code, found]) => ({
-      code,
-      name: STATE_NAMES.get(code) ?? code,
-      path: statePath(code),
-      districts: found.districts.sort(byName),
-      privates: found.schools.filter((school) => school.kind === 'private').sort(byName),
-      privatePath: privatePath(code),
-      others: found.schools
+    .map(([code, found]) => {
+      const inState = found.districts.sort(byName);
+      const privates = found.schools.filter((school) => school.kind === 'private').sort(byName);
+      const others = found.schools
         .filter((school) => school.kind !== 'private' && school.district === null)
-        .sort(byName),
-      schools: found.schools.length,
-    }))
+        .sort(byName);
+      const privateListed = privates.map(schoolListed);
+      return {
+        code,
+        name: STATE_NAMES.get(code) ?? code,
+        path: statePath(code),
+        districts: inState,
+        privates,
+        privatePath: privatePath(code),
+        others,
+        schools: found.schools.length,
+        posted: statePosts(
+          [...inState.map(districtListed), ...privateListed, ...others.map(schoolListed)].sort(
+            byName,
+          ),
+        ),
+        privatePosted: statePosts(privateListed),
+      };
+    })
     .sort(byName);
 
   const schoolPages: SitemapPage[] = [];
