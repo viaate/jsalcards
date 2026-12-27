@@ -3673,7 +3673,11 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   no setting for that key, so it is in `App/Info.plist`, which Xcode's own keys are added to, and in `Card/Opens.plist`, which takes its place
   in the projects with the extensions (`check-ios`, rule `map.rate`; `tools/build.sh` and `tools/widget-check.sh` read it in the
   built app). The engine asks for frames also while nothing moves, so the host has it ask for all the display has only while the
-  map moves, and for 60 at rest (`MapHostWatch.pace`).
+  map moves, and for 60 at rest (`MapHostWatch.pace`): up where the engine says that a move begins, down where it says that the move is
+  over. That it is idle is not that word: the engine says so after every whole frame that leaves nothing to do, also under a finger, and
+  by it the country's map changed its pace 18 and 60 times in two drags that now change it twice (run 52189726016). It counts only with
+  no finger on the map: the engine never tells the end of a drag whose map is taken away under it. `tools/ui-test.sh` reads from the
+  tour's notes how often the pace changed in each drag of its taps group, and more than three times fails the group.
 - *The way back* is one round button, with the locate mark, over the credit at the right ("Back to your school" for
   VoiceOver). It is there only while a hand has moved the map, stands over the callout where that has come to rest at its place
   (`MapBack`), and flies the map back, or cuts for a person who asked for less motion. A moved place is kept while the app
