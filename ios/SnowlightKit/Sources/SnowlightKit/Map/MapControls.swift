@@ -432,8 +432,8 @@ struct MapButtons: View {
 }
 
 /// Back to the school from where a hand has moved the map behind a panel (SnowlightCore's MapBack), there only once
-/// one has: over the credit at the map's trailing edge, and over the school's callout where that comes by. Laid out
-/// over the map, whose leading and top edges are its own; the one view that hears of the map's frames for it.
+/// one has: over the credit at the map's trailing edge, and over the school's callout where that has come to rest there; it
+/// stays while the map moves. Laid out over the map, whose leading and top edges are its own.
 struct MapBackButton: View {
     let host: MapHost
     @ObservedObject var track: MapTrack
@@ -492,7 +492,7 @@ struct MapBackButton: View {
             rest: Double(creditFoot - creditTall) - MapBands.length(MapBand.buttonGap),
             top: Double(top),
             leading: place.calloutTo - side,
-            marker: track.marker(from: place.calloutFrom, to: place.calloutTo)
+            marker: track.marker
         )
     }
 }

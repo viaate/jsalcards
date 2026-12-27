@@ -49,7 +49,8 @@
 // are four shapes and not as many objects, and the chosen school's point. They are filled as
 // soon as the view is made, since the engine loads the style it is made with before it returns,
 // when it has no delegate to tell; and again whenever another style has loaded, with two empty
-// sources: a look switch, or the school archive's address.
+// sources: a look switch, or the school archive's address. Every other school is a dot under them, from a source made
+// off the main thread and put in when it is done (Map/SchoolDots.swift), at the same times.
 //
 // A tap (Map/MapTaps.swift). The view hears one finger's one tap, and tells what the map shows under
 // it, how close the map is and the model of its window; what that does is SnowlightCore's to say
@@ -61,9 +62,19 @@
 // fingers through the page's own piece of the scroll there (Map/MapPad.swift). Where the page shows the whole
 // country (Pick and Search on the open Duo) no hand moves it. What is kept of a moved map is the place under the
 // marker's own point (SnowlightCore's MapMoved): every page and every window shows that again, until another school is
-// made home, the round button takes the map back (`goBack`), or the app is opened anew. While it is moved, or on its
-// way back, the camera of each frame goes to the page as the engine starts to draw it (`MapTrack`), and the page
-// draws the marker there. At the school nothing is told, and a map that stands still draws nothing.
+// made home, the round button takes the map back (`goBack`), or the app is opened anew. The pages hear only that it
+// is moved, and where the marker is each time the map has come to rest, for that button (`MapTrack`).
+//
+// What a page draws at the school the map carries (Map/MapCarried.swift): as the engine starts to draw a frame, those views
+// are set where that frame has the school (`carry`). The engine shows a frame as soon as the GPU has it, and the views come
+// with the next transaction, so on its own its picture would be ahead of them now and then. It waits for the views, both in
+// one transaction (the Metal layer's presentsWithTransaction), as long as it has a view of its own to move, and has no other
+// switch for that: so it is given one, empty, at a place no map here shows (`tie`). It costs the main thread the time until
+// the GPU has taken a frame's work. The engine turns it off itself while the map is in no window, and on again.
+//
+// The display link of the engine asks for the display's full rate: 120 frames a second, where the app's Info.plist lets an
+// iPhone have them (CADisableMinimumFrameDurationOnPhone). It never stops, also with nothing to draw, so a map at rest asks
+// for 60, as before that key, and the display is not kept at 120 for a picture that stands still (`pace`).
 //
 // A tap that could mean several schools zooms the map in toward them (`zoomIn`; lead ruling R38), by
 // the same flight as every other of the app's, or at once where the person asked for less motion. On the
@@ -104,10 +115,6 @@ final class MapHost {
     var wholeCountry: WholeCountry {
         watch.wholeCountry
     }
-    /// Where the home school stands on the Map tab's map.
-    var homeSpot: HomeSpot {
-        watch.homeSpot
-    }
     /// The view every slot shows: the map view and the one element over it, filling it.
     private var holder: UIView?
     /// Hears the taps on the map view, once it is made.
@@ -124,7 +131,7 @@ final class MapHost {
         set { watch.cameBack = newValue }
     }
 
-    /// Behind a panel, the camera of the map while it is not at its page's own place.
+    /// Behind a panel, whether a hand has moved the map, and where the school's marker then is at rest.
     var track: MapTrack {
         watch.track
     }
@@ -199,6 +206,7 @@ final class MapHost {
         // Its style is loaded already (MLNMapView's setStyleJSON: reads it before it returns),
         // before there was a delegate to hear it.
         watch.fill()
+        watch.tie()
         holder.addSubview(map)
         guard place == Place.tab else {
             // Behind the panel no hand moves it before it stands at the school; a tap on it is heard.
@@ -289,6 +297,12 @@ final class MapHost {
         watch.marker != nil
     }
 
+    /// Moves that view with the school's place on the map, from now on and right now; said again, right now.
+    @MainActor
+    func carry(_ rider: MapRider) {
+        watch.carry(rider)
+    }
+
     /// Whether the person asked for less motion, as the slot that shows the map hears it.
     @MainActor
     func keepStill(_ still: Bool) {
@@ -305,6 +319,12 @@ final class MapHost {
     @MainActor
     func show(_ live: MapLive) {
         watch.show(live)
+    }
+
+    /// Where every school is, for its dot.
+    @MainActor
+    func know(_ points: SchoolPoints) {
+        watch.know(points)
     }
 
     /// Whether the roads and their names are drawn.
@@ -407,21 +427,30 @@ struct MapEmptyTap {
     let act: (() -> Void)?
 }
 
-/// The camera of the map behind the panels, frame by frame, while a hand has moved it or it is on its way
-/// back; nil while it stands where its page has it. And whether a hand has moved it, for the button back.
+/// What a page hears of the map behind the panels, for the button back: whether a hand has moved it, and where the school's
+/// marker stands each time it has come to rest, nil at the page's own point or nowhere near. Nothing is told for the frames
+/// between. The map may come to rest as a page is laid out, when nothing may be published: it is published right after.
 final class MapTrack: ObservableObject {
-    @Published fileprivate(set) var sight: MapSight?
     @Published fileprivate(set) var isMoved = false
-    /// Where the school is whose marker the page draws.
-    fileprivate var school: MapPlace?
+    @Published private(set) var marker: MovedMarker?
+    /// As last told.
+    private var told: MovedMarker?
 
-    /// Where that marker stands on the frame; nil where nothing of it is on the map, or while it stands at the
-    /// page's own point.
-    func marker(from: Double, to: Double) -> MovedMarker? {
-        guard let sight = sight, let school = school else {
-            return nil
+    fileprivate func tell(_ marker: MovedMarker?) {
+        guard marker != told else {
+            return
         }
-        return MovedMarker(of: school, on: sight, from: from, to: to)
+        told = marker
+        Task { @MainActor [weak self] in
+            self?.publish()
+        }
+    }
+
+    @MainActor
+    private func publish() {
+        if marker != told {
+            marker = told
+        }
     }
 }
 
@@ -589,6 +618,10 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     weak var map: SnowlightMapView?
     /// The one element over it, which VoiceOver finds.
     weak var element: UIView?
+    /// What the pages draw at the school, as long as they have it.
+    private let riders = NSHashTable<MapRider>.weakObjects()
+    /// Whether the engine's frames wait for them.
+    private var isTied = false
     /// The app's look, resolved, whose style is loaded.
     var appearance = ResolvedAppearance.dark
     /// The window and insets last measured.
@@ -626,6 +659,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     private var ringed: MapPlace?
     /// What the live files put on the map.
     private var live = MapLive.empty
+    /// Where every school is, and the work on its dots for the style now loaded.
+    private var points: SchoolPoints?
+    private var dotting: Task<Void, Never>?
     /// The window and insets the map was last set for, the point and the view's own size too, and
     /// the model made for them.
     private var applied: MapLayout?
@@ -637,8 +673,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     private let hand = MapHand()
     /// Whether the whole country is in view, on the Map tab.
     let wholeCountry = WholeCountry()
-    /// Where the home school stands in the window, on the Map tab.
-    let homeSpot = HomeSpot()
     /// The chosen school's place the map last went to.
     private var stood: MapPlace?
     /// Behind a panel, whether the map stands at the whole country, and the camera last asked for.
@@ -677,6 +711,8 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
                 heading = nil
             }
             stand(sameSize: sameSize)
+            carry(map)
+            tellTrack(map)
             #if DEBUG
             if isPictured {
                 Tour.noteMapCamera(map, model: made)
@@ -699,7 +735,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             giveVoiceOverLabel(to: element, from: made.mapLabel)
         }
         tellCountry(map)
-        tellSpot(map, isLater: true)
+        carry(map)
         #if DEBUG
         if isPictured {
             Tour.noteMapCamera(map, model: made)
@@ -717,15 +753,73 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         )
     }
 
-    /// Says where the home school stands in the window (Map/MapHomeName.swift).
-    private func tellSpot(_ map: MLNMapView, isLater: Bool) {
-        guard place == MapHost.Place.tab else {
+    // What goes with the map -------------------------------------------------------------
+
+    /// Where the school stands on the map, from its top leading corner: in the frame it is about to draw, where it is asked
+    /// then. Nil before the map is set for its window, and with no school: what is drawn there stays where its page has it.
+    private func school(on map: MLNMapView) -> CGPoint? {
+        guard applied != nil, let school = place == MapHost.Place.tab ? live.school?.place : schoolAt else {
+            return nil
+        }
+        return map.convert(CLLocationCoordinate2D(latitude: school.lat, longitude: school.lon), toPointTo: map)
+    }
+
+    func carry(_ rider: MapRider) {
+        riders.add(rider)
+        tie()
+        if let map = map, let at = school(on: map) {
+            MainActor.assumeIsolated {
+                rider.goes(to: at, from: appliedMarker)
+            }
+        }
+    }
+
+    /// Everything the map carries stands where the school does.
+    private func carry(_ map: MLNMapView) {
+        guard isTied, let at = school(on: map) else {
             return
         }
-        let at: CGPoint? = live.school.map { school in
-            map.convert(CLLocationCoordinate2D(latitude: school.place.lat, longitude: school.place.lon), toPointTo: map)
+        MainActor.assumeIsolated {
+            for rider in riders.allObjects {
+                rider.goes(to: at, from: appliedMarker)
+            }
         }
-        homeSpot.tell(at, isLater: isLater)
+    }
+
+    /// Has the engine show each frame in one transaction with the views, once there is one to carry: with a view of its own
+    /// on the map it does (MLNMapView.mm, updatePresentsWithTransaction, at ios-v7.1.0). That one is empty and takes no tap.
+    func tie() {
+        guard !isTied, let map = map, riders.anyObject != nil else {
+            return
+        }
+        isTied = true
+        let knot = MLNPointAnnotation()
+        knot.coordinate = CLLocationCoordinate2D(latitude: -80, longitude: 0)
+        map.addAnnotation(knot)
+    }
+
+    func mapView(_ mapView: MLNMapView, viewFor annotation: any MLNAnnotation) -> MLNAnnotationView? {
+        let view = MLNAnnotationView(annotation: annotation, reuseIdentifier: nil)
+        view.isEnabled = false
+        view.isHidden = true
+        return view
+    }
+
+    /// The engine's own pace: the display's full one while the map moves, 60 frames a second at rest.
+    private func pace(_ map: MLNMapView, moves: Bool) {
+        map.preferredFramesPerSecond = moves ? MLNMapViewPreferredFramesPerSecond.maximum : MLNMapViewPreferredFramesPerSecond(rawValue: 60)
+    }
+
+    /// Behind a panel, says where the marker is on a map that a hand has moved, where the camera now rests.
+    private func tellTrack(_ map: MLNMapView) {
+        guard place == MapHost.Place.panel else {
+            return
+        }
+        guard moved != nil, let at = school(on: map) else {
+            track.tell(nil)
+            return
+        }
+        track.tell(MovedMarker(x: Double(at.x), y: Double(at.y), width: Double(map.bounds.width), height: Double(map.bounds.height)))
     }
 
     /// Says whether the whole country is in view, where the camera now rests.
@@ -829,7 +923,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         let camera = model.placing(school, x: Double(point.x), y: Double(point.y), columns: columns)
         heading = camera
         move(map, to: camera, animated: mayFly)
-        rest(map)
+        tellTrack(map)
     }
 
     /// Behind a panel, another school is made home. A page may be laid out just now, when nothing may be
@@ -848,7 +942,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
                 return
             }
             self.track.isMoved = false
-            self.track.sight = nil
+            self.track.tell(nil)
         }
     }
 
@@ -864,13 +958,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             return
         }
         move(map, to: there, animated: false)
-    }
-
-    /// Behind a panel, a map that no hand has moved and that is on no flight is at its page's own place.
-    private func rest(_ map: MLNMapView) {
-        if moved == nil && flight == nil && track.sight != nil {
-            track.sight = nil
-        }
     }
 
     /// Zooms in toward the schools a tap could mean. On the Map tab, and behind a panel at the school, it is as if
@@ -985,6 +1072,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         if marker != nil {
             stand(sameSize: true)
         }
+        if let map = map {
+            carry(map)
+        }
     }
 
     /// What the live files put on the map, from now on.
@@ -997,8 +1087,11 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
         if school {
             fillSchool()
-            if let map = map {
-                tellSpot(map, isLater: true)
+        }
+        // A school's place moved by its record: what is drawn there goes to it, once the map has gone too.
+        defer {
+            if school, let map = map {
+                carry(map)
             }
         }
         if place == MapHost.Place.panel {
@@ -1045,6 +1138,36 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         fillRing()
         unseen = []
         drawRoads()
+        fillDots()
+    }
+
+    /// Where every school is, from now on: another list only with another edition of the directory.
+    func know(_ points: SchoolPoints) {
+        guard points != self.points else {
+            return
+        }
+        self.points = points
+        fillDots()
+    }
+
+    /// Every school's dot, once their source is made. Another style loaded meanwhile asks again, for itself.
+    private func fillDots() {
+        dotting?.cancel()
+        guard let points = points, map?.style != nil else {
+            return
+        }
+        dotting = Task { @MainActor [weak self] in
+            let source = await SchoolDots.source(of: points)
+            guard !Task.isCancelled, let style = self?.map?.style else {
+                return
+            }
+            SchoolDots.put(source, in: style)
+            #if DEBUG
+            if self?.isPictured == true {
+                Tour.noteMapDots()
+            }
+            #endif
+        }
     }
 
     /// The ring round the school of the open card, from now on.
@@ -1162,7 +1285,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
     }
 
-    /// The chosen school's point. Behind My School its marker is drawn over the map instead
+    /// The chosen school's point. Behind My School its marker is drawn by the page instead
     /// (MySchool/MapWindow.swift).
     private func fillSchool() {
         guard place == MapHost.Place.tab, let source = liveSource(MapNames.chosenSchool) else {
@@ -1194,10 +1317,14 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         return gestures.contains { gesture in reason.contains(gesture) }
     }
 
+    func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+        pace(mapView, moves: true)
+    }
+
     /// While the camera moves, frame by frame.
     func mapView(_ mapView: MLNMapView, regionIsChangingWith reason: MLNCameraChangeReason) {
         movedAt = DeviceClock.forward()
-        tellSpot(mapView, isLater: false)
+        pace(mapView, moves: true)
         if MapHostWatch.byHand(reason) {
             flight = nil
             asked = nil
@@ -1205,16 +1332,10 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
     }
 
-    /// A frame of a map behind a panel is about to be drawn: what the page draws over it goes with it.
+    /// A frame is about to be drawn, on the main thread, with the camera the map has now: what goes with the map goes to
+    /// where that frame has the school, and is shown with it.
     func mapViewWillStartRenderingFrame(_ mapView: MLNMapView) {
-        guard moved != nil || (flight != nil && track.sight != nil) else {
-            return
-        }
-        let seen = MapHostWatch.sight(of: mapView, at: MapHostWatch.camera(of: mapView))
-        track.school = schoolAt
-        if seen != track.sight {
-            track.sight = seen
-        }
+        carry(mapView)
     }
 
     /// When a flight is over: it is there, unless the engine says that a touch, or the next move, stopped
@@ -1226,19 +1347,17 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             flight = nil
         }
         tellCountry(mapView)
-        tellSpot(mapView, isLater: true)
         #if DEBUG
         if let model = model, place == MapHost.Place.tab || takesHand {
             Tour.noteMapRest(mapView, byHand: byHand, isWhole: model.showsWholeCountry(MapHostWatch.camera(of: mapView)))
         }
         #endif
         let seen = MapHostWatch.camera(of: mapView)
-        if place == MapHost.Place.panel, !byHand, !isMoving {
-            if flight != nil {
-                keep(seen, on: mapView)
-            } else {
-                rest(mapView)
-            }
+        if place == MapHost.Place.panel, !byHand, !isMoving, flight != nil {
+            keep(seen, on: mapView)
+        }
+        defer {
+            tellTrack(mapView)
         }
         guard byHand, let model = model, place == MapHost.Place.tab || (takesHand && !isMoving) else {
             return
@@ -1255,6 +1374,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// The map has all it needs and draws no more. The first time, it draws once again a second later: its last frame can
     /// get lost on the way to a busy screen, and a map at rest would stay half drawn until a finger moves it.
     func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
+        pace(mapView, moves: false)
         #if DEBUG
         if isPictured {
             Tour.noteMapIdle()

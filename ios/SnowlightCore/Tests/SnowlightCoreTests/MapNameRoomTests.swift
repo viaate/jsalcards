@@ -22,6 +22,23 @@ final class MapNameRoomTests: XCTestCase {
         }
     }
 
+    /// The name is over the middle of its school, moved in from the room's ends; one wider than the room fills it.
+    func testTheNameIsKeptBetweenTheRoomsEnds() {
+        let room = MapNameRoom(windowWidth: 402, windowHeight: 874, safeTop: 62, leading: 0, bottom: 83, trailing: 0, panelEnd: nil, sheetTop: nil, buttonsFoot: 264)
+        func start(_ width: Double, _ x: Double) -> [Double] {
+            let name = room.name(width: width, x: x, y: 437)
+            return [name.width, name.start]
+        }
+        XCTAssertEqual(start(200, 201), [200, 101])
+        XCTAssertEqual(start(200, 60), [200, 16])
+        XCTAssertEqual(start(200, 380), [200, 186])
+        XCTAssertEqual(start(500, 201), [370, 16])
+        // Beside the round buttons, at 128 to 264, the room ends 58 sooner.
+        let beside = room.name(width: 200, x: 300, y: 220)
+        XCTAssertEqual(beside.start, 128)
+        XCTAssertEqual(beside.width, 200)
+    }
+
     /// The closed iPhone Duo's map over its sheet, where the school stands beside the round buttons: the name ends before
     /// them, 12 clear, and slides back to the room's end under them, by at most a little more than the map moves.
     func testTheNameEndsBeforeTheButtons() {
