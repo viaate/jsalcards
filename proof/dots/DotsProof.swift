@@ -253,12 +253,12 @@ extension MapHostWatch {
     }
 
     @objc(mapView:shaderWillCompile:backend:defines:)
-    func proofWillCompile(_ mapView: MLNMapView, _ id: Int, _ backend: Int, _ defines: String) {
+    func mapView(_ mapView: MLNMapView, shaderWillCompile id: Int, backend: Int, defines: String) {
         MainActor.assumeIsolated { DotsProof.compiling = DotsProof.now() }
     }
 
     @objc(mapView:shaderDidCompile:backend:defines:)
-    func proofDidCompile(_ mapView: MLNMapView, _ id: Int, _ backend: Int, _ defines: String) {
+    func mapView(_ mapView: MLNMapView, shaderDidCompile id: Int, backend: Int, defines: String) {
         MainActor.assumeIsolated { DotsProof.compiled.append((DotsProof.compiling, DotsProof.now() - DotsProof.compiling, id, defines)) }
     }
 }
