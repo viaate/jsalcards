@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildPages } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
+import { NEAR_COUNT, NEAR_LISTED_MOST, NEAR_ON_SCHOOL } from '../src/pages/near';
 import { LIST_WHOLE, saidDays } from '../src/pages/posted';
 import { idsOf, madeInputs } from './fixtures/made-up';
 import type { MadeRow, World } from './fixtures/made-up';
@@ -322,6 +323,26 @@ describe('a district’s and a school’s page say what is closed near here', ()
       'Mile 8 District',
     ]);
   });
+
+  it('keeps a school’s page to the four nearest in a storm so wide the site would grow too large', () => {
+    const world: World = {
+      districts: [...ROAD.districts, { id: '2000100', name: 'Wide Plains' }],
+      schools: [
+        ...ROAD.schools,
+        ...Array.from({ length: NEAR_LISTED_MOST }, (_, i) => ({
+          name: `Wide Plains ${String(i)}`,
+          district: 14,
+          lon: -100,
+        })),
+      ],
+    };
+    const rows = world.schools.slice(15).map((_, i): MadeRow => ({ school: i + 15, status: 0 }));
+    const files = build(
+      madeInputs(world, MORNING, { [TODAY]: [{ school: 8, status: 0 }, ...rows] }),
+    );
+    expect(nearNames(page(files, 'schools/ks/mile-4'))).toHaveLength(NEAR_ON_SCHOOL);
+    expect(nearNames(page(files, 'districts/ks/mile-4'))).toHaveLength(NEAR_COUNT);
+  }, 30_000);
 
   it('gives names and links alone where the live files are missing, old or another directory’s', () => {
     const days = { [TODAY]: [{ school: 5, status: 0 as const }] };

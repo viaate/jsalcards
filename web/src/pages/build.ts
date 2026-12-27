@@ -38,7 +38,7 @@ import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
 import { chanceBlock, liveContext, reasonOf, standingFor, statusBlock } from './lines.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
-import { middleOf, NEAR_ON_SCHOOL, nearFinder } from './near.ts';
+import { middleOf, NEAR_LISTED_MOST, NEAR_ON_SCHOOL, nearFinder } from './near.ts';
 import type { Spot } from './near.ts';
 import { districtBlock, statePosts, unitPosts } from './posted.ts';
 import type { ListedUnit, UnitPosts } from './posted.ts';
@@ -350,8 +350,11 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
 
   // There are some 118,000 school pages: the nearest few, and of the rest only those with something
   // posted, keep the site under Pages' 1 GB. The district's own page names them all.
+  const few = context.listed.size > NEAR_LISTED_MOST;
   const onSchool = (near: readonly NearDistrict[]): readonly NearDistrict[] =>
-    near.filter(({ posts }, n) => n < NEAR_ON_SCHOOL || (posts !== null && posts.posts.length > 0));
+    near.filter(
+      ({ posts }, n) => n < NEAR_ON_SCHOOL || (!few && posts !== null && posts.posts.length > 0),
+    );
   const schoolNear = new Map([...districtNear].map(([index, near]) => [index, onSchool(near)]));
 
   const base: Omit<SchoolEntry, 'extra'>[] = records.map((record, i) => {

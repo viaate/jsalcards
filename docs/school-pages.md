@@ -65,10 +65,13 @@ linked, with its distance and what is posted for it. A district is measured from
 schools, a private school from itself, by the staged `points.bin`. A district whose schools are all
 charter or online ones is named only where fewer than 8 others are in reach. A school's page names
 the nearest 4 and, of the other 4, those with something posted: there are some 118,000 of them, and
-all 8 on each would add 47 MB more. Without a closings file to read, the names and links stand
+all 8 on each would add 47 MB more. With more than 20,000 schools listed, it names the nearest 4
+alone. Without a closings file to read, the names and links stand
 alone; without the schools' places there is no section. It changes no page's lastmod: that is the
 page's own status and chance. Over the directory of Oct 14 and a storm day's closings (Dec 15,
-1,693 schools) it adds about 90 MB to the site's 819 MB, and about 4 seconds to the build.
+1,693 schools), "Near here", the state pages' lists and the first sentences together add 108 MB to
+the site's 819 MB and about 4 seconds to the build. With half the country's schools closed on both
+days (made up) the site would be about 990 MB, and the pages take 42 seconds to write (36 before).
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files

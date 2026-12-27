@@ -12,6 +12,11 @@ import type { Points } from '../data/directory.ts';
 export const NEAR_COUNT = 8;
 /** How many of them a school's page names whatever is posted; the rest only with something posted. */
 export const NEAR_ON_SCHOOL = 4;
+/**
+ * With more schools than this listed (a sixth of the country, a storm larger than any yet), a
+ * school's page names those nearest alone, so the site stays under Pages' 1 GB on that day too.
+ */
+export const NEAR_LISTED_MOST = 20_000;
 /** How far one may be and still be near, in metres: 100 miles. */
 export const NEAR_REACH = 160_934;
 

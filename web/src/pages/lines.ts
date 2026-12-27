@@ -96,6 +96,8 @@ export interface LiveContext {
   readonly reasons: Map<string, string | null>;
   /** Each private school's place in the predictions file's schools, for its standing. */
   readonly privates: Map<number, number>;
+  /** Each listed school's status, by the instant it is read at, worked out once for all that say it. */
+  readonly statuses: Map<number, Map<number, SchoolStatus>>;
 }
 
 /** The context for a directory: the zones of a predictions file written for it. */
@@ -116,7 +118,17 @@ export function liveContext(
   if (predictions !== null && sameStamp(predictions.directory, stamp)) {
     (predictions.schools ?? []).forEach((entry, i) => privates.set(entry.school, i));
   }
-  return { live, stamp, zones, listed, outlooks: new Map(), names, reasons: new Map(), privates };
+  return {
+    live,
+    stamp,
+    zones,
+    listed,
+    outlooks: new Map(),
+    names,
+    reasons: new Map(),
+    privates,
+    statuses: new Map(),
+  };
 }
 
 /**
@@ -276,15 +288,25 @@ export function statusAt(
   if (closings === null || !sameStamp(closings.directory, context.stamp)) return NO_STATUS;
   // A school with no row on any day: what schoolStatus gives it, without reading the rows.
   if (!context.listed.has(school)) return NO_STATUS;
-  return schoolStatus({
-    school,
-    directory: context.stamp,
-    closings,
-    // live/covered.json is not read: a page never says a school is open.
-    covered: null,
-    now: at,
-    timeZone,
-  });
+  let known = context.statuses.get(at.getTime());
+  if (known === undefined) {
+    known = new Map();
+    context.statuses.set(at.getTime(), known);
+  }
+  let status = known.get(school);
+  if (status === undefined) {
+    status = schoolStatus({
+      school,
+      directory: context.stamp,
+      closings,
+      // live/covered.json is not read: a page never says a school is open.
+      covered: null,
+      now: at,
+      timeZone,
+    });
+    known.set(school, status);
+  }
+  return status;
 }
 
 /** A school's time zone, as the predictions file gives it (its district's, or its own). */
