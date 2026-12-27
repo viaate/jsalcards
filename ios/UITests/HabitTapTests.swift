@@ -66,25 +66,30 @@ final class HabitTapTests: XCTestCase {
     func testEveryTabIsReadOverTheNightAlsoAfterTheMap() throws {
         let app = start("ui-habit-tabs", more: ["-tour.read", "live", "-tour.habit", "2", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])
         comes(app.tabBars.buttons["Map"].firstMatch, "the tab bar is there", in: app)
-        areRead("as My School opens over the night", light: true, in: app)
+        // So the night is under the bar. iOS 27 leaves its glass and the ink on it as they are.
+        var night: Bool? = true
+        if #available(iOS 27, *) {
+            night = nil
+        }
+        areRead("as My School opens over the night", light: night, in: app)
         app.tabBars.buttons["Map"].firstMatch.tap()
         areRead("on the light map", light: false, in: app)
         app.tabBars.buttons["My School"].firstMatch.tap()
-        areRead("back over the night", light: true, in: app)
+        areRead("back over the night", light: night, in: app)
         app.terminate()
     }
 
-    /// Every tab at least 3 to 1 from the glass beside it, in the ink that glass asks for, twice in a row: iOS turns its glass over
-    /// some time after a page is shown.
+    /// Every tab at least 3 to 1 from the glass beside it, and in the light or the dark ink where one is asked for, twice in a row: iOS
+    /// turns its glass over some time after a page is shown.
     @MainActor
-    private func areRead(_ when: String, light: Bool, in app: XCUIApplication) {
+    private func areRead(_ when: String, light: Bool?, in app: XCUIApplication) {
         var held = 0
         var last: [TabOnGlass] = []
         for _ in 0..<8 where held < 2 {
             Thread.sleep(forTimeInterval: 2)
             last = app.tabsOnGlass(["My School", "Map", "Call it", "Settings"])
             print("ui-read\ttabs\t\(when): \(last.map(\.told).joined(separator: ", "))")
-            held = !last.isEmpty && last.allSatisfy { $0.contrast >= 3 && $0.isLight == light } ? held + 1 : 0
+            held = !last.isEmpty && last.allSatisfy { $0.contrast >= 3 && $0.isLight == (light ?? $0.isLight) } ? held + 1 : 0
         }
         XCTAssertEqual(held, 2, "\(when), a tab cannot be read: \(last.map(\.told).joined(separator: ", "))")
     }

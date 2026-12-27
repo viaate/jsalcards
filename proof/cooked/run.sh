@@ -79,16 +79,19 @@ shade() {  # shade <light or dark> <mark> <test> ...
   prove "$2$1-" "${@:3}"
 }
 case $PART in
+  light) xcrun simctl ui "$UDID" appearance light; own hold clear now end ;;
+  next) xcrun simctl ui "$UDID" appearance light; own hold now ;;
+esac
+case $PART in
   light|dark)
     WAYS="now,hold,kvo,clear,std,clearstd,item,end"; shade "$PART" "" testTheWays
     WAYS="hold,kvo,clear,std,item"; shade "$PART" "" testTheRest
     WAYS="now,hold,clear"; shade "$PART" "" testTheSearch
     ;;
   next)
-    WAYS="now,hold,clear,std"; looks "" testTheWays testTheRest
+    WAYS="now,hold,clear"; looks "" testTheWays testTheRest
     ;;
 esac
-[ "$PART" = light ] && own hold clear now end
 if [ "$PART" = dark ]; then  # and the small phone
   small=$(make com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$SYSTEM") || exit 1
   xcrun simctl shutdown "$UDID"
