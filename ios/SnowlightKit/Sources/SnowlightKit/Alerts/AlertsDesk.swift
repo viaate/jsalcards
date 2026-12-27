@@ -73,14 +73,21 @@ final class AlertsDesk: ObservableObject {
 
     // What the person does.
 
-    /// The answer to the age, after a tap on "Turn on alerts".
+    /// The answer to the age, after a tap on "Turn on alerts". It may come once more, as too young, where iOS said so late: what
+    /// was turned on since goes off again.
     func turnOn(_ age: AgeAnswer) {
-        guard AlertsDesk.isReal, !isAsking, age != AgeAnswer.unknown else {
+        guard AlertsDesk.isReal, age != AgeAnswer.unknown else {
             return
         }
         hasAsked = true
         guard age == AgeAnswer.old else {
+            if book.isOn {
+                stop()
+            }
             say()
+            return
+        }
+        guard !isAsking else {
             return
         }
         isAsking = true
@@ -97,8 +104,12 @@ final class AlertsDesk: ObservableObject {
             return
         }
         hasAsked = false
-        book.turnOff()
         book.putOff()
+        stop()
+    }
+
+    private func stop() {
+        book.turnOff()
         PhoneNotices.unregister()
         keep()
         send()
@@ -219,7 +230,8 @@ final class AlertsDesk: ObservableObject {
     private func askAll() async {
         let allowed: Bool = await PhoneNotices.ask()
         isAllowed = allowed
-        guard allowed else {
+        // Found too young while iOS asked: no.
+        guard allowed, Ages.answer == AgeAnswer.old else {
             return
         }
         book.turnOn()
@@ -227,7 +239,7 @@ final class AlertsDesk: ObservableObject {
         hasNoAddress = false
         PhoneNotices.register()
         // Apple's address comes in a moment, or with no network never.
-        for _ in 0..<60 where !book.hasAddress && !hasNoAddress {
+        for _ in 0..<60 where book.isOn && !book.hasAddress && !hasNoAddress {
             try? await Task.sleep(for: Duration.milliseconds(250))
         }
         await sendAll()
