@@ -22,7 +22,15 @@ import { format } from '../copy-format';
 import { parseInstant } from '../state/instant';
 import { nightOf } from './night';
 import type { NightDetail } from './night';
-import type { AlertKind, CountedWeather, LateAlert, LocalDate, Status } from '../types/generated';
+import type {
+  AlertKind,
+  AlertRecordState,
+  CountedWeather,
+  LateAlert,
+  LocalDate,
+  Status,
+  WatchKind,
+} from '../types/generated';
 
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HOUR_MS = 3_600_000;
@@ -43,11 +51,28 @@ const RECORD_STATES = ['MO'] as const;
 /** The alert, or the weather of a class that mixes codes, a state record's alert day names. */
 const RECORD_ALERTS = ['winter_storm_warning'] as const;
 const RECORD_WEATHERS = ['advisory', 'cold'] as const;
+/** The other states whose alert days start from their own school records (a `state_record` base
+ * too): their number is a level, not a count of days, so it is never said as one. */
+const LEVEL_KEYS = { IL: true, ND: true, OH: true, RI: true, SC: true } as const satisfies Record<
+  Exclude<AlertRecordState, 'MO'>,
+  true
+>;
+const LEVEL_STATES = Object.keys(LEVEL_KEYS) as readonly LevelState[];
+/** What such a day names: a state's storm warning days are counted as one, whichever is out. */
+const LEVEL_WEATHERS = ['advisory', 'cold', 'lake_snow'] as const;
 /** The alerts whose days start no lower than a state record's advisory days (its `floor`). */
 const FLOOR_ALERTS = ['ice_storm_warning', 'blizzard_warning'] as const;
 /** The alerts an alert class day names where it starts no lower than a state's record of the
  * day after (its `floor` of `day_after`): a class of one alert kind (else it names its weather). */
 const DAY_AFTER_ALERTS = ['winter_storm_warning', 'ice_storm_warning', 'blizzard_warning'] as const;
+/** What was out over the days off just before a first school day back (a `days_off` base's
+ * `storm`): the strongest of them, never an alert of the day itself. */
+const DAYS_OFF_STORMS = [
+  'advisory',
+  'winter_storm_warning',
+  'ice_storm_warning',
+  'blizzard_warning',
+] as const;
 const ALERTS: readonly AlertKind[] = [
   'winter_storm_warning',
   'winter_weather_advisory',
@@ -77,6 +102,15 @@ const LATE_ALERT_KEYS = {
   lake_snow: true,
 } as const satisfies Record<LateAlert, true>;
 export const LATE_ALERTS = Object.keys(LATE_ALERT_KEYS) as readonly LateAlert[];
+/** The watches a day names (`watch`): the whole enum. */
+const WATCH_KEYS = {
+  winter_storm_watch: true,
+  extreme_cold_watch: true,
+} as const satisfies Record<WatchKind, true>;
+export const WATCHES = Object.keys(WATCH_KEYS) as readonly WatchKind[];
+/** The forecast highs a day after a winter closing can name (whole degrees F). */
+const HIGH_FROM = -70;
+const HIGH_TO = 135;
 /** An alert counts for a school day when it starts before this hour on it, on the school's clock. */
 const ALERT_COUNTS_UNTIL_HOUR = 9;
 
@@ -105,6 +139,12 @@ export type PoolOf = (typeof POOLED_OF)[number];
 
 /** A state whose own school records count the day after a winter closing. */
 export type RecordState = (typeof RECORD_STATES)[number];
+
+/** A state other than Missouri whose alert days start from its own school records. */
+export type LevelState = keyof typeof LEVEL_KEYS;
+
+/** What was out over the days off before a first school day back. */
+export type DaysOffStorm = (typeof DAYS_OFF_STORMS)[number];
 
 /** A district's standing in a storm class: it gets more of its alerts than most, fewer, or not. */
 export type ClassStanding = (typeof STANDINGS)[number];
@@ -179,6 +219,57 @@ export type BaseDetail =
       readonly weather?: CountedWeather;
       readonly floor: 'day_after';
       readonly borrowed: boolean;
+      readonly live: false;
+    }
+  | {
+      /**
+       * An alert day of a state other than Missouri that starts from that state's own school
+       * records (pipeline `own_part.state_level`): the file's `state_record` with another state.
+       * `points` leans toward the storm class's level where the records hold few storms, so it is
+       * no count of days. `after` and `floor` as a Missouri alert day's.
+       */
+      readonly kind: 'state_level';
+      readonly points: number;
+      readonly state: LevelState;
+      readonly alert?: (typeof DAY_AFTER_ALERTS)[number];
+      readonly weather?: (typeof LEVEL_WEATHERS)[number];
+      readonly after?: true;
+      readonly floor?: 'advisory';
+      readonly borrowed: false;
+      readonly live: false;
+    }
+  | {
+      /**
+       * The school day right after a day the district had no school under a winter alert, whose
+       * chance follows its forecast high (pipeline `model.day_after_high`), by a rule counted from
+       * Missouri's own school records. With an alert or a weather: a day of that alert class, which
+       * starts no lower than this chance.
+       */
+      readonly kind: 'after_high';
+      readonly points: number;
+      /** The day's forecast high, whole degrees F, or null where it was not read. */
+      readonly high: number | null;
+      /** The district's state starts lower than Missouri. */
+      readonly lower: boolean;
+      readonly alert?: (typeof DAY_AFTER_ALERTS)[number];
+      readonly weather?: CountedWeather;
+      /** Never lent as a number, and never a count of days read live. */
+      readonly borrowed: false;
+      readonly live: false;
+    }
+  | {
+      /**
+       * The first school day after days off that a winter storm was out over, with no alert class
+       * of its own: the days counted are such days in this state's own school records. `storm` is
+       * what was out over the days off. Served only where the state's switch is on (pipeline
+       * `model.days_off`).
+       */
+      readonly kind: 'days_off';
+      readonly points: number;
+      readonly state: RecordState;
+      readonly storm: DaysOffStorm;
+      /** Never lent to another state, and never a count of days read live. */
+      readonly borrowed: false;
       readonly live: false;
     }
   | {
@@ -381,6 +472,12 @@ export interface LateAlertDetail {
   readonly at: Date;
 }
 
+/** The watch out for a day with no alert of its own: which, and when it starts. */
+export interface WatchDetail {
+  readonly alert: WatchKind;
+  readonly at: Date;
+}
+
 export interface WhyDetail {
   readonly base: BaseDetail;
   readonly reasons: readonly ReasonDetail[];
@@ -394,6 +491,11 @@ export interface WhyDetail {
    * school's clock, so it does not count for it. Absent: none does, or the file does not say.
    */
   readonly alertFrom?: LateAlertDetail;
+  /**
+   * A winter storm watch or an extreme cold watch is out for this day, which has no alert that
+   * counts. It moves no chance. Absent: none is out, or the file does not say.
+   */
+  readonly watch?: WatchDetail;
   /**
    * The alert the base names for this day is over (it ran out or was called off), though it still
    * counts for the day: the day's words say it was out, never that it is. Absent: it is out.
@@ -582,6 +684,37 @@ function weatherOf(named: CountedWeather | null): { readonly weather?: CountedWe
   return named === null ? {} : { weather: named };
 }
 
+/** An alert day from another state's own school records, or null where its names do not agree. */
+function levelOf(
+  base: Fields,
+  points: number,
+  state: LevelState,
+  named: CountedWeather | null,
+): BaseDetail | null {
+  const alert = DAY_AFTER_ALERTS.find((item) => item === base.alert);
+  const weather = LEVEL_WEATHERS.find((item) => item === named);
+  const after = base.after ?? false;
+  const floor = base.floor ?? null;
+  if (typeof after !== 'boolean' || (base.borrowed ?? false) !== false) return null;
+  if ((base.live ?? false) !== false || (floor !== null && floor !== 'advisory')) return null;
+  if ((base.alert ?? null) !== null && alert === undefined) return null;
+  if (named !== null && weather === undefined) return null;
+  // One name for the day, its alert or its weather.
+  if ((alert === undefined) === (weather === undefined)) return null;
+  if (floor !== null && (alert === undefined || alert === 'winter_storm_warning')) return null;
+  return {
+    kind: 'state_level',
+    points,
+    state,
+    ...(alert === undefined ? {} : { alert }),
+    ...(weather === undefined ? {} : { weather }),
+    ...(after ? { after: true as const } : {}),
+    ...(floor === null ? {} : { floor }),
+    borrowed: false,
+    live: false,
+  };
+}
+
 function baseOf(value: unknown): BaseDetail | null {
   const base = fields(value);
   if (base === null || !isWhole(base.points, 0, 100)) return null;
@@ -631,6 +764,8 @@ function baseOf(value: unknown): BaseDetail | null {
       // A state's record names its days by one alert or one weather, or by none (the day after).
       // An ice storm or blizzard warning day at the record's advisory days' share names its
       // alert and the floor.
+      const level = LEVEL_STATES.find((item) => item === base.state);
+      if (level !== undefined) return levelOf(base, points, level, named);
       const state = RECORD_STATES.find((item) => item === base.state);
       const floor = base.floor ?? null;
       if (floor === 'day_after') {
@@ -674,6 +809,34 @@ function baseOf(value: unknown): BaseDetail | null {
         borrowed: lent,
         live: false,
       };
+    }
+    case 'after_high': {
+      // The day's own name, its alert or its weather or none; a day held up by the chance of its
+      // high has one.
+      const alert = DAY_AFTER_ALERTS.find((item) => item === base.alert);
+      const high = base.high ?? null;
+      const lower = base.lower ?? false;
+      if (lent || live || typeof lower !== 'boolean') return null;
+      if (high !== null && !isWhole(high, HIGH_FROM, HIGH_TO)) return null;
+      if ((base.alert ?? null) !== null && alert === undefined) return null;
+      if (alert !== undefined && named !== null) return null;
+      if (high === null && (alert !== undefined || named !== null)) return null;
+      return {
+        kind: 'after_high',
+        points,
+        high,
+        lower,
+        ...(alert === undefined ? {} : { alert }),
+        ...(named === null ? {} : { weather: named }),
+        borrowed: false,
+        live: false,
+      };
+    }
+    case 'days_off': {
+      const state = RECORD_STATES.find((item) => item === base.state);
+      const storm = DAYS_OFF_STORMS.find((item) => item === base.storm);
+      if (state === undefined || storm === undefined || lent || live) return null;
+      return { kind: 'days_off', points, state, storm, borrowed: false, live: false };
     }
     case 'class': {
       // One name for the day, its alert or its weather, and a standing only a district has.
@@ -887,9 +1050,27 @@ function lateOf(value: unknown, { day, timeZone }: WhyContext): LateAlertDetail 
   const alert = LATE_ALERTS.find((item) => item === late?.alert);
   const at = parseInstant(late?.at);
   if (alert === undefined || at === null || dayIn(at, timeZone) !== day) return null;
-  const clock = format.dateTimeFormat('clock', timeZone).formatToParts(at);
-  const hour = Number(format.part(clock, 'hour')) % 24;
-  return hour >= ALERT_COUNTS_UNTIL_HOUR ? { alert, at } : null;
+  return hourIn(at, timeZone) >= ALERT_COUNTS_UNTIL_HOUR ? { alert, at } : null;
+}
+
+/**
+ * The watch out for the day (`watch`), or null. Like `lateOf` it changes the day's words alone, so
+ * one that is not what the schema says (another alert, a start once the day's hours are over) is
+ * left out and the rest of the why stands: the day then says what it says with no watch out.
+ */
+function watchOf(value: unknown, { day, timeZone }: WhyContext): WatchDetail | null {
+  const watch = fields(value);
+  const alert = WATCHES.find((item) => item === watch?.alert);
+  const at = parseInstant(watch?.at);
+  const on = at === null ? null : dayIn(at, timeZone);
+  if (alert === undefined || at === null || on === null || on > day) return null;
+  return on < day || hourIn(at, timeZone) < ALERT_COUNTS_UNTIL_HOUR ? { alert, at } : null;
+}
+
+/** The hour (0 to 23) an instant falls in on a time zone's clock. */
+function hourIn(instant: Date, timeZone: string): number {
+  const clock = format.dateTimeFormat('clock', timeZone).formatToParts(instant);
+  return Number(format.part(clock, 'hour')) % 24;
 }
 
 /** The sum's parts, all of them read, or null: a sum with a part left out would be false. */
@@ -908,7 +1089,9 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   const step = reasons.findIndex((item) => item.kind === 'trial');
   const stormy =
     (base.kind === 'class' && base.of === 'districts') ||
-    (base.kind === 'state_record' && (base.alert ?? base.weather ?? null) !== null);
+    base.kind === 'state_level' ||
+    ((base.kind === 'state_record' || base.kind === 'after_high') &&
+      (base.alert ?? base.weather ?? null) !== null);
   if (
     step !== -1 &&
     (step !== reasons.length - 1 ||
@@ -925,6 +1108,7 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
   const over = why?.alert_over ?? false;
   if (typeof over !== 'boolean' || (over && (out || !namesAlert(base)))) return null;
   const late = out && !namesAlert(base) ? lateOf(why?.alert_from, context) : null;
+  const watch = base.kind === 'class' || namesAlert(base) ? null : watchOf(why?.watch, context);
   const read = readOf(why);
   return {
     base,
@@ -932,6 +1116,7 @@ function whyOf(value: unknown, context: WhyContext): WhyDetail | null {
     ...(read === null ? {} : { read }),
     ...(out ? { alertOut: true as const } : {}),
     ...(late === null ? {} : { alertFrom: late }),
+    ...(watch === null ? {} : { watch }),
     ...(over ? { alertOver: true as const } : {}),
   };
 }

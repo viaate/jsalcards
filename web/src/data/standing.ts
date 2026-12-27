@@ -13,6 +13,7 @@ import { PUBLISHED_PATHS } from '../types/generated/index.ts';
 import type { PredictionsFile, StandingFile } from '../types/generated/index.ts';
 import type { DataFiles, Fetch } from './files.ts';
 import { liveFetch } from './live-roots.ts';
+import { recordDay } from './past.ts';
 
 /** A stamp: the first 12 hex digits of the file's content hash. */
 const STAMP = /^[0-9a-f]{12}$/;
@@ -123,9 +124,11 @@ export function readStanding(
   return done;
 }
 
-/** Whether a day of a predictions file is a storm-class one. */
+/** Whether a day of a predictions file is one the standing file says more of: a storm-class one, or
+ * an alert day of a state's own record. */
 function classed(day: unknown): boolean {
-  return (day as { why?: { base?: { kind?: string } } } | null)?.why?.base?.kind === 'class';
+  const base = (day as { why?: { base?: Parameters<typeof recordDay>[0] } } | null)?.why?.base;
+  return base?.kind === 'class' || (base !== undefined && recordDay(base));
 }
 
 /**

@@ -31,6 +31,7 @@ from typing import Final
 import httpx
 from pydantic import ValidationError
 
+from snowlight import bounded
 from snowlight.notify import store
 from snowlight.notify.d1 import D1, RETRY_PAUSE, D1Error, NoTablesError, Row, Secrets
 from snowlight.notify.flights_rules import (
@@ -419,12 +420,19 @@ def read_world(read: Reader, now: datetime, airports: Mapping[str, Airport]) -> 
     return World.of(now, airports, live, routes, waivers)
 
 
+ANSWER_SECONDS: Final = 30.0
+"""The most one whole answer may take the trip alerts (a push service, the database, the mail
+worker, one of our own small files)."""
+
+
 @dataclass(slots=True)
 class Outside:
     """The parts that touch the world; tests replace them."""
 
     env: Callable[[], Env] = field(default=lambda: dict(os.environ))
-    client: Callable[[], httpx.Client] = lambda: httpx.Client(timeout=30.0)
+    client: Callable[[], httpx.Client] = lambda: bounded.Client(
+        seconds=ANSWER_SECONDS, timeout=30.0
+    )
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     reader: Callable[[httpx.Client, Env], Reader] = lambda client, env: (
         lambda path: public_file(client, path, env)

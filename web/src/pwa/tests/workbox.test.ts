@@ -953,6 +953,11 @@ describe('pwaHead', () => {
       },
       {
         tag: 'meta',
+        attrs: { name: 'apple-mobile-web-app-title', content: copy.appName },
+        injectTo: 'head',
+      },
+      {
+        tag: 'meta',
         attrs: { name: 'apple-mobile-web-app-status-bar-style', content: 'black' },
         injectTo: 'head',
       },
@@ -960,6 +965,7 @@ describe('pwaHead', () => {
     expect(tagsFor('/snow/').map((tag) => tag.attrs?.href)).toEqual([
       '/snow/manifest.webmanifest',
       `/snow/${APPLE_TOUCH_ICON}`,
+      undefined,
       undefined,
     ]);
   });

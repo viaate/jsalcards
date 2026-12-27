@@ -32,6 +32,134 @@ const section = (heading: string, paragraphs: readonly string[]) => ({
   blocks: paragraphs.map((p) => ({ p })),
 });
 
+/**
+ * Whether the forecast uses a storm over the days off, from its own switch (a build says it as
+ * __DAYS_OFF__, tools/days-off-switch.ts). A test, which has no build, reads the page without it.
+ */
+declare const __DAYS_OFF__: boolean | undefined;
+const DAYS_OFF_ON: boolean = typeof __DAYS_OFF__ === 'boolean' && __DAYS_OFF__;
+
+/** The page's one line on a storm over the days off, there only while the forecast uses the rule. */
+export const daysOffCopy = /* @__PURE__ */ deepFreeze({
+  line: 'In Missouri, a storm over the days off counts too. The state’s list tells us how often districts have no school the first day back. When a winter advisory was out over the days off, that day starts at this number. A winter storm, ice storm or blizzard warning has its own, higher number. We use it only after a weekend, or a weekend and one more day off. The first day back must have no alert of its own. If school was off for a storm on the last school day before that, the next day rule stands.',
+});
+
+/**
+ * What the next day after a closing starts at, in the words of the forecast's own settings (a build
+ * says it as __DAY_AFTER_LENT__, tools/day-after-switch.ts): the chance of its forecast high, or
+ * Missouri's number and what other states take of it. A test, which has no build, reads the page
+ * with that number used in Missouri only.
+ */
+declare const __DAY_AFTER_LENT__: keyof typeof nextDayCopy | undefined;
+
+/** The rule by the forecast high as the forecast's settings have it (`model.day_after_high`;
+ * tools/day-after-switch.ts). */
+export interface NextDayHigh {
+  /** The states but Missouri at the level of Missouri's list (`full`). */
+  readonly full: readonly (keyof typeof LEVEL_STATES)[];
+  /** How far under that level every other state starts (`lower`: a size to compare, never said). */
+  readonly lower: number;
+  /** The same for Missouri and Kentucky (`mo_ky`), or `flat`: they start at the list's one number. */
+  readonly moKy: number | 'flat';
+  /** A day with an alert is held up in every state (`day_after_lent` but for "off"). */
+  readonly held: boolean;
+}
+const LEVEL_STATES = { KY: 'Kentucky', WV: 'West Virginia', NM: 'New Mexico' };
+
+/** A build says the settings as __DAY_AFTER_HIGH__; a test, which has no build, reads those of the
+ * ruling of Dec 25, 2026. */
+declare const __DAY_AFTER_HIGH__: NextDayHigh | undefined;
+const RULED: NextDayHigh = { full: ['KY'], lower: 1.75, moKy: 0, held: true };
+
+/**
+ * What the page says while the day follows its forecast high, for any of those settings: which
+ * states start at the chance of Missouri's list, which lower, and which at one number. That fewer
+ * schools stayed closed this winter, or that one number was closer, is what January's judging has to
+ * find before `mo_ky` is turned (docs/predict.md, "How January will judge it"), and that West
+ * Virginia's or New Mexico's lists show the same is what the state test has to find.
+ */
+export function byHigh({ full, lower, moKy, held }: NextDayHigh): string {
+  const flat = moKy === 'flat';
+  const eased = !flat && moKy > 0;
+  const kentucky = full.includes('KY');
+  const pair = kentucky ? 'Missouri and Kentucky' : 'Missouri';
+  const lists = full
+    .filter((state) => state !== 'KY')
+    .map((state) => `${LEVEL_STATES[state]}’s`)
+    .join(' and ');
+  const fewer = `In most ${flat ? 'of them' : 'other states'}, fewer schools stay closed a second day, so the chance starts`;
+  const apart =
+    lists === ''
+      ? []
+      : [
+          `${lists} school lists show much the same as Missouri’s.`,
+          'So a day like this starts at the chance those lists give.',
+        ];
+  const states = flat
+    ? [
+        `${fewer} lower than Missouri’s list says.`,
+        ...apart,
+        `${pair} ${kentucky ? 'are' : 'is'} different.`,
+        'This winter, one number for every day was closer there.',
+        'So a day with no alert starts at about 1 in 3 there, warm or cold.',
+      ]
+    : eased
+      ? [
+          `This winter, fewer schools in ${pair} stayed closed a second day.`,
+          'So the chance starts lower there than Missouri’s list says.',
+          lower === moKy
+            ? `It starts just as low in ${lists === '' ? 'all' : 'most'} other states.`
+            : `${fewer} even lower there.`,
+          ...apart,
+        ]
+      : [
+          ...(kentucky ? ['Kentucky’s own school calendars show much the same on cold days.'] : []),
+          ...(lists === ''
+            ? []
+            : [
+                kentucky
+                  ? `So do ${lists} school lists.`
+                  : `${lists} school lists show much the same.`,
+              ]),
+          ...(full.length === 0 ? [] : ['So a day like this starts at the same chance there.']),
+          `${fewer} lower there.`,
+        ];
+  return [
+    'They stayed closed more often when it stayed cold.',
+    `So ${flat ? 'in most states, ' : ''}the chance follows the next day’s forecast high.`,
+    'It is highest at 32 degrees or less, and lowest at 45 degrees or more.',
+    ...states,
+    'We use this when school was off under a winter alert and the next day has none.',
+    ...(held
+      ? [
+          'If the next day has an alert, it starts at least as high as it would with no alert.',
+          'In every state, it also starts at about 1 in 3 or higher.',
+        ]
+      : [
+          `In ${flat ? pair : 'Missouri'}, a next day with an alert starts at least as high as with none.`,
+          'It also starts at about 1 in 3 or higher there.',
+          'In other states, the alert alone sets where that day starts.',
+        ]),
+    'If we have no forecast high for that day, the chance starts at a set number.',
+  ].join(' ');
+}
+
+/** What the page says of that day: that it follows its forecast high (`by_high`, :func:`byHigh`), or
+ * where Missouri's number is used, in every state (`on`), in other states only when the next day has
+ * an alert (`alert_days`), or in Missouri only (`off`). */
+export const nextDayCopy = /* @__PURE__ */ deepFreeze({
+  by_high: byHigh(typeof __DAY_AFTER_HIGH__ === 'object' ? __DAY_AFTER_HIGH__ : RULED),
+  on: 'We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts at least that high.',
+  alert_days:
+    'We use that number when school was off under a winter alert. If the next day has an alert, it starts at least that high, in every state. If it has no alert, it starts at that number only in Missouri. In other states, the next day with no alert starts low, like other days with no alert.',
+  off: 'We use that number only in Missouri. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts at least that high. In other states, the next day with no alert starts low, like other days with no alert.',
+});
+const NEXT_DAY_SET = typeof __DAY_AFTER_LENT__ === 'string' ? __DAY_AFTER_LENT__ : 'off';
+const NEXT_DAY = `${
+  // By its high, a freezing day starts higher than some days with an advisory.
+  NEXT_DAY_SET === 'by_high' ? '' : 'It starts lower than a day with a winter advisory there. '
+}${nextDayCopy[NEXT_DAY_SET]}`;
+
 export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
   title: 'How Snowlight guesses',
   blocks: [
@@ -40,13 +168,13 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
   ],
   sections: [
     section('Days with a storm alert', [
-      'Each kind of alert day has its own start. Every district starts at the same chance for the same kind of day. The school’s page shows it.',
-      'We first set these starts from past school closing lists. Most of those lists were kept on storm mornings, so we fixed for that. The start for a cold warning day still comes from them.',
+      'Each kind of alert day has its own start. In most states, every district starts at the same chance for the same kind of day. The school’s page shows it.',
+      'We first set these starts from past school closing lists. Most of those lists were kept on storm mornings, so they made days off look too common. We fixed that. The start for a cold warning day still comes from them.',
       'This winter we raised two of the starts. The one for a winter advisory day went from 10% to 25%. The one for a storm warning day went from 45% to 57%.',
       'We did this because Missouri sent us its list of school days lost to weather. It covers all school days, not only storm mornings. On both kinds of day, schools there were off far more often than our old starts said.',
       'Ohio’s list backs both changes. Rhode Island’s list backs only the one for storm warning days. Only about 12% of its winter advisory days had no school.',
       'This winter’s storms can still move these starts. If they do, the school’s page says so.',
-      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. A day right after a day with no school starts higher. How often storms come does not change these starts. On a day with an advisory, the forecast can still move the start. It does not move the other two. Some days have an ice storm or blizzard warning. They start no lower than a day with an advisory. The list leaves out days most schools there have off, like the winter break. On those days, we start as we do in other states.',
+      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. How often storms come does not change these. On a day with an advisory there, the forecast can still change the chance.',
     ]),
     section('How often storms come', [
       'Places that get lots of storm alerts start lower. Places that get few start higher. A place used to storms closes less for each one.',
@@ -72,12 +200,12 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'On alert days, each place has a usual amount of snow. With that much, the National Weather Service forecast’s snow does not change the chance. More snow raises it, and less lowers it.',
       'We set the usual amount from past forecasts on its days with that kind of alert. We add 10 days from its county or part of the country, when they have any. Where past days had ice, the usual snow alone can be lower. It is never under a third of the usual amount.',
       'Ice counts too. Each 0.1 inch of ice counts like 1 inch of snow. On alert days, cold counts a little. Each degree under 15 degrees at 7 AM adds a bit, down to 0 degrees.',
-      'The National Weather Service forecast can lower an alert day only so far. Past a lot of snow, more adds less and less. The same forecast never lifts a winter advisory day above a storm warning day.',
-      'The National Weather Service forecast does not change blizzard, cold, hurricane or tropical storm warning days. It does not change private schools either, since they have no district. When the test step below is on, it can change blizzard and cold warning days.',
+      'The National Weather Service forecast can lower an alert day only so far. When a lot of snow is coming, each extra inch adds less and less. The same forecast never lifts a winter advisory day above a storm warning day.',
+      'The forecast’s snow and ice do not change blizzard, cold, hurricane or tropical storm warning days. They do not change private schools either, since they have no district. When the test step below is on, the forecast can change blizzard and cold warning days.',
     ]),
     section('Keeping days off normal', [
       'Before the test step, no district’s alert-day chances add up to more than 6 days off a winter. If they would, we lower them. Where the test step would take a district over 6, it is left out there.',
-      'We also keep the whole country’s alert-day chances in a normal range. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day. The test step has the same check, one state at a time. Where a state fails it, the step is left out there until a check passes.',
+      'We also check that the alert-day chances of the whole country are not too high. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day. The test step has the same check, one state at a time. If a state’s chances come out too high, we leave the step out there until a later check passes.',
     ]),
     section('A test step: this winter’s alert days', [
       'We are testing one more step on alert days. It learns from how often districts in each state closed on this winter’s alert days. It is used only in a state where it has learned from 3 or more of them. In the rest of the country, the chance has no test step.',
@@ -91,27 +219,25 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     section('A late start', [
       'When school is on during a storm alert, some schools start late. For each kind of alert, we set how often that happens. The school’s page shows the chance of a late start.',
     ]),
-    section('A district’s habit', [
-      'We look at past closing lists to see what each district did on storm days. This winter’s days are not in them yet.',
+    section('How we count past days', [
+      'We look at past closing lists to see what each district did on storm days. This winter’s days are not in them yet. Most past lists were kept on storm mornings, so they show mostly days off.',
       'For no school and late starts, we count only closings for the weather or with no reason given. A day counts as no school when at least half of its main schools were closed or remote. It counts as a late start when at least half of them started late. It counts as school when at most 1 in 10 of them were closed, remote, late or let out early. Here any reason counts. Other days are left out.',
-      'Most past lists were kept on storm mornings, so they show mostly days off. So the lists alone cannot tell a district’s habit.',
       'For schools in Missouri, the state sends us each school day lost to weather. A school day with an alert that is not on that list counts as open. We count a day when a winter alert was out by 9 at night. A make-up day counts as a day with school. A winter advisory day right after a day off is left out.',
       'For Missouri, no school means the school was closed or had school at home. There, a short day counts as a day with school.',
-      'To tell a district’s habit, we need at least 5 school days with one kind of alert. Then we compare it with districts near it on the same days.',
-      'A district tends to close easily if it has no school more often than the districts near it. It tends to hold out if it has no school less often than they do.',
-      'We only say this when a gap that big would come from luck less than 1 time in 20. To say it holds out, it must have had school on at least 2 of those days.',
-      'If not, we say it had a bit fewer or more days with no school than them. We say that only for a gap of at least 1 day. A smaller gap is not shown.',
-      'On storm days, the chance does not use a district’s habit yet. We are testing that now.',
+    ]),
+    section('A district’s habit', [
+      'When we know enough storms at a school, we compare its district with districts nearby on the same storm days. We count the days with no school, and days with school at home count too. The numbers are the whole district’s, or a private school’s own. They tell about past storms and are not a promise about the next one.',
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
-      'The National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. That chance is as it would be without a state’s own list. It also uses the starts from before we raised them this winter.',
+      'The National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. For that limit, we leave out any state’s own list. We also use the starts from before we raised them this winter.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
-      'The next day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next day. It starts lower than a day with a winter advisory there. We use that number in every state. We use it when school was off under a winter alert. If the next day has no alert, it starts at that number. If it has an alert, it starts no lower.',
+      `The next school day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next school day. ${NEXT_DAY}`,
+      ...(DAYS_OFF_ON ? [daysOffCopy.line] : []),
       'We use the district’s own past days when it has enough of them. If not, we use districts near it. Next come its county, its state, its part of the country and the whole country.',
     ]),
     section('What we do not count', [
-      'We do not count the day of the week, wind or how high a school is. The only height that counts is for alerts for high places.',
+      'We do not count the day of the week or wind. We count how high a school is only when an alert is for high places.',
       'When districts next door post a closing, that does not change the chance.',
       'We count the National Weather Service forecast, not the hour by hour snow in the night chart. When the test step above is on, it counts the NOAA forecast that draws the night chart.',
     ]),

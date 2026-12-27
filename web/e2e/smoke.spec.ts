@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { copy } from '../src/copy';
+
 /** Chromium's own GPU driver chatter under software WebGL, not the page's. */
 const GPU_DRIVER_NOISE =
   /GL Driver Message|GPU stall due to ReadPixels|Automatic fallback to software WebGL/;
@@ -27,7 +29,7 @@ test('loads on a black, full-viewport ground with no console errors', async ({ p
 
   await page.goto('/', { waitUntil: 'networkidle' });
 
-  await expect(page).toHaveTitle('Snowlight');
+  await expect(page).toHaveTitle(copy.meta.title);
   await expect(page.locator('main')).toBeAttached();
 
   const colors = await page.evaluate(() => {

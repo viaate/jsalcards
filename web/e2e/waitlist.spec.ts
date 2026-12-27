@@ -5,6 +5,7 @@ import { waitlistCopy } from '../src/copy-waitlist.ts';
 import { copy } from '../src/copy.ts';
 import { CODE_VALUE, SUBMIT_TIMEOUT_MS } from '../src/waitlist/gate.ts';
 import { WAITLIST_CHROME_URL, WAITLIST_FORM, WAITLIST_URL } from './waitlist-server';
+import { fontsReady } from './waits';
 
 /**
  * The waitlist page, from the build with the waitlist on (playwright.config.ts
@@ -138,9 +139,9 @@ test.describe('the waitlist', () => {
     expect(new Set(pictures).size).toBe(pictures.length);
     // The words are set in the page's own inline cut of Geist: no font file is fetched to swap in.
     expect(urls.filter((url) => /\.woff2?$/.test(new URL(url).pathname))).toEqual([]);
+    await fontsReady(page);
     expect(
-      await page.evaluate(async () => {
-        await document.fonts.ready;
+      await page.evaluate(() => {
         return [...document.fonts].some(
           (face) =>
             face.family.replaceAll(/['"]/g, '') === 'Geist Waitlist' && face.status === 'loaded',
@@ -183,7 +184,7 @@ test.describe('the waitlist', () => {
       }).observe({ type: 'layout-shift', buffered: true });
     });
     await page.goto('/', { waitUntil: 'networkidle' });
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await fontsReady(page);
     await page.waitForTimeout(500);
     const shifts = await page.evaluate(
       () => (window as unknown as { __shifts: number[] }).__shifts,
@@ -608,7 +609,7 @@ test.describe('the waitlist', () => {
         });
         const page = await context.newPage();
         await page.goto('/', { waitUntil: 'load' });
-        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await fontsReady(page);
         const overflow = () =>
           page.evaluate(
             () => (document.getElementById('waitlist')?.scrollHeight ?? 0) - window.innerHeight,
@@ -664,7 +665,7 @@ test.describe('the waitlist', () => {
       });
       const page = await context.newPage();
       await page.goto('/', { waitUntil: 'load' });
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await fontsReady(page);
       const line = page.locator('#waitlist .wl-model');
       for (const width of widths) {
         await page.setViewportSize({ width, height: 900 });

@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { isSchoolDay, nextChance } from '../school-calendar';
+import { isSchoolDay, nextChance, schoolDayBefore } from '../school-calendar';
 
 /** Every weekday from `first` to `last` that is no school day. */
 function weekdaysOff(first: string, last: string): string[] {
@@ -81,5 +81,38 @@ describe('the school days the chances are made for', () => {
     ]) {
       expect(python).toContain(line);
     }
+  });
+});
+
+describe('the school day before a day right after a closing', () => {
+  it('is the day before, and Friday over a weekend and over a holiday Monday', () => {
+    for (const [day, before] of [
+      ['2027-01-13', '2027-01-12'],
+      ['2027-01-15', '2027-01-14'],
+      ['2027-01-11', '2027-01-08'],
+      // Martin Luther King Jr. Day and Presidents' Day at their earliest and their latest.
+      ['2029-01-16', '2029-01-12'],
+      ['2030-01-22', '2030-01-18'],
+      ['2027-02-16', '2027-02-12'],
+      ['2028-02-22', '2028-02-18'],
+      // The Tuesdays beside them, and the month's change.
+      ['2027-01-12', '2027-01-11'],
+      ['2027-01-26', '2027-01-25'],
+      ['2027-03-16', '2027-03-15'],
+      ['2027-03-01', '2027-02-26'],
+    ] as const) {
+      expect(schoolDayBefore(day), day).toBe(before);
+    }
+  });
+
+  it('is the calendar the pipeline tells it by, line for line', () => {
+    const source = readFileSync(
+      path.join(import.meta.dirname, '../../../../pipeline/snowlight/predict/day_after.py'),
+      'utf8',
+    );
+    expect(source).toContain(
+      'if day in (_nth_weekday(year, 1, 0, 3), _nth_weekday(year, 2, 0, 3)):',
+    );
+    expect(source).toContain('MAX_GAP_DAYS: Final = 4');
   });
 });

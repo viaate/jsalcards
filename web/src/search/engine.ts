@@ -285,7 +285,7 @@ const NEAR_LEVELS: readonly number[] = [FULL, IN_NAME, IN_NAME + 3];
 const KM_PER_DEGREE = 111.2;
 
 /** Whether a point is within `near.km` of `near`: flat-earth distance, fine at a region's scale. */
-function isNear(near: NearView, lat: number, lon: number): boolean {
+export function isNear(near: NearView, lat: number, lon: number): boolean {
   const dy = (lat - near.lat) * KM_PER_DEGREE;
   const dx = (lon - near.lon) * KM_PER_DEGREE * Math.cos((near.lat * Math.PI) / 180);
   return dx * dx + dy * dy <= near.km * near.km;

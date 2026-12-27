@@ -20,13 +20,17 @@ import { build, preview, type PreviewServer } from 'vite';
 
 import { oldNames } from '../src/admin/tests/names';
 import { copy } from '../src/copy';
-import { adminCopy } from '../src/copy-account';
+import { accountCopy, adminCopy } from '../src/copy-account';
 import { format } from '../src/copy-format';
 import { legalCopy } from '../src/copy-legal';
+import { notifyCopy } from '../src/copy-notify';
+import { THEME_STORAGE_KEY } from '../src/theme/event';
 
 import { ACCOUNTS_API, ACCOUNTS_URL } from './accounts-server';
+import { contrastOf } from './contrast';
 import { smallFields } from './fields';
 import { offScreen } from './screen';
+import { fontsReady } from './waits';
 
 // The accounts build (VITE_API_ROOT set to a made-up root), with no service worker in the way of
 // the routes that answer for the API.
@@ -858,7 +862,9 @@ test.describe('accounts', () => {
     await logIn(page, 'Olivia');
     await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible({ timeout: 30_000 });
     await page.getByRole('tab', { name: 'Moderation' }).click();
-    await page.getByLabel('Word or part of a word').fill('glitter');
+    const word = page.getByLabel('Word or part of a word');
+    expect(await contrastOf(word, '::placeholder')).toBeGreaterThanOrEqual(4.5);
+    await word.fill('glitter');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.getByLabel('glitter_bo, number 2')).toBeVisible();
     await page.getByRole('button', { name: 'Rename to a player number' }).click();
@@ -1101,6 +1107,186 @@ test.describe('accounts', () => {
     await context.close();
   });
 
+  test('the quiet hours’ row stands on one line at 375 px, and at 320 px its times go under its words', async ({
+    browser,
+  }) => {
+    test.skip(test.info().project.name !== 'phone', 'a phone’s width');
+    for (const width of [375, 320]) {
+      const api = new StubApi();
+      const jo = await stubUser({
+        id: 'u7',
+        name: 'Jo',
+        email: 'jo@example.com',
+        username: 'jo_snow',
+      });
+      api.users.push(jo);
+      const token = jo.id.padEnd(43, 'x');
+      api.sessions.set(token, jo.id);
+      api.devices = 1;
+      // The widest times the row shows.
+      api.notify = { ...api.notify, quiet_from: '22:00', quiet_to: '12:00' };
+      const page = await touchPage(browser, api, width, 640, token);
+      await page.getByRole('button', { name: 'Account menu for Jo' }).click();
+      await page.getByRole('menuitem', { name: 'Settings' }).click();
+      const row = page.getByRole('dialog').locator('.row', { hasText: 'No chance alerts' });
+      await expect(row).toHaveCount(1);
+      await expect(row.locator('.shown')).toHaveText(['10:00 PM', '12:00 PM']);
+      const read = await row.evaluate((node) => {
+        const label = node.querySelector('.label');
+        const range = node.querySelector('.range');
+        if (label === null || range === null) throw new Error('no label or times');
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const box = node.getBoundingClientRect();
+        const words = text.getBoundingClientRect();
+        const times = range.getBoundingClientRect();
+        return {
+          lines: text.getClientRects().length,
+          beside: times.left - words.right,
+          under: times.top - words.bottom,
+          room: Math.min(
+            words.left - box.left,
+            words.top - box.top,
+            box.bottom - words.bottom,
+            box.bottom - times.bottom,
+            box.right - times.right,
+          ),
+          wide: document.documentElement.scrollWidth,
+        };
+      });
+      // Never a line that reads "No chance": the three words stay on one.
+      expect(read.lines, `${String(width)} px`).toBe(1);
+      const clear = width === 375 ? read.beside : Math.max(read.beside, read.under);
+      expect(clear, `${String(width)} px: words to times`).toBeGreaterThanOrEqual(4);
+      expect(read.room, `${String(width)} px: inside the row`).toBeGreaterThanOrEqual(0);
+      expect(read.wide).toBeLessThanOrEqual(width);
+      await page.context().close();
+    }
+  });
+
+  for (const theme of ['midnight', 'daylight', 'snowball', 'glacier'] as const) {
+    test(`Settings at 320 px in ${theme}: its red words read, and the Notifications row is whole, a choice saved or not`, async ({
+      browser,
+    }) => {
+      test.skip(test.info().project.name !== 'phone', 'a phone’s width');
+      const api = new StubApi();
+      const jo = await stubUser({
+        id: 'u7',
+        name: 'Jo',
+        email: 'jo@example.com',
+        username: 'jo_snow',
+      });
+      api.users.push(jo);
+      const token = jo.id.padEnd(43, 'x');
+      api.sessions.set(token, jo.id);
+      // On for two other devices, and blocked on this one.
+      api.devices = 2;
+      const context = await browser.newContext({
+        viewport: { width: 320, height: 640 },
+        hasTouch: true,
+        isMobile: true,
+        serviceWorkers: 'block',
+      });
+      await context.addInitScript(
+        ([held, key, kept]) => {
+          localStorage.setItem('snowlight:session', held);
+          localStorage.setItem(key, kept);
+          Object.defineProperty(Notification, 'permission', {
+            configurable: true,
+            get: () => 'denied',
+          });
+        },
+        [token, THEME_STORAGE_KEY, JSON.stringify({ id: theme })] as const,
+      );
+      const page = await context.newPage();
+      await openPage(page, api, ACCOUNTS_URL);
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.dataset.theme ?? 'midnight'))
+        .toBe(theme);
+      await page.getByRole('button', { name: 'Account menu for Jo' }).click();
+      await page.getByRole('menuitem', { name: 'Settings' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Settings' });
+
+      const blocked = sheet.getByText(notifyCopy.settings.blocked, { exact: true });
+      await expect(blocked).toBeVisible();
+      // The title, the word about a save and why there is no switch: each whole, none on another.
+      const whole = async (when: string): Promise<void> => {
+        const read = await blocked.evaluate((node) => {
+          const row = node.closest('.row');
+          if (row === null) throw new Error('no row');
+          const box = row.getBoundingClientRect();
+          const parts = [...row.querySelectorAll('h3, .state, .value')].filter(
+            (part) => part.textContent !== '',
+          );
+          const inks = parts.map((part) => {
+            const text = document.createRange();
+            text.selectNodeContents(part);
+            return text.getBoundingClientRect();
+          });
+          return {
+            words: parts.map((part) => part.textContent),
+            cut: Math.max(...parts.map((part) => part.scrollWidth - part.clientWidth)),
+            // All the letters inside the row, and each part's clear of the one before it.
+            above: Math.min(
+              ...inks.map((ink) => Math.min(ink.top - box.top, box.bottom - ink.bottom)),
+            ),
+            clear: Math.min(
+              ...inks.map((ink, at) => (inks[at + 1]?.left ?? box.right) - ink.right),
+            ),
+          };
+        });
+        const said = `${when}: ${read.words.join(' | ')}`;
+        expect.soft(read.cut, `${said}: no end is cut`).toBeLessThanOrEqual(0);
+        expect.soft(read.above, `${said}: inside the row`).toBeGreaterThanOrEqual(0);
+        expect.soft(read.clear, `${said}: side by side`).toBeGreaterThanOrEqual(4);
+      };
+      const evening = sheet.getByRole('switch', { name: notifyCopy.settings.night });
+      const state = sheet.locator('.state');
+      const widths = async (word: string): Promise<void> => {
+        await expect(state).toHaveText(word);
+        for (const width of [320, 344, 360, 375]) {
+          await page.setViewportSize({ width, height: 640 });
+          await whole(`${String(width)} px`);
+        }
+      };
+      await widths('');
+      // The save is held, so "Saving…" stays to be measured, then let go.
+      let letGo = (): void => undefined;
+      const held = new Promise<void>((resolve) => (letGo = resolve));
+      await page.route(`${ACCOUNTS_API}/v1/me/notify`, async (route) => {
+        if (route.request().method() === 'PATCH') await held;
+        await route.fallback();
+      });
+      await evening.click();
+      await widths(notifyCopy.settings.saving);
+      letGo();
+      await widths(notifyCopy.settings.saved);
+      api.up = false;
+      await evening.click();
+      await widths(notifyCopy.settings.failed);
+      api.up = true;
+      await page.setViewportSize({ width: 320, height: 640 });
+
+      const remove = sheet.getByRole('button', {
+        name: accountCopy.settings.deleteTitle,
+        exact: true,
+      });
+      await remove.click();
+      for (const words of [
+        sheet.getByText(notifyCopy.settings.turnOffAll, { exact: true }),
+        remove.locator('.label'),
+        sheet.getByRole('button', { name: accountCopy.settings.deleteButton }),
+      ]) {
+        expect(await contrastOf(words), await words.innerText()).toBeGreaterThanOrEqual(4.5);
+      }
+      // The row the keyboard is on is lit, and its words still read.
+      await remove.focus();
+      await expect(remove).toBeFocused();
+      expect(await contrastOf(remove.locator('.label')), 'lit').toBeGreaterThanOrEqual(4.5);
+      await context.close();
+    });
+  }
+
   test('keep the mode switch clear of the wordmark on every phone width, in both modes', async ({
     browser,
   }) => {
@@ -1122,7 +1308,7 @@ test.describe('accounts', () => {
         await page.goto(address);
         await expect(page.getByRole('button', { name: 'Sign up or log in' })).toBeVisible();
         await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeVisible();
-        await page.evaluate(() => document.fonts.ready);
+        await fontsReady(page);
         const [wordmark, switcher, account] = await page.evaluate(() =>
           ['.wordmark', '.mode-switch', '.account-button'].map((selector) => {
             const box = document.querySelector(selector)?.getBoundingClientRect();

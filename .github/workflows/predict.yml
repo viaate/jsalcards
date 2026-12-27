@@ -75,10 +75,10 @@ jobs:
     env:
       LIVE_HOST_TOKEN: ${{ secrets.SNOWLIGHT_LIVE_TOKEN }}
       PREDICT_PUBLISH: ${{ vars.PREDICT_PUBLISH || 'on' }}
-      # The night-before outlook (S7-F, docs/predict.md): shadow publishes exactly as off and
-      # keeps the outlook's chances privately (predictions/outlook/ on the live host) until it
-      # proves itself on real storms and the owner approves its words; the lead sets on.
-      PREDICT_OUTLOOK: ${{ vars.PREDICT_OUTLOOK || 'shadow' }}
+      # The night-before outlook: closed for good on Dec 24, 2026 and off, with the reasons at the
+      # head of its section in docs/predict.md. A repository or "live" environment variable
+      # PREDICT_OUTLOOK would win over this default, so none may be set.
+      PREDICT_OUTLOOK: ${{ vars.PREDICT_OUTLOOK || 'off' }}
       GITHUB_TOKEN: ${{ github.token }}
       # Every Python step prints each line as it is written, so a line's time is its own.
       PYTHONUNBUFFERED: "1"

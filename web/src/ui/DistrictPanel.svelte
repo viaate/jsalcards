@@ -1,5 +1,8 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   import type { DistrictSchoolView, DistrictView } from '../app/district';
+  import { panelPageShown } from '../app/page-link';
   import { copy } from '../copy';
   import { pagesFormat } from '../copy-pages';
   import ChanceSection from './ChanceSection.svelte';
@@ -10,6 +13,8 @@
     no chunk more for them (e2e/shell.spec.ts, its gzip budget).
   */
   import './DetailPanel.svelte';
+  import type HabitCardType from './HabitCard.svelte';
+  import { habitPlace } from './habit-place.svelte';
   import PanelShell from './PanelShell.svelte';
 
   interface Props {
@@ -19,6 +24,8 @@
     onschool: (school: DistrictSchoolView) => void;
     /** On a phone, the sheet came to rest at another height: the map's labels make room for it. */
     onsettle?: () => void;
+    /** The district's own link, for what "Show a friend" sends; none, and it is not offered. */
+    link?: (() => string | null) | undefined;
     /** The panel's element, for the page to focus after a pick. */
     element?: HTMLElement | undefined;
   }
@@ -28,6 +35,7 @@
     onclose,
     onschool,
     onsettle = () => undefined,
+    link,
     element = $bindable(),
   }: Props = $props();
 
@@ -47,6 +55,10 @@
       : `${pagesFormat.districtIn(view.stateName)} · ${view.size}`,
   );
 
+  // The district's own page is the address search engines keep for this one (app/page-link.ts).
+  const ownPage = $derived(view.page);
+  $effect(() => (ownPage === undefined ? undefined : panelPageShown(ownPage)));
+
   // The tab's title and the page's description name the open district, as its own page does,
   // so search engines and shared links tell one district from another; both back on close.
   $effect(() => {
@@ -62,13 +74,38 @@
       if (described !== null) meta?.setAttribute('content', described);
     };
   });
+
+  /** The habit block's code, asked for only by a district that may have one, as a school's is. */
+  let HabitCard = $state.raw<typeof HabitCardType | null>(null);
+  const mayHabit = $derived(view.habit !== undefined);
+  $effect(() => {
+    if (!mayHabit || HabitCard !== null) return;
+    import('./HabitCard.svelte')
+      .then((late) => {
+        HabitCard = late.default;
+      })
+      .catch(() => undefined);
+  });
+  /** Where the block stands: under the chance, or below its why where it came late. */
+  const drawn = $derived(view.chance === null ? null : view.id);
+  const habitAt = habitPlace(() => drawn);
 </script>
+
+{#snippet habit()}
+  {#if HabitCard !== null && view.habit !== undefined}
+    {#key view.id}
+      <HabitCard ask={view.habit} name={view.name} {link} onshown={habitAt.shown} />
+    {/key}
+  {/if}
+{/snippet}
 
 <!--
   A school district's panel: where a district picked in search, or a link to
   one, lands. What it answers first is its schools' day, said once where every
   school says the same; then the district's chance of no school, as a school
-  of it shows it (ChanceSection.svelte); then every school of it, today's
+  of it shows it (ChanceSection.svelte); then how easily it closes next to
+  the districts nearby, where that is known and the day is one to joke about
+  (HabitCard.svelte); then every school of it, today's
   statuses counted over them, each a row that opens its own panel (and says
   its own status where the schools differ). In the panels' shell, on their one
   scale and grid (PanelShell.svelte). Every line comes from the view
@@ -127,11 +164,14 @@
 
   {#if view.chance !== null}
     <!-- The district's chance, as a school of it shows it (ChanceSection.svelte). -->
-    <ChanceSection chance={view.chance} />
+    <ChanceSection chance={view.chance} after={habitAt.low ? undefined : habit} />
   {:else if view.waitLine !== null}
     <!-- No chance only because the file holds no school day ahead yet: when the next one shows. -->
     <p class="block next-chance" data-testid="next-chance">{view.waitLine}</p>
   {/if}
+
+  <!-- No chance to stand under, or it came late: never above what someone is reading. -->
+  {#if view.chance === null || habitAt.low}{@render (habit as Snippet)()}{/if}
 
   <section class="block" aria-labelledby={view.loading ? undefined : 'district-schools'}>
     {#if view.loading}

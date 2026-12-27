@@ -51,15 +51,18 @@ import type { PreviewServer } from 'vite';
 import { STATUS_KEYS, copy } from '../src/copy';
 import { chanceCopy, chanceFormat } from '../src/copy-chance';
 import { diagCopy, diagFormat } from '../src/copy-diag';
+import { frontLinksCopy } from '../src/copy-front-links';
 import { format } from '../src/copy-format';
 import { laterCopy, laterFormat } from '../src/copy-later';
 import { THEME_STORAGE_KEY } from '../src/theme/event';
 import { DEFAULT_THEME, THEME_IDS, THEMES_UNRELEASED } from '../src/theme/ids';
 import { shareCopy } from '../src/copy-share';
+import { partOf } from '../src/data/open-address';
 import { OPEN_SETTLE_ZOOM } from '../src/map/basemap/flight';
 import { COPIED_MS } from '../src/ui/share';
 
 import { smallFields } from './fields';
+import { fontsReady } from './waits';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';
@@ -591,6 +594,19 @@ test.describe('with no data shipped', () => {
       await expect(menu.locator('.value:not(:empty)')).toHaveCount(0);
       expect(await menu.textContent()).not.toMatch(/not enough|no data/iu);
       await expectMenuGrid(menu, viewport.width >= 720 ? 40 : 44, where);
+      // Last, the page's own two links (index.html), in rows like About's.
+      const links = menu.locator('#links a');
+      await expect(links).toHaveText([frontLinksCopy.schools, frontLinksCopy.how]);
+      await expect(links.first()).toHaveAttribute('href', '/schools/');
+      const about = await menu.getByRole('button', { name: copy.nav.about }).boundingBox();
+      if (about === null) throw new Error('no box');
+      for (const [n, link] of (await links.all()).entries()) {
+        await expect(link).toBeVisible();
+        expect(await link.boundingBox(), where).toEqual({
+          ...about,
+          y: about.y + (n + 1) * about.height,
+        });
+      }
 
       // Under the field and lined up with it (at a desktop's size its left edge on the field's),
       // clear of the key at the foot of the screen, and nothing on it moved.
@@ -1985,6 +2001,35 @@ const LATE_MOMENTS = [
   },
 ] as const;
 
+/**
+ * SYNTHETIC: Monday 9 PM's chances with a watch out for Tuesday, which has no alert that counts
+ * (why.watch): at Shawnee Mission a winter storm watch, its chance at the least; at Olathe the
+ * same, its chance raised by the forecast's snow; at Wrenwood Hill, a private school, a cold
+ * watch. Monday has none.
+ */
+function watchPredictions(generatedAt: string, days: readonly [string, string]): string {
+  const found = JSON.parse(latePredictions(generatedAt, days)) as {
+    districts: { days: { why: Record<string, unknown> }[] }[];
+    outlooks: { why: Record<string, unknown> }[];
+  };
+  const named = (day: { why: Record<string, unknown> } | undefined, alert: string | null): void => {
+    if (day === undefined) return;
+    const { base, reasons } = day.why;
+    const at = '2026-01-13T00:00:00Z';
+    // A part that is not there is left out of the file, as the pipeline leaves it.
+    day.why = { base, reasons, ...(alert === null ? {} : { watch: { alert, at } }) };
+  };
+  for (const [days, alert] of [
+    ...found.districts.map((entry) => [entry.days, 'winter_storm_watch'] as const),
+    [found.outlooks, 'extreme_cold_watch'] as const,
+  ]) {
+    days.forEach((day, at) => {
+      named(day, at === 1 ? alert : null);
+    });
+  }
+  return JSON.stringify(found);
+}
+
 /** SYNTHETIC: the standing file's stamp the step-by-step chances name (WHY-TRANSPARENT). */
 const STEPS_STAMP = '0123456789ab';
 
@@ -2118,7 +2163,6 @@ async function whyParts(panel: Locator): Promise<string> {
       '.why .sum',
       '.total',
       '.quiet',
-      '.habit',
       '.how',
     ]
       .map(at)
@@ -3396,7 +3440,7 @@ test.describe('with data staged', () => {
           schools: new Map<string, Look | null>(),
         };
         const read = async (side: 'flights' | 'schools', only?: string): Promise<void> => {
-          await page.evaluate(() => document.fonts.ready);
+          await fontsReady(page);
           for (const pair of PAIRS)
             if (only === undefined || pair.name === only)
               seen[side].set(pair.name, await lookOf(page, pair[side], pair.pseudo));
@@ -3956,7 +4000,7 @@ test.describe('with data staged', () => {
       await waitForMap(page);
       await expect(page.locator('ul.legend .count')).toHaveCount(2, { timeout: 30_000 });
       await expect(page.locator('p.updated')).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
+      await fontsReady(page);
       await page.waitForTimeout(1500);
       const moved = (): Promise<string[]> =>
         page.evaluate(() => (window as unknown as { moved: string[] }).moved);
@@ -5330,8 +5374,8 @@ test.describe('with data staged', () => {
     expect(actions?.y).toBeGreaterThan((hero?.y ?? 0) + (hero?.height ?? 0));
     // The night above the why (the owner, Nov 19): the chance and its why at most 1,250 px with
     // the folds closed, the hour-by-hour chart drawn above the why and not counted.
-    // Its start row says the chance comes from its own past days; with no standing file read,
-    // there is no past days box to say anything more (the owner, Nov 30).
+    // Its start row says the chance comes from its own past days, and nothing after it says more
+    // of them: the why holds only what makes the chance.
     await expect(section.locator('.why .sum > li').first().locator('.says')).toContainText(
       'This chance comes from Shawnee Mission’s own past days like this.',
     );
@@ -5644,6 +5688,88 @@ test.describe('with data staged', () => {
     }
   });
 
+  test('a watch out for the day is named, with what a warning would do to the chance, at 1440 and 390 px', async ({
+    browser,
+  }) => {
+    // With SNOWLIGHT_WATCH_SHOTS set, each panel as shown, for the owner to see.
+    test.setTimeout(480_000);
+    const shots = process.env.SNOWLIGHT_WATCH_SHOTS ?? '';
+    const STORM =
+      'A winter storm watch is out for Tuesday. The National Weather Service is watching for a big storm.';
+    const COLD =
+      'A cold watch is out for Tuesday. The National Weather Service is watching for very cold air.';
+    const GOES = 'If the watch turns into a warning, this chance goes up.';
+    const TITLE = 'No warning or advisory for this day';
+    for (const phone of [false, true]) {
+      const context = await browser.newContext({
+        viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        deviceScaleFactor: 2,
+        ...(phone ? { isMobile: true, hasTouch: true } : {}),
+        timezoneId: ZONE,
+        serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      await fixDate(page, EVENING);
+      const { problems } = watch(page);
+      await page.route('**/data/predictions/latest.json*', (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: watchPredictions('2026-01-13T03:00:00Z', ['2026-01-12', '2026-01-13']),
+        }),
+      );
+      await page.route('**/data/live/closings.json*', (route) =>
+        route.fulfill({ contentType: 'application/json', body: quietClosings(EVENING) }),
+      );
+      const panel = page.locator('aside.detail');
+      const section = panel.locator('.chance');
+      const names = section.locator('.why .sum > li .name');
+      for (const [at, query, number, reason, titles] of [
+        ['school', `school=${SHAWNEE_MISSION_EAST}`, '1%', `${STORM} ${GOES}`, [TITLE]],
+        [
+          'raised',
+          'school=201014000137',
+          '7%',
+          `${STORM} The forecast has snow or ice, so the chance goes up. If the watch turns into a warning, it can go up more.`,
+          [TITLE, 'Snow'],
+        ],
+        ['private', `school=${WRENWOOD_HILL}`, '1%', `${COLD} ${GOES}`, [TITLE]],
+        ['district', 'district=2011640', '1%', `${STORM} ${GOES}`, [TITLE]],
+      ] as const) {
+        await page.goto(`${site}?${query}`);
+        await expect(section.locator('.number')).toHaveText(number, { timeout: 60_000 });
+        await expect(section.locator('.meaning')).toContainText(
+          chanceFormat.chanceOn('2026-01-13'),
+        );
+        await expect(section.locator('.reason')).toHaveText(reason);
+        await expect(names).toHaveText([...titles]);
+        // Nothing on the panel says that the day has no alert at all.
+        await expect(panel).not.toContainText('No winter warning or advisory is out');
+        await expect(panel).not.toContainText('No winter alert');
+        // The line is whole, inside the panel, and under the number.
+        const said = await section.locator('.reason').boundingBox();
+        const top = await section.locator('.number').boundingBox();
+        const frame = await panel.boundingBox();
+        expect(said).not.toBeNull();
+        expect(said?.x ?? 0).toBeGreaterThanOrEqual((frame?.x ?? 0) + 16);
+        expect((said?.x ?? 0) + (said?.width ?? 0)).toBeLessThanOrEqual(
+          (frame?.x ?? 0) + (frame?.width ?? 0) - 16 + 0.5,
+        );
+        expect(said?.y ?? 0).toBeGreaterThanOrEqual((top?.y ?? 0) + (top?.height ?? 0));
+        if (shots !== '') {
+          mkdirSync(shots, { recursive: true });
+          // The sheet at full height on a phone, so the why shows too.
+          if (phone) await panel.locator('button.grip').tap();
+          await page.waitForTimeout(900);
+          await page.screenshot({
+            path: path.join(shots, `watch-${phone ? 'phone' : 'desktop'}-${at}.png`),
+          });
+        }
+      }
+      expect(problems).toEqual([]);
+      await context.close();
+    }
+  });
+
   test('a storm-class chance says how it is got: a standing district’s, a usual one’s and a private school’s, at 1440 and 390 px', async ({
     browser,
   }) => {
@@ -5689,7 +5815,7 @@ test.describe('with data staged', () => {
           // Tuesday's chance, before 7:30 AM Tuesday in Kansas City: today.
           day: null,
           words:
-            /For Shawnee Mission, days like that start at 7%\. Shawnee Mission gets more winter advisories than a typical district\. Places like that close less often on each one\.$/u,
+            /For Shawnee Mission, days like that start at 7%\. Shawnee Mission gets more winter advisories than a typical district\. Places like that close less often when one comes\.$/u,
         },
         {
           id: '201014000137',
@@ -5697,16 +5823,14 @@ test.describe('with data staged', () => {
           chance: 0.1,
           // Olathe's chance is Wednesday's (the hero says "Chance of no school Wednesday").
           day: 'Wednesday',
-          words:
-            /days like that start at 10%\. That number already counts how often these alerts come here\.$/u,
+          words: /days like that start at 10%\.$/u,
         },
         {
           id: WRENWOOD_HILL,
           name: null,
           chance: 0.12,
           day: null,
-          words:
-            /For this school, days like that start at 12%\. That number already counts how often these alerts come here\.$/u,
+          words: /For this school, days like that start at 12%\.$/u,
         },
       ] as const;
       for (const [i, item] of cases.entries()) {
@@ -5725,9 +5849,8 @@ test.describe('with data staged', () => {
           chanceFormat.plain.why(Math.round(item.chance * 100)),
         );
         await expect.poll(said).toMatch(item.words);
-        // Never a share of a record, never a hedge, and inside the panel's width; with no
-        // standing file there is no past days box at all, never one that says it cannot show
-        // them (the owner, Nov 30).
+        // Never a share of a record, never a hedge, and inside the panel's width; no past days
+        // box at all, never one that says it cannot show them (the owner, Nov 30).
         expect(await said()).not.toMatch(/recorded|read live|about/u);
         await expect(section.locator('.why-title')).toBeVisible();
         await expect(section.locator('.habit')).toHaveCount(0);
@@ -5746,88 +5869,11 @@ test.describe('with data staged', () => {
     }
   });
 
-  test("Kansas City 33's complete record in the habit box at 390 px, in place of the lists", async ({
-    browser,
-  }) => {
-    // records-mo MO-4: the standing file's record_full row for Kansas City 33 (unit 3), as the
-    // committed Missouri records give it (13 advisory days: 7 no school, 2 at home, 1 short).
-    test.setTimeout(240_000);
-    const context = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      deviceScaleFactor: 2,
-      isMobile: true,
-      hasTouch: true,
-      timezoneId: MORNING_VIEWER,
-      serviceWorkers: 'block',
-    });
-    const page = await context.newPage();
-    await fixDate(page, BEFORE_UNDER_WAY);
-    const { problems } = watch(page);
-    const standing = {
-      ...(JSON.parse(stepsStanding()) as Record<string, unknown>),
-      record: { advisory: [[3, 12, 0, 12]], warning: [], cold: [] },
-      record_full: {
-        advisory: [[3, 7, 2, 1, 13, 720, 5]],
-        warning: [[3, 6, 2, 0, 6, 599, 5]],
-        cold: [],
-      },
-    };
-    // Kansas City 33 (district 3) gets Olathe's (district 0) advisory days.
-    const predictions = JSON.parse(stepsPredictions(BEFORE_UNDER_WAY_FILES)) as {
-      districts: { district: number }[];
-    };
-    const first = predictions.districts.find((entry) => entry.district === 0);
-    if (first === undefined) throw new Error('no district 0');
-    predictions.districts.push({ ...first, district: 3 });
-    await page.route('**/data/predictions/latest.json*', (route) =>
-      route.fulfill({ contentType: 'application/json', body: JSON.stringify(predictions) }),
-    );
-    await page.route(`**/data/predictions/standing/${STEPS_STAMP}.json*`, (route) =>
-      route.fulfill({ contentType: 'application/json', body: JSON.stringify(standing) }),
-    );
-    await page.route('**/data/live/closings.json*', (route) =>
-      route.fulfill({
-        contentType: 'application/json',
-        body: morningClosings(BEFORE_UNDER_WAY_FILES),
-      }),
-    );
-    await page.route('**/data/live/covered.json*', (route) =>
-      route.fulfill({
-        contentType: 'application/json',
-        body: morningCovered(BEFORE_UNDER_WAY_FILES),
-      }),
-    );
-    const section = page.locator('aside.detail .chance');
-    await page.goto(`${site}?school=${BORDER_STAR_ID}`);
-    await expect(section.locator('.habit-title')).toHaveText(
-      'Kansas City’s past winter advisory days',
-      { timeout: 60_000 },
-    );
-    // The complete record, never the lists' 12 closings beside it: its 13 days as marks (closed,
-    // remote, school), the key, the lead and no gap line (7 of 13 against 7.2), never "like most".
-    await expect(section.locator('.habit .cell')).toHaveCount(13);
-    await expect(section.locator('.habit .cell.is-closed')).toHaveCount(5);
-    await expect(section.locator('.habit .cell.is-remote')).toHaveCount(2);
-    await expect(section.locator('.habit .cell.is-school')).toHaveCount(6);
-    await expect(section.locator('.habit-key .key-item')).toHaveText([
-      'Closed 5',
-      'Remote 2',
-      'School 6',
-    ]);
-    await expect(section.locator('.habit-text')).toHaveText('No school on 7 of 13.');
-    await expect(section.locator('.habit-end')).toHaveText('This does not change today’s 10% yet.');
-    await expect(section).not.toContainText('like most');
-    await expect(section).not.toContainText('closing lists');
-    await expect(section.locator('.number')).toHaveText('10%');
-    expect(problems).toEqual([]);
-    await context.close();
-  });
-
-  test('the past days box names the day on the evening before: Tuesday’s, never today’s (WHY-V2 V3)', async ({
+  test('the why names the day on the evening before: Tuesday’s, never today’s (WHY-V2 V3)', async ({
     browser,
   }) => {
     // Monday 9:05 PM in Kansas City, Shawnee Mission's Tuesday chance from a pool's storm warning
-    // days (the habit not in it): the ending names Tuesday, by the school's clock.
+    // days: what the why says names Tuesday, by the school's clock.
     test.setTimeout(180_000);
     const evening = JSON.parse(syntheticPredictions()) as {
       districts: { district: number; days: { why?: { base: Record<string, unknown> } }[] }[];
@@ -5843,9 +5889,8 @@ test.describe('with data staged', () => {
       live: false,
       of: 'districts',
     };
-    // The box shows only with a record to say (the owner, Nov 30): the file names its standing
-    // file, which the page reads ahead for a storm-class day (an outlook no school uses), with
-    // 5 of Shawnee Mission's storm warning days in the closing lists.
+    // The file names its standing file, which the page reads ahead for a storm-class day (an
+    // outlook no school uses), with 5 of Shawnee Mission's storm warning days in the closing lists.
     const named = {
       ...evening,
       standing: STEPS_STAMP,
@@ -5890,9 +5935,8 @@ test.describe('with data staged', () => {
     const section = page.locator('aside.detail .chance');
     await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
     await expect(section.locator('.meaning')).toContainText(chanceFormat.chanceOn('2026-01-13'));
-    await expect(section.locator('.habit-end')).toHaveText(
-      'This does not change Tuesday’s 64% yet.',
-    );
+    await expect(section.locator('.why-title')).toBeVisible();
+    await expect(section.locator('.habit')).toHaveCount(0);
     await expect(section).not.toContainText(/today’s|Today’s/u);
     expect(
       problems.filter((line) => !line.includes('Service Worker registration blocked')),
@@ -5900,232 +5944,7 @@ test.describe('with data staged', () => {
     await context.close();
   });
 
-  test('the past days box in every form at 390 px, light and dark: what is different, never "like most" (WHY-V2)', async ({
-    browser,
-  }) => {
-    // WHY-V2 V6: Kansas City 33 (district 3) on Olathe's 10% advisory day, its standing file's
-    // record of the kind in each form the habit box has. Every record is made up.
-    test.setTimeout(420_000);
-    const forms: {
-      name: string;
-      full: number[] | null;
-      lists: number[] | null;
-      lead: string | null;
-      text: string;
-      marks: number;
-    }[] = [
-      {
-        name: 'all no school',
-        full: [3, 6, 2, 0, 6, 599, 5],
-        lists: null,
-        lead: 'No school on all 6.',
-        text: '',
-        marks: 6,
-      },
-      {
-        name: 'gap fewer',
-        full: [3, 3, 0, 0, 10, 440, 5],
-        lists: null,
-        lead: 'No school on 3 of 10.',
-        text: 'That is a bit fewer than districts near it, about 4 of 10.',
-        marks: 10,
-      },
-      {
-        name: 'gap more',
-        full: [3, 8, 0, 0, 12, 666, 5],
-        lists: null,
-        lead: 'No school on 8 of 12.',
-        text: 'That is a bit more than districts near it, about 7 of 12.',
-        marks: 12,
-      },
-      {
-        name: 'verdict close',
-        full: [3, 8, 0, 0, 11, 476, 5],
-        lists: null,
-        lead: 'No school on 8 of 11.',
-        text: 'It tends to close easily. Districts near it had no school on about 5 of those 11 days.',
-        marks: 11,
-      },
-      {
-        name: 'verdict hold',
-        full: [3, 3, 1, 0, 6, 576, 5],
-        lists: null,
-        lead: 'No school on 3 of 6.',
-        text: 'It tends to hold out. Districts near it had no school on about 6 of those 6 days.',
-        marks: 6,
-      },
-      {
-        name: 'under 5 days',
-        full: [3, 2, 1, 1, 3, 255, 2],
-        lists: null,
-        lead: 'No school on 2 of 3.',
-        text: 'Districts near it had no school on about 3 of those 3 days.',
-        marks: 3,
-      },
-      {
-        name: 'lists only',
-        full: null,
-        lists: [3, 4, 1, 9],
-        lead: null,
-        text: 'Closed on 4 of 9 in past closing lists. Those lists show mostly days off.',
-        marks: 0,
-      },
-    ];
-    const predictions = JSON.parse(stepsPredictions(BEFORE_UNDER_WAY_FILES)) as {
-      districts: { district: number }[];
-    };
-    const first = predictions.districts.find((entry) => entry.district === 0);
-    if (first === undefined) throw new Error('no district 0');
-    predictions.districts.push({ ...first, district: 3 });
-    // The dark pass's surface color, which the light pass must not have.
-    let darkPanel: string | null = null;
-    for (const scheme of ['dark', 'light'] as const) {
-      const context = await browser.newContext({
-        viewport: { width: 390, height: 844 },
-        deviceScaleFactor: 2,
-        isMobile: true,
-        hasTouch: true,
-        colorScheme: scheme,
-        timezoneId: MORNING_VIEWER,
-        serviceWorkers: 'block',
-      });
-      const page = await context.newPage();
-      // Snowlight takes its theme from its own setting, not the system's: light is Daylight.
-      if (scheme === 'light') {
-        await page.addInitScript(() => {
-          localStorage.setItem('snowlight:theme', JSON.stringify({ id: 'daylight' }));
-        });
-      }
-      await fixDate(page, BEFORE_UNDER_WAY);
-      const { problems } = watch(page);
-      let form = forms[0];
-      await page.route('**/data/predictions/latest.json*', (route) =>
-        route.fulfill({ contentType: 'application/json', body: JSON.stringify(predictions) }),
-      );
-      await page.route(`**/data/predictions/standing/${STEPS_STAMP}.json*`, (route) =>
-        route.fulfill({
-          contentType: 'application/json',
-          body: JSON.stringify({
-            ...(JSON.parse(stepsStanding()) as Record<string, unknown>),
-            record: { advisory: form?.lists === null ? [] : [form?.lists], warning: [], cold: [] },
-            ...(form?.full === null
-              ? {}
-              : { record_full: { advisory: [form?.full], warning: [], cold: [] } }),
-          }),
-        }),
-      );
-      await page.route('**/data/live/closings.json*', (route) =>
-        route.fulfill({
-          contentType: 'application/json',
-          body: morningClosings(BEFORE_UNDER_WAY_FILES),
-        }),
-      );
-      await page.route('**/data/live/covered.json*', (route) =>
-        route.fulfill({
-          contentType: 'application/json',
-          body: morningCovered(BEFORE_UNDER_WAY_FILES),
-        }),
-      );
-      const panel = page.locator('aside.detail');
-      const section = panel.locator('.chance');
-      const habit = section.locator('.habit');
-      // Light shows every form; dark the first two, for the colors.
-      for (const one of scheme === 'light' ? forms : forms.slice(0, 2)) {
-        form = one;
-        await page.goto(`${site}?school=${BORDER_STAR_ID}`);
-        await expect(habit.locator('.habit-title')).toHaveText(
-          'Kansas City’s past winter advisory days',
-          { timeout: 60_000 },
-        );
-        // The scheme took: Daylight on the light pass, never on the dark one.
-        expect(
-          (await page.evaluate(() => document.documentElement.dataset.theme ?? '')) === 'daylight',
-        ).toBe(scheme === 'light');
-        await expect(habit.locator('.cell')).toHaveCount(one.marks);
-        if (one.lead === null) await expect(habit.locator('strong')).toHaveCount(0);
-        else await expect(habit.locator('.habit-text strong')).toHaveText(one.lead);
-        await expect(habit.locator('.habit-text')).toHaveText(
-          [one.lead ?? '', one.text].filter((x) => x !== '').join(' '),
-        );
-        // The ending, on the day the chance is for (today here).
-        await expect(habit.locator('.habit-end')).toHaveText(
-          'This does not change today’s 10% yet.',
-        );
-        // A remote day is never called closed.
-        if (one.full !== null && (one.full[2] ?? 0) > 0) {
-          await expect(habit).not.toContainText(/Closed on (every|all)/u);
-          await expect(habit.locator('.cell.is-remote')).toHaveCount(one.full[2] ?? 0);
-        }
-        await expect(section).not.toContainText('like most');
-        // At 390 px nothing in the box runs past the panel's 16 px gutter, or sideways.
-        await habit.scrollIntoViewIfNeeded();
-        const right = await habit.evaluate((node) =>
-          Math.max(...[...node.querySelectorAll('*')].map((x) => x.getBoundingClientRect().right)),
-        );
-        expect(right, one.name).toBeLessThanOrEqual(390 - 16 + 0.5);
-        expect(
-          await panel.evaluate((node) => node.scrollWidth - node.clientWidth),
-        ).toBeLessThanOrEqual(0);
-      }
-      // With no record of the kind: no box at all, never one that says there is none (the
-      // owner, Nov 30).
-      if (scheme === 'light') {
-        form = { name: 'none', full: null, lists: null, lead: null, text: '', marks: 0 };
-        await page.goto(`${site}?school=${BORDER_STAR_ID}`);
-        await expect(section.locator('.why-title')).toBeVisible({ timeout: 60_000 });
-        await expect(habit).toHaveCount(0);
-        await expect(section).not.toContainText(/on file|too few|cannot show/u);
-      }
-      // The marks in the map's own colors for the same meanings, in this scheme.
-      await page.goto(`${site}?school=${BORDER_STAR_ID}`);
-      form = forms[0];
-      await expect(habit.locator('.cell')).toHaveCount(forms[0]?.marks ?? 0, { timeout: 60_000 });
-      const colors = await habit.evaluate((node) => {
-        const probe = document.createElement('span');
-        document.body.append(probe);
-        const token = (name: string): string => {
-          probe.style.background = `var(${name})`;
-          return getComputedStyle(probe).backgroundColor;
-        };
-        const closed = token('--status-closed');
-        const remote = token('--status-remote');
-        probe.remove();
-        const cell = (kind: string): string =>
-          getComputedStyle(node.querySelector(`.cell.is-${kind}`) ?? node).backgroundColor;
-        return { closed, remote, cellClosed: cell('closed'), cellRemote: cell('remote') };
-      });
-      expect(colors.cellClosed).toBe(colors.closed);
-      expect(colors.cellRemote).toBe(colors.remote);
-      // The panel itself is in this scheme's colors: the light pass's differs from the dark's.
-      const panelColor = await habit.evaluate((node) => {
-        const probe = document.createElement('span');
-        node.append(probe);
-        probe.style.background = 'var(--surface-1)';
-        const color = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return color;
-      });
-      if (scheme === 'dark') {
-        darkPanel = panelColor;
-      } else {
-        expect(darkPanel).not.toBeNull();
-        expect(panelColor).not.toBe(darkPanel);
-      }
-      if (process.env.SNOWLIGHT_STEPS_SHOT !== undefined) {
-        // The whole card, scrolled into the sheet, as the page shows it.
-        await page.locator('.grip').tap();
-        await section.locator('.why').scrollIntoViewIfNeeded();
-        await page.screenshot({
-          path: `${process.env.SNOWLIGHT_STEPS_SHOT}-habit-${scheme}.png`,
-          fullPage: false,
-        });
-      }
-      expect(problems).toEqual([]);
-      await context.close();
-    }
-  });
-
-  test('a storm-class chance in plain words at 390 px: the reason, the habit box, rows that add up, the total and the How page', async ({
+  test('a storm-class chance in plain words at 390 px: the reason, rows that add up, the total and the How page', async ({
     browser,
   }) => {
     // WHY-TRANSPARENT: the standing file named by the predictions file, read once.
@@ -6170,7 +5989,7 @@ test.describe('with data staged', () => {
     await expect(panel.locator('h2')).toHaveText('Shawnee Mission East High', { timeout: 60_000 });
     await expect(section.locator('.number')).toHaveText('7%', { timeout: 60_000 });
     // The why: the reason, "Why 7%", the start and the one part that moved it, the total once,
-    // the quiet line for the snow that did not, then its past days.
+    // the quiet line for the snow that did not, and nothing of its past days.
     await expect(section.locator('.reason')).toHaveText(
       chanceFormat.plain.headline.moreOwn('Shawnee Mission', 'advisory'),
       { timeout: 60_000 },
@@ -6183,9 +6002,9 @@ test.describe('with data staged', () => {
       'Winter advisories come more often here',
     ]);
     await expect(rows.locator('.says')).toHaveText([
-      'Each day with a winter advisory starts here.',
+      'The chance starts at 10% on a winter advisory day.',
       // The hero says why already, so the row does not.
-      'About 6 a winter. It is 4 in a typical district.',
+      'About 6 school days a winter. That is more than the 4 a typical district gets.',
     ]);
     // Each bar on one 0 to 100 track: the start's 10, then the 3 it takes away, struck through.
     const segs = async (n: number) =>
@@ -6206,18 +6025,12 @@ test.describe('with data staged', () => {
     ]);
     await expect(section.locator('.total')).toHaveText('All together 7%');
     await expect(section.locator('.quiet')).toHaveText(
-      'No change from the National Weather Service forecast’s snow.',
+      'The National Weather Service forecast’s snow does not change the chance.',
     );
-    await expect(section.locator('.habit-title')).toHaveText(
-      'Shawnee Mission’s past winter advisory days',
-    );
-    await expect(section.locator('.habit-text')).toHaveText(
-      'Closed on 1 of 2 in past closing lists. Those lists show mostly days off.',
-    );
-    await expect(section.locator('.habit-end')).toHaveText('This does not change today’s 7% yet.');
-    // The past days come after the rows, and the How link last.
+    await expect(section.locator('.habit')).toHaveCount(0);
+    // The rows, what they come to, and the How link last.
     const order = await section.evaluate((node) =>
-      ['.why-title', '.build', '.total', '.quiet', '.habit', '.how'].map(
+      ['.why-title', '.build', '.total', '.quiet', '.how'].map(
         (one) => node.querySelector(one)?.getBoundingClientRect().top ?? -1,
       ),
     );
@@ -6307,14 +6120,8 @@ test.describe('with data staged', () => {
       }[shape];
       await expect(rows.locator('.amount')).toHaveText(expected, { timeout: 60_000 });
       if (shape === 'warning') {
-        // 9 storm warning days in the lists: a closings-only record is never judged (records-mo
-        // MO-4: its open days are mostly unseen), so the box says what the lists show.
-        await expect(section.locator('.habit-text')).toHaveText(
-          'Closed on 6 of 9 in past closing lists. Those lists show mostly days off.',
-        );
-        await expect(section.locator('.habit-end')).toHaveText(
-          'This does not change today’s 58% yet.',
-        );
+        // 9 storm warning days in the lists, none of them in this chance: the why leaves them out.
+        await expect(section.locator('.habit')).toHaveCount(0);
         await expect(rows.nth(2).locator('.name')).toContainText('About 3.9 inches of snow by');
         await expect(rows.nth(2).locator('.says')).toContainText(
           'More than twice the 1.8 inches usual here.',
@@ -6334,11 +6141,11 @@ test.describe('with data staged', () => {
           'Winter advisories come more often here',
         );
         await expect(rows.nth(1).locator('.says')).toHaveText(
-          'About 5 a winter. It is 4 in a typical district. Districts with more of them close less often on each one.',
+          'About 5 school days a winter. That is more than the 4 a typical district gets. Districts that get more of these alerts close less often when one comes.',
         );
-        await expect(rows.nth(2).locator('.name')).toHaveText('Its part of the country');
+        await expect(rows.nth(2).locator('.name')).toHaveText('This part of the country');
         await expect(rows.nth(2).locator('.says')).toHaveText(
-          'Districts in its part of the country close more on these days.',
+          'Districts here close more on days like this.',
         );
         await expect(section).not.toContainText('But districts');
         // Read at 7:29 AM the day before: today's noon comes first, so the title names the day, and
@@ -6348,9 +6155,7 @@ test.describe('with data staged', () => {
         );
         await expect(section.locator('.status')).toBeVisible();
         // A chance for a later day names that day, never "today’s" (WHY-V2 V3).
-        await expect(section.locator('.habit-end')).toHaveText(
-          'This does not change Wednesday’s 19% yet.',
-        );
+        await expect(section).not.toContainText(/today’s|Today’s/u);
       }
       if (shape === 'private') {
         await expect(section.locator('.quiet')).toHaveText(chanceFormat.plain.row.privateDay);
@@ -6465,6 +6270,62 @@ test.describe('with data staged', () => {
     );
     return { context, page, problems };
   }
+
+  test('the why says nothing of a district’s past days, whatever its records hold: no box, no marks, no verdict', async ({
+    browser,
+  }) => {
+    // Kansas City 33 (district 3) on Olathe's 10% advisory day, its standing file's record of the
+    // kind in each form a box once had. Every record is made up.
+    test.setTimeout(240_000);
+    const forms: { name: string; full: number[] | null; lists: number[] | null }[] = [
+      { name: 'complete, beside the lists', full: [3, 7, 2, 1, 13, 720, 5], lists: [3, 12, 0, 12] },
+      { name: 'clearly more than nearby', full: [3, 8, 0, 0, 11, 476, 5], lists: null },
+      { name: 'clearly fewer than nearby', full: [3, 3, 1, 0, 6, 576, 5], lists: null },
+      { name: 'the lists alone', full: null, lists: [3, 4, 1, 9] },
+    ];
+    const predictions = JSON.parse(stepsPredictions(BEFORE_UNDER_WAY_FILES)) as {
+      districts: { district: number }[];
+    };
+    const first = predictions.districts.find((entry) => entry.district === 0);
+    if (first === undefined) throw new Error('no district 0');
+    predictions.districts.push({ ...first, district: 3 });
+    for (const form of forms) {
+      const { context, page, problems } = await sierraPage(
+        browser,
+        'dark',
+        JSON.stringify(predictions),
+        JSON.stringify({
+          ...(JSON.parse(stepsStanding()) as Record<string, unknown>),
+          record: { advisory: form.lists === null ? [] : [form.lists], warning: [], cold: [] },
+          ...(form.full === null
+            ? {}
+            : { record_full: { advisory: [form.full], warning: [], cold: [] } }),
+        }),
+      );
+      // The file with the records is read: what is not said is left out, not missing.
+      const read = page.waitForResponse(`**/data/predictions/standing/${STEPS_STAMP}.json*`, {
+        timeout: 60_000,
+      });
+      await page.goto(`${site}?school=${BORDER_STAR_ID}`);
+      await read;
+      const panel = page.locator('aside.detail');
+      const section = panel.locator('.chance');
+      await expect(section.locator('.number')).toHaveText('10%', { timeout: 60_000 });
+      // The rows the file gives are there, and the How link ends the why.
+      await expect(section.locator('.why .sum > li').first().locator('.says')).toHaveText(
+        'The chance starts at 10% on a winter advisory day.',
+      );
+      await expect(section.locator('.how')).toBeVisible();
+      await expect(panel.locator('.habit, .habit-title, .habit-key, .cell'), form.name).toHaveCount(
+        0,
+      );
+      await expect(panel, form.name).not.toContainText(
+        /past winter advisory days|tends to|like most|closing lists|Districts near it|These past days|No school on/u,
+      );
+      expect(problems).toEqual([]);
+      await context.close();
+    }
+  });
 
   test('a take-away under 3 points looks like a take-away in dark and Daylight, never like the carried base or an up step (LR-V3)', async ({
     browser,
@@ -6624,22 +6485,22 @@ test.describe('with data staged', () => {
       );
       const quiet = section.locator('.quiet');
       await expect(quiet).toHaveText(
-        'No change from how often winter advisories come here. No change from the National Weather Service forecast’s snow, ice or cold. The snow is about usual here.',
+        'How often winter advisories come here does not change the chance. The National Weather Service forecast’s snow, ice or cold does not change it. The snow is about usual here.',
       );
       await expect(section.locator('button.fold')).toHaveCount(0);
-      // Whole: it wraps inside the card, nothing clipped or spilling onto the past days.
+      // Whole: it wraps inside the card, nothing clipped or spilling onto the How link.
       const fit = await section.evaluate((node) => {
         const line = node.querySelector('.quiet');
         const why = node.querySelector('.why');
-        const habit = node.querySelector('.habit');
-        if (line === null || why === null || habit === null) return null;
+        const how = node.querySelector('.how');
+        if (line === null || why === null || how === null) return null;
         const box = line.getBoundingClientRect();
         return {
           lines: Math.round(box.height / parseFloat(getComputedStyle(line).lineHeight)),
           clipped: line.scrollHeight - line.clientHeight,
           spill: why.scrollHeight - why.clientHeight,
           right: box.right <= why.getBoundingClientRect().right + 0.5,
-          above: box.bottom <= habit.getBoundingClientRect().top + 0.5,
+          above: box.bottom <= how.getBoundingClientRect().top + 0.5,
         };
       });
       expect(fit).not.toBeNull();
@@ -6650,7 +6511,7 @@ test.describe('with data staged', () => {
       expect([fit?.right, fit?.above]).toEqual([true, true]);
       const height = await whyHeight(panel);
       if (process.env.SNOWLIGHT_STEPS_SHOT !== undefined) {
-        // The sheet at full height, the why and the past days in view, for the picture only.
+        // The sheet at full height, the why in view, for the picture only.
         await panel.locator('button.grip').tap();
         await page.waitForTimeout(900);
         await section.locator('.why').evaluate((node) => {
@@ -6658,16 +6519,162 @@ test.describe('with data staged', () => {
         });
         await page.waitForTimeout(400);
         const why = await section.locator('.why').boundingBox();
-        const habit = await section.locator('.habit').boundingBox();
-        if (why !== null && habit !== null) {
+        if (why !== null) {
           await page.screenshot({
             path: `${process.env.SNOWLIGHT_STEPS_SHOT}-quiet-${scheme}.png`,
-            clip: { x: 0, y: why.y - 8, width: 390, height: habit.y + habit.height - why.y + 16 },
+            clip: { x: 0, y: why.y - 8, width: 390, height: why.height + 16 },
           });
         }
         console.warn(`steps quiet ${scheme}: ${String(Math.round(height))} px`);
       }
       expect(height).toBeLessThanOrEqual(1250);
+      expect(problems).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('what the district did before stands in a row of its own at 390 px, right after how often the alerts come, the panel’s top to the How link still at most 1,250 px', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    // SYNTHETIC: Olathe's fullest day (the Sierra-shaped advisory) with 4 points of its own past in
+    // its start, its made-up counts beside it; the same without counts, 6 points down and the most
+    // of all, which the headline does not name then; and an advisory day of a made-up record of Ohio's, whose level is over most states'.
+    const OWN_STAMP = '0a1b2c3d4e5f';
+    const { plain } = chanceFormat;
+    const row = plain.build;
+    const olathe = 'Olathe';
+    const cases = [
+      {
+        name: 'counts',
+        scheme: 'dark',
+        base: { kind: 'class', points: 16, weather: 'advisory' },
+        lines: true,
+        history: [0, 4, 2, 0, 0, 0, 0, 12, 45],
+        counts: true,
+        // A flood that day hides the block above: the row says the counts itself.
+        block: false,
+        amounts: ['10%', '\u22121', '+4', '+3', '+6', '+1'],
+        at: 2,
+        says: row.historyCounts(6, 8, 0, 3),
+        reason: null,
+      },
+      {
+        name: 'short',
+        scheme: 'light',
+        base: { kind: 'class', points: 6, weather: 'advisory' },
+        lines: false,
+        history: [0, -6, -3, 0, 0, 0, 0, 12, 45],
+        counts: false,
+        block: false,
+        amounts: ['10%', '\u22121', '\u22126', '+3'],
+        at: 2,
+        says: row.historyLine(false, false),
+        reason: plain.headline.parts('advisory', 'Wednesday'),
+      },
+      {
+        name: 'state',
+        scheme: 'dark',
+        base: { kind: 'state_record', points: 33, state: 'OH', weather: 'advisory' },
+        lines: true,
+        history: [0, 5, 2, 0, 0, 0, 0, 12, 45],
+        counts: true,
+        // The same counts never stand twice right under each other: the block has them.
+        block: true,
+        amounts: ['28%', '+5', '+6', '+1'],
+        at: 1,
+        // The block says it in its own words, so the row is its title and its points.
+        says: null,
+        reason: null,
+      },
+    ] as const;
+    for (const one of cases) {
+      const predictions = JSON.parse(sierraPredictions(BEFORE_UNDER_WAY_FILES, 'advisory')) as {
+        districts: { district: number; days: Record<string, unknown>[] }[];
+      };
+      const days = predictions.districts.find((entry) => entry.district === 0)?.days;
+      const wednesday = days?.[1] as { why: Record<string, unknown> } | undefined;
+      if (days === undefined || wednesday === undefined) throw new Error('no Olathe');
+      const points = one.base.points + (one.lines ? 7 : 0);
+      days[1] = {
+        ...wednesday,
+        p_no_school: points / 100,
+        p_delay: 0.1,
+        why: { ...wednesday.why, base: one.base, ...(one.lines ? {} : { reasons: [], fc: 0 }) },
+      };
+      const { context, page, problems } = await sierraPage(
+        browser,
+        one.scheme,
+        JSON.stringify({ ...predictions, ...(one.counts ? { habits: OWN_STAMP } : {}) }),
+        JSON.stringify({
+          ...(JSON.parse(sierraStanding()) as Record<string, unknown>),
+          history: [one.history],
+        }),
+      );
+      const part = partOf('2010140');
+      await page.route('**/data/predictions/habits/*.json*', (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({
+            schema_version: 1,
+            part,
+            parts: 127,
+            stamp: OWN_STAMP,
+            made_on: '2026-01-03',
+            districts: [['2010140', 4, 8, 6, 0, 3, 7, 5, 0]],
+            schools: [],
+          }),
+        }),
+      );
+      if (one.counts && !one.block) {
+        const morning = JSON.parse(morningClosings(BEFORE_UNDER_WAY_FILES)) as {
+          days: { reasons: number[] }[];
+        };
+        for (const day of morning.days) day.reasons = day.reasons.map(() => 3);
+        await page.route('**/data/live/closings.json*', (route) =>
+          route.fulfill({ contentType: 'application/json', body: JSON.stringify(morning) }),
+        );
+      }
+      const panel = page.locator('aside.detail');
+      const section = panel.locator('.chance');
+      await page.goto(`${site}?school=201014000137`);
+      const rows = section.locator('.why .sum > li');
+      await expect(rows.locator('.amount'), one.name).toHaveText(one.amounts, { timeout: 60_000 });
+      const own = rows.nth(one.at);
+      await expect(own.locator('.name')).toHaveText(row.historyTitle(olathe));
+      if (one.says === null) await expect(own.locator('.says')).toHaveCount(0);
+      else await expect(own.locator('.says')).toHaveText(one.says);
+      const block = panel.getByTestId('habit');
+      if (one.block) await expect(block).toBeVisible({ timeout: 60_000 });
+      else await expect(block).toHaveCount(0);
+      await expect(section.getByText('of the same 8')).toHaveCount(one.counts ? 1 : 0);
+      if (one.reason !== null) await expect(section.locator('.reason')).toHaveText(one.reason);
+      if (one.name === 'state') {
+        await expect(rows.first().locator('.says')).toHaveText(
+          plain.row.ordLevel('OH', 'more', 28, false),
+        );
+        await expect(section).not.toContainText(/in 100|Missouri/u);
+      }
+      const fit = await own.evaluate((node) => ({
+        wide: node.scrollWidth - node.clientWidth,
+        inside: node.getBoundingClientRect().right <= document.documentElement.clientWidth,
+      }));
+      expect(fit.wide).toBeLessThanOrEqual(0);
+      expect(fit.inside).toBe(true);
+      // The block is no part of the why: it stands above it, as the night does.
+      const tall = one.block
+        ? await block.evaluate((node) => node.getBoundingClientRect().height)
+        : 0;
+      const height = await whyHeight(panel);
+      if (process.env.SNOWLIGHT_STEPS_SHOT !== undefined) {
+        await section.screenshot({
+          path: `${process.env.SNOWLIGHT_STEPS_SHOT}-own-${one.name}.png`,
+        });
+        console.warn(
+          `steps own ${one.name}: ${String(Math.round(height))} px, block ${String(tall)}`,
+        );
+      }
+      expect(height - tall, one.name).toBeLessThanOrEqual(1250);
       expect(problems).toEqual([]);
       await context.close();
     }
@@ -9316,7 +9323,7 @@ test.describe('with data staged', () => {
             await expect
               .poll(() => page.evaluate(() => document.documentElement.dataset.theme))
               .toBe('snowball');
-            await page.evaluate(() => document.fonts.ready);
+            await fontsReady(page);
             await page.waitForTimeout(1000);
           }
           await expect(chart.locator('.note'), label).toHaveCount(0);
@@ -9476,7 +9483,7 @@ test.describe('with data staged', () => {
             await expect
               .poll(() => page.evaluate(() => document.documentElement.dataset.theme))
               .toBe('snowball');
-            await page.evaluate(() => document.fonts.ready);
+            await fontsReady(page);
             await expect
               .poll(() => chart.evaluate((node) => getComputedStyle(node).fontFamily))
               .toMatch(/Fredoka/u);

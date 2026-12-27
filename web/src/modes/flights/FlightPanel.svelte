@@ -22,6 +22,7 @@
     programName,
     programWhy,
     reasonName,
+    reasonPlace,
     regionalLine,
     notFoundAt,
     notFoundRegional,
@@ -367,7 +368,7 @@
       ...((cancel && chance.toCancelUsual) || (late && chance.toLateUsual) ? [to.code] : []),
     ];
   });
-  /** The answer's one note: which numbers are the usual rate (it says the FAA is left out). */
+  /** The answer's one note: which numbers are the usual rate (it says FAA delays are not in it). */
   const note = $derived(
     chance === null
       ? null
@@ -406,7 +407,7 @@
           run: fromRun || toRun,
           codes: ends,
           reason: weatherEnd === null ? null : reasonName(weatherEnd.why),
-          reasonAt: weatherEnd?.code ?? null,
+          reasonAt: weatherEnd === null ? null : reasonPlace(weatherEnd.why, weatherEnd.code),
         }),
       );
     }

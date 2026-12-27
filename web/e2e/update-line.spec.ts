@@ -23,6 +23,7 @@ import { format } from '../src/copy-format';
 import { THEME_STORAGE_KEY } from '../src/theme/event';
 
 import { ACCOUNTS_API } from './accounts-server';
+import { fontsReady } from './waits';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const WIDTHS = [320, 360, 390, 719, 720, 768, 820, 1024, 1100, 1159, 1160, 1180, 1280] as const;
@@ -191,7 +192,7 @@ for (const theme of ['midnight', 'daylight', 'snowball'] as const)
             ? format.updatedAt(MADE, ZONE, now)
             : format.liveAt(MADE, ZONE);
       await expect(line).toHaveText(words);
-      await page.evaluate(() => document.fonts.ready);
+      await fontsReady(page);
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 800 });
         for (const fault of await faults(page, selector)) {

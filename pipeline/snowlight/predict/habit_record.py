@@ -20,10 +20,11 @@ district and kind of day (``advisory``, ``warning``, ``cold``):
   the docs, never a sentence);
 * ``area``: its forecast office (the peers' area).
 
-The verdict (:func:`verdict`) is the web panel's ``verdictOf`` with that ``p``: an exact
-one-sided binomial at ``HABIT_DAYS`` 5 and ``HABIT_LUCK`` 0.05; a "holds out" with fewer than
-``HABIT_MIN_SCHOOL`` days with school gives no verdict at all. **Nothing here moves a chance**
-(LR-9): the rows reach only the habit box, through the standing file's ``record_full``.
+The verdict (:func:`verdict`), which the docs count and no page says, is an exact one-sided
+binomial with that ``p`` at ``HABIT_DAYS`` 5 and ``HABIT_LUCK`` 0.05; a "holds out" with fewer
+than ``HABIT_MIN_SCHOOL`` days with school gives no verdict at all. **Nothing here moves a
+chance** (LR-9): the rows reach only the school pages' plain counts, through the standing file's
+``record_full``. How easily a school closes is said by :mod:`snowlight.predict.habit_files`.
 
 The file (``<state>-record-ed<n>.csv``, committed and pinned beside the state's day file) is
 ``leaid,kind,days,no_school,home,short,same100,winters,area``, sorted by LEAID and kind.
@@ -41,15 +42,15 @@ from snowlight.predict.open_days import AlertDay, Kind
 KINDS: Final[tuple[Kind, ...]] = ("advisory", "warning", "cold")
 HEADER: Final = "leaid,kind,days,no_school,home,short,same100,winters,area"
 HABIT_DAYS: Final = 5
-"""The fewest days of one kind a habit is judged on (``steps.ts`` ``HABIT_DAYS``)."""
+"""The fewest days of one kind a habit is judged on."""
 HABIT_LUCK: Final = 0.05
-"""How unlikely by luck its gap must be (``steps.ts`` ``HABIT_LUCK``)."""
+"""How unlikely by luck its gap must be."""
 HABIT_MIN_SCHOOL: Final = 2
-"""The fewest days with school a "holds out" verdict of a complete record rests on
-(``steps.ts`` ``HABIT_MIN_SCHOOL``): on storm warning days nearly every district near it has no
-school (a share of 0.99), so one day read as school held would give the verdict alone, and one
-such day may be a closing the file does not hold (its codes 12 and 13). With fewer, the record
-gives no verdict (never "about like most": the test said it is not)."""
+"""The fewest days with school a "holds out" verdict of a complete record rests on: on storm
+warning days nearly every district near it has no school (a share of 0.99), so one day read as
+school held would give the verdict alone, and one such day may be a closing the file does not hold
+(its codes 12 and 13). With fewer, the record gives no verdict (never "about like most": the test
+said it is not)."""
 HABIT_NEAR: Final = 5
 """The fewest districts near it with the same kind of day a day of its record is compared
 with."""

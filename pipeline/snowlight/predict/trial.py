@@ -72,6 +72,9 @@ FORECAST: Final = "forecast"
 STATE_RECORD: Final = "state_record"
 """A base from a state's own school records: an alert class's days (Missouri's alert days,
 ``model.alert_levels``) where it names an alert or a weather, else the day after a closing."""
+AFTER_HIGH: Final = "after_high"
+"""A base from the forecast high of a day after a closing (``model.day_after_high``): an alert
+day held up by it where it names an alert or a weather."""
 EVENING_UTC: Final = time(3, 0)
 MORNING_UTC: Final = time(11, 0)
 JULY: Final = 7
@@ -474,9 +477,12 @@ def active_of(  # noqa: PLR0913, PLR0917 - the day's fields the predicate reads
 def alert_base(kind: str | None, weather: str | None, alert: str | None) -> bool:
     """Whether a day's base counts an alert class: a storm class's level, or a state's own
     record of the class's days in its place (Missouri's alert days, ``model.alert_levels``),
-    which names the alert or the weather. A state's record of the day after names neither: that
-    day has no alert class."""
-    return kind == "class" or (kind == STATE_RECORD and (weather or alert) is not None)
+    which names the alert or the weather. A state's record of the day after names neither, and so
+    does a day after a closing that follows its forecast high: that day has no alert class. An
+    alert day either holds up names its own."""
+    return kind == "class" or (
+        kind in {STATE_RECORD, AFTER_HIGH} and (weather or alert) is not None
+    )
 
 
 def active(entry: Mapping[str, Any]) -> Active | None:

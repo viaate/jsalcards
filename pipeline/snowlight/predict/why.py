@@ -38,15 +38,19 @@ from typing import Final, Literal, cast
 from snowlight.predict.artifact import RecordDay
 from snowlight.predict.exposure import CLASS_OF_WEATHER
 from snowlight.predict.pool import SCOPES, Scope
-from snowlight.predict.situations import Situation, WeatherClass
+from snowlight.predict.situations import HeadsUp, Situation, WeatherClass
 from snowlight.schemas.predictions import (
     MAX_RECORD_DAYS,
+    AfterHighBase,
     AlertBase,
     AlertKind,
+    AlertRecordState,
     Base,
     ClassBase,
     CountedWeather,
     DayAfterBase,
+    DaysOffBase,
+    DaysOffStorm,
     LateAlert,
     PastDay,
     PastRecord,
@@ -56,6 +60,7 @@ from snowlight.schemas.predictions import (
     SaidOpenReason,
     SimilarDaysBase,
     StateRecordBase,
+    WatchKind,
     Why,
 )
 from snowlight.schemas.vocab import Reason, Status
@@ -91,9 +96,27 @@ LATE_ALERT: Final[dict[WeatherClass, LateAlert]] = {
 """How ``why.alert_from`` names an alert that starts too late for a day: as a base names its class
 (:data:`ALERT_KIND`, else :data:`WEATHER_NAME`). A tropical alert is not a winter one."""
 
+WATCH_NAME: Final[dict[HeadsUp, WatchKind]] = {
+    HeadsUp.WINTER_STORM_WATCH: "winter_storm_watch",
+    HeadsUp.EXTREME_COLD_WATCH: "extreme_cold_watch",
+}
+"""How ``why.watch`` names a watch, strongest first (:class:`~snowlight.predict.situations.HeadsUp`
+ranks them). A cold weather advisory is no watch, and a hurricane or tropical storm watch is not a
+winter one."""
+
+DAYS_OFF_STORM: Final[dict[WeatherClass, DaysOffStorm]] = {
+    WeatherClass.ADVISORY: "advisory",
+    WeatherClass.SNOW_WARNING: "winter_storm_warning",
+    WeatherClass.ICE: "ice_storm_warning",
+    WeatherClass.BLIZZARD: "blizzard_warning",
+}
+"""How a days off base names the strongest winter class of the days off (``storm``). After a cold or
+lake effect snow warning, or a tropical one, the record counts nothing: no base."""
+
 RECORD_WEATHERS: Final[frozenset[str]] = frozenset({"advisory", "cold"})
 """The weathers a state's record names its alert days by (:data:`WEATHER_NAME`'s of the classes
-``model.alert_levels`` may serve that mix codes)."""
+``model.alert_levels`` may serve that mix codes); another state's own level is lake effect snow
+warning days' too (:mod:`snowlight.predict.state_levels`)."""
 FLOOR_ALERTS: Final[frozenset[str]] = frozenset({"ice_storm_warning", "blizzard_warning"})
 """The alerts whose days start no lower than a state record's advisory days (the class order
 inside the state: :data:`snowlight.predict.serve.FLOORED_RECORD`)."""
@@ -154,7 +177,7 @@ def base_for(  # noqa: PLR0913 - the counted days, the chance, where it comes fr
     whole: bool = False,
     thin: bool = False,
     after: RecordState | None = None,
-    alert_record: tuple[RecordState, bool] | None = None,
+    alert_record: tuple[AlertRecordState, bool] | None = None,
     record_floor: bool = False,
     lent: bool = False,
     after_floor: bool = False,
@@ -301,16 +324,18 @@ def class_base(  # noqa: PLR0913 - the day, its chance and what its sentence say
 
 
 def _record_base(
-    asked: Situation, points: int, alert_record: tuple[RecordState, bool], *, floor: bool
+    asked: Situation, points: int, alert_record: tuple[AlertRecordState, bool], *, floor: bool
 ) -> StateRecordBase:
     """A state record's alert day (:func:`base_for` ``alert_record``): it names the alert, or
     the weather of a class that mixes codes; with ``floor``, an ice storm or blizzard warning
     day at the record's advisory days' chance."""
     record_alert = ALERT_KIND.get(asked.weather)
     record_weather = WEATHER_NAME.get(asked.weather) if record_alert is None else None
-    if record_alert is None and record_weather not in RECORD_WEATHERS:
-        raise ValueError("only a state's own record of an alert class is an alert record base")
     state, later = alert_record
+    # A state's own level is one for every storm warning, a lake effect snow warning's too.
+    named = RECORD_WEATHERS if state == "MO" else RECORD_WEATHERS | {"lake_snow"}
+    if record_alert is None and record_weather not in named:
+        raise ValueError("only a state's own record of an alert class is an alert record base")
     if floor:
         if record_alert not in FLOOR_ALERTS:
             raise ValueError("only an ice storm or blizzard warning day takes the advisory floor")
@@ -353,6 +378,38 @@ def _after_floor_base(
     )
 
 
+def days_off_base(
+    day: Situation, p_no_school: float, state: RecordState, storm: DaysOffStorm
+) -> DaysOffBase:
+    """The base of a first school day after days off that a winter storm was out over
+    (``model.days_off``): ``state``'s own record of such days, and what was out over them. A kind
+    of its own: the day has no alert to name, and follows no closing.
+
+    Raises:
+        ValueError: ``day`` has an alert class of its own, or follows a closing.
+    """
+    if day.weather is not WeatherClass.NONE or day.after:
+        raise ValueError("only a day with no alert, after no closing, takes a days off base")
+    return DaysOffBase(kind="days_off", points=percent(p_no_school), state=state, storm=storm)
+
+
+def after_high_base(
+    day: Situation, p_no_school: float, high: int | None, *, lower: bool
+) -> AfterHighBase:
+    """The base of a day right after a winter closing whose chance follows its forecast ``high``
+    (``model.day_after_high``; ``None``: not read), ``lower`` where the district's state starts
+    lower than the record's. A day with an alert class starts no lower than it: the base names the
+    day's alert, or the weather of a class that mixes codes, as the class's own base would."""
+    return AfterHighBase(
+        kind="after_high",
+        points=percent(p_no_school),
+        high=high,
+        lower=lower,
+        alert=ALERT_KIND.get(day.weather),
+        weather=WEATHER_NAME.get(day.weather),
+    )
+
+
 def why_for(  # noqa: PLR0913 - as base_for
     situation: Situation,
     p_no_school: float,
@@ -369,10 +426,12 @@ def why_for(  # noqa: PLR0913 - as base_for
     usual: float | None = None,
     tropical: bool = False,
     after: RecordState | None = None,
-    alert_record: tuple[RecordState, bool] | None = None,
+    alert_record: tuple[AlertRecordState, bool] | None = None,
     record_floor: bool = False,
     lent: bool = False,
     after_floor: bool = False,
+    days_off: tuple[RecordState, DaysOffStorm] | None = None,
+    by_high: tuple[int | None, bool] | None = None,
 ) -> Why:
     """The base alone: it adds up to the chance exactly. With ``said_open`` (the chance the
     unit's word that school is on leaves, the floor), a ``said_open`` line takes the rest of
@@ -382,12 +441,21 @@ def why_for(  # noqa: PLR0913 - as base_for
     from recorded days. ``after``: the state's own record of the day after (``lent`` to a
     district of another state; ``after_floor``: as an alert class day's floor right after a
     winter closing), ``alert_record`` of the day's alert class, ``record_floor`` of its advisory
-    days as an ice storm or blizzard warning day's floor (:func:`base_for`)."""
+    days as an ice storm or blizzard warning day's floor (:func:`base_for`), ``days_off`` of the
+    first school day after days off, and what was out over them (:func:`days_off_base`),
+    ``by_high`` the forecast high a day right after a winter closing follows and whether its
+    state starts lower (:func:`after_high_base`)."""
     base: Base = (
         class_base(
             situation if day is None else day, p_no_school, classed, of, usual, tropical=tropical
         )
         if classed is not None
+        else days_off_base(situation if day is None else day, p_no_school, *days_off)
+        if days_off is not None
+        else after_high_base(
+            situation if day is None else day, p_no_school, by_high[0], lower=by_high[1]
+        )
+        if by_high is not None
         else base_for(
             situation,
             p_no_school,

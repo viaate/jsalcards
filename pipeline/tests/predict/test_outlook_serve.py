@@ -48,6 +48,30 @@ def test_off_publishes_the_pass_before_s7f_byte_for_byte() -> None:
     assert "outlook" not in run.state.as_json()
 
 
+def test_a_run_with_the_outlook_off_goes_on_from_the_state_a_shadow_run_left() -> None:
+    """The switch to off falls in the middle of a night: the run that ends was in shadow and the
+    next one takes up its state. The files are the golden's still, and what the shadow left in the
+    state is kept as it was, read and added to by nobody."""
+    half = night.times()[:20], night.times()[20:]
+    first, shadow, host = night.run_night(
+        prepare=night.with_outlook(OutlookMode.SHADOW), at=half[0]
+    )
+    kept = json.loads(json.dumps(shadow.state.as_json()))
+    left = {key: kept[key] for key in kept if key.startswith(("products", "outlook"))}
+    assert set(left) >= {"products", "products_since", "products_observed", "outlook"}
+    assert left["products"]
+    assert left["outlook"]
+
+    def restart(run: cli.Pass) -> None:
+        assert run.outlook_mode is OutlookMode.OFF
+        run.state = State.from_json(kept)
+
+    second, off, _host = night.run_night(prepare=restart, at=half[1], host=host)
+    assert before_alert_out([*first, *second]) == GOLDEN
+    after = json.loads(json.dumps(off.state.as_json()))
+    assert {key: after[key] for key in left} == left
+
+
 def test_shadow_publishes_as_off_and_keeps_a_private_record(capsys: Any) -> None:
     files, run, host = night.run_night(prepare=night.with_outlook(OutlookMode.SHADOW))
     assert before_alert_out(files) == GOLDEN
@@ -427,14 +451,16 @@ def test_the_loop_runs_a_pass_for_the_outlook_only_when_it_is_on() -> None:
     assert not outlook_changed(run, last, world.utc("2026-01-07T01:27"))
 
 
-def test_the_predict_workflow_runs_the_outlook_in_shadow() -> None:
+def test_the_predict_workflow_keeps_the_closed_outlook_off() -> None:
+    """Closed for good on Dec 24, 2026 (docs/predict.md, "The night-before outlook"): no pass and
+    no learning step runs it, not even in shadow."""
     import yaml  # type: ignore[import-untyped, unused-ignore]  # noqa: PLC0415
 
     workflow = yaml.safe_load(
         (night.GOLDEN.parents[4] / ".github" / "workflows" / "predict.yml").read_text()
     )
     env = workflow["jobs"]["predict"]["env"]
-    assert env["PREDICT_OUTLOOK"] == "${{ vars.PREDICT_OUTLOOK || 'shadow' }}"
+    assert env["PREDICT_OUTLOOK"] == "${{ vars.PREDICT_OUTLOOK || 'off' }}"
     assert world.CONFIG.serve.forecast_stale == "identity"
 
 

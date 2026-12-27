@@ -468,6 +468,70 @@ describe('MenuPanel', () => {
     }
   });
 
+  it("shows the page's own links as its last rows, the very elements it was served with, and puts them back", async () => {
+    const app = document.createElement('div');
+    app.id = 'app';
+    const links = document.createElement('nav');
+    links.id = 'links';
+    links.hidden = true;
+    links.innerHTML = '<a href="/schools/">Schools by state</a> <a href="/?how">How</a>';
+    document.body.append(app, links);
+    history.replaceState(null, '', '/?ref=x');
+    const stop = startLegal(app);
+    try {
+      const target = document.createElement('div');
+      document.body.append(target);
+      const onclose = vi.fn<(refocus: boolean) => void>();
+      component = mount(MenuPanel, {
+        target,
+        props: { view: NOTHING, id: 'menu', filter: SHOW_ALL, onclose },
+      });
+      flushSync();
+      const groups = target.querySelectorAll('aside.menu .group');
+      expect(groups[groups.length - 1]?.lastElementChild).toBe(links);
+      expect(links.hidden).toBe(false);
+
+      // A page of the menu: the links are out of it, unseen in the page again; back, and they show.
+      target.querySelector<HTMLButtonElement>('button[data-page="about"]')?.click();
+      flushSync();
+      expect(links.parentElement).toBe(document.body);
+      expect(links.hidden).toBe(true);
+      target.querySelector<HTMLButtonElement>('.back')?.click();
+      flushSync();
+      expect(target.querySelector('#links')).toBe(links);
+
+      // The list of schools is a page like any other: the browser goes there itself.
+      const [schools, how] = links.querySelectorAll('a');
+      const stay = vi.fn<(event: Event) => void>((event) => {
+        expect(event.defaultPrevented).toBe(false);
+        event.preventDefault();
+      });
+      target.addEventListener('click', stay);
+      schools?.click();
+      expect(stay).toHaveBeenCalledOnce();
+      expect(onclose).not.toHaveBeenCalled();
+      target.removeEventListener('click', stay);
+
+      // How Snowlight guesses opens over the app, the menu closing.
+      how?.click();
+      expect(onclose).toHaveBeenCalledExactlyOnceWith(true);
+      expect(location.search).toBe('?ref=x&how');
+      await vi.waitFor(() => {
+        expect(app.querySelector('[role="dialog"] h1')?.textContent).toBe(howCopy.title);
+      });
+
+      // The menu gone, the links are the page's again.
+      void unmount(component);
+      component = undefined;
+      expect(document.getElementById('links')).toBe(links);
+      expect(links.parentElement).toBe(document.body);
+      expect(links.hidden).toBe(true);
+    } finally {
+      stop();
+      history.replaceState(null, '', '/');
+    }
+  });
+
   it('can take focus when it opens, without being a stop in the tab order', () => {
     const { panel } = show(FULL);
     expect(panel.getAttribute('tabindex')).toBe('-1');

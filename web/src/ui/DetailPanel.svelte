@@ -1,13 +1,17 @@
 <script lang="ts">
   import type { NearbyView, SchoolView } from '../app/school';
   import { pagesFormat } from '../copy-pages';
+  import { panelPageShown } from '../app/page-link';
   import { cardOffered } from '../app/share-offer';
   import { copy } from '../copy';
   import { shareCopy } from '../copy-share';
   import type { CardKind } from '../copy-share';
   import ChanceSection from './ChanceSection.svelte';
+  import { habitPlace } from './habit-place.svelte';
   import PanelShell from './PanelShell.svelte';
   import { COPIED_MS } from './share';
+  import type { Snippet } from 'svelte';
+  import type HabitCardType from './HabitCard.svelte';
   import type * as ShareCards from './share-cards';
   import type { CardSharer, ShareOutcome } from './share-cards';
 
@@ -164,6 +168,10 @@
     clearTimeout(copiedTimer);
   });
 
+  // The school's own page is the address search engines keep for this one (app/page-link.ts).
+  const ownPage = $derived(view.page);
+  $effect(() => (ownPage === undefined ? undefined : panelPageShown(ownPage)));
+
   // The tab's title and the page's description name the open school, as its own page does, so
   // search engines and shared links tell one school from another.
   $effect(() => {
@@ -179,6 +187,21 @@
       if (described !== null) meta?.setAttribute('content', described);
     };
   });
+
+  /** The habit block's code, asked for only by a school that may have one. */
+  let HabitCard = $state.raw<typeof HabitCardType | null>(null);
+  const mayHabit = $derived(view.habit !== undefined);
+  $effect(() => {
+    if (!mayHabit || HabitCard !== null) return;
+    import('./HabitCard.svelte')
+      .then((late) => {
+        HabitCard = late.default;
+      })
+      .catch(() => undefined);
+  });
+  /** Where the block stands: under the chance, or below its why where it came late. */
+  const drawn = $derived(view.chance === null ? null : view.id);
+  const habitAt = habitPlace(() => drawn);
 
   async function shareCard(kind: CardKind): Promise<void> {
     if (busy) return;
@@ -228,6 +251,14 @@
     return OUTCOME_WORDS[done.outcome];
   }
 </script>
+
+{#snippet habit()}
+  {#if HabitCard !== null && view.habit !== undefined}
+    {#key view.id}
+      <HabitCard ask={view.habit} name={view.name} {link} onshown={habitAt.shown} />
+    {/key}
+  {/if}
+{/snippet}
 
 <!--
   A school's detail panel: where a search pick or a link to a school lands.
@@ -369,7 +400,7 @@
 
   {#if view.chance !== null}
     <!-- A chance to give: the section says the status, then the chance (ChanceSection.svelte). -->
-    <ChanceSection chance={view.chance} />
+    <ChanceSection chance={view.chance} after={habitAt.low ? undefined : habit} />
   {:else if view.status.length > 0}
     <section class="block status" aria-label={copy.detail.status}>
       {#each view.status as line, n (n)}
@@ -402,6 +433,9 @@
     -->
     <p class="block next-chance" data-testid="next-chance">{view.waitLine}</p>
   {/if}
+
+  <!-- No chance to stand under, or it came late: never above what someone is reading. -->
+  {#if view.chance === null || habitAt.low}{@render (habit as Snippet)()}{/if}
 
   {#if view.season !== undefined && view.season !== null}
     <!-- The school's days this school year, as the season file counts them (data/season.ts). -->

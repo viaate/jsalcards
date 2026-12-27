@@ -1026,7 +1026,9 @@ for (const [device, options] of DEVICES) {
       await expect(section.locator('.sum > li').first().locator('.name')).toHaveText(
         'Winter storm warning',
       );
-      await expect(section.locator('.sum > li').first()).not.toContainText('Those are days with');
+      await expect(section.locator('.sum > li').first()).not.toContainText(
+        /(?:Those are|We look at) days with/u,
+      );
       expect(live.predictionReads).toBeGreaterThanOrEqual(1);
       expect(school.problems).toEqual([]);
       await school.context.close();
@@ -1069,7 +1071,9 @@ for (const [device, options] of DEVICES) {
       await expect(section.locator('.sum > li').first().locator('.name')).toHaveText(
         'Winter advisory',
       );
-      await expect(section.locator('.sum > li').first()).not.toContainText('Those are days with');
+      await expect(section.locator('.sum > li').first()).not.toContainText(
+        /(?:Those are|We look at) days with/u,
+      );
       expect(await colorOf(number)).toBe(WHITE);
       expect(school.problems).toEqual([]);
       await school.context.close();
@@ -1154,13 +1158,15 @@ for (const [device, options] of DEVICES) {
       await expect(section.locator('.why-title')).toHaveText(chanceFormat.plain.why(42));
       // Its base counts private schools only, around its own name.
       await expect(section.locator('.sum > li').first()).toContainText(
-        'We look at private schools near it.',
+        'We look at private schools near here.',
       );
       // The start's title names the alert, and its line does not say it again.
       await expect(section.locator('.sum > li').first().locator('.name')).toHaveText(
         'Winter storm warning',
       );
-      await expect(section.locator('.sum > li').first()).not.toContainText('Those are days with');
+      await expect(section.locator('.sum > li').first()).not.toContainText(
+        /(?:Those are|We look at) days with/u,
+      );
       expect(school.problems).toEqual([]);
       await school.context.close();
     });

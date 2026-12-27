@@ -490,7 +490,7 @@ def test_a_failed_read_keeps_a_no_alert_raise_only_from_the_same_start() -> None
     """The last file's raise is kept where the day still starts where that file started it. Where
     the start moved since (the day after a closing starts at its record, 32% here, and any other at
     the floor), a kept raise would be another day's: this pass shows the new start."""
-    model = model_with(ON)
+    model = model_with(ON, world.day_after_high(world.CONFIG, "mo", "ky"))
     record = model.after_record[1].p
     snowy, none = Forecasts({DAYS[0]: {1: forecast(15.0)}}), Forecasts({})
     after, plain = frozenset({1}), frozenset[int]()
@@ -530,8 +530,9 @@ def test_the_forecast_arriving_is_not_said_as_up_from_and_each_later_change_is()
 def test_a_record_s_start_holds_and_the_read_only_raises_from_it() -> None:
     """The day after a winter closing starts at its record (own or borrowed, 32% here): with a
     quiet read or none, exactly that, at every pass; a snowy read never takes it under it, nor
-    over the district's advisory day after a closing with the same read where that is higher."""
-    model = model_with(ON)
+    over the district's advisory day after a closing with the same read where that is higher. (A
+    start by the day's forecast high: test_after_high.py.)"""
+    model = model_with(ON, world.day_after_lent(world.CONFIG, "on"))
     record = model.after_record[1]
     quiet, heavy = Forecasts({DAYS[0]: {1: QUIET}}), Forecasts({DAYS[0]: {1: HEAVY}})
     after = SITUATION_POSITION["advisory_after"]
