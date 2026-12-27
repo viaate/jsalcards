@@ -91,6 +91,11 @@
 //                                 own state-name point at the middle of the area between
 //                                 the Map tab's insets (M3 2.3: the picture that proves the
 //                                 map's fonts draw place names)
+//     -tour.camera near           the same place at zoom 10
+//     -tour.dots shown            with a map: every school of a made-up country is a dot on it, from a list as the
+//                                 site's (Tour/TourMap.swift)
+//     -tour.archive <address>     with -tour.camera: the map reads the school archive there, over the network as the app
+//                                 on a phone does; the script serves it (tools/archive-server.mjs)
 //     -tour.thenTab map           make the map's host with the screen shown, then select the
 //                                 Map tab in code after the first frame, through the tab
 //                                 bar's own selection: the one view the host makes is shown
@@ -192,6 +197,20 @@ enum TourCamera: Sendable {
     /// Zoom 6 with Kansas's own state-name point at the middle of the area between the Map
     /// tab's insets (M3 2.3, step 3b2): the bundled city names drawn in the map's fonts.
     case state
+    /// The same place at zoom 10, where the school archive has its dots.
+    case near
+
+    /// The zoom the tour sets over Kansas's point; nil for the home view.
+    var zoom: Double? {
+        switch self {
+        case .national:
+            return nil
+        case .state:
+            return 6
+        case .near:
+            return 10
+        }
+    }
 }
 
 /// What one launch of the tour asks for.
@@ -340,6 +359,8 @@ struct TourPlan: Sendable {
                 camera = TourCamera.national
             case "state":
                 camera = TourCamera.state
+            case "near":
+                camera = TourCamera.near
             default:
                 Tour.note("there is no tour camera named " + cameraName)
                 return nil
@@ -1051,8 +1072,12 @@ enum Tour {
         } catch {
             Tour.note("the tour's map files could not be written: " + String(describing: error))
         }
-        return MapSources(schools: archive.absoluteString, tiles: streets.absoluteString)
+        return MapSources(schools: Tour.archive ?? archive.absoluteString, tiles: streets.absoluteString)
     }()
+
+    /// The school archive a launch reads over the network, as the app on a phone does; nil on every other launch, which
+    /// reads the tour's own file.
+    static let archive: String? = Tour.makesMap ? UserDefaults.standard.string(forKey: "tour.archive") : nil
 
     /// The map views the tour has seen made on this launch.
     static var mapViewsMade = 0
@@ -1068,6 +1093,8 @@ enum Tour {
     private static var tourCameraSet: MapView?
     private static var mapRenderedFully = false
     private static var mapIdleAt: TimeInterval?
+    /// Whether every school's dot is on the map, on a launch that has them (-tour.dots).
+    private static var mapDotsPut = Tour.dots == nil
     private static var mapTabReady = false
     private static var mapWritten = false
     private static var mapWindow: CGSize?
@@ -1094,7 +1121,13 @@ enum Tour {
         }
         logging.loggingLevel = .verbose
         Tour.note("the map engine logs every message at its verbose level to the tour")
-        TourNetwork.guardTheNetwork()
+        if let archive = Tour.archive {
+            // The one map that is to read over the network, by the app's own way to it.
+            MapEngine.prepare()
+            Tour.note("no network guard: the map reads the school archive " + archive)
+        } else {
+            TourNetwork.guardTheNetwork()
+        }
         return true
     }()
 
@@ -1165,23 +1198,29 @@ enum Tour {
         setTourCamera()
     }
 
-    /// The zoom of the "state" camera (M3 2.3).
-    static let stateZoom = 6.0
+    /// Every school's dot was put on the map (Map/MapHost.swift): it is drawn for the picture only once it has gone idle
+    /// after this.
+    static func noteMapDots() {
+        mapDotsPut = true
+        mapIdleAt = nil
+        note("every school's dot is on the map")
+    }
+
     /// Kansas's own state-name point, which the "state" camera puts at the middle of the area
     /// between the Map tab's insets (M3 2.3): the site's (namedStates, state-names.ts:141,
     /// probe-cut.out), as the export writes it into Map/Styles/us-state-names.json (feature 13).
     static let kansasLon = -98.322
     static let kansasLat = 38.181
 
-    /// The "state" camera for the Map tab's insets (M3 2.3): zoom 6, Kansas's point at the
+    /// The "state" camera for the Map tab's insets (M3 2.3), and the "near" one: its zoom, 6 or 10, Kansas's point at the
     /// middle of the area between the insets, as the site's own viewLimits places a near place
     /// at the frame's center (limits.ts:248). The map view's content inset is held at zero
     /// (Map/MapHost.swift), so the camera is the window's middle, and the point lies half the
     /// difference of opposite insets from it: the camera is that far from the point, in a world
     /// of 512 x 2^zoom points (the 512-point tiles the site's home view is worked out in, M3 2.5).
     /// On the iPhone 17 Pro (top 62, bottom 83) the point is at 201, 426.5 pt.
-    static func stateCamera(insets: EdgeInsets) -> MapView {
-        let world = 512 * pow(2, stateZoom)
+    static func stateCamera(insets: EdgeInsets, zoom: Double) -> MapView {
+        let world = 512 * pow(2, zoom)
         let latitude = kansasLat * Double.pi / 180
         let x = (kansasLon + 180) / 360 * world
         let y = (1 - log(tan(latitude) + 1 / cos(latitude)) / Double.pi) / 2 * world
@@ -1189,30 +1228,30 @@ enum Tour {
         let centerY = y + (Double(insets.bottom) - Double(insets.top)) / 2
         let lon = centerX / world * 360 - 180
         let lat = atan(sinh(Double.pi * (1 - 2 * centerY / world))) * 180 / Double.pi
-        return MapView(lat: lat, lon: lon, zoom: stateZoom)
+        return MapView(lat: lat, lon: lon, zoom: zoom)
     }
 
-    /// Sets the tour's own camera on a launch that names one (-tour.camera state), once the host
+    /// Sets the tour's own camera on a launch that names one (-tour.camera state or near), once the host
     /// has set its camera and the Map tab's insets are measured, and again for a new window.
     /// The idle that finishes the picture must come after it.
     private static func setTourCamera() {
-        guard TourPlan.ofThisLaunch?.camera == TourCamera.state, mapCameraSet, let map = mapView, let insets = mapInsets else {
+        guard let zoom = TourPlan.ofThisLaunch?.camera?.zoom, mapCameraSet, let map = mapView, let insets = mapInsets else {
             return
         }
-        let camera = stateCamera(insets: insets)
+        let camera = stateCamera(insets: insets, zoom: zoom)
         if tourCameraSet == camera {
             return
         }
         map.setCenter(CLLocationCoordinate2D(latitude: camera.lat, longitude: camera.lon), zoomLevel: camera.zoom, animated: false)
         tourCameraSet = camera
         mapIdleAt = nil
-        note("set the tour's state camera: " + cameraLine(map))
+        note("set the tour's own camera: " + cameraLine(map))
     }
 
     /// True when the camera the launch asks for is set: the host's, and the tour's own if the
-    /// launch names one.
+    /// launch names one; and every school's dot is on the map, where it has them.
     private static var cameraReady: Bool {
-        mapCameraSet && (TourPlan.ofThisLaunch?.camera != TourCamera.state || tourCameraSet != nil)
+        mapCameraSet && mapDotsPut && (TourPlan.ofThisLaunch?.camera?.zoom == nil || tourCameraSet != nil)
     }
 
     /// The map has rendered in full. On the frame that finishes the loading this comes just
@@ -1417,7 +1456,7 @@ enum Tour {
     static func mapFactLines(idle: Bool, seconds: TimeInterval?) -> [String] {
         var lines = [
             "map views made: " + String(Tour.mapViewsMade),
-            "network requests: " + String(TourNetwork.requests),
+            Tour.archive == nil ? "network requests: " + String(TourNetwork.requests) : "network requests: the school archive's, not counted",
         ]
         if idle {
             lines.append("map: idle")
@@ -1446,6 +1485,11 @@ enum Tour {
                 lines.append("accessibility: no element")
             }
             lines.append("camera: " + cameraLine(map))
+            if Tour.archive != nil {
+                // The dots the engine has drawn from the archive's own tiles, in the layer that reads them.
+                let drawn = map.visibleFeatures(in: map.bounds, styleLayerIdentifiers: ["school-dots"])
+                lines.append("dots from the archive: " + String(drawn.count))
+            }
             lines.append(backgroundsLine(map))
         } else {
             lines.append("map view: none")

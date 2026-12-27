@@ -49,7 +49,8 @@
 // are four shapes and not as many objects, and the chosen school's point. They are filled as
 // soon as the view is made, since the engine loads the style it is made with before it returns,
 // when it has no delegate to tell; and again whenever another style has loaded, with two empty
-// sources: a look switch, or the school archive's address.
+// sources: a look switch, or the school archive's address. Every other school is a dot under them, from a source made
+// off the main thread and put in when it is done (Map/SchoolDots.swift), at the same times.
 //
 // A tap (Map/MapTaps.swift). The view hears one finger's one tap, and tells what the map shows under
 // it, how close the map is and the model of its window; what that does is SnowlightCore's to say
@@ -305,6 +306,12 @@ final class MapHost {
     @MainActor
     func show(_ live: MapLive) {
         watch.show(live)
+    }
+
+    /// Where every school is, for its dot.
+    @MainActor
+    func know(_ points: SchoolPoints) {
+        watch.know(points)
     }
 
     /// Whether the roads and their names are drawn.
@@ -626,6 +633,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     private var ringed: MapPlace?
     /// What the live files put on the map.
     private var live = MapLive.empty
+    /// Where every school is, and the work on its dots for the style now loaded.
+    private var points: SchoolPoints?
+    private var dotting: Task<Void, Never>?
     /// The window and insets the map was last set for, the point and the view's own size too, and
     /// the model made for them.
     private var applied: MapLayout?
@@ -1045,6 +1055,36 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         fillRing()
         unseen = []
         drawRoads()
+        fillDots()
+    }
+
+    /// Where every school is, from now on: another list only with another edition of the directory.
+    func know(_ points: SchoolPoints) {
+        guard points != self.points else {
+            return
+        }
+        self.points = points
+        fillDots()
+    }
+
+    /// Every school's dot, once their source is made. Another style loaded meanwhile asks again, for itself.
+    private func fillDots() {
+        dotting?.cancel()
+        guard let points = points, map?.style != nil else {
+            return
+        }
+        dotting = Task { @MainActor [weak self] in
+            let source = await SchoolDots.source(of: points)
+            guard !Task.isCancelled, let style = self?.map?.style else {
+                return
+            }
+            SchoolDots.put(source, in: style)
+            #if DEBUG
+            if self?.isPictured == true {
+                Tour.noteMapDots()
+            }
+            #endif
+        }
     }
 
     /// The ring round the school of the open card, from now on.
