@@ -606,7 +606,7 @@ public struct RootedRun {
         var step = run.step(at: now, zone: zone)
         if reader == LiveReader.app {
             weather.want(now: hasSchool || (seesCountry && opensPage), busHour: (hasSchool && step.model?.chance != nil) || pageHasChance)
-            pastRun.want([(hasSchool ? step.model?.past : nil) ?? PastWants(), pagePast])
+            pastRun.want([(hasSchool ? step.model?.past : nil) ?? PastWants(), pagePast], at: now)
         }
         // A file the second root gave a moment ago is not asked for again: the read is over as it
         // begins, and the run looks once more.
@@ -619,7 +619,7 @@ public struct RootedRun {
         stops = []
         // One stopped before it was ever made is not made.
         requests.removeAll { request in stopped.contains(request.id) }
-        return RootedStep(requests: requests, stops: stopped, model: step.model, wake: wake(step.wake, at: now), opens: pastRun.opens(at: now))
+        return RootedStep(requests: requests, stops: stopped, model: step.model, wake: wake(step.wake, at: now), opens: pastRun.opens())
     }
 
     /// Reads past their time limit, on either clock: the run gives each up at the same moment.

@@ -444,7 +444,8 @@ enum ChanceDetailLines {
             parts: sum.rows.map { row in
                 ChanceDetails.Part(
                     title: ShownText(row.title),
-                    line: row.text.isEmpty ? nil : ShownText(row.text),
+                    // The district's own row says too why it is worth more in one place than in another.
+                    line: row.text.isEmpty ? nil : ShownText(row.key == "history" ? [row.text, HabitWords.counts].joined(separator: AppWords.space.drawnString) : row.text),
                     value: ShownText(row.number),
                     pieces: row.parts.map { ChanceDetails.Piece(title: ShownText($0.label), value: ShownText(ChanceWords.points($0.points))) },
                     lowers: row.points < 0

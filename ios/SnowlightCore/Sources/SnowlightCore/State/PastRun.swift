@@ -57,12 +57,13 @@ struct PastRun {
     // What is wanted --------------------------------------------------------------------------
 
     /// What the pages shown have a use for.
-    mutating func want(_ pages: [PastWants]) {
+    mutating func want(_ pages: [PastWants], at now: LiveMoment) {
         wanted = []
         for page in pages {
             if let habits = page.habits {
                 add(Wanted(file: .habits(habits.part), stamp: habits.stamp))
-                if !opened.contains(habits.part), opening[habits.part] == nil, !toOpen.contains(habits.part) {
+                if !opened.contains(habits.part), opening[habits.part] == nil {
+                    opening[habits.part] = LiveRun.Wait(since: now, ms: KeptRules.openWait)
                     toOpen.append(habits.part)
                 }
             }
@@ -97,12 +98,9 @@ struct PastRun {
     // The phone's copies ------------------------------------------------------------------------
 
     /// The copies to read now, each asked for once.
-    mutating func opens(at now: LiveMoment) -> [KeptItem] {
+    mutating func opens() -> [KeptItem] {
         defer {
             toOpen = []
-        }
-        for part in toOpen {
-            opening[part] = LiveRun.Wait(since: now, ms: KeptRules.openWait)
         }
         return toOpen.map { KeptItem.live(.habits($0)) }
     }

@@ -86,11 +86,24 @@ final class GoldenShapeTests: XCTestCase {
 
     func testChanceView() throws {
         try checkShape(GoldenFile.family("chance-view"), ["directory": 2, "file": 5, "answer": 3, "case": 9])
-        try checkShape(GoldenFile.family("chance-details"), ["directory": 2, "viewers": 3, "file": 5, "answer": 3, "case": 9])
+        try checkShape(GoldenFile.family("chance-details"), ["directory": 2, "viewers": 3, "file": 5, "standing": 5, "past": 5, "answer": 3, "case": 10])
     }
 
     func testLateAlert() throws {
         try checkShape(GoldenFile.family("late-alert"), ["file": 5, "said": 3, "sum": 3, "case": 9])
+    }
+
+    func testHabits() throws {
+        // A kind whose cases are not of one length is in HabitTests, which reads each to its end.
+        let golden = try GoldenFile.family("habits")
+        var kinds: Set<String> = []
+        for one in golden.cases {
+            if case .array(let entries) = one, case .string(let kind)? = entries.first {
+                kinds.insert(kind)
+            }
+        }
+        XCTAssertEqual(kinds, ["row", "word", "phrase", "scale", "proof", "message", "how", "variant", "fits", "look", "scene", "ink", "reach", "picture"])
+        XCTAssertGreaterThanOrEqual(golden.cases.count, golden.minCases)
     }
 
     func testNewer() throws {

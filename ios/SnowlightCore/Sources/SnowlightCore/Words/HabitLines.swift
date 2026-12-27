@@ -19,7 +19,7 @@ public struct HabitShare: Equatable, Sendable {
     }
 
     /// The school's name: the subject of a mail.
-    public var title: ShownText {
+    public var title: ShownText? {
         return ShownText(name)
     }
 

@@ -538,7 +538,10 @@ const LIVE_DAY_PATH = 'live/days/{id}.json';
 /** A widget's: one of the parts the chances are cut into (web/src/data/open-address.ts `partPath` and PREDICTION_PARTS). */
 const LIVE_PART_PATH = 'predictions/parts/{number}.json';
 const LIVE_PARTS = 127;
-const LIVE_PATH_TEXTS = [...LIVE_PATHS, ...LIVE_APP_PATHS, ...LIVE_DAY_PATH.split('{id}'), ...LIVE_PART_PATH.split('{number}')];
+/** What is known of the past, which a school's page alone asks for (PUBLISHED_PATHS.habits and .standing, one of LIVE_PARTS and one by its stamp). */
+const LIVE_HABITS_PATH = 'predictions/habits/{id}.json';
+const LIVE_STANDING_PATH = 'predictions/standing/{id}.json';
+const LIVE_PATH_TEXTS = [...LIVE_PATHS, ...LIVE_APP_PATHS, ...LIVE_HABITS_PATH.split('{id}'), ...LIVE_STANDING_PATH.split('{id}'), ...LIVE_DAY_PATH.split('{id}'), ...LIVE_PART_PATH.split('{number}')];
 /** Every literal Net/LiveFetcher.swift may hold: the headers it sets or reads, and its two values. */
 const LIVE_FETCHER_WORDS = new Set(['User-Agent', 'Snowlight', 'Accept-Language', 'en', 'If-None-Match', 'ETag', 'Content-Type', 'Access-Control-Allow-Origin']);
 /** The entries of the network list Net/LiveFetcher.swift may use: its session, its request. */
@@ -969,8 +972,24 @@ const FORM_LIVE_PART = new RegExp(String.raw`struct\s+LivePart\s*:\s*Equatable\s
 const FORM_LIVE_PART_OF = /self\s*\.\s*init\s*\(\s*number\s*:\s*whole\s*%\s*LivePart\s*\.\s*count\s*\)/;
 const FORM_LIVE_PART_HELD = /return\s+fields\?\["part"\]\s*==\s*JSONValue\s*\.\s*number\s*\(\s*Double\s*\(\s*number\s*\)\s*\)\s*&&\s*fields\?\["parts"\]\s*==\s*JSONValue\s*\.\s*number\s*\(\s*Double\s*\(\s*LivePart\s*\.\s*count\s*\)\s*\)/;
 const FORM_PART_PATH = /case\s*\.\s*part\s*\(\s*let\s+part\s*\)\s*:\s*return\s+"predictions\/parts\/"\s*\+\s*String\s*\(\s*part\s*\.\s*number\s*\)\s*\+\s*"\.json"\s*\}/;
+const FORM_HABITS_PATH = /case\s*\.\s*habits\s*\(\s*let\s+part\s*\)\s*:\s*return\s+"predictions\/habits\/"\s*\+\s*String\s*\(\s*part\s*\.\s*number\s*\)\s*\+\s*"\.json"\s*case/;
+const FORM_STANDING_PATH = /case\s*\.\s*standing\s*\(\s*let\s+stamp\s*\)\s*:\s*return\s+"predictions\/standing\/"\s*\+\s*stamp\s*\.\s*text\s*\+\s*"\.json"\s*case/;
 /** Its names, each in its forms and as often as it may be, and a change to the clean sample that breaks it. */
 const LIVE_ADDRESS_FORMS = [
+  {
+    name: /(?<![A-Za-z0-9_])\.\s*habits(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_HABITS_PATH], count: [1, 1],
+    what: "a habit file's path in one form (case .habits(let part): return \"predictions/habits/\" + String(part.number) + \".json\")",
+    breaks: [
+      ['"predictions/habits/" + String(part.number) + ".json"', '"predictions/habits/" + String(part.number) + school + ".json"', 'more than the number in its path'],
+    ],
+  },
+  {
+    name: /(?<![A-Za-z0-9_])\.\s*standing(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_STANDING_PATH], count: [1, 1],
+    what: "the standing file's path in one form (case .standing(let stamp): return \"predictions/standing/\" + stamp.text + \".json\")",
+    breaks: [
+      ['stamp.text + ".json"', 'stamp.text + school + ".json"', 'more than the stamp in its path'],
+    ],
+  },
   {
     name: /(?<![A-Za-z0-9_])LiveDay(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_LIVE_DAY], count: [1, 1],
     what: 'a day made only of a real calendar day (init?(_ day: String) { guard let start = siteDayStart(day), isoDay(start) == day else { return nil } text = day })',
@@ -1001,7 +1020,7 @@ const LIVE_ADDRESS_FORMS = [
     name: /(?<![A-Za-z0-9_])\.\s*part(?![A-Za-z0-9_])/, read: 'code', forms: [FORM_PART_PATH], count: [1, 1],
     what: "a part's path in one form (case .part(let part): return \"predictions/parts/\" + String(part.number) + \".json\")",
     breaks: [
-      ['String(part.number) + ".json"', 'String(part.number) + school + ".json"', 'more than the number in its path'],
+      ['"predictions/parts/" + String(part.number)', '"predictions/parts/" + String(part.number) + school', 'more than the number in its path'],
     ],
   },
   {
@@ -3070,6 +3089,10 @@ function checkLiveSite(files, hit) {
   if (named.get('PUBLISHED_PATHS.liveDay') !== LIVE_DAY_PATH) {
     hit('net.site', SITE_LIVE.generated, 0, `a day's file (PUBLISHED_PATHS.liveDay: ${named.get('PUBLISHED_PATHS.liveDay') ?? 'not found'}) is not the fourth Files/LiveAddress.swift names (${LIVE_DAY_PATH})`);
   }
+  for (const [name, path] of [['habits', LIVE_HABITS_PATH], ['standing', LIVE_STANDING_PATH]]) {
+    const own = named.get(`PUBLISHED_PATHS.${name}`);
+    if (own !== path) hit('net.site', SITE_LIVE.generated, 0, `a file of the past (PUBLISHED_PATHS.${name}: ${own ?? 'not found'}) is not where Files/LiveAddress.swift reads it (${path})`);
+  }
   const parts = text(SITE_LIVE.parts);
   if (parts === null || !new RegExp(`^export const PREDICTION_PARTS = ${LIVE_PARTS};$`, 'm').test(parts) || !parts.includes('return `predictions/parts/${String(part)}.json`;')) {
     hit('net.site', SITE_LIVE.parts, 0, `the site does not cut the chances into ${LIVE_PARTS} parts at ${LIVE_PART_PATH} (PREDICTION_PARTS, partPath), as Files/LiveAddress.swift has it`);
@@ -3082,7 +3105,8 @@ function checkLiveSite(files, hit) {
   }
   // Its list has some paths with a choice of names in them, "weather\\/(?:now|bus-hour)": each path is tried whole.
   const list = served === null ? null : new RegExp(`^(?:${served[1]})$`);
-  for (const path of LIVE_APP_PATHS) {
+  const past = ['0', String(LIVE_PARTS - 1)].map((id) => LIVE_HABITS_PATH.replace('{id}', id)).concat(LIVE_STANDING_PATH.replace('{id}', '0123456789ab'));
+  for (const path of [...LIVE_APP_PATHS, ...past]) {
     if (list === null || !list.test(path)) hit('net.site', SITE_LIVE.proxy, 0, `the second live root does not serve ${path}, which Files/LiveAddress.swift names`);
   }
 }
@@ -4211,6 +4235,10 @@ const LIVE_ADDRESS_CLEAN = [
   '        return "weather/now.json"',
   '    case .busHour:',
   '        return "weather/bus-hour.json"',
+  '    case .habits(let part):',
+  '        return "predictions/habits/" + String(part.number) + ".json"',
+  '    case .standing(let stamp):',
+  '        return "predictions/standing/" + stamp.text + ".json"',
   '    case .day(let day):',
   '        return "live/days/" + day.text + ".json"',
   '    case .part(let part):',
@@ -4323,10 +4351,10 @@ const SITE_FILES_CLEAN = 'import Foundation\nprivate let siteDataFolder = "https
 const PREVIEW_CLEAN = "      - working-directory: web\n        env:\n          VITE_SNOWLIGHT_LIVE_ROOT: ${{ vars.SNOWLIGHT_LIVE_ROOT || 'https://viaate.github.io/snowlight-live/v1/' }}\n          VITE_SNOWLIGHT_LIVE_FALLBACK: ${{ vars.SNOWLIGHT_LIVE_FALLBACK || ((vars.SNOWLIGHT_LIVE_ROOT == '' || vars.SNOWLIGHT_LIVE_ROOT == 'https://viaate.github.io/snowlight-live/v1/') && 'https://status.snowlightmap.com/api/live/v1/' || '') }}\n";
 const FILES_TS_CLEAN = 'const LIVE_PATHS: ReadonlySet<string> = new Set([\n  LIVE_CLOSINGS_PATH,\n  PUBLISHED_PATHS.predictions,\n  PUBLISHED_PATHS.liveSeason,\n]);\n';
 const PROXY_CLEAN = String.raw`export const LIVE_PATHS =
-  /^(?:live\/closings\.json|predictions\/latest\.json|live\/season\.json|live\/opens\.json|weather\/(?:now|bus-hour)\.json|live\/days\/\d{4}-\d{2}-\d{2}\.json|flights\/latest\.json)$/;
+  /^(?:live\/closings\.json|predictions\/latest\.json|predictions\/habits\/(?:\d|[1-9]\d|1[01]\d|12[0-6])\.json|predictions\/standing\/[0-9a-f]{12}\.json|live\/season\.json|live\/opens\.json|weather\/(?:now|bus-hour)\.json|live\/days\/\d{4}-\d{2}-\d{2}\.json|flights\/latest\.json)$/;
 `;
 const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';\n";
-const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n} as const;\n";
+const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n  habits: 'predictions/habits/{id}.json',\n  standing: 'predictions/standing/{id}.json',\n} as const;\n";
 
 const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${PHOTO_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
 /** Shell/Shown.swift, with the one share sheet and the one notice's words. */
@@ -5187,6 +5215,8 @@ SAMPLES.push(
   { name: "a day's file moved on the site", rules: ['net.site'], files: [[SITE_LIVE.generated, GENERATED_CLEAN.replace('live/days/{id}.json', 'live/days/v2/{id}.json')]] },
   { name: "no day's file on the site", rules: ['net.site'], files: [[SITE_LIVE.generated, GENERATED_CLEAN.replace(/^ *liveDay.*\n/m, '')]] },
   { name: "a day's file the second root does not serve", rules: ['net.site'], files: [[SITE_LIVE.proxy, PROXY_CLEAN.replace(String.raw`live\/days\/\d{4}-\d{2}-\d{2}\.json|`, '')]] },
+  { name: "the site's habit files at another place", rules: ['net.site'], files: [[SITE_LIVE.generated, GENERATED_CLEAN.replace('predictions/habits/{id}.json', 'predictions/habit/{id}.json')]] },
+  { name: 'a second live root that serves no standing file', rules: ['net.site'], files: [[SITE_LIVE.proxy, PROXY_CLEAN.replace('standing', 'stands')]] },
   { name: 'another number of parts on the site', rules: ['net.site'], files: [[SITE_LIVE.parts, PARTS_CLEAN.replace(`= ${LIVE_PARTS};`, '= 131;')]] },
   { name: "a part's path moved on the site", rules: ['net.site'], files: [[SITE_LIVE.parts, PARTS_CLEAN.replace('predictions/parts/', 'predictions/cut/')]] },
   { name: "no second root's list to read", rules: ['net.site'], files: [[SITE_LIVE.proxy, null]] },

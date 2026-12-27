@@ -91,14 +91,14 @@ enum HabitWords {
     /// one count each.
     static func parts(_ sentence: String) -> [String] {
         let tokens = sentence.split(separator: " ", omittingEmptySubsequences: false).map { String($0) }
-        func isNumber(_ at: Int) -> Bool {
-            return element(tokens, at)?.first?.isNumber == true
+        func isCount(_ at: Int) -> Bool {
+            return element(tokens, at)?.utf8.first.map { (0x30 ... 0x39).contains($0) } == true
         }
         var parts = [""]
         var at = 0
         while at < tokens.count {
             let space = at == 0 ? "" : " "
-            guard isNumber(at) else {
+            guard isCount(at) else {
                 parts[parts.count - 1] += space + tokens[at]
                 at += 1
                 continue
@@ -106,9 +106,9 @@ enum HabitWords {
             parts[parts.count - 1] += space
             var end = at
             if element(tokens, at + 1) == "of" {
-                if isNumber(at + 2) {
+                if isCount(at + 2) {
                     end = at + 2
-                } else if element(tokens, at + 2) == "the", element(tokens, at + 3) == "same", isNumber(at + 4) {
+                } else if element(tokens, at + 2) == "the", element(tokens, at + 3) == "same", isCount(at + 4) {
                     end = at + 4
                 }
             }

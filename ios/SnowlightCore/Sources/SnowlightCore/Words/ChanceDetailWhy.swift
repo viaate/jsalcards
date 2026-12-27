@@ -492,9 +492,10 @@ enum ChanceSum {
         guard case .district(let place) = context.past else {
             return try unreadView(why, percent: percent, context)
         }
-        guard let most = place.levels[floor ? StormClass.advisory : day.alert.storm]?.now else {
+        guard let level = place.levels[floor ? StormClass.advisory : day.alert.storm] else {
             return nil
         }
+        let most = level.now
         let past = try pastPoints(why.base, context)
         let start = why.base.points - past
         let after = try pastRows(past, context) + lineRows(why, context)

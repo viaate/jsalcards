@@ -17,7 +17,7 @@ public enum HabitOwner: Equatable, Sendable {
 
 /// Whose row, and which (`HabitPlace`): the district's id, or a private school's own.
 public struct HabitPlace: Equatable, Sendable {
-    public let id: String
+    let id: String
     public let owner: HabitOwner
     public let charter: Bool
 
