@@ -192,9 +192,9 @@ describe('downloads', () => {
       );
       return {
         made,
-        /** The try numbered `attempt`, 3 s after the one before it. */
-        next: (attempt: number) => {
-          now = attempt * 3_000;
+        /** The try numbered `attempt`, 3 s after the one before it, or `at` ms from the start. */
+        next: (attempt: number, at = attempt * 3_000) => {
+          now = at;
           return get(A, attempt);
         },
         caches: () => made.map(({ init }) => init.cache),
@@ -229,6 +229,41 @@ describe('downloads', () => {
       made[2]?.answer();
       await expect(second).resolves.toBeUndefined();
       expect(made).toHaveLength(3);
+    });
+
+    it('asks once more, not once for each try, when several wait for the one that is answered', async () => {
+      const { made, next, caches, off } = requests();
+      const first = next(0);
+      first.catch(() => undefined);
+      // Three tries on the second request, still coming.
+      const joined = [next(1), next(2, 4_000), next(3, 4_900)];
+      expect(made).toHaveLength(2);
+      made[1]?.answer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(caches()).toEqual([undefined, 'no-store', 'reload']);
+      expect(off()).toEqual([true, false, false]);
+      made[2]?.answer();
+      await expect(Promise.all(joined)).resolves.toEqual([undefined, undefined, undefined]);
+      expect(made).toHaveLength(3);
+    });
+
+    it('fails no try for a request called off for one that came: a later try has the file', async () => {
+      const { made, next, off } = requests();
+      const failed = vi.fn();
+      next(0).catch(failed);
+      next(1).catch(failed);
+      made[1]?.answer();
+      await vi.advanceTimersByTimeAsync(0);
+      // The one asked into the cache stalls as well, and the one asked beside it is answered.
+      const third = next(2, 6_000);
+      third.catch(failed);
+      expect(made).toHaveLength(4);
+      made[3]?.answer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(off()).toEqual([true, false, true, false, false]);
+      made[4]?.answer();
+      await expect(third).resolves.toBeUndefined();
+      expect(failed).not.toHaveBeenCalled();
     });
 
     it('fails a try only once neither request going can bring the file', async () => {

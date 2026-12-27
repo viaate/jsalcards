@@ -151,24 +151,33 @@ export function downloads(
   const going = new Map<string, Download>();
   /** With `patient`, each file's request left going beside the one in `going`. */
   const slow = new Map<string, Download>();
+  /**
+   * What `download` brings. With `patient`, one called off for another has not failed: that other,
+   * or a later try, has the file.
+   */
+  const brought = (download: Download): Promise<unknown> =>
+    patient
+      ? download.done.catch((error: unknown) => {
+          if (download.stop.signal.aborted) return new Promise<never>(() => undefined);
+          throw error;
+        })
+      : download.done;
   /** What `download` brings, or the one left going beside it, whichever comes first. */
   const either = (url: string, download: Download): Promise<unknown> => {
     const other = slow.get(url);
-    if (other === undefined || other === download) return download.done;
-    return Promise.any([other.done.then(() => true), download.done.then(() => false)]).then(
+    if (other === undefined || other === download) return brought(download);
+    return Promise.any([brought(other).then(() => true), brought(download).then(() => false)]).then(
       (kept) => {
+        // The one beside it came past the cache: the server answers now, so the file is asked for
+        // once more, into the cache, where the import finds it. Every try that waited for it hears
+        // it come: the first asks, and the others wait for what that one asked for.
+        const asked = kept ? undefined : going.get(url);
+        if (asked !== undefined) return brought(asked);
         for (const each of [slow, going]) {
           each.get(url)?.stop.abort();
           each.delete(url);
         }
-        // The one beside it came past the cache: the server answers now, so the file is asked for
-        // once more, into the cache, where the import finds it.
-        return kept ? undefined : ask(url, 'reload').done;
-      },
-      (error: unknown) => {
-        // Called off for one that came, it has not failed: a later try has the file.
-        if (download.stop.signal.aborted) return new Promise<never>(() => undefined);
-        throw error;
+        return kept ? undefined : brought(ask(url, 'reload'));
       },
     );
   };
