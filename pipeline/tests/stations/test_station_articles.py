@@ -7,18 +7,19 @@ district's name and none of their words is in them.
 
 import json
 from datetime import UTC, date, datetime, timedelta
+from time import perf_counter
 
 import pytest
 from selectolax.parser import HTMLParser
 
-from snowlight.live.provenance import BOARD_ROW_DATES, DAY_LISTS, NOT_YET_LIT
+from snowlight.live.provenance import BOARD_ROW_DATES, DAY_LISTS, lights
 from snowlight.predict.labels import SILENT_LISTS
 from snowlight.sources.stations import history, notices, station_articles
 from snowlight.sources.stations.fixtures import load_entries
 from snowlight.sources.stations.model import Listing, ListingState, ShapeError
 from snowlight.sources.stations.proof import Proof
 from snowlight.sources.stations.registry import StationStatus, load_registry
-from snowlight.sources.stations.station_articles import closings_title, parse
+from snowlight.sources.stations.station_articles import UNREAD, closings_title, parse
 from snowlight.sources.stations.storms import WarningDay
 
 REGISTRY = load_registry()
@@ -70,11 +71,19 @@ def p(text: str) -> str:
 
 
 def said(listing: Listing) -> list[tuple[str, str, str]]:
-    """Each row's name, day and status."""
+    """Each row's name, day and status, for the rows that say a day is closed or late."""
     return [
         (row.name, str(row.extra["closure_date"]), row.status.partition(": ")[2])
         for row in listing.rows
+        if row.status != UNREAD
     ]
+
+
+def unread(listing: Listing) -> list[str]:
+    """The districts an article names and says nothing plain of."""
+    found = [row for row in listing.rows if row.status == UNREAD]
+    assert all(row.extra == {"closure_date": ""} for row in found)
+    return [row.name for row in found]
 
 
 def one(*sentences: str, name: str = ALDER) -> list[tuple[str, str]]:
@@ -154,6 +163,10 @@ def test_an_index_leads_to_its_newest_list_before_any_story() -> None:
         ("SYNTHETIC road closures due to winter weather", 0),
         ("How school districts decide on closures", 0),
         ("Winter weather: cold front arrives", 0),
+        ("Are SYNTHETIC schools closed due to winter weather?", 0),
+        ("LIST: Will any SYNTHETIC schools be closed on Tuesday?", 0),
+        ("No school closures in SYNTHETIC after winter storm", 0),
+        ("LIST: SYNTHETIC summer school closures and delays", 0),
     ],
 )
 def test_titles(title: str, sure: int) -> None:
@@ -211,7 +224,6 @@ def test_a_plain_sentence_is_a_row_for_its_day(sentence: str, rows: list[tuple[s
         "All after school programs are canceled on Tuesday, Jan. 12.",
         "Elementary schools will be closed on Tuesday, Jan. 12.",
         "The SYNTHETIC Elm campus will be closed on Tuesday, Jan. 12.",
-        "All summer school classes have been canceled for Tuesday, Jan. 12.",
         "Bus routes will be delayed two hours on Tuesday, Jan. 12.",
         "District offices will be closed on Tuesday, Jan. 12 for a meeting.",
         "Staff will have a delayed start on Tuesday, Jan. 12.",
@@ -245,6 +257,84 @@ def test_a_plain_sentence_is_a_row_for_its_day(sentence: str, rows: list[tuple[s
         "Classes are canceled on Tuesday, Feb. 30.",
         "Classes are canceled on Tuesday, Jan. 12, 2026.",
         "Classes are canceled on Tuesday, March 2.",
+        "Classes are canceled on Jan. 12.",
+        # The words of a closing, in a sentence that says none.
+        "There are no school closures on Tuesday, Jan. 12.",
+        "There are no classes canceled on Tuesday, Jan. 12.",
+        "School closures for Tuesday, Jan. 12 have been canceled.",
+        "The district has canceled the closure for Tuesday, Jan. 12.",
+        "The closure of schools on Tuesday, Jan. 12 has been suspended.",
+        "The announcement of the school closure is on Tuesday, Jan. 12.",
+        "On Tuesday, Jan. 12, the district will say schools closed.",
+        "The district was closed on Tuesday, Jan. 12.",
+        # A part of the district, or a building.
+        "One of our campuses will be closed on Tuesday, Jan. 12.",
+        "Three of its campuses will be closed on Tuesday, Jan. 12.",
+        "Any campus following a delay will be closed on Tuesday, Jan. 12.",
+        "Schools without power will be closed on Tuesday, Jan. 12.",
+        "Schools with power outages will be closed on Tuesday, Jan. 12.",
+        "Classes in buildings with power outages are canceled on Tuesday, Jan. 12.",
+        "The district is closing its offices on Tuesday, Jan. 12.",
+        "The district will close the building on Tuesday, Jan. 12.",
+        "All district and school offices will be closed on Tuesday, Jan. 12.",
+        # Other schools, and what is no school at all.
+        "Public schools in the area will be closed on Tuesday, Jan. 12.",
+        "All public charter schools will be closed on Tuesday, Jan. 12.",
+        "School road closures are expected on Tuesday, Jan. 12.",
+        "Road closures are in effect in the district on Tuesday, Jan. 12.",
+        "Roads in the district are closed on Tuesday, Jan. 12.",
+        "Student travel will be canceled on Tuesday, Jan. 12 for all schools.",
+        "Classes for staff will be canceled on Tuesday, Jan. 12.",
+        "The football game on Tuesday, Jan. 12 is canceled.",
+        "Travel to school is delayed on Tuesday, Jan. 12.",
+        "The district decision will be made late on Tuesday, Jan. 12.",
+        "The district announcement on classes is delayed to Tuesday, Jan. 12.",
+        # A closing with something said beside it.
+        "Classes for Tuesday, Jan. 12 were canceled last year.",
+        "All campuses will be closed on Tuesday, Jan. 12, unless the weather improves.",
+        "Classes are canceled for Tuesday, Jan. 12 at two campuses.",
+        "Classes are canceled for Tuesday, Jan. 12 only for pre-K.",
+        "All schools will be closed on Tuesday, Jan. 12 to visitors.",
+        "Schools will be closed on Tuesday, Jan. 12 if needed.",
+        "All campuses will be closed to the public on Tuesday, Jan. 12.",
+        "Classes on Tuesday, Jan. 12 will not be canceled.",
+        "Rumors that classes are canceled on Tuesday, Jan. 12 are false.",
+        '"Schools are closed on Tuesday, Jan. 12" is a false post.',
+        "A post saying all schools will be closed on Tuesday, Jan. 12 is not true.",
+        "Night classes are canceled on Tuesday, Jan. 12.",
+        "Dual credit classes are canceled on Tuesday, Jan. 12.",
+        "Adult education classes will be canceled on Tuesday, Jan. 12.",
+        "Swim classes are canceled on Tuesday, Jan. 12.",
+        "Classes at the high school are canceled on Tuesday, Jan. 12.",
+        "There will be no school buses on Tuesday, Jan. 12.",
+        "There will be no school board meeting on Tuesday, Jan. 12.",
+        "No school activities on Tuesday, Jan. 12.",
+        "No classes will be missed on Tuesday, Jan. 12.",
+        "School will be closed on Tuesday, Jan. 12 for the MLK holiday parade.",
+        "All schools in the county are closed on Tuesday, Jan. 12.",
+        "All schools but one will be closed on Tuesday, Jan. 12.",
+        "Most schools will be closed on Tuesday, Jan. 12.",
+        "Almost all campuses will be closed on Tuesday, Jan. 12.",
+        "All campuses will be closed on Tuesday, Jan. 12 for students in grades 6-12.",
+        "The district will close schools at noon on Tuesday, Jan. 12.",
+        "All campuses will close early on Tuesday, Jan. 12.",
+        "Classes will be dismissed early on Tuesday, Jan. 12.",
+        "Schools will be closed on Tuesday, Jan. 12 from 3 p.m.",
+        "All campuses will be closed on Tuesday, Jan. 12 after 2 p.m.",
+        "Classes are canceled on Tuesday, Jan. 12 after 1 p.m.",
+        "Classes will be canceled on Tuesday, Jan. 12 afternoon.",
+        "The district will be closed on Tuesday, Jan. 12 evening.",
+        "The district has not canceled classes for Tuesday, Jan. 12.",
+        "The district is closed on Tuesday, Jan. 12 in the virtual world.",
+        "The district says it is untrue schools are closed on Tuesday, Jan. 12.",
+        "All campuses will be closed on Tuesday, Jan. 12?",
+        "Will schools be closed on Tuesday, Jan. 12?",
+        "Is the district closed on Tuesday, Jan. 12?",
+        # A name that only looks like the district's own.
+        "East SYNTHETIC Alder ISD will be closed on Tuesday, Jan. 12.",
+        "Alderville ISD will be closed on Tuesday, Jan. 12.",
+        "SYNTHETIC Alder High School will be closed on Tuesday, Jan. 12.",
+        "The City of SYNTHETIC will be closed on Tuesday, Jan. 12.",
     ],
 )
 def test_any_other_sentence_says_nothing(sentence: str) -> None:
@@ -259,9 +349,38 @@ def test_two_words_for_one_day_are_no_word() -> None:
         "Classes will be held as normal on Tuesday, Jan. 12.",
         "UPDATE: campuses will be open on Tuesday, Jan. 12.",
         "Classes will be held online on Tuesday, Jan. 12.",
+        "UPDATE: The district will now have a two-hour delay on Tuesday, Jan. 12.",
+        "UPDATE: The district decided against closing on Tuesday, Jan. 12.",
+        "UPDATE: SYNTHETIC Alder ISD will hold classes on Tuesday, Jan. 12.",
+        "UPDATE: Classes will resume Tuesday.",
+        "UPDATE: The closure has been lifted.",
+        "UPDATE: Classes will be held tomorrow after all.",
+        "Students will learn from home on Tuesday, Jan. 12.",
+        "The start time for all students will be 10 a.m.",
+        "Staff and students will return on Tuesday, Jan. 12.",
+        "We will see everyone on Tuesday, Jan. 12.",
+        "Classes are back on.",
+        "School is on.",
+        "The district has changed its mind.",
+        "Correction: this was wrong.",
+        "This post was about another district.",
+        "An earlier version of this story said the district was closed.",
+        "That is not so any more.",
+        "This is a drill.",
+        "The plan was dropped.",
+        "The announcement was made in error.",
+        "Doors open at 7 a.m.",
+        "Everything is back to normal.",
+        "Everyone should report on Tuesday.",
+        "The superintendent called it off.",
+        "The above was from last year.",
+        "That applies to Birch only.",
+        "It's a go for Tuesday.",
+        "All staff will report and classes will be held on Tuesday, Jan. 12.",
     ):
         assert one(closed, update) == []
-    # Said of the next day, it takes nothing back.
+    # A sentence on something beside the classes takes nothing back, nor does one of the next day.
+    assert one(closed, "Buses will run as normal on Tuesday, Jan. 12.") == [(TUE, "Closed")]
     assert one(closed, "Classes will resume on Wednesday, Jan. 13.") == [(TUE, "Closed")]
 
 
@@ -276,6 +395,19 @@ def test_a_sentence_belongs_to_the_name_right_above_it() -> None:
         p("City of SYNTHETIC"),
     ):
         assert said(parse(krgv(known, between, p(closed)))) == alder
+    # Someone else's words, whatever they stand in.
+    for theirs in (
+        p("SYNTHETIC Valley College (SVC)") + p(closed),
+        p("SYNTHETIC College \u201cthe Bears\u201d") + p(closed),
+        p(f"SYNTHETIC College announced changes. {closed}"),
+        p("SYNTHETIC College has its own plan.") + p(closed),
+        f"<div>SYNTHETIC College</div>{p(closed)}",
+        f"<table><tr><td>SYNTHETIC College</td></tr></table>{p(closed)}",
+        f"<p><strong>SYNTHETIC College</strong> {closed}</p>",
+        p("SYNTHETIC Elm ISD has not decided yet.") + p(closed),
+    ):
+        listing = parse(krgv(head(ALDER), theirs))
+        assert (said(listing), unread(listing)) == ([], [ALDER])
     birch = krgv(known, f"<p>{BIRCH}</p>", p(closed))
     assert said(parse(birch)) == [*alder, (BIRCH, TUE, "Closed")]
     # A district named twice is one district, and must not contradict itself.
@@ -311,10 +443,10 @@ STORY = p(
 
 def test_a_story_names_its_schools_in_one_sentence() -> None:
     morning = "2027-01-11T07:00:56-0700"
+    names = ["SYNTHETIC Cedar School District", "SYNTHETIC Dogwood Charter School"]
     listing = parse(
         brightspot(p("A winter storm has reached SYNTHETIC."), STORY, published=morning)
     )
-    names = ["SYNTHETIC Cedar School District", "SYNTHETIC Dogwood Charter School"]
     assert said(listing) == [(name, MON, "Closed") for name in names]
     # Posted the evening before, the weekday is the next day.
     assert len(parse(brightspot(STORY, published="2027-01-10T19:00:00-0700")).rows) == 2
@@ -323,12 +455,18 @@ def test_a_story_names_its_schools_in_one_sentence() -> None:
         (morning, "2027-01-12T08:00:00-0700"),  # changed on another day: which Monday?
         ("2027-01-12T07:00:00-0700", None),  # the day after
     ):
-        with pytest.raises(ShapeError, match="no closing or delay"):
-            parse(brightspot(STORY, published=published, changed=changed))
+        listing = parse(brightspot(STORY, published=published, changed=changed))
+        assert (said(listing), unread(listing)) == ([], names)
     for other in (
         "So far, SYNTHETIC Cedar School District and city hall are closed on Monday.",
         "SYNTHETIC Cedar School District may be closed on Monday.",
         "So far, SYNTHETIC Cedar School District offices are closed on Monday.",
+        "If SYNTHETIC Cedar School District is closed on Monday.",
+        "Only SYNTHETIC Cedar School District is closed on Monday.",
+        "Unlike SYNTHETIC Elm School District, SYNTHETIC Cedar Charter School is closed on Monday.",
+        "SYNTHETIC High School Gym is closed on Monday.",
+        "SYNTHETIC Cedar School District was closed on Monday.",
+        "SYNTHETIC Cedar School District is open on Monday.",
     ):
         with pytest.raises(ShapeError, match="no closing or delay"):
             parse(brightspot(p(other), published=morning))
@@ -364,11 +502,57 @@ def test_another_form_is_refused_and_no_word_of_it_is_told() -> None:
 
 def test_a_summer_or_a_wire_story_is_no_list_of_ours() -> None:
     summer = krgv(
-        head(ALDER), p("All summer school classes have been canceled for Tuesday, Jan. 12.")
+        head(ALDER),
+        p("All summer school classes have been canceled for Tuesday, Jan. 12."),
+        p("Classes have been canceled for Tuesday, Jan. 12."),
+        p("The SYNTHETIC summer school is back on Wednesday."),
     )
     wire = krgv(p("SYNTHETIC CITY, N.Y. (AP) — Schools closed across the Northeast."))
     for body in (summer, wire):
         assert parse(body).state is ListingState.EMPTY
+
+
+def test_a_closing_taken_back_in_any_words_leaves_the_district_named_and_unread() -> None:
+    """The row in new words is what takes the old one off the map at the same read."""
+    closed = p("Classes are canceled on Tuesday, Jan. 12.")
+    birch = head(BIRCH) + closed
+    assert unread(parse(krgv(head(ALDER), closed, birch))) == []
+    for now in (
+        "Classes are back on.",
+        "We changed our mind about Tuesday, Jan. 12.",
+        "See you tomorrow!",
+    ):
+        listing = parse(krgv(head(ALDER), p(now), birch))
+        assert (said(listing), unread(listing)) == ([(BIRCH, TUE, CLOSED)], [ALDER])
+
+
+def test_two_districts_in_one_heading_are_no_name() -> None:
+    both = head(f"{ALDER} and {BIRCH}") + p("Classes are canceled on Tuesday, Jan. 12.")
+    with pytest.raises(ShapeError, match="no closing or delay"):
+        parse(krgv(both))
+
+
+def test_last_years_article_under_a_new_date_says_nothing() -> None:
+    """Last year's dates fall on other weekdays, and its text names no year."""
+    old = p("Classes are canceled for Tuesday, Jan. 13.") + p("Schools closed on Jan. 12.")
+    listing = parse(krgv(head(ALDER), old))
+    assert (said(listing), unread(listing)) == ([], [ALDER])
+
+
+def test_today_in_an_article_with_no_time_of_change_may_be_any_day_since() -> None:
+    closed = p("Classes are canceled on Tuesday, Jan. 12.")
+    changed = p("Classes are being held today after all.")
+    assert said(parse(krgv(head(ALDER), closed, changed))) == []
+
+
+def test_a_long_sentence_costs_no_time() -> None:
+    """A sentence no form reads is given up on at once, however its known words repeat."""
+    words = ("all ", "the ", "district ", "classes and ", "offices, ", "due to weather ", "on @ ")
+    start = perf_counter()
+    for word in words:
+        for text in (word * 300, f"all campuses will be closed {word * 300}x"):
+            assert station_articles._status(text) is None
+    assert perf_counter() - start < 2
 
 
 def test_a_date_near_the_new_year_is_in_the_right_one() -> None:
@@ -395,7 +579,8 @@ def test_the_stations_are_read_lit_by_their_day_and_their_silence_is_no_word() -
     )
     assert BOARD_ROW_DATES["station-articles"] == "closure_date"
     assert "station-articles" in DAY_LISTS
-    assert "station-articles" not in NOT_YET_LIT
+    # Lit once three of its own lists were read right on different days: KMVT has had one.
+    assert {s for s in STATIONS if not lights(s, "station-articles")} == {"station-articles-kmvt"}
     assert set(STATIONS) <= SILENT_LISTS
     for source in STATIONS:
         station = REGISTRY.stations[source]
@@ -454,7 +639,10 @@ def test_a_masked_article_proves_the_list_and_names_no_one(source: str) -> None:
 
 def test_only_a_filled_article_can_be_masked() -> None:
     masked = station_articles.mask_body(
-        krgv(head(ALDER), p("Classes are canceled for Monday, Jan. 11. Call SYNTHETIC Jo."))
+        krgv(
+            head(ALDER),
+            p("Classes are canceled for Monday, Jan. 11. Buses stop, says SYNTHETIC Jo."),
+        )
     )
     assert b"Alder" not in masked
     assert b"Jo" not in masked

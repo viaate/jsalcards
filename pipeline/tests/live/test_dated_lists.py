@@ -34,6 +34,7 @@ from snowlight.live.morning import named_of
 from snowlight.live.provenance import (
     BOARD_ROW_DATES,
     NOT_YET_LIT,
+    NOT_YET_LIT_SOURCES,
     PLATFORM_TYPES,
     SourceType,
 )
@@ -1004,6 +1005,64 @@ def test_the_news_page_leads_to_the_article_and_a_district_taken_out_goes_dark(
     # The article leaves the page while its day goes on: that is no word, and opens no one.
     lists.read(source, "2027-01-12 09:30", news_page())
     assert lists.shows("2027-01-12 09:31").opens == ()
+
+
+def test_an_article_edited_in_words_not_known_takes_its_closing_down_at_once(
+    tmp_path: Path,
+) -> None:
+    """The only district of the article is closed, then "back on": no other row tells of it."""
+    lists = ARTICLE.lists(tmp_path)
+    source = ARTICLE.source
+    lists.warm("2027-01-11 17:00", {source: news_page()})
+    page = news_page("LIST: SYNTHETIC school closures due to cold weather")
+    closed = article_body(local("2027-01-11 17:30"), [Said(posted="2027-01-11 17:30")])
+    words = b"will be closed on Tuesday, Jan. 12, 2027."
+    assert words in closed
+
+    def read(when: str, article: bytes) -> None:
+        lists.read(source, when, {"/news/": page, ARTICLE_PATH: article})
+
+    read("2027-01-11 18:00", closed)
+    assert lists.lit("2027-01-11 18:01") == both(ALDER, TUESDAY, "CLOSED")
+    read("2027-01-11 18:05", closed.replace(words, b"has changed its mind about Tuesday."))
+    merged = lists.shows("2027-01-11 18:06")
+    assert (merged.closings, merged.opens) == ((), ())
+    # Named and unread, the district stands against no other list that knows more.
+    lists.tv("2027-01-11 18:10", alder="Closed Tuesday")
+    assert lists.lit("2027-01-11 18:11") == both(ALDER, TUESDAY, "CLOSED")
+
+
+def test_the_article_not_readable_holds_its_rows_and_then_drops_them(tmp_path: Path) -> None:
+    """The page of news answers, and the article it leads to is an error page."""
+    down = b"<html><body>Down for maintenance</body></html>"
+    lists = ARTICLE.lists(tmp_path)
+    source = ARTICLE.source
+    lists.warm("2027-01-11 17:00", {source: news_page()})
+    page = news_page("LIST: SYNTHETIC school closures due to cold weather")
+    article = article_body(local("2027-01-11 17:30"), [Said(posted="2027-01-11 17:30")])
+    lists.read(source, "2027-01-11 18:00", {"/news/": page, ARTICLE_PATH: article})
+    lists.read(source, "2027-01-11 18:30", {"/news/": page, ARTICLE_PATH: down})
+    assert lists.lit("2027-01-11 18:31") == both(ALDER, TUESDAY, "CLOSED")
+    lists.read(source, "2027-01-11 20:10", {"/news/": page, ARTICLE_PATH: down})
+    merged = lists.shows("2027-01-11 20:11")
+    assert (merged.closings, merged.opens) == ((), ())
+
+
+def test_a_source_that_may_not_light_yet_shows_nothing_and_takes_nothing_away(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Twin Falls' stories stand so (KMVT): one of its own was read, and three are asked for."""
+    assert frozenset({"station-articles-kmvt"}) == NOT_YET_LIT_SOURCES
+    monkeypatch.setattr(resolve, "NOT_YET_LIT_SOURCES", frozenset({ARTICLE.source}))
+    lists = ARTICLE.lists(tmp_path)
+    lists.warm("2027-01-11 17:00", {ARTICLE.source: news_page()})
+    body = article_body(local("2027-01-11 17:30"), [Said(posted="2027-01-11 17:30")])
+    lists.read(ARTICLE.source, "2027-01-11 18:00", body)
+    merged = lists.shows("2027-01-11 18:01")
+    assert (merged.closings, merged.opens) == ((), ())
+    assert set(lists.held_back(ARTICLE.source)) == {Withheld.EXCLUDED_PLATFORM.value}
+    lists.tv("2027-01-11 18:10", alder="2 Hour Delay Tuesday")
+    assert lists.lit("2027-01-11 18:11") == both(ALDER, TUESDAY, "DELAYED")
 
 
 # --- Utica's own ----------------------------------------------------------------------------------

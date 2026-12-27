@@ -255,8 +255,8 @@ closing at all, or in a form the adapter reads, is not known
 (:mod:`snowlight.sources.stations.kvrr`). WIBX's sheet, a radio station's: typed by hand, it stays
 at its last day until the next storm, and whether it is filled for every one is not known
 (:mod:`snowlight.sources.stations.wibx`). The closings articles of KRGV, KRIS and KMVT: the adapter
-leaves out every sentence it does not know whole, a story names only the closings heard of "so
-far", and no article at all is no word either
+leaves out every sentence that is not of a form it knows, a story names only the closings heard of
+"so far", and no article at all is no word either
 (:mod:`snowlight.sources.stations.station_articles`)."""
 
 

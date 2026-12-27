@@ -17,6 +17,7 @@ import pytest
 import yaml  # type: ignore[import-untyped, unused-ignore]
 from shapely.geometry import box
 
+from snowlight.live import provenance
 from snowlight.output import JSONValue
 from snowlight.sources.stations import coverage, dma
 from snowlight.sources.stations.cli import county_mismatches
@@ -221,6 +222,21 @@ def test_terms_do_not_reduce_coverage(tmp_path: Path, markets: dma.DmaCounties) 
     summary = result["dma_summary"]
     assert isinstance(summary, dict)
     assert summary["with_two_or_more_working"] == 1
+
+
+def test_a_list_that_may_light_no_school_yet_counts_for_none(
+    tmp_path: Path, markets: dma.DmaCounties, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = load_registry(_registry(tmp_path))
+    health = {
+        "open-a": _health(HealthStatus.OK),
+        "barred-b": _health(HealthStatus.OK, source_id="barred-b"),
+    }
+    monkeypatch.setattr(provenance, "NOT_YET_LIT_SOURCES", frozenset({"barred-b"}))
+    states = coverage.station_states(registry, health)
+    assert (states["open-a"].state, states["barred-b"].state) == ("working", "unlit")
+    result = coverage.measure(registry, SCHOOLS, states, markets)
+    assert _dig(result, "national", "covered") == 3  # none of Clay's
 
 
 def test_failed_or_missing_reads_do_not_count(tmp_path: Path) -> None:

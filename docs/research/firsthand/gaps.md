@@ -255,7 +255,7 @@ of its 7 counties keeps only district sources (nine: `apptegy-cassia-id`, `appte
 `district-pages-jerome-id`, `district-pages-shoshone-id`, `finalsite-blaine-id`), each covering only its own
 district's schools. Schools there closed on 2026-12-04 (by KMVT's story), and the only TV list read for the
 market that day was one the station had stopped writing: `gray-kmvt`, still active, read the Gray export,
-unwritten since 2025-08-23, while KMVT reported the closures in a news story, which no reader here read until 2026-12-26. A
+unwritten since 2025-08-23, while KMVT reported the closures in a news story, which no reader here read until 2026-12-26 (its rows light nothing yet). A
 retired source counts for no school in the coverage gate, so Idaho is measured without KMVT's proof from the
 next gate run (85.9% / 86.5% by the figures of "Idaho rests on KMVT" below, under the owner's 90% for Idaho)
 until a list for Twin Falls is read again. The Gray export was no list for Twin Falls any more: no page of the
@@ -505,11 +505,22 @@ What of KIFI's articles still lights nothing:
 Idaho (Twin Falls) and Texas (the Rio Grande Valley, Corpus Christi) had markets with no whole-market list. No
 station of theirs that answers us keeps a closings page; three type each storm's closings into a news article:
 
-| source | counties (named by its own articles) | articles read | in the gate |
-|---|---|---|---|
-| `station-articles-kmvt` (KMVT, Twin Falls) | Twin Falls | the story of 2026-12-04, 2 rows | proven |
-| `station-articles-kris` (KRIS, Corpus Christi) | Aransas, Brooks, Duval, Jim Hogg, Jim Wells, Kleberg, Live Oak, Nueces, Refugio, San Patricio | January 2025 (16 and 4 rows), January 2026 (26) | proven |
-| `station-articles-krgv` (KRGV, Rio Grande Valley) | Cameron, Hidalgo, Starr, Willacy | February 2021 to June 2026, eight storms, 1 to 40 rows | **not proven** |
+| source | counties (named by its own articles) | articles read | on the map | in the gate |
+|---|---|---|---|---|
+| `station-articles-kmvt` (KMVT, Twin Falls) | Twin Falls | the story of 2026-12-04, 2 rows | **no**, read only | counts for nothing |
+| `station-articles-kris` (KRIS, Corpus Christi) | Aransas, Brooks, Duval, Jim Hogg, Jim Wells, Kleberg, Live Oak, Nueces, Refugio, San Patricio | January 2025 (15 and 12 rows), January 2026 (23) | yes | proven |
+| `station-articles-krgv` (KRGV, Rio Grande Valley) | Cameron, Hidalgo, Starr, Willacy | seven lists, February 2021 to January 2026, 3 to 41 rows | yes | **not proven** |
+
+**Second check, 2026-12-27.** The first adapter believed a sentence made only of known words, and about 60 of some
+80 made-up traps got a closing out of it that was none ("There are no school closures on Tuesday", "One of our campuses
+will be closed", a college's paragraph under a district's name, a closing taken back in new words). It also gave five
+wrong rows on real stories: four of summer schools, one of a district that opened late. It was written again: a whole
+sentence has to be of a known form. Then the stories in the three stations' own sitemaps whose addresses
+speak of schools closed or late, or of a storm, an outage or a threat, were read as on their day: 105 of KRGV's, 141 of KRIS's (2020 to 2026: cold, hurricanes, floods,
+heat, water and power trouble, threats, elections) and 6 of KMVT's. Rows: 144, 51 and 2, each compared with its text;
+**none was wrong**. 68 and 76 districts were named and left without a row, most of them closed or late in words the
+adapter does not take: missed, and meant to be. The rows' names were matched with the real directory: each was placed on
+the district meant, or on none. "Right" means as the story says; no second source for those days was read.
 
 The proofs are history fixtures of the stations' own articles, **masked**: address, times, days and kinds of the
 rows, with made-up names and none of the words (`station_articles.mask_body`). The rule for a past post is
@@ -517,10 +528,10 @@ unchanged. KRGV's lists do not meet it: each went up days before the storm's war
 time of a change. An archived capture of one of its two former addresses, or a read in a storm, would prove it.
 
 Shares, counting every active list as answering (the evidence of 2026-12-26, joined with the proofs this file and `read-sources.json.gz` record, as captures
-older than 90 days have left the runs' artifacts): Idaho 85.98% to **91.06%** (825 of 906), closure-weighted 86.5% to
-**89.66%**, which is still under the gate's 90%. Texas, by lists that carry a whole market: 86.3% to **88.5%** proven (9183
-of 10373), 90.2% with `tegna-kbmt` (Beaumont, read and never seen filled), 95.7% once KRGV is proven too. With the
-districts' own pages Texas was and stays above 90% (91.2% to 93.1%).
+older than 90 days have left the runs' artifacts), and only what is on the map: Idaho stays at **85.98%** (779 of 906),
+closure-weighted 86.5%; KMVT's story would add 46 schools. Texas, by lists that carry a whole market: 86.3% to **88.5%** proven (9183
+of 10373); **94.1%** (9763) with KRGV, which is on the map and not proven by the gate's rule. With the
+districts' own pages Texas was and stays above 90% (91.2% to 93.1%, KRGV not counted).
 
 Looked at and not taken: KVIA (El Paso: articles whose prose changes by the hour, with "as of now ... will not"
 beside the delays), KIII and KVEO (403, not worked around), KTLM (never seen filled), KEZJ (its last list is of

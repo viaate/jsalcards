@@ -47,13 +47,15 @@ Writes (internal, never published) ``coverage.json``::
      "districts": {"sources": [...], "working": [...], "schools_added",
                    "weighted_added"},
      "stations": {id: {"state": "working" | "stale" | "skipped" | "error" | "no_endpoint"
-                                | "not_read",
+                                | "not_read" | "unlit",
                        "reason", "counties", "schools", "weighted_schools", "leaids",
                        "observed": null | {"archived_rows", "counties_named", "in_county_list",
                                            "outside_county_list": [fips...],
                                            "unmatched_places"}}},
      "observed_check": {"stations", "counties_named_in_list", "counties_named_outside_list"}}
 
+A station whose rows may light no school yet (:func:`snowlight.live.provenance.lights`) is
+``unlit`` and counts for no school, whatever it was seen to hold.
 ``not_working`` lists the active stations that name a county but whose latest
 read was not ok or empty (stale, an error, skipped or not read). ``observed``
 compares a station's county list with the counties its archived rows name
@@ -108,6 +110,7 @@ import numpy.typing as npt
 import polars as pl
 from shapely.geometry.base import BaseGeometry
 
+from snowlight.live.provenance import lights
 from snowlight.output import JSONValue, write_bytes_atomic, write_json
 from snowlight.sources.nws.shapefile import read_zip
 from snowlight.sources.stations.dma import DmaCounties
@@ -146,11 +149,14 @@ class StationState:
 def station_states(
     registry: Registry, health: Mapping[str, SourceHealth]
 ) -> dict[str, StationState]:
-    """Classify every station as working, stale, skipped, error, no_endpoint or not_read."""
+    """Classify every station: working, stale, skipped, error, unlit, no_endpoint or not_read."""
     states: dict[str, StationState] = {}
     for station in registry.stations.values():
         if station.status is StationStatus.NO_ENDPOINT:
             states[station.id] = StationState("no_endpoint", "no known closings endpoint")
+            continue
+        if not lights(station.id, station.platform):
+            states[station.id] = StationState("unlit", "read, and its rows light no school yet")
             continue
         entry = health.get(station.id)
         if entry is None:

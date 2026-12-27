@@ -30,24 +30,37 @@ and sentences under it say what it does (names and days here are made up)::
 or, in a story, one sentence names the schools: "So far, SYNTHETIC Cedar School District and the
 SYNTHETIC Dogwood Charter School are closed on Friday."
 
-A sentence gives a row only when **every word of it is known** (:data:`_WORDS`, after the
-district's own name, the days and the hours are taken out), when it is about classes, schools,
-campuses or the district, when it says closed or delayed and not both, and when it names its day.
-So a sentence about buses, staff, a game, one campus, an "if" or a "may", remote lessons or a word
-nobody foresaw says nothing. A district that other words put on the same day (open, as normal,
-remote, no longer) gets no row for that day, nor one that is both closed and delayed on it. This
-loses some closings, and is meant to: a newsroom's prose is only believed where it is plain.
+A sentence gives a row only when it is, **from its first word to its last, one of the forms written
+here** (:data:`_CLOSED`, :data:`_DELAYED`), with the district's own name, the days and the hours
+put aside. Known words are not enough: "There are no school closures on Tuesday" and "One of our
+campuses will be closed on Tuesday" have only known ones. So a sentence about buses, staff, a game,
+one campus, an office, a road, an "if" or a "may", remote lessons or a thing nobody foresaw is no
+closing. This loses some, and is meant to: prose is only believed where it is plain.
 
-**The day** is a date in the sentence, whose weekday, if given, must be right, within
+What the forms do not read may still **stand against** a row (:class:`_Doubt`): a sentence under
+the same name saying "no longer", "after all", "open", "remote", an hour classes begin, or anything
+else that is no closing once more leaves the district without a row for the day, unless it is of
+another day, of buses, staff or games, or a promise of more news. So does a day both closed and
+late. A sentence naming another district, a college, a city or one school ends what is
+believed under a name, since what follows may be theirs.
+
+A district the article names without a plain word gets a row of its own that says so
+(:data:`UNREAD`), has no day and lights nothing. It is there for the article changed while it is
+up: a closing taken back, in whatever words, is then the same district in new words, and goes dark
+at that very read.
+
+**The day** is a date in the sentence with its weekday, which must be right, or its year, within
 :data:`_BEFORE` and :data:`_AFTER` days of the article's publication. A weekday alone counts under
 a heading that is that weekday's date, or in an article published that day or the day before and
 last changed the same day. "Tomorrow" alone never counts. Every row says its day
 (``closure_date``) and lights that one alone (:data:`snowlight.live.provenance.BOARD_ROW_DATES`),
 so an article left up for a week closes nothing it does not name.
 
-A closings article from which nothing can be read raises
-:class:`~snowlight.sources.stations.model.ShapeError` (it names none of its words), except one
-about summer school or from a wire service, which is empty: no school day here is lost.
+A closings article in which no district is named raises
+:class:`~snowlight.sources.stations.model.ShapeError` (it names none of its words). One about summer
+school or from a wire service is empty: no school day here is lost.
+
+KMVT's stories light nothing yet (:data:`snowlight.live.provenance.NOT_YET_LIT_SOURCES`).
 """
 
 import html
@@ -108,7 +121,7 @@ def closings_title(title: str) -> int:
     """How surely an article of this title says which schools are closed or delayed for a day:
     2 for a list of districts, 1 for a story of closings, 0 for anything else."""
     said = collapse(html.unescape(title))
-    if _NOT_A_LIST.search(said) is not None:
+    if "?" in said or _NOT_A_LIST.search(said) is not None:
         return 0
     return 2 if _LISTS.search(said) else 1 if _STORIES.search(said) else 0
 
@@ -204,7 +217,10 @@ class _Clock:
         return -_BEFORE <= away <= _AFTER
 
     def dated(self, said: re.Match[str]) -> date | None:
-        """The one date a sentence's words name, or None when they name none that fits."""
+        """The one date a sentence's words name, or None when they name none that fits. A date
+        with neither its weekday nor its year may be of an old text, and is none."""
+        if not said["weekday"] and not said["year"]:
+            return None
         month = _MONTHS.index(said["month"][:3].lower()) + 1
         first = self.published.year
         years = [int(said["year"])] if said["year"] else [first - 1, first, first + 1]
@@ -223,6 +239,20 @@ class _Clock:
             return None
         return found[0]
 
+    def soon(self, said: str) -> frozenset[date]:
+        """The days "today" and "tomorrow" may stand for: such a word may have been written on any
+        day from the first to the last change, and up to three days on when no change is told."""
+        first = self.published.date()
+        last = self.changed.date() if self.changed is not None else first + timedelta(days=3)
+        span = min(max((last - first).days, 0), _AFTER)
+        written = {first + timedelta(days=n) for n in range(span + 1)}
+        found: set[date] = set()
+        if re.search(r"\b(?:today|tonight|this morning)\b", said):
+            found |= written
+        if re.search(r"\btomorrow\b", said):
+            found |= {day + timedelta(days=1) for day in written}
+        return frozenset(found)
+
     def alone(self, weekday: str, section: date | None) -> date | None:
         """The date a weekday named alone stands for, when that is certain."""
         number = _WEEKDAYS.index(weekday[:3].lower())
@@ -237,77 +267,324 @@ class _Clock:
 
 
 # --- sentences ------------------------------------------------------------------------------------
+#
+# What closes a school is a whole sentence of a form written here, never a sentence made of known
+# words: "There are no school closures on Tuesday" has only known words too. In a sentence to
+# match, the district's own name is "#", each day "@", each hour "~", all else is in lower case.
 
-_CAUSE: Final = (
-    "weather inclement winter wintry severe hazardous dangerous potentially potential road roads"
-    " conditions condition cold extreme freezing temperatures temperature arctic blast front snow"
-    " snowy ice icy sleet storm wind winds forecast forecasted expected predicted predictions"
-    " current based due because caution abundance out anticipation concerns safety safe ensure"
-    " keep power outages outage continuous continued flooding flood rain heavy tonight overnight"
-    " area region valley district community travel driving impact impacts"
+
+def _any(words: str) -> str:
+    return "(?:" + "|".join(words.split()) + ")"
+
+
+_CAUSE_WORD: Final = _any(
+    "weather inclement winter wintry severe extreme cold colder low freezing temperatures?"
+    " hazardous dangerous icy ice snow snowy sleet arctic blast front freeze storms? tropical"
+    " hurricane winds? heavy rain floods? flooding roads? conditions? travel driving power water"
+    " electricity outages? continued continuing continuous ongoing widespread upcoming current"
+    " potential potentially possible expected anticipated projected predicted forecast forecasted"
+    " forecasts impacts? overnight tonight early morning a an the and or of for in to"
+    " area region valley district community"
 )
-_CLOSED_WORDS: Final = (
-    "close closed closing closes closure closures cancel cancels canceled cancelled canceling"
-    " cancelling cancellation suspend suspended suspending suspends"
+_WHY: Final = (
+    r"(?:(?:due to|because of|as a result of|in anticipation of|based on)"
+    rf"(?: {_CAUSE_WORD}){{1,14}}"
+    r"|out of an abundance of caution(?: and)?|as a precaution"
+    r"|for the safety of (?:our |its |their |all )?(?:students(?: and staff)?|staff and students))"
 )
-_DELAY_WORDS: Final = "delay delays delayed delaying late later"
-_TAUGHT: Final = frozenset(
-    ["class", "classes", "school", "schools", "campus", "campuses", "students"]
+_BEFORE_IT: Final = rf"(?:(?:{_WHY},? ){{1,2}})?"
+_AFTER_IT: Final = rf"(?:,? {_WHY}){{0,2}}"
+_ON: Final = r"(?:(?:,|on|for|from|this|both|all day(?: on)?) ?)*"
+_DAYS: Final = rf"{_ON}@(?:(?:,? ?(?:and|or|&|through|thru|to|-|\u2013)|,) ?{_ON}@){{0,6}}"
+_US: Final = r"(?:(?:the )?#|the (?:school )?district)"
+_OWN: Final = r"(?:(?:the |our |their |its )?(?:#(?:'s|')?|(?:school )?district)(?: school)? )?"
+_WHERE: Final = (
+    r"(?: (?:at|in|for|across|within|throughout) (?:all )?(?:the )?(?:#|district|entire district)"
+    r"(?: (?:students|students and staff|staff and students))?"
+    r"| for (?:all )?(?:students|students and staff|staff and students|students, staff,? and"
+    r" teachers))?"
 )
-_ABOUT: Final = (_TAUGHT | {"district", "operations", "#"}) - {"students"}
-_LATER_WORDS: Final = (
-    "resume resumes resuming reopen reopens return returns start starts starting begin begins"
-    " beginning until open opens opening arrive arrival usual normal regular than"
+_OTHER_PARTS: Final = (
+    r"(?:(?:all |the |its |their |other |any |district |school |#(?:'s)? |administrative "
+    r"|central )*"
+    r"(?:offices?|facilities|operations|administration|buildings|activities|events"
+    r"|(?:after-?school |extracurricular |extra-curricular |athletics? )"
+    r"(?:activities|events|programs)))"
 )
-_LATER_ONLY: Final = frozenset(_LATER_WORDS.split())
-"""Words a sentence that closes may not hold: what they say of the day is not a closing."""
-_NOT_CLOSED: Final = _LATER_ONLY | {"run", "runs", "operate", "operates", "operating", "half"}
-_WORDS: Final = frozenset(
-    f"{_CAUSE} {_CLOSED_WORDS} {_DELAY_WORDS} the a an all any of for on and or in at to from"
-    " with by its their our this that it they we there will be been being is are was were has have"
-    " had announced announce announces announcing says said say decided decision made make report"
-    " reports reported according officials official superintendent administration administrative"
-    " class classes school schools campus campuses district districts districtwide operation"
-    " operations facility facilities office offices building buildings student students staff"
-    " faculty teachers employees independent consolidated public charter time times day days week"
-    " schedule schedules scheduled effect implement implemented implementing remain remains"
-    " remaining hour hours one two three four five half both also as run runs operate operates"
-    " operating entire so far following".split()
-) | frozenset(_LATER_ONLY)
-_PEOPLE: Final = frozenset(["staff", "faculty", "teachers", "employees"])
-_OTHERWISE: Final = re.compile(
-    r"\b(?:no longer|not|normal\w*|as usual|open|opens|reopen\w*|resum\w*|remote\w*|virtual\w*"
-    r"|online|asynchronous|regular (?:schedule|hours|operations|time|times)|(?:as|on) schedule[d]?"
-    r"|rescind\w*|revers\w*)\b"
+_AND_PARTS: Final = rf"(?:(?:,|,? and| &) {_OTHER_PARTS}){{0,3}}"
+_TAUGHT: Final = (
+    rf"(?:{_OTHER_PARTS} and )?(?:all )?(?:of )?(?:{_OWN}|(?:our|their|its) )"
+    r"(?:all )?(?:district )?"
+    rf"(?:classes|schools|campuses)(?: and (?:all )?(?:district )?(?:classes|schools|campuses))?"
+    rf"{_AND_PARTS}{_WHERE}"
 )
-_CANCELS: Final = r"(?:clos|cancel|suspen|delay|be |have )"
-_UNSURE: Final = re.compile(
-    # A word still to come, or no more than likely.
-    r"\bwill (?:announce|report|make|say)\b"
-    r"|(?<!made the )(?<!made a )\bdecision\b|\bdecision (?!to\b)"
-    rf"|\b(?:expected|predicted|forecasted) to {_CANCELS}|\bpotential(?:ly)? {_CANCELS}"
-    # Some of a district's schools.
-    r"|\b(?:one|two|three|four|five|\d+|following) (?:public |charter )?"
-    r"(?:campus(?:es)?|schools?|class(?:es)?)\b"
+"""All of a district's classes, schools or campuses, its offices and events beside them or not."""
+_OPERATIONS: Final = (
+    rf"(?:(?:all |the )*(?:school and district|district and school|classes and district|district"
+    rf"|school|#) operations{_WHERE})"
 )
-"""Words that are each known, and together say of a district no closing that is sure or whole."""
-_NOT_CLASSES: Final = re.compile(
-    r"(?:\b(?:schools?|campus|district)|#)(?: ?'s)?(?: district)?"
-    r" (?:offices?|facilit\w+|buildings?|administration|staff|faculty|employees)\b"
+_SCHOOL: Final = rf"school{_WHERE}"
+_WHOLE_OF_IT: Final = rf"(?:{_TAUGHT}|{_OPERATIONS})"
+_SAYS: Final = (
+    rf"(?:(?:{_US}|(?:# |district |school )?officials) (?:has |have |also )?"
+    r"(?:announced?|announces|says?|said|reports?|reported|confirmed)(?: that)?,? )?"
 )
-_NO_CLASSES: Final = re.compile(
-    r"\b(?:will not (?:have|hold|be having|be holding)|(?:there )?(?:will be|are|is) no"
-    r"|(?:will )?have no) (?:any )?(?=(?:classes|school)\b)"
+_IS: Final = (
+    r"(?:will(?: all)?(?: also)?(?: be| remain| be remain)|(?:has|have)(?: all)? been|is|are)"
 )
+_SHUT: Final = r"(?:closed|cancell?ed|suspended)"
+_DOES: Final = (
+    r"(?:(?:will|has|have|is|are|has also|will also|will be|has decided to|have decided to"
+    r"|(?:has |have )?made the decision to|decided to) )?"
+)
+_CANCEL: Final = r"(?:cancel(?:s|l?ed|l?ing)?|suspend(?:s|ed|ing)?)"
+_CLOSE: Final = r"clos(?:e|es|ed|ing)"
+_AND_CLOSED: Final = (
+    rf"(?:,? and (?:{_CLOSE} |{_CANCEL} )?(?:{_OTHER_PARTS}(?: and campuses)?|district campuses)"
+    rf"(?: (?:will be |are )?(?:also )?{_SHUT})?)?"
+)
+_CLOSED: Final = tuple(
+    re.compile(rf"{_BEFORE_IT}{_SAYS}{form}{_AFTER_IT} ?[.!]?")
+    for form in (
+        # All campuses will be closed on @. Classes for @ and @ have been canceled at #.
+        rf"(?:{_WHOLE_OF_IT}|{_SCHOOL}) {_IS} {_SHUT}{_WHERE}{_AND_CLOSED}"
+        rf" {_DAYS}{_WHERE}{_AND_CLOSED}",
+        rf"(?:{_WHOLE_OF_IT}|{_SCHOOL}) (?:scheduled )?{_DAYS},? {_IS} {_SHUT}{_WHERE}",
+        rf"{_DAYS},? (?:{_WHOLE_OF_IT}|{_SCHOOL}|{_US}) {_IS} {_SHUT}{_WHERE}",
+        # # will be closed on @.
+        rf"{_US} (?:will be|will remain|is|remains) closed{_WHERE} {_DAYS}{_WHERE}",
+        rf"{_US} {_DOES}{_CLOSE} (?:{_TAUGHT} )?{_DAYS}",
+        rf"closed {_DAYS}",
+        # # is cancelling all classes for @.
+        rf"(?:{_US}|we) {_DOES}{_CANCEL} (?:{_WHOLE_OF_IT}|school)"
+        rf"(?: (?:that were )?scheduled)?{_AND_CLOSED} {_DAYS}",
+        rf"{_US} (?:announced|announces) (?:the )?cancellation of (?:{_TAUGHT}|school) {_DAYS}",
+        # There will be no school for # on @. # will not have classes on @.
+        rf"there (?:will be|are|is) no (?:classes|school){_WHERE} {_DAYS}",
+        rf"no (?:classes|school){_WHERE} {_DAYS}",
+        rf"{_US} will (?:not (?:have|hold|be having|be holding)(?: any)?|have no)"
+        rf" (?:classes|school){_WHERE} {_DAYS}",
+    )
+)
+"""The sentences that close a whole district or school for the days they name."""
+
+_LENGTH: Final = (
+    r"(?:(?:a |an |the )?(?:(?:\d|one|two|three|four)(?: |-)hour or )?"
+    r"(?:\d(?:\.5)?|one|two|three|four)(?: |-)?hours?(?: |-)?)"
+)
+_LATE: Final = (
+    rf"(?:(?:a |an |the )?(?:{_LENGTH})?(?:weather )?(?:delay(?:ed)?|late)"
+    r"(?: (?:start|opening|schedule))?(?: times?)?(?: of (?:one|two|three|four|\d) hours)?)"
+)
+_START: Final = (
+    r"(?:(?:the )?start (?:times? )?(?:of|to|for) (?:the )?(?:school|classes|school day|day)"
+    r"(?: times)?|(?:the |their |its |all |of )*(?:school )?(?:start times?|school times?|classes"
+    r"|class|school|schools|school day|day|district schedules(?: in effect)?"
+    r"|start times of all campuses"
+    r"|start of (?:the |their )?(?:school|classes|school day|school times)))"
+)
+_TO_START: Final = rf"(?: (?:to|for|on|in|across) {_START})?"
+_ALL_OF: Final = rf"(?:{_TAUGHT}|{_SCHOOL}|school day|{_US}|they|the school|class|students at #)"
+_TILL: Final = r"(?:,? (?:until|to|at|beginning at|starting at|with classes beginning at) ~)?"
+_BY: Final = rf"(?:,? by {_LENGTH})?"
+_PLACE: Final = (
+    r"(?: (?:for|to) (?:all )?(?:their |its )?"
+    r"(?:campuses|schools|students(?:, staff,? and teachers)?))?"
+)
+_REST: Final = rf"{_PLACE}{_WHERE}{_TILL}"
+_DELAYED: Final = tuple(
+    re.compile(rf"{_BEFORE_IT}{_SAYS}{form}{_REST}{_AFTER_IT} ?[.!]?")
+    for form in (
+        # # will have a two-hour delay to the start of school on @.
+        rf"{_ALL_OF} (?:will|is|are|has|have|announced?|announces|also| )*"
+        rf"(?:have|be on|be operating on|operate on|on|observe|implement|announced?|announces)"
+        rf" {_LATE}{_TO_START}{_PLACE}{_WHERE}(?: {_WHY})? {_DAYS}",
+        # # will delay the start of classes until ~ on @.
+        rf"{_ALL_OF} (?:will |is |are |will be )?(?:delay|delays|delaying) {_START}{_PLACE}{_WHERE}"
+        rf"{_BY}{_TILL} {_DAYS}{_BY}",
+        rf"{_US} (?:announced|announces) (?:a|the) delay (?:of|to|in) {_START} {_DAYS}",
+        # Classes will be delayed until ~ on @.
+        rf"(?:{_START}|{_ALL_OF}) (?:will be|has been|have been|is|are) delayed{_BY}{_TILL} {_DAYS}"
+        rf"{_BY}",
+        # A delayed start is scheduled for @. A two-hour delay will be in effect on @.
+        rf"(?:there will be )?{_LATE}{_TO_START}{_PLACE}"
+        rf"(?: (?:is scheduled|will be in effect|will be implemented|(?:have|has) been announced))?"
+        rf"{_TO_START}{_WHERE} {_DAYS}",
+        # Classes will resume on @ with a delayed start.
+        rf"(?:{_ALL_OF} (?:will )?(?:resume|reopen|return)|reopens) {_DAYS},? (?:with|on) {_LATE}",
+        # Schools will start two hours late on @.
+        rf"(?:{_ALL_OF}|students) (?:will )?(?:start|begin)(?: classes)?"
+        rf" (?:{_LENGTH})?(?:late|later)(?: than usual)?{_TILL} {_DAYS}",
+    )
+)
+"""The sentences that start a whole district's or school's day late."""
 _AMOUNT: Final = re.compile(
     r"\b(\d(?:\.5)?|one|two|three|four)(?:-| )?(?:and a half )?(?:-| )?hours?\b"
 )
 _NUMBERS: Final = {"one": "1", "two": "2", "three": "3", "four": "4"}
-_DISTRICT: Final = re.compile(
-    r"(?:\b[A-Z][\w'&.-]* ){1,5}"
-    r"(?:C?ISD|(?:Consolidated |Independent |Joint |County )*School District)\b"
-    r"|\b[A-Z]{1,6}-?C?ISD\b"
+
+# --- what stands against it -----------------------------------------------------------------------
+
+_ASIDE: Final = re.compile(
+    r"^(?:- ?)?(?:(?:on )?@,? )?(?:(?:all|any|the|its|their|our|no|other|morning|afternoon|both"
+    r"|outdoor|indoor|student|campus|district|school|central|high|middle|elementary|varsity|and"
+    r"|custodial|#(?:'s)?) )*"
+    r"(?:bus(?:es)?|transportation|routes?|pick-?ups?|drop-?offs?|staff|employees|teachers"
+    r"|administrators?|offices?|facilities|extra-?curriculars?|athletics?|after[- ]?school|before-?"
+    r"|activities|events|games|practices|coaches|programs?|meals?|breakfast|lunch|cafeterias?"
+    r"|dismissal|uniforms?|parents|families|make-?up|testing|meetings?|ace|child)\b"
 )
+"""A sentence about something beside the classes: it takes no closing back."""
+_THE_CLASSES: Final = re.compile(
+    r"\b(?:students|class(?:es)?|instruction|lessons|schools|campuses|doors)\b"
+)
+"""What makes a sentence that begins with something else ("Staff and students return on @")
+one about the classes after all."""
+_LATER_WORD: Final = re.compile(
+    r"\bwill (?:be made|continue to|monitor|provide|send|share|notify|evaluate|make (?:any|a)|give"
+    r"|keep|communicate|determine)\b|\bmonitor\w*\b"
+)
+"""A sentence that promises more news."""
+_AGAINST_SHUT: Final = re.compile(
+    r"\b(?:no longer|instead|after all|against|rescind\w*|revers\w*|lifted|correct\w*|updates?:"
+    r"|now|back to normal|error|mistake\w*|wrong|false|untrue|earlier version|last year"
+    r"|not (?:be |been |going to )?(?:clos\w+|cancell?\w*)|half|partial\w*)\b"
+)
+"""Words that take a closing back whatever day they name, or none."""
+_IN_CLASS: Final = re.compile(
+    r"\b(?:open(?!ed\b)\w*|reopen\w*|session|remote\w*|virtual\w*|online|asynchronous\w*|from home"
+    r"|e-?learning)\b"
+)
+_AGAINST_DAY: Final = re.compile(
+    r"\b(?:normal\w*|usual\w*|regular\w*|scheduled?|planned|resum\w+|return\w*|delay\w*|late|later"
+    r"|start\w*|begin\w*|held|hold|attend\w*|operat\w*|not|no|changed|however|but|some|only|except"
+    r"|certain|most|elementary|middle|high|secondary|one|two|may|might|could|if|possibl[ey]"
+    r"|tentative\w*|consider\w*|if)\b"
+)
+_SHUT_AGAIN: Final = re.compile(
+    r"\b(?:clos\w+|cancell?\w*|suspend\w*|postpone\w*|make up|made up)\b"
+)
+_AGAINST_LATE: Final = re.compile(
+    r"\b(?:no longer|instead|after all|rescind\w*|revers\w*|lifted|correct\w*|on time|remote\w*"
+    r"|virtual\w*|online|asynchronous\w*|from home|not (?:be |been )?delay\w*|no delay\w*)\b"
+    r"|\b(?:classes|schools?|campuses|district|#)\b[^,;]{0,40}\b(?:clos\w+|cancell?\w*)\b"
+    r"|\b(?:clos\w+|cancell?\w*)\b[^,;]{0,25}\b(?:classes|schools?|campuses)\b"
+)
+_AS_USUAL: Final = re.compile(
+    r"\b(?:classes|schools?|campuses|district|#)\b[^,;]{0,40}\b(?:normal\w*|usual|regular)\b"
+)
+_LATE_WORD: Final = re.compile(r"\b(?:late|later|delay\w*)\b")
+_CLOCKED: Final = re.compile(
+    r"\b(?:class(?:es)?|schools?|students|instruction|campus(?:es)?|start times?|doors)\b.*~"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _Doubt:
+    """A sentence under a district's name that no form reads: what it may take back."""
+
+    text: str
+    days: frozenset[date]
+    weekdays: frozenset[int]
+    """Weekdays it names in a way that gives no sure date."""
+    under: date | None = None
+    """The day of the heading it stands under, which a sentence naming no day is about."""
+
+    def against(self, day: date, status: str, *, another_day: bool) -> bool:
+        """Whether this may say that ``status`` is not so on ``day``."""
+        named = bool(self.days or self.weekdays)
+        if named and day not in self.days and day.weekday() not in self.weekdays:
+            return False
+        aside = _ASIDE.match(self.text) is not None
+        if status != "Closed":
+            return not aside and self._against_late(day, named=named)
+        if aside and _THE_CLASSES.search(self.text) is None:
+            return False
+        return self._against_closed(named=named, another_day=another_day)
+
+    def _against_late(self, day: date, *, named: bool) -> bool:
+        return _AGAINST_LATE.search(self.text) is not None or (
+            _AS_USUAL.search(self.text) is not None
+            and _LATE_WORD.search(self.text) is None
+            and (named or self.under in {None, day})
+        )
+
+    def _against_closed(self, *, named: bool, another_day: bool) -> bool:
+        if _AGAINST_SHUT.search(self.text) is not None:
+            return True
+        # With no day named, words of classes held are of the closed day only when the article
+        # tells of no other day of this district.
+        if not named and another_day:
+            return False
+        if _IN_CLASS.search(self.text) is not None:
+            return True
+        if _LATER_WORD.search(self.text) is not None:
+            return False
+        if (_AGAINST_DAY if named else _CLOCKED).search(self.text) is not None:
+            return True
+        # Whatever else it says, in words nobody foresaw, if it is not once more a closing.
+        return _SHUT_AGAIN.search(self.text) is None
+
+
+@dataclass(slots=True)
+class _Block:
+    """What an article says of one school or district."""
+
+    name: str
+    days: dict[date, set[str]] = field(default_factory=dict)
+    lines: dict[date, str] = field(default_factory=dict)
+    doubts: list[_Doubt] = field(default_factory=list)
+
+    def sure(self) -> dict[date, str]:
+        """The status of each day the article is plain about, by day."""
+        found: dict[date, str] = {}
+        for day, said in sorted(self.days.items()):
+            if len(said) != 1:
+                continue
+            (status,) = said
+            others = (set(self.days) | {d for doubt in self.doubts for d in doubt.days}) - {day}
+            others |= {day for doubt in self.doubts if doubt.weekdays - {day.weekday()}}
+            if not any(one.against(day, status, another_day=bool(others)) for one in self.doubts):
+                found[day] = status
+        return found
+
+    def own(self, words: str) -> bool:
+        """Whether a district named in a sentence under this heading is this one."""
+        mine = _name_words(self.name)
+        said = _name_words(words)
+        if said and set(said) <= set(mine):
+            return True
+        # Initials: "SAISD" or "SA ISD" for SYNTHETIC Alder ISD.
+        letters = re.sub(r"[\s-]?ISD$", "", words, flags=re.IGNORECASE).casefold()
+        first = "".join(word[0] for word in mine)
+        return bool(first) and letters in {first, f"{first}c"}
+
+
+_NAMES: Final = frozenset(
+    ["isd", "cisd", "school", "schools", "district", "independent", "consolidated", "the"]
+)
+_LEADS: Final = frozenset(["all", "the", "at", "for", "and", "on", "of", "in"])
+
+
+def _name_words(name: str) -> list[str]:
+    return [word for word in re.findall(r"[a-z']+", name.casefold()) if word not in _NAMES]
+
+
+_DISTRICT: Final = re.compile(
+    r"(?:\b[A-Z][\w'&.-]* ){1,6}"
+    r"(?:C?ISD|(?:Consolidated |Independent |Joint |County )*School District)\b"
+    r"|\b[A-Z]{1,7}-?C?ISD\b"
+)
+_INSTITUTION: Final = re.compile(
+    r"\b(?:[A-Z][\w'&.-]+ )+(?:College|University|Academy|Academies|Museum|Library|Church|Hospital"
+    r"|Center|Centre|Gym|Gymnasium|Stadium|Courthouse|Diocese|Montessori)\b"
+    r"|\b(?!(?:All|The|Our|Both|Elementary|Middle|High|Junior|Jr\.|Early|Secondary|Primary)\b)"
+    r"[A-Z][\w'.-]+ (?:(?:Early|College|Junior|Jr\.|Middle|High|Elementary|Primary) )*"
+    r"(?:Elementary|Primary|Middle|High|H\.S\.|J\.?H\.?|Junior High|School)(?![\w'])"
+    r"|\b(?:City|County|Town|Village|University|Diocese|Port) of\b|\b[A-Z][\w'-]+ County\b"
+    r"|\b(?:UTRGV|TSTC|STC|TSC|TAMU\w*|JJAEP|college|colleges|university|church|museum|base)\b"
+)
+"""Someone else, named in a sentence: what follows it may be about them."""
 _CLAUSE: Final = re.compile(r",? (?:and|with) (?=[a-z#])|; ")
 _SENTENCE: Final = re.compile(r"(?<=[.!?])\s+(?=[A-Z@%#\"'\u201c])|(?<=[a-z\d][.!?])(?=[A-Z])")
 
@@ -320,108 +597,89 @@ def _amount(said: str) -> str:
     return f"{hours.pop()} Hour Delay"
 
 
-@dataclass(slots=True)
-class _Block:
-    """What an article says of one school or district."""
-
-    name: str
-    days: dict[date, set[str]] = field(default_factory=dict)
-    otherwise: set[date] = field(default_factory=set)
-    lines: dict[date, str] = field(default_factory=dict)
-
-    def own(self, words: str) -> bool:
-        """Whether a district named in a sentence under this heading is this one."""
-        mine = self.name.casefold()
-        said = words.casefold()
-        first, *others = said.split()
-        if not others:  # initials
-            return first[0] == mine[0]
-        return all(word in mine for word in re.findall(r"[\w'-]+", said) if word not in _NAMES)
-
-
-_NAMES: Final = frozenset(["isd", "cisd", "school", "district", "independent", "consolidated"])
-
-
 def _replace_name(text: str, block: _Block) -> str | None:
     """``text`` with the block's own name written "#", or None when it names another district."""
-    said = re.sub(rf"\b{re.escape(block.name)}(?!\w)", "#", text, flags=re.IGNORECASE)
+    said = re.sub(rf"(?<![\w-]){re.escape(block.name)}(?![\w-])", "#", text, flags=re.IGNORECASE)
     for other in _DISTRICT.findall(said):
         # The words before a name can be a sentence's first ("All SYNTHETIC Alder ISD").
         words = other.split()
-        own = next((n for n in range(len(words)) if block.own(" ".join(words[n:]))), None)
-        if own is None or len(words) - own < min(2, len(words)):
+        while len(words) > 1 and words[0].casefold() in _LEADS:
+            words = words[1:]
+        name = " ".join(words)
+        if not block.own(name):
             return None
-        said = said.replace(" ".join(words[own:]), "#", 1)
-    return said
+        said = said.replace(name, "#", 1)
+    return None if _INSTITUTION.search(said) is not None else said
 
 
-def _status(said: str, days: int) -> str | None:
-    """What a sentence of known words says of its days, or None. ``said`` is in lower case, its
-    days written "@" and its hours "~"."""
-    plain = _NO_CLASSES.sub("canceled ", said)
-    words = re.findall(r"[a-z']+(?:-[a-z']+)*|\d+(?:\.\d+)?(?:-hours?)?|[@~%#]|[^\s\w]", plain)
-    kept: set[str] = set()
-    for word in words:
-        if re.fullmatch(r"[,.:\"()\u2013\u2014!/-]|\d+(?:\.5)?-hours?|\d(?:\.5)?|[@~%]", word):
-            continue
-        kept |= set(word.split("-"))
-    if "hour" in kept or "hours" in kept or re.search(r"\d", plain):
-        kept -= {"1.5"}
-    if not days or not kept <= _WORDS | {"#", "'s"} or _UNSURE.search(plain):
-        return None
-    about = set(re.findall(r"[a-z]+|#", _NOT_CLASSES.sub("", plain)))
-    if not about & _ABOUT or (about & _PEOPLE and not about & _TAUGHT):
-        return None
-    closed = kept & frozenset(_CLOSED_WORDS.split())
-    delayed = kept & frozenset(_DELAY_WORDS.split())
-    if closed and not delayed and not kept & _NOT_CLOSED and "~" not in plain:
+def _status(said: str) -> str | None:
+    """What a sentence, its days "@" and its hours "~", says of its days, or None."""
+    plain = said.strip(" \"'\u201c\u201d").replace("\u2019", "'")
+    if any(form.fullmatch(plain) for form in _CLOSED):
         return "Closed"
-    if delayed and not closed:
+    if any(form.fullmatch(plain) for form in _DELAYED):
         return _amount(plain)
     return None
 
 
-def _read_sentence(sentence: str, block: _Block, clock: _Clock, section: date | None) -> None:
-    """Add what one sentence says of the block's district, if it is plain."""
+def _read_sentence(sentence: str, block: _Block, clock: _Clock, section: date | None) -> bool:
+    """Add what one sentence says of the block's district, if it is plain. False when it names
+    someone else, so that what comes after it may not be about the district."""
     named = _replace_name(sentence, block)
-    if named is None:
-        return
     days: list[date | None] = []
+    loose: set[int] = set()
 
     def full(said: re.Match[str]) -> str:
-        days.append(clock.dated(said))
+        day = clock.dated(said)
+        days.append(day)
+        if day is None and said["weekday"]:
+            loose.add(_WEEKDAYS.index(said["weekday"][:3].lower()))
         return f"@{len(days) - 1} "
 
     def alone(said: re.Match[str]) -> str:
-        days.append(clock.alone(said[0], section))
+        day = clock.alone(said[0], section)
+        days.append(day)
+        if day is None:
+            loose.add(_WEEKDAYS.index(said[0][:3].lower()))
         return f"@{len(days) - 1} "
 
-    marked = _ALONE.sub(alone, _DATE.sub(full, _HOUR.sub(" ~ ", named)))
-    marked = collapse(marked).lower()
-    if None not in days and _whole(marked, days, block, sentence):
-        return
-    clauses = _CLAUSE.split(marked)
-    if len(clauses) > 1 and all("@" in clause for clause in clauses):
-        for clause in clauses:
-            _whole(clause, days, block, sentence)
-        return
-    if _OTHERWISE.search(marked):
-        block.otherwise |= {day for day in days if day is not None}
+    marked = _ALONE.sub(alone, _DATE.sub(full, _HOUR.sub(" ~ ", named or sentence)))
+    marked = re.sub(r" (?=[,.;:])", "", collapse(marked)).lower()
+    if named is not None:
+        clauses = _CLAUSE.split(marked)
+        whole = _whole(marked, days, block, sentence)
+        if not whole and len(clauses) > 1 and all("@" in clause for clause in clauses):
+            read = [_whole(clause, days, block, sentence) for clause in clauses]
+            unread = [clause for clause, known in zip(clauses, read, strict=True) if not known]
+        else:
+            unread = [] if whole else [marked]
+    else:
+        unread = [marked]
+    for clause in unread:
+        numbers = [int(number) for number in re.findall(r"@(\d+)", clause)]
+        of = frozenset(day for number in numbers if (day := days[number]) is not None)
+        soon = clock.soon(clause)
+        block.doubts.append(
+            _Doubt(
+                re.sub(r"@\d+", "@", clause),
+                of | soon,
+                frozenset(loose if numbers else ()),
+                section,
+            )
+        )
+    return named is not None
 
 
 def _whole(marked: str, days: list[date | None], block: _Block, sentence: str) -> bool:
     """Read one clause whole; whether it says something of its days."""
-    numbers = [int(number) for number in re.findall(r"@(\d+)", marked)]
-    named = [days[number] for number in numbers]
+    named = [days[int(number)] for number in re.findall(r"@(\d+)", marked)]
     said = [day for day in named if day is not None]
     if not said or len(said) != len(named):
         return False
-    status = _status(_between(re.sub(r"@\d+", "@", marked)), len(said))
+    status = _status(re.sub(r"@\d+", "@", marked))
     if status is None:
-        if _OTHERWISE.search(marked):
-            block.otherwise |= set(said)
         return False
-    if re.search(r"@\d+ (?:through|thru|to|until|-|\u2013) @\d+", marked):
+    if re.search(r"@\d+,? (?:through|thru|to|-|\u2013) (?:on )?@\d+", marked):
         first, *rest = said
         last = rest[0] if len(rest) == 1 else first
         if not 0 < (last - first).days <= _LONGEST_RANGE:
@@ -431,11 +689,6 @@ def _whole(marked: str, days: list[date | None], block: _Block, sentence: str) -
         block.days.setdefault(day, set()).add(status)
         block.lines.setdefault(day, sentence)
     return True
-
-
-def _between(marked: str) -> str:
-    """A range's or a list's joining word, which is no word of the sentence, taken out."""
-    return re.sub(r"@ (?:through|thru|to|until|-|\u2013) @", "@ @", marked)
 
 
 # --- the article ----------------------------------------------------------------------------------
@@ -460,8 +713,24 @@ _STORY: Final = re.compile(
 _TAGS: Final = frozenset(["h1", "h2", "h3", "h4", "h5", "h6", "p", "li"])
 
 
+_LEADING: Final = re.compile(
+    r"(?:If|Only|Unlike|Like|When|While|Not|No|Neither|Although|Since|Before|After|Once|Nearby|All"
+    r"|Both|Some|Every|Even|Because|With|But|Meanwhile|Officials|Other|Most|Many|Several|Whether"
+    r"|Until|Unless|Also|And|Or|As|At|In|On|For|From|Last|This|Next)\b"
+)
+"""How no school's name begins: the first word of a sentence about one."""
+_BUILDING: Final = re.compile(
+    r"\b(?:GYM|GYMNASIUM|STADIUM|FIELD|CENTER|LIBRARY|OFFICES?|BOARD|ADMINISTRATION|FOUNDATION"
+    r"|POLICE|ATHLETICS|BUS(?:ES)?|TRANSPORTATION|THEATER|AUDITORIUM|SUMMER|EVENTS?)\b"
+)
+
+
 def _school_name(text: str) -> str | None:
     name = text.rstrip(" :")
+    if _LEADING.match(name) or _BUILDING.search(name.upper()):
+        return None
+    if len(re.findall(r"\bC?ISD\b|\bSchool District\b", name, re.IGNORECASE)) > 1:
+        return None
     if len(name) > _LONGEST_NAME or _NAME.fullmatch(name) is None or _DATE.search(name):
         return None
     if re.search(r"\b(?:SCHOOL )?(?:CANCEL|CLOS|DELAY|LIST|UPDATE|STORY|COUNTY\b$)", name.upper()):
@@ -477,13 +746,27 @@ def _heads(node: Node, text: str) -> bool:
         return True
     bold = collapse(" ".join(node_text(part) for part in node.css("strong, b")))
     return bold == text or (
-        node.tag == "p" and len(text) <= _LONGEST_NAME and text[-1] not in ".!?\"'\u201d)"
+        node.tag == "p" and len(text) <= _LONGEST_NAME
+        and text.rstrip(" \"'\u201c\u201d)")[-1:] not in {".", "!", "?"}
         and "@" not in _ALONE.sub("@", _DATE.sub("@", text))
     )  # fmt: skip
 
 
+def _stray(node: Node) -> str:
+    """Words that stand in no paragraph, line or heading (a table's, a box's), else nothing."""
+    above = node.parent
+    while above is not None:
+        if above.tag in _TAGS or above.tag in {"script", "style"}:
+            return ""
+        above = above.parent
+    return collapse(node.text() or "")
+
+
 def _elements(content: Node) -> Iterator[tuple[Node, str]]:
-    for node in content.traverse():
+    for node in content.traverse(include_text=True):
+        if node.tag == "-text" and (words := _stray(node)):
+            yield node, words
+            continue
         if node.tag not in _TAGS:
             continue
         if node.tag == "li" and node.css_first("p, li li, ul, ol") is not None:
@@ -509,6 +792,20 @@ def _sentences(text: str) -> list[str]:
     return [part.replace("\x00", ".") for part in _SENTENCE.split(held)]
 
 
+def _read_about(
+    sentences: Iterable[str], block: _Block, clock: _Clock, section: date | None
+) -> bool:
+    """Read what stands under a district's name, up to a sentence that names someone else.
+    Those after it close nothing, but may still take a closing back. Whether none was named."""
+    ours = True
+    for sentence in sentences:
+        heard = block if ours else _Block(block.name)
+        ours = _read_sentence(sentence, heard, clock, section) and ours
+        if heard is not block:
+            block.doubts += heard.doubts
+    return ours
+
+
 def _blocks(content: Node, clock: _Clock) -> Iterable[_Block]:
     """Every school or district the article says something of, once each."""
     found: dict[str, _Block] = {}
@@ -519,6 +816,9 @@ def _blocks(content: Node, clock: _Clock) -> Iterable[_Block]:
         return found.setdefault(name.casefold(), _Block(name))
 
     for node, text in _elements(content):
+        if node.tag == "-text":  # of no form known here: what comes after it may be another's
+            block = None
+            continue
         dated = _DATE.fullmatch(text.rstrip(" :"))
         if dated is not None:
             section, block = clock.dated(dated), None
@@ -530,18 +830,17 @@ def _blocks(content: Node, clock: _Clock) -> Iterable[_Block]:
         inline = _BEFORE_DASH.fullmatch(text)
         inline_name = _school_name(inline["name"]) if inline is not None else None
         if inline is not None and inline_name is not None:
-            own = of(inline_name)
-            for sentence in _sentences(inline["said"]):
-                _read_sentence(sentence, own, clock, section)
+            _read_about(_sentences(inline["said"]), of(inline_name), clock, section)
             block = None
             continue
         if _heads(node, text):
             block = None
             continue
+        if block is not None:
+            if not _read_about(_sentences(text), block, clock, section):
+                block = None
+            continue
         for sentence in _sentences(text):
-            if block is not None:
-                _read_sentence(sentence, block, clock, section)
-                continue
             story = _STORY.fullmatch(sentence)
             names = _story_names(story["names"]) if story is not None else None
             if story is None or names is None:
@@ -589,18 +888,33 @@ def _krgv_clock(tree: HTMLParser) -> _Clock:
     return _Clock(datetime.fromisoformat(match[1]).replace(tzinfo=_KRGV_CLOCK), None)
 
 
+UNREAD: Final = "See the story"
+"""The status of a district an article names and says nothing plain of. It lights nothing and
+stands against no other list; it is there so that a closing the article no longer says, or takes
+back in words not known here, is a row in new words and goes dark at once."""
+_SUMMER: Final = re.compile(
+    r"\bsummer (?:school|class|program|camp|enrichment|meal|break|activit)", re.IGNORECASE
+)
+"""An article about summer school: the days it names are no school days."""
+
+
 def _article(tree: HTMLParser, content: Node, clock: _Clock) -> Listing:
     heading = tree.css_first("title")
     link = tree.css_first('link[rel="canonical"]')
     address = None if link is None else link.attributes.get("href")
     if not address or not urlsplit(address).scheme:
         raise ShapeError("a station's article without its own address")
+    whole = node_text(content)
+    title = node_text(heading)
+    if _SUMMER.search(f"{title} {whole}") is not None:
+        return listing(VARIANT, [])  # no school day here is lost
     rows: list[ParsedRow] = []
+    others: list[ParsedRow] = []
     for block in _blocks(content, clock):
-        for day, said in sorted(block.days.items()):
-            if len(said) != 1 or day in block.otherwise:
-                continue
-            (status,) = said
+        sure = block.sure()
+        if not sure and (plain := row(block.name, UNREAD, None, {"closure_date": ""})) is not None:
+            others.append(plain)
+        for day, status in sure.items():
             extra: dict[str, JsonScalar] = {
                 "closure_date": day.isoformat(),
                 "line": clip(block.lines[day]),
@@ -609,14 +923,12 @@ def _article(tree: HTMLParser, content: Node, clock: _Clock) -> Listing:
             made = row(block.name, for_day(day, status), None, extra)
             if made is not None:
                 rows.append(made)
-    if not rows:
-        whole = node_text(content)
-        text = f"{node_text(heading)} {whole}"
-        wire = re.match(r"[^()]{0,60}\((?:AP|CNN|Reuters)\)", whole) is not None
-        if not wire and re.search(r"\bsummer\b", text, re.IGNORECASE) is None:
+    if not rows and not others:
+        if re.match(r"[^()]{0,60}\((?:AP|CNN|Reuters)\)", whole) is None:
             raise ShapeError("a closings article in which no closing or delay could be read")
+        return listing(VARIANT, [])
     changed = clock.changed or clock.published
-    return listing(VARIANT, rows).model_copy(update={"list_updated_at": changed})
+    return listing(VARIANT, [*rows, *others]).model_copy(update={"list_updated_at": changed})
 
 
 def parse(body: bytes) -> Listing:
@@ -667,7 +979,7 @@ def mask_body(body: bytes) -> bytes:
         raise ShapeError("not a closings article with a row in it")
     numbers: dict[str, int] = {}
     text: list[str] = []
-    for one in found.rows:
+    for one in (each for each in found.rows if each.status != UNREAD):
         name = f"SYNTHETIC {numbers.setdefault(one.name, len(numbers) + 1)} School District"
         day, _, status = one.status.partition(": ")
         said = "will be closed" if status == "Closed" else "will have a delayed start"

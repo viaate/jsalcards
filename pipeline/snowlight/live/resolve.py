@@ -4,7 +4,8 @@ For each row of a source, in this order (the first failure wins and is counted,
 spec 7.4):
 
 1. **Excluded.** A district site or banner platform, a district-level source (``leaids``), or
-   a list that may not light yet (:data:`~snowlight.live.provenance.NOT_YET_LIT`):
+   a list that may not light yet (:data:`~snowlight.live.provenance.NOT_YET_LIT`,
+   :data:`~snowlight.live.provenance.NOT_YET_LIT_SOURCES`):
    ``EXCLUDED_PLATFORM``. A state board's ``leaids`` are only the districts it is
    counted for (Alabama's and Louisiana's name districts, not one district's notices), so it is
    read as any list. A station that is not active, or whose
@@ -243,6 +244,7 @@ from snowlight.live.provenance import (
     MORNING_LISTS,
     NO_REMOTE_WORD,
     NOT_YET_LIT,
+    NOT_YET_LIT_SOURCES,
     PLATFORM_TYPES,
     WHOLE_LISTS,
     SourceType,
@@ -1561,6 +1563,7 @@ class Resolver:
         if (
             station.platform in EXCLUDED_PLATFORMS
             or station.platform in NOT_YET_LIT
+            or station.id in NOT_YET_LIT_SOURCES
             or (station.leaids and kind is not SourceType.STATE_BOARD)
         ):
             return Derived(withheld=Withheld.EXCLUDED_PLATFORM, source_type=kind.value), ()

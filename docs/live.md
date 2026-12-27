@@ -689,11 +689,20 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
       sitemaps of the other two). Without a closings article in it the read is empty, one request.
       With one, by its title, the newest list is read too, or the newest story when there is no
       list.
-    - A district's sentence is a row only when every word of it is one the adapter knows, it speaks
-      of the whole district's classes, says closed or delayed, and names its day by weekday and
-      date that agree. "May close", "some campuses", "tomorrow", a remote day, another district's
-      name, or a second word for the same day: no row. An article under such a title in which
-      nothing can be read is an error, so that a person reads it.
+    - **Twin Falls' (KMVT) light nothing yet** (`NOT_YET_LIT_SOURCES` in
+      `snowlight/live/provenance.py`): they are read and logged, their rows are held back as
+      `excluded_platform`, and they count for no school in the coverage. One of its stories could be
+      read; three on different days are asked for. The other two are lit.
+    - A district's sentence is a row only when the whole sentence is one of the forms the adapter
+      knows, it speaks of the whole district's classes, says closed or delayed, and names its day by
+      a date with its weekday, which must agree, or its year. "No closures", "may close", "some
+      campuses", "offices", "tomorrow", a remote day or another district's name: no row. Another
+      sentence under the same name that may say otherwise (open, after all, an hour classes begin, a
+      second word for the day) takes the row away. An article under such a title that names no
+      district is an error, so that a person reads it.
+    - A district named without a plain word is a row "See the story" that has no day, lights nothing
+      and stands against no other list. So a closing taken back in any words goes dark at the read
+      that sees the change.
     - Each row lights its own day alone. An article can hold two or three days; a district taken out
       while others of its day stay goes dark (`DAY_LISTS`). An article gone from the index says
       nothing.

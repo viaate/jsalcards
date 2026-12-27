@@ -162,6 +162,19 @@ the sheet tells that moment from a finished one. The sheet held rows of Dec 21, 
 winter break, and none has been read on its own day. Take it out of here once a day's change has
 been seen from start to end and the reader waits out such a moment."""
 
+NOT_YET_LIT_SOURCES: Final = frozenset({"station-articles-kmvt"})
+"""Sources of a lit platform that are read and light nothing all the same, as the platforms of
+:data:`NOT_YET_LIT` do, until enough of their own lists have been read right.
+
+KMVT's closings stories (Twin Falls, Idaho): one of its own could be read, of Dec 4, 2026. A list is
+lit when it was read right on three different days at least (KRGV's and KRIS's were)."""
+
+
+def lights(source_id: str, platform: str) -> bool:
+    """Whether a source's rows may light a school, once they are matched and believed."""
+    return platform not in NOT_YET_LIT and source_id not in NOT_YET_LIT_SOURCES
+
+
 MORNING_KEPT: Final = time(9)
 """The local time of its own day from which a row of :data:`MORNING_LISTS` is kept once seen."""
 
