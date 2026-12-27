@@ -649,7 +649,7 @@ enum AppWords {
     /// Pending: the same, before one is joined.
     static let friendsSchoolNotKept = ShownText("We don’t keep your school with it.")
     /// Pending: over the made-up name.
-    static let friendsYourName = ShownText("Your made-up name")
+    static let friendsYourName = ShownText("Made-up name")
     /// Pending: the button beside it.
     static let friendsPickAnother = ShownText("Pick another")
     /// Pending: the button.

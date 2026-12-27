@@ -303,7 +303,7 @@ pending	proposed by lane real-join, Dec 27, 2026: friends in Call it: for a pers
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: before anything is sent	Your friends will see your pick, your streak and your flakes. We keep them on our server under a made-up name, until you leave or the school year ends.
 pending	proposed by lane real-join, Dec 27, 2026: friends in Call it: the same, before a group is made	We don’t keep your school with it. The link you send does name it. Up to ten people can be in a group.
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the same, before one is joined	We don’t keep your school with it.
-pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: over the made-up name	Your made-up name
+pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: over the made-up name	Made-up name
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button beside it	Pick another
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button	Make a group
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: once the group is there: the title, and the line under it	Your group is ready
