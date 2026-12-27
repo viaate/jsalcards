@@ -12,6 +12,17 @@ From the main chat to the chat on the Mac mini. This adds to HANDOVER.md; its ru
 - Steps 2 to 6 of onescreen/PLAN.md are yours.
 - **Judge every step on the closed iPhone Duo first**, then the open one, then an iPhone 18 Pro. The pictures for the owner show the closed Duo.
 
+## While side/onescreen is not there yet (22:35Z)
+
+It comes today, in the next hours. Nobody can wake you from the main chat, so don't end your turn to wait for it: keep a background loop that looks every five minutes
+(`until git ls-remote --exit-code origin refs/heads/side/onescreen; do sleep 300; done`), and go on when it ends. This file may change too: fetch side/app-handover each time you begin a step.
+Until then, in this order, all of it on your side/mac-app:
+
+1. Take your try out; keep its picture for yourself.
+2. Film the flight back from the whole country on the closed Duo (6582a9a7), frame by frame, and repair what it shows.
+3. Read onescreen/PLAN.md whole, then write down which of your own commits since 3614c194 touch a file it changes, and how each will be joined.
+4. Prepare the parts of steps 2 to 6 that touch neither MapHost, MapFeed, MapScreen nor MapWindow: the Licenses row, `endsAtBar` on My School's page, the tour's and the UI tests' changes of PLAN.md that only rename or drop.
+
 ## Your two repairs from the screen recording: both stay
 
 - 241dd528 (the ground behind goes down with the page): keep it, and hold it with the new stops too: at the row, at the list and while a throw springs back, one panel edge only.
