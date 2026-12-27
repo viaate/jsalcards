@@ -13,6 +13,7 @@
   */
   import './DetailPanel.svelte';
   import type HabitCardType from './HabitCard.svelte';
+  import { habitPlace } from './habit-place.svelte';
   import PanelShell from './PanelShell.svelte';
 
   interface Props {
@@ -80,12 +81,15 @@
       })
       .catch(() => undefined);
   });
+  /** Where the block stands: under the chance, or below its why where it came late. */
+  const drawn = $derived(view.chance === null ? null : view.id);
+  const habitAt = habitPlace(() => drawn);
 </script>
 
 {#snippet habit()}
   {#if HabitCard !== null && view.habit !== undefined}
     {#key view.id}
-      <HabitCard ask={view.habit} name={view.name} {link} />
+      <HabitCard ask={view.habit} name={view.name} {link} onshown={habitAt.shown} />
     {/key}
   {/if}
 {/snippet}
@@ -155,13 +159,14 @@
 
   {#if view.chance !== null}
     <!-- The district's chance, as a school of it shows it (ChanceSection.svelte). -->
-    <ChanceSection chance={view.chance} after={habit} />
+    <ChanceSection chance={view.chance} after={habitAt.low ? undefined : habit} />
   {:else if view.waitLine !== null}
     <!-- No chance only because the file holds no school day ahead yet: when the next one shows. -->
     <p class="block next-chance" data-testid="next-chance">{view.waitLine}</p>
   {/if}
 
-  {#if view.chance === null}{@render (habit as Snippet)()}{/if}
+  <!-- No chance to stand under, or it came late: never above what someone is reading. -->
+  {#if view.chance === null || habitAt.low}{@render (habit as Snippet)()}{/if}
 
   <section class="block" aria-labelledby={view.loading ? undefined : 'district-schools'}>
     {#if view.loading}

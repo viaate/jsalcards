@@ -5,16 +5,22 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { chanceView } from '../../app/chance';
 import type { DistrictView } from '../../app/district';
+import type { SchoolView } from '../../app/school';
+import { A_NOW, A_OUTLOOK, NAMES, ZONE } from '../../app/tests/chance-fixtures';
 import { habitCopy, ladder } from '../../copy-habit';
 import type { Tier } from '../../copy-habit';
 import { shareCopy } from '../../copy-share';
 import { habitPart } from '../../data/habit';
 import type { HabitAsk } from '../../data/habit';
+import DetailPanel from '../DetailPanel.svelte';
 import DistrictPanel from '../DistrictPanel.svelte';
 import HabitCard from '../HabitCard.svelte';
 import type * as HabitCards from '../habit-card';
 import type { HabitOutcome } from '../habit-card';
+import { HABIT_WAIT_MS } from '../habit-place.svelte';
+import { rawProp } from './reactive-props.svelte';
 
 const LINK = 'https://snow.test/?district=9900048';
 /** none and near of 12 days, one pair a tier. */
@@ -322,5 +328,146 @@ describe('the habit block', () => {
       expect(block()).toBeNull();
       expect(asked.filter((url) => url.includes('habits'))).toEqual([]);
     });
+  });
+
+  describe('beside a chance and its why', () => {
+    const chance = chanceView({
+      outlook: A_OUTLOOK,
+      decided: { today: false, tomorrow: false },
+      status: [],
+      district: 'Maple Street',
+      state: 'MO',
+      closings: null,
+      names: NAMES,
+      now: A_NOW,
+      timeZone: ZONE,
+    });
+    const VIEW = {
+      id: '9900048',
+      name: 'Maple Street Schools',
+      state: 'MO',
+      stateName: 'Missouri',
+      campus: null,
+      kind: 'Public school',
+      place: 'Maple City, MO',
+      count: 1,
+      size: '1 school',
+      status: [],
+      updated: null,
+      chance,
+      waitLine: null,
+      tallyLabel: null,
+      counts: [],
+      heading: '1 school',
+      schools: [],
+      facts: [],
+      nearby: [],
+      loading: false,
+    } as unknown as DistrictView & SchoolView;
+    /** The number, the block and the why, in the order they stand on the panel. */
+    const order = (): string[] =>
+      [...document.querySelectorAll('.chance .hero, [data-testid="habit"], .chance .why-card')].map(
+        (one) =>
+          one.classList.contains('hero')
+            ? 'number'
+            : one.classList.contains('why-card')
+              ? 'why'
+              : 'habit',
+      );
+    const settled = async (): Promise<void> => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      flushSync();
+    };
+
+    beforeEach(() => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe = vi.fn();
+          unobserve = vi.fn();
+          disconnect = vi.fn();
+        },
+      );
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const rest = {
+      onclose: () => undefined,
+      link: () => LINK,
+    };
+    for (const [where, put] of [
+      [
+        'school',
+        (props: { view: typeof VIEW }) =>
+          mount(DetailPanel, {
+            target: document.body,
+            props: Object.defineProperties(
+              { ...rest, pinned: false, onpin: () => undefined, view: VIEW },
+              Object.getOwnPropertyDescriptors(props),
+            ),
+          }),
+      ],
+      [
+        'district',
+        (props: { view: typeof VIEW }) =>
+          mount(DistrictPanel, {
+            target: document.body,
+            props: Object.defineProperties(
+              { ...rest, onschool: () => undefined, view: VIEW },
+              Object.getOwnPropertyDescriptors(props),
+            ),
+          }),
+      ],
+    ] as const) {
+      const open = (view: typeof VIEW): ((next: typeof VIEW) => void) => {
+        const { props, set } = rawProp('view', view);
+        component = put(props);
+        flushSync();
+        return set;
+      };
+
+      it(`stands right under the number in a ${where}’s panel, where its row is soon in`, async () => {
+        answers = () => fileOf('9900048', 5);
+        open({ ...VIEW, habit: askOf({ whose: 'district' }) });
+        await shown();
+        expect(order()).toEqual(['number', 'habit', 'why']);
+        // Nothing moves it once it is there.
+        await new Promise((resolve) => setTimeout(resolve, HABIT_WAIT_MS + 100));
+        flushSync();
+        expect(order()).toEqual(['number', 'habit', 'why']);
+      });
+
+      it(`comes in below the why of a ${where}’s panel where its row is late, and stays there for that visit`, async () => {
+        let answer: () => void = () => undefined;
+        const late = new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        vi.mocked(globalThis.fetch).mockImplementation(async () => {
+          await late;
+          return fileOf('9900048', 5);
+        });
+        const view = { ...VIEW, habit: askOf({ whose: 'district' }) };
+        const set = open(view);
+        await new Promise((resolve) => setTimeout(resolve, HABIT_WAIT_MS + 50));
+        expect(order()).toEqual(['number', 'why']);
+        const why = document.querySelector('.why-card');
+        answer();
+        await shown();
+        expect(order()).toEqual(['number', 'why', 'habit']);
+        // The why is the one that was there: nobody's place in it is lost.
+        expect(document.querySelector('.why-card')).toBe(why);
+        // A new forecast of the same place leaves it where it is.
+        set({ ...view });
+        await settled();
+        expect(order()).toEqual(['number', 'why', 'habit']);
+        // Another place starts anew.
+        set({ ...view, id: '9900175' });
+        await vi.waitFor(() => {
+          expect(order()).toEqual(['number', 'habit', 'why']);
+        });
+      });
+    }
   });
 });

@@ -15,14 +15,18 @@
     name: string;
     link?: (() => string | null) | undefined;
     loadCards?: () => Promise<typeof HabitCards>;
+    /** Called once its row is in and it is on the panel. */
+    onshown?: () => void;
   }
-  let { ask, name, link, loadCards = () => import('./habit-card') }: Props = $props();
+  let { ask, name, link, loadCards = () => import('./habit-card'), onshown }: Props = $props();
 
   let habit = $state.raw<Habit | null>(null);
   $effect(() => {
     let left = false;
     void readHabit(ask).then((found) => {
-      if (!left) habit = found;
+      if (left) return;
+      habit = found;
+      if (found !== null) onshown?.();
     });
     return () => {
       left = true;

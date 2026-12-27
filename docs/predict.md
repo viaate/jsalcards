@@ -3687,6 +3687,11 @@ district called strict, a district of the two states with no row), is not shown.
 for one and nothing of the block is on the page. The block's code comes with the first panel that has
 a place for it, and the picture's with the press on "Show a friend"; the first script holds neither.
 
+**A late block stands below the why.** The block's place is right under the chance. Where its row is not
+in a second after the chance is drawn, it comes in below the why instead, for as long as the panel shows
+that place, so it never pushes down what someone is reading (`web/src/ui/habit-place.svelte.ts`). The why
+itself takes the counts in when they come: the text of its row, and at times the headline, changes then.
+
 **When it says nothing.** A place without a row gets no block and no word on why. Neither is there one:
 
 * on a past day of the map, and while the panel is loading;

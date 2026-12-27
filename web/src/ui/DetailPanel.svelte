@@ -6,6 +6,7 @@
   import { shareCopy } from '../copy-share';
   import type { CardKind } from '../copy-share';
   import ChanceSection from './ChanceSection.svelte';
+  import { habitPlace } from './habit-place.svelte';
   import PanelShell from './PanelShell.svelte';
   import { COPIED_MS } from './share';
   import type { Snippet } from 'svelte';
@@ -193,6 +194,9 @@
       })
       .catch(() => undefined);
   });
+  /** Where the block stands: under the chance, or below its why where it came late. */
+  const drawn = $derived(view.chance === null ? null : view.id);
+  const habitAt = habitPlace(() => drawn);
 
   async function shareCard(kind: CardKind): Promise<void> {
     if (busy) return;
@@ -246,7 +250,7 @@
 {#snippet habit()}
   {#if HabitCard !== null && view.habit !== undefined}
     {#key view.id}
-      <HabitCard ask={view.habit} name={view.name} {link} />
+      <HabitCard ask={view.habit} name={view.name} {link} onshown={habitAt.shown} />
     {/key}
   {/if}
 {/snippet}
@@ -391,7 +395,7 @@
 
   {#if view.chance !== null}
     <!-- A chance to give: the section says the status, then the chance (ChanceSection.svelte). -->
-    <ChanceSection chance={view.chance} after={habit} />
+    <ChanceSection chance={view.chance} after={habitAt.low ? undefined : habit} />
   {:else if view.status.length > 0}
     <section class="block status" aria-label={copy.detail.status}>
       {#each view.status as line, n (n)}
@@ -425,7 +429,8 @@
     <p class="block next-chance" data-testid="next-chance">{view.waitLine}</p>
   {/if}
 
-  {#if view.chance === null}{@render (habit as Snippet)()}{/if}
+  <!-- No chance to stand under, or it came late: never above what someone is reading. -->
+  {#if view.chance === null || habitAt.low}{@render (habit as Snippet)()}{/if}
 
   {#if view.season !== undefined && view.season !== null}
     <!-- The school's days this school year, as the season file counts them (data/season.ts). -->
