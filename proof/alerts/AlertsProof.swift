@@ -305,16 +305,32 @@ final class AlertsProof: XCTestCase {
         tour("notice-leave", ["-tour.screen", "settings", "-tour.notice", "plain"], 2)
         allow()
         sleep(15)
-        for (kind, name) in [("plain", "Lincoln High"), ("picture", "Maple Street School")] {
+        for (kind, name) in [("plain", "Lincoln High"), ("picture", "Maple Street School"), ("jpeg", "Maple Street School"), ("typed", "Maple Street School")] {
             tour("notice-\(kind)", ["-tour.screen", "settings", "-tour.notice", kind], 2)
             XCUIDevice.shared.press(.home)
             let own = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Buses run snow routes' AND label CONTAINS %@", name)).firstMatch
             XCTAssertTrue(own.waitForExistence(timeout: 30), "the alert, \(kind)")
+            sleep(1)
             shot("notice-\(kind)")
-            say("the alert \(kind): \(own.exists ? own.label : "none")")
-            print(own.exists ? own.debugDescription.prefix(3000) : "")
-            sleep(8)
+            say("the alert \(kind): \(own.exists ? own.label : "none"), pictures in it \(own.exists ? own.descendants(matching: .image).count : -1)")
+            // Held, it opens, with its picture large.
+            if own.exists {
+                own.press(forDuration: 1.2)
+                sleep(3)
+                shot("notice-\(kind)-held")
+                say("held, \(kind): pictures on the screen \(board.images.count)")
+                print("PROOF tree " + board.debugDescription.replacingOccurrences(of: "\n", with: " / ").suffix(7000))
+                board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+                sleep(1)
+                XCUIDevice.shared.press(.home)
+            }
+            sleep(6)
         }
+        // On the Lock Screen, all of them.
+        lock()
+        shot("notice-lock")
+        unlock()
+        tour("notice-after", ["-tour.screen", "settings", "-tour.notice", "plain"], 3)
     }
 
     private enum Way: String { case old, young, no }

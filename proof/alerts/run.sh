@@ -17,10 +17,9 @@ CORE=ios/SnowlightCore/Sources/SnowlightCore/Files
 sed -i '' 's#^private let siteDataFolder = .*#private let siteDataFolder = "http://127.0.0.1:8123/data/"#' "$CORE/SiteFiles.swift"
 sed -i '' -e 's#^private let firstLiveRoot = .*#private let firstLiveRoot = "http://127.0.0.1:8123/v1/"#' -e 's#^private let secondLiveRoot = .*#private let secondLiveRoot = "http://127.0.0.1:8123/second/v1/"#' "$CORE/LiveAddress.swift"
 [ "$(cat "$ADDRESS" "$CORE/SiteFiles.swift" "$CORE/LiveAddress.swift" | grep -c 'http://127.0.0.1:812')" = 4 ] || { echo "::error::the addresses were not changed"; exit 1; }
-# A simulator Apple gives no address says so to the app. It then goes on with a made-up one (all sevens), which the server's log shows.
-NOTICES=ios/SnowlightKit/Sources/SnowlightKit/Alerts/PhoneNotices.swift
-[ "$(grep -c 'AlertsDesk.shared.hear(address: nil)' "$NOTICES")" = 1 ] || { echo "::error::PhoneNotices.swift has another line"; exit 1; }
-sed -i '' 's/AlertsDesk.shared.hear(address: nil)/AlertsDesk.shared.hear(address: Data(repeating: 0x77, count: 32))/' "$NOTICES"
+# Apple gives a simulator on a rented Mac no address and says nothing either. The app is handed a made-up one (all sevens) three seconds after it
+# asked, which the server's log shows. The rest is as on a phone. And three more ways to put a picture beside an alert (picture.py).
+python3 proof/alerts/picture.py || exit 1
 /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" ios/Card/Opens.plist || exit 1
 cp proof/alerts/project-proof.yml ios/
 (cd ios && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project-proof.yml) || exit 1
@@ -82,6 +81,7 @@ notes
 kill "$SERVER" "$FILES"
 cat out/server.txt
 xcrun simctl spawn "$UDID" log show --last 60m --style compact --predicate 'process BEGINSWITH "Snowlight" AND (messageType == error OR messageType == fault)' 2>/dev/null | tail -200 > out/errors.txt
+xcrun simctl spawn "$UDID" log show --last 60m --style compact --info --debug --predicate '(process == "SpringBoard" OR process == "usernotificationsd" OR process == "Snowlight") AND (eventMessage CONTAINS[c] "attachment" OR eventMessage CONTAINS[c] "thumbnail")' 2>/dev/null | cut -c1-600 | head -400 > out/attachments.txt
 xcrun simctl spawn "$UDID" log show --last 60m --style compact --predicate 'process == "SnowlightAlerts" OR eventMessage CONTAINS[c] "service extension" OR (process == "liveactivitiesd" AND eventMessage CONTAINS "snowlight")' 2>/dev/null | cut -c1-500 | head -200 > out/part.txt
 find "$HOME/Library/Logs/DiagnosticReports" -name "Snowlight*" -print -exec cp {} out/ \;
 grep -iE "storm card|notice|picture was" out/notes.txt | sort | uniq -c | head -40
