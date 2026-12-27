@@ -291,7 +291,8 @@ test.describe('the open site', () => {
     // A person meets the live map first, then the states, above the lines for tools.
     await expect(still.locator('main a')).toHaveText(['Live map', 'Schools by state']);
     await still.getByRole('link', { name: 'Schools by state' }).click();
-    await expect(still.locator('h1')).toHaveText('Schools by state');
+    await expect(still.locator('h1')).toHaveText('School closings near you');
+    await expect(still.locator('h2').first()).toHaveText('Schools by state');
     await still.goBack();
     expect(still.url()).toBe(`${site}${guess}`);
     await plain.close();
