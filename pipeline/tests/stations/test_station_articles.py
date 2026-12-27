@@ -545,7 +545,7 @@ def test_today_in_an_article_with_no_time_of_change_may_be_any_day_since() -> No
     assert said(parse(krgv(head(ALDER), closed, changed))) == []
 
 
-def test_a_long_sentence_costs_no_time() -> None:
+def test_a_long_sentence_no_form_reads_speed() -> None:
     """A sentence no form reads is given up on at once, however its known words repeat."""
     words = ("all ", "the ", "district ", "classes and ", "offices, ", "due to weather ", "on @ ")
     start = perf_counter()
