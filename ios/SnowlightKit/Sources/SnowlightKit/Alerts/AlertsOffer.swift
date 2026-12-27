@@ -9,6 +9,7 @@ struct AlertsOffer: View {
     @State private var asksAge = false
     @Environment(\.onGlass) private var onGlass
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         if desk.isOffered {
@@ -17,7 +18,7 @@ struct AlertsOffer: View {
                     AlertsLine(text: line)
                         .padding(.bottom, 8)
                 }
-                HStack(spacing: 4) {
+                buttons {
                     if let title = desk.model.turnOn {
                         turnOn(title)
                     } else if let title = desk.model.openSettings {
@@ -29,7 +30,7 @@ struct AlertsOffer: View {
                         ShownLabel(desk.model.notNow)
                             .typeStyle(.subStrong)
                             .foregroundStyle(Color.token(.ink2))
-                            .padding(.horizontal, desk.model.turnOn == nil && desk.model.openSettings == nil ? 0 : 12)
+                            .padding(.horizontal, (desk.model.turnOn == nil && desk.model.openSettings == nil) || textSize.isAccessibilitySize ? 0 : 12)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -50,6 +51,14 @@ struct AlertsOffer: View {
                 desk.turnOn(answer)
             }
         }
+    }
+
+    /// Side by side; the largest words stand under each other, or they would break inside a word.
+    private var buttons: AnyLayout {
+        if textSize.isAccessibilitySize {
+            return AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+        }
+        return AnyLayout(HStackLayout(spacing: 4))
     }
 
     private func turnOn(_ title: ShownText) -> some View {

@@ -156,6 +156,10 @@ struct AgeSheet: View {
     /// 0 for none picked.
     @State private var year = 0
 
+    /// The whole question's own height, "Not now" too, which the sheet takes: half of a small iPhone is less.
+    @State private var tall: CGFloat?
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -203,11 +207,26 @@ struct AgeSheet: View {
             .padding(.bottom, 12)
             .frame(maxWidth: CGFloat(ContentLayout.readableLimit))
             .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                tall = height
+            }
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(Color.token(.page))
-        .presentationDetents([.medium, .large])
+        .presentationDetents(heights)
         .presentationDragIndicator(.visible)
+    }
+
+    private var heights: Set<PresentationDetent> {
+        if textSize.isAccessibilitySize {
+            return [.large]
+        }
+        guard let height = tall else {
+            return [.medium, .large]
+        }
+        return [.height(height), .large]
     }
 
     private func wheel(_ name: ShownText, _ picked: Binding<Int>, @ViewBuilder rows: () -> some View) -> some View {
