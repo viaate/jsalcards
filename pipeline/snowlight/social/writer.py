@@ -5,7 +5,8 @@ Both calls go through the official ``anthropic`` SDK (``client.messages.create``
 the JSON the schema names). A ``refusal`` or ``max_tokens`` stop, or an answer that is not
 the schema, is a failed attempt. :class:`Writer` makes at most :data:`MAX_CALLS` calls in a
 run, each capped at :data:`MAX_TOKENS` tokens, and the SDK retries nothing
-(``max_retries=0``), so a run's spend is bounded by those two numbers.
+(``max_retries=0``), so a run's spend is bounded by those two numbers. Each whole answer is over
+in :data:`ANSWER_SECONDS` (:class:`Timed`); one that is not is a failed attempt too.
 
 The flow (:func:`draft`): write, stating the day's model fact
 (:func:`snowlight.social.rules.model_fact_for`: the LIVE model facts in turn); check it with
@@ -28,8 +29,11 @@ from datetime import date
 from typing import Any, Final, Literal
 
 import anthropic
+import httpx
+import httpx2
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from snowlight import bounded
 from snowlight.social.content import Content, Image
 from snowlight.social.rules import (
     CALL_SIGN,
@@ -51,6 +55,9 @@ ATTEMPTS: Final = 2
 FATAL: Final = frozenset({400, 401, 403, 404})
 """Anthropic answers no second try can change: a bad request, a bad or disabled key, or an
 unknown model id."""
+ANSWER_SECONDS: Final = 60.0
+"""The most one whole answer may take. A run's four calls are then over in 4 minutes, so a post that
+comes of them still finds time to be sent (:data:`snowlight.social.post.REFRESH_BY`)."""
 PROBLEM_CHARS: Final = 200
 """The most of one of Haiku's problem lines that is kept (shown to the writer and logged)."""
 
@@ -197,6 +204,31 @@ class AnswerError(RuntimeError):
 
 class FatalAnswerError(AnswerError):
     """The API refused the call in a way no retry can change (:data:`FATAL`)."""
+
+
+class Timed(httpx2.BaseTransport):
+    """The SDK's requests on a :class:`snowlight.bounded.Client`: the SDK's own ``timeout`` holds
+    for one read of the socket, so an answer that drips never meets it. The SDK takes only a client
+    of ``httpx2``, the HTTP library it comes with, so each request and answer is handed over."""
+
+    def __init__(self, client: bounded.Client) -> None:
+        self._client = client
+
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+        try:
+            with self._client.stream(
+                request.method,
+                str(request.url),
+                headers=request.headers.raw,
+                content=request.read(),
+            ) as answer:
+                body = b"".join(answer.iter_raw())  # as sent: the SDK's side unpacks it
+        except httpx.TimeoutException as error:
+            raise httpx2.ReadTimeout(str(error), request=request) from error
+        return httpx2.Response(answer.status_code, headers=answer.headers.raw, content=body)
+
+    def close(self) -> None:
+        self._client.close()
 
 
 class Writer:
