@@ -31,10 +31,9 @@ public enum AgeAnswer: Equatable, Hashable, Sendable {
 
     /// From the month and the year someone was born in, on the phone's own day. The day of the month is not asked, so in
     /// the month of the 13th birthday the answer is still a no: it may not have come yet. Unknown for a month that is
-    /// none, one still to come, and a zone not known.
+    /// none and one still to come.
     public init(month: Int, year: Int, at now: Int64, zone: Data) {
-        guard month >= 1, month <= 12, let name = String(data: zone, encoding: .utf8), let today = schoolToday(now, name),
-              let parts = localDateParts(today) else {
+        guard month >= 1, month <= 12, let parts = AgeAnswer.today(at: now, zone: zone) else {
             self = .unknown
             return
         }
@@ -44,6 +43,14 @@ public enum AgeAnswer: Equatable, Hashable, Sendable {
             return
         }
         self = months > AgeAnswer.least * 12 ? .old : .young
+    }
+
+    /// The phone's own day, or UTC's where its zone has a name that is not on the site's list ("GMT", "Asia/Kolkata"): nobody
+    /// is left without the question for that. Where the two days differ, UTC's month may begin some hours early, and then
+    /// the birthday month is as good as over.
+    static func today(at now: Int64, zone: Data) -> (year: Int64, month: Int64, day: Int64)? {
+        let named: String? = String(data: zone, encoding: .utf8).flatMap { schoolToday(now, $0) }
+        return (named ?? schoolToday(now, "UTC")).flatMap { localDateParts($0) }
     }
 
     /// The key of the settings store it is kept under.

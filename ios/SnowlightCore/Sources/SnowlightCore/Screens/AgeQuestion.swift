@@ -27,9 +27,9 @@ public struct AgeQuestion: Equatable, Sendable {
     /// How many years back it goes.
     static let yearsBack: Int64 = 110
 
-    /// Nil where the phone's zone is not known, and so not its year.
+    /// Nil where the clock is no time at all.
     public init?(at now: Int64, zone: Data) {
-        guard let name = String(data: zone, encoding: .utf8), let today = schoolToday(now, name), let parts = localDateParts(today) else {
+        guard let parts = AgeAnswer.today(at: now, zone: zone) else {
             return nil
         }
         title = AppWords.ageAsks
