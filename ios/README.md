@@ -352,6 +352,10 @@ change rarely.
   Where a test failed, the script prints what the app noted of itself: also each finger the map and the panels were
   told of, how late, and where the map came to rest (`Tour.noteTouch`, `Tour.noteMapDrag`, debug builds only), so a tap or a drag
   that did nothing can be told from one the app never heard.
+  Twice one did nothing, and the cause is not found: a tap on the saved schools' grabber (run 51974105922) and a drag of
+  the map on a new, slow simulator (run 51995454863), both before the app noted this. Neither came back: 50 more of the
+  first test alone, and 21 more runs of all the map's taps, each on a new simulator. One finger there was heard 1.9 s late (run
+  52005591213), and the map's engine moves only while it hears a finger move.
 - **`ios-store.yml`, iOS store** (macOS). On a push to the branch `release/ios` of this repository and on
   nothing else: signs the app and sends it to Apple ("To the App Store", below). While its secrets are not
   set it says so in one line and ends green.
