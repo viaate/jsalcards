@@ -29,7 +29,7 @@ import { RELEASED_HOLD, holdUsername, legacySalt, usableUsername } from './names
 import { eraseGoogle, revokeAt } from './google';
 import { eraseNotify } from './notify';
 import { eraseTrips } from './trips';
-import { secretEqual } from './util';
+import { secretEqual, utcDay } from './util';
 import * as v from './validate';
 
 const LOGIN_WINDOW = 15 * 60 * 1000;
@@ -176,11 +176,6 @@ export async function giveJoinNumber(
     env.DB.prepare('SELECT join_number FROM users WHERE id = ?1').bind(user.id),
   ]);
   return results[3]?.results[0]?.join_number ?? null;
-}
-
-/** The UTC day of a time, for the per-network sign-up counts. */
-function utcDay(now: number): string {
-  return new Date(now).toISOString().slice(0, 10);
 }
 
 export async function signup(env: Env, request: Request, now: number): Promise<Response> {
@@ -544,10 +539,9 @@ export async function deleteMe(env: Env, request: Request, now: number): Promise
 }
 
 function schoolOf(item: unknown): SavedSchool {
-  const id = v.isRecord(item) ? v.schoolId(item.id) : null;
-  const name = v.isRecord(item) ? v.plain(item.name, 1, 120) : null;
-  if (id === null || name === null) throw new HttpError(400, 'bad_schools');
-  return { id, name };
+  const school = v.schoolOf(item);
+  if (school === null) throw new HttpError(400, 'bad_schools');
+  return school;
 }
 
 /**
