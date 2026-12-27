@@ -138,6 +138,8 @@ struct WhyPage: View {
             // iOS 27 draws a hard band with a line under the bar by itself; iOS 26 fades, as this asks for.
             .scrollEdgeEffectStyle(.soft, for: .top)
             .modifier(KeepsScroll(kept))
+            // The map's color stays behind the bar, down to under the title's second line.
+            .modifier(ClockVeil(.mapBg, inset: insets.top, whole: 0.85))
             .ignoresSafeArea()
         }
     }

@@ -1390,6 +1390,7 @@ Duo `duo-closed-light-myschool-why` (`tour-chance`). The last four were first dr
 no school) what is scrolled up fades out before it reaches the clock and the battery (`Panel/ClockVeil.swift`): the page's own color lies
 behind them once the page is scrolled, and nothing of it is there at rest.
 
+The Why page has such a color behind its bar too, the map's, down to under the title's second line: iOS's own fade let the big title run into the day.
 Under the Why page's bar the page asks for iOS's soft fade (`.scrollEdgeEffectStyle(.soft, for: .top)`).
 iOS 26 fades there by itself; iOS 27, left to itself, drew a flat band that ended in a line 115.7 pt down,
 on all three of its Why pictures. With the soft fade there is no line: on the three of iOS app run 51689163344
