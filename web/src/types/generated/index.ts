@@ -2713,8 +2713,8 @@ export type HeldRow = readonly [
 ];
 
 /**
- * @minItems 7
- * @maxItems 7
+ * @minItems 9
+ * @maxItems 9
  */
 export type HistoryRow = readonly [
   unit: StandingIndex,
@@ -2724,6 +2724,8 @@ export type HistoryRow = readonly [
   storm_warning_after: number,
   other_warning: StandingPoints,
   other_warning_after: number,
+  advisory_start: number,
+  warning_start: number,
 ];
 
 /**

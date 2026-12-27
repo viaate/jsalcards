@@ -119,8 +119,8 @@
       "type": "array"
     },
     "HistoryRow": {
-      "maxItems": 7,
-      "minItems": 7,
+      "maxItems": 9,
+      "minItems": 9,
       "prefixItems": [
         {
           "$ref": "#/$defs/StandingIndex",
@@ -154,6 +154,18 @@
           "maximum": 100,
           "minimum": 0,
           "title": "other_warning_after",
+          "type": "integer"
+        },
+        {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "advisory_start",
+          "type": "integer"
+        },
+        {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "warning_start",
           "type": "integer"
         }
       ],

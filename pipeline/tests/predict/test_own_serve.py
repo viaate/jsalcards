@@ -481,7 +481,13 @@ def test_the_standing_file_says_each_district_s_own_points(
     parts, model = moved
     assert model.steps is not None
     assert world.plain.steps is not None
-    history = {row[0]: row[1:] for row in model.steps.file.history}
+    history = {row[0]: row[1:7] for row in model.steps.file.history}
+    # ... and where its days from the class levels start without them.
+    warning = CLASSES.index("warning")
+    for line in model.steps.file.history:
+        assert line[7] == model.steps.served[line[0], CLASSES.index("advisory")]
+        assert line[8] == model.steps.served[line[0], warning]
+        assert line[8] == round(100 * float(world.plain.p[line[0], SITUATION_POSITION["ice"]]))
     change = np.round(100 * (model.p - world.plain.p)).astype(int)
     ice = SITUATION_POSITION["ice"]
     for i in range(len(world.state)):
@@ -507,6 +513,12 @@ def test_the_standing_file_says_each_district_s_own_points(
         model.steps, file=model.steps.file.model_copy(update={"history": wrong})
     )
     assert any("history" in problem for problem in problems_of(world, spoiled_))
+    # Nor one whose rows name another start.
+    other = tuple((*row[:8], row[8] + 1) for row in rows)
+    spoiled_ = dataclasses.replace(
+        model.steps, file=model.steps.file.model_copy(update={"history": other})
+    )
+    assert any("another start" in problem for problem in problems_of(world, spoiled_))
 
 
 def test_the_standing_file_without_the_part_is_what_it_was(world: World) -> None:
@@ -518,10 +530,10 @@ def test_the_standing_file_without_the_part_is_what_it_was(world: World) -> None
     assert off.file.to_json_bytes() == data
     count = len(world.state)
     for rows in (
-        ((count, 1, 1, 1, 1, 1, 1),),
-        ((1, 0, 0, 0, 0, 0, 0),),
-        ((1, -1, -1, 0, 0, 0, 0),),
-        ((2, 1, 1, 1, 1, 1, 1), (1, 1, 1, 1, 1, 1, 1)),
+        ((count, 1, 1, 1, 1, 1, 1, 25, 57),),
+        ((1, 0, 0, 0, 0, 0, 0, 25, 57),),
+        ((1, -1, -1, 0, 0, 0, 0, 25, 57),),
+        ((2, 1, 1, 1, 1, 1, 1, 25, 57), (1, 1, 1, 1, 1, 1, 1, 25, 57)),
     ):
         with pytest.raises(ValueError, match=r"history|greater"):
             StandingFile.model_validate({**dict(world.plain.steps.file), "history": rows})
@@ -643,7 +655,8 @@ def test_a_day_with_no_snow_or_ice_alert_is_byte_for_byte_the_same(told: Told) -
 
 def test_a_day_s_start_is_the_one_without_the_part_and_its_own_points(told: Told) -> None:
     """The page takes the points of the standing file's ``history`` out of a day's ``base`` and
-    has the day as it is without the part."""
+    has the day as it is without the part: a day from the class levels less the start its row
+    names, whether it is one right after a day without school or not."""
     files = {
         key.rsplit("/", 1)[1].removesuffix(".json"): json.loads(data)
         for _, key, data in told.on.host.log
@@ -661,8 +674,11 @@ def test_a_day_s_start_is_the_one_without_the_part_and_its_own_points(told: Told
                 row = rows.get(i, (i, 0, 0, 0, 0, 0, 0))
                 if after.get("alert_over") or a.get("kind") != "class":
                     continue
-                own = row[1:3] if (b.get("weather") or b.get("alert")) == "advisory" else row[3:]
+                advisory = (b.get("weather") or b.get("alert")) == "advisory"
+                own = row[1:3] if advisory else row[3:7]
                 assert by_points in own, (i, a, b, row)
+                if len(row) > 7:
+                    assert by_points == b["points"] - row[7 if advisory else 8], (i, a, b, row)
                 found += by_points != 0
     assert found > 50
 

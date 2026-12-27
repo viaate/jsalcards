@@ -234,12 +234,19 @@ type HistoryRow = tuple[
     Annotated[Annotated[int, Field(ge=0, le=100)], Field(title="storm_warning_after")],
     Annotated[StandingPoints, Field(title="other_warning")],
     Annotated[Annotated[int, Field(ge=0, le=100)], Field(title="other_warning_after")],
+    Annotated[Annotated[int, Field(ge=0, le=100)], Field(title="advisory_start")],
+    Annotated[Annotated[int, Field(ge=0, le=100)], Field(title="warning_start")],
 ]
 """What a district's own history adds to the start of its day, in points already in the day's
 ``base``: [unit, an advisory day, one right after its own day without school, a winter storm
 warning day, one right after, an ice storm, blizzard or lake effect snow warning day, one right
-after]. A day right after is never lowered. Nothing of it is in a cold day, nor in a day its
-state's record does not count (a district with ``why.base.record`` on its other days)."""
+after, then where its days from the class levels start without it: an advisory day, a warning
+day]. A day right after is never lowered. Nothing of it is in a cold day, nor in a day its
+state's record does not count.
+
+A day of a state's own record (``state_record``) says which of the first six it has by its alert
+and its ``after``. A ``class`` day does not say whether it is one right after, nor whether it is
+one its state's record leaves out, so its own points are its ``base`` less the start here."""
 
 
 class StandingSums(CompactModel):
@@ -358,7 +365,7 @@ class StandingFile(CompactModel):
             b[0] <= a[0] for a, b in pairwise(self.history)
         ):
             raise ValueError("standing: history rows are sorted, unique, named")
-        if not all(any(row[1:]) for row in self.history):
+        if not all(any(row[1:7]) for row in self.history):
             raise ValueError("standing: a history row that moves nothing")
         for klass in ("advisory", "warning"):
             usual, alone = getattr(self.usual, klass), getattr(self.alone, klass)

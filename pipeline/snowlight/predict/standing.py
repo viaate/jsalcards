@@ -441,11 +441,18 @@ def build(inputs: Inputs, directory: DirectoryStamp, generated: datetime) -> Bui
     )
 
 
-def with_history(built: Built, rows: Sequence[HistoryRow], starts: npt.NDArray[np.int64]) -> Built:
+type Moves = tuple[int, int, int, int, int, int, int]
+"""A district and what its own history adds to its six kinds of day (:data:`HistoryRow`)."""
+
+
+def with_history(built: Built, rows: Sequence[Moves], starts: npt.NDArray[np.int64]) -> Built:
     """``built`` with what each district's own history adds to its days
-    (:mod:`snowlight.predict.own_part`), and so its own stamp; as it is where that is nothing.
-    ``starts``: :attr:`Built.starts`."""
-    moved = tuple(row for row in rows if any(row[1:]))
+    (:mod:`snowlight.predict.own_part`) and the class starts they are added to, and so its own
+    stamp; as it is where that is nothing. ``starts``: :attr:`Built.starts`."""
+    levels = built.served[:, [CLASSES.index(klass) for klass in SNOW_CLASSES]]
+    moved: tuple[HistoryRow, ...] = tuple(
+        (*row, int(levels[row[0], 0]), int(levels[row[0], 1])) for row in rows if any(row[1:])
+    )
     if not moved:
         return built
     body = StandingFile.model_validate({**dict(built.file), "history": moved})
@@ -492,7 +499,7 @@ def full_records_read(warn: Callable[[str], None]) -> Mapping[str, Mapping[str, 
     try:
         return full_records()
     except (ValueError, OSError) as error:  # StateRecordError and FullRecordError are ValueErrors
-        warn(f"the complete records were not read, so no habit box shows one: {error}")
+        warn(f"the complete records were not read, so no page shows one: {error}")
         return {}
 
 
@@ -597,15 +604,20 @@ def _level_of(alpha: float, tau: float, nodes: int, offset: float) -> float:
 
 def _history_problems(built: Built) -> list[str]:
     """Each district's ``history`` on top of its served class level must give what its day starts
-    from (:attr:`Built.starts`)."""
+    from (:attr:`Built.starts`), and its own class starts must be those served."""
     history = {row[0]: row for row in built.file.history}
     if built.starts is None:
         return ["a history with nothing to check it against"] if history else []
     problems: list[str] = []
     for i, starts in enumerate(built.starts.tolist()):
-        row = history.get(i, (i, 0, 0, 0, 0, 0, 0))
-        for klass, start, points in zip(SNOW_CLASSES, starts, (row[1], row[5]), strict=True):
-            if start >= 0 and int(built.served[i, CLASSES.index(klass)]) + points != start:
+        served = [int(built.served[i, CLASSES.index(klass)]) for klass in SNOW_CLASSES]
+        row = history.get(i, (i, 0, 0, 0, 0, 0, 0, *served))
+        if list(row[7:]) != served:
+            problems.append(f"district {i}: its history is on another start")
+        for klass, start, level, points in zip(
+            SNOW_CLASSES, starts, served, (row[1], row[5]), strict=True
+        ):
+            if start >= 0 and level + points != start:
                 problems.append(f"district {i} {klass}: its history does not add up")
     return problems
 
