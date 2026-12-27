@@ -17,3 +17,11 @@
 **The test `testAStartOfflineAfterNotNow`:** the ui job passed on edc6b04 and on 8decb9c. In 30 more starts on 8decb9c it failed once, the first start on a new simulator, with another line: "Not now closes Pick". Pick had closed, but one look at the screen took 19 seconds of the test's 20. So the first start on a new simulator seems to stand still for a while; whether that is the app or the test's tool is not known. The job "alerts, again" on 8decb9c is green although that start failed: its script ended with exit 0. That is repaired in 16cfc31, which makes six such first starts and writes down what the app's main thread does.
 
 **side/real-alerts** is at 16cfc31, its checks are running. It is not ready to merge: turning on, an alert with a school's own picture and the offer on My School are not proven yet. The job "alerts, run" failed on edc6b04 and 8decb9c.
+
+## Added on December 27, 00:20 UTC: the age commit
+
+**The age question is changed as you allowed: commit `94be2df` on side/real-alerts.** It stands alone and holds the whole change: `State/AgeTalk.swift` and its tests in the core, `Age/AgeWait.swift`, `Age/AgeSheet.swift`, the stand-ins for pictures (`Tour/TourAge.swift`), the held texts in `tools/check-ios.mjs`, and the README row. It also touches `Alerts/AlertsDesk.swift`, which only side/real-alerts has: at the join, leave that part here.
+
+- With no answer in six seconds and nothing of iOS's on the screen, the app asks itself. Time under iOS's own question does not count.
+- iOS's late "too young" wins: the question closes, and what was turned on goes off again. A late "old enough" changes nothing.
+- Tests with a stand-in tool: never answers; answers after 10 seconds (both ways); answers while iOS's question is up; is closed without an answer. All core tests pass on Linux with Swift 6.3.3, in both time zones. **The screen part is not built on a Mac yet**: GitHub's Macs have been busy since 22:16 UTC.
