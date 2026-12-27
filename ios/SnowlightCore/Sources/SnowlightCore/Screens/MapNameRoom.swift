@@ -46,6 +46,14 @@ public struct MapNameRoom: Equatable, Sendable {
         return to - taken * max(0, 1 - max(0, away - MapCardPlace.gap) / MapNameRoom.slide)
     }
 
+    /// How wide a name of that width is over a school at that height, and where it starts: over the middle of its school,
+    /// moved in from the room's ends.
+    public func name(width: Double, x: Double, y: Double) -> (width: Double, start: Double) {
+        let end = self.end(y: y)
+        let whole = min(width, max(0, end - from))
+        return (width: whole, start: max(from, min(end - whole, x - whole / 2)))
+    }
+
     /// Whether a school at that point has its name over it.
     public func holds(x: Double, y: Double) -> Bool {
         let over = Bands.length(Band.calloutLift) + Bands.length(Band.calloutHeight)

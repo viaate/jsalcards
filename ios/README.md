@@ -2991,7 +2991,7 @@ no school is picked.
 `project.yml` whole (XcodeGen's `include`) with the targets of the two extensions, the widgets' and, from
 `project-card.yml`, the live card's ("The live card in Messages" below), and adds to the app's own target
 four things: the two extensions, the entitlements file with the group, and the app's own address and the group's name
-(`Card/Opens.plist`). It makes a project of its own,
+(`Card/Opens.plist`, which stands in for `App/Info.plist` and so says its one key too). It makes a project of its own,
 `ios/SnowlightWithWidget.xcodeproj` (git-ignored). `widget.lock` holds all of that line by line. In an app without
 that Info.plist line there is no shared folder, and nothing of this is done.
 
@@ -3223,7 +3223,7 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 | `Text/LiveCardView.swift` | the card, 240 points broad and 262 high, the same in a light and a dark chat. It keeps one height through all it says and gets higher with the phone's text; from the accessibility sizes on, what is one line in the snow stands in two. Messages keeps the height a bubble once had: where the text was made larger since, the card takes the largest size it has room for there (`CardPlan`) |
 | `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
 | `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads of each school with a card, the drawings |
-| `Card/Opens.plist` | the app's own address, for the tap |
+| `Card/Opens.plist` | the app's own address, for the tap; and the one key of `App/Info.plist`, whose place it takes |
 
 **What the simulator showed, and what it cannot.** On a Mac at GitHub (iOS 26.5, a made-up school, files served there):
 
@@ -3587,7 +3587,8 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
 | `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
 | `Screens/MapZoomed.swift` | where the pins of the schools found stand over the country behind a panel once a tap has zoomed it in |
-| `State/MapMoved.swift`, `Map/MapPad.swift` | the map behind a panel once a hand has moved it: where the school's marker and callout then are, the camera kept for another window, and the round button back; and the piece of a phone's page through which that map hears the fingers |
+| `State/MapMoved.swift`, `Map/MapPad.swift` | the map behind a panel once a hand has moved it: how far the map has carried the school's marker, the camera kept for another window, and the round button back; and the piece of a phone's page through which that map hears the fingers |
+| `Map/MapCarried.swift`, `Map/MapHomeName.swift` | what a page draws at the school, carried by the map: My School's and Call it's marker with its stem, its callout and the friends round it; and the Map tab's name over its marker |
 | `Map/MapTaps.swift`, `Map/MapCards.swift`, `Map/MapCardView.swift` | the tap, the open card, and the card drawn |
 | `Map/MapScreen.swift`, `Map/MapControls.swift`, `Map/SchoolMap.swift` | the Map tab's page, its fades, pill, buttons and key; the map behind My School and Call it |
 
@@ -3644,11 +3645,31 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   fingers and a double tap zoom it, with the engine's own recognizers and so the same speed, glide and limits; it turns and tilts
   no more than the Map tab's. The page's scroll lies over it, so its empty top is a view that hands the map its
   fingers and lets no drag of the scroll or the panel begin with one of them (`Map/MapPad.swift`). The school's marker and
-  callout are the page's, not the map's: they are placed anew from the camera of each frame the map draws
-  (`MapTrack`, `MovedMarker`), and slide under the panel and out of the window with it. No page is made
-  again for that, and nothing is told or drawn while the map rests.
+  callout are the page's, not the map's, and the map carries them (next), so they slide under the panel and out of the
+  window with it.
+- *What is drawn at the school stands still on the map*, not one frame behind a finger, a throw or a pinch. The page draws the
+  marker, its stem, its callout and the friends round it once, at its own point for the school, in a view of its own
+  (`MapCarried`). As the engine starts to draw a frame, on the main thread, the host asks it where the school is in that very
+  frame and moves the view by the whole way, in whole pixels (`MapHost.carry`, `CarriedWay`): one layer has another place, and
+  nothing is published, laid out or drawn again. What kept the callout between the window's edges at rest goes along as it is.
+  At rest the way is nothing, so the drawing is to the pixel where the page has it, also before the map has drawn. The Map tab's
+  name goes the same way.
+- *The map and those views reach the screen together.* On its own the engine shows a frame as soon as the GPU has it, one frame before
+  or after the views. While it has an annotation view of its own it waits, and shows its Metal layer in the views' transaction
+  (`presentsWithTransaction`; MapLibre 7.1.0, `updatePresentsWithTransaction` in `MLNMapView.mm`), and it has no other switch for
+  that. So the host gives it one, empty and out of every tap's reach, at a place no map here shows (`MapHost.tie`). The price: the main thread
+  waits each frame until the GPU has taken the work. The engine turns it off while its view is in no window, and on again, itself.
+  The drawing itself is no annotation view: those lie under the fade at the window's top and out of VoiceOver's
+  sight, and are found by a query of what is drawn, which fails now and then and has nothing before the style is read.
+- *What the pages still hear of a moved map* (`MapTrack`): that it is moved, and where the marker is each time the map has come to
+  rest. Both are for the button back alone. Nothing is told per frame.
+- *120 frames a second.* An iPhone gives an app 60 unless its Info.plist says `CADisableMinimumFrameDurationOnPhone`. Xcode has
+  no setting for that key, so it is in `App/Info.plist`, which Xcode's own keys are added to, and in `Card/Opens.plist`, which takes its place
+  in the projects with the extensions (`check-ios`, rule `map.rate`; `tools/build.sh` and `tools/widget-check.sh` read it in the
+  built app). The engine asks for frames also while nothing moves, so the host has it ask for all the display has only while the
+  map moves, and for 60 at rest (`MapHostWatch.pace`).
 - *The way back* is one round button, with the locate mark, over the credit at the right ("Back to your school" for
-  VoiceOver). It is there only while a hand has moved the map, steps over the callout where that comes by
+  VoiceOver). It is there only while a hand has moved the map, stands over the callout where that has come to rest at its place
   (`MapBack`), and flies the map back, or cuts for a person who asked for less motion. A moved place is kept while the app
   runs, over the tabs and a fold; another home school or a new start begins at the school.
 - *A tap on the map behind My School* that means a school opens its card, or comes closer to several, as on the
@@ -3681,7 +3702,7 @@ credit is the second, and the globe under it, above), which the map's data asks 
 their words, and the buttons then stand below the pill's second. Every light on the map is a
 round one in its status's color: the four shapes are the key's. The quiet rings of a later day's
 closings, the states' names and the schools' names are not drawn. On the Map tab the chosen school has its marker and,
-over it, its name with the same chip My School's map has (`Map/MapHomeName.swift`), which goes where the map carries the marker and takes no touch;
+over it, its name with the same chip My School's map has (`Map/MapHomeName.swift`), which the map carries with the marker (above) and which takes no touch;
 it is hidden while it would run under the pill, the key or the sheet, and beside the round buttons it slides aside and ends before
 them (`MapNameRoom`).
 
@@ -3778,7 +3799,7 @@ finger (`-tour.moved <down>,<left>`): `light-myschool-moved`, the marker and cal
 `dark-myschool-away`, the school out of sight, each with the button back. `UITests/MapMoveTests.swift` moves it by
 hand: a drag on the map, one right over the panel's edge and one by the grabber, a pinch and a double tap, the
 button, a tap on a school and on empty map, the other tabs and Call it, each time asking where the
-callout and the panel then are. A
+callout and the panel then are; and after the drag it taps a light where it is only if it has gone as far as the callout. A
 fifth test in `MapTapTests` taps the ground over the panel where there is no live map, then the card of the schools around: each
 opens the Map tab. No picture shows the real tiles: only a phone does.
 
