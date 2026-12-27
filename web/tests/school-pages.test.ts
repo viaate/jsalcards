@@ -1369,7 +1369,7 @@ describe('sitemaps, links and titles', () => {
           linked.set(href, from);
         } else {
           expect(href, file).toMatch(
-            /^(?:\/|\/\?(?:school|district)=\w+|\/\?privacy|\/\?terms|\/favicon-32\.v2\.png|\/pages\/page\.[0-9a-f]{10}\.css)$/u,
+            /^(?:\/|\/\?(?:school|district)=\w+|\/\?near|\/\?privacy|\/\?terms|\/favicon-32\.v2\.png|\/pages\/page\.[0-9a-f]{10}\.css)$/u,
           );
         }
       }

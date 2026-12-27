@@ -329,6 +329,9 @@ function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {
   return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time></p>`;
 }
 
+/** "Show my area", the map's own button as a link to /?near (app/near-link.ts). */
+const AREA_BUTTON = `<p class="area">${link('/?near', copy.map.locate)}</p>`;
+
 /**
  * A section of dated lines, the chance's one plain reason where it has one, and their time, or
  * the words pointing to the live map; then `after`, a sentence that holds either way.
@@ -672,6 +675,7 @@ export function statePage(state: StateEntry, css: string): string {
     .join('');
   const body = [
     `<h1>${escapeHtml(pagesFormat.schoolsIn(state.name))}</h1>`,
+    AREA_BUTTON,
     postedSection(state.posted),
     state.privates.length === 0
       ? ''
@@ -712,8 +716,10 @@ export function indexPage(states: readonly StateEntry[], schools: number, css: s
     here: pagesCopy.schools,
   };
   const body = [
-    `<h1>${escapeHtml(pagesCopy.schoolsByState)}</h1>`,
-    `<ul>${states.map((state) => listItem(state.path, state.name, [format.schools(state.schools)])).join('')}</ul>`,
+    `<h1>${escapeHtml(pagesCopy.nearYou)}</h1>`,
+    `<p>${escapeHtml(pagesCopy.nearYouLine)}</p>`,
+    AREA_BUTTON,
+    `<section><h2>${escapeHtml(pagesCopy.schoolsByState)}</h2><ul>${states.map((state) => listItem(state.path, state.name, [format.schools(state.schools)])).join('')}</ul></section>`,
   ].join('');
   return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
 }
@@ -739,6 +745,7 @@ li{margin:4px 0}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}
 dt{color:#bbb}
 dd{margin:0}
+.area a{display:inline-block;padding:10px 20px;border-radius:999px;background:#fff;color:#000;font-weight:600;text-decoration:none}
 .map a{display:inline-block;padding:8px 0;font-weight:600}
 footer{margin-top:32px;padding-top:16px;border-top:1px solid #333;font-size:14px;color:#bbb}
 `;

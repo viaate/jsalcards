@@ -28,6 +28,9 @@ const DOT = ' · ';
 export const pagesCopy = /* @__PURE__ */ deepFreeze({
   schools: 'Schools',
   schoolsByState: 'Schools by state',
+  /** The list of states' own heading, and the line under it, over the button to /?near. */
+  nearYou: 'School closings near you',
+  nearYouLine: 'See which schools near you are closed, delayed or remote.',
   liveMap: 'Live map',
   privacy: 'Privacy',
   terms: 'Terms',

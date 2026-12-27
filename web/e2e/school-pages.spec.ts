@@ -317,8 +317,22 @@ test.describe('the open site', () => {
     await expect(page).toHaveTitle(
       /^Shawnee Mission Public Schools, KS: school closings and snow day chance \| Snowlight$/u,
     );
-    await page.goto(`${site}/schools/ks/`);
-    await expect(page).toHaveURL(`${site}/`);
+    // A state's page and the list of states keep people: each has a button to the map of their area.
+    for (const address of ['/schools/ks/', '/schools/']) {
+      await page.goto(`${site}${address}`);
+      await expect(page.getByRole('link', { name: 'Show my area' })).toHaveAttribute(
+        'href',
+        '/?near',
+      );
+      expect(page.url()).toBe(`${site}${address}`);
+    }
+    await page.getByRole('link', { name: 'Show my area' }).click();
+    // Nothing answers the question here: the map says to type a town instead.
+    await expect(page.locator('.search-input')).toHaveAttribute(
+      'placeholder',
+      'Type your town or ZIP code',
+      { timeout: 90_000 },
+    );
     await page.goto(`${site}${EAST}`);
     await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=201164001574`);
     // The map names the open school in the tab's title, as the school's own page does.

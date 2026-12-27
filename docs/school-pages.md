@@ -8,8 +8,8 @@ district, each state and each state's private schools, with the sitemaps, `robot
 
 | Address | What it is |
 |---|---|
-| `/schools/` | every state |
-| `/schools/<st>/` | a state: what is closed (below), then its districts (and any public school outside one) |
+| `/schools/` | "School closings near you": the button "Show my area" to `/?near` (below), then every state |
+| `/schools/<st>/` | a state: the same button, what is closed (below), then its districts (and any public school outside one) |
 | `/schools/<st>/private/` | a state's private schools, with what is closed among them |
 | `/schools/<st>/<name>-<NCES id>/` | a school |
 | `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it |

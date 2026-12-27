@@ -430,3 +430,16 @@ describe('every page is a few clicks from the list of states', () => {
     for (const file of pages) expect(clicks.get(file), file).toBeLessThanOrEqual(4);
   });
 });
+
+describe('/schools/ and the states lead to the map of their area', () => {
+  it('puts one button to /?near at the top of /schools/ and of each state', () => {
+    const button = '<a href="/?near">Show my area</a>';
+    for (const file of ['schools/index.html', 'schools/ks/index.html']) {
+      const html = small({}).get(file) ?? '';
+      expect(html.split(button), file).toHaveLength(2);
+      expect(html.indexOf(button), file).toBeLessThan(html.indexOf('<section>'));
+    }
+    const list = small({}).get('schools/index.html') ?? '';
+    expect(list.indexOf(button)).toBeLessThan(list.indexOf('href="/schools/ks/"'));
+  });
+});
