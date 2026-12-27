@@ -19,7 +19,7 @@ import { parsePredictions, sameStamp } from '../data/school-day.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { chanceBlock, liveContext, statusBlock } from './lines.ts';
 import type { Block } from './lines.ts';
-import { isoOf } from './render.ts';
+import { answerOf, isoOf } from './render.ts';
 
 /** How often a shown page reads the live files again. */
 export const REFRESH_MS = 5 * 60_000;
@@ -78,6 +78,23 @@ function replace(main: Element, heading: string, block: Block | null, missing: s
   }
 }
 
+/** The page's first sentence, for `status`: written again, or gone where it can say nothing. */
+function answer(main: Element, status: Block | null): void {
+  const name = main.querySelector('h1')?.textContent ?? '';
+  const text = answerOf(name, status);
+  let line = main.querySelector('p.answer');
+  if (text === null) {
+    line?.remove();
+    return;
+  }
+  if (line === null) {
+    line = main.ownerDocument.createElement('p');
+    line.className = 'answer';
+    main.querySelector('p.kind')?.after(line);
+  }
+  if (line.textContent !== text) line.textContent = text;
+}
+
 /**
  * The page's status and chance worked out again from `files` at `now`. Nothing changes unless
  * both files are for the page's directory (the school's time zone and its decided days come from
@@ -104,6 +121,7 @@ export function refresh(
   const context = liveContext({ closings, predictions, builtAt: now }, stamp);
   const status = statusBlock(context, school, district);
   const chance = chanceBlock(context, school, district);
+  answer(main, status);
   replace(main, pagesCopy.latestStatus, status, pagesCopy.statusMissing);
   replace(main, pagesCopy.chance, chance, pagesCopy.chanceMissing);
   return true;

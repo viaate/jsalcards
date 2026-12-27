@@ -144,6 +144,19 @@ describe('the refresh (src/pages/live.ts)', () => {
     return doc;
   }
 
+  it('writes the first sentence again with the status, and takes it away where nothing can be said', () => {
+    const doc = eastPage();
+    const answer = (): string | null | undefined =>
+      doc.querySelector('p.kind + p.answer')?.textContent.replace(/\u00a0/gu, ' ');
+    expect(answer()).toBe('Shawnee Mission East High is closed Tue, Dec 1.');
+    refresh(doc, NEWER, AT, STAMP);
+    expect(answer()).toBe('Shawnee Mission East High has a delayed start Tue, Dec 1.');
+    refresh(doc, NEWER, new Date('2026-12-01T15:00:00Z'), STAMP);
+    expect(answer()).toBeUndefined();
+    refresh(doc, NEWER, AT, STAMP);
+    expect(answer()).toBe('Shawnee Mission East High has a delayed start Tue, Dec 1.');
+  });
+
   it('leaves a section built from the same file as built, its reason and all', () => {
     const doc = withReason();
     const before = doc.body.innerHTML;

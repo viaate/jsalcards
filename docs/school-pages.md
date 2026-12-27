@@ -44,6 +44,14 @@ indexed", Dec 5). There is no section where the standing file could not be read,
 directory than the predictions file's (or that file for another than the pages'), or says
 nothing of the district.
 
+The first sentence of a school's, a district's and a state's page says whether it is closed, with
+its day ("Alder Valley is closed Tue, Dec 1."), for the day and the next one the lines under it
+give (`copy-pages.ts` `answer`, `stateAnswer`); where the page points to the live map there is none.
+Titles say what people type: "School closings in Kansas today and tomorrow", and for a district its
+town and state, "school closings today and tomorrow, snow day chance" ("closings" alone where its
+name has "School" in it). No title has a date, and only titles and descriptions say "today" or
+"tomorrow". A district's page also names the towns and counties its schools are in.
+
 A state's page starts with what is closed (`posted.ts`): by day, every district and every school
 outside one with a closing, delay, early dismissal or remote day posted for today, the next school
 day or a later one, each linked, with its status, and the closings file's `Updated` time. Each
@@ -176,7 +184,7 @@ roots and the directory's stamp; about 43 kB, 15 kB gzipped). The map's scripts 
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
 cannot be reached), when the page is shown and then every 5 minutes while it is, and works the
-status and chance lines out again with the build's own rules (`web/src/pages/lines.ts`) at the
+status and chance lines, and the first sentence, out again with the build's own rules (`web/src/pages/lines.ts`) at the
 visitor's time, each with its `Updated` time. Until both files are read, and while either is for
 another directory than the page's, the page stays as built, and so does a section whose file is
 the one it was built from (its reason under the chance too). A section from a newer file says

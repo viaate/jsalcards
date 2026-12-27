@@ -315,7 +315,7 @@ test.describe('the open site', () => {
       timeout: 90_000,
     });
     await expect(page).toHaveTitle(
-      /^Shawnee Mission Public Schools, KS: school closings and snow day chance \| Snowlight$/u,
+      /^Shawnee Mission Public Schools, KS: closings today and tomorrow, snow day chance \| Snowlight$/u,
     );
     // A state's page and the list of states keep people: each has a button to the map of their area.
     for (const address of ['/schools/ks/', '/schools/']) {

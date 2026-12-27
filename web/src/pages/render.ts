@@ -15,7 +15,7 @@ import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
 import type { Block } from './lines.ts';
-import { byCounty, LIST_WHOLE, postLine, postText, saidDays } from './posted.ts';
+import { byCounty, LIST_WHOLE, postLine, postText, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, StatePosts, UnitPosts } from './posted.ts';
 import { INDEX_PATH } from './slug.ts';
 
@@ -90,6 +90,10 @@ export interface DistrictEntry extends DistrictRef {
   /** What each of its schools has posted, by its position, where not all have the same. */
   readonly memberPosts: ReadonlyMap<number, UnitPosts>;
   readonly near: readonly NearDistrict[];
+  /** The town most of its schools are in, every town and every county they are in, by name. */
+  readonly town: string | null;
+  readonly towns: readonly string[];
+  readonly counties: readonly string[];
   readonly status: Block | null;
   readonly chance: Block | null;
   /** Its own past winters (history.ts), or null for none. */
@@ -158,7 +162,11 @@ export function schoolDescription(school: SchoolEntry): string {
 }
 
 export function districtTitle(district: DistrictEntry): string {
-  return pagesFormat.districtTitle(labelOf(district.name, district.extra), district.state);
+  const { name, town, state } = district;
+  // Its town, where its name does not say it: "Bath Community Schools, MI".
+  const place =
+    town === null || name.toLowerCase().includes(town.toLowerCase()) ? state : `${town}, ${state}`;
+  return pagesFormat.districtTitle(labelOf(name, district.extra), place);
 }
 
 export function districtDescription(district: DistrictEntry): string {
@@ -329,8 +337,27 @@ function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {
   return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time></p>`;
 }
 
+/** The page's first sentence, or nothing where it cannot say. */
+function answerLine(text: string | null): string {
+  return text === null ? '' : `<p class="answer">${escapeHtml(text)}</p>`;
+}
+
+/** Whether a school or a district is closed, from its status block. */
+export function answerOf(name: string, status: Block | null): string | null {
+  const days = status?.days ?? [];
+  return days.length === 0 ? null : pagesFormat.answer(name, days);
+}
+
 /** "Show my area", the map's own button as a link to /?near (app/near-link.ts). */
 const AREA_BUTTON = `<p class="area">${link('/?near', copy.map.locate)}</p>`;
+
+/** A section of facts, each a label and its value as markup; nothing where there are none. */
+function factsSection(heading: string, facts: readonly (readonly [string, string])[]): string {
+  if (facts.length === 0) return '';
+  return `<section><h2>${escapeHtml(heading)}</h2><dl>${facts
+    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`)
+    .join('')}</dl></section>`;
+}
 
 /**
  * A section of dated lines, the chance's one plain reason where it has one, and their time, or
@@ -514,6 +541,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
   const body = [
     `<h1>${escapeHtml(school.name)}</h1>`,
     `<p class="kind">${kind}</p>`,
+    answerLine(answerOf(school.name, school.status)),
     blockSection(pagesCopy.latestStatus, school.status, pagesCopy.statusMissing),
     blockSection(
       pagesCopy.chance,
@@ -528,11 +556,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     `<p class="map">${link(`/?school=${school.id}`, pagesFormat.openOnMap(school.name))}</p>`,
     nearSection(school.near),
     pastSection(school.past),
-    facts.length === 0
-      ? ''
-      : `<section><h2>${escapeHtml(pagesCopy.about)}</h2><dl>${facts
-          .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`)
-          .join('')}</dl></section>`,
+    factsSection(pagesCopy.about, facts),
     school.nearby.length === 0
       ? ''
       : `<section><h2>${escapeHtml(pagesCopy.nearby)}</h2><ul>${school.nearby
@@ -601,14 +625,28 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     ],
     here: district.name,
   };
+  const { towns, counties } = district;
+  const facts: [string, string][] = [];
+  if (towns.length > 0)
+    facts.push([
+      towns.length === 1 ? pagesCopy.town : pagesCopy.towns,
+      escapeHtml(towns.join(', ')),
+    ]);
+  if (counties.length > 0)
+    facts.push([
+      counties.length === 1 ? pagesCopy.county : pagesCopy.counties,
+      escapeHtml(counties.join(', ')),
+    ]);
   const body = [
     `<h1>${escapeHtml(district.name)}</h1>`,
-    `<p class="kind">${escapeHtml(pagesFormat.districtIn(district.stateName))}</p>`,
+    `<p class="kind">${escapeHtml(pagesFormat.districtIn(district.town === null ? district.stateName : `${district.town}, ${district.state}`))}</p>`,
+    answerLine(answerOf(district.name, district.status)),
     blockSection(pagesCopy.latestStatus, district.status, pagesCopy.statusMissing),
     blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
     `<p class="map">${link(`/?district=${district.id}`, pagesFormat.openOnMap(district.name))}</p>`,
     nearSection(district.near),
     pastSection(district.past),
+    factsSection(pagesCopy.aboutDistrict, facts),
     `<section><h2>${escapeHtml(pagesFormat.schoolsIn(district.name))}</h2>${memberItems(district.members, district.memberPosts)}</section>`,
   ].join('');
   return page(
@@ -674,7 +712,8 @@ export function statePage(state: StateEntry, css: string): string {
     .map((district) => listItem(district.path, district.name, [format.schools(district.schools)]))
     .join('');
   const body = [
-    `<h1>${escapeHtml(pagesFormat.schoolsIn(state.name))}</h1>`,
+    `<h1>${escapeHtml(pagesFormat.closingsIn(state.name))}</h1>`,
+    answerLine(stateAnswer(state.posted, state.name, false)),
     AREA_BUTTON,
     postedSection(state.posted),
     state.privates.length === 0
@@ -700,9 +739,10 @@ export function privatePage(state: StateEntry, css: string): string {
     here: pagesCopy.privateSchools,
   };
   const body = [
-    `<h1>${escapeHtml(pagesFormat.privateIn(state.name))}</h1>`,
+    `<h1>${escapeHtml(pagesFormat.privateClosingsIn(state.name))}</h1>`,
+    answerLine(stateAnswer(state.privatePosted, state.name, true)),
     postedSection(state.privatePosted),
-    memberItems(state.privates),
+    `<section><h2>${escapeHtml(pagesFormat.privateIn(state.name))}</h2>${memberItems(state.privates)}</section>`,
   ].join('');
   return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
 }
@@ -745,6 +785,7 @@ li{margin:4px 0}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}
 dt{color:#bbb}
 dd{margin:0}
+.answer{margin:12px 0}
 .area a{display:inline-block;padding:10px 20px;border-radius:999px;background:#fff;color:#000;font-weight:600;text-decoration:none}
 .map a{display:inline-block;padding:8px 0;font-weight:600}
 footer{margin-top:32px;padding-top:16px;border-top:1px solid #333;font-size:14px;color:#bbb}

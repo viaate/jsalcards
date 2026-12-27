@@ -78,6 +78,8 @@ export interface Block {
 export interface PostedDay {
   readonly day: LocalDate;
   readonly status: StatusKey | null;
+  /** How many of a district's schools have it, of how many, where not all do. */
+  readonly some?: readonly [some: number, all: number];
 }
 
 /** The live inputs with the zones read from the predictions file, for one directory. */

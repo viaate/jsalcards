@@ -431,15 +431,124 @@ describe('every page is a few clicks from the list of states', () => {
   });
 });
 
-describe('/schools/ and the states lead to the map of their area', () => {
+const answerIn = (html: string): string | null =>
+  /<p class="answer">(.*?)<\/p>/u.exec(html)?.[1]?.replace(/\u00a0/gu, ' ') ?? null;
+const head = (html: string, tag: 'title' | 'h1'): string =>
+  new RegExp(`<${tag}>(.*?)</${tag}>`, 'u').exec(html)?.[1] ?? '';
+
+describe('titles and first sentences answer the question', () => {
+  const storm = small({
+    [TODAY]: [
+      { school: 0, status: 0 },
+      { school: 1, status: 0 },
+      { school: 3, status: 1 },
+      { school: 5, status: 2 },
+    ],
+    [TOMORROW]: [
+      { school: 3, status: 3 },
+      { school: 4, status: 3 },
+    ],
+  });
+
+  it('says of a district and a school whether they are closed, with the day', () => {
+    expect(answerIn(page(storm, 'districts/ks/alder'))).toBe(
+      'Alder Valley is closed Tue, Dec 1. It has no closing, delay or remote day posted for Wed, Dec 2.',
+    );
+    expect(answerIn(page(storm, 'districts/ks/birch'))).toBe(
+      '1 of 2 schools in Birch Creek has a delayed start Tue, Dec 1. It has an early dismissal Wed, Dec 2.',
+    );
+    expect(answerIn(page(storm, 'schools/ks/alder-high'))).toBe('Alder High is closed Tue, Dec 1.');
+    expect(answerIn(page(storm, 'schools/ks/cedar-hill'))).toBe(
+      'Cedar Hill Academy has a remote day Tue, Dec 1.',
+    );
+    expect(answerIn(page(small({}), 'districts/ks/alder'))).toBe(
+      'Alder Valley has no closing, delay or remote day posted for Tue, Dec 1 or Wed, Dec 2.',
+    );
+    // The first sentence of its page, above its status and everything else.
+    const html = page(storm, 'districts/ks/alder');
+    expect(html.indexOf('class="answer"')).toBeLessThan(html.indexOf('<section>'));
+  });
+
+  it('counts a state’s districts and schools for each day', () => {
+    expect(answerIn(storm.get('schools/ks/index.html') ?? '')).toBe(
+      'On Tue, Dec 1, 2 school districts and 1 school in Kansas have a closing, delay or remote day posted. ' +
+        'On Wed, Dec 2, 1 school district in Kansas has a closing, delay or remote day posted.',
+    );
+    expect(answerIn(storm.get('schools/ks/private/index.html') ?? '')).toBe(
+      'On Tue, Dec 1, 1 private school in Kansas has a closing, delay or remote day posted. ' +
+        'No private school in Kansas has a closing, delay or remote day posted for Wed, Dec 2.',
+    );
+    expect(answerIn(small({}).get('schools/ks/index.html') ?? '')).toBe(
+      'No school in Kansas has a closing, delay or remote day posted for Tue, Dec 1 or Wed, Dec 2.',
+    );
+  });
+
+  it('answers nothing without the live files, nor from old ones', () => {
+    for (const change of [{ closings: null }, { builtAt: new Date('2026-12-01T13:31:00Z') }]) {
+      for (const [file, html] of small({ [TODAY]: [{ school: 0, status: 0 }] }, change)) {
+        expect(html, file).not.toContain('class="answer"');
+      }
+    }
+  });
+
+  it('names the town and the state in a district’s title, and never “school” twice', () => {
+    const world: World = {
+      districts: [
+        { id: '2000001', name: 'Alder Valley' },
+        { id: '2000002', name: 'Birch Creek Schools' },
+        { id: '2000003', name: 'Clover Unified' },
+      ],
+      schools: [
+        { name: 'One', district: 0, city: 'Fernside', county: 'Aspen County' },
+        { name: 'Two', district: 0, city: 'Fernside', county: 'Beech County' },
+        { name: 'Three', district: 0, city: 'Elmwick', county: 'Aspen County' },
+        { name: 'Four', district: 1, city: 'Birch Creek' },
+        { name: 'Five', district: 2, city: 'Clover' },
+      ],
+    };
+    const files = build(madeInputs(world, MORNING, { [TODAY]: [{ school: 3, status: 0 }] }));
+    const alder = page(files, 'districts/ks/alder');
+    expect(head(alder, 'title')).toBe(
+      'Alder Valley, Fernside, KS: school closings today and tomorrow, snow day chance | Snowlight',
+    );
+    expect(alder).toContain('School district in Fernside, KS');
+    expect(lines(section(alder, 'About the district'))).toEqual([
+      'About the district',
+      'Towns',
+      'Elmwick, Fernside',
+      'Counties',
+      'Aspen County, Beech County',
+    ]);
+    const birch = page(files, 'districts/ks/birch');
+    expect(head(birch, 'title')).toBe(
+      'Birch Creek Schools, KS: closings today and tomorrow, snow day chance | Snowlight',
+    );
+    expect(answerIn(birch)).toBe(
+      'Birch Creek Schools are closed Tue, Dec 1. They have no closing, delay or remote day posted for Wed, Dec 2.',
+    );
+    expect(head(page(files, 'districts/ks/clover'), 'title')).toMatch(/^Clover Unified, KS: /u);
+  });
+
+  it('says the words people type on the states’ pages and on /schools/, with no date in any title', () => {
+    const state = storm.get('schools/ks/index.html') ?? '';
+    expect(head(state, 'title')).toBe('School closings in Kansas today and tomorrow | Snowlight');
+    expect(head(state, 'h1')).toBe('School closings in Kansas');
+    const list = storm.get('schools/index.html') ?? '';
+    expect(head(list, 'title')).toBe('School closings near you, state by state | Snowlight');
+    expect(head(list, 'h1')).toBe('School closings near you');
+    for (const [file, html] of storm) {
+      if (file.endsWith('.html')) expect(head(html, 'title'), file).not.toMatch(/Dec|202\d/u);
+    }
+  });
+
   it('puts one button to /?near at the top of /schools/ and of each state', () => {
     const button = '<a href="/?near">Show my area</a>';
     for (const file of ['schools/index.html', 'schools/ks/index.html']) {
-      const html = small({}).get(file) ?? '';
+      const html = storm.get(file) ?? '';
       expect(html.split(button), file).toHaveLength(2);
       expect(html.indexOf(button), file).toBeLessThan(html.indexOf('<section>'));
     }
-    const list = small({}).get('schools/index.html') ?? '';
+    const list = storm.get('schools/index.html') ?? '';
     expect(list.indexOf(button)).toBeLessThan(list.indexOf('href="/schools/ks/"'));
   });
 });

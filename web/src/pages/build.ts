@@ -233,6 +233,24 @@ function mostOf(values: readonly (string | null)[]): string | null {
   return sorted[0]?.[0] ?? null;
 }
 
+/** Where a district's schools are: an online school's address is an office, so it counts only alone. */
+function placesOf(
+  members: readonly SchoolEntry[],
+): Pick<DistrictEntry, 'town' | 'towns' | 'counties'> {
+  const placed = members.filter((school) => school.kind !== 'virtual');
+  const schools = placed.length > 0 ? placed : members;
+  const every = (values: readonly (string | null)[]): string[] =>
+    [...new Set(values.filter((value): value is string => value !== null))].sort((a, b) =>
+      a.localeCompare(b, 'en'),
+    );
+  const towns = schools.map((school) => school.city);
+  return {
+    town: mostOf(towns),
+    towns: every(towns),
+    counties: every(schools.map((school) => school.county)),
+  };
+}
+
 /** A page's file under the out dir: "schools/ca/x-1/index.html" for "/schools/ca/x-1/". */
 function fileOf(page: string): string {
   return `${page.replace(/^\//u, '')}index.html`;
@@ -461,6 +479,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       members: (members.get(index) ?? []).slice().sort(byName),
       memberPosts,
       near: districtNear.get(index) ?? [],
+      ...placesOf(members.get(index) ?? []),
       status: districtBlock(posts),
       chance: chanceBlock(context, null, index, null, null, posts?.settled ?? null),
       past: districtPast(index, districtUnit(ref, alike).name),

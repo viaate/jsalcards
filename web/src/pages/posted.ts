@@ -19,7 +19,7 @@ import { pagesFormat } from '../copy-pages.ts';
 import type { LocalDate } from '../types/generated/index.ts';
 import { closingsAt, nextDay, postedRows, rowDetail, rowReason } from './lines.ts';
 import { schoolZoneOf, statusAt, statusKey } from './lines.ts';
-import type { Block, LiveContext } from './lines.ts';
+import type { Block, LiveContext, PostedDay } from './lines.ts';
 
 const DOT = ' · ';
 
@@ -165,8 +165,40 @@ export function districtBlock(unit: UnitPosts | null): Block | null {
     at: unit.at,
     generatedAt: unit.generatedAt,
     timeZone: unit.timeZone,
-    days: rows.map((row) => ({ day: row.day, status: row.status })),
+    days: [...new Set(rows.map((row) => row.day))].map((day) => mostPosted(unit, day)),
   };
+}
+
+/** The status most of a district's schools have that day, for its first sentence. */
+function mostPosted(unit: UnitPosts, day: LocalDate): PostedDay {
+  const [most] = unit.posts
+    .filter((post) => post.day === day)
+    .sort(
+      (a, b) => b.count - a.count || STATUS_KEYS.indexOf(a.status) - STATUS_KEYS.indexOf(b.status),
+    );
+  if (most === undefined) return { day, status: null };
+  const { status, count, of } = most;
+  return count < of ? { day, status, some: [count, of] } : { day, status };
+}
+
+/**
+ * A state's first sentence, or its private schools': for today and the next school day, how many
+ * districts and schools outside one have something posted. Null where no page may say.
+ */
+export function stateAnswer(
+  posted: StatePosts | null,
+  state: string,
+  privates: boolean,
+): string | null {
+  if (posted === null) return null;
+  return pagesFormat.stateAnswer(
+    state,
+    posted.days.slice(0, 2).map(({ day, entries }) => {
+      const districts = entries.filter(({ unit }) => unit.district).length;
+      return { day, districts, schools: entries.length - districts };
+    }),
+    privates,
+  );
 }
 
 /** A district or a school on a state's list. */
