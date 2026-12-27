@@ -418,7 +418,7 @@ export function notFoundPage(css: string): string {
     `<link rel="stylesheet" href="${escapeHtml(css)}">`,
     '</head><body>',
     `<header>${anchor('/', copy.appName)}</header>`,
-    `<main><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
+    `<main class="list"><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
     `<p>${escapeHtml(pagesCopy.notFoundIntro)}</p>`,
     `<p class="map">${anchor('/', pagesCopy.liveMap)}</p>`,
     `<p class="map">${anchor(INDEX_PATH, pagesCopy.schoolsByState)}</p>`,

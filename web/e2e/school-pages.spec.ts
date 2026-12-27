@@ -199,14 +199,14 @@ test.describe('the open site', () => {
     const updated = `Updated ${kansasMoment(made)}`;
     for (const text of [
       '<h1>Shawnee Mission East High</h1>',
-      'Public school in Prairie Village, KS · <a href="/districts/ks/',
+      'Public school in Prairie Village, KS · <a href=/districts/ks/',
       closed,
-      `Updated <time datetime="${made}">`,
+      `Updated <time datetime=${made}>`,
       'Chance of no school on ',
       // The one plain reason the panel shows under the chance (its Wednesday's: Tuesday is closed).
-      `<p class="reason">${chanceFormat.plain.headline.calm(30)}</p>`,
+      `<p class=reason>${chanceFormat.plain.headline.calm(30)}<`,
       // Which school the chance is for: its name, grades and address.
-      '<p class="for">This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.</p>',
+      '<p class=for>This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.<',
       'href="/?school=201164001574"',
     ]) {
       expect(html).toContain(text);

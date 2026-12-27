@@ -79,13 +79,13 @@ linked, with its distance and what is posted for it. A district is measured from
 schools, a private school from itself, by the staged `points.bin`. A district whose schools are all
 charter or online ones is named only where fewer than 8 others are in reach. A school's page names
 the nearest 4 and, of the other 4, those with something posted: there are some 118,000 of them, and
-all 8 on each would add 47 MB more. With more than 20,000 schools listed, it names the nearest 4
+all 8 on each would add 46 MB more. With more than 20,000 schools listed, it names the nearest 4
 alone. Without a closings file to read, the names and links stand alone; without the schools' places
 there is no section. A closing near a page moves no lastmod of it. Over the directory of Oct 14 and
-a storm day's closings (Dec 15, 1,693 schools), "Near here", the state pages' lists and the first
-sentences together add 108 MB to the site's 819 MB and about 4 seconds to the build. With half the
-country's schools closed on both days (made up) the site would be about 990 MB, and the pages take
-42 seconds to write (36 before).
+a storm day's closings (Dec 15, 1,693 schools) "Near here" is 75 MB of the pages, and the whole site
+about 821 MB. With half the country's schools closed on both days and a chance with its reason for
+every district (made up) the site came to 979 MB, past the limit below, so its school pages went
+without "Near here": 831 MB, written in 119 seconds (28 on the storm day).
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
@@ -98,6 +98,22 @@ It reads the forecast's lines on the day after a closing itself (`web/tools/day-
 the site's build does, so a page and the panel say the same of such a day.
 They are rebuilt with every deploy, and the site is deployed about every 5 minutes (below), so
 the raw HTML that crawlers and AI tools read is at most about 10 minutes behind the live files.
+
+**Room under 1 GB.** GitHub Pages takes a site of 1 GB at most, and these pages are most of it, so
+their markup leaves out what HTML does not need (`web/src/pages/tight.ts`, `render.ts`): end tags the
+standard lets a page leave out, quotes around values with no space or `=`, a `<section>` around a
+heading and its lines, a class where the style sheet finds a line by its place, and the page's
+address in its JSON-LD, which its canonical link gives. The names of the style sheet, the script and
+the live refresh's attribute are short. `<head>` and `<body>` stay: libxml2, which many tools read
+pages with, finds no body in a page without its tag. A browser, a crawler and an HTML parser read the
+same page from it: `web/tests/pages-size.test.ts` parses each kind of page with and without its end
+tags and quotes. Over the directory of Oct 14 and the closings of Dec 15 that took a school's page
+from 5,031 to 4,432 bytes on average and all pages from 750 to 669 MB.
+
+Past 950 MB in all (`SITE_BYTES_MOST` in `web/tools/school-pages-writer.ts`, asked once every page is
+written), a build writes the school pages again without "Near here" and says so in its log
+(`::warning::school pages: …`); their districts' pages keep it, no lastmod moves, and the deploy goes
+on. The next build under the limit has it again.
 
 ## Finding a school without guessing its address
 
@@ -241,7 +257,7 @@ back"); GitHub fires none for the watch's own runs, so they are not built twice.
 ## The live refresh
 
 On the open site built with a live root (as deployed), each school page also names
-`/pages/live.<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
+`/pages/<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
 roots and the directory's stamp; about 43 kB, 15 kB gzipped). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
@@ -255,10 +271,10 @@ name, grades and address on the page, and gone with the chance), but not the cha
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
 of it). A line that cannot be said then (a file more than 90 minutes old) gives way to the
-words pointing to the live map, as at the build. The `<main>` of a school page carries `data-school` and `data-district` (the school's and
-its district's positions in the directory) for it. District pages carry no script. Each refresh
-asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed chances file
-is about 673 kB gzipped, as the map's own read of it.
+words pointing to the live map, as at the build. The `<main>` of a school page carries `data-live`
+(the school's and its district's positions in the directory) for it. District pages carry no script.
+Each refresh asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed
+chances file is about 673 kB gzipped, as the map's own read of it.
 
 ## From a page to the map
 

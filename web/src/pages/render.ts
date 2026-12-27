@@ -18,6 +18,7 @@ import type { Block } from './lines.ts';
 import { byCounty, LIST_WHOLE, postLine, postText, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, StatePosts, UnitPosts } from './posted.ts';
 import { INDEX_PATH, SITE } from './slug.ts';
+import { tight } from './tight.ts';
 
 const SITE_URL = `${SITE}/`;
 const DOT = ' · ';
@@ -259,21 +260,20 @@ function jsonLdScript(data: unknown): string {
 const PUBLISHER = { '@type': 'Organization', name: copy.appName, url: SITE_URL } as const;
 
 /**
- * The page's JSON-LD: a WebPage (a CollectionPage for a list) with its address, when it
- * last really changed (dateModified, the same as its sitemap lastmod: changes.ts; none where that
- * is unknown), its publisher, and what it is about (a school's page: the school). Nothing else: no status or
- * chance, and no license, citation or credit property.
+ * The page's JSON-LD: a WebPage (a CollectionPage for a list), when it last really changed
+ * (dateModified, the same as its sitemap lastmod: changes.ts; none where that is unknown), its
+ * publisher, and what it is about (a school's page: the school). Its address is the canonical one
+ * above it, said once. Nothing else: no status or chance, and no license, citation or credit
+ * property.
  */
 function pageLd(
   type: 'WebPage' | 'CollectionPage',
-  path: string,
   modified: Date | null,
   about: Record<string, unknown> | null,
 ): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': type,
-    url: `${SITE}${path}`,
     ...(modified === null ? {} : { dateModified: isoOf(modified) }),
     publisher: PUBLISHER,
     ...(about === null ? {} : { about }),
@@ -284,9 +284,12 @@ function link(path: string, text: string): string {
   return `<a href="${escapeHtml(path)}">${escapeHtml(text)}</a>`;
 }
 
-/** The user agents that stay on a page to read it: search engines' and AI tools' crawlers. */
+/**
+ * The user agents that stay on a page to read it: search engines' and AI tools' crawlers. "bot"
+ * stands for each that has it in its name (Googlebot, bingbot, GPTBot, Applebot).
+ */
 export const CRAWLERS =
-  '/bot|crawl|spider|slurp|google|bing|gpt|claude|anthropic|perplexity|duckduck|applebot|yandex|baidu|meta-external/i';
+  '/bot|crawl|spider|slurp|google|bing|gpt|claude|anthropic|perplexity|duckduck|yandex|baidu|meta-external/i';
 
 /** A whole page. `css` is the shared style sheet's address. */
 function page(frame: Frame, css: string): string {
@@ -297,36 +300,40 @@ function page(frame: Frame, css: string): string {
     `<li aria-current="page">${escapeHtml(frame.here)}</li>`,
   ].join('');
   return [
-    '<!doctype html><html lang="en"><head><meta charset="utf-8">',
+    // <head> and <body> stay, though the standard lets them go: libxml2, which many tools read
+    // pages with, finds no body in a page without its tag.
+    '<!doctype html><html lang=en><head><meta charset=utf-8>',
     // People go on into the map; search engines and AI tools, which name themselves, stay and read
     // the same school, status and chance here.
     frame.app === undefined
       ? ''
-      : `<script>if(!${CRAWLERS}.test(navigator.userAgent))location.replace(${JSON.stringify(frame.app).replace(/</gu, '\\u003c')})</script>`,
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+      : `<script>${CRAWLERS}.test(navigator.userAgent)||location.replace(${JSON.stringify(frame.app).replace(/</gu, '\\u003c')})</script>`,
+    '<meta name=viewport content="width=device-width,initial-scale=1">',
     `<title>${title}</title>`,
-    `<meta name="description" content="${escapeHtml(frame.description)}">`,
-    `<link rel="canonical" href="${url}">`,
-    '<link rel="icon" href="/favicon-32.v2.png" sizes="32x32" type="image/png">',
-    `<link rel="stylesheet" href="${escapeHtml(css)}">`,
-    frame.live === undefined
-      ? ''
-      : `<script src="${escapeHtml(frame.live.script)}" defer></script>`,
+    `<meta name=description content="${escapeHtml(frame.description)}">`,
+    `<link rel=canonical href="${url}">`,
+    '<link rel=icon href=/favicon-32.v2.png>',
+    `<link rel=stylesheet href=${escapeHtml(css)}>`,
+    frame.live === undefined ? '' : `<script src=${escapeHtml(frame.live.script)} defer></script>`,
     jsonLdScript(frame.jsonLd),
-    '</head><body>',
-    `<header>${link('/', copy.appName)}</header>`,
+    tight(`<body><header>${link('/', copy.appName)}</header>`),
     frame.built === undefined
       ? ''
-      : `<div data-nosnippet><p class="built">${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p class="built-note">${escapeHtml(pagesFormat.builtNote())}</p></div>`,
-    `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
-    `<main${frame.live?.attributes ?? ''}>${frame.body}</main>`,
-    `<footer>${[
-      link(INDEX_PATH, pagesCopy.schoolsByState),
-      link('/', pagesCopy.liveMap),
-      link('/?privacy', pagesCopy.privacy),
-      link('/?terms', pagesCopy.terms),
-    ].join(DOT)}</footer>`,
-    '</body></html>\n',
+      : // Whole, unlike the rest of the body: Google asks for each tag in a data-nosnippet to be closed.
+        `<div data-nosnippet><p>${escapeHtml(pagesFormat.builtLead())} <time datetime=${escapeHtml(isoOf(frame.built.at))}>${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p>${escapeHtml(pagesFormat.builtNote())}</p></div>`,
+    tight(
+      [
+        `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
+        `<main${frame.app === undefined ? ' class="list"' : ''}${frame.live?.attributes ?? ''}>${frame.body}</main>`,
+        `<footer>${[
+          link(INDEX_PATH, pagesCopy.schoolsByState),
+          link('/', pagesCopy.liveMap),
+          link('/?privacy', pagesCopy.privacy),
+          link('/?terms', pagesCopy.terms),
+        ].join(DOT)}</footer>`,
+      ].join(''),
+    ),
+    '\n',
   ].join('');
 }
 
@@ -336,10 +343,25 @@ function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {
   return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time></p>`;
 }
 
-/** The page's first sentence, or nothing where it cannot say. */
+/** A list page's first sentence, or nothing where it cannot say. */
 function answerLine(text: string | null): string {
   return text === null ? '' : `<p class="answer">${escapeHtml(text)}</p>`;
 }
+
+/**
+ * The same on a school's or a district's page, right after the line that says what it is. Neither
+ * has a class, for the bytes: the style sheet and the live refresh know the two by their place
+ * (KIND_LINE, ANSWER_LINE). A page of another kind says so on its <main> (class "list"), so its
+ * own first lines are not taken for these.
+ */
+function plainAnswer(text: string | null): string {
+  return text === null ? '' : `<p>${escapeHtml(text)}</p>`;
+}
+
+/** On a school's or a district's page, the paragraph under its name: what it is and where. */
+export const KIND_LINE = 'h1+p';
+/** The paragraph after that one: whether it is closed. A page that cannot say has a heading there. */
+export const ANSWER_LINE = 'h1+p+p';
 
 /** Whether a school or a district is closed, from its status block. */
 export function answerOf(name: string, status: Block | null): string | null {
@@ -350,12 +372,22 @@ export function answerOf(name: string, status: Block | null): string | null {
 /** "Show my area", the map's own button as a link to /?near (app/near-link.ts). */
 const AREA_BUTTON = `<p class="area">${link('/?near', copy.map.locate)}</p>`;
 
+/**
+ * A heading of a school's or a district's page and what is under it. No <section> around the two:
+ * one without a name says nothing to a reader, and it would be 19 bytes six times on each of
+ * 136,000 pages. The live refresh finds a part by its heading (live.ts).
+ */
+function under(heading: string, inner: string): string {
+  return `<h2>${escapeHtml(heading)}</h2>${inner}`;
+}
+
 /** A section of facts, each a label and its value as markup; nothing where there are none. */
 function factsSection(heading: string, facts: readonly (readonly [string, string])[]): string {
   if (facts.length === 0) return '';
-  return `<section><h2>${escapeHtml(heading)}</h2><dl>${facts
-    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`)
-    .join('')}</dl></section>`;
+  return under(
+    heading,
+    `<dl>${facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join('')}</dl>`,
+  );
 }
 
 /**
@@ -375,7 +407,7 @@ function blockSection(
       : `<ul>${block.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>${
           reason === null ? '' : `<p class="reason">${escapeHtml(reason)}</p>`
         }${updatedLine(block)}${after === null ? '' : `<p class="for">${escapeHtml(after)}</p>`}`;
-  return `<section><h2>${escapeHtml(heading)}</h2>${inner}</section>`;
+  return under(heading, inner);
 }
 
 /**
@@ -393,7 +425,7 @@ function pastSection(past: readonly PastPart[] | null): string {
     const paragraphs = [opening, ...rest].filter((text): text is string => text !== undefined);
     return `<h3>${escapeHtml(part.title)}</h3>${key}${paragraphs.map((text) => `<p>${text}</p>`).join('')}`;
   });
-  return `<section><h2>${escapeHtml(pagesCopy.pastWinters)}</h2>${parts.join('')}</section>`;
+  return under(pagesCopy.pastWinters, parts.join(''));
 }
 
 function listItem(path: string, name: string, after: readonly (string | null)[]): string {
@@ -437,7 +469,7 @@ function nearMarkup(near: readonly NearDistrict[]): string {
   } else if (first !== null && known) {
     tail = `<p>${escapeHtml(pagesFormat.nothingNear(saidDays(first.today)))}</p>`;
   }
-  return `<section><h2>${escapeHtml(pagesCopy.nearHere)}</h2><ul>${items.join('')}</ul>${tail}</section>`;
+  return under(pagesCopy.nearHere, `<ul>${items.join('')}</ul>${tail}`);
 }
 
 // Schools ----------------------------------------------------------------------------------
@@ -538,8 +570,8 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
   }
   const body = [
     `<h1>${escapeHtml(school.name)}</h1>`,
-    `<p class="kind">${kind}</p>`,
-    answerLine(answerOf(school.name, school.status)),
+    `<p>${kind}</p>`,
+    plainAnswer(answerOf(school.name, school.status)),
     blockSection(pagesCopy.latestStatus, school.status, pagesCopy.statusMissing),
     blockSection(
       pagesCopy.chance,
@@ -551,15 +583,18 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
         address.length === 0 ? null : address.join(', '),
       ),
     ),
-    `<p class="map">${link(`/?school=${school.id}`, pagesFormat.openOnMap(school.name))}</p>`,
+    `<p>${link(`/?school=${school.id}`, pagesFormat.openOnMap(school.name))}</p>`,
     nearSection(school.near),
     pastSection(school.past),
     factsSection(pagesCopy.about, facts),
     school.nearby.length === 0
       ? ''
-      : `<section><h2>${escapeHtml(pagesCopy.nearby)}</h2><ul>${school.nearby
-          .map((near) => listItem(near.path, near.name, [near.town, format.miles(near.metres)]))
-          .join('')}</ul></section>`,
+      : under(
+          pagesCopy.nearby,
+          `<ul>${school.nearby
+            .map((near) => listItem(near.path, near.name, [near.town, format.miles(near.metres)]))
+            .join('')}</ul>`,
+        ),
     school.district === null
       ? ''
       : `<p>${link(school.district.path, pagesFormat.allSchools(school.district.schools, school.district.name))}</p>`,
@@ -576,14 +611,14 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
               timeZone: school.status?.timeZone ?? school.chance?.timeZone ?? 'UTC',
             },
           }),
-      jsonLd: pageLd('WebPage', school.path, school.modified, schoolLd(school)),
+      jsonLd: pageLd('WebPage', school.modified, schoolLd(school)),
       body,
       ...(paths.live === undefined
         ? {}
         : {
             live: {
               script: paths.live.script,
-              attributes: ` data-school="${String(school.index)}" data-district="${String(paths.live.district)}"`,
+              attributes: ` data-live="${String(school.index)},${String(paths.live.district)}"`,
             },
           }),
     },
@@ -632,21 +667,24 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     ]);
   const body = [
     `<h1>${escapeHtml(district.name)}</h1>`,
-    `<p class="kind">${escapeHtml(pagesFormat.districtIn(district.town === null ? district.stateName : `${district.town}, ${district.state}`))}</p>`,
-    answerLine(answerOf(district.name, district.status)),
+    `<p>${escapeHtml(pagesFormat.districtIn(district.town === null ? district.stateName : `${district.town}, ${district.state}`))}</p>`,
+    plainAnswer(answerOf(district.name, district.status)),
     blockSection(pagesCopy.latestStatus, district.status, pagesCopy.statusMissing),
     blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
-    `<p class="map">${link(`/?district=${district.id}`, pagesFormat.openOnMap(district.name))}</p>`,
+    `<p>${link(`/?district=${district.id}`, pagesFormat.openOnMap(district.name))}</p>`,
     nearSection(district.near),
     pastSection(district.past),
     factsSection(pagesCopy.aboutDistrict, facts),
-    `<section><h2>${escapeHtml(pagesFormat.schoolsIn(district.name))}</h2>${memberItems(district.members, district.memberPosts)}</section>`,
+    under(
+      pagesFormat.schoolsIn(district.name),
+      memberItems(district.members, district.memberPosts),
+    ),
   ].join('');
   return page(
     {
       ...frame,
       app: districtApp(district),
-      jsonLd: pageLd('CollectionPage', district.path, district.modified, null),
+      jsonLd: pageLd('CollectionPage', district.modified, null),
       body,
     },
     css,
@@ -712,10 +750,7 @@ export function statePage(state: StateEntry, css: string): string {
       ? ''
       : `<section><h2>${escapeHtml(pagesCopy.otherSchools)}</h2>${memberItems(state.others)}</section>`,
   ].join('');
-  return page(
-    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, state.modified, null), body },
-    css,
-  );
+  return page({ ...frame, jsonLd: pageLd('CollectionPage', state.modified, null), body }, css);
 }
 
 export function privatePage(state: StateEntry, css: string): string {
@@ -736,7 +771,7 @@ export function privatePage(state: StateEntry, css: string): string {
     `<section><h2>${escapeHtml(pagesFormat.privateIn(state.name))}</h2>${memberItems(state.privates)}</section>`,
   ].join('');
   return page(
-    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, state.privateModified, null), body },
+    { ...frame, jsonLd: pageLd('CollectionPage', state.privateModified, null), body },
     css,
   );
 }
@@ -755,7 +790,7 @@ export function indexPage(states: readonly StateEntry[], schools: number, css: s
     AREA_BUTTON,
     `<section><h2>${escapeHtml(pagesCopy.schoolsByState)}</h2><ul>${states.map((state) => listItem(state.path, state.name, [format.schools(state.schools)])).join('')}</ul></section>`,
   ].join('');
-  return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
+  return page({ ...frame, jsonLd: pageLd('CollectionPage', null, null), body }, css);
 }
 
 /** The pages' one style sheet: the site's dark look, readable on a 360 px screen. */
@@ -771,7 +806,7 @@ h1{font-size:28px;line-height:1.2;margin:0 0 4px}
 h2{font-size:18px;margin:24px 0 8px}
 h3{font-size:16px;margin:16px 0 4px}
 h4{font-size:14px;margin:12px 0 4px;color:#bbb}
-.kind,.at,.for,.key{color:#bbb}
+main:not(.list)>${KIND_LINE},.at,.for,.key{color:#bbb}
 .at{font-size:14px;margin-top:4px}
 .for,.key{font-size:14px}
 ul{padding-left:20px}
@@ -779,8 +814,8 @@ li{margin:4px 0}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}
 dt{color:#bbb}
 dd{margin:0}
-.answer{margin:12px 0}
+main:not(.list)>${ANSWER_LINE},.answer{margin:12px 0}
 .area a{display:inline-block;padding:10px 20px;border-radius:999px;background:#fff;color:#000;font-weight:600;text-decoration:none}
-.map a{display:inline-block;padding:8px 0;font-weight:600}
+.map a,main:not(.list) a[href^="/?"]{display:inline-block;padding:8px 0;font-weight:600}
 footer{margin-top:32px;padding-top:16px;border-top:1px solid #333;font-size:14px;color:#bbb}
 `;

@@ -31,7 +31,7 @@ function page(files: Map<string, string>, start: string): string {
 /** A piece of markup as its lines read: one for each heading, paragraph and list item. */
 function lines(html: string): string[] {
   return html
-    .replace(/<\/(?:h\d|p|li|dt|dd)>/gu, '\n')
+    .replace(/<\/?(?:h\d|p|li|dt|dd)\b[^>]*>/gu, '\n')
     .replace(/<[^>]+>/gu, '')
     .replace(/&amp;/gu, '&')
     .replace(/\u00a0/gu, ' ')
@@ -39,13 +39,11 @@ function lines(html: string): string[] {
     .filter((line) => line !== '');
 }
 
-/** The section of a page under `heading`. */
+/** What a page has under `heading`, to the next heading of its kind, with the heading. */
 function section(html: string, heading: string): string {
-  const found = [...html.matchAll(/<section>.*?<\/section>/gu)].find(([text]) =>
-    text.includes(`<h2>${heading}</h2>`),
-  );
-  if (found === undefined) throw new Error(`no section ${heading}`);
-  return found[0];
+  const start = html.indexOf(`<h2>${heading}</h2>`);
+  if (start === -1) throw new Error(`no section ${heading}`);
+  return /^<h2>.*?(?=<h2>|<section>|<\/section>|<\/main>)/u.exec(html.slice(start))?.[0] ?? '';
 }
 
 /** Two districts of three schools (one online) and two, and a private school, all in Kansas. */
@@ -109,7 +107,9 @@ describe('a state’s page says what is closed', () => {
     const html = files.get('schools/ks/index.html') ?? '';
     // Before the list of districts, each linked.
     expect(html.indexOf('What’s closed')).toBeLessThan(html.indexOf('<h2>Districts</h2>'));
-    const links = [...section(html, 'What’s closed').matchAll(/href="([^"]+)"/gu)].map((m) => m[1]);
+    const links = [...section(html, 'What’s closed').matchAll(/href="?([^">]+)"?>/gu)].map(
+      (m) => m[1],
+    );
     expect(links).toEqual([
       '/districts/ks/alder-valley-2000001/',
       '/districts/ks/birch-creek-2000002/',
@@ -276,7 +276,7 @@ describe('a district’s and a school’s page say what is closed near here', ()
       'Mile 8 District · MO · 40 mi',
       'Nothing posted for these districts for Tue, Dec 1 or Wed, Dec 2.',
     ]);
-    for (const [, href] of section(html, 'Near here').matchAll(/href="([^"]+)"/gu)) {
+    for (const [, href] of section(html, 'Near here').matchAll(/href="?([^">]+)"?>/gu)) {
       expect(files.has(`${(href ?? '').slice(1)}index.html`), href).toBe(true);
     }
     // From the other side the Kansas ones carry their state.
@@ -443,7 +443,7 @@ describe('every page is a few clicks from the list of states', () => {
     const clicks = new Map([['schools/index.html', 0]]);
     for (const [file, n] of clicks) {
       for (const [, href] of (files.get(file) ?? '').matchAll(
-        /<a href="\/([^"?]+\/)(?:\?[^"]*)?"/gu,
+        /<a href="?\/([^">?]+\/)(?:\?[^">]*)?"?>/gu,
       )) {
         const next = `${href ?? ''}index.html`;
         if (!clicks.has(next)) clicks.set(next, n + 1);
@@ -455,8 +455,11 @@ describe('every page is a few clicks from the list of states', () => {
   });
 });
 
+/** A page's first sentence: under its name, and on a school's or a district's page what it is. */
 const answerIn = (html: string): string | null =>
-  /<p class="answer">(.*?)<\/p>/u.exec(html)?.[1]?.replace(/\u00a0/gu, ' ') ?? null;
+  /<h1>[^<]*<\/h1>(?:<p class=answer>|<p>(?:[^<]|<a |<\/a>)*<p>)([^<]*)/u
+    .exec(html)?.[1]
+    ?.replace(/\u00a0/gu, ' ') ?? null;
 const head = (html: string, tag: 'title' | 'h1'): string =>
   new RegExp(`<${tag}>(.*?)</${tag}>`, 'u').exec(html)?.[1] ?? '';
 
@@ -490,7 +493,7 @@ describe('titles and first sentences answer the question', () => {
     );
     // The first sentence of its page, above its status and everything else.
     const html = page(storm, 'districts/ks/alder');
-    expect(html.indexOf('class="answer"')).toBeLessThan(html.indexOf('<section>'));
+    expect(html.indexOf('Alder Valley is closed Tue')).toBeLessThan(html.indexOf('<h2>'));
   });
 
   it('counts a state’s districts and schools for each day', () => {
@@ -510,7 +513,7 @@ describe('titles and first sentences answer the question', () => {
   it('answers nothing without the live files, nor from old ones', () => {
     for (const change of [{ closings: null }, { builtAt: new Date('2026-12-01T13:31:00Z') }]) {
       for (const [file, html] of small({ [TODAY]: [{ school: 0, status: 0 }] }, change)) {
-        expect(html, file).not.toContain('class="answer"');
+        expect(answerIn(html), file).toBeNull();
       }
     }
   });
@@ -566,13 +569,13 @@ describe('titles and first sentences answer the question', () => {
   });
 
   it('puts one button to /?near at the top of /schools/ and of each state', () => {
-    const button = '<a href="/?near">Show my area</a>';
+    const button = '<a href=/?near>Show my area</a>';
     for (const file of ['schools/index.html', 'schools/ks/index.html']) {
       const html = storm.get(file) ?? '';
       expect(html.split(button), file).toHaveLength(2);
       expect(html.indexOf(button), file).toBeLessThan(html.indexOf('<section>'));
     }
     const list = storm.get('schools/index.html') ?? '';
-    expect(list.indexOf(button)).toBeLessThan(list.indexOf('href="/schools/ks/"'));
+    expect(list.indexOf(button)).toBeLessThan(list.indexOf('href=/schools/ks/'));
   });
 });

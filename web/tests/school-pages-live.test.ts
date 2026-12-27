@@ -23,7 +23,7 @@ import {
   shard,
 } from './fixtures/school-pages';
 
-const SCRIPT = '/pages/live.0123456789.js';
+const SCRIPT = '/pages/012345.js';
 const LIVE = 'https://live.snow.test/v1/';
 const SECOND = 'https://status.snow.test/api/live/v1/';
 const DAYS: [string, string] = ['2026-12-01', '2026-12-02'];
@@ -62,11 +62,22 @@ function eastPage(): Document {
   return new DOMParser().parseFromString(html, 'text/html');
 }
 
+/** What a page has under `heading`: the elements up to the next heading or the link to the map. */
+function under(doc: Document, heading: string): Element[] {
+  const title = [...doc.querySelectorAll('h2')].find((h2) => h2.textContent === heading);
+  if (title === undefined) throw new Error(`no part ${heading}`);
+  const found: Element[] = [];
+  for (let next = title.nextElementSibling; next !== null; next = next.nextElementSibling) {
+    if (next.tagName === 'H2' || next.querySelector('a') !== null) break;
+    found.push(next);
+  }
+  return found;
+}
+
 function section(doc: Document, heading: string): string {
-  const found = [...doc.querySelectorAll('section')].find(
-    (element) => element.querySelector('h2')?.textContent === heading,
-  );
-  return found?.textContent ?? '';
+  return under(doc, heading)
+    .map((element) => element.textContent)
+    .join('');
 }
 
 /** Newer live files: East delayed two hours on its Tuesday, read at 6:40 AM in Kansas City. */
@@ -88,15 +99,15 @@ describe('the page names the script (tools/school-pages.ts, src/pages/render.ts)
     for (const [file, html] of files) {
       if (!file.endsWith('.html')) continue;
       const school = schools.some(([name]) => name === file) && !file.includes('/private/');
-      expect(html.includes(`<script src="${SCRIPT}" defer></script>`), file).toBe(school);
-      expect(/<main data-school="\d+" data-district="-?\d+">/u.test(html), file).toBe(school);
+      expect(html.includes(`<script src=${SCRIPT} defer></script>`), file).toBe(school);
+      expect(/<main data-live=\d+,-?\d+>/u.test(html), file).toBe(school);
     }
   });
 
   it('nowhere in a build without one, whose pages are as before', () => {
     for (const [file, html] of pages()) {
       expect(html, file).not.toContain('<script src=');
-      expect(html, file).not.toContain('data-school');
+      expect(html, file).not.toContain('data-live');
     }
   });
 
@@ -122,9 +133,7 @@ describe('the refresh (src/pages/live.ts)', () => {
     expect(status).toContain('Delayed start Tue, Dec 1 · 2-hour delay · Winter storm');
     expect(status).not.toContain('Closed');
     expect(status).toContain('Updated Tue, Dec 1, 6:38 AM CST');
-    expect(doc.querySelector('section time')?.getAttribute('datetime')).toBe(
-      '2026-12-01T12:38:00Z',
-    );
+    expect(doc.querySelector('main time')?.getAttribute('datetime')).toBe('2026-12-01T12:38:00Z');
     // Its Tuesday is decided: the chance is Wednesday's, from the newer file.
     const chance = section(doc, 'Snow day chance');
     expect(chance).toContain('Chance of no school on Wed, Dec 2: 40% · Delayed start: 10%');
@@ -134,20 +143,19 @@ describe('the refresh (src/pages/live.ts)', () => {
   /** East's page with a reason under its chance, as a build with the panel's why writes it. */
   function withReason(): Document {
     const doc = eastPage();
-    const chance = [...doc.querySelectorAll('section')].find(
-      (element) => element.querySelector('h2')?.textContent === 'Snow day chance',
-    );
     const reason = doc.createElement('p');
     reason.className = 'reason';
     reason.textContent = 'A winter storm warning is out for Wednesday. That sets this chance.';
-    chance?.querySelector('p.at')?.before(reason);
+    const at = under(doc, 'Snow day chance').find((element) => element.className === 'at');
+    if (at === undefined) throw new Error('no Updated time under the chance');
+    at.before(reason);
     return doc;
   }
 
   it('writes the first sentence again with the status, and takes it away where nothing can be said', () => {
     const doc = eastPage();
     const answer = (): string | null | undefined =>
-      doc.querySelector('p.kind + p.answer')?.textContent.replace(/\u00a0/gu, ' ');
+      doc.querySelector('h1 + p + p')?.textContent.replace(/\u00a0/gu, ' ');
     expect(answer()).toBe('Shawnee Mission East High is closed Tue, Dec 1.');
     refresh(doc, NEWER, AT, STAMP);
     expect(answer()).toBe('Shawnee Mission East High has a delayed start Tue, Dec 1.');
@@ -168,10 +176,10 @@ describe('the refresh (src/pages/live.ts)', () => {
 
   it('keeps the sentence under the chance, and leaves out a reason the newer file may not give', () => {
     const doc = withReason();
-    const sentence = doc.querySelector('section p.for')?.textContent ?? '';
+    const sentence = doc.querySelector('main p.for')?.textContent ?? '';
     expect(sentence).toMatch(/^This chance is for Shawnee Mission East High, grades 9–12, at /u);
     expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
-    expect(doc.querySelector('section p.for')?.textContent).toBe(sentence);
+    expect(doc.querySelector('main p.for')?.textContent).toBe(sentence);
     expect(doc.querySelectorAll('p.for')).toHaveLength(1);
     expect(doc.querySelector('p.reason')).toBeNull();
   });
@@ -183,9 +191,10 @@ describe('the refresh (src/pages/live.ts)', () => {
       text.includes('Shawnee Mission East High</h1>'),
     );
     const built = new DOMParser().parseFromString(rebuilt ?? '', 'text/html');
-    const sections = (page: Document): string[] =>
-      [...page.querySelectorAll('section')].map((element) => element.outerHTML);
-    expect(sections(doc)).toEqual(sections(built));
+    // The whole of the page's main part: its first sentence, both parts and all around them.
+    const main = (page: Document): string => page.querySelector('main')?.innerHTML ?? '';
+    expect(main(built)).toContain('2-hour delay');
+    expect(main(doc)).toBe(main(built));
     // and gone stale, the words pointing to the live map, as the build writes them
     const late = new Date('2026-12-01T14:10:00Z');
     const stale = eastPage();
@@ -193,9 +202,7 @@ describe('the refresh (src/pages/live.ts)', () => {
     const old = [...pages({ ...NEWER, builtAt: late, live: SCRIPT }).values()].find((text) =>
       text.includes('Shawnee Mission East High</h1>'),
     );
-    expect(sections(stale)).toEqual(
-      sections(new DOMParser().parseFromString(old ?? '', 'text/html')),
-    );
+    expect(main(stale)).toBe(main(new DOMParser().parseFromString(old ?? '', 'text/html')));
   });
 
   it('says which school a chance is for as soon as there is one, on every page, and no more once there is none', () => {
@@ -204,12 +211,12 @@ describe('the refresh (src/pages/live.ts)', () => {
     const built = [...pages({ ...NEWER, ...at }).values()];
     const mains = (texts: string[]): Document[] =>
       texts
-        .filter((text) => text.includes('data-school="'))
+        .filter((text) => text.includes('data-live='))
         .map((text) => new DOMParser().parseFromString(text, 'text/html'));
-    const chanceOf = (doc: Document): string | undefined =>
-      [...doc.querySelectorAll('section')].find(
-        (element) => element.querySelector('h2')?.textContent === 'Snow day chance',
-      )?.outerHTML;
+    const chanceOf = (doc: Document): string =>
+      under(doc, 'Snow day chance')
+        .map((element) => element.outerHTML)
+        .join('');
     const blank = mains(without);
     const whole = mains(built);
     expect(blank.length).toBe(5);
@@ -218,7 +225,7 @@ describe('the refresh (src/pages/live.ts)', () => {
       expect(doc.querySelector('p.for')).toBeNull();
       const bare = chanceOf(doc);
       expect(refresh(doc, NEWER, AT, STAMP)).toBe(true);
-      // The very section the build writes from the same files, its name, grades and address too.
+      // The very part the build writes from the same files, its name, grades and address too.
       const same = whole[n];
       if (same === undefined) throw new Error('a page only one build has');
       expect(doc.querySelector('h1')?.textContent).toBe(same.querySelector('h1')?.textContent);
@@ -258,7 +265,7 @@ describe('the refresh (src/pages/live.ts)', () => {
     }
     // A page without the script's attributes (a district's) is never touched.
     const plain = new DOMParser().parseFromString(
-      '<main><section><h2>x</h2></section></main>',
+      '<main><h2>Latest status</h2><p>x</p></main>',
       'text/html',
     );
     expect(refresh(plain, NEWER, AT, STAMP)).toBe(false);
@@ -266,9 +273,7 @@ describe('the refresh (src/pages/live.ts)', () => {
 
   it('reads the school’s own district: North’s Wednesday delay', () => {
     const files = pages({ live: SCRIPT });
-    const html = [...files.values()].find((text) =>
-      text.includes(`data-school="${String(NORTH)}"`),
-    );
+    const html = [...files.values()].find((text) => text.includes(`data-live=${String(NORTH)},`));
     expect(html).toBeDefined();
     const doc = new DOMParser().parseFromString(html ?? '', 'text/html');
     const newer = {

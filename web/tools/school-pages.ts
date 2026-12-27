@@ -23,7 +23,7 @@
  *
  * In a build that names a live root (VITE_SNOWLIGHT_LIVE_ROOT, and its second root), each school
  * page also names the live refresh (src/pages/live.ts): one small script, bundled here on its own
- * into pages/live.<hash>.js with the roots and the directory's stamp, which works the page's
+ * into pages/<hash>.js with the roots and the directory's stamp, which works the page's
  * status and chance out again from the live files for a visitor with JavaScript on. The map's
  * scripts, its first script among them, are untouched.
  */
@@ -138,8 +138,8 @@ export async function liveScript(
       const chunk = item as { type?: string; code?: string };
       if (chunk.type === 'chunk' && typeof chunk.code === 'string') {
         const code = `${chunk.code.trim()}\n`;
-        const hash = createHash('sha256').update(code).digest('hex').slice(0, 10);
-        return { path: `/pages/live.${hash}.js`, code };
+        const hash = createHash('sha256').update(code).digest('hex').slice(0, 6);
+        return { path: `/pages/${hash}.js`, code };
       }
     }
   }
@@ -196,6 +196,8 @@ export interface SchoolPagesOptions {
   readonly seenDir?: string;
   /** The page whose code screen locks the site; default `<root>/index.html`. */
   readonly indexFile?: string;
+  /** The most bytes the whole site may hold (tools/school-pages-writer.ts SITE_BYTES_MOST). */
+  readonly mostBytes?: number;
 }
 
 /** The Vite plugin, placed after dataFiles and schoolNames. */
@@ -232,6 +234,7 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
           builtAt: new Date().toISOString(),
           outDir,
           seenDir: options.seenDir ?? path.join(options.root, '.pages'),
+          ...(options.mostBytes === undefined ? {} : { mostBytes: options.mostBytes }),
         };
         // The live refresh, in a build that names a live root.
         const roots = liveRoots(config.env as Readonly<Record<string, unknown>> | undefined);

@@ -96,14 +96,19 @@ export interface RawInputs {
   readonly standing: unknown;
   /** When the build ran. */
   readonly builtAt: Date;
-  /** The pages' style sheet's address ("/pages/page.<hash>.css"). */
+  /** The pages' style sheet's address ("/pages/<hash>.css"). */
   readonly css: string;
-  /** The live refresh's script's address ("/pages/live.<hash>.js", live.ts), when built. */
+  /** The live refresh's script's address ("/pages/<hash>.js", live.ts), when built. */
   readonly live?: string;
   /** What the last build saw of each page (changes.ts), or absent or null without one. */
   readonly seen?: unknown;
   /** Takes what this build saw of each page, for the next to read as `seen`, and what changed. */
   readonly keep?: (seen: ChangesFile, changed: readonly ChangedPage[]) => void;
+  /**
+   * Asked once everything is written: whether the site is then larger than it may be. Where it is,
+   * the school pages are written again without "Near here"; their districts' pages keep it.
+   */
+  readonly over?: () => boolean;
 }
 
 /** What the build wrote, for its log and the tests. */
@@ -128,6 +133,8 @@ export interface PagesSummary {
   readonly idFiles: number;
   readonly idFileMost: number;
   readonly idFileBytes: number;
+  /** Whether the school pages were written without "Near here", to keep the site in its size. */
+  readonly nearLeftOut: boolean;
 }
 
 /** Takes each file as it is made, so the build never holds every page at once. */
@@ -634,8 +641,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
 
   raw.keep?.(changes.file(), changes.changed);
 
-  const schoolPages: SitemapPage[] = [];
-  for (const school of schools) {
+  const writeSchool = (school: SchoolEntry): void => {
     write(
       fileOf(school.path),
       schoolPage(school, {
@@ -650,6 +656,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
             }),
       }),
     );
+  };
+  const schoolPages: SitemapPage[] = [];
+  for (const school of schools) {
+    writeSchool(school);
     schoolPages.push({ path: school.path, modified: school.modified });
   }
   const districtPages: SitemapPage[] = [];
@@ -701,6 +711,15 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   write('llms.txt', llmsText(schools.length, states.length));
   write('404.html', notFoundPage(css));
 
+  // Too large with everything in it: a deploy that never came would leave every page old, so the
+  // part that is on 118,000 pages and on their districts' too goes from the schools' for this build.
+  const nearLeftOut = raw.over?.() === true && schools.some(({ near }) => near.length > 0);
+  if (nearLeftOut) {
+    for (const school of schools) {
+      if (school.near.length > 0) writeSchool({ ...school, near: [] });
+    }
+  }
+
   return {
     schools: schools.length,
     districts: districts.length,
@@ -719,5 +738,6 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     idFiles: ids.files,
     idFileMost: ids.most,
     idFileBytes: ids.bytes,
+    nearLeftOut,
   };
 }
