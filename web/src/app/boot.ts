@@ -12,7 +12,8 @@
  * - the service worker, registered once the map is on screen;
  * - a past storm day in live's place, from the menu or a link with replay=
  *   (app/replay.ts, loaded with the first): live is held meanwhile, and its
- *   counts and time reach the page only while no replay is on;
+ *   counts and time reach the page only while no replay is on; a day that has
+ *   not come in a while is given up, and live shows;
  * - the school a pick or a link opens: its detail panel (ui/DetailPanel.svelte)
  *   and its view (app/school.ts), loaded when a school is first opened, and the
  *   pin;
@@ -29,7 +30,7 @@
  * Each panel's code loads through late-code.ts: its files are fetched before
  * it is imported, again after a failed download, so one lost request never
  * keeps a panel out for as long as the page is open. Search's client and its
- * results list, and the account sheet, load the same way.
+ * results list, the account sheet and replay mode load the same way.
  *
  * A build that ships no data requests nothing under data/: the glow stays
  * dark, search shows nothing and no selection moves the map.
@@ -38,6 +39,7 @@
 import AREA_FILES from 'virtual:snowlight/files/area';
 import AREA_PANEL_FILES from 'virtual:snowlight/files/area-panel';
 import MODE_HOST_FILES from 'virtual:snowlight/files/mode-host';
+import REPLAY_FILES from 'virtual:snowlight/files/replay';
 import SCHOOL_TAPS_FILES from 'virtual:snowlight/files/school-taps';
 import DETAIL_PANEL_FILES from 'virtual:snowlight/files/detail-panel';
 import DISTRICT_FILES from 'virtual:snowlight/files/district';
@@ -75,8 +77,9 @@ import { AREAS_INDEX_PATH } from '../data/areas-format';
 import type { AreaSource } from '../data/areas';
 import type { DetailsSource } from '../data/details';
 import { DATA_PATHS } from '../data/files';
+import { askedAgain } from './asked-again';
 import { createAppData, dustSource, locate, startLiveGlow } from './data';
-import { lateCode } from './late-code';
+import { codeInTime, lateCode } from './late-code';
 import type { AppData, LiveGlow, Target } from './data';
 import { clearOfPanel, fitClearOfPanel, mapInView } from './frame';
 import type { Screen } from './frame';
@@ -107,6 +110,18 @@ export type { ReplayBar } from './replay';
 export type { MapFilter } from '../state/filter';
 export type { NearbyView, SchoolHint, SchoolView } from './school';
 export type { AreaHint, AreaSchoolView, AreaView } from './area';
+
+/**
+ * How long a past day may hold the live map dark, or a press on one wait, for its code and then
+ * for its file, once no answer comes: 30 s, so one that takes 20 s to answer still opens. A
+ * request that has stalled is asked for again after 3 s, 7 s, 13 s and 23 s meanwhile.
+ */
+const DAY_WAIT_MS = 30_000;
+/**
+ * How many tries of that code may fail outright before live shows: four, the last 7 s after the
+ * first. A file that keeps failing (blocked by a filter, say) seldom comes later.
+ */
+const DAY_TRIES = 4;
 
 export interface BootOptions {
   readonly links: UrlStore;
@@ -625,55 +640,68 @@ export function boot(options: BootOptions): Services {
       host?.show(laterShown.rows, laterShown.filter);
     });
   };
-  /** Replay mode, loaded with the first replay asked for (app/replay.ts). */
-  let replays: Promise<Controller> | null = null;
-  /** Its code could not load (offline, a deploy in flight): live it is, and the address says so. */
+  /** The past day the address asks for cannot be shown: live it is, and the address says so. */
   const liveOnly = (): void => {
+    if (aborted()) return;
     holdLive(false);
     const url = new URL(location.href);
     url.searchParams.delete('replay');
     history.replaceState(history.state, '', url);
   };
-  const loadReplays = (): Promise<Controller> =>
-    (replays ??= import('./replay').then(
-      ({ startReplays }) =>
-        startReplays({
-          data,
-          glow,
-          hold: holdLive,
-          filter: () => filter,
-          deliver,
-          onUpdated: options.onUpdated,
-          onReplay: (active, shown) => {
-            replayOn = active;
-            options.onReplay?.(shown);
-            // An open district's panel opens again for the day shown, as a school's does.
-            followDistrict();
-          },
-        }),
-      (error: unknown) => {
-        // Its code could not load (offline, a deploy in flight): the next ask tries again.
-        replays = null;
-        throw error;
+  /** Replay mode's code, with the first replay asked for (app/replay.ts), its files fetched first. */
+  const replayCode = codeInTime(REPLAY_FILES, () => import('./replay'), {
+    signal,
+    ms: DAY_WAIT_MS,
+    most: DAY_TRIES,
+  });
+  /** Replay mode, once its code is in. */
+  let replays: Controller | null = null;
+  const startReplayMode = ({ startReplays }: Awaited<ReturnType<typeof replayCode.warm>>) =>
+    (replays ??= startReplays({
+      data,
+      glow,
+      hold: holdLive,
+      filter: () => filter,
+      fetch: askedAgain(DAY_WAIT_MS),
+      deliver,
+      onUpdated: options.onUpdated,
+      onReplay: (active, shown) => {
+        replayOn = active;
+        options.onReplay?.(shown);
+        // An open district's panel opens again for the day shown, as a school's does.
+        followDistrict();
       },
-    ));
+    }));
+  /**
+   * Has replay mode do what a past day asked for needs, once its code is in. Where that cannot be
+   * had, or not in time, live shows: a link's day holds the live map dark while it waits, which a
+   * request that never answers would have it do for as long as the page is open. Code that comes
+   * after that changes nothing on the screen.
+   */
+  const withReplays = async (use: (controller: Controller) => unknown): Promise<void> => {
+    const code = await replayCode.wait();
+    try {
+      if (code === null) liveOnly();
+      else await use(startReplayMode(code));
+    } catch {
+      liveOnly();
+    }
+  };
   // Any replay= the address holds is read by replay mode's code, which strips one it cannot show.
   // A panel the link opens waits for it, so it opens for the day, never live first.
   const linkedDay =
-    askedDay === null
-      ? null
-      : loadReplays()
-          .then((controller) => controller.enter(askedDay, 'boot'))
-          .catch(liveOnly);
+    askedDay === null ? null : withReplays((controller) => controller.enter(askedDay, 'boot'));
   // Back and Forward: replay mode follows the address, once its code is in if it is loading,
-  // and loads for a replay= entry (a reload kept the history). Live alone needs none of it.
+  // and loads for a replay= entry (a reload kept the history). Live alone needs none of it, and
+  // an entry without a day, reached while a day still waits for the code, is live at once.
   window.addEventListener(
     'popstate',
     () => {
-      if ((replays ?? linked()) !== null)
-        void loadReplays().then((controller) => {
+      if (replays === null && linked() === null) replayCode.end();
+      else
+        void withReplays((controller) => {
           controller.sync();
-        }, liveOnly);
+        });
     },
     { signal },
   );
@@ -760,9 +788,7 @@ export function boot(options: BootOptions): Services {
     void menuHost?.then((menu) => menu?.destroy());
     taps?.stop();
     live?.stop();
-    void replays?.then((controller) => {
-      controller.stop();
-    });
+    replays?.stop();
     search.destroy();
     pins.destroy();
     void glow.then((layer) => {
@@ -970,22 +996,14 @@ export function boot(options: BootOptions): Services {
     searchable: data.files.has(DATA_PATHS.searchIndex),
     pins,
     replay(day, ahead) {
-      if (day === null)
-        void replays?.then((controller) => {
-          controller.exit();
-        });
-      else
-        void loadReplays().then(
-          (controller) => (ahead ? controller.warm(day) : controller.enter(day, 'push')),
-          () => false,
-        );
+      if (day === null) replays?.exit();
+      else if (ahead) void replayCode.warm().then((code) => startReplayMode(code).warm(day));
+      else void withReplays((controller) => controller.enter(day, 'push'));
     },
     filter(next) {
       filter = next;
       live?.filter(next);
-      void replays?.then((controller) => {
-        controller.filter(next);
-      });
+      replays?.filter(next);
       // The dust too, as the dots.
       void glow.then((layer) => layer?.showSchools(kindsShown(next)));
       // The dots and names, on the map as soon as it takes input (it keeps them for layers to come).
@@ -1031,7 +1049,12 @@ export function boot(options: BootOptions): Services {
       if (menuView === null) {
         const reading = formats
           .then(() => import('./menu'))
-          .then(({ readMenu }) => readMenu(data.files));
+          .then(({ readMenu }) => readMenu(data.files))
+          .then((view) => {
+            // A day to offer: replay mode's code comes now, so a press on a day waits for its file alone.
+            if (view.replays !== null) void replayCode.warm();
+            return view;
+          });
         menuView = reading;
         // Its code could not load (offline, a deploy in flight): About alone, and the next open tries again.
         reading.catch(() => {
@@ -1142,19 +1165,15 @@ export function boot(options: BootOptions): Services {
       const before = links.state;
       links.navigate(EMPTY_STATE);
       const stepped = !sameState(before, EMPTY_STATE);
-      // A past day on, or on its way: live again, in the same step where there was one.
-      if (replays === null && linked() === null) return;
-      void loadReplays().then((controller) => {
-        if (!stepped) {
-          controller.exit('push');
-          return;
-        }
-        controller.exit('history');
-        const url = new URL(location.href);
-        if (!url.searchParams.has('replay')) return;
-        url.searchParams.delete('replay');
-        history.replaceState(history.state, '', url);
-      }, liveOnly);
+      // A past day on its way: live at once, with no wait for its code.
+      replayCode.end();
+      if (replays === null) {
+        if (linked() !== null) liveOnly();
+        return;
+      }
+      // A past day on: live again, in the same step where there was one.
+      replays.exit(stepped ? 'history' : 'push');
+      if (stepped && linked() !== null) liveOnly();
     },
     warmSearch: () => {
       search.warm();

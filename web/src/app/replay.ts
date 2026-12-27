@@ -16,11 +16,14 @@
  * (app/boot.ts) hears them from its start, and passes each on as sync() once
  * this code is in, so none is missed while it loads.
  *
- * Loaded on the first replay asked for: a menu row, or a link with replay=.
+ * Loaded on the first replay asked for: a menu row, or a link with replay=,
+ * with the bar that names the day, so no day is shown without it.
  * Each day is read once a page: the menu warms its first days as its replay
  * page opens, and any it is about to be pressed, so a press shows the day
  * without waiting for its file; one that could not be shown is read again
- * the next time it is asked for.
+ * the next time it is asked for. A file that gets no answer is asked for again
+ * beside the request that has stalled, and the day given up after a while
+ * (app/asked-again.ts).
  */
 
 import { filterLit } from '../data/closings';
@@ -35,6 +38,7 @@ import type { Component } from 'svelte';
 import type { Glow } from '../map/glow-mount';
 import type { MapFilter } from '../state/filter';
 import type { LocalDate, UtcInstant } from '../types/generated';
+import DayBar from '../ui/ReplayBar.svelte';
 import type { AppData } from './data';
 
 /** The query parameter a replay is kept in. */
@@ -187,7 +191,7 @@ export function createController(options: ControllerOptions): Controller {
         // Live is never left held with no replay shown (a link's day, held for from the start).
         if (shown === null) options.hold(false);
         // A link's day, or Back or Forward onto one: the address goes back to what is shown.
-        if (how !== 'push') write(shown?.day ?? null, 'replace');
+        write(shown?.day ?? null, 'replace');
         return false;
       }
       show(opened);
@@ -237,6 +241,8 @@ export interface StartOptions {
   readonly glow: Promise<Glow | null>;
   readonly hold: (held: boolean) => void;
   readonly filter: () => MapFilter;
+  /** Reads a day's file: a request that stalls is asked again, and given up after a while. */
+  readonly fetch?: Fetch | undefined;
   /** Passes counts on once the page's face is in, if `still` holds then. */
   readonly deliver: (counts: StatusCounts | null, still: () => boolean) => void;
   readonly onUpdated?: ((generatedAt: UtcInstant | null) => void) | undefined;
@@ -276,32 +282,20 @@ export function readOnce(
 
 /**
  * Replay mode for the page (app/boot.ts): days read against its data and
- * clock, the bar that names a day loaded with it, so no day is shown
- * without it, and each day's counts passed on only while it is still on.
+ * clock, each day's counts passed on only while it is still on.
  */
 export function startReplays(options: StartOptions): Controller {
-  let bar: ReplayBar | null = null;
-  const read = readOnce((day) => openReplay(options.data, day, new Date()));
   const controller: Controller = createController({
     hold: options.hold,
     glow: options.glow,
     filter: options.filter,
-    // The bar's code once it is in, so a later press waits on no task: a busy page (a frame
-    // being drawn) would hold a fresh import's answer back.
-    open: async (day) => {
-      const [opened, loaded] = await Promise.all([
-        read(day),
-        bar ?? import('../ui/ReplayBar.svelte').then((module) => module.default),
-      ]);
-      bar = loaded;
-      return opened;
-    },
+    open: readOnce((day) => openReplay(options.data, day, new Date(), options.fetch)),
     onCounts: (day, counts) => {
       options.deliver(counts, () => controller.active?.day === day);
     },
     onUpdated: (generatedAt) => options.onUpdated?.(generatedAt),
     onReplay: (active) => {
-      if (bar !== null) options.onReplay(active, active === null ? null : { day: active.day, bar });
+      options.onReplay(active, active === null ? null : { day: active.day, bar: DayBar });
     },
   });
   return controller;

@@ -2304,6 +2304,15 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   after a failed request, a server's error or 20 s with nothing of it: 1 s later, each wait
   doubling up to 30 s, while there is text to search, and at the next focus of the field; the
   text typed by then is searched once it comes (`web/src/app/search.ts`).
+  A past day's code (`web/src/app/replay.ts`, with the bar that names the day) loads the same way,
+  but a link to a past day (`?replay=`) holds the live map dark while it waits, so that wait ends.
+  The first request for each of its files is left going beside the newest, so a slow answer to it
+  still opens the day, and the day's own file is asked for again beside a request that has stalled
+  (`web/src/app/asked-again.ts`). With no answer for 30 s for the code, or with nothing more of
+  the file for 30 s, or once the code's fourth try fails outright (about 7 s), the live map shows
+  as it is and the address loses the day, as for a day that cannot be shown; an answer after that
+  changes nothing on the screen, and the page does not load again for it (`DAY_WAIT_MS` and
+  `DAY_TRIES` in `web/src/app/boot.ts`). The wordmark, and Back out of the day, end the wait at once.
   The app's own code (`web/src/app/boot.ts`) is fetched first too, each file again after a failed
   or stalled download, but for the chunks it shares with the address store and the map's code,
   which ask for them before it. Some browsers keep a module that failed to download failed, with

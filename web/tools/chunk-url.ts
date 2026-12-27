@@ -322,6 +322,8 @@ export const LATE_MODULES: Readonly<
   search: 'src/search/index.ts',
   'search-results': 'src/ui/SearchResults.svelte',
   'account-sheet': 'src/ui/account/AccountSheet.svelte',
+  // A past day on the map, with the bar that names it (app/boot.ts).
+  replay: 'src/app/replay.ts',
   // The data code the map's glow and the directory read with (app/data.ts): the school panel's
   // code imports the same chunks.
   directory: 'src/data/directory.ts',

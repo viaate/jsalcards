@@ -1,0 +1,156 @@
+/** A file the page waits on: asked for again beside a request that stalls, and given up in time. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { askedAgain } from '../asked-again';
+
+describe('askedAgain', () => {
+  const FILE = 'https://snow.test/data/replays/2026-01-05.0123456789.json';
+  const WAIT = 30_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A fetch whose answers the test gives by hand, a piece of the body at a time. */
+  function wire() {
+    const made: {
+      readonly init: RequestInit | undefined;
+      readonly answer: (status?: number) => void;
+      readonly push: (text: string) => void;
+      readonly end: () => void;
+      readonly fail: () => void;
+    }[] = [];
+    const read = askedAgain(WAIT, (_url, init) => {
+      let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          body = controller;
+        },
+      });
+      return new Promise<Response>((resolve, reject) => {
+        const fail = (): void => {
+          reject(new TypeError('Failed to fetch'));
+          body?.error(new TypeError('network error'));
+        };
+        init?.signal?.addEventListener('abort', fail);
+        made.push({
+          init,
+          fail,
+          answer: (status = 200) => {
+            resolve(new Response(stream, { status }));
+          },
+          push: (text) => body?.enqueue(new TextEncoder().encode(text)),
+          end: () => body?.close(),
+        });
+      });
+    });
+    /** What the read has come to, or `waiting`. */
+    const outcome = (reading: Promise<Response>) => {
+      let state: unknown = 'waiting';
+      reading.then(
+        async (response) => {
+          state = [response.status, await response.text()];
+        },
+        () => {
+          state = 'failed';
+        },
+      );
+      return () => state;
+    };
+    return { made, read, outcome, off: () => made.map(({ init }) => init?.signal?.aborted) };
+  }
+
+  it('asks again beside a request that has stalled, never more than two at a time, and takes the first to come whole', async () => {
+    const { made, read, outcome, off } = wire();
+    const came = outcome(read(FILE));
+    await vi.advanceTimersByTimeAsync(20_000);
+    // At 0, 3, 7 and 13 s: the first and the newest are going.
+    expect(made.map(({ init }) => init?.cache)).toEqual([
+      undefined,
+      'no-store',
+      'no-store',
+      'no-store',
+    ]);
+    expect(off()).toEqual([false, true, true, false]);
+    expect(came()).toBe('waiting');
+    made[0]?.answer();
+    made[0]?.push('[1,');
+    made[0]?.push('2]');
+    made[0]?.end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(came()).toEqual([200, '[1,2]']);
+    expect(off()).toEqual([true, true, true, true]);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(made).toHaveLength(4);
+  });
+
+  it('waits for an answer still coming, however long it takes, and asks no other', async () => {
+    const { made, read, outcome } = wire();
+    const came = outcome(read(FILE));
+    made[0]?.answer();
+    for (let i = 0; i < 45; i++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      made[0]?.push('1');
+    }
+    expect(made).toHaveLength(1);
+    expect(came()).toBe('waiting');
+    made[0]?.end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(came()).toEqual([200, '1'.repeat(45)]);
+  });
+
+  it('fails once nothing more has come of any for its wait, and calls them off', async () => {
+    const { made, read, outcome, off } = wire();
+    const came = outcome(read(FILE));
+    made[0]?.answer();
+    made[0]?.push('1');
+    await vi.advanceTimersByTimeAsync(WAIT - 1);
+    expect(came()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(came()).toBe('failed');
+    expect(off().every((each) => each === true)).toBe(true);
+    const asked = made.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(made).toHaveLength(asked);
+  });
+
+  it.each(['fails', 'is answered with a server’s error'] as const)(
+    'ends with a request that %s, but not while the first may still come',
+    async (how) => {
+      const go = (request: ReturnType<typeof wire>['made'][number] | undefined): void => {
+        if (how === 'fails') request?.fail();
+        else request?.answer(503);
+      };
+      const alone = wire();
+      const cameAlone = alone.outcome(alone.read(FILE));
+      go(alone.made[0]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(cameAlone()).toBe('failed');
+
+      const { made, read, outcome } = wire();
+      const came = outcome(read(FILE));
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(made).toHaveLength(2);
+      go(made[1]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(came()).toBe('waiting');
+      made[0]?.answer();
+      made[0]?.push('1');
+      made[0]?.end();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(came()).toEqual([200, '1']);
+    },
+  );
+
+  it('hands on the server’s word that it has no such file', async () => {
+    const { made, read, outcome } = wire();
+    const came = outcome(read(FILE));
+    made[0]?.answer(404);
+    made[0]?.end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(came()).toEqual([404, '']);
+  });
+});

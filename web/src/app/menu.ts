@@ -256,15 +256,10 @@ export async function readMenu(
     read(files, DETAILS_INDEX_PATH, parseShardIndex, fetchImpl),
     readReplayIndex(files, fetchImpl ?? fetchFile),
   ]);
-  const offered = replayMenu(replays, files, now());
-  // A day to offer: replay mode's code comes now, so a press on a day waits for its file alone.
-  if (offered !== null) {
-    void Promise.all([import('./replay'), import('../ui/ReplayBar.svelte')]).catch(() => undefined);
-  }
   return {
     season: seasonSection(season),
     record: recordTable(record),
     map: mapSection(index?.directory ?? null),
-    replays: offered,
+    replays: replayMenu(replays, files, now()),
   };
 }

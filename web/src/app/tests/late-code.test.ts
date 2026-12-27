@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { downloads, lateCode } from '../late-code';
+import { codeInTime, downloads, lateCode } from '../late-code';
 import { lateFiles } from '../late-formats';
 
 beforeEach(() => {
@@ -162,6 +162,88 @@ describe('downloads', () => {
     await expect(third).resolves.toBeUndefined();
   });
 
+  describe('with patient', () => {
+    /** The requests made, by hand: each answered, or failed, as the test says. */
+    function requests() {
+      const made: {
+        init: RequestInit;
+        answer: () => void;
+        fail: () => void;
+      }[] = [];
+      let now = 0;
+      const get = downloads(
+        (_url, init) =>
+          new Promise<Response>((resolve, reject) => {
+            const fail = (): void => {
+              reject(new TypeError('Failed to fetch'));
+            };
+            init.signal?.addEventListener('abort', fail);
+            made.push({
+              init,
+              fail,
+              answer: () => {
+                resolve(new Response('x'));
+              },
+            });
+          }),
+        () => now,
+        2_000,
+        true,
+      );
+      return {
+        made,
+        /** The try numbered `attempt`, 3 s after the one before it. */
+        next: (attempt: number) => {
+          now = attempt * 3_000;
+          return get(A, attempt);
+        },
+        caches: () => made.map(({ init }) => init.cache),
+        off: () => made.map(({ init }) => init.signal?.aborted),
+      };
+    }
+
+    it('leaves the first request that has stalled going beside the newest, which leaves the browser’s cache alone, and an answer to it still counts', async () => {
+      const { made, next, caches, off } = requests();
+      const tries = [next(0), next(1), next(2), next(3)];
+      const settledAs = Promise.allSettled(tries);
+      // Never more than two going: the first, whose answer the browser keeps, and the newest.
+      expect(caches()).toEqual([undefined, 'no-store', 'no-store', 'no-store']);
+      expect(off()).toEqual([false, true, true, false]);
+      made[0]?.answer();
+      expect(await settledAs).toEqual(tries.map(() => ({ status: 'fulfilled', value: undefined })));
+      // It is in the cache: no more is asked for, and the one beside it is called off.
+      expect(off()).toEqual([false, true, true, true]);
+      expect(made).toHaveLength(4);
+    });
+
+    it('asks once more, into the browser’s cache, when the one beside the first is answered', async () => {
+      const { made, next, caches, off } = requests();
+      const first = next(0);
+      first.catch(() => undefined);
+      const second = next(1);
+      made[1]?.answer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(caches()).toEqual([undefined, 'no-store', 'reload']);
+      expect(off()).toEqual([true, false, false]);
+      expect(await settled(second)).toBe(false);
+      made[2]?.answer();
+      await expect(second).resolves.toBeUndefined();
+      expect(made).toHaveLength(3);
+    });
+
+    it('fails a try only once neither request going can bring the file', async () => {
+      const { made, next } = requests();
+      const first = next(0);
+      first.catch(() => undefined);
+      const second = next(1);
+      made[1]?.fail();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await settled(second)).toBe(false);
+      made[0]?.fail();
+      await expect(second).rejects.toThrow();
+    });
+  });
+
   it('fails a try the server answers with an error or a wait it asks for, or with a 404', async () => {
     const statuses = [503, 429, 404];
     const get = downloads(() =>
@@ -269,7 +351,7 @@ describe('lateCode', () => {
   });
 
   /** A module whose import adds a style sheet first, as Vite's helper does, and waits for it. */
-  function styled(): {
+  function styled(options: { readonly patient?: boolean } = {}): {
     load: () => Promise<string>;
     links: HTMLLinkElement[];
     imports: () => number;
@@ -295,7 +377,7 @@ describe('lateCode', () => {
           });
         });
       },
-      { fetchFiles: () => Promise.resolve(), lost: vi.fn() },
+      { fetchFiles: () => Promise.resolve(), lost: vi.fn(), ...options },
     );
     return { load, links, imports: () => imports };
   }
@@ -363,6 +445,70 @@ describe('lateCode', () => {
     expect(added?.isConnected).toBe(false);
     expect([...document.head.querySelectorAll('link')]).toEqual([links[0]]);
   });
+
+  it('with patient, keeps a slow sheet’s first link beside the newest, not the one before it', async () => {
+    const { load } = styled({ patient: true });
+    const loading = load();
+    const hrefs = () => [...document.head.querySelectorAll('link')].map((link) => link.href);
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(hrefs()).toEqual([
+      'https://snow.test/assets/panel-1234567.css',
+      'https://snow.test/assets/panel-1234567.css?retry=2',
+    ]);
+    // The first may still win, however late.
+    document.head.querySelector('link')?.dispatchEvent(new Event('load'));
+    expect(await loading).toBe('panel');
+    expect(hrefs()).toEqual(['https://snow.test/assets/panel-1234567.css']);
+  });
+
+  it.each([
+    ['its file', () => Promise.reject(new TypeError('Failed to fetch')), 0],
+    ['its style sheet', () => Promise.resolve(new Response('x')), 4],
+  ] as const)(
+    'is lost at the try `most` counts to when %s keeps failing, for one waiting alone',
+    async (_, answer, imports) => {
+      vi.stubGlobal('fetch', vi.fn(answer));
+      let waiting = true;
+      const lost = vi.fn();
+      const stop = new AbortController();
+      const load = vi.fn(() => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://snow.test/assets/day-1234567.css';
+        document.head.append(link);
+        return new Promise<never>((_resolve, reject) => {
+          link.addEventListener('error', () => {
+            reject(new Error('Unable to preload CSS'));
+          });
+        });
+      });
+      /** Each link added fails at once. */
+      const failing = new MutationObserver((changes) => {
+        for (const { addedNodes } of changes)
+          for (const node of addedNodes) node.dispatchEvent(new Event('error'));
+      });
+      failing.observe(document.head, { childList: true });
+      const asked = lateCode([A], load, {
+        lost,
+        most: 4,
+        wanted: () => waiting,
+        signal: stop.signal,
+      });
+      void asked();
+      // Tries at 0, 1, 3 and 7 s.
+      await vi.advanceTimersByTimeAsync(6_900);
+      expect(lost).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(lost).toHaveBeenCalledTimes(1);
+      expect(load).toHaveBeenCalledTimes(imports === 0 ? 0 : 1);
+      // None waits any more: nothing is told, and nothing asked.
+      waiting = false;
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(lost).toHaveBeenCalledTimes(1);
+      failing.disconnect();
+      stop.abort();
+    },
+  );
 
   it('keeps no failure: a call after one that could not bring the module starts again', async () => {
     let files = 0;
@@ -532,5 +678,107 @@ describe('lateCode', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(imports).toBe(2);
     expect(snowlightLost).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('codeInTime', () => {
+  /** A module whose file is answered when the test says, or refused. */
+  function late(answers: () => Promise<Response>) {
+    const fetches = vi.fn(answers);
+    vi.stubGlobal('fetch', fetches);
+    const load = vi.fn(() => Promise.resolve('code'));
+    const stop = new AbortController();
+    const code = codeInTime([A], load, { signal: stop.signal, ms: 30_000, most: 4 });
+    return { code, fetches, load, stop };
+  }
+  const silent = (): Promise<Response> => new Promise(() => undefined);
+  /** What a wait has come to, or `waiting`. */
+  function outcome(wait: Promise<string | null>) {
+    let state: string | null = 'waiting';
+    void wait.then((module) => {
+      state = module;
+    });
+    return () => state;
+  }
+
+  it('ends a wait after its time, tries no more for it, and has the module for the next once it comes', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    let first = true;
+    // Once the first is answered the browser has the file, and answers every later request itself.
+    let cached = false;
+    const { code, fetches, stop } = late(() => {
+      if (cached) return Promise.resolve(new Response('x'));
+      if (!first) return silent();
+      first = false;
+      return new Promise((resolve) => {
+        answer = (response) => {
+          cached = true;
+          resolve(response);
+        };
+      });
+    });
+    const came = outcome(code.wait());
+    await vi.advanceTimersByTimeAsync(20_000);
+    // A second wait has its own time.
+    const second = outcome(code.wait());
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(came()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(came()).toBeNull();
+    expect(second()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(second()).toBeNull();
+    // None waits: the next try finds that, and there are no more.
+    await vi.advanceTimersByTimeAsync(60_000);
+    const asked = fetches.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(fetches).toHaveBeenCalledTimes(asked);
+    // The first request is answered after all: nothing hears of it but the next wait.
+    answer(new Response('x'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(came()).toBeNull();
+    const third = outcome(code.wait());
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(third()).toBe('code');
+    stop.abort();
+  });
+
+  it('ends every wait once its tries have failed, and starts them again for the next', async () => {
+    let up = false;
+    const lost = vi.fn();
+    vi.stubGlobal('snowlightLost', lost);
+    const { code, fetches, stop } = late(() =>
+      up ? Promise.resolve(new Response('x')) : Promise.reject(new TypeError('Failed to fetch')),
+    );
+    const both = [outcome(code.wait()), outcome(code.wait())];
+    await vi.advanceTimersByTimeAsync(6_999);
+    expect(both.map((each) => each())).toEqual(['waiting', 'waiting']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(both.map((each) => each())).toEqual([null, null]);
+    expect(fetches).toHaveBeenCalledTimes(4);
+    // The page never loads again for it.
+    expect(lost).not.toHaveBeenCalled();
+    up = true;
+    const next = outcome(code.wait());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(next()).toBe('code');
+    stop.abort();
+  });
+
+  it('ends its waits when told to, and is tried for once with none', async () => {
+    const { code, fetches, stop } = late(silent);
+    const came = outcome(code.wait());
+    code.end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(came()).toBeNull();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fetches).toHaveBeenCalledTimes(1);
+    stop.abort();
+
+    const other = late(silent);
+    void other.code.warm();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(other.fetches).toHaveBeenCalledTimes(1);
+    other.stop.abort();
   });
 });

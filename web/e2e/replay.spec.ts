@@ -29,7 +29,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
-import type { Server } from 'node:http';
+import type { Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -323,10 +323,43 @@ interface Site {
   stop(): Promise<void>;
 }
 
-async function serve(dir: string): Promise<Site> {
+/** What a server does with the requests for one file (serve). */
+interface Fault {
+  /** The file, by the end of its address. */
+  readonly file: string;
+  /** What becomes of the request numbered `count`, from 0: none held means it is answered. */
+  readonly how: (count: number) => 'answer' | 'silence' | 'error' | { readonly after: number };
+  /** The requests for it so far. */
+  asked: number;
+}
+
+/**
+ * Serves the build in `dir`. With `faults`, as a host having a bad moment: a request for a file
+ * they name may never be answered, be answered late, or with a server's error. The faults are the
+ * server's, not a route of the page's: a page with a route keeps nothing in the browser's cache,
+ * where the page's code comes to be run. Its assets are kept a while then, as the site's host has
+ * them kept.
+ */
+async function serve(dir: string, faults?: readonly Fault[]): Promise<Site> {
   const current = dir;
   const server: Server = createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://x').pathname);
+    const fault = faults?.find(({ file }) => pathname.endsWith(file));
+    const how = fault?.how(fault.asked++) ?? 'answer';
+    if (how === 'silence') return;
+    if (how === 'error') {
+      response.writeHead(503).end();
+      return;
+    }
+    if (how !== 'answer') {
+      setTimeout(() => {
+        answer(pathname, response);
+      }, how.after);
+      return;
+    }
+    answer(pathname, response);
+  });
+  const answer = (pathname: string, response: ServerResponse): void => {
     let file = path.join(current, pathname);
     if (!file.startsWith(current)) {
       response.writeHead(403).end();
@@ -337,13 +370,14 @@ async function serve(dir: string): Promise<Site> {
       const body = readFileSync(file);
       response.writeHead(200, {
         'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream',
-        'Cache-Control': 'no-cache',
+        'Cache-Control':
+          faults !== undefined && pathname.startsWith('/assets/') ? 'max-age=600' : 'no-cache',
       });
       response.end(body);
     } catch {
       response.writeHead(404).end();
     }
-  });
+  };
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   return {
@@ -353,8 +387,34 @@ async function serve(dir: string): Promise<Site> {
         server.close(() => {
           resolve();
         });
+        // The requests it never answered are still open.
+        server.closeAllConnections();
       }),
   };
+}
+
+/** The built file in `dir` that holds the module `source`, by the chunks' source maps. */
+function chunkOf(dir: string, source: string): string {
+  const found = filesIn(path.join(dir, 'assets')).filter(
+    (file) =>
+      file.endsWith('.js.map') &&
+      (
+        JSON.parse(readFileSync(path.join(dir, 'assets', file), 'utf8')) as { sources: string[] }
+      ).sources.some((from) => from.endsWith(`/web/${source}`)),
+  );
+  if (found.length !== 1) throw new Error(`${source} is in ${String(found.length)} chunks`);
+  return `/assets/${(found[0] ?? '').replace(/\.map$/u, '')}`;
+}
+
+/** The built style sheet in `dir` with a rule for `selector`. */
+function sheetOf(dir: string, selector: string): string {
+  const found = filesIn(path.join(dir, 'assets')).filter(
+    (file) =>
+      file.endsWith('.css') &&
+      readFileSync(path.join(dir, 'assets', file), 'utf8').includes(selector),
+  );
+  if (found.length !== 1) throw new Error(`${selector} is in ${String(found.length)} sheets`);
+  return `/assets/${found[0] ?? ''}`;
 }
 
 // The page. -------------------------------------------------------------------------
@@ -961,4 +1021,245 @@ test('after a deploy that stamps the day again, its new name is read and lights,
   } finally {
     await context.close();
   }
+});
+
+// A host having a bad moment. ----------------------------------------------------------
+//
+// Each file a past day needs, without an answer, with a late one or with an error: a link to the
+// day holds the live map dark while it waits, so it must give up, and what the page shows must be
+// true in every frame meanwhile. Each test has a page for each file, side by side.
+
+/** A frame that differs from the one before: the lights, the update line, the day's bar, the key. */
+interface Frame {
+  at: number;
+  lit: number;
+  live: string;
+  bar: string;
+  key: string;
+}
+
+/** What a day needs, by the file of the build it is in. */
+function partsOfDay(): [string, string][] {
+  if (first === undefined) throw new Error('no build');
+  return [
+    ['replay mode’s code', chunkOf(first.dir, 'src/app/replay.ts')],
+    ['the day’s reader', chunkOf(first.dir, 'src/data/replay.ts')],
+    ['the bar’s style sheet', sheetOf(first.dir, '.replay.svelte-')],
+    ['the day’s file', path.basename(first.replayNames[DAY] ?? '')],
+  ];
+}
+
+/** One page for each part of a day, on a server that treats that part as `how` says. */
+async function onePageEach(
+  browser: Browser,
+  how: Fault['how'],
+  run: (part: string, page: Page, fault: Fault, frames: () => Promise<Frame[]>) => Promise<void>,
+  parts = partsOfDay(),
+): Promise<void> {
+  if (first === undefined) throw new Error('no build');
+  const { dir } = first;
+  await Promise.all(
+    parts.map(async ([part, file]) => {
+      const fault: Fault = { file, how, asked: 0 };
+      const own = await serve(dir, [fault]);
+      const context = await browser.newContext({
+        viewport: { width: 1000, height: 700 },
+        serviceWorkers: 'block',
+        timezoneId: ZONE,
+        baseURL: own.url,
+      });
+      const page = await context.newPage();
+      await fixDate(page, NOW);
+      await page.addInitScript((layerId: string) => {
+        const frames: unknown[] = [];
+        (window as unknown as { __frames: unknown[] }).__frames = frames;
+        let last = '';
+        const look = (): void => {
+          const layer = window.snowlightMap?.getLayer(layerId) as unknown as
+            { implementation?: { stats?: { count: number } } } | undefined;
+          const text = (selector: string): string =>
+            [...document.querySelectorAll(selector)]
+              .map((element) => element.textContent.replace(/\s+/gu, ' ').trim())
+              .join('|');
+          const frame = {
+            lit: layer?.implementation?.stats?.count ?? 0,
+            live: text('.updated:not(.replay)'),
+            bar: text('.updated.replay'),
+            key: text('ul.legend li .count'),
+          };
+          const now = JSON.stringify(frame);
+          if (now !== last) frames.push({ at: performance.now(), ...frame });
+          last = now;
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }, GLOW_LAYER);
+      try {
+        await run(part, page, fault, () =>
+          page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames),
+        );
+      } finally {
+        await context.close();
+        await own.stop();
+      }
+    }),
+  );
+}
+
+/** The day is on, whole: its lights, its bar drawn as its style sheet has it, its address. */
+async function expectDayOn(part: string, page: Page, timeout: number): Promise<void> {
+  await expect(page.locator(BAR), part).toHaveText(
+    `${format.replayLine(DAY)} ${copy.replay.exit}`,
+    { timeout },
+  );
+  await expect.poll(() => litCount(page), { message: part, timeout: 30_000 }).toBe(4);
+  await expect
+    .poll(() => page.locator(BAR).evaluate((bar) => getComputedStyle(bar).position), {
+      message: part,
+    })
+    .toBe('absolute');
+  expect(new URL(page.url()).searchParams.get('replay'), part).toBe(DAY);
+}
+
+/** Live is on, whole, with no day in the address. */
+async function expectLiveOn(part: string, page: Page, timeout: number): Promise<void> {
+  await expect(page.locator('.updated'), part).toHaveText(LIVE_LINE, { timeout });
+  await expect.poll(() => litCount(page), { message: part, timeout: 30_000 }).toBe(2);
+  await expect(page.locator(BAR), part).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('replay'), part).toBe(false);
+}
+
+/** No frame showed the lights, the counts or the line of a day the page did not say it shows. */
+function expectNoWrongDay(part: string, frames: readonly Frame[], shows: 'day' | 'live'): void {
+  const wrong = frames.filter(({ lit, live, bar, key }) =>
+    shows === 'day'
+      ? live !== '' || ![0, 4].includes(lit) || !['', '2|1|1'].includes(key.replace(/\|+$/u, ''))
+      : bar !== '' || ![0, 2].includes(lit) || !['', '2'].includes(key.replace(/\|+$/u, '')),
+  );
+  expect(wrong, part).toEqual([]);
+}
+
+test('a link to a past day opens it when the first request for a file it needs is never answered', async ({
+  browser,
+}) => {
+  await onePageEach(
+    browser,
+    (count) => (count === 0 ? 'silence' : 'answer'),
+    async (part, page, fault, frames) => {
+      await page.goto(`?replay=${DAY}`);
+      // Asked for again 3 s later (src/app/tries.ts).
+      await expectDayOn(part, page, 25_000);
+      expect(fault.asked, part).toBeGreaterThan(1);
+      expectNoWrongDay(part, await frames(), 'day');
+    },
+  );
+});
+
+test('a link to a past day opens it when a file it needs takes 20 s to answer', async ({
+  browser,
+}) => {
+  await onePageEach(
+    browser,
+    () => ({ after: 20_000 }),
+    async (part, page, _fault, frames) => {
+      await page.goto(`?replay=${DAY}`);
+      await expectDayOn(part, page, 45_000);
+      expectNoWrongDay(part, await frames(), 'day');
+    },
+  );
+});
+
+test('a link to a past day whose files never answer gives the live map back, the address without the day, and stays live', async ({
+  browser,
+}) => {
+  await onePageEach(
+    browser,
+    // An answer after a minute comes too late: the page has gone on.
+    (count) => (count === 0 ? { after: 60_000 } : 'silence'),
+    async (part, page, fault, frames) => {
+      await page.goto(`?replay=${DAY}&school=${SCHOOLS[0][0]}`);
+      await expect.poll(() => fault.asked, { message: part }).toBeGreaterThan(0);
+      // 30 s after it asked (src/app/boot.ts DAY_WAIT_MS), with time for a slow machine's map.
+      await expectLiveOn(part, page, 60_000);
+      // The school the link names opens for today: it waited for the day.
+      await expect(page.locator('.block.status .headline').first(), part).toHaveText(
+        copy.statusLine.closed.today,
+      );
+      expect(new URL(page.url()).searchParams.get('school'), part).toBe(SCHOOLS[0][0]);
+      await page.waitForTimeout(35_000);
+      await expectLiveOn(part, page, 5_000);
+      expectNoWrongDay(part, await frames(), 'live');
+    },
+  );
+});
+
+test('a link to a past day whose files answer with an error gives the live map back', async ({
+  browser,
+}) => {
+  await onePageEach(
+    browser,
+    () => 'error',
+    async (part, page, _fault, frames) => {
+      await page.goto(`?replay=${DAY}`);
+      await expectLiveOn(part, page, 45_000);
+      expectNoWrongDay(part, await frames(), 'live');
+    },
+  );
+});
+
+test('the wordmark, or Back, gives the live map at once while a past day’s code gets no answer', async ({
+  browser,
+}) => {
+  if (first === undefined) throw new Error('no build');
+  const fault: Fault = {
+    file: chunkOf(first.dir, 'src/app/replay.ts'),
+    how: () => 'silence',
+    asked: 0,
+  };
+  const own = await serve(first.dir, [fault]);
+  try {
+    for (const leave of ['wordmark', 'Back']) {
+      const { page, context } = await visit(browser, own.url);
+      await waitForLit(page, LIVE_ROWS.length);
+      fault.asked = 0;
+      if (leave === 'Back') {
+        await page.evaluate((day) => {
+          history.pushState(null, '', `?replay=${day}`);
+        }, DAY);
+        await page.reload();
+      } else {
+        await page.goto(`${own.url}?replay=${DAY}`);
+      }
+      await expect.poll(() => fault.asked).toBeGreaterThan(0);
+      await expect(page.locator('.updated')).toHaveCount(0);
+      if (leave === 'Back') await page.goBack();
+      else await page.locator('.wordmark').click();
+      const from = Date.now();
+      await expect(page.locator('.updated')).toHaveText(LIVE_LINE, { timeout: 15_000 });
+      expect(Date.now() - from, leave).toBeLessThan(15_000);
+      await waitForLit(page, LIVE_ROWS.length);
+      expect(new URL(page.url()).searchParams.has('replay')).toBe(false);
+      await context.close();
+    }
+  } finally {
+    await own.stop();
+  }
+});
+
+test('a day pressed in the menu opens, drawn whole, when the first request for a file it needs is never answered', async ({
+  browser,
+}) => {
+  await onePageEach(
+    browser,
+    (count) => (count === 0 ? 'silence' : 'answer'),
+    async (part, page, fault) => {
+      await page.goto('');
+      await expect.poll(() => litCount(page), { message: part, timeout: 60_000 }).toBe(2);
+      await enterFromMenu(page);
+      await expectDayOn(part, page, 25_000);
+      expect(fault.asked, part).toBeGreaterThan(1);
+    },
+    // The day's reader is the menu's too, which offers no day without it.
+    partsOfDay().filter(([part]) => part !== 'the day’s reader'),
+  );
 });

@@ -28,6 +28,11 @@
  * the module threw as it ran, which every browser keeps, each later try fails
  * at once, asking for nothing. Nothing but a new page has it then, so the page
  * loads again, though not twice in a row (index.html snowlightLost).
+ *
+ * Where the page holds something back for a module (the live map, for a past
+ * day's), it goes on without it after a while (codeInTime): the module's first
+ * requests are left going beside the later ones, so a slow answer to one still
+ * counts (`patient`), and a few failures are enough to give it up (`most`).
  */
 
 import { noAnswer } from '../data/files';
@@ -52,7 +57,8 @@ interface Sheet {
   again(attempt: number): void;
 }
 
-function watchSheet(first: HTMLLinkElement): Sheet {
+/** `patient`: of the links still loading, the first stays beside the newest, not the one before it. */
+function watchSheet(first: HTMLLinkElement, patient: boolean): Sheet {
   /** Its links in the page, in their order; the one that loaded alone, once one has. */
   let links = [first];
   const failed = new Set<HTMLLinkElement>();
@@ -104,7 +110,7 @@ function watchSheet(first: HTMLLinkElement): Sheet {
       for (const gone of failed) gone.remove();
       links = [...links.filter((each) => !failed.has(each)), link];
       failed.clear();
-      while (links.length > 2) links.shift()?.remove();
+      while (links.length > 2) links.splice(patient ? 1 : 0, 1)[0]?.remove();
     },
   };
 }
@@ -129,24 +135,49 @@ interface Download {
  * called off, so no stalled request is left holding a connection, and asked for again, past the
  * browser's cache, as lateFiles' own get asks. A server's error, or a wait it asks for, is no
  * answer (data/files.ts noAnswer): the try fails, and the next asks again. So does a file the
- * server says it does not have (Gone), for which only a new page helps.
+ * server says it does not have (Gone), for which only a new page helps. With `patient`, a file's
+ * first request that has gone quiet is not called off but left going beside the later ones, never
+ * more than two at a time, and the first of them to bring the file calls the other off. Those
+ * beside it leave the browser's cache alone (`no-store`): one that asks past it (`reload`) has the
+ * browser throw out what the first is still writing there, and its answer would come for nothing.
  */
 export function downloads(
   fetchImpl: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
     fetch(url, init),
   clock: () => number = () => performance.now(),
   quiet: number = TRY_TIMES.deadline,
+  patient = false,
 ): (url: string, attempt: number) => Promise<unknown> {
   const going = new Map<string, Download>();
-  return (url, attempt) => {
-    const earlier = going.get(url);
-    if (earlier !== undefined && clock() - earlier.heard < quiet) return earlier.done;
-    earlier?.stop.abort();
+  /** With `patient`, each file's request left going beside the one in `going`. */
+  const slow = new Map<string, Download>();
+  /** What `download` brings, or the one left going beside it, whichever comes first. */
+  const either = (url: string, download: Download): Promise<unknown> => {
+    const other = slow.get(url);
+    if (other === undefined || other === download) return download.done;
+    return Promise.any([other.done.then(() => true), download.done.then(() => false)]).then(
+      (kept) => {
+        for (const each of [slow, going]) {
+          each.get(url)?.stop.abort();
+          each.delete(url);
+        }
+        // The one beside it came past the cache: the server answers now, so the file is asked for
+        // once more, into the cache, where the import finds it.
+        return kept ? undefined : ask(url, 'reload').done;
+      },
+      (error: unknown) => {
+        // Called off for one that came, it has not failed: a later try has the file.
+        if (download.stop.signal.aborted) return new Promise<never>(() => undefined);
+        throw error;
+      },
+    );
+  };
+  const ask = (url: string, cache?: RequestCache): Download => {
     const stop = new AbortController();
     const download: Download = {
       heard: clock(),
       stop,
-      done: fetchImpl(url, { ...(attempt > 0 ? { cache: 'reload' } : {}), signal: stop.signal })
+      done: fetchImpl(url, { ...(cache === undefined ? {} : { cache }), signal: stop.signal })
         .then(async (response) => {
           download.heard = clock();
           if (noAnswer(response.status)) {
@@ -163,10 +194,19 @@ export function downloads(
         })
         .finally(() => {
           if (going.get(url) === download) going.delete(url);
+          if (slow.get(url) === download) slow.delete(url);
         }),
     };
     going.set(url, download);
-    return download.done;
+    return download;
+  };
+  return (url, attempt) => {
+    const earlier = going.get(url);
+    if (earlier !== undefined && clock() - earlier.heard < quiet) return either(url, earlier);
+    if (patient && earlier !== undefined && !slow.has(url)) slow.set(url, earlier);
+    else earlier?.stop.abort();
+    const beside = slow.has(url);
+    return either(url, ask(url, beside ? 'no-store' : attempt > 0 ? 'reload' : undefined));
   };
 }
 
@@ -194,6 +234,13 @@ export interface LateCodeOptions {
    */
   readonly lost?: (error: unknown) => void;
   /**
+   * From which try on (the first is 1) one that fails outright, of its files or of its import, has
+   * the module lost: `lost` hears of it then, if an open panel waits on it. By default none does.
+   */
+  readonly most?: number;
+  /** Whether a slow answer to a first request still counts, the later ones beside it (downloads). */
+  readonly patient?: boolean;
+  /**
    * Whether an open panel waits on the module: the tries go on only while one does, and the
    * next call starts them again. By default, always.
    */
@@ -215,7 +262,8 @@ export function lateCode<T>(
   load: () => Promise<T>,
   options: LateCodeOptions = {},
 ): () => Promise<T> {
-  const get = downloads();
+  const { patient = false, most = Infinity } = options;
+  const get = downloads(undefined, undefined, undefined, patient);
   const {
     signal,
     times,
@@ -224,7 +272,7 @@ export function lateCode<T>(
         attempt > 0 && !waited()
           ? new Promise<never>(() => undefined)
           : get(url, attempt).catch((error: unknown) => {
-              if (error instanceof Gone && wanted()) lost(error);
+              if ((error instanceof Gone || attempt + 1 >= most) && wanted()) lost(error);
               throw error;
             }),
       ),
@@ -265,7 +313,7 @@ export function lateCode<T>(
           element instanceof HTMLLinkElement &&
           element.rel === 'stylesheet',
       )
-      .map(watchSheet);
+      .map((link) => watchSheet(link, patient));
     return loading;
   };
   /**
@@ -295,9 +343,13 @@ export function lateCode<T>(
       come = true;
       // Started again with no panel waiting by now: no try (the first could not stop the tries).
       if (tried > 0 && !waited()) return;
-      const attempts = tries(() => {
+      const attempts = tries((nth) => {
         const count = tried++;
-        return count > 0 && !waited() ? new Promise<never>(() => undefined) : attempt(count);
+        if (count > 0 && !waited()) return new Promise<never>(() => undefined);
+        return attempt(count).catch((error: unknown) => {
+          if (nth + 1 >= most && wanted()) lost(error);
+          throw error;
+        });
       }, times);
       stop.signal.addEventListener('abort', attempts.stop);
       void attempts.won.then(win);
@@ -316,5 +368,59 @@ export function lateCode<T>(
     }
     idle?.();
     return held;
+  };
+}
+
+/** A module the page holds something back for, but not for as long as it is open (codeInTime). */
+export interface CodeInTime<T> {
+  /** The module; null once this wait has gone on for `ms`, or the module is lost, or `end` ends it. */
+  wait(): Promise<T | null>;
+  /** The module, asked for with nothing held back for it: tried for once while no wait goes on. */
+  warm(): Promise<T>;
+  /** Ends every wait now. */
+  end(): void;
+}
+
+/**
+ * The module `load` imports, loaded as lateCode loads it, for what cannot wait on it for good:
+ * a slow answer still counts (`patient`), and each wait ends in time, `most` failures or `ms`
+ * later. The page then goes on without the module, and never loads again for it; one that comes
+ * after that is there for the next wait.
+ */
+export function codeInTime<T>(
+  files: readonly string[],
+  load: () => Promise<T>,
+  options: { readonly signal?: AbortSignal; readonly ms: number; readonly most: number },
+): CodeInTime<T> {
+  const { signal, ms, most } = options;
+  /** Ends each wait going on. */
+  const waits = new Set<() => void>();
+  const end = (): void => {
+    for (const each of [...waits]) each();
+  };
+  const code = lateCode(files, load, {
+    ...(signal === undefined ? {} : { signal }),
+    most,
+    patient: true,
+    wanted: () => waits.size > 0,
+    lost: end,
+  });
+  return {
+    wait: () =>
+      new Promise((resolve) => {
+        const over = (module: T | null): void => {
+          clearTimeout(timer);
+          waits.delete(none);
+          resolve(module);
+        };
+        const none = (): void => {
+          over(null);
+        };
+        const timer = setTimeout(none, ms);
+        waits.add(none);
+        code().then(over, none);
+      }),
+    warm: code,
+    end,
   };
 }
