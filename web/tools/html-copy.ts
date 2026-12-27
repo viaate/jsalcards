@@ -51,23 +51,27 @@ export function htmlCopy(source: unknown): Plugin {
 /**
  * The tree pages fill their placeholders from: copy.ts's `copy`, with the
  * waitlist's words (src/copy-waitlist.ts) under `waitlist`, so a page writes
- * %copy.waitlist.headline%, and the getsnowlight landing's (src/copy-get.ts)
- * under `get`. Their words stay out of copy.ts, so the map's first script
- * ships none of them.
+ * %copy.waitlist.headline%, the getsnowlight landing's (src/copy-get.ts)
+ * under `get`, and the front page's own links' (src/copy-front-links.ts) under
+ * `links`. Their words stay out of copy.ts, so the map's first script ships
+ * none of them.
  */
-export function pageCopy(copy: object, waitlistCopy: object | undefined, getCopy?: object): object {
-  if (waitlistCopy === undefined && getCopy === undefined) return copy;
-  for (const [name, more] of [
-    ['waitlist', waitlistCopy],
-    ['get', getCopy],
-  ] as const) {
-    if (more !== undefined && Object.hasOwn(copy, name)) {
+export function pageCopy(
+  copy: object,
+  waitlistCopy: object | undefined,
+  getCopy?: object,
+  frontLinksCopy?: object,
+): object {
+  const parts = Object.entries({
+    waitlist: waitlistCopy,
+    get: getCopy,
+    links: frontLinksCopy,
+  }).filter(([, words]) => words !== undefined);
+  if (parts.length === 0) return copy;
+  for (const [name] of parts) {
+    if (Object.hasOwn(copy, name)) {
       throw new Error(`html-copy: copy.ts has its own "${name}"; rename one of them`);
     }
   }
-  return {
-    ...copy,
-    ...(waitlistCopy === undefined ? {} : { waitlist: waitlistCopy }),
-    ...(getCopy === undefined ? {} : { get: getCopy }),
-  };
+  return { ...copy, ...Object.fromEntries(parts) };
 }

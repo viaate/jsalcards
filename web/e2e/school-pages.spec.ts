@@ -31,6 +31,8 @@ import type { Page } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { Plugin, PreviewServer } from 'vite';
 
+import { copy } from '../src/copy';
+import { frontLinksCopy } from '../src/copy-front-links';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import {
@@ -319,6 +321,17 @@ test.describe('the open site', () => {
     );
     await page.goto(`${site}/schools/ks/`);
     await expect(page).toHaveURL(`${site}/`);
+    // From the map's menu the lists stay, state by state, down to a school, which opens in the map.
+    await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
+    await page.locator('aside.menu').getByRole('link', { name: frontLinksCopy.schools }).click();
+    await expect(page.locator('h1')).toHaveText(frontLinksCopy.schools);
+    await expect(page).toHaveURL(`${site}/schools/`);
+    await page.getByRole('link', { name: 'Kansas', exact: true }).click();
+    await expect(page.locator('h1')).toHaveText('Schools in Kansas');
+    await expect(page).toHaveURL(`${site}/schools/ks/`);
+    been.length = 0;
+    await page.getByRole('link', { name: 'Shawnee Mission Public Schools', exact: true }).click();
+    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?district=2011640`);
     await page.goto(`${site}${EAST}`);
     await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=201164001574`);
     // The map names the open school in the tab's title, as the school's own page does.

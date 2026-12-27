@@ -458,7 +458,8 @@ function isShellFile(file: string): boolean {
 
 /** Paths under `base` that index.html points at: scripts, styles, fonts, icons, the manifest. */
 function pageReferences(siteRoot: string, base: string): string[] {
-  const html = readFileSync(path.join(siteRoot, 'index.html'), 'utf8');
+  // An <a> is a link to follow, not a file the page needs.
+  const html = readFileSync(path.join(siteRoot, 'index.html'), 'utf8').replace(/<a\s[^>]*>/g, '');
   const urls = [...html.matchAll(/\b(?:src|href)="([^"]+)"|\burl\(([^)]+)\)/g)].map(
     (match) => match[1] ?? match[2] ?? '',
   );

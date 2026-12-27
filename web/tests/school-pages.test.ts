@@ -454,6 +454,41 @@ describe('a school page (src/pages/render.ts)', () => {
       expect(html, id).not.toMatch(/\?zip=/u);
     }
   });
+
+  it('keeps a person on a list who came by a link of the site’s own, and a crawler on every page', () => {
+    const files = build();
+    /** Where the page of `file` sends a reader, or null where it lets it stay. */
+    const sent = (file: string, referrer: string, userAgent: string): string | null => {
+      const html = files.get(file);
+      const code = /<script>(if\(.*?)<\/script>/u.exec(html ?? '')?.[1];
+      if (code === undefined) throw new Error(`no script in ${file}`);
+      let to: string | null = null;
+      runInNewContext(code, {
+        document: { referrer },
+        navigator: { userAgent },
+        location: {
+          origin: 'https://snowlightmap.com',
+          replace: (href: string) => {
+            to = href;
+          },
+        },
+      });
+      return to;
+    };
+    const person = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Safari/604.1';
+    const crawler = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+    const site = 'https://snowlightmap.com/';
+    for (const list of ['schools/index.html', 'schools/ks/index.html']) {
+      expect(sent(list, site, person), list).toBeNull();
+      expect(sent(list, '', person), list).toBe('/');
+      expect(sent(list, 'https://search.test/', person), list).toBe('/');
+      expect(sent(list, 'https://snowlightmap.com.test/', person), list).toBe('/');
+      expect(sent(list, '', crawler), list).toBeNull();
+    }
+    const school = 'schools/ks/shawnee-mission-east-high-201164001574/index.html';
+    expect(sent(school, site, person)).toBe('/?school=201164001574');
+    expect(sent(school, '', crawler)).toBeNull();
+  });
 });
 
 /** A why the predictions file gives for a day (pipeline/snowlight/schemas/predictions.py). */

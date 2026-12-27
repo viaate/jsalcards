@@ -267,8 +267,10 @@ function page(frame: Frame, css: string): string {
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
     // People go on into the map; search engines and AI tools, which name themselves, stay and read
-    // the same school, status and chance here.
-    `<script>if(!${CRAWLERS}.test(navigator.userAgent))location.replace(${JSON.stringify(frame.app ?? '/').replace(/</gu, '\\u003c')})</script>`,
+    // the same school, status and chance here. A list the map has no place for (every state's, one
+    // state's, its private schools) stays for a person who came by a link of the site's own: the
+    // menu's "Schools by state", then a state, then a district or a school, which opens in the map.
+    `<script>if(!${CRAWLERS}.test(navigator.userAgent)${frame.app === undefined ? "&&document.referrer.indexOf(location.origin+'/')!==0" : ''})location.replace(${JSON.stringify(frame.app ?? '/').replace(/</gu, '\\u003c')})</script>`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${title}</title>`,
     `<meta name="description" content="${escapeHtml(frame.description)}">`,

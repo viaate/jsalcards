@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
 import { copy } from './src/copy.ts';
+import { frontLinksCopy } from './src/copy-front-links.ts';
 import { waitlistCopy } from './src/copy-waitlist.ts';
 import { DATA_DIR, pwaHead, pwaOptions } from './src/pwa/config.ts';
 import { compileHints } from './tools/compile-hints.ts';
@@ -90,7 +91,7 @@ export default defineConfig(({ mode }) => {
       accounts(loadEnv(mode, import.meta.dirname, 'VITE_API_')),
       // Before htmlCopy: keeps index.html's blocks for the waitlist or for the code screen.
       waitlist(waitlistOn, import.meta.dirname),
-      htmlCopy(pageCopy(copy, waitlistCopy)),
+      htmlCopy(pageCopy(copy, waitlistCopy, undefined, frontLinksCopy)),
       // The themes this build may show, written into index.html (tools/themes.ts): never one
       // waiting for the owner's approval, unless VITE_THEMES_PREVIEW names it.
       themes(themesPreview),

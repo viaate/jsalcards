@@ -2777,6 +2777,16 @@
         </button>
       </main>
     </div>
+    <!-- waitlist:off:start -->
+    <!--
+      The front page's own links, in the page as it is served, so a reader with no script open
+      finds them too. The menu (ui/MenuPanel.svelte) shows these two as its last rows while it is
+      open, and puts them back here.
+    -->
+    <nav id="links" hidden>
+      <a href="/schools/">%copy.links.schools%</a> <a href="/?how">%copy.links.how%</a>
+    </nav>
+    <!-- waitlist:off:end -->
     <!-- waitlist:on:start -->
     <script data-waitlist-gate></script>
     <!-- waitlist:on:end -->

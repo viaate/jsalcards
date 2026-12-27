@@ -101,6 +101,7 @@ export const COPY_MODULES = [
   'src/copy-later.ts',
   'src/copy-legal.ts',
   'src/copy-legal-links.ts',
+  'src/copy-front-links.ts',
   'src/copy-modes.ts',
   'src/copy-flights.ts',
   'src/copy-trips.ts',
@@ -6191,14 +6192,15 @@ export async function lintProject({ root: given = WEB_ROOT, dist } = {}) {
   let copyTree = {};
   if (existsSync(project.copyFile)) {
     await project.loadCopy();
-    // Pages fill placeholders from copy.ts's tree, with the waitlist's words under `waitlist` and
-    // the getsnowlight landing's under `get`.
+    // Pages fill placeholders from copy.ts's tree, with the waitlist's words under `waitlist`,
+    // the getsnowlight landing's under `get` and the front page's own links' under `links`.
     const exported = project.copyRuntime?.exports;
     copyTree = isFields(exported?.copy)
       ? pageCopy(
           exported.copy,
           isFields(exported.waitlistCopy) ? exported.waitlistCopy : undefined,
           isFields(exported.getCopy) ? exported.getCopy : undefined,
+          isFields(exported.frontLinksCopy) ? exported.frontLinksCopy : undefined,
         )
       : exported?.copy;
     for (const [file, name, owner] of project.copyRuntime?.clashes ?? []) {

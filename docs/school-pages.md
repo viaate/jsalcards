@@ -78,6 +78,12 @@ while its page said it was closed for a power outage. So the open site now has:
   (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
   (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest
   private one 112,661 B. With them the site is 695,337,557 B in 166,537 files, under Pages' 1 GB.
+- **The way in for a person.** The front page's HTML holds two links (`index.html` `#links`, words
+  in `src/copy-front-links.ts`): `/schools/` and `/?how`. The menu shows those same elements as
+  its last rows. A person who opens a school's or a district's page goes on into the map. The
+  lists (`/schools/`, a state's, its private schools) stay for a person who came by a link of the
+  site's own (`document.referrer`), so the menu's link leads on to a state, then to a school in
+  the map; from anywhere else they too go on to the map. Crawlers stay on every page (`CRAWLERS`).
 - **`/404.html`** (`site-files.ts` `notFoundPage`, 1,717 B), which GitHub Pages serves for every
   address with no file. Its markup says how to find a school: by name through
   `/schools/<st>/names/<ab>.txt`, by NCES id through `/schools/ids/<key>.txt`, or from
