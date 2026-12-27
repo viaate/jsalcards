@@ -341,6 +341,9 @@ public struct MySchoolModel: Equatable, Sendable {
         public let details: ShownText?
         /// The site's own line for it, "Closed today": read by VoiceOver, not drawn.
         public let spoken: ShownText
+        /// Which of the school's two days it is; nil where it is neither: for the row, which says "Tomorrow" of a closing
+        /// posted the evening before and no day of today's (Screens/SchoolRow.swift).
+        var which: PostedDay? = nil
     }
 
     /// The forecast of a posted status's day, "5 to 8 in" and under it "Snow forecast"; or what is outside the school
@@ -385,6 +388,8 @@ public struct MySchoolModel: Equatable, Sendable {
         public let details: ShownText?
         /// What is outside now, at the right of the line, where the day is today; nil where it is not, or not known.
         public var weather: Weather? = nil
+        /// Which of the school's two days it is, as `Posted.which`.
+        var which: PostedDay? = nil
     }
 
     /// Another posted day as a card (sheet D's D4a and D4b).
@@ -532,7 +537,7 @@ func statusKey(_ status: ClosingStatus) -> StatusKey {
 /// It throws where a formatter of the site's throws.
 /// `outside` is what is outside the school now, for a status of today: it has the place of the day's forecast.
 private func postedOf(
-    _ line: SchoolStatusLine, day: String, weather: MySchoolModel.Weather?, outside: MySchoolModel.Weather?
+    _ line: SchoolStatusLine, day: String, today: String?, weather: MySchoolModel.Weather?, outside: MySchoolModel.Weather?
 ) throws -> MySchoolModel.Posted {
     return MySchoolModel.Posted(
         status: statusKey(line.tone),
@@ -545,13 +550,14 @@ private func postedOf(
         posted: line.posted,
         note: line.remark,
         details: line.said,
-        spoken: line.headline
+        spoken: line.headline,
+        which: postedDay(day, today: today)
     )
 }
 
 /// The other posted day where it leads (D4d). It throws for a line with no day of its own, which
 /// the site gives only where the school has no today, and so no line.
-private func otherOf(_ line: SchoolStatusLine, outside: MySchoolModel.Weather?) throws -> MySchoolModel.OtherDay {
+private func otherOf(_ line: SchoolStatusLine, today: String?, outside: MySchoolModel.Weather?) throws -> MySchoolModel.OtherDay {
     guard let day = line.day else {
         throw SiteRefusal()
     }
@@ -563,7 +569,8 @@ private func otherOf(_ line: SchoolStatusLine, outside: MySchoolModel.Weather?) 
         posted: line.posted,
         note: line.remark,
         details: line.said,
-        weather: outside
+        weather: outside,
+        which: postedDay(day, today: today)
     )
 }
 
@@ -718,7 +725,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
            let at = lines.firstIndex(where: { $0.dated == false && $0.day == statusDay }),
            let line = element(lines, at),
            let posted = try? postedOf(
-               line, day: statusDay, weather: DayWeatherLines.weather(statusDay, outlook: outlook, input: input),
+               line, day: statusDay, today: today, weather: DayWeatherLines.weather(statusDay, outlook: outlook, input: input),
                outside: statusDay == today ? outside : nil
            ) {
             // The status day's row: the big status.
@@ -729,7 +736,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             // No row for the status day (PLAN section 4, second).
             lead = MySchoolModel.Lead.chance
         } else if let at = lines.firstIndex(where: { $0.dated == false }), let line = element(lines, at),
-                  let other = try? otherOf(line, outside: line.day == today ? outside : nil) {
+                  let other = try? otherOf(line, today: today, outside: line.day == today ? outside : nil) {
             lead = MySchoolModel.Lead.other(other)
             cardDay = line.day
             others.remove(at: at)
@@ -917,7 +924,12 @@ private func saysOpenToday(_ input: MySchoolInput, _ status: SchoolStatus, zone:
 /// Whether a Saturday or a Sunday the app says "No school" of is the school's today or its tomorrow; nil for any
 /// other day.
 private func offDay(_ day: String, today: String?) -> PostedDay? {
-    guard isNoSchoolWeekend(day), let now = today else {
+    return isNoSchoolWeekend(day) ? postedDay(day, today: today) : nil
+}
+
+/// Whether a day (YYYY-MM-DD) is the school's today or its tomorrow; nil for any other, and where its today is not known.
+private func postedDay(_ day: String, today: String?) -> PostedDay? {
+    guard let now = today else {
         return nil
     }
     if day == now {

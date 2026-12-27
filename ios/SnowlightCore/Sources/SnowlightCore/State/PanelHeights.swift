@@ -13,10 +13,46 @@
 //     go no farther that way: it stays where it is, and the finger has not tapped the grabber.
 //   - A panel with one place has no grabber to draw (`moves`).
 //
+// My School's panel over the one map has up to three places (`onMap`): its page, the saved schools where there are
+// two or more, and one row over the tab bar (`PanelStop`, `PanelRow`). There a hard throw up passes the list
+// (`hurl`), and a pull up in the list scrolls it until its last row is in view, and then lifts the panel. What it
+// shows changes with its top edge alone (`shown`).
+//
 // On a phone, My School's and Call it's panel is the window's own scroll view from its drawn rest
 // up (Panel/PanelStage.swift): there the content's scroll is what lifts it, and only where that
 // scroll comes to a stop is decided here (`landing`), and where the page itself scrolls to when a tap has
 // brought something that would stand under the tab bar (`showing`).
+
+/// Where My School's panel stands over the map: what it shows there.
+public enum PanelStop: Equatable, Hashable, Sendable, CaseIterable {
+    /// The school's page, at its rest.
+    case page
+    /// The saved schools and their days; there only from two of them on.
+    case list
+    /// One row over the tab bar, with the map free above it.
+    case row
+}
+
+/// The one row a panel let down over the map shows (Screens/SchoolRow.swift), in points from the panel's top edge.
+/// Its two sides keep the page's own margins (`PanelPlace.margin`, `trailing`).
+public enum PanelRow {
+    /// From the panel's top edge to the box its name, its line and its word are centred in.
+    public static let above: Double = 20.0
+    /// That box's least height.
+    public static let box: Double = 62.0
+    /// Under the box, to the tab bar.
+    public static let below: Double = 12.0
+    /// Between the name and the gray line under it.
+    public static let gap: Double = 2.0
+    /// Where a tap on the row begins: under the grabber's own button.
+    public static let tap: Double = PanelHeights.handle
+
+    /// How high the row stands over the tab bar with its words `measured` points high: the drawing's 94, or as many whole
+    /// points as they need.
+    public static func height(box measured: Double) -> Double {
+        return above + max(box, measured.isFinite ? measured.rounded(.up) : box) + below
+    }
+}
 
 /// The places of one panel's top edge, from the window's top.
 public struct PanelHeights: Equatable, Sendable {
@@ -33,8 +69,12 @@ public struct PanelHeights: Equatable, Sendable {
     public static let handle: Double = 24.0
     /// Two places nearer to each other than this are one: nobody would see the panel move.
     static let least = 60.0
+    /// Over how many points before a lower place what My School's panel shows there comes, and what it showed goes.
+    static let fade = 60.0
     /// A finger faster than this throws the panel, in points a second.
     static let flick = 300.0
+    /// One thrown up faster than this passes the place between, to the highest: on My School past the list, to the page.
+    static let hurl = 1200.0
     /// A finger that has stood still for longer than this throws nothing when it lets go, in seconds: one
     /// that moves is heard of every hundredth of a second or so.
     static let still = 0.1
@@ -65,6 +105,20 @@ public struct PanelHeights: Equatable, Sendable {
             return PanelHeights(highest: place.y, others: [])
         }
         return PanelHeights(highest: place.y, others: [place.y + place.most - peek])
+    }
+
+    /// The top edge of a panel let down to one row, `row` high (`PanelRow.height`), over the window's bottom inset; never
+    /// above half the window, whose upper half is the map's however large the text is.
+    public static func lowered(row: Double, windowHeight: Double, bottomInset: Double) -> Double {
+        return max(windowHeight / 2, windowHeight - bottomInset - row)
+    }
+
+    /// My School's panel over the one map: its page's `rest`, the saved schools' `list` (`mapSheetPlace`'s highest; nil with fewer than two), and
+    /// the row (`lowered`). A list too near to the page or to the row to be a place of its own is left out, never the row for it.
+    public static func onMap(rest: Double, list: Double?, row: Double, windowHeight: Double, bottomInset: Double) -> PanelHeights {
+        let low = lowered(row: row, windowHeight: windowHeight, bottomInset: bottomInset)
+        let between = list.flatMap { low - $0 >= least ? $0 : nil }
+        return PanelHeights(highest: rest, others: [between, low].compactMap { $0 })
     }
 
     /// The Pick screen's sheet: where it is drawn, and up at the top of the window, where it stands
@@ -112,6 +166,9 @@ public struct PanelHeights: Equatable, Sendable {
         if speed >= PanelHeights.flick, let below = tops.first(where: { $0 > now }) {
             return below
         }
+        if speed < -PanelHeights.hurl {
+            return highest
+        }
         if speed <= -PanelHeights.flick, let above = tops.last(where: { $0 < now }) {
             return above
         }
@@ -138,7 +195,47 @@ public struct PanelHeights: Equatable, Sendable {
             return scrolled <= 0.5
         }
         // Let down to its lowest place, a panel shows none of its content to scroll through: it comes up.
-        return scrolled <= 0.5 && (more <= 0.5 || now >= lowest)
+        if now >= lowest {
+            return scrolled <= 0.5
+        }
+        // Between the two its content scrolls while some of it is still under its foot, and lifts it from there.
+        return more - scrolled <= 0.5
+    }
+
+    /// Which of My School's places (`onMap`) a panel at `top` is at, or nearest to.
+    public func stop(at top: Double) -> PanelStop {
+        let place = settled(top, speed: 0)
+        if place <= highest {
+            return PanelStop.page
+        }
+        return place < lowest ? PanelStop.list : PanelStop.row
+    }
+
+    /// The top edge at one of My School's places. A list that is not there, as after a fold or with one school left, is the row.
+    public func top(of stop: PanelStop) -> Double {
+        switch stop {
+        case .page:
+            return highest
+        case .list:
+            return tops.count > 2 ? tops[1] : lowest
+        case .row:
+            return lowest
+        }
+    }
+
+    /// How much is seen of My School's page, its list and its row, 0 to 1, with the panel's top edge at `top`: the lower of two comes, and
+    /// the upper goes, in the last points over the lower one's place. What is at 0 takes no touch and is not read out.
+    public func shown(at top: Double) -> (page: Double, list: Double, row: Double) {
+        let now = held(top)
+        func come(_ place: Double) -> Double {
+            return min(max((now - (place - PanelHeights.fade)) / PanelHeights.fade, 0), 1)
+        }
+        let row = moves ? come(lowest) : 0
+        guard tops.count > 2 else {
+            return (page: 1 - row, list: 0, row: row)
+        }
+        let list = come(tops[1])
+        return (page: 1 - list, list: list - row, row: row)
     }
 
     /// Where a scroll that lifts a panel off its rest comes to a stop, as how far it is scrolled:

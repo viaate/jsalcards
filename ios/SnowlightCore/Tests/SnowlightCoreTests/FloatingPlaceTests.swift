@@ -64,9 +64,9 @@ final class FloatingPlaceTests: XCTestCase {
         XCTAssertEqual(closed, panelPlace(shape: .outsideBeside, rest: .chance, windowHeight: 678, bottomInset: 34, safeWidth: 382))
     }
 
-    /// The Map tab's map opens in the room beside the panel: with the panel counted as the window's
+    /// The map opens in the room beside the panel: with the panel counted as the window's
     /// leading inset, the chosen school stands in the middle between the panel and the side controls.
-    func testTheMapTabOpensBesideThePanel() throws {
+    func testTheMapOpensBesideThePanel() throws {
         let place = try XCTUnwrap(open())
         let layout = MapLayout(width: 951, height: 669, top: 0, leading: place.end, bottom: 0, trailing: 84)
         let model = mapModel(MapInput(appearance: ResolvedAppearance.light, pairing: Pairing.standard, layout: layout))

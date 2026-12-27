@@ -174,6 +174,111 @@ final class PanelHeightsTests: XCTestCase {
         XCTAssertNil(goes(900, room: Double.infinity, top: 0), "a page that never asks")
     }
 
+    // My School's panel over the one map -------------------------------------------------------------------------------
+
+    /// Its places on the usual phone with three saved schools and "Add a school": the page, the list, the row.
+    private let mine = PanelHeights.onMap(rest: 260, list: 461, row: PanelRow.height(box: 38), windowHeight: 874, bottomInset: 83)
+
+    func testMySchoolsPlacesOverTheMap() {
+        func tops(_ rest: Double, _ list: Double?, _ height: Double = 874, _ bottom: Double = 83, box: Double = 38) -> [Double] {
+            return PanelHeights.onMap(rest: rest, list: list, row: PanelRow.height(box: box), windowHeight: height, bottomInset: bottom).tops
+        }
+        XCTAssertEqual(PanelRow.height(box: 38), 94, "the drawing's, with room to spare")
+        XCTAssertEqual(PanelRow.height(box: .nan), 94)
+        XCTAssertEqual(PanelRow.height(box: 99.4), 132, "in whole points")
+        XCTAssertEqual(tops(260, 461), [260, 461, 697])
+        // The other two rests, and one saved school, which has no list.
+        XCTAssertEqual(tops(240, 461), [240, 461, 697])
+        XCTAssertEqual(tops(288, 523), [288, 523, 697])
+        XCTAssertEqual(tops(260, nil), [260, 697])
+        // The small phone, and the closed Duo with either inset at its foot.
+        XCTAssertEqual(tops(240, nil, 667, 49), [240, 524])
+        XCTAssertEqual(tops(140, 410, 678, 34), [140, 410, 550])
+        XCTAssertEqual(tops(140, 410, 678, 21), [140, 410, 563])
+        // Words taller than the drawing's take the row up with them, and never past the middle of the window.
+        XCTAssertEqual(tops(260, 461, box: 100), [260, 461, 659])
+        XCTAssertEqual(tops(260, nil, box: 700), [260, 437])
+        // On every phone, whatever is saved and however large the text, the row can be come to and the list where it is a place.
+        for phone in MapSheetPlaceTests.phones {
+            for box in [38.0, 62, 90, 160, 320, 900] {
+                let what = "\(phone.width) x \(phone.height), \(box)"
+                let low = PanelHeights.lowered(row: PanelRow.height(box: box), windowHeight: phone.height, bottomInset: phone.bottom)
+                XCTAssertGreaterThanOrEqual(low, phone.height / 2, what)
+                for list in [nil, phone.height / 2, low - 60, low - 59, low + 20, 270] {
+                    let all = PanelHeights.onMap(rest: 260, list: list, row: PanelRow.height(box: box), windowHeight: phone.height, bottomInset: phone.bottom)
+                    XCTAssertEqual(all.lowest, low, what)
+                    XCTAssertEqual(all.top(of: .row), low, what)
+                    XCTAssertEqual(all.highest, 260, what)
+                    XCTAssertEqual(all.tops.count, list.map { $0 - 260 >= 60 && low - $0 >= 60 } == true ? 3 : 2, what)
+                }
+            }
+        }
+    }
+
+    /// Which place it is at; and after a fold, or with one school left, a list that is not there is the row.
+    func testAMissingListIsTheRow() {
+        let two = PanelHeights.onMap(rest: 260, list: nil, row: 94, windowHeight: 874, bottomInset: 83)
+        XCTAssertEqual(PanelStop.allCases.map { mine.top(of: $0) }, [260, 461, 697])
+        XCTAssertEqual(PanelStop.allCases.map { two.top(of: $0) }, [260, 697, 697])
+        XCTAssertEqual(PanelStop.allCases.map { mine.stop(at: mine.top(of: $0)) }, PanelStop.allCases)
+        XCTAssertEqual([260, 350, 461, 570, 590, 697, 900].map { mine.stop(at: $0) }, [.page, .page, .list, .list, .row, .row, .row])
+        XCTAssertEqual([0, 260, 461, 697].map { two.stop(at: $0) }, [.page, .page, .page, .row])
+        // One place alone is the page's.
+        let one = PanelHeights(highest: 260, others: [])
+        XCTAssertEqual(one.stop(at: 260), .page)
+        XCTAssertEqual(PanelStop.allCases.map { one.top(of: $0) }, [260, 260, 260])
+    }
+
+    /// The page goes and what is under it comes in the last 60 points before its place: never two of them whole, and
+    /// never less than one whole panel of words in sum.
+    func testWhatItShowsGoesByItsTopEdge() {
+        let two = PanelHeights.onMap(rest: 260, list: nil, row: 94, windowHeight: 874, bottomInset: 83)
+        func shown(_ top: Double, _ heights: PanelHeights) -> [Double] {
+            let part = heights.shown(at: top)
+            return [part.page, part.list, part.row]
+        }
+        XCTAssertEqual([260, 401, 431, 461].map { shown($0, mine) }, [[1, 0, 0], [1, 0, 0], [0.5, 0.5, 0], [0, 1, 0]])
+        XCTAssertEqual([637, 667, 697, 900].map { shown($0, mine) }, [[0, 1, 0], [0, 0.5, 0.5], [0, 0, 1], [0, 0, 1]])
+        XCTAssertEqual([260, 461, 637, 667, 697].map { shown($0, two) }, [[1, 0, 0], [1, 0, 0], [1, 0, 0], [0.5, 0, 0.5], [0, 0, 1]])
+        XCTAssertEqual(shown(260, PanelHeights(highest: 260, others: [])), [1, 0, 0], "one place: its page")
+        for top in stride(from: 200.0, through: 760, by: 7) {
+            for heights in [mine, two] {
+                XCTAssertEqual(shown(top, heights).reduce(0, +), 1, accuracy: 1e-9, "\(top)")
+                XCTAssertGreaterThanOrEqual(shown(top, heights).min() ?? -1, 0, "\(top)")
+            }
+        }
+    }
+
+    /// Up from the row it stops at the list, unless it is thrown hard: then the page comes at once. Down it stops at each.
+    func testAHardThrowPassesTheList() {
+        XCTAssertEqual([-400, -1_200, -1_500].map { mine.settled(697, speed: $0) }, [461, 461, 260])
+        XCTAssertEqual([-400, -1_200, -1_500].map { mine.settled(461, speed: $0) }, [260, 260, 260])
+        XCTAssertEqual(mine.settled(600, speed: -1_500), 260, "from wherever the finger let go")
+        XCTAssertEqual([400, 1_500].map { mine.settled(260, speed: $0) }, [461, 461])
+        XCTAssertEqual([mine.settled(560, speed: 0), mine.settled(600, speed: 0)], [461, 697], "a slow pull: the nearest")
+        // A tap on the grabber passes the list too.
+        XCTAssertEqual([260, 461, 697].map { mine.turned(from: $0) }, [697, 697, 260])
+    }
+
+    /// In the list a pull up brings the next school while one is still under its foot, and then lifts the panel.
+    func testAPullInTheListScrollsItFirst() {
+        func takes(down: Bool, scrolled: Double, more: Double, at top: Double = 461) -> Bool {
+            return mine.takes(down: down, from: top + 200, at: top, scrolled: scrolled, more: more)
+        }
+        // Three schools and "Add a school" are all in view.
+        XCTAssertTrue(takes(down: false, scrolled: 0, more: 0))
+        XCTAssertTrue(takes(down: true, scrolled: 0, more: 0))
+        // Of five the last is 62 under the foot.
+        XCTAssertFalse(takes(down: false, scrolled: 0, more: 62), "the fifth school comes")
+        XCTAssertFalse(takes(down: false, scrolled: 30, more: 62))
+        XCTAssertTrue(takes(down: false, scrolled: 62, more: 62), "it is there: the panel goes up")
+        XCTAssertFalse(takes(down: true, scrolled: 62, more: 62), "down the list scrolls back first")
+        XCTAssertTrue(takes(down: true, scrolled: 0, more: 62))
+        // By the grabber always the panel's; and from the row a pull anywhere lifts it, though there is a list to scroll.
+        XCTAssertTrue(mine.takes(down: false, from: 480, at: 461, scrolled: 0, more: 62))
+        XCTAssertTrue(mine.takes(down: false, from: 760, at: 697, scrolled: 0, more: 62))
+    }
+
     func testTheGrabbersWords() {
         XCTAssertEqual(PanelGrip.label(lowers: true).drawnString, "Lower the panel")
         XCTAssertEqual(PanelGrip.label(lowers: false).drawnString, "Raise the panel")

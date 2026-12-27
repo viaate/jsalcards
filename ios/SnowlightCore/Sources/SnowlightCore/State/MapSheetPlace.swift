@@ -49,15 +49,16 @@ public struct MapSheetPlace: Equatable, Sendable {
 
 /// The sheet's place, whose title's part is `head` high and whose rows, "Add a school" the last of them where
 /// there is room for one more, are as high as `rows` says. `buttonsFoot` is the lowest edge of what stands at
-/// the top of the map.
+/// the top of the map. `low` is where the sheet's top edge is once it is let down: My School's one row (`PanelHeights.lowered`),
+/// else the title alone.
 public func mapSheetPlace(shape: PanelShape, windowWidth: Double, windowHeight: Double, bottom: Double, trailing: Double,
-                          head: Double, rows: [Double], buttonsFoot: Double) -> MapSheetPlace {
+                          head: Double, rows: [Double], buttonsFoot: Double, low: Double? = nil) -> MapSheetPlace {
     // The closed Duo's drawing ends its rows over the window's own foot (PanelPlace.swift has it so too).
     let foot = shape == PanelShape.bottomBar ? windowHeight - bottom : windowHeight
     let end = foot - MapSheetPlace.tail
     let clear = buttonsFoot + MapCardPlace.gap + MapBands.length(MapBand.keyHeight) + MapSheetPlace.keyAbove
-    let low = end - whole(head)
-    var top = low
+    let title = end - whole(head)
+    var top = title
     for (at, row) in rows.enumerated() {
         let next = top - whole(row)
         if next < (at < 2 ? clear : max(clear, windowHeight / 2)) {
@@ -66,13 +67,13 @@ public func mapSheetPlace(shape: PanelShape, windowWidth: Double, windowHeight: 
         top = next
     }
     // Not one row fits: the sheet has all the room there is.
-    if top == low && !rows.isEmpty {
+    if top == title && !rows.isEmpty {
         top = clear
     }
     let isBeside = shape == PanelShape.outsideBeside
     let margin = Bands.length(shape == PanelShape.bottomBar ? Band.marginBottomBar : Band.marginOutside)
     return MapSheetPlace(
-        heights: PanelHeights(highest: top, others: [low]),
+        heights: PanelHeights(highest: top, others: [low ?? title]),
         width: isBeside ? windowWidth - trailing : windowWidth,
         margin: margin,
         trailing: isBeside ? margin : trailing + margin,

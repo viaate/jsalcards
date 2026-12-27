@@ -281,8 +281,9 @@ public struct ChosenSchools: Equatable, Sendable {
         }
     }
 
-    /// A saved school as the row it was picked by, without its place on the map; nil where nothing was kept.
-    func row(of school: HomeSchool) -> PickRow? {
+    /// A saved school as the row it was picked by, without its place on the map; nil where nothing was kept. My School's
+    /// lowered panel names the school by it while its page has no name yet (`schoolRow`).
+    public func row(of school: HomeSchool) -> PickRow? {
         guard let kept = said[school.id], let name = PickLines.kept(kept.name) else {
             return nil
         }
