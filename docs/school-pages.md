@@ -16,7 +16,7 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
-| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `states.xml` (the map and the lists), then `districts-<st>.xml` and `schools-<st>.xml` for each state |
+| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map and the lists), the names search engines have read since Dec 1 |
 | `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
 | `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), the name lists and id files, and the credit request |

@@ -634,14 +634,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
 
   raw.keep?.(changes.file(), changes.changed);
 
-  // Each state's pages for its own sitemaps, by the state's folder.
-  const schoolPages = new Map<string, SitemapPage[]>();
-  const districtPages = new Map<string, SitemapPage[]>();
-  const list = (into: Map<string, SitemapPage[]>, state: string, page: SitemapPage): void => {
-    const found = into.get(state);
-    if (found === undefined) into.set(state, [page]);
-    else found.push(page);
-  };
+  const schoolPages: SitemapPage[] = [];
   for (const school of schools) {
     write(
       fileOf(school.path),
@@ -657,11 +650,12 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
             }),
       }),
     );
-    list(schoolPages, school.state, { path: school.path, modified: school.modified });
+    schoolPages.push({ path: school.path, modified: school.modified });
   }
+  const districtPages: SitemapPage[] = [];
   for (const district of districts) {
     write(fileOf(district.path), districtPage(district, statePath(district.state), css));
-    list(districtPages, district.state, { path: district.path, modified: district.modified });
+    districtPages.push({ path: district.path, modified: district.modified });
   }
   const hubs: SitemapPage[] = [
     { path: '/', modified: null },
@@ -697,13 +691,9 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const ids = idLists(schools, write);
 
   const sitemaps = [
-    ...sitemapFiles('states', hubs),
-    ...states.flatMap(({ code }) =>
-      sitemapFiles(`districts-${code.toLowerCase()}`, districtPages.get(code) ?? []),
-    ),
-    ...states.flatMap(({ code }) =>
-      sitemapFiles(`schools-${code.toLowerCase()}`, schoolPages.get(code) ?? []),
-    ),
+    ...sitemapFiles('schools', schoolPages),
+    ...sitemapFiles('districts', districtPages),
+    ...sitemapFiles('hubs', hubs),
   ];
   for (const sitemap of sitemaps) write(sitemap.path, sitemap.text);
   write('sitemap.xml', sitemapIndex(sitemaps));

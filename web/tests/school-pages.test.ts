@@ -1718,32 +1718,41 @@ describe('sitemaps, links and titles', () => {
     expect(new Set(locs).size).toBe(locs.length);
   });
 
-  it('has a sitemap for each state’s districts and schools, the lists and the districts first', () => {
+  it('keeps the names search engines have read since Dec 1, each kind of page in its own', () => {
     const files = build();
     const index = files.get('sitemap.xml') ?? '';
     expect(
-      [...index.matchAll(/\/sitemaps\/([^<]+)\.xml<\/loc>/gu)].map((match) => match[1]),
-    ).toEqual(['states', 'districts-ks', 'districts-mo', 'schools-ks', 'schools-mo']);
-    expect(files.get('sitemaps/states.xml')).toContain(`<loc>${SITE}/</loc>`);
-    expect(files.get('sitemaps/states.xml')).toContain(`<loc>${SITE}/schools/mo/</loc>`);
-    for (const state of ['ks', 'mo']) {
-      for (const group of ['schools', 'districts']) {
-        const xml = files.get(`sitemaps/${group}-${state}.xml`) ?? '';
-        const found = [...xml.matchAll(/<loc>([^<]+)<\/loc>/gu)].map((match) => match[1] ?? '');
-        expect(found.length).toBeGreaterThan(0);
-        for (const url of found) expect(url).toContain(`${SITE}/${group}/${state}/`);
-      }
-    }
+      [...index.matchAll(/<loc>https:\/\/snowlightmap\.com\/([^<]+)<\/loc>/gu)].map(
+        ([, name]) => name,
+      ),
+    ).toEqual(['sitemaps/schools-1.xml', 'sitemaps/districts-1.xml', 'sitemaps/hubs-1.xml']);
+    const paths = (name: string): string[] =>
+      [...(files.get(name) ?? '').matchAll(/<loc>([^<]+)<\/loc>/gu)].map(([, url]) =>
+        (url ?? '').slice(SITE.length),
+      );
+    // The map, the list of states and each state's (no private school is in the fixture).
+    expect(paths('sitemaps/hubs-1.xml')).toEqual([
+      '/',
+      '/schools/',
+      '/schools/ks/',
+      '/schools/mo/',
+    ]);
+    const schools = paths('sitemaps/schools-1.xml');
+    expect(schools).toHaveLength(ROWS.length);
+    for (const url of schools) expect(url).toMatch(/^\/schools\/(?:ks|mo)\/[^/]+-[^/-]+\/$/u);
+    const districts = paths('sitemaps/districts-1.xml');
+    expect(districts.length).toBeGreaterThan(0);
+    for (const url of districts) expect(url).toMatch(/^\/districts\/(?:ks|mo)\/[^/]+\/$/u);
   });
 
-  it('goes on in a second file where a state has more pages than one sitemap holds', () => {
+  it('goes on in a second file where a group has more pages than one sitemap holds', () => {
     const pages = Array.from({ length: SITEMAP_URLS + 1 }, (_, i) => ({
       path: `/schools/ks/x-${String(i)}/`,
       modified: null,
     }));
-    expect(sitemapFiles('schools-ks', pages).map(({ path: file, urls }) => [file, urls])).toEqual([
-      ['sitemaps/schools-ks.xml', SITEMAP_URLS],
-      ['sitemaps/schools-ks-2.xml', 1],
+    expect(sitemapFiles('schools', pages).map(({ path: file, urls }) => [file, urls])).toEqual([
+      ['sitemaps/schools-1.xml', SITEMAP_URLS],
+      ['sitemaps/schools-2.xml', 1],
     ]);
   });
 
