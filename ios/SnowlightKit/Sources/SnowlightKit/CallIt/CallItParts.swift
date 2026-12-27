@@ -568,7 +568,7 @@ private struct CallItFlakes: View {
                     .padding(.top, CallItLength.amountsGap)
             }
             if let chosen = card.put {
-                CardButton(words: chosen.button) {
+                CardButton(shown: chosen.button.shown, spoken: chosen.button.spoken) {
                     put(chosen)
                 }
                 .padding(.top, CallItLength.buttonGap)
@@ -578,7 +578,7 @@ private struct CallItFlakes: View {
                     .padding(.top, CallItLength.stakeGap)
             }
             if let sale = card.sale {
-                CardButton(words: CallItLine(shown: sale.button, spoken: sale.button)) {
+                CardButton(shown: sale.button, spoken: sale.button) {
                     sell(sale)
                 }
                 .padding(.top, CallItLength.buttonGap)
@@ -691,14 +691,15 @@ private struct AmountPill: View {
 
 /// The page's one filled button, as wide as the page.
 private struct CardButton: View {
-    let words: CallItLine
+    let shown: ShownText
+    let spoken: ShownText
     let act: () -> Void
 
     var body: some View {
         Button {
             act()
         } label: {
-            ShownLabel(words.shown)
+            ShownLabel(shown)
                 .modifier(CallItType(18, Font.Weight.semibold, growsWith: Font.TextStyle.headline))
                 .foregroundStyle(Color.token(.onSolid))
                 .multilineTextAlignment(.center)
@@ -713,7 +714,7 @@ private struct CardButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(words.spoken.text)
+        .accessibilityLabel(spoken.text)
     }
 }
 
