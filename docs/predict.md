@@ -33,7 +33,7 @@ they go on changing there. The table only sums up: the section named in a row ho
 | The check of the levels of Dec 22 ("The levels of Dec 22", "Going back") | on: the levels serve, and the check can send them back | School days from Jan 4, 2027: 3 storms, 30 closed and 100 open alert district-days (none yet, no such day has come) | the line `competitor: levels:` says stay or go back, on the fair choice of districts (the lead's ruling of Dec 25, 2026). The registered rows stand beside it with their own verdict, and a warning line says so where the two differ. The lead makes the commit to go back | Mon Jan 11, 2027, then each Monday; the last time Apr 1, 2027, or the 30th date with a closing if that is sooner |
 | Each district's own part ("Each district's own part in shadow") | shadow | Districts labeled on alert mornings, from the same reading as the class levels (0 rows, so no district has a part), then its gates (each-school P7y, P7) | the lead, after the gates | none set |
 | Each district's own history ("Each district's own history") | on: it moves the snow and ice alert days from Mon Jan 4, 2027 on, a raise at half strength, the rest at a half or a quarter. Taking it back is a revert of its commit | Nothing to go on at half and quarter strength. To go to whole strength: 10 storms of this winter with a moved district, or 5 in one state (none yet) | the lead; a strength only by the rules in its section | Feb 1 and Mar 15, 2027, the only two days a strength may change |
-| A state's own level, for the first alert day of a storm ("A state's own level") | off. One line turns it on and off (`own_part.state_level`) | Nothing for Ohio's advisories and for North Dakota's advisories and warnings, whose check says better. Every other state and class: a check that says so | the lead | none set |
+| A state's own level, for the first alert day of a storm ("A state's own level") | on for the first day of a storm: Ohio's advisory days, North Dakota's advisory and storm warning days. Taking it back is a revert of its commit | Nothing there: their check says better. Every other state and class: a check that says so | the lead | none set |
 | The older learner ("The model learns on its own") | on, nothing swapped in yet | 100 storm district-days to hold out (32, all of Dec 14 to 17), on 3 storm days in 2 states and at most half the live days, then no worse there than the model served now | its own check, in every predict run | none set |
 | Wind alerts ("The G-W1 wind screen") | off, recorded only | 300 windy rows (27), on 30 dates (6), with 5 dates each in 3 regions (0); counted Nov 29, 2026 | the screen; a rule is written only if it passes | June 2027 |
 | Closings with no alert ("The no-alert read before 4 PM") | on: such a day has followed the forecast from its first file since Dec 21 | Nothing. The test of the hours before 4 PM no longer decides, it is worked out once as a report | nobody | Apr 1, 2027, or the 30th date with a closing if that is sooner |
@@ -3045,7 +3045,7 @@ such day in the same push, or the fair board counts those days as today's. The n
 the chances without it, at the latest after about five and a half hours, or in about 8 minutes with a
 forced hand-over; the files may stay.
 
-### A state's own level (a second switch, off)
+### A state's own level (a second switch, on in two states)
 
 Every state starts an alert day from the same class level (25% on an advisory day, 57% on a warning
 day, less or more by how many such days a district gets). By their own records some states close far
@@ -3054,9 +3054,10 @@ start from the state's own share instead, by class and by kind of day:
 
     state_level: {oh: {advisory: [first]}, nd: {advisory: [first], warning: [first]}}
 
-It is **empty**: every state but Missouri starts from the class levels. `first` is a day the district
-had school before, `later` one right after a day without. A warning day here is a storm, ice storm,
-blizzard or lake effect snow warning day alike.
+**It is on for these three.** Every other day and every other state but Missouri starts from the class
+levels. Off is an empty one (`state_level: {}`). `first` is a day the district had school before,
+`later` one right after a day without. A warning day here is a storm, ice storm, blizzard or lake
+effect snow warning day alike.
 
     share' = min(share / (1 - missing), 1.2 x share)
     level  = the class level moved N/(N+4) of the way to share', in log odds
@@ -3097,7 +3098,7 @@ all days (the file's line `all`). The shares stand in `own-levels-ed<n>.csv`, pi
   | Illinois, advisory | -8.2 (-17.4 to +2.3) | -6.3 (-12.8 to +0.2) | no, can't tell |
   | Illinois, warning | -8.3 (-115.4 to +113.2) | -7.4 (-124.7 to +123.6) | no, can't tell |
   | Rhode Island, South Carolina | | | no, can't tell in either class |
-- **What it would do**: Ohio's first advisory days from 25% to 48% (47% on average, with the districts
+- **What it does**: Ohio's first advisory days from 25% to 48% (47% on average, with the districts
   above), North Dakota's from 24% to 8% and its first warning days from 50% to 48%, on average.
 - A day in the evening file that turns from a first to a later day goes back to the class level and the
   floor of the day after. In Ohio that is lower than the first day's.
@@ -3550,8 +3551,8 @@ where the file has a row for the district, so the page follows the data with the
   How much of it is the district's own is not known then, so the page does not say it as a share of
   the state's days.
 
-**An alert day of another state's own level** (`state_record` with a state other than Missouri; off
-while `own_part.state_level` is empty): "In Ohio, days like this close more schools than in most
+**An alert day of another state's own level** (`state_record` with a state other than Missouri: the
+days of `own_part.state_level`): "In Ohio, days like this close more schools than in most
 states. So the chance starts at 48%.", or "fewer", or "about as many", by its start without the
 district's own history against the class's level in the standing file (`levels.<class>.now`). Such a
 level leans toward the class level, so it is no share of days, and the page never counts with it:

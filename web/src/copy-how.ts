@@ -175,6 +175,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'Ohio’s list backs both changes. Rhode Island’s list backs only the one for storm warning days. Only about 12% of its winter advisory days had no school.',
       'This winter’s storms can still move these starts. If they do, the school’s page says so.',
       'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. How often storms come does not change these. A district’s habit does, but not on a cold warning day. On a day with an advisory there, the forecast can still change the chance.',
+      'Ohio and North Dakota start some days from their own lists too. In Ohio, days with a winter advisory start higher. In North Dakota, days with a winter advisory or a storm warning start lower. How often storms come does not change these.',
     ]),
     section('How often storms come', [
       'Places that get lots of storm alerts start lower. Places that get few start higher. A place used to storms closes less for each one.',
