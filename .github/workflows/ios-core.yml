@@ -14,6 +14,7 @@ name: iOS core
 # machine, code that leans on the device's zone by mistake gives right answers.
 on:
   push:
+    branches-ignore: ["side/map-try"]
     paths:
       - ios/**
       - .github/workflows/ios-core.yml

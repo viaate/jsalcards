@@ -52,6 +52,7 @@ name: Preview
 
 on:
   push:
+    branches-ignore: ["side/map-try"]
     paths-ignore:
       - pipeline/config/archive-requests.json
       - docs/**

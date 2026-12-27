@@ -1,0 +1,29 @@
+include:
+  - project.yml
+name: SnowlightJoin
+targets:
+  JoinTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ../proof/join/JoinTests.swift
+      - path: UITests
+      - path: tools/tour-words
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: Snowlight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app.jointests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: Snowlight
+schemes:
+  JoinTests:
+    build:
+      targets:
+        Snowlight: all
+        JoinTests: [test]
+    test:
+      targets:
+        - JoinTests
