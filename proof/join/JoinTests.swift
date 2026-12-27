@@ -1,7 +1,8 @@
 import XCTest
 
-/// A try, on one branch only: the map behind My School under a finger for some seconds, on the site as it is (SCHOOL, an id) or in the
-/// tour's made-up town with every school's dot; the app writes what each frame had to JOIN_OUT.
+/// A try, on one branch only: a finger on the map behind My School and on the Map tab, on the site as it is (SCHOOL, an id) or in the tour's
+/// made-up country; the app writes what the engine said of each move, and the pace it was asked for, beside JOIN_OUT. Two seconds and more
+/// lie between one move and the next.
 final class JoinTests: XCTestCase {
     private let out = ProcessInfo.processInfo.environment["OUT"] ?? "/tmp/proof"
     private let mark = ProcessInfo.processInfo.environment["MARK"] ?? ""
@@ -38,58 +39,68 @@ final class JoinTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/\(mark)-\(name).png"))
     }
 
-    /// Slow, at the pace of a hand that looks; then fast, and let go.
+    /// Slow drags, one that stands before it lets go; throws; one throw caught by the next; and the way back.
     @MainActor
-    func testMove() {
-        let app = real("move")
-        keep("rest")
-        stroke(app, from: CGVector(dx: 60, dy: 100), by: CGVector(dx: 120, dy: 90), speed: 120, hold: 0.2)
-        stroke(app, from: CGVector(dx: 180, dy: 190), by: CGVector(dx: -120, dy: -90), speed: 120, hold: 0.2)
-        sleep(1)
-        for _ in 0..<2 {
-            stroke(app, from: CGVector(dx: 100, dy: 90), by: CGVector(dx: 60, dy: 100), speed: 900, hold: 0)
-            sleep(1)
-            stroke(app, from: CGVector(dx: 300, dy: 220), by: CGVector(dx: -60, dy: -100), speed: 900, hold: 0)
-            sleep(1)
-        }
-        sleep(2)
+    func testMySchool() {
+        let app = real("myschool")
+        stroke(app, from: CGVector(dx: 60, dy: 100), by: CGVector(dx: 120, dy: 90), speed: 90, hold: 0)
+        sleep(3)
+        stroke(app, from: CGVector(dx: 180, dy: 190), by: CGVector(dx: -120, dy: -90), speed: 90, hold: 1.5)
+        sleep(3)
+        stroke(app, from: CGVector(dx: 100, dy: 90), by: CGVector(dx: 60, dy: 100), speed: 900, hold: 0)
+        sleep(4)
+        stroke(app, from: CGVector(dx: 300, dy: 220), by: CGVector(dx: -60, dy: -100), speed: 900, hold: 0)
+        stroke(app, from: CGVector(dx: 300, dy: 220), by: CGVector(dx: -60, dy: -100), speed: 900, hold: 0)
+        sleep(4)
+        app.buttons["Back to your school"].firstMatch.tap()
+        sleep(4)
+        keep("back")
+        app.terminate()
+    }
+
+    /// The whole country, dragged; and pinched in and out.
+    @MainActor
+    func testCountry() {
+        let app = start("country", ["-tour.screen", "map", "-tour.name", "ui-pace", "-tour.camera", "national", "-tour.dots", "shown"], wait: 9)
+        stroke(app, from: CGVector(dx: 120, dy: 460), by: CGVector(dx: 160, dy: 60), speed: 60, hold: 0)
+        sleep(4)
+        app.pinch(withScale: 2.4, velocity: 1.2)
+        sleep(4)
+        stroke(app, from: CGVector(dx: 280, dy: 460), by: CGVector(dx: -160, dy: -60), speed: 90, hold: 0)
+        sleep(4)
         keep("moved")
         app.terminate()
     }
 
-    /// In and out with two fingers, the panel let down.
+    /// In and out with two fingers, the panel let down; and a double tap.
     @MainActor
     func testPinch() {
         let app = real("pinch")
         app.buttons["Lower the panel"].firstMatch.tap()
-        sleep(2)
+        sleep(3)
         for _ in 0..<2 {
             app.pinch(withScale: 0.4, velocity: -0.8)
+            sleep(3)
             app.pinch(withScale: 2.2, velocity: 1.2)
+            sleep(3)
         }
-        sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 201, dy: 330)).doubleTap()
+        sleep(3)
         keep("pinched")
         app.terminate()
     }
 
+    /// The map is taken from under the finger; and another drag after that.
     @MainActor
-    private func forTheFilm(_ app: XCUIApplication) {
-        stroke(app, from: CGVector(dx: 60, dy: 100), by: CGVector(dx: 110, dy: 80), speed: 250, hold: 0)
-        stroke(app, from: CGVector(dx: 180, dy: 190), by: CGVector(dx: -110, dy: -80), speed: 250, hold: 0)
-        stroke(app, from: CGVector(dx: 100, dy: 90), by: CGVector(dx: 50, dy: 100), speed: 900, hold: 0)
-        sleep(1)
-        stroke(app, from: CGVector(dx: 300, dy: 220), by: CGVector(dx: -50, dy: -100), speed: 900, hold: 0)
-        sleep(2)
+    func testTorn() {
+        let app = real("torn")
+        stroke(app, from: CGVector(dx: 60, dy: 100), by: CGVector(dx: 150, dy: 100), speed: 60, hold: 1)
+        sleep(4)
+        app.buttons["My School"].firstMatch.tap()
+        sleep(3)
+        stroke(app, from: CGVector(dx: 60, dy: 100), by: CGVector(dx: 120, dy: 90), speed: 90, hold: 0)
+        sleep(3)
+        keep("after")
         app.terminate()
-    }
-
-    @MainActor
-    func testFilmOfTheRealSite() {
-        forTheFilm(real("film"))
-    }
-
-    @MainActor
-    func testFilmOfTheTown() {
-        forTheFilm(start("town", ["-tour.name", "ui-town", "-tour.screen", "myschool", "-tour.fixture", "tour-closed-next", "-tour.lights", "town", "-tour.dots", "shown"], wait: 8))
     }
 }

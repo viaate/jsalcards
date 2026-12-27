@@ -1,5 +1,5 @@
 #!/bin/bash
-# A try, on one branch only: run.sh "<device>" "<system>": the dots and the marker together, on the site as it is. All that comes of it is
+# A try, on one branch only: run.sh "<device>" "<system>": the pace the map asks for while a finger moves it, by the rule as it was and by the new one. All that comes of it is
 # in out/. It judges nothing: every line says what it found.
 set -uo pipefail
 PHONE=${1:?a device}
@@ -40,45 +40,32 @@ prove() {  # prove <mark> <words for the app, or ""> <test> ...
   say "$mark ($more) $*: ended $?"
   grep -E "error:|Test Case.*(passed|failed)" "$OUT/test-$mark.log" | cut -c1-400
 }
-country() {  # country <mark> <light|dark> [words for the app]: My School, then the Map tab, the whole country moved
-  local mark=$1 look=$2 i=0; shift 2
-  xcrun simctl ui "$UDID" appearance "$look"
-  SIMCTL_CHILD_JOIN_OUT="$OUT/$mark.txt" xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE" -schools "(\"$SCHOOL\")" -join.tab YES "$@" > /dev/null
-  sleep 11
-  xcrun simctl io "$UDID" screenshot --type=png "$OUT/$mark-school.png" > /dev/null 2>&1
-  while [ ! -f "$OUT/$mark.txt.still" ] && [ $i -lt 120 ]; do sleep 0.5; i=$((i + 1)); done
-  xcrun simctl io "$UDID" screenshot --type=png "$OUT/$mark-country.png" > /dev/null 2>&1
-  i=0
-  while [ ! -f "$OUT/$mark.txt.moved" ] && [ $i -lt 120 ]; do sleep 0.5; i=$((i + 1)); done
-  say "$mark: $([ -f "$OUT/$mark.txt.moved" ] && echo moved || echo 'never moved')"
-}
-film() {  # film <mark> <light|dark> <test>
-  xcrun simctl ui "$UDID" appearance "$2"
-  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/film-$1.mov" > "$OUT/film-$1.log" 2>&1 &
-  local pid=$!
-  sleep 2
-  prove "film-$1" "" "$3"
-  sleep 1
-  kill -INT $pid
-  wait $pid
-  say "filmed $1"
-}
 xcrun simctl install "$UDID" "$APP"
 # The first start on a new simulator is slow, and the engine builds its programs then.
-country warm dark
-for look in dark light; do country "$look" $look; done
-for round in 1 2; do
-  country "both-$round" dark
-  country "loose-$round" dark -join.loose YES
-  country "bare-$round" dark -join.bare YES
-done
+xcrun simctl launch "$UDID" "$BUNDLE" -schools "(\"$SCHOOL\")" > /dev/null; sleep 20; xcrun simctl terminate "$UDID" "$BUNDLE"
 xcrun simctl ui "$UDID" appearance dark
-prove with-1 "" testMove
-prove bare-1 "-join.bare YES" testMove
-prove bare-2 "-join.bare YES" testMove
-prove with-2 "" testMove
-prove with "" testPinch
-film real dark testFilmOfTheRealSite
-film town light testFilmOfTheTown
-python3 proof/join/numbers.py "$OUT"/*-[12].txt "$OUT"/dark.txt "$OUT"/light.txt "$OUT"/*-move.txt "$OUT"/*-pinch.txt "$OUT"/*-film.txt "$OUT"/*-town.txt 2>&1 | tee "$OUT/numbers.txt"
+for rule in old new; do
+  prove "$rule" "-join.rule $rule" testMySchool
+  prove "$rule" "-join.rule $rule" testCountry
+done
+for torn in tab off; do
+  for rule in new net; do prove "$rule-$torn" "-join.rule $rule -join.torn $torn" testTorn; done
+done
+for round in old-1 new-1 new-2 old-2 loose-1 old-3 new-3 loose-2; do
+  case $round in
+    loose-*) prove "$round" "-join.rule new -join.loose YES" testPinch ;;
+    *) prove "$round" "-join.rule ${round%-*}" testPinch ;;
+  esac
+done
+echo "--- the engine's words and the pace, move by move"
+python3 proof/join/paces.py "$OUT"/*.said 2>&1 | tee "$OUT/paces.txt"
+echo "--- the frames"
+python3 proof/join/numbers.py "$OUT"/*-myschool.txt "$OUT"/*-pinch.txt 2>&1 | tee "$OUT/numbers.txt"
+echo "--- the tour's own notes of the two country runs, the old rule's first: what tools/ui-test.sh reads"
+grep -a "the drag was" "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents/tour-notes.txt" | tee "$OUT/drags.txt"
+if [ "$SYSTEM" = "iOS 26." ]; then
+  (cd ios && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project.yml) > /dev/null
+  if xcodebuild build -project ios/Snowlight.xcodeproj -scheme Snowlight -destination "generic/platform=iOS Simulator" -configuration Release -derivedDataPath "$RUNNER_TEMP/dd-plain" \
+    ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO > "$OUT/plain.log" 2>&1; then say "the app as it is builds as a release"; else say "THE RELEASE IS NOT BUILT"; grep "error:" "$OUT/plain.log" | sort -u | head; fi
+fi
 say "the end"

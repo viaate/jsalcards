@@ -312,6 +312,24 @@ if [ "$FAILED" -ne 0 ]; then
   fi
 fi
 
+# The map's pace in the drags of these tests, from the same notes: it goes up as a drag begins and down as it ends, and down
+# once more before that where the finger caught a map still on its way. More says that it changes all through the drag, which
+# a phone of 120 frames a second shows and no simulator does (Map/MapHost.swift, `pace`).
+if [ "$GROUP" = taps ]; then
+  DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null || true)
+  PACES=$(sed -n "s/.*the drag was let go .* the map's pace changed \([0-9]*\) times\$/\1/p" "$DATA/Documents/tour-notes.txt" | sort -n | uniq -c || true)
+  echo "--- how often the map's pace changed in a drag (drags, times)"
+  echo "$PACES"
+  MOST=$(echo "$PACES" | tail -n 1 | awk '{ print $2 }')
+  if [ -z "$MOST" ]; then
+    echo "::error::No drag of the map told how often its pace changed."
+    FAILED=1
+  elif [ "$MOST" -gt 3 ]; then
+    echo "::error::The map's pace changed $MOST times in one drag."
+    FAILED=1
+  fi
+fi
+
 # take_pictures: the pictures the iPad's tests kept, out of the result bundle, each under the name its test
 # gave it (the bundle's list, manifest.json, has both that name and the file's own). They are for a person's
 # eyes: where they cannot be taken out that is said, and what the tests found stands.
