@@ -1427,7 +1427,8 @@ same files in the same words (`docs/predict.md`, "How easily a school closes"); 
   cards, for as long as that page is shown (`MySchool/SchoolDay.swift`).
 - **The words** are in `Words/HabitWords.swift` and in no other file; the hill's numbers in `State/HabitLook.swift`, its lengths in
   `State/HabitBands.swift`. It is drawn as the widget's hill is (`Hill/HabitScene.swift`), the same in light and dark. VoiceOver reads
-  the phrase, the counts and the place on the scale as one, then the button.
+  the phrase, the counts and the place on the scale as one, then the button. A count ("5 of 14") is never broken over two lines, there
+  and behind the row of the why, but at the accessibility text sizes, where it may be wider than its room (`ShownText.counted`).
 - **Show a friend** turns into "Story" and "Group chat". Each opens iOS's share sheet with a picture of that shape (1080 by 1920,
   1080 by 1350) and the site's message with the link to the school. `Words/HabitPicture.swift` says where each letter goes, by the
   site's own rules, and `Share/HabitDrawing.swift` draws it, off the main thread, as soon as the button is tapped. It has no day on it,
