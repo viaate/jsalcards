@@ -148,6 +148,9 @@ POLL = timedelta(seconds=30)
 # timeout is 10 minutes.
 DEPLOY_POLL = timedelta(seconds=15)
 DEPLOY_WAIT = timedelta(minutes=4)
+# The most bytes a client with a cap may take in for the whole Pages artifact (140 MB on Dec 25,
+# 2026): the cap of every other answer (bounded.MOST_BYTES) is under it.
+MOST_ARTIFACT_BYTES = 512 * 1024 * 1024
 # Tries for a CDN or API answer that is neither a 200 nor a 404 (a 5xx, a timeout).
 TRIES = 5
 RETRY_PAUSE = timedelta(seconds=10)

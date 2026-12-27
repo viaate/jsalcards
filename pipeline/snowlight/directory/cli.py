@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 from pydantic import ValidationError
 
+from snowlight import bounded
 from snowlight.directory.build import (
     DEFAULT_CACHE_DIR,
     DEFAULT_INTERNAL_DIR,
@@ -27,6 +28,7 @@ from snowlight.directory.config import DEFAULT_CONFIG_PATH, load_config
 from snowlight.directory.deployed import (
     DEPLOY_WAIT,
     MAX_WAIT,
+    MOST_ARTIFACT_BYTES,
     DeployedEditionError,
     EditionMismatchError,
     Reader,
@@ -268,6 +270,19 @@ def run_build(args: argparse.Namespace) -> int:
     return 0
 
 
+# The most one whole answer to `deployed-edition` may take, headers, body and redirects
+# (snowlight.bounded), and the most all its requests may take together, retries and pauses
+# included; the last SITE_SECONDS are always the site's own, so a slow GitHub leaves it its turn.
+# The waits for a deploy and for the CDN's next copy are apart. A read is some 92 small requests,
+# 10 to 12 s of asking on Dec 26, 2026 (the serving passes keep to the same times:
+# snowlight.predict.inputs.DIRECTORY_SECONDS); the whole Pages artifact, 140 MB, takes 14 s at
+# 10 MB/s. live-read.yml gives the step that runs it 10 minutes.
+ANSWER_SECONDS = 60.0
+DOWNLOAD_SECONDS = 120.0
+READ_SECONDS = 300.0
+SITE_SECONDS = 150.0
+
+
 def run_deployed_edition(args: argparse.Namespace) -> int:
     """Run ``snowlight directory deployed-edition``; return 1 when the edition is unknown."""
     # Whatever happens, no file from an earlier read is left to be taken for this one.
@@ -290,6 +305,8 @@ def run_deployed_edition(args: argparse.Namespace) -> int:
         )
         return 1
     timeout = httpx.Timeout(60.0, connect=30.0)
+    limit = bounded.Limit(READ_SECONDS)
+    limit.start()
     api_headers = {
         "Accept": "application/vnd.github+json",
         "Authorization": f"Bearer {token}",
@@ -297,14 +314,19 @@ def run_deployed_edition(args: argparse.Namespace) -> int:
         "X-GitHub-Api-Version": "2022-11-28",
     }
     with (
-        httpx.Client(
+        bounded.Client(
+            seconds=DOWNLOAD_SECONDS,
+            left=partial(limit.left, SITE_SECONDS),
+            most=MOST_ARTIFACT_BYTES,
             base_url=args.api_url,
             headers=api_headers,
             follow_redirects=True,
             timeout=timeout,
             verify=verify,
         ) as api,
-        httpx.Client(
+        bounded.Client(
+            seconds=ANSWER_SECONDS,
+            left=limit.left,
             headers={"User-Agent": USER_AGENT},
             follow_redirects=True,
             max_redirects=5,
@@ -319,6 +341,8 @@ def run_deployed_edition(args: argparse.Namespace) -> int:
             cdn=cdn,
             max_wait=timedelta(seconds=args.max_wait),
             deploy_wait=timedelta(seconds=args.deploy_wait),
+            sleep=limit.sleep_apart,
+            pause=bounded.pause,
         )
         try:
             found = reader.read()

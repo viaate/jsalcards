@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 import pytest
 
+from snowlight import bounded
 from snowlight.cli import main
 from snowlight.directory import cli as cli_module
 from snowlight.directory import deployed as deployed_module
@@ -1159,7 +1160,7 @@ def test_cli_gives_the_reader_its_own_clients_and_wait(
     GitHub answers an artifact download with a redirect to blob storage on another
     host, which must be followed without the token. The CDN never sees the token.
     """
-    real_client = httpx.Client
+    real_client = bounded.Client
     sent: list[httpx.Request] = []
 
     def route(request: httpx.Request) -> httpx.Response:
@@ -1179,9 +1180,9 @@ def test_cli_gives_the_reader_its_own_clients_and_wait(
 
     def reader(**kwargs: Any) -> Reader:
         made.append(kwargs)
-        return Reader(**kwargs, now=pages.clock.now, sleep=pages.clock.sleep)
+        return Reader(**{**kwargs, "now": pages.clock.now, "sleep": pages.clock.sleep})
 
-    monkeypatch.setattr(httpx, "Client", client)
+    monkeypatch.setattr(bounded, "Client", client)
     monkeypatch.setattr(cli_module, "Reader", reader)
     monkeypatch.setenv("GITHUB_TOKEN", "token")
     out = tmp_path / "edition.json"
@@ -1266,17 +1267,15 @@ def test_cli_max_wait_takes_a_whole_day(
 
 
 def _cli_clients(monkeypatch: pytest.MonkeyPatch, pages: Pages) -> list[dict[str, Any]]:
-    """Record the keyword arguments of each httpx.Client the command makes."""
-    real_client = httpx.Client
+    """Record the keyword arguments of each client the command makes (none of them httpx's own,
+    which has no limit on a whole answer)."""
     made: list[dict[str, Any]] = []
 
     def client(**kwargs: Any) -> httpx.Client:
-        if "transport" in kwargs:  # the test's own clients, in pages.reader()
-            return real_client(**kwargs)
         made.append(kwargs)
-        return real_client(transport=httpx.MockTransport(pages.cdn))
+        return httpx.Client(transport=httpx.MockTransport(pages.cdn))
 
-    monkeypatch.setattr(httpx, "Client", client)
+    monkeypatch.setattr(bounded, "Client", client)
     monkeypatch.setattr(cli_module, "Reader", lambda **_kwargs: pages.reader())
     monkeypatch.setenv("GITHUB_TOKEN", "token")
     return made

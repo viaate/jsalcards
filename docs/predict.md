@@ -5216,7 +5216,8 @@ the site's whole artifact, 140 MB now, which is read only when the small one doe
 slow GitHub can still make a pass minutes late, but never without end. Jobs that read years of archives
 (`forecast-history`, `state-highs`, the alert archives) have no limit on a whole answer
 (`inputs.patient_client`); no loop runs them. The tests are `tests/predict/test_bounded.py` and
-`tests/predict/test_slow_hosts.py`.
+`tests/predict/test_slow_hosts.py`. The closings reader keeps the same rule with limits of its own
+(docs/live.md, "Slow answers").
 
 ### Stated causes read as dark (ALL-CLOSINGS lane T)
 
