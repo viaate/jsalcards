@@ -1479,7 +1479,8 @@ func duoPoints(for rest: String) -> [NamedPoint] {
         ))
     }
     var points = [
-        NamedPoint(x: 40, y: noSchool ? 75 : 60, expect: .near(page.shade, 8), what: page.name + ", the content left of the side controls", judged: true),
+        // On Settings between "Support" and the map's line: its last row's words cross 60% (iOS app run 52014293841).
+        NamedPoint(x: 40, y: noSchool ? 75 : (screen == "settings" ? 53 : 60), expect: .near(page.shade, 8), what: page.name + ", the content left of the side controls", judged: true),
         NamedPoint(x: 25, y: 94, expect: .near(page.shade, 8), what: "no tab bar along the bottom: " + page.name, judged: tabScreen),
         NamedPoint(x: 90, y: 66, expect: .awayFrom(page.shade, 3), what: "the side tab platter's glass, at least 3 from the page", judged: false),
     ]
