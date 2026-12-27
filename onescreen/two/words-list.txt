@@ -1,0 +1,312 @@
+260 word files: 242 start with the bar, 18 have none (16 at the top, 2 of the Duo, 0 grouping files)
+
+1. DROPPED, 4
+   dark-map-from-myschool.txt: one map over two tabs: there is one tab now
+   dark-myschool.txt: the same screen as dark-map
+   light-map-saved-open.txt: the open Duo has no list
+   light-myschool.txt: the same screen as light-map
+
+2. LINE 2, "Map", OUT: 238 files (197 at the top, 24 of the Duo, 17 grouping files)
+   Right, because 242 files have it (201 at the top, 24 of the Duo, 17 grouping files) and 4 of them are dropped whole.
+   20 of them keep a "Map", the last word of the card of the schools nearby:
+     dark-myschool-away.txt, line 78, after "within 10 miles"
+     dark-myschool-closed-friday.txt, line 27, after "within 10 miles"
+     dark-myschool-closed-next.txt, line 78, after "within 10 miles"
+     dark-myschool-cooked-closed.txt, line 95, after "within 10 miles"
+     dark-myschool-map.txt, line 78, after "within 10 miles"
+     dark-myschool-now-closed.txt, line 82, after "within 10 miles"
+     dark-myschool-now-delayed.txt, line 87, after "within 10 miles"
+     light-myschool-closed-cold.txt, line 38, after "within 10 miles"
+     light-myschool-closed-first.txt, line 38, after "within 10 miles"
+     light-myschool-closed-friday.txt, line 27, after "within 10 miles"
+     light-myschool-closed-next-ax5.txt, line 78, after "within 10 miles"
+     light-myschool-closed-next.txt, line 78, after "within 10 miles"
+     light-myschool-cooked-closed.txt, line 95, after "within 10 miles"
+     light-myschool-delayed-next.txt, line 83, after "within 10 miles"
+     light-myschool-map.txt, line 78, after "within 10 miles"
+     light-myschool-moved.txt, line 78, after "within 10 miles"
+     light-myschool-now-closed.txt, line 82, after "within 10 miles"
+     light-myschool-now-delayed.txt, line 87, after "within 10 miles"
+     light-myschool-open-closed-next.txt, line 78, after "within 10 miles"
+     duo/light-myschool-closed-next.txt, line 78, after "within 10 miles"
+   The other lines of every file are as they were:
+     dark-callit-asks.txt
+     dark-callit-back.txt
+     dark-callit-break.txt
+     dark-callit-chosen.txt
+     dark-callit-closed.txt
+     dark-callit-detail.txt
+     dark-callit-first.txt
+     dark-callit-free.txt
+     dark-callit-friends-looked.txt
+     dark-callit-how.txt
+     dark-callit-on.txt
+     dark-callit-picked.txt
+     dark-callit-rules.txt
+     dark-callit-sold.txt
+     dark-callit-told.txt
+     dark-callit-town.txt
+     dark-callit-used.txt
+     dark-callit-waits.txt
+     dark-callit-won.txt
+     dark-callit.txt
+     dark-map-chance.txt
+     dark-map-lights.txt
+     dark-map-national-quiet.txt
+     dark-map-now-saved.txt
+     dark-map-offline.txt
+     dark-map-quiet.txt
+     dark-map-saved.txt
+     dark-map-state.txt
+     dark-map-unreached-open.txt
+     dark-map-unreached.txt
+     dark-map-updated.txt
+     dark-map.txt
+     dark-myschool-away.txt
+     dark-myschool-beside.txt
+     dark-myschool-cant-reach.txt
+     dark-myschool-chance-delay.txt
+     dark-myschool-chance.txt
+     dark-myschool-closed-friday.txt
+     dark-myschool-closed-next.txt
+     dark-myschool-closed.txt
+     dark-myschool-cooked-1.txt
+     dark-myschool-cooked-5.txt
+     dark-myschool-cooked-closed.txt
+     dark-myschool-days.txt
+     dark-myschool-delayed.txt
+     dark-myschool-details.txt
+     dark-myschool-early-posted.txt
+     dark-myschool-early.txt
+     dark-myschool-evening.txt
+     dark-myschool-late.txt
+     dark-myschool-live.txt
+     dark-myschool-loading.txt
+     dark-myschool-map.txt
+     dark-myschool-night.txt
+     dark-myschool-note.txt
+     dark-myschool-nothing.txt
+     dark-myschool-now-chance.txt
+     dark-myschool-now-closed.txt
+     dark-myschool-now-delayed.txt
+     dark-myschool-now-nothing.txt
+     dark-myschool-now-others.txt
+     dark-myschool-now-why-rows.txt
+     dark-myschool-now-why.txt
+     dark-myschool-open-closed.txt
+     dark-myschool-opens.txt
+     dark-myschool-others.txt
+     dark-myschool-remote.txt
+     dark-myschool-season.txt
+     dark-myschool-tomorrow.txt
+     dark-myschool-why-after.txt
+     dark-myschool-why.txt
+     dark-school-page-chance.txt
+     dark-school-page-cooked.txt
+     dark-search-now-saved.txt
+     dark-search-open-found.txt
+     dark-search-saved.txt
+     dark-search.txt
+     dark-settings-forced-light.txt
+     dark-settings.txt
+     light-callit-asks.txt
+     light-callit-back.txt
+     light-callit-break.txt
+     light-callit-chosen-ax5.txt
+     light-callit-chosen.txt
+     light-callit-closed.txt
+     light-callit-detail.txt
+     light-callit-first-ax5.txt
+     light-callit-first.txt
+     light-callit-free.txt
+     light-callit-friends-before.txt
+     light-callit-friends-join.txt
+     light-callit-friends-looked-ax5.txt
+     light-callit-friends-looked.txt
+     light-callit-friends-make.txt
+     light-callit-friends-ready.txt
+     light-callit-friends-ten.txt
+     light-callit-friends-told.txt
+     light-callit-friends-unpicked.txt
+     light-callit-how-ax5.txt
+     light-callit-how.txt
+     light-callit-on-ax5.txt
+     light-callit-on.txt
+     light-callit-picked.txt
+     light-callit-rules.txt
+     light-callit-sold.txt
+     light-callit-told.txt
+     light-callit-town.txt
+     light-callit-used.txt
+     light-callit-waits.txt
+     light-callit-won.txt
+     light-callit.txt
+     light-map-card.txt
+     light-map-chance.txt
+     light-map-lights.txt
+     light-map-moved.txt
+     light-map-now-saved.txt
+     light-map-offline.txt
+     light-map-open.txt
+     light-map-quiet.txt
+     light-map-saved.txt
+     light-map-unreached.txt
+     light-map-updated.txt
+     light-map.txt
+     light-myschool-before-why-rows.txt
+     light-myschool-beside.txt
+     light-myschool-calm.txt
+     light-myschool-cant-reach-named.txt
+     light-myschool-cant-reach.txt
+     light-myschool-chance-delay.txt
+     light-myschool-chance.txt
+     light-myschool-closed-ax5.txt
+     light-myschool-closed-cold.txt
+     light-myschool-closed-first.txt
+     light-myschool-closed-friday.txt
+     light-myschool-closed-next-ax5.txt
+     light-myschool-closed-next.txt
+     light-myschool-closed.txt
+     light-myschool-cooked-1.txt
+     light-myschool-cooked-3.txt
+     light-myschool-cooked-5.txt
+     light-myschool-cooked-closed.txt
+     light-myschool-cooked-why-rows.txt
+     light-myschool-cooked-why.txt
+     light-myschool-days.txt
+     light-myschool-delayed-next.txt
+     light-myschool-delayed.txt
+     light-myschool-details.txt
+     light-myschool-early-posted.txt
+     light-myschool-early.txt
+     light-myschool-evening.txt
+     light-myschool-facts.txt
+     light-myschool-kept.txt
+     light-myschool-late.txt
+     light-myschool-live.txt
+     light-myschool-loading.txt
+     light-myschool-map.txt
+     light-myschool-moved.txt
+     light-myschool-named.txt
+     light-myschool-night.txt
+     light-myschool-note.txt
+     light-myschool-nothing.txt
+     light-myschool-now-chance.txt
+     light-myschool-now-closed.txt
+     light-myschool-now-delayed.txt
+     light-myschool-now-nothing.txt
+     light-myschool-now-others.txt
+     light-myschool-now-why-rows.txt
+     light-myschool-now-why.txt
+     light-myschool-open-chance.txt
+     light-myschool-open-closed-next.txt
+     light-myschool-open-closed.txt
+     light-myschool-open-others.txt
+     light-myschool-opens-chance.txt
+     light-myschool-opens.txt
+     light-myschool-others.txt
+     light-myschool-remote.txt
+     light-myschool-season.txt
+     light-myschool-slow.txt
+     light-myschool-tomorrow.txt
+     light-myschool-why-after.txt
+     light-myschool-why-calm.txt
+     light-myschool-why-late.txt
+     light-myschool-why.txt
+     light-school-page-cooked.txt
+     light-school-page.txt
+     light-search-es.txt
+     light-search-now-saved.txt
+     light-search-open-saved.txt
+     light-search-saved.txt
+     light-search.txt
+     light-settings-dark-then-system.txt
+     light-settings-first.txt
+     light-settings-forced-dark.txt
+     light-settings-forced-row.txt
+     light-settings-install.txt
+     light-settings-saved.txt
+     light-settings.txt
+     duo/dark-myschool-cant-reach.txt
+     duo/dark-myschool-chance-under.txt
+     duo/dark-myschool-chance.txt
+     duo/dark-myschool-closed-under.txt
+     duo/dark-myschool-closed.txt
+     duo/dark-myschool-details.txt
+     duo/dark-myschool-live.txt
+     duo/dark-myschool-loading.txt
+     duo/dark-settings.txt
+     duo/light-callit-picked.txt
+     duo/light-map-saved.txt
+     duo/light-myschool-cant-reach.txt
+     duo/light-myschool-chance-delay.txt
+     duo/light-myschool-chance-under.txt
+     duo/light-myschool-chance.txt
+     duo/light-myschool-closed-next.txt
+     duo/light-myschool-closed-under.txt
+     duo/light-myschool-closed.txt
+     duo/light-myschool-details.txt
+     duo/light-myschool-live.txt
+     duo/light-myschool-loading.txt
+     duo/light-myschool-why.txt
+     duo/light-settings-page.txt
+     duo/light-settings.txt
+     ui/dark-map-national-quiet.txt
+     ui/dark-myschool-cant-reach.txt
+     ui/dark-myschool-chance-delay.txt
+     ui/dark-myschool-chance.txt
+     ui/dark-myschool-closed.txt
+     ui/dark-myschool-details.txt
+     ui/dark-myschool-live.txt
+     ui/dark-myschool-loading.txt
+     ui/dark-myschool-tomorrow.txt
+     ui/light-myschool-cant-reach.txt
+     ui/light-myschool-chance-delay.txt
+     ui/light-myschool-chance.txt
+     ui/light-myschool-closed.txt
+     ui/light-myschool-details.txt
+     ui/light-myschool-live.txt
+     ui/light-myschool-loading.txt
+     ui/light-myschool-tomorrow.txt
+
+3. THE ROW BEFORE THE MAP'S LABEL: 26 files
+   Right, because 28 files have the label and 2 of them are dropped (dark-map-from-myschool.txt, light-map-saved-open.txt).
+     dark-map-chance.txt: Synthetic Middle School B | Tuesday, January 12 | Closed   (-tour.lights chance: the page still tells today)
+     dark-map-lights.txt: Synthetic Middle School B | Tuesday, January 12 | Closed   (-tour.lights storm)
+     dark-map-national-quiet.txt: Pick your school   (no lights, no school)
+     dark-map-now-saved.txt: Synthetic Middle School B | Tuesday, January 12 | Closed   (-tour.lights storm)
+     dark-map-offline.txt: Pick your school   (-tour.lights offline)
+     dark-map-quiet.txt: Synthetic Middle School B | Sampleton, MI   (-tour.lights quiet)
+     dark-map-saved.txt: Synthetic Middle School B | Tuesday, January 12 | Closed   (-tour.lights storm)
+     dark-map-state.txt: Pick your school   (no lights, no school)
+     dark-map-unreached-open.txt: Pick your school   (-tour.lights unreached)
+     dark-map-unreached.txt: Pick your school   (-tour.lights unreached)
+     dark-map-updated.txt: Pick your school   (-tour.lights updated)
+     dark-map.txt: Pick your school   (-tour.lights country)
+     light-map-card.txt: Synthetic Middle School B | Tuesday, January 12 | Closed   (-tour.lights storm)
+     light-map-chance.txt: Synthetic Middle School B | Tuesday, January 12 | Closed   (-tour.lights chance: the page still tells today)
+     light-map-lights.txt: Synthetic Middle School B | Tuesday, January 12 | Closed   (-tour.lights storm)
+     light-map-moved.txt: Pick your school   (-tour.lights country)
+     light-map-now-saved.txt: Synthetic Middle School B | Tuesday, January 12 | Closed   (-tour.lights storm)
+     light-map-offline.txt: Pick your school   (-tour.lights offline)
+     light-map-open.txt: Pick your school   (-tour.lights country)
+     light-map-quiet.txt: Synthetic Middle School B | Sampleton, MI   (-tour.lights quiet)
+     light-map-saved.txt: Synthetic Middle School B | Tuesday, January 12 | Closed   (-tour.lights storm)
+     light-map-unreached.txt: Pick your school   (-tour.lights unreached)
+     light-map-updated.txt: Pick your school   (-tour.lights updated)
+     light-map.txt: Pick your school   (-tour.lights country)
+     duo/light-map-saved.txt: Synthetic Middle School B | Tuesday, January 12 | Closed   (-tour.lights storm)
+     ui/dark-map-national-quiet.txt: Pick your school   (no lights, no school)
+
+4. THE ROW AFTER THE PAGE: 2 files, the two whose map a finger has moved
+     dark-myschool-away.txt: Synthetic Middle School B | Posted 5:42 AM | Closed   (-tour.fixture tour-closed-next, moved)
+     light-myschool-moved.txt: Synthetic Middle School B | Posted 5:42 AM | Closed   (-tour.fixture tour-closed-next, moved)
+
+5. NOTES THAT COUNTED FOUR TABS: 4
+     system/callit.txt
+     system/map.txt
+     system/myschool.txt
+     system/settings.txt
+
+In all: 246 files; 238 lines out, 54 in, 47 with the dropped files; notes: 4 lines changed.
+Nothing written: add --write.

@@ -1,0 +1,129 @@
+diff --git a/ios/tools/pixels.swift b/ios/tools/pixels.swift
+index 626e54a..7d6d10d 100644
+--- a/ios/tools/pixels.swift
++++ b/ios/tools/pixels.swift
+@@ -123,6 +123,8 @@
+ //     points, measured on the Duo, with the Outside screen row and the two layouts, My
+ //     School drawn from a tour fixture in both layouts, and Call it with the game (see duoPoints below).
+ //
++// On the pictures of "How cooked are you" the chosen tab's icon is held to 3 to 1 against the glass beside it (chosenTab below).
++//
+ // A run is a line of points down one column, printed as one line with the shade that
+ // tells (the farthest from the color it is held to).
+ //
+@@ -156,6 +158,15 @@ struct Shade {
+     func distance(to other: Shade) -> Int {
+         max(abs(red - other.red), max(abs(green - other.green), abs(blue - other.blue)))
+     }
++
++    /// How light the shade is, 0 to 1, as WCAG counts it.
++    var light: Double {
++        func part(_ channel: Int) -> Double {
++            let share = Double(channel) / 255
++            return share <= 0.04045 ? share / 12.92 : pow((share + 0.055) / 1.055, 2.4)
++        }
++        return 0.2126 * part(red) + 0.7152 * part(green) + 0.0722 * part(blue)
++    }
+ }
+ 
+ /// What a point must show.
+@@ -2148,6 +2159,34 @@ func cookedPoints(for picture: String) -> [NamedPoint]? {
+     ]
+ }
+ 
++/// The chosen tab's icon in the bar, in points: a box round it, and a strip of the bar's glass on each side.
++struct TabGlyph {
++    /// The icon's middle.
++    let x: Double
++    let top = 806.0
++    let bottom = 824.0
++    /// From the middle to the box's edge, from there to the strip, and the strip's width.
++    let half = 10.0
++    let gap = 2.0
++    let strip = 6.0
++    /// How much of the box must stand out: a letter or a card's edge under the glass is less than a quarter of it, and
++    /// an icon that has gone leaves only those.
++    let share = 0.25
++    let least = 3.0
++}
++
++/// My School's icon, measured in the bar of four tabs (57.7 to 76.3 points). NOT YET MEASURED in the bar of three: until it is,
++/// a WRONG can be the place and not the bar.
++let mySchoolGlyph = TabGlyph(x: 67)
++
++/// The icon to hold in a picture. iOS 26 can leave the chosen tab dark on dark glass, or white on white, when the ground under the bar
++/// changes while another page is shown. It is held where the night of "How cooked are you" lies at the bar, and on the way back to it,
++/// on the iPhone alone: an iPad's picture (ipad-light-myschool-cooked-1) ends above the box.
++func chosenTab(for picture: String) -> TabGlyph? {
++    let cooked = picture.hasPrefix("light-myschool-cooked-") || picture.hasPrefix("dark-myschool-cooked-")
++    return cooked && !picture.contains("-why") ? mySchoolGlyph : nil
++}
++
+ /// The points to read in a picture, by the picture's name.
+ func namedPoints(for picture: String) -> [NamedPoint] {
+     if picture.hasPrefix(duoClosed) {
+@@ -2492,6 +2531,45 @@ extension Bitmap {
+     }
+ }
+ 
++extension Bitmap {
++    /// The light of every pixel of a box, in points, the least first; nil when the box leaves the picture.
++    func lights(left: Double, right: Double, top: Double, bottom: Double) -> [Double]? {
++        let scale = Double(width) / windowPointsAcross
++        let rows = Int((top * scale).rounded())..<Int((bottom * scale).rounded())
++        let columns = Int((left * scale).rounded())..<Int((right * scale).rounded())
++        guard let memory = context.data, rows.lowerBound >= 0, rows.upperBound <= height, columns.lowerBound >= 0, columns.upperBound <= width,
++              !rows.isEmpty, !columns.isEmpty else {
++            return nil
++        }
++        let bytes = memory.assumingMemoryBound(to: UInt8.self)
++        var found: [Double] = []
++        for row in rows {
++            for column in columns {
++                let offset = row * context.bytesPerRow + column * 4
++                found.append(Shade(red: Int(bytes[offset]), green: Int(bytes[offset + 1]), blue: Int(bytes[offset + 2])).light)
++            }
++        }
++        return found.sorted()
++    }
++
++    /// How far the icon stands out from the glass beside it (WCAG's contrast, 1 to 21): what `share` of its box has or passes, against
++    /// the middle light of the strip on its worse side.
++    func contrast(of glyph: TabGlyph) -> Double? {
++        let start = glyph.x - glyph.half
++        let end = glyph.x + glyph.half
++        guard let icon = lights(left: start, right: end, top: glyph.top, bottom: glyph.bottom),
++              let before = lights(left: start - glyph.gap - glyph.strip, right: start - glyph.gap, top: glyph.top, bottom: glyph.bottom),
++              let after = lights(left: end + glyph.gap, right: end + glyph.gap + glyph.strip, top: glyph.top, bottom: glyph.bottom) else {
++            return nil
++        }
++        func against(_ glass: Double) -> Double {
++            let steps = icon.map { (max($0, glass) + 0.05) / (min($0, glass) + 0.05) }.sorted(by: >)
++            return steps[Int(Double(steps.count) * glyph.share)]
++        }
++        return min(against(before[before.count / 2]), against(after[after.count / 2]))
++    }
++}
++
+ /// Reads every picture under the folder. Returns the status to end with.
+ func readPictures(under folder: String) -> Int32 {
+     let found = (try? FileManager.default.subpathsOfDirectory(atPath: folder)) ?? []
+@@ -2601,6 +2679,18 @@ func readPictures(under folder: String) -> Int32 {
+             }
+             print([name, place, farthest.hex, box.what, verdict].joined(separator: " "))
+         }
++        if let glyph = chosenTab(for: name) {
++            let found = bitmap.contrast(of: glyph)
++            let holds = (found ?? 0) >= glyph.least
++            var verdict = holds ? "ok" : "WRONG"
++            if !placesMeasuredHere {
++                verdict = holds ? "yes" : "no"
++            } else if !holds {
++                wrong += 1
++            }
++            let seen = found.map { twoDecimals($0) + " to 1" } ?? "could not be read"
++            print([name, "icon round x " + twoDecimals(glyph.x) + " pt", seen, "the chosen tab against the bar's glass, at least " + twoDecimals(glyph.least), verdict].joined(separator: " "))
++        }
+     }
+     return wrong == 0 ? 0 : 1
+ }
