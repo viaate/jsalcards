@@ -229,9 +229,16 @@ final class TourWordsTests: XCTestCase {
     func testHowCookedYouAre() throws {
         for (key, files) in Self.cooked {
             let (name, place) = (String(key.dropLast(2)), try XCTUnwrap(key.last?.wholeNumberValue))
-            let model = mySchoolModel(try cooked(name, place).reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
+            let input = try cooked(name, place)
+            let model = mySchoolModel(input.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
             XCTAssertEqual(model.habit == nil, place == 0, key)
-            try hold(files, to: model)
+            // Under a status of the day the schools around come after the page's own words, as the tour writes them.
+            if case .posted = model.lead {
+                let around = try XCTUnwrap(MapLiveInput.around(input, town: try FixtureFile.data("tour/tour-map-town.json")))
+                try hold(files, to: model, try XCTUnwrap(nearby(mapLive(around), under: model)))
+            } else {
+                try hold(files, to: model)
+            }
         }
         let input = try cooked("tour-night", 2)
         let page = schoolPage(input.shownSchool, row: nil, record: input.shownRecord, isMissing: false, isOut: false, in: ChosenSchools(), input.forPage)
