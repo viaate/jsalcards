@@ -55,6 +55,8 @@ final class TourWordsTests: XCTestCase {
     /// The share cards', by the fixtures of `-tour.shared`.
     private static let cards = ["closed", "delayed", "night"]
     private static let cardFiles = cards.flatMap { ["light-card-\($0)-story.txt", "light-card-\($0)-post.txt"] }
+    /// The maps with nothing on them.
+    private static let nothing = ["offline", "updated", "unreached"].map { "light-map-\($0).txt" }
     private static let search = ["light-search.txt"]
     private static let searchSaved = ["light-search-saved.txt"]
     private static let searchNow = ["light-search-now-saved.txt"]
@@ -72,6 +74,30 @@ final class TourWordsTests: XCTestCase {
         XCTAssertFalse(words.isEmpty, line: line)
         for file in files {
             XCTAssertEqual(String(decoding: try FixtureFile.data("tour-words/" + file), as: UTF8.self), words, file, line: line)
+        }
+    }
+
+    /// A dark picture has the words of its light one: a word changed in one file alone would be seen on a Mac only.
+    func testTheDarkPicturesSayWhatTheLightOnesDo() throws {
+        let folder = try XCTUnwrap(GoldenFile.folder()).deletingLastPathComponent().appendingPathComponent("tour-words", isDirectory: true)
+        let twins = Self.twins(of: try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        XCTAssertGreaterThan(twins.count, 40)
+        for (dark, light) in twins {
+            XCTAssertEqual(try FixtureFile.data("tour-words/" + dark), try FixtureFile.data("tour-words/" + light), dark)
+        }
+    }
+
+    /// The dark files among these that have a light one too, each with it.
+    private static func twins(of names: [String]) -> [(dark: String, light: String)] {
+        return names.filter { $0.hasPrefix("dark-") }.sorted().map { (dark: $0, light: "light-" + $0.dropFirst(5)) }.filter { names.contains($0.light) }
+    }
+
+    /// The three maps with nothing on them, whose one line stands where the day does.
+    func testTheMapsWithNothingOnThem() throws {
+        let input = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        for (file, map) in [("offline", input.unread(online: false)), ("updated", input.unread(online: false, kept: true)), ("unreached", input.unread(online: true))] {
+            let words = String(decoding: try FixtureFile.data("tour-words/light-map-\(file).txt"), as: UTF8.self).split(separator: "\n").map { String($0) }
+            XCTAssertEqual(Array(words.dropFirst(4).dropLast()), shownTexts(in: mapLive(map)).map { $0.drawnString }, file)
         }
     }
 
@@ -433,6 +459,11 @@ final class TourWordsTests: XCTestCase {
         let known = Self.first + Self.town + Self.openTown + Self.late + Self.after + Self.why + Self.cold + Self.slow + Self.cantReach
             + Self.cut + Self.search + Self.searchSaved + Self.chances + Self.opens + Self.opensChance + Self.cardFiles
             + Self.searchNow + Self.now.values.flatMap { $0 } + Self.callIt.values.flatMap { $0 } + Self.friends.values.flatMap { $0 }
-        XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), known.sorted())
+        // The rest are a dark file and its light one, held to each other, and the maps with nothing on them.
+        let files = found.filter { $0.hasSuffix(".txt") }
+        XCTAssertEqual(known.filter { !files.contains($0) }, [])
+        XCTAssertEqual(known.count, Set(known).count)
+        let others = Set(Self.twins(of: files).flatMap { [$0.dark, $0.light] } + Self.nothing)
+        XCTAssertEqual(files.filter { !known.contains($0) && !others.contains($0) }, [])
     }
 }
