@@ -25,3 +25,14 @@
 - With no answer in six seconds and nothing of iOS's on the screen, the app asks itself. Time under iOS's own question does not count.
 - iOS's late "too young" wins: the question closes, and what was turned on goes off again. A late "old enough" changes nothing.
 - Tests with a stand-in tool: never answers; answers after 10 seconds (both ways); answers while iOS's question is up; is closed without an answer. All core tests pass on Linux with Swift 6.3.3, in both time zones. **The screen part is not built on a Mac yet**: GitHub's Macs have been busy since 22:16 UTC.
+
+## Added on December 27, 01:45 UTC: a correction, and one more age commit
+
+**My reading above was wrong in part: the question did not come because of a fault in the app. Repaired in `8b4da45`; please take it to the friends branch together with `94be2df`.** The app's own question knew only the time zones on the site's list. A phone set to "GMT" (as GitHub's simulators are), "US/Eastern" or "Asia/Kolkata" got no question, and the tap did nothing. A US phone set by iOS to its usual zone name was not hit. Now such a phone goes by UTC's date.
+
+- How it was found: on 16cfc31 the six-second change was in, and still no question came; it did not come in the picture launches either, where iOS is not asked at all. The core confirms it: no question for "GMT", one for "America/New_York". A test holds it now.
+- What iOS does on the simulator: it starts its own age screen and ends it again after three seconds, with nothing seen. `94be2df` is still right for a phone where iOS gives no answer.
+
+**`testAStartOfflineAfterNotNow`:** six first starts, each on a new simulator, all passed on 16cfc31. One look at the screen again took 11.5 seconds. The app's main thread, sampled in two of those starts while the test looked, was in XCTest's own search and in writing its log lines, not in Snowlight's work. So the slowness is the test tool's on a new simulator. The one failed start itself was not sampled, so for that one it is a conclusion and not a proof. The 20 seconds stay as they are; CI's own ui job starts the app before its tests, so its tests never meet a first start.
+
+**Now running:** all checks and the four proof jobs on `824ac7a`, the first Mac build of the new screens.
