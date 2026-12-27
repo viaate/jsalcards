@@ -48,7 +48,8 @@ func colors(_ file: Data, _ name: String) -> [[Int]] {
 if CommandLine.arguments[1] == "make" {
     photo(width: 8_192, height: 6_144, turned: 1, to: "lying.jpg")
     photo(width: 8_192, height: 6_144, turned: 6, to: "upright.jpg")
-    photo(width: 90, height: 60, turned: 1, to: "small.jpg")
+    // Its edges stand on those of a JPEG's blocks of 16: inside a block the file itself smears one color into the next.
+    photo(width: 96, height: 64, turned: 1, to: "small.jpg")
     exit(0)
 }
 

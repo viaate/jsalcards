@@ -1769,10 +1769,9 @@ struct ShadeBox {
 }
 
 /// The boxes at the foot of Settings, whose last row stands at the same place in every iPhone picture of it but
-/// -install (worked out from iOS app run 52003496403, whose sentence under the links stood 20 lower and ended 12 lower, at the
-/// tab bar: the ring's straight part 677 to 694 down, the links' ink from 691 to 704; since then that sentence has two lines
-/// and not three, so both stand 18 lower). On -install the page is longer than the screen, so its row stands
-/// lower, the ring from 726 to 743 and the links' ink from 740 to 753, as measured there:
+/// -install (measured on iOS app run 52059127966: the mark's straight part 712 to 726 down, the links' ink from 724 to 737).
+/// On -install the page is longer than the screen, so its row stands
+/// 16 lower, the ring from 726 to 743 and the links' ink from 740 to 753, as measured there:
 ///   - the ring round the mark, left of it: the drawing's half point in `line`, 25 from the dark page, where
 ///     the mark's own night sky is 9 from it;
 ///   - the two links, no stronger than `ink2`, which is 164 from the page in light and 157 in dark; the name's
@@ -1785,8 +1784,8 @@ func settingsFootBoxes(for picture: String) -> [ShadeBox] {
     }
     let isLong = picture == "light-settings-install"
     var boxes = [
-        ShadeBox(what: "the ring round the app's mark, at least 16 from the page", top: isLong ? 728 : 697, bottom: isLong ? 742 : 711, left: 19, right: 20, from: page, least: 16),
-        ShadeBox(what: "the last row's links, no stronger than ink2: at most 170 from the page", top: isLong ? 739 : 708, bottom: isLong ? 754 : 723, left: 66, right: 330, from: page, most: 170),
+        ShadeBox(what: "the ring round the app's mark, at least 16 from the page", top: isLong ? 728 : 712, bottom: isLong ? 742 : 726, left: 19, right: 20, from: page, least: 16),
+        ShadeBox(what: "the last row's links, no stronger than ink2: at most 170 from the page", top: isLong ? 739 : 723, bottom: isLong ? 754 : 738, left: 66, right: 330, from: page, most: 170),
     ]
     if isLong {
         boxes += [
