@@ -7,7 +7,7 @@ import Foundation
 import SnowlightCore
 import UserNotifications
 
-enum AlertSchool {
+enum NoticeSchool {
     /// The school; nil for a notice of the phone's own.
     static func of(_ content: UNNotificationContent) -> HomeSchool? {
         guard JSONSerialization.isValidJSONObject(content.userInfo), let body = try? JSONSerialization.data(withJSONObject: content.userInfo) else {

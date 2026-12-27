@@ -149,7 +149,7 @@ enum TourAlerts {
         content.title = name
         content.body = "2-hour delay today. Buses run snow routes. No breakfast."
         content.userInfo = ["v": 1, "school": id, "name": name, "day": "2027-01-12", "zone": "America/New_York", "kind": "status", "status": "delayed"]
-        let read = AlertSchool.of(content)
+        let read = NoticeSchool.of(content)
         Tour.note("the notice's school was " + (read == nil ? "not read" : "read"))
         do {
             try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)))

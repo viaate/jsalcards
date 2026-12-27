@@ -3009,7 +3009,7 @@ page; what is longer, as the whole of what the server keeps, is behind a "?" (`S
 | `State/AlertChoices.swift`, `Screens/AlertsModel.swift` (core) | What a person wants to be told, and the words and rows of the section. |
 | `Alerts/AlertsDesk.swift` | The one that holds it while the app runs, asks iOS and sends (`alerts.desk`). |
 | `Alerts/PhoneNotices.swift` | Everything asked of iOS about alerts, and the app's own object that hears of one. An alert shows while the app is open too, and a tap opens its school (`alerts.notices`). |
-| `Alerts/AlertSchool.swift` | Which school an alert is of. |
+| `Alerts/NoticeSchool.swift` | Which school an alert is of. |
 | `State/StormMorning.swift`, `Screens/StormFace.swift`, `State/StormPlan.swift` (core), `Widget/StormCard.swift` | The storm card on the Lock Screen, in the Dynamic Island, on a watch and in a car. |
 | `Alerts/StormCards.swift` | What the phone does for it: it tells the server Apple's address to start one, ends the older of two for one school and day, and ends all where they are off. The app itself starts none (`alerts.storm`). |
 
