@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
-const page_ = readFileSync('page.html', 'utf8');
+let page_ = readFileSync('page.html', 'utf8');
+const over = readFileSync('over.html', 'utf8');
 const list = readFileSync('list.html', 'utf8');
 const css = readFileSync('page.css', 'utf8');
 let extra = '';
@@ -58,12 +59,12 @@ server.on('request', (q, a) => {
 });
 async function day(style) {
   extra = style;
-  const context = await browser.newContext({ viewport: { width: 393, height: 300 }, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: { width: 393, height: 225 }, serviceWorkers: 'block' });
   const page = await context.newPage();
   await page.goto(`${site}/schools/ks/`);
   await page.waitForTimeout(late ? 300 : 0);
   await page.locator('details', { hasText: 'All districts' }).locator('summary').click();
-  await page.locator('.day').evaluate((one) => one.scrollIntoView());
+  await page.locator('details', { hasText: 'All districts' }).evaluate((one) => one.scrollIntoView());
   const at = () => page.evaluate(() => [scrollY, document.documentElement.getBoundingClientRect().height]);
   const left = await at();
   await page.getByRole('link', { name: 'Schools by state' }).evaluate((a) => a.click());
@@ -80,6 +81,14 @@ console.log(`== day\n${await day('')}\n${await day('')}\n${await day('')}`);
 const all = [];
 for (let k = 0; k < 32; k++) { const [l, b] = (await day(`h1{margin-top:${k / 16}px!important}`)).split(' -> '); all.push(b.split(',')[0] - l.split(',')[0]); }
 console.log(`sweep day: ${all.join(' ')}`);
+late = true;
+console.log(`== late script\n${await day('')}\n${await day('')}`);
+page_ = over; late = false;
+console.log('== after 3 PM');
+console.log(`== day\n${await day('')}\n${await day('')}\n${await day('')}`);
+const all2 = [];
+for (let k = 0; k < 32; k++) { const [l, b] = (await day(`h1{margin-top:${k / 16}px!important}`)).split(' -> '); all2.push(b.split(',')[0] - l.split(',')[0]); }
+console.log(`sweep day: ${all2.join(' ')}`);
 late = true;
 console.log(`== late script\n${await day('')}\n${await day('')}`);
 await browser.close();
