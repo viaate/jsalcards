@@ -1105,7 +1105,7 @@ const FORM_SHARE = /ShareLink\s*\(\s*item\s*:\s*share\s*\.\s*text\s*\.\s*drawnSt
  * apps that are given the story's shape, asked by name and in no other way.
  */
 const FORMS_SHARE_CARD = [
-  [/UIActivityViewController\s*\(\s*activityItems\s*:\s*\[\s*SharedCard\s*\(\s*share\s*:\s*share\s*,\s*post\s*:\s*post\s*\)\s*,\s*share\s*\.\s*text\s*\.\s*drawnString\s*\]\s*,\s*applicationActivities\s*:\s*nil\s*\)/, 1],
+  [/UIActivityViewController\s*\(\s*activityItems\s*:\s*\[\s*SharedCard\s*\(\s*share\s*:\s*share\s*,\s*post\s*:\s*post\s*,\s*story\s*:\s*story\s*\)\s*,\s*share\s*\.\s*text\s*\.\s*drawnString\s*\]\s*,\s*applicationActivities\s*:\s*nil\s*\)/, 1],
   [/private\s+final\s+class\s+SharedCard\s*:\s*NSObject\s*,\s*UIActivityItemSource\s*\{/, 1],
   [/func\s+activityViewController(?:PlaceholderItem|LinkMetadata)?\s*\(\s*_\s+sheet\s*:\s*UIActivityViewController\s*(?:,\s*(?:itemForActivityType|subjectForActivityType)\s+activity\s*:\s*UIActivity\s*\.\s*ActivityType\s*\?\s*)?\)/, 4],
 ];
@@ -4300,8 +4300,8 @@ const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/clo
 
 const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${PHOTO_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
 /** Shell/Shown.swift, with the one share sheet and the one notice's words. */
-const SHARE_CARD_SHEET = 'UIActivityViewController(activityItems: [SharedCard(share: share, post: post), share.text.drawnString], applicationActivities: nil)';
-const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc open(_ share: SchoolShare, post: UIImage) -> UIViewController {\n    ' + SHARE_CARD_SHEET + '\n}\nprivate final class SharedCard: NSObject, UIActivityItemSource {\n    func activityViewControllerPlaceholderItem(_ sheet: UIActivityViewController) -> Any {\n        post\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\nextension ShownText {\n' + nightForms(SHOWN) + '}\n';
+const SHARE_CARD_SHEET = 'UIActivityViewController(activityItems: [SharedCard(share: share, post: post, story: story), share.text.drawnString], applicationActivities: nil)';
+const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc open(_ share: SchoolShare, post: UIImage, story: UIImage) -> UIViewController {\n    ' + SHARE_CARD_SHEET + '\n}\nprivate final class SharedCard: NSObject, UIActivityItemSource {\n    func activityViewControllerPlaceholderItem(_ sheet: UIActivityViewController) -> Any {\n        post\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\nextension ShownText {\n' + nightForms(SHOWN) + '}\n';
 /** The clean files of the widgets' project. */
 /** (j) The live card's files: the least that holds each form once. */
 const CARD_LINK_CLEAN = [
@@ -5418,7 +5418,7 @@ SAMPLES.push(
   { name: 'no sentence for saving a shared card', rules: ['view.share'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${PHOTO_SENTENCE}\n`, '')]] },
   { name: 'the older share sheet', rules: ['view.share'], files: [[VIEW, view('let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)')]] },
   { name: 'another text shared from Shell/Shown.swift', rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'share.text.drawnString', 'share.text.drawnString + more')]] },
-  { name: "another thing beside the school's card in the share sheet", rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'post: post), share', 'post: post), more, share')]] },
+  { name: "another thing beside the school's card in the share sheet", rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'story: story), share', 'story: story), more, share')]] },
   { name: "a second sheet for the school's card", rules: ['view.share'], files: [[SHOWN, `${SHOWN_CLEAN}let more = ${SHARE_CARD_SHEET}\n`]] },
   { name: 'an activity of the app\'s own in the share sheet', rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'applicationActivities: nil', 'applicationActivities: [UIActivity()]')]] },
   { name: "the school's card's sheet in another view", rules: ['view.share'], files: [[VIEW, view(`let sheet = ${SHARE_CARD_SHEET}`)]] },

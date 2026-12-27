@@ -76,7 +76,7 @@ struct ShareButton: View {
     let share: SchoolShare
 
     var body: some View {
-        ShareCardButton(share) {
+        ShareCardButton(share, drawing: CardPicture.image(of:_:)) {
             // The drawing's box stands higher than it is broad: raised to look centred in the round.
             TopRowRound(symbol: SymbolName.share, size: 16, raised: 1)
         }

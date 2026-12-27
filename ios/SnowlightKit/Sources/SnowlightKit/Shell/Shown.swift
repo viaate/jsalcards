@@ -136,23 +136,29 @@ extension ShownText {
     }
 }
 
+/// Draws a school's card in a shape; nil where it has none.
+typealias ShareDrawing = @MainActor (SchoolShare, ShareShape) -> UIImage?
+
 /// A button that opens the system's share sheet over a school's card: its picture, made here and now (Share/CardPicture.swift),
 /// then today's message with its link. Every app gets the post's shape but those that take a story (`StoryApps`). Where the
-/// page says nothing of the school's day there is no picture, and the link goes alone.
+/// page says nothing of the school's day there is no picture, and the link goes alone. The page hands it the drawing, since
+/// the widgets and the live card are built with this file too, and draw no share card.
 struct ShareCardButton<Label: View>: View {
     private let share: SchoolShare
+    private let drawing: ShareDrawing
     private let label: Label
     @State private var spot = ShareSpot()
 
-    init(_ share: SchoolShare, @ViewBuilder label: () -> Label) {
+    init(_ share: SchoolShare, drawing: @escaping ShareDrawing, @ViewBuilder label: () -> Label) {
         self.share = share
+        self.drawing = drawing
         self.label = label()
     }
 
     var body: some View {
         if share.hasCard {
             Button {
-                spot.open(share)
+                spot.open(share, drawing)
             } label: {
                 label
             }
@@ -171,14 +177,16 @@ struct ShareCardButton<Label: View>: View {
 @MainActor private final class ShareSpot {
     let view = UIView()
 
-    func open(_ share: SchoolShare) {
-        guard let post = CardPicture.image(of: share, ShareShape.post), var top = view.window?.rootViewController else {
+    /// Both shapes are drawn at the tap: what iOS asks for later may be asked from anywhere.
+    func open(_ share: SchoolShare, _ drawing: ShareDrawing) {
+        guard let post = drawing(share, ShareShape.post), var top = view.window?.rootViewController else {
             return
         }
         while let next = top.presentedViewController, !next.isBeingDismissed {
             top = next
         }
-        let sheet = UIActivityViewController(activityItems: [SharedCard(share: share, post: post), share.text.drawnString], applicationActivities: nil)
+        let story = drawing(share, ShareShape.story) ?? post
+        let sheet = UIActivityViewController(activityItems: [SharedCard(share: share, post: post, story: story), share.text.drawnString], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = view.bounds
         top.present(sheet, animated: true)
@@ -203,12 +211,10 @@ private final class SharedCard: NSObject, UIActivityItemSource {
     private let post: UIImage
     private let story: UIImage
 
-    /// Both shapes are drawn here, at the tap: what iOS asks for later may be asked from anywhere.
-    @MainActor
-    init(share: SchoolShare, post: UIImage) {
+    init(share: SchoolShare, post: UIImage, story: UIImage) {
         self.share = share
         self.post = post
-        story = CardPicture.image(of: share, ShareShape.story) ?? post
+        self.story = story
     }
 
     func activityViewControllerPlaceholderItem(_ sheet: UIActivityViewController) -> Any {
