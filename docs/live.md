@@ -681,6 +681,32 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
       list those words still hold the whole row back** (`partial_program`): "2 Hour Delay, No AM
       BOCES" lights nothing there, and stands against another list's delay for the district.
     - Its silence is no word that a school is open (`SILENT_LISTS`).
+  - Three stations' closings articles (`station-articles-krgv`, the Rio Grande Valley;
+    `station-articles-kris`, Corpus Christi; `station-articles-kmvt`, Twin Falls; since Dec 26, 2026)
+    are news articles typed for each storm, on sites with no closings page
+    (`snowlight/sources/stations/station_articles.py`):
+    - What is asked for is the station's index of new articles (KRGV's news page, the news
+      sitemaps of the other two). Without a closings article in it the read is empty, one request.
+      With one, by its title, the newest list is read too, or the newest story when there is no
+      list.
+    - **Twin Falls' (KMVT) light nothing yet** (`NOT_YET_LIT_SOURCES` in
+      `snowlight/live/provenance.py`): they are read and logged, their rows are held back as
+      `excluded_platform`, and they count for no school in the coverage. One of its stories could be
+      read; three on different days are asked for. The other two are lit.
+    - A district's sentence is a row only when the whole sentence is one of the forms the adapter
+      knows, it speaks of the whole district's classes, says closed or delayed, and names its day by
+      a date with its weekday, which must agree, or its year. "No closures", "may close", "some
+      campuses", "offices", "tomorrow", a remote day or another district's name: no row. Another
+      sentence under the same name that may say otherwise (open, after all, an hour classes begin, a
+      second word for the day) takes the row away. An article under such a title that names no
+      district is an error, so that a person reads it.
+    - A district named without a plain word is a row "See the story" that has no day, lights nothing
+      and stands against no other list. So a closing taken back in any words goes dark at the read
+      that sees the change.
+    - Each row lights its own day alone. An article can hold two or three days; a district taken out
+      while others of its day stay goes dark (`DAY_LISTS`). An article gone from the index says
+      nothing.
+    - Their silence is no word that a school is open (`SILENT_LISTS`).
 - **A list only ever seen empty.** KVRR's (`kvrr-fargo`, Fargo and Grand Forks, since Dec 24,
   2026) is a Google document that the station's program writes again through the day. No document
   with a closing in it has been seen, and how one writes a school is not guessed:

@@ -8,8 +8,9 @@ closing (the method named below, `snowlight.sources.stations.history.SLICERS`).
 or last changed for an article: a moment the list held it); `Retrieved` is when the
 answer was read. A feed moves on as
 posts are added, so the answer cannot be downloaded again as it was: its SHA-256
-is the one read. See `snowlight.sources.stations.history` for the rule such a
-post proves its source by.
+is the one read. A station's closings article (`station-articles-masked-v1`) is kept
+with made-up names and none of its words. See `snowlight.sources.stations.history`
+for the rule such a post proves its source by.
 
 This file is generated from `PROVENANCE.json`; edit that, not this.
 
@@ -21,6 +22,8 @@ This file is generated from `PROVENANCE.json`; edit that, not this.
 | `apptegy-feed/fremont-6-20260818.json` | apptegy-feed-fremont-6-wy | https://thrillshare-cmsv2.services.thrillshare.com/api/v4/o/11790/cms/live_feeds?page_no=3 | 2026-08-18 12:40:57 | 2026-10-13 12:56:53 | `1a094ea528146f06…` (60771 bytes) | apptegy-feed-closings-v2 | apptegy-live-feed | 1 |
 | `apptegy-feed/johnson1-20240227.json` | apptegy-feed-johnson1-wy | https://thrillshare-cmsv2.services.thrillshare.com/api/v4/o/4659/cms/live_feeds?page_no=4 | 2024-02-27 14:24:32 | 2026-10-13 12:55:30 | `6ca0c2cfbbea44d6…` (35737 bytes) | apptegy-feed-closings-v2 | apptegy-live-feed | 1 |
 | `npg-articles/kifi-20240306.json` | npg-articles-kifi | https://localnews8.com/wp-json/wp/v2/posts?search=school&categories_exclude=3325,3356,3357,3358,3359,3360,3361,3362,3363,3364,3365,3366,3367,3368,3369,3370,3376,3377,3378,3379,3380,3381,3388,3389,3390,3396,3397,3398,3400,3401,3402,3404,3573,3574,3670,3674,3725,3726,3727,3728,3729,3730,3731,3732,3733,3734,3735,3736,3737,3738,3739,3740,3742,3743,3744,3745,3746,3747,3748,3749,3750,3752,3753,3754,3755,3757,3758,3759,4010,4011,4012,4013,4014,4015,4016,4020,4021,4022,4035,4036,4044,4045,4046,4054,4067,4068,4095,4115,4212,4282,4318,4319,4320,4467,4541,4593,4723&after=2024-03-06T00:00:00&before=2024-03-07T00:00:00&orderby=date&order=desc&per_page=50&_fields=id,date_gmt,modified_gmt,link,title,content | 2024-03-06 22:57:42 | 2026-10-13 16:18:57 | `cc4ccff469c1107d…` (8850 bytes) | wp-closings-articles-v2 | wp-closings-articles | 19 |
+| `station-articles/kmvt-20261204.html` | station-articles-kmvt | https://www.kmvt.com/news/local-news/southern-idaho-snowstorm-prompts-friday-school-closures | 2026-12-04 15:40:23 | 2026-12-26 20:54:21 | `dadf0ec6a09b08a8…` (85139 bytes) | station-articles-masked-v1 | station-articles | 2 |
+| `station-articles/kris-20250121.html` | station-articles-kris | https://www.kristv.com/news/local-news/in-your-neighborhood/corpus-christi/list-school-districts-closed-tuesday-due-to-extreme-winter-weather | 2025-01-21 19:48:51 | 2026-12-26 21:24:38 | `e5982bfe774283ef…` (118629 bytes) | station-articles-masked-v1 | station-articles | 16 |
 
 Notes:
 
@@ -30,3 +33,5 @@ Notes:
 - `apptegy-feed/fremont-6-20260818.json`: Fremont County School District #6's (Wind River, Pavillion) live feed, page 3 as read on 2026-10-13: its post of 2026-08-18 06:40 MDT, 'NO SCHOOL TODAY Parents, students, and staff of Wind River Schools: there has been a water main break in the town of Pavillion ...' (an emergency the NWS does not record; the page holds four earlier posts of the same break, from 21:02 MDT the evening before). Re-sliced on 2026-10-13 with apptegy-feed-closings-v2 from the v1 slice (the same post, its author's name dropped); the original answer's SHA-256 is the one read.
 - `apptegy-feed/johnson1-20240227.json`: Johnson County School District #1's live feed, page 4 as read on 2026-10-13: its post of 2024-02-27 07:24 MST, 'Due to road conditions and inclement weather all Buffalo School are on a One Hour Delay today Tuesday, February 27, 2024.' (the NWS record: a code of weight 1.0, a Winter Storm, Blizzard or Ice Storm Warning, over Johnson County that school day). Re-sliced on 2026-10-13 with apptegy-feed-closings-v2 from the v1 slice (the same post, its author's name dropped); the original answer's SHA-256 is the one read.
 - `npg-articles/kifi-20240306.json`: KIFI's REST list of posts searched for 'school' (the wire's and the networks' categories left out, as the live poller reads it) on 2024-03-06, as read on 2026-10-13: the article 'School closures and delays for Wednesday, March 6' (post 1339519, published 2024-03-06 13:18:52 UTC, last changed 22:57:42 UTC, the time recorded as its capture: the list held these 19 entries then), Aberdeen School District 58 to 'Teton County School District 1 - 2 hour late start'. The answer's other post (a local story about a pool building) is sliced away.
+- `station-articles/kmvt-20261204.html`: KMVT's story of 2026-12-04, last changed 08:40 MST, the time recorded as its capture: one sentence that names the schools closed that day. Masked: its rows have made-up names, and none of its words is kept. Read with a generic client name.
+- `station-articles/kris-20250121.html`: KRIS's list article of 2025-01-19, last changed 2025-01-21 13:48 CST, the time recorded as its capture. Masked: its rows have made-up names, and none of its words is kept. Read with a generic client name.
