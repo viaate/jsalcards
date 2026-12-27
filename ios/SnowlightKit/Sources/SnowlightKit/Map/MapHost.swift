@@ -74,7 +74,8 @@
 //
 // The display link of the engine asks for the display's full rate: 120 frames a second, where the app's Info.plist lets an
 // iPhone have them (CADisableMinimumFrameDurationOnPhone). It never stops, also with nothing to draw, so a map at rest asks
-// for 60, as before that key, and the display is not kept at 120 for a picture that stands still (`pace`).
+// for 60, as before that key, and the display is not kept at 120 for a picture that stands still (`pace`). A map is at rest
+// where the engine says that a move is over. It says that it is idle after each frame a finger draws too, all through a drag.
 //
 // A tap that could mean several schools zooms the map in toward them (`zoomIn`; lead ruling R38), by
 // the same flight as every other of the app's, or at once where the person asked for less motion. On the
@@ -805,9 +806,16 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         return view
     }
 
-    /// The engine's own pace: the display's full one while the map moves, 60 frames a second at rest.
+    /// The engine's own pace: the display's full one from a move's first word to its last, 60 frames a second at rest.
     private func pace(_ map: MLNMapView, moves: Bool) {
-        map.preferredFramesPerSecond = moves ? MLNMapViewPreferredFramesPerSecond.maximum : MLNMapViewPreferredFramesPerSecond(rawValue: 60)
+        let wanted = moves ? MLNMapViewPreferredFramesPerSecond.maximum : MLNMapViewPreferredFramesPerSecond(rawValue: 60)
+        guard wanted != map.preferredFramesPerSecond else {
+            return
+        }
+        map.preferredFramesPerSecond = wanted
+        #if DEBUG
+        Tour.noteMapPace()
+        #endif
     }
 
     /// Behind a panel, says where the marker is on a map that a hand has moved, where the camera now rests.
@@ -1342,6 +1350,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// it. And when a gesture ends: the nearest allowed camera, if the map is not at it. A flight behind a panel that
     /// a touch has stopped leaves the map where it is, away from the school, with the button back.
     func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+        pace(mapView, moves: false)
         let byHand: Bool = MapHostWatch.byHand(reason)
         if byHand || !reason.contains(MLNCameraChangeReason.transitionCancelled) {
             flight = nil
@@ -1374,7 +1383,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// The map has all it needs and draws no more. The first time, it draws once again a second later: its last frame can
     /// get lost on the way to a busy screen, and a map at rest would stay half drawn until a finger moves it.
     func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
-        pace(mapView, moves: false)
         #if DEBUG
         if isPictured {
             Tour.noteMapIdle()

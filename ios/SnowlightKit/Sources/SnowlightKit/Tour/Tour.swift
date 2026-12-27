@@ -854,10 +854,18 @@ enum Tour {
             return
         }
         mapMoves = 0
+        mapPaces = 0
         note("a map's touch: down at \(place.x), \(place.y); \(late(made))")
     }
 
     private static var mapMoves = 0
+    private static var mapPaces = 0
+
+    /// The map asks for another pace (Map/MapHost.swift, `pace`): up as a move begins, down as it ends, and never in between,
+    /// however long a finger has it. What each drag came to is told with its end, and tools/ui-test.sh reads it.
+    static func noteMapPace() {
+        mapPaces += 1
+    }
 
     static func noteMapDrag(_ pan: UIPanGestureRecognizer) {
         guard TourPlan.ofThisLaunch != nil else {
@@ -872,7 +880,7 @@ enum Tour {
         case UIGestureRecognizer.State.ended, UIGestureRecognizer.State.cancelled:
             let speed: CGPoint = pan.velocity(in: nil)
             let end: String = pan.state == UIGestureRecognizer.State.ended ? "let go" : "taken back by the system"
-            note("a map's touch: the drag was \(end) at \(at.x), \(at.y), after \(mapMoves) moves, at \(Int(speed.x)), \(Int(speed.y)) points a second")
+            note("a map's touch: the drag was \(end) at \(at.x), \(at.y), after \(mapMoves) moves, at \(Int(speed.x)), \(Int(speed.y)) points a second; the map's pace changed \(mapPaces) times")
         default:
             note("a map's touch: the drag came to state \(pan.state.rawValue)")
         }
