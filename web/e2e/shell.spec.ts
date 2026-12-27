@@ -992,22 +992,27 @@ test.describe('first paint, before any script', () => {
     expect(from).toBeGreaterThan(0);
     const cuts = [...html.slice(from, to).matchAll(/>/g)].map(({ index }) => from + index + 1);
     expect(cuts.length).toBeGreaterThan(30);
+    // The page's fonts, read before any page asks for one: a request still on its way as the test
+    // ends would fail the run.
+    const fonts = new Map<string, Buffer>();
+    for (const [url] of html.matchAll(/\/assets\/[\w.-]+\.woff2/g))
+      if (!fonts.has(url)) fonts.set(url, await (await request.get(url)).body());
+    expect(fonts.size).toBeGreaterThan(0);
 
     let cut = 0;
     let sendRest = (): void => undefined;
     const server = createServer((asked, response) => {
       const url = asked.url ?? '/';
+      const font = fonts.get(url);
       if (url === '/') {
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
         response.write(html.slice(0, cut));
         sendRest = () => {
           response.end(html.slice(cut));
         };
-      } else if (url.endsWith('.woff2')) {
-        void request.get(url).then(async (font) => {
-          response.writeHead(200, { 'content-type': 'font/woff2' });
-          response.end(await font.body());
-        });
+      } else if (font !== undefined) {
+        response.writeHead(200, { 'content-type': 'font/woff2' });
+        response.end(font);
       }
       // The scripts never come, so the page stays the one that was served.
     });
