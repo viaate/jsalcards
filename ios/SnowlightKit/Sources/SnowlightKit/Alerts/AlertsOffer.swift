@@ -1,5 +1,5 @@
-// "Turn on alerts" on My School, under the day's status, until they are on or a person said not now. Under the button stands what
-// the server keeps for it, before iOS or anybody else is asked anything.
+// "Turn on alerts" on My School, under the day's status, until they are on or a person said not now. Under the button stands in
+// one short line what the server keeps for it, before iOS or anybody else is asked anything; the whole of it is behind the "?".
 
 import SnowlightCore
 import SwiftUI
@@ -33,8 +33,10 @@ struct AlertsOffer: View {
                     .buttonStyle(.plain)
                 }
                 if let note = desk.model.note {
-                    AlertsLine(text: note)
-                        .padding(.top, 4)
+                    HStack(alignment: .center, spacing: 0) {
+                        AlertsLine(text: note)
+                        AlertsMore(model: desk.model)
+                    }
                 }
                 if let settings = desk.model.openSettings {
                     OpensSettings(title: settings)

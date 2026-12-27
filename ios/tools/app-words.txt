@@ -251,30 +251,37 @@ approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its own edi
 approved	the lead, Dec 26, 2026: the Home Screen widget: what the gallery says of the snow hill	A snowflake that fills up with the chance of no school. It is full when school is closed.
 approved	the lead, Dec 26, 2026: the Home Screen widget: what the gallery says of the light beams, before "Map" and the map's own credit	A light over your school, as high as the chance of no school. It has no end when school is closed.
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	When were you born?
-pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	This stays on your iPhone. We don’t keep the date or send it anywhere.
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	This stays on your iPhone.
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Month
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Year
 pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Next
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: Settings: the section's heading	Alerts
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the button, in Settings and on My School (the brief's words)	Turn on alerts
-pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the line under it, before iOS asks (the brief's words)	We keep an address for your iPhone and your schools on our server to send these. No name, no account.
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the one line under it, before iOS asks	We keep your schools, not your name.
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the whole of it, behind the "?" (the brief's words)	We keep an address for your iPhone and your schools on our server to send these. No name, no account.
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the "?", as VoiceOver says it	More about alerts
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the server or Apple gave no answer, or no place (the brief's words)	Alerts can’t be turned on right now. Try again later.
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: for somebody younger	Alerts are for people 13 and older.
-pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: iOS lets the app show none, over "Open Settings"	Alerts are off for Snowlight in iPhone Settings.
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: iOS lets the app show none, over "Open Settings"	Off in iPhone Settings.
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: a choice (the site's words, copy-notify.ts)	Closings and delays
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: a choice (the site's words)	Chance alerts
-pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the three steps under it (the site's words)	Alert when the chance reaches
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the three steps under it	When it reaches
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the same for VoiceOver (the site's words)	Alert when the chance reaches
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: a choice (the site's words)	Evening check
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: its time (the site's words)	Send at
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the heading of the two times (the site's words)	Quiet hours
-pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: beside it (the site's words)	No chance alerts
-pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the first time (the site's words)	Quiet hours start
-pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the second time (the site's words)	Quiet hours end
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: what they hold back, behind the "?"	No chance alerts in your quiet hours. Closings still come.
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the first of the two times	From
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the same for VoiceOver (the site's words)	Quiet hours start
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the second	To
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the same for VoiceOver (the site's words)	Quiet hours end
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: a choice (the brief's words)	Storm mornings
-pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the line under it	For your home school: the chance on your Lock Screen from 5 AM, when it’s 30% or more.
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the line under it	On your Lock Screen from 5 AM
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: when one comes, behind the "?"	Storm mornings are for your home school, when its chance is 30% or more.
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the button that ends them	Turn off alerts
-pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: a change that did not reach the server	This isn’t on our server yet. Snowlight tries again when you open it.
-pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: off, and the server could not be told yet	Alerts are off. Our server still has your iPhone’s address. Snowlight tries again when you open it.
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: a change that did not reach the server	Not saved yet. We’ll try again.
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: off, and the server could not be told yet	Still turning off. We’ll try again.
+pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the whole of it, behind the "?"	Alerts are off. Our server still has your iPhone’s address. Snowlight tries again when you open it.
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: an alert on a Lock Screen that hides what alerts say (the brief's words)	School alert
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the storm card's line, before its time (the brief's words)	Storm morning
 pending	proposed by lane real-alerts, Dec 26, 2026: alerts and the storm card: the storm card, from two on (the brief's words)	Nearby districts are posting closings.

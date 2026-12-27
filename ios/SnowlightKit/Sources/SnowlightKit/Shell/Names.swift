@@ -42,6 +42,8 @@ struct SymbolName {
     static let plus = SymbolName(name: "plus")
     /// "Remind me the day before".
     static let bell = SymbolName(name: "bell")
+    /// What is longer than a line, behind it (Alerts/AlertsMore.swift).
+    static let more = SymbolName(name: "questionmark.circle")
     /// A saved school's grip.
     static let grip = SymbolName(name: "line.3.horizontal")
 

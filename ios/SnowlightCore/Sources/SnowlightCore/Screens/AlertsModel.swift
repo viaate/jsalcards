@@ -1,5 +1,6 @@
 // The switch for alerts and what it asks for: Settings' section and the offer on My School (SnowlightKit's Alerts/). It says at
 // all times what is so, and nothing in iOS is asked before a person tapped the button over the line that says what is kept.
+// No screen has more than one short line of it: the rest is behind a "?".
 
 import Foundation
 
@@ -50,14 +51,16 @@ public struct AlertsModel: Equatable, Sendable {
         public let posted: ShownText
         public let chance: ShownText
         public let reach: ShownText
+        public let reachSpoken: ShownText
         public let steps: [Step]
         public let evening: ShownText
         public let sendAt: ShownText
         public let evenings: [Time]
         public let quiet: ShownText
-        public let quietHolds: ShownText
         public let quietFrom: ShownText
+        public let quietFromSpoken: ShownText
         public let quietTo: ShownText
+        public let quietToSpoken: ShownText
         public let hours: [Time]
         public let storm: ShownText
         public let stormNote: ShownText
@@ -72,8 +75,12 @@ public struct AlertsModel: Equatable, Sendable {
     public let line: ShownText?
     /// "Open Settings", under that they are off there.
     public let openSettings: ShownText?
-    /// What the server keeps, under the button.
+    /// What the server keeps, in one line under the button; nil where `line` stands, so that there is never more than one.
     public let note: ShownText?
+    /// What is longer than a line, behind the "?", a paragraph each; none where there is nothing more to say.
+    public let more: [ShownText]
+    /// The "?" itself, for VoiceOver.
+    public let moreName: ShownText
     public let rows: Rows?
     /// "Not now", on My School alone.
     public let notNow: ShownText
@@ -84,7 +91,6 @@ public struct AlertsModel: Equatable, Sendable {
         notNow = AppWords.notNow
         let offers = stage == .off || stage == .asking || stage == .cannot
         turnOn = offers ? AppWords.alertsTurnOn : nil
-        note = offers ? AppWords.alertsNote : nil
         openSettings = stage == .blocked ? AppWords.openSettings : nil
         switch stage {
         case .off:
@@ -100,14 +106,24 @@ public struct AlertsModel: Equatable, Sendable {
         case .young:
             line = AppWords.alertsYoung
         }
+        note = offers && line == nil ? AppWords.alertsNote : nil
         rows = stage == .on || (stage == .blocked && book.isOn) ? AlertsModel.all : nil
+        moreName = AppWords.alertsMore
+        if rows != nil {
+            more = [AppWords.alertsQuietHolds, AppWords.alertsStormMore, AppWords.alertsKept]
+        } else if stage == .off, book.owes {
+            more = [AppWords.alertsNotGoneMore]
+        } else {
+            more = offers ? [AppWords.alertsKept] : []
+        }
     }
 
     private static let all = Rows(
-        posted: AppWords.alertsPosted, chance: AppWords.alertsChance, reach: AppWords.alertsReach,
+        posted: AppWords.alertsPosted, chance: AppWords.alertsChance, reach: AppWords.alertsReach, reachSpoken: AppWords.alertsReachSpoken,
         steps: AlertChoices.Step.allCases.map { Step(step: $0, text: StormLines.value($0.rawValue) ?? AppWords.percent) },
         evening: AppWords.alertsEvening, sendAt: AppWords.alertsSendAt, evenings: times(AlertChoices.evenings), quiet: AppWords.alertsQuiet,
-        quietHolds: AppWords.alertsQuietHolds, quietFrom: AppWords.alertsQuietFrom, quietTo: AppWords.alertsQuietTo, hours: times(AlertChoices.hours),
+        quietFrom: AppWords.alertsQuietFrom, quietFromSpoken: AppWords.alertsQuietFromSpoken, quietTo: AppWords.alertsQuietTo,
+        quietToSpoken: AppWords.alertsQuietToSpoken, hours: times(AlertChoices.hours),
         storm: AppWords.alertsStorm, stormNote: AppWords.alertsStormNote, turnOff: AppWords.alertsTurnOff
     )
 

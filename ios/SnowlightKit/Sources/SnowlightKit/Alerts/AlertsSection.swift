@@ -1,5 +1,5 @@
-// Settings' section on alerts, after Saved schools: the button that turns them on, over the line that says what the server keeps
-// for it, and once they are on what a person wants to be told. It says at all times what is so (SnowlightCore's AlertsModel). No
+// Settings' section on alerts, after Saved schools: the button that turns them on, over one short line of what
+// the server keeps for it, and once they are on what a person wants to be told. It says at all times what is so (SnowlightCore's AlertsModel). No
 // drawing has it: its heading, its rows and its links are the page's own.
 
 import SnowlightCore
@@ -12,8 +12,13 @@ struct AlertsSection: View {
     var body: some View {
         if AlertsDesk.isThere {
             VStack(alignment: .leading, spacing: 0) {
-                SectionHeading(title: desk.model.title, aside: nil)
-                    .padding(.bottom, desk.model.rows == nil ? 0 : 4)
+                HStack(alignment: .center, spacing: 0) {
+                    SectionHeading(title: desk.model.title, aside: nil)
+                    AlertsMore(model: desk.model)
+                }
+                // The round button's own height is not the heading's.
+                .padding(.vertical, desk.model.more.isEmpty ? 0 : -10)
+                .padding(.bottom, desk.model.rows == nil ? 0 : 4)
                 if let line = desk.model.line {
                     AlertsLine(text: line)
                         .padding(.top, 8)
@@ -121,7 +126,7 @@ private struct AlertsChoiceRows: View {
             Hairline()
             toggle(rows.chance, \.chance)
             if desk.choices.chance {
-                AlertsPick(title: rows.reach, picked: Binding { desk.choices.step } set: { step in desk.choose { $0.step = step } }) {
+                AlertsPick(title: rows.reach, spoken: rows.reachSpoken, picked: Binding { desk.choices.step } set: { step in desk.choose { $0.step = step } }) {
                     ForEach(rows.steps, id: \.step) { one in
                         ShownLabel(one.text).tag(one.step)
                     }
@@ -130,7 +135,7 @@ private struct AlertsChoiceRows: View {
             Hairline()
             toggle(rows.evening, \.evening)
             if desk.choices.evening {
-                times(rows.sendAt, rows.evenings, desk.choices.eveningAt) { $0.setEvening($1) }
+                times(rows.sendAt, rows.sendAt, rows.evenings, desk.choices.eveningAt) { $0.setEvening($1) }
             }
             if desk.choices.chance || desk.choices.evening {
                 Hairline()
@@ -149,17 +154,13 @@ private struct AlertsChoiceRows: View {
 
     /// "Quiet hours" over its two times.
     @ViewBuilder private var quiet: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ShownLabel(rows.quiet)
-                .typeStyle(.textStrong)
-                .foregroundStyle(Color.token(.ink))
-            AlertsLine(text: rows.quietHolds)
-        }
-        .accessibilityElement(children: .combine)
+        ShownLabel(rows.quiet)
+            .typeStyle(.textStrong)
+            .foregroundStyle(Color.token(.ink))
         .padding(.top, 13)
         .padding(.bottom, 4)
-        times(rows.quietFrom, rows.hours, desk.choices.quietFrom) { $0.setQuiet(from: $1) }
-        times(rows.quietTo, rows.hours, desk.choices.quietTo) { $0.setQuiet(to: $1) }
+        times(rows.quietFrom, rows.quietFromSpoken, rows.hours, desk.choices.quietFrom) { $0.setQuiet(from: $1) }
+        times(rows.quietTo, rows.quietToSpoken, rows.hours, desk.choices.quietTo) { $0.setQuiet(to: $1) }
     }
 
     private func toggle(_ title: ShownText, _ choice: WritableKeyPath<AlertChoices, Bool>) -> some View {
@@ -176,8 +177,8 @@ private struct AlertsChoiceRows: View {
         .frame(minHeight: 52)
     }
 
-    private func times(_ title: ShownText, _ times: [AlertsModel.Time], _ picked: Int, set: @escaping (inout AlertChoices, Int) -> Void) -> some View {
-        AlertsPick(title: title, picked: Binding { picked } set: { minute in desk.choose { set(&$0, minute) } }) {
+    private func times(_ title: ShownText, _ spoken: ShownText, _ times: [AlertsModel.Time], _ picked: Int, set: @escaping (inout AlertChoices, Int) -> Void) -> some View {
+        AlertsPick(title: title, spoken: spoken, picked: Binding { picked } set: { minute in desk.choose { set(&$0, minute) } }) {
             ForEach(times, id: \.minute) { one in
                 ShownLabel(one.text).tag(one.minute)
             }
@@ -188,6 +189,7 @@ private struct AlertsChoiceRows: View {
 /// One of a few to pick, in the system's own menu.
 private struct AlertsPick<Value: Hashable, Rows: View>: View {
     let title: ShownText
+    let spoken: ShownText
     let picked: Binding<Value>
     @ViewBuilder let rows: Rows
 
@@ -222,7 +224,7 @@ private struct AlertsPick<Value: Hashable, Rows: View>: View {
         Picker(selection: picked) {
             rows
         } label: {
-            ShownLabel(title)
+            ShownLabel(spoken)
         }
         .pickerStyle(.menu)
         .labelsHidden()

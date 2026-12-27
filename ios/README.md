@@ -2831,7 +2831,8 @@ without the part finds none in itself (`ThisApp.hasAlerts`), shows no switch and
 **The switch** stands in Settings after Saved schools (`Alerts/AlertsSection.swift`) and, until alerts are on or a person said not now, on
 My School (`Alerts/AlertsOffer.swift`). A tap asks for the age, then iOS asks whether alerts may be shown, then Apple gives
 the phone's address, and only then does the server hear of the phone. Where one of these says no, alerts are off and the line says why
-(`AlertsModel`): off in iPhone Settings, for people of 13 and older, or not possible now.
+(`AlertsModel`): off in iPhone Settings, for people of 13 and older, or not possible now. No state has more than one short line on the
+page; what is longer, as the whole of what the server keeps, is behind a "?" (`Alerts/AlertsMore.swift`).
 
 | Piece | What it is |
 |---|---|
@@ -2845,7 +2846,7 @@ the phone's address, and only then does the server hear of the phone. Where one 
 
 The bodies the app sends are held to the server's own (`Fixtures/phones/phones-golden.json`, a copy of `api/test/phones-golden.json`; `PhoneBookTests`).
 No number stands on the app's icon. In an app without the alerts' part none of this is there. For pictures the tour has `-tour.alerts`,
-`-tour.storm` and `-tour.notice` (`Tour/TourAlerts.swift`).
+`-tour.storm` and `-tour.notice` (`Tour/TourAlerts.swift`), and `-tour.age` for a stand-in for iOS's answer about age (`Tour/TourAge.swift`).
 
 ### The Home Screen's widget
 
