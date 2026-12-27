@@ -16,7 +16,8 @@ for v in before after; do
   mkdir -p "$TREE/$v"
   cp -R ios proof "$TREE/$v/"
 done
-(cd "$TREE/before" && patch -s -p1 < proof/mark/before.patch) || { say "the patch does not fit"; exit 1; }
+(cd "$TREE/before" && patch -s -E -p1 < proof/mark/before.patch) || { say "the patch does not fit"; exit 1; }
+find "$TREE/before/ios" -type f \( -empty -name "*.plist" -o -empty -name "*.swift" -o -name "*.orig" \) -print -delete
 for v in before after; do
   python3 proof/mark/dress.py "$TREE/$v" || exit 1
 done
@@ -149,27 +150,29 @@ case $PART in
   measure)
     up "$PHONE" || exit 0
     build after Release || exit 0
-    build before Release || exit 0
+    BOTH="after"
+    build before Release && BOTH="before after"
     put after Release; warm
     xcrun simctl ui "$UDID" appearance light
-    for v in before after; do prove $v Release $v $MINE; done
+    for v in $BOTH; do prove $v Release $v $MINE; done
     numbers ""
-    for v in before after; do film $v Release; done
+    for v in $BOTH; do film $v Release; done
     numbers "-film"
     ;;
   look)
     up "$PHONE" || exit 0
     build after Debug || exit 0
-    build before Debug || exit 0
+    BOTH="after"
+    build before Debug && BOTH="before after"
     put after Debug; warm
     SET=phone
-    for v in before after; do put $v Debug; few $v; more $v; say "pictures $v"; done
+    for v in $BOTH; do put $v Debug; few $v; more $v; say "pictures $v"; done
     down
     . ios/tools/ipad.sh
     up "$(ipad_name)" || exit 0
     put after Debug; warm
     SET=ipad
-    for v in before after; do put $v Debug; few $v; shot $v edge light myschool $TOWN -tour.moved 20,-130; say "pictures of the iPad $v"; done
+    for v in $BOTH; do put $v Debug; few $v; shot $v edge light myschool $TOWN -tour.moved 20,-130; say "pictures of the iPad $v"; done
     ;;
   tests)
     up "$PHONE" || exit 0
@@ -191,19 +194,20 @@ case $PART in
   next)
     up "$PHONE" || exit 0
     build after Debug || exit 0
-    build before Debug || exit 0
+    BOTH="after"
+    build before Debug && BOTH="before after"
     put after Debug; warm
     SET=next
     xcrun simctl ui "$UDID" appearance light
-    for v in before after; do prove $v Debug $v MarkProof/testDrag MarkProof/testThrow MarkProof/testPinch; done
+    for v in $BOTH; do prove $v Debug $v MarkProof/testDrag MarkProof/testThrow MarkProof/testPinch; done
     numbers ""
-    for v in before after; do put $v Debug; few $v; say "pictures $v"; done
+    for v in $BOTH; do put $v Debug; few $v; say "pictures $v"; done
     prove after Debug tests MapMoveTests
     down
     up "iPhone Duo" || exit 0
     put after Debug; warm
     SET=duo
-    for v in before after; do put $v Debug; few $v; say "pictures of the Duo $v"; done
+    for v in $BOTH; do put $v Debug; few $v; say "pictures of the Duo $v"; done
     ;;
 esac
 say "the end"
