@@ -181,8 +181,7 @@ def read_record_file(data: bytes) -> list[FullRow]:
 
 
 def tails(n: int, k: int, p: float) -> tuple[float, float]:
-    """P(X <= k) and P(X >= k) for X binomial with n tries and chance p, summed in the web
-    panel's order (``steps.ts`` ``tails``)."""
+    """P(X <= k) and P(X >= k) for X binomial with n tries and chance p, summed from 0 up."""
     low = 0.0
     high = 0.0
     choose = 1.0
