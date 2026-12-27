@@ -331,17 +331,21 @@ each_school:                    # each-school 10.4, pre-registered and public: h
 # Each district's own history in its chance (docs/predict.md, "Each district's own history"): how a
 # district's own record of storm days moves its chance on a snow or ice alert day. The numbers come
 # from the states' own school records and stand in data/records/own/, pinned here by the SHA-256 of
-# their uncompressed bytes. Off (serve 0): no file is read and every public byte is what it was. No
-# hash above or below holds this block. The way back is serve: 0.
+# their uncompressed bytes. Off (serve 0): no chance reads a file and every public byte is what it
+# was. No hash above or below holds this block. The way back is serve: 0. The strengths are what the
+# proof of Dec 26, 2026 gave, by bars set before it ("How it is proven"); any other number is a new
+# decision, never a tuning.
 own_part:
   serve: 0.0                      # 0 to 1: what every strength below is multiplied by
-  up: {default: 0.0}              # a raise on an advisory day; a state's own number: states: {oh: 0.5}
-  down: {default: 0.0}            # a lowering on an advisory day
-  warnings: {default: 0.0}        # a storm, ice, blizzard or lake effect warning day, never over the same direction's above
+  up: {default: 0.5}              # a raise on an advisory day; a state's own number: states: {oh: 0.5}
+  # A lowering on an advisory day. Half of the 0.5 in every state where it is not shown that nearly
+  # all closings posted elsewhere are on the state's file too; Missouri has a second record.
+  down: {default: 0.5, states: {il: 0.25, nd: 0.25, oh: 0.25, ri: 0.25, sc: 0.25}}
+  warnings: {default: 0.25}       # a storm, ice, blizzard or lake effect warning day, never over the same direction's above
   state_level: {}                 # the days a state's own records give the level itself (own-levels-ed1.csv), e.g. {oh: {advisory: [first]}}
   edition: 1
-  sha256: null                    # own-ed1.csv.gz, its uncompressed bytes; null: there is no file yet
-  levels_sha256: null             # own-levels-ed1.csv
+  sha256: 67a3f29201e77a7e09d82c99a335abb0b1dfad6ba535968ce5131560402af4ac         # own-ed1.csv.gz, its uncompressed bytes
+  levels_sha256: b3c6c1cdcce3340c215de38f5f10927e2d896ee341dc8e3c292e7b89bdc1416b  # own-levels-ed1.csv
   a_changed: null                 # the last day before the part was served, for the fair board (docs/competitor.md)
 
 live_score:

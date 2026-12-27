@@ -120,6 +120,28 @@ def test_all_127_files_are_there_the_empty_ones_too(
     assert made.rows == 3
 
 
+def test_the_file_in_the_repository_makes_all_127_files_and_every_row_can_be_true() -> None:
+    """The rows a pass would put up from the committed file, each looked at by the schema."""
+    pins = PredictConfig.load().own_part
+    assert pins.sha256 is not None
+    file = own_part.read(own_part.path_of(pins.edition).read_bytes(), pins.sha256)
+    said = {row.leaid: row for row in file.rows if row.habit is not None}
+    made = habit_files.build(pins, sorted(row.leaid for row in file.rows), MADE, own_part.FOLDER)
+    assert made is not None
+    assert (len(made.files), made.rows) == (127, len(said))
+    rows = [
+        row for data in made.files.values() for row in HabitFile.from_json_bytes(data).districts
+    ]
+    assert {row[0]: row for row in rows} == {leaid: row.habit for leaid, row in said.items()}
+    assert {row[1] for row in rows} == {1, 2, 3, 4, 5}
+    # Strict is said only where its own filings are whole enough, and of no charter district.
+    strict = [said[row[0]] for row in rows if row[1] < 3]
+    assert strict
+    assert all(row.guard and not row.charter for row in strict)
+    # Small enough to read one with each school that is opened.
+    assert max(map(len, made.files.values())) < 1000
+
+
 def test_a_file_holds_no_number_of_the_chance_and_no_sureness(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

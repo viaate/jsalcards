@@ -2818,8 +2818,8 @@ Neither change may be scored again on these days.
 districts around them, and some less often. From a state's own school records one number is worked
 out for each district, and it moves the district's chance a little on snow and ice alert days: up
 where it has no school more often than its neighbors, down where it has less often. The district's
-state as a whole stays where it was. **It is off** (`own_part.serve: 0.0`): no file is read, and
-every public byte is what it was without it.
+state as a whole stays where it was. **It is off** (`own_part.serve: 0.0`): the file and the
+strengths are in place, no chance reads them, and every public byte is what it was without it.
 
 The code is `pipeline/snowlight/predict/own_part.py` (the file, the bounds, the balance),
 `own_winter.py` (this winter's storms) and the hook in `serve.py` (`_with_parts`, `served_from`).
@@ -2894,12 +2894,18 @@ page can say it in a row of its own ("The why, step by step", below). `latest.js
 ### The files
 
 `pipeline/data/records/own/own-ed<n>.csv.gz`, one line for each district, pinned by the SHA-256 of
-its uncompressed bytes (`own_part.sha256`). **It is not in the repository yet.** Its columns:
+its uncompressed bytes (`own_part.sha256`). Its columns:
 `leaid, state, m, v, n_s, line, flags, tier, days, none, home, near, storms, winters, all`. `m` and
 `v` are the number and its variance, `line` where the number starts (a district more built up than
 its neighbors a little under 0), `flags` the sum of 1 (the guard holds), 2 (it filed a closing of
 its own) and 4 (a charter district). The last eight are the ready made rows of "How easily a school
 closes", below. A new file is a new edition.
+
+Edition 1 has 2,684 districts: 979 in Ohio, 846 in Illinois, 558 in Missouri, 165 in North Dakota, 72
+in South Carolina and 64 in Rhode Island. 375 of them are charter districts, and 1,440 have a ready
+made row. It holds no day, no name and no district of West Virginia or New Mexico. Beside it
+`own-levels-ed1.csv` (`own_part.levels_sha256`) has the counts of days by state for "A state's own
+level", below. `test_own_part.py` and `test_habits.py` look at every line of both.
 
 ### How it is proven
 
@@ -2954,10 +2960,11 @@ answer whose whole range is under 0 there goes to its weak strength.
 
 ### Switching it on, and the way back
 
-1. The file goes into `pipeline/data/records/own/`, its hash into `own_part.sha256`, the strengths into
-   `up`, `down` and `warnings` (a state's own number under `states`). With `serve: 0.0` nothing moves.
-   The hash is of the text, not of the packed file. A wrong one would only show as a warning in the
-   log, so a test reads every file the config pins (`test_own_part.py`).
+1. **Done:** the files are in `pipeline/data/records/own/`, their hashes in `own_part.sha256` and
+   `own_part.levels_sha256`, the strengths in `up`, `down` and `warnings` (a state's own number under
+   `states`). With `serve: 0.0` nothing moves. A hash is of the text, not of the packed file. A wrong
+   one would only show as a warning in the log, so a test reads every file the config pins
+   (`test_own_part.py`).
 2. `serve: 1.0` and `a_changed` (the day before the first day served with it) switch it on.
 3. The pass's log then says how many districts have a part, how many move, the largest moves each way
    and every state's balance. The pass itself takes every part out when a state's average moves by more

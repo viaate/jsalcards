@@ -3,6 +3,7 @@
 
 import gzip
 import hashlib
+import re
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
@@ -209,6 +210,47 @@ def test_every_file_the_committed_config_pins_is_in_the_repository_and_reads() -
     """A wrong pin breaks nothing loudly: a pass warns and serves every chance without the part.
     So it is found here, before it lands."""
     assert unread(PredictConfig.load().own_part, own_part.FOLDER) == []
+
+
+def test_a_stranger_finds_no_day_no_name_and_no_sealed_state_in_the_committed_files() -> None:
+    """They stand in a public repository: one line for each district of a state whose own public
+    records were read, its own numbers and nothing else."""
+    pins = PredictConfig.load().own_part
+    data = own_part.path_of(pins.edition).read_bytes()
+    assert data[3] == 0, "the packed file carries its first name or a comment"
+    text = gzip.decompress(data).decode("ascii")
+    header, *lines = text.splitlines()
+    assert header == HEADER
+    # An id, a state and numbers: no letters elsewhere, so no name, and no cell of a date's form.
+    form = re.compile(r"[0-9]{7},[a-z]{2}(,-?[0-9]{1,2}(\.[0-9]{1,2})?|,){13}")
+    assert [one for one in lines if form.fullmatch(one) is None] == []
+    fips = {"il": "17", "mo": "29", "nd": "38", "oh": "39", "ri": "44", "sc": "45"}
+    assert {(one[8:10], one[:2]) for one in lines} == set(fips.items())
+    levels = state_levels.path_of(pins.edition).read_text(encoding="ascii")
+    # The states' own levels are counts by state, never by district or day.
+    assert {one.split(",")[0] for one in levels.splitlines()[1:]} == set(fips) - {"mo"}
+    assert re.search(r"[0-9]{7}|20[0-9]{2}-", levels) is None
+
+
+def test_the_strengths_are_those_the_proof_gave() -> None:
+    """docs/predict.md, "How it is proven": half for both directions, a quarter for warning days,
+    and lowering at half of that wherever the posted closings did not agree. Another number is a
+    new decision, never a tuning."""
+    pins = PredictConfig.load().own_part
+    assert (pins.up, pins.warnings) == (OwnStrength(default=0.5), OwnStrength(default=0.25))
+    halved = dict.fromkeys(("il", "nd", "oh", "ri", "sc"), 0.25)
+    assert pins.down == OwnStrength(default=0.5, states=halved)
+    on = pins.model_copy(update={"serve": 1.0})
+    served = {
+        state: (*own_part.strengths(on, state, "advisory"),
+                *own_part.strengths(on, state, "warning"))
+        for state in ("mo", "oh", "ri", "sc", "il", "nd")
+    }  # fmt: skip
+    # raised and lowered on an advisory day, raised and lowered on a warning day, today's levels
+    assert served["mo"] == (0.5, 0.5, 0.25, 0.25)
+    assert served["oh"] == served["ri"] == served["sc"] == (0.5, 0.25, 0.25, 0.25)
+    assert served["il"] == pytest.approx((0.3, 0.15, 0.25, 0.15))
+    assert served["nd"] == pytest.approx((0.165, 0.0825, 0.165, 0.0825))
 
 
 def test_a_pin_that_no_file_answers_is_found(tmp_path: Path) -> None:
