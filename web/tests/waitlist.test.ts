@@ -126,7 +126,7 @@ describe('keepBlocks', () => {
       '<title>%copy.waitlist.meta.shareTitle%</title>',
     ]);
     expect(keepBlocks(indexHtml, false).match(/<title>[^<]*<\/title>/g)).toEqual([
-      '<title>%copy.appName%</title>',
+      '<title>%copy.meta.title%</title>',
     ]);
   });
 

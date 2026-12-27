@@ -32,13 +32,8 @@ export type Locator = Partial<Pick<Navigator, 'permissions' | 'geolocation'>>;
 export function askPlace(
   options: PositionOptions,
   done: (place: Place | null) => void,
-  { geolocation }: Locator = navigator,
+  geolocation: Geolocation = navigator.geolocation,
 ): void {
-  // A browser with none of it.
-  if (geolocation === undefined) {
-    done(null);
-    return;
-  }
   try {
     geolocation.getCurrentPosition(
       ({ coords }) => {
@@ -50,6 +45,7 @@ export function askPlace(
       options,
     );
   } catch {
+    // A browser with none of it.
     done(null);
   }
 }
@@ -87,7 +83,7 @@ export async function grantedPlace(
         clearTimeout(timer);
         resolve(place);
       },
-      locator,
+      geolocation,
     );
   });
 }

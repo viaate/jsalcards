@@ -192,6 +192,8 @@ export interface SchoolPagesOptions {
   readonly root: string;
   /** The live files' folder; default `<root>/.live`. */
   readonly liveDir?: string;
+  /** What the last build saw of each page (tools/school-pages-writer.ts); default `<root>/.pages`. */
+  readonly seenDir?: string;
   /** The page whose code screen locks the site; default `<root>/index.html`. */
   readonly indexFile?: string;
 }
@@ -229,6 +231,7 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
           liveDir: options.liveDir ?? path.join(options.root, '.live'),
           builtAt: new Date().toISOString(),
           outDir,
+          seenDir: options.seenDir ?? path.join(options.root, '.pages'),
         };
         // The live refresh, in a build that names a live root.
         const roots = liveRoots(config.env as Readonly<Record<string, unknown>> | undefined);

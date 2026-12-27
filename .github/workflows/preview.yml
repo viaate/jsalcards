@@ -110,6 +110,8 @@ jobs:
     timeout-minutes: 45
     outputs:
       enabled: ${{ steps.pages.outcome == 'success' }}
+      # Where the addresses for IndexNow are kept; empty while web/indexnow.json is switched off.
+      indexnow: ${{ steps.indexnow.outputs.key }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -263,6 +265,18 @@ jobs:
             echo "::notice::No accounts API root: the site builds without account controls (docs/accounts.md)."
           fi
           echo "root=${root}" >> "$GITHUB_OUTPUT"
+      # What the last build saw of each page (web/src/pages/changes.ts), so a page's lastmod moves
+      # only when the page really changed. A cache of the default branch, which no other branch and
+      # no pull request can write; without one (the first run, or GitHub let it go) the pages are
+      # built with no lastmod. The key is never one that exists: the newest is taken.
+      - if: steps.pages.outcome == 'success'
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          path: web/.pages
+          key: page-changes-newest
+          restore-keys: page-changes-
       # The school pages (web/tools/school-pages.ts, docs/school-pages.md) are built with the
       # build from the live files of this moment, fetched first from the same live root the page
       # reads; a file that cannot be had is a warning, and the pages then point to the live map.
@@ -339,6 +353,23 @@ jobs:
       - if: steps.pages.outcome == 'success'
         working-directory: web
         run: test -f dist/data/files.json
+      # What this build saw of each page, for the next: once the site is whole, and named by its
+      # content, so a build that saw nothing new keeps nothing new.
+      - if: steps.pages.outcome == 'success' && hashFiles('web/.pages/**') != ''
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          path: web/.pages
+          key: page-changes-${{ hashFiles('web/.pages/**') }}
+      # The build picks addresses for IndexNow only while its switch is on (web/indexnow.json); the
+      # deploy job then sends them.
+      - id: indexnow
+        if: steps.pages.outcome == 'success' && hashFiles('web/.pages/indexnow.json') != ''
+        continue-on-error: true
+        env:
+          KEY: page-changes-${{ hashFiles('web/.pages/**') }}
+        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
       - if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:
@@ -382,3 +413,29 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+      # Tells IndexNow which addresses this deploy changed (docs/school-pages.md, "Telling search
+      # engines"), once they are live. Off while web/indexnow.json is; none of it can fail the
+      # deploy or hold it long. What is sent is only what the build kept and counted for the day.
+      - if: needs.build.outputs.indexnow != ''
+        uses: actions/checkout@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            web/indexnow.json
+            web/scripts/indexnow.mjs
+          sparse-checkout-cone-mode: false
+      - if: needs.build.outputs.indexnow != ''
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          path: web/.pages
+          key: ${{ needs.build.outputs.indexnow }}
+      - if: needs.build.outputs.indexnow != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node web/scripts/indexnow.mjs web/.pages

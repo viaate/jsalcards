@@ -17,11 +17,13 @@
  * file's types (tsconfig.node.json) stay Node's.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { SENT_FILE, indexNowSettings, pickAddresses } from './indexnow.ts';
+import type { Changed } from './indexnow.ts';
 import type { StagedFiles } from './school-pages.ts';
 import { stagedNaming } from './school-names.ts';
 import type { NameFixes } from '../src/text/school-names.ts';
@@ -40,6 +42,8 @@ export interface PagesInputs {
   readonly builtAt: Date;
   readonly css: string;
   readonly live?: string;
+  readonly seen?: unknown;
+  readonly keep?: (seen: object, changed: readonly Changed[]) => void;
 }
 
 export interface PagesBuilder {
@@ -63,7 +67,16 @@ export interface PagesJob {
   readonly live?: string;
   /** The build's folder, which the pages are written into. */
   readonly outDir: string;
+  /** The folder of what the last build saw of every page (SEEN_FILE), outside the site. */
+  readonly seenDir: string;
 }
+
+/**
+ * What the last build saw of each page (src/pages/changes.ts), read as a build starts, and what
+ * this one saw written in its place, for the next. The deploy keeps it from run to run
+ * (.github/workflows/preview.yml); a build that finds none dates no page.
+ */
+export const SEEN_FILE = 'seen.json';
 
 /** What the writer sends the build: the counts for its log, or why it stopped. */
 export type PagesReply = { readonly summary: object } | { readonly error: string };
@@ -176,7 +189,21 @@ async function writePages(job: PagesJob): Promise<object> {
     new Date(job.builtAt),
     builder.PAGE_CSS,
   );
-  const inputs = job.live === undefined ? read : { ...read, live: job.live };
+  const inputs: PagesInputs = {
+    ...read,
+    ...(job.live === undefined ? {} : { live: job.live }),
+    seen: liveJson(job.seenDir, SEEN_FILE),
+    keep: (seen, changed) => {
+      mkdirSync(job.seenDir, { recursive: true });
+      writeFileSync(path.join(job.seenDir, SEEN_FILE), JSON.stringify(seen));
+      // The addresses for IndexNow, while its switch is on; no record at all while it is off.
+      const sent = path.join(job.seenDir, SENT_FILE);
+      if (indexNowSettings(path.join(job.root, 'indexnow.json')).on) {
+        const before = liveJson(job.seenDir, SENT_FILE);
+        writeFileSync(sent, JSON.stringify(pickAddresses(changed, before, new Date(job.builtAt))));
+      } else rmSync(sent, { force: true });
+    },
+  };
   const write = pagesWriter(job.outDir);
   const summary = builder.buildPages(inputs, write);
   write(inputs.css.slice(1), builder.PAGE_CSS);

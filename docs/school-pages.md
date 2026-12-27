@@ -16,7 +16,8 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
-| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod |
+| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `states.xml` (the map and the lists), then `districts-<st>.xml` and `schools-<st>.xml` for each state |
+| `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
 | `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, the name lists and id files, and the credit request |
 
@@ -30,6 +31,8 @@ file it names, which `fetch-live.mjs` fetches too), and none where the panel sho
 reason points at the panel's rows; then one sentence on what the forecast is for: the school as
 the federal directory lists it, one entry, with its grades and address. No page carries a credit,
 source or license line: the credit request is in `/llms.txt` alone (the owner's ruling of Nov 30).
+A school's page opens with two lines for tools, "Page built" with its time and when to load it
+again; they are marked `data-nosnippet`, so a search engine's result never quotes them.
 
 Under the map link, a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the
@@ -64,8 +67,7 @@ stay on these pages and on `/schools/`; only a school's and a district's page se
 map.
 
 A district's page has the same lines for the district alone, under "Latest status", and beside each
-of its schools where not all have the same. Its lastmod is the newest `Updated` time it shows, its
-status's or its chance's.
+of its schools where not all have the same.
 
 Under the map link, both a district's and a school's page have "Near here" (`near.ts`): the 8
 districts whose nearest school is nearest, up to 100 miles away and across state lines too, each
@@ -74,12 +76,12 @@ schools, a private school from itself, by the staged `points.bin`. A district wh
 charter or online ones is named only where fewer than 8 others are in reach. A school's page names
 the nearest 4 and, of the other 4, those with something posted: there are some 118,000 of them, and
 all 8 on each would add 47 MB more. With more than 20,000 schools listed, it names the nearest 4
-alone. Without a closings file to read, the names and links stand
-alone; without the schools' places there is no section. It changes no page's lastmod: that is the
-page's own status and chance. Over the directory of Oct 14 and a storm day's closings (Dec 15,
-1,693 schools), "Near here", the state pages' lists and the first sentences together add 108 MB to
-the site's 819 MB and about 4 seconds to the build. With half the country's schools closed on both
-days (made up) the site would be about 990 MB, and the pages take 42 seconds to write (36 before).
+alone. Without a closings file to read, the names and links stand alone; without the schools' places
+there is no section. A closing near a page moves no lastmod of it. Over the directory of Oct 14 and
+a storm day's closings (Dec 15, 1,693 schools), "Near here", the state pages' lists and the first
+sentences together add 108 MB to the site's 819 MB and about 4 seconds to the build. With half the
+country's schools closed on both days (made up) the site would be about 990 MB, and the pages take
+42 seconds to write (36 before).
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
@@ -115,6 +117,20 @@ while its page said it was closed for a power outage. So the open site now has:
   (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
   (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest
   private one 112,661 B. With them the site is 695,337,557 B in 166,537 files, under Pages' 1 GB.
+- **The way in for a person.** The front page's HTML holds two links (`index.html` `#links`, words
+  in `src/copy-front-links.ts`): `/schools/` and `/?how`. The menu shows those same elements as
+  its last rows. A person who opens a school's or a district's page goes on into the map. The
+  lists (`/schools/`, a state's, its private schools) keep everyone, wherever they came from: they
+  say what is closed across a state, which the map says of no one place, and hold the button to
+  `/?near`. Crawlers stay on every page (`CRAWLERS`).
+- **One address per place** (`src/app/page-link.ts`). The map's own addresses all serve the same
+  `index.html`, which names no canonical address. Once the app's services start, the page has
+  exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,
+  made by `slug.ts` as the build makes it), `/?privacy`, `/?terms` or `/?how` while that page is
+  shown, and `https://snowlightmap.com/` for anything else (`?at=`, a ZIP code, a past day). Over
+  the directory of Dec 27 the address the panels give is a page the build writes for all 118,211
+  schools and all 18,227 districts. `node scripts/crawler-view.mjs <dist>` prints what a crawler
+  finds at each kind of address of a finished build: title, canonical address and links.
 - **`/404.html`** (`site-files.ts` `notFoundPage`, 1,717 B), which GitHub Pages serves for every
   address with no file. Its markup says how to find a school: by name through
   `/schools/<st>/names/<ab>.txt`, by NCES id through `/schools/ids/<key>.txt`, or from
@@ -124,6 +140,45 @@ while its page said it was closed for a power outage. So the open site now has:
   indexed, carries no credit line, and is written apart from `index.html` and the map's scripts.
 - **`/llms.txt`** names the id files beside the name lists, and says: "Never guess a page's
   address; take it from the name lists or the id files."
+
+## When a page last changed
+
+A search engine trusts a sitemap's lastmod only where it is right every time, and the site is
+rebuilt every few minutes with live files of new times, so neither time is one. A page's lastmod
+(`src/pages/changes.ts`), and its JSON-LD's `dateModified`, the same instant, is when a build
+first found the page saying something new:
+
+- a closing, delay, remote day or early dismissal posted, changed or taken down, or over: for the
+  school's page, its district's and its state's list (and the private schools'), but not for a page
+  that names it only under "Near here";
+- a chance for another day. The number alone moves with every forecast and is no change;
+- the school's or the district's own facts, by a new directory or a new standing file (its past
+  winters).
+
+Each build keeps what it saw of every page in `web/.pages/seen.json` (5.4 MB for the 136,438
+pages of Dec 27; about 0.5 s of the build), and the next reads it. `preview.yml` carries it from
+run to run in the Actions cache, under `page-changes-<hash of its content>`, so a build that saw
+nothing new keeps nothing new. A live file that a build could not read changes nothing. A page seen for
+the first time, and every page when the record is lost, has no lastmod until something of it
+changes; `/schools/` and the map never have one. The `Updated` times on the page are the
+files' own, as before.
+
+## Telling search engines
+
+IndexNow (https://www.indexnow.org/documentation) lets a site tell Bing and the other engines that
+take it which addresses changed, instead of waiting for their next visit. Google does not take it.
+It is off: turn it on by `"on": true` in `web/indexnow.json`, and off again the same way. The key
+beside it is no secret: `web/public/<key>.txt` serves it, which is how an engine knows the sender
+has the site; a new key needs both changed.
+
+While it is on, the build picks the addresses that changed since the last one
+(`tools/indexnow.ts`): what a status changed first, then the highest chances, at most 10,000 a UTC
+day and at most 3,000 of them for anything but a status, so the evening every chance turns to a
+new day leaves room for a storm's closings. The pick and the day's count are kept with the record
+above before anything is sent; with no record of today, today counts as used. After the deploy,
+`scripts/indexnow.mjs` sends that pick in one request, only from the default branch's own run,
+and says in the run's notices how many it sent and what the answer was. It never tries twice and
+never fails a deploy. `node scripts/indexnow.mjs .pages --dry` says what a build here would send.
 
 ## When the pages are built
 

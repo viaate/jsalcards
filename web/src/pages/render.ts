@@ -17,10 +17,8 @@ import type { PastPart } from './history.ts';
 import type { Block } from './lines.ts';
 import { byCounty, LIST_WHOLE, postLine, postText, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, StatePosts, UnitPosts } from './posted.ts';
-import { INDEX_PATH } from './slug.ts';
+import { INDEX_PATH, SITE } from './slug.ts';
 
-/** The site's own address, which every canonical address starts with. */
-export const SITE = 'https://snowlightmap.com';
 const SITE_URL = `${SITE}/`;
 const DOT = ' · ';
 
@@ -71,6 +69,8 @@ export interface SchoolEntry {
   readonly past: readonly PastPart[] | null;
   /** What tells the school apart from others of its name and place, when any do (titleParts). */
   readonly extra: readonly string[];
+  /** When the page last really changed (changes.ts), or null where no build could tell. */
+  readonly modified: Date | null;
 }
 
 /** A district, as a school's page links it. */
@@ -96,6 +96,8 @@ export interface DistrictEntry extends DistrictRef {
   readonly counties: readonly string[];
   readonly status: Block | null;
   readonly chance: Block | null;
+  /** When the page last really changed (changes.ts), or null where no build could tell. */
+  readonly modified: Date | null;
   /** Its own past winters (history.ts), or null for none. */
   readonly past: readonly PastPart[] | null;
   readonly extra: readonly string[];
@@ -116,6 +118,9 @@ export interface StateEntry {
   readonly posted: StatePosts | null;
   /** The same for its private schools alone, for their own page. */
   readonly privatePosted: StatePosts | null;
+  /** When its page and its private schools' last really changed (changes.ts), or null. */
+  readonly modified: Date | null;
+  readonly privateModified: Date | null;
 }
 
 /** `&`, `<`, `>` and `"` as HTML writes them. */
@@ -130,15 +135,6 @@ export function escapeHtml(text: string): string {
 /** An instant as JSON-LD and the time element write it: "2026-11-30T17:55:50Z". */
 export function isoOf(at: Date): string {
   return at.toISOString().replace(/\.000Z$/u, 'Z');
-}
-
-/** The newest as-of time a page shows, or null for a page that shows none. */
-export function newestOf(blocks: readonly (Block | null)[]): Date | null {
-  let newest: Date | null = null;
-  for (const block of blocks) {
-    if (block !== null && (newest === null || block.at > newest)) newest = block.at;
-  }
-  return newest;
 }
 
 /** "Los Angeles, CA", or the state's name without a town. */
@@ -248,7 +244,10 @@ interface Frame {
    * map shows of no one place.
    */
   readonly app?: string;
-  /** When the page was built, on the school's clock, shown first so a reader can tell its age. */
+  /**
+   * When the page was built, on the school's clock, shown first so a tool can tell its age. A
+   * search engine leaves it out of its result (data-nosnippet), which says what the page is for.
+   */
   readonly built?: { readonly at: Date; readonly timeZone: string };
 }
 
@@ -260,9 +259,9 @@ function jsonLdScript(data: unknown): string {
 const PUBLISHER = { '@type': 'Organization', name: copy.appName, url: SITE_URL } as const;
 
 /**
- * The page's JSON-LD: a WebPage (a CollectionPage for a list) with its address, the newest as-of
- * time it shows (dateModified, the same as its sitemap lastmod; none when it shows none), its
- * publisher, and what it is about (a school's page: the school). Nothing else: no status or
+ * The page's JSON-LD: a WebPage (a CollectionPage for a list) with its address, when it
+ * last really changed (dateModified, the same as its sitemap lastmod: changes.ts; none where that
+ * is unknown), its publisher, and what it is about (a school's page: the school). Nothing else: no status or
  * chance, and no license, citation or credit property.
  */
 function pageLd(
@@ -318,7 +317,7 @@ function page(frame: Frame, css: string): string {
     `<header>${link('/', copy.appName)}</header>`,
     frame.built === undefined
       ? ''
-      : `<p class="built">${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p class="built-note">${escapeHtml(pagesFormat.builtNote())}</p>`,
+      : `<div data-nosnippet><p class="built">${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p class="built-note">${escapeHtml(pagesFormat.builtNote())}</p></div>`,
     `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
     `<main${frame.live?.attributes ?? ''}>${frame.body}</main>`,
     `<footer>${[
@@ -578,12 +577,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
               timeZone: school.status?.timeZone ?? school.chance?.timeZone ?? 'UTC',
             },
           }),
-      jsonLd: pageLd(
-        'WebPage',
-        school.path,
-        newestOf([school.status, school.chance]),
-        schoolLd(school),
-      ),
+      jsonLd: pageLd('WebPage', school.path, school.modified, schoolLd(school)),
       body,
       ...(paths.live === undefined
         ? {}
@@ -653,12 +647,7 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     {
       ...frame,
       app: districtApp(district),
-      jsonLd: pageLd(
-        'CollectionPage',
-        district.path,
-        newestOf([district.status, district.chance]),
-        null,
-      ),
+      jsonLd: pageLd('CollectionPage', district.path, district.modified, null),
       body,
     },
     css,
@@ -724,7 +713,10 @@ export function statePage(state: StateEntry, css: string): string {
       ? ''
       : `<section><h2>${escapeHtml(pagesCopy.otherSchools)}</h2>${memberItems(state.others)}</section>`,
   ].join('');
-  return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
+  return page(
+    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, state.modified, null), body },
+    css,
+  );
 }
 
 export function privatePage(state: StateEntry, css: string): string {
@@ -744,7 +736,10 @@ export function privatePage(state: StateEntry, css: string): string {
     postedSection(state.privatePosted),
     `<section><h2>${escapeHtml(pagesFormat.privateIn(state.name))}</h2>${memberItems(state.privates)}</section>`,
   ].join('');
-  return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
+  return page(
+    { ...frame, jsonLd: pageLd('CollectionPage', frame.path, state.privateModified, null), body },
+    css,
+  );
 }
 
 export function indexPage(states: readonly StateEntry[], schools: number, css: string): string {

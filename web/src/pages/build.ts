@@ -16,6 +16,8 @@
  * - one plain-text file per district's NCES id (and per a private id's first 5 characters),
  *   /schools/ids/<key>.txt (site-files.ts idLists): each school's status and chance as its page
  *   says them, and its page, so a tool that knows a school's id needs one fetch;
+ * - each page's lastmod in its sitemap and its JSON-LD, moved only when the page really changed,
+ *   told by what the last build saw of it (changes.ts);
  * - the sitemaps, robots.txt and llms.txt (site-files.ts), and the page for an address with no
  *   page, 404.html (site-files.ts notFoundPage).
  */
@@ -36,17 +38,18 @@ import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
+import { PageChanges, shortKey } from './changes.ts';
+import type { ChangedPage, ChangesFile } from './changes.ts';
 import { chanceBlock, liveContext, reasonOf, standingFor, statusBlock } from './lines.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
 import { middleOf, NEAR_LISTED_MOST, NEAR_ON_SCHOOL, nearFinder } from './near.ts';
 import type { Spot } from './near.ts';
-import { districtBlock, statePosts, unitPosts } from './posted.ts';
+import { districtBlock, postedKey, statePosts, unitPosts } from './posted.ts';
 import type { ListedUnit, UnitPosts } from './posted.ts';
 import {
   districtPage,
   gradesOf,
   indexPage,
-  newestOf,
   placeOf,
   privatePage,
   schoolPage,
@@ -97,6 +100,10 @@ export interface RawInputs {
   readonly css: string;
   /** The live refresh's script's address ("/pages/live.<hash>.js", live.ts), when built. */
   readonly live?: string;
+  /** What the last build saw of each page (changes.ts), or absent or null without one. */
+  readonly seen?: unknown;
+  /** Takes what this build saw of each page, for the next to read as `seen`, and what changed. */
+  readonly keep?: (seen: ChangesFile, changed: readonly ChangedPage[]) => void;
 }
 
 /** What the build wrote, for its log and the tests. */
@@ -110,6 +117,9 @@ export interface PagesSummary {
   readonly withChance: number;
   readonly withReason: number;
   readonly withPast: number;
+  /** The pages that changed since the last build, and those with a known time (changes.ts). */
+  readonly changed: number;
+  readonly dated: number;
   /** The name lists, the most bytes one holds, and their bytes together. */
   readonly nameLists: number;
   readonly nameListMost: number;
@@ -292,6 +302,17 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     return pasts.get(index) ?? null;
   };
 
+  // Whether the past winters can be said at all: with either file they are read from out of reach,
+  // a page that leaves them out has not changed (changes.ts).
+  const pastRead =
+    predictions !== null &&
+    sameStamp(predictions.directory, stamp) &&
+    (typeof predictions.standing !== 'string' ||
+      (live.standing !== undefined &&
+        live.standing !== null &&
+        sameStamp(live.standing.directory, stamp)));
+  const factsKey = (facts: unknown): string | null => (pastRead ? shortKey(facts) : null);
+
   // Names and places first, so a school's neighbors can be linked by them.
   const shown = records.map((record) =>
     displayName(record.name, { state: stateOfId(record.id) }, fixes.schools[record.id] ?? {}),
@@ -375,7 +396,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     );
   const schoolNear = new Map([...districtNear].map(([index, near]) => [index, onSchool(near)]));
 
-  const base: Omit<SchoolEntry, 'extra'>[] = records.map((record, i) => {
+  const base: Omit<SchoolEntry, 'extra' | 'modified'>[] = records.map((record, i) => {
     const ref = record.district === null ? undefined : refs.get(record.district.index);
     const nearby: NearbyEntry[] = [];
     for (const near of record.nearby) {
@@ -445,10 +466,28 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     },
     (i) => parts[i] ?? [],
   );
-  const schools: SchoolEntry[] = base.map((school, i) => ({
-    ...school,
-    extra: (parts[i] ?? []).slice(0, taken[i] ?? 0),
-  }));
+  const changes = new PageChanges(raw.seen, raw.builtAt);
+  const schools: SchoolEntry[] = base.map((school, i) => {
+    const extra = (parts[i] ?? []).slice(0, taken[i] ?? 0);
+    const { status, chance } = school;
+    // All the page says but its days, and its place in the directory, which no page shows.
+    // Nor what is near it: another district's closing is no news of this school.
+    const facts = { ...school, index: null, near: undefined, status: null, chance: null };
+    return {
+      ...school,
+      extra,
+      modified: changes.see(
+        school.id,
+        school.path,
+        {
+          status: status?.key ?? null,
+          chance: chance?.key ?? null,
+          facts: factsKey([facts, extra]),
+        },
+        chance?.chance,
+      ),
+    };
+  });
 
   // Each district with its schools; each state with its districts and private schools.
   const members = new Map<number, SchoolEntry[]>();
@@ -490,11 +529,28 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     (i) => `${districtBase[i]?.name ?? ''}\u0000${districtBase[i]?.state ?? ''}`,
     (i) => [`NCES ${districtBase[i]?.id ?? ''}`],
   );
-  const districts: DistrictEntry[] = districtBase.map((district, i) => ({
-    ...district,
-    extra: districtTaken[i] === 0 ? [] : [`NCES ${district.id}`],
-  }));
-
+  /** What a district's schools have posted, each by its id. */
+  const membersKey = (posts: ReadonlyMap<number, UnitPosts>): unknown =>
+    [...posts].map(([i, own]) => [records[i]?.id, own.posts]);
+  const districts: DistrictEntry[] = districtBase.map((district, i) => {
+    const extra = districtTaken[i] === 0 ? [] : [`NCES ${district.id}`];
+    const { id, name, path, past, chance, status, memberPosts, towns, counties } = district;
+    const listed = district.members.map((school) => [school.path, school.name, school.city]);
+    return {
+      ...district,
+      extra,
+      modified: changes.see(
+        id,
+        path,
+        {
+          status: status === null ? null : shortKey([status.key, membersKey(memberPosts)]),
+          chance: chance?.key ?? null,
+          facts: factsKey([name, path, past, listed, extra, towns, counties]),
+        },
+        chance?.chance,
+      ),
+    };
+  });
   const districtListed = (district: DistrictEntry): ListedUnit => ({
     name: district.name,
     path: district.path,
@@ -536,6 +592,14 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         .filter((school) => school.kind !== 'private' && school.district === null)
         .sort(byName);
       const privateListed = privates.map(schoolListed);
+      const posted = statePosts(
+        [...inState.map(districtListed), ...privateListed, ...others.map(schoolListed)].sort(
+          byName,
+        ),
+      );
+      const privatePosted = statePosts(privateListed);
+      const named = (some: readonly { readonly path: string; readonly name: string }[]): unknown =>
+        some.map(({ path, name }) => [path, name]);
       return {
         code,
         name: STATE_NAMES.get(code) ?? code,
@@ -545,17 +609,39 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         privatePath: privatePath(code),
         others,
         schools: found.schools.length,
-        posted: statePosts(
-          [...inState.map(districtListed), ...privateListed, ...others.map(schoolListed)].sort(
-            byName,
-          ),
-        ),
-        privatePosted: statePosts(privateListed),
+        posted,
+        privatePosted,
+        modified: changes.see(`state ${code}`, statePath(code), {
+          status: postedKey(posted),
+          chance: null,
+          facts: shortKey([
+            named(others),
+            inState.map(({ path, name, schools }) => [path, name, schools]),
+            privates.length,
+          ]),
+        }),
+        privateModified:
+          privates.length === 0
+            ? null
+            : changes.see(`private ${code}`, privatePath(code), {
+                status: postedKey(privatePosted),
+                chance: null,
+                facts: shortKey(named(privates)),
+              }),
       };
     })
     .sort(byName);
 
-  const schoolPages: SitemapPage[] = [];
+  raw.keep?.(changes.file(), changes.changed);
+
+  // Each state's pages for its own sitemaps, by the state's folder.
+  const schoolPages = new Map<string, SitemapPage[]>();
+  const districtPages = new Map<string, SitemapPage[]>();
+  const list = (into: Map<string, SitemapPage[]>, state: string, page: SitemapPage): void => {
+    const found = into.get(state);
+    if (found === undefined) into.set(state, [page]);
+    else found.push(page);
+  };
   for (const school of schools) {
     write(
       fileOf(school.path),
@@ -571,15 +657,11 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
             }),
       }),
     );
-    schoolPages.push({ path: school.path, modified: newestOf([school.status, school.chance]) });
+    list(schoolPages, school.state, { path: school.path, modified: school.modified });
   }
-  const districtPages: SitemapPage[] = [];
   for (const district of districts) {
     write(fileOf(district.path), districtPage(district, statePath(district.state), css));
-    districtPages.push({
-      path: district.path,
-      modified: newestOf([district.status, district.chance]),
-    });
+    list(districtPages, district.state, { path: district.path, modified: district.modified });
   }
   const hubs: SitemapPage[] = [
     { path: '/', modified: null },
@@ -589,10 +671,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   let privateLists = 0;
   for (const state of states) {
     write(fileOf(state.path), statePage(state, css));
-    hubs.push({ path: state.path, modified: null });
+    hubs.push({ path: state.path, modified: state.modified });
     if (state.privates.length > 0) {
       write(fileOf(state.privatePath), privatePage(state, css));
-      hubs.push({ path: state.privatePath, modified: null });
+      hubs.push({ path: state.privatePath, modified: state.privateModified });
       privateLists++;
     }
   }
@@ -615,9 +697,13 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const ids = idLists(schools, write);
 
   const sitemaps = [
-    ...sitemapFiles('schools', schoolPages),
-    ...sitemapFiles('districts', districtPages),
-    ...sitemapFiles('hubs', hubs),
+    ...sitemapFiles('states', hubs),
+    ...states.flatMap(({ code }) =>
+      sitemapFiles(`districts-${code.toLowerCase()}`, districtPages.get(code) ?? []),
+    ),
+    ...states.flatMap(({ code }) =>
+      sitemapFiles(`schools-${code.toLowerCase()}`, schoolPages.get(code) ?? []),
+    ),
   ];
   for (const sitemap of sitemaps) write(sitemap.path, sitemap.text);
   write('sitemap.xml', sitemapIndex(sitemaps));
@@ -635,6 +721,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     withChance: schools.filter((school) => school.chance !== null).length,
     withReason: schools.filter((school) => (school.chance?.reason ?? null) !== null).length,
     withPast: schools.filter((school) => school.past !== null).length,
+    changed: changes.changed.length,
+    dated: changes.dated,
     nameLists: names.files,
     nameListMost: names.most,
     nameListBytes: names.bytes,

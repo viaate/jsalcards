@@ -6,19 +6,24 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 
+import { DISTRICT_NAME_FIXES, SCHOOL_NAME_FIXES } from 'virtual:snowlight/school-names';
 import { describe, expect, it } from 'vitest';
 
 import { chanceView } from '../src/app/chance';
 import type { WhyView } from '../src/app/chance';
-import { ownSchool } from '../src/app/school';
+import { districtView } from '../src/app/district';
+import { ownSchool, schoolView } from '../src/app/school';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import { lookupFormat, pagesFormat } from '../src/copy-pages';
-import { schoolOutlook } from '../src/data/school-day';
+import { parseShard, recordOf } from '../src/data/details';
+import { createDirectory, parseMeta, parsePoints } from '../src/data/directory';
+import { NO_STATUS, schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
 import { buildPages, ownName, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
+import type { ChangesFile } from '../src/pages/changes';
 import { pastWinters } from '../src/pages/history';
 import { liveContext, standingFor } from '../src/pages/lines';
 import { tieBreaks } from '../src/pages/render';
@@ -34,6 +39,7 @@ import {
   SITEMAP_BYTES,
   SITEMAP_URLS,
   openRobots,
+  sitemapFiles,
 } from '../src/pages/site-files';
 import {
   districtPath,
@@ -61,6 +67,7 @@ import {
   kansasMoment,
   liveFiles,
   meta,
+  points,
   predictions,
   shard,
 } from './fixtures/school-pages';
@@ -102,6 +109,17 @@ function build(overrides: Partial<RawInputs> = {}): Map<string, string> {
     files.set(file, text);
   });
   return files;
+}
+
+/** What a build that found something else on every page would have kept (src/pages/changes.ts). */
+function seenOtherwise(): unknown {
+  let kept: ChangesFile | null = null;
+  build({ keep: (file) => (kept = file) });
+  const { pages } = kept as unknown as ChangesFile;
+  return {
+    schema_version: 1,
+    pages: Object.fromEntries(Object.entries(pages).map(([id, seen]) => [id, seen.with(2, '')])),
+  };
 }
 
 function pageOf(files: Map<string, string>, address: string): string {
@@ -212,6 +230,7 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
           root: WEB,
           indexFile,
           liveDir: path.join(root, 'no-live'),
+          seenDir: path.join(root, 'seen'),
         });
         (plugin.configResolved as (config: unknown) => void)({
           root,
@@ -271,6 +290,7 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
         root: WEB,
         indexFile,
         liveDir: path.join(root, 'no-live'),
+        seenDir: path.join(root, 'seen'),
       };
       const config = {
         root,
@@ -344,6 +364,42 @@ describe('addresses (src/pages/slug.ts)', () => {
     expect(address(files, SHAWNEE_MISSION_EAST)).toBe(
       schoolPath('KS', 'Shawnee Mission East High', '201164001574'),
     );
+  });
+});
+
+describe('the page the map names for an open panel (src/app/page-link.ts)', () => {
+  const now = new Date(MORNING);
+  const timeZone = 'America/Chicago';
+
+  it('is a page the build writes, for every school and every district', () => {
+    // Named by the page's own fixes, as the panels name them.
+    const files = build({ fixes: { schools: SCHOOL_NAME_FIXES, districts: DISTRICT_NAME_FIXES } });
+    const read = parseShard(shard());
+    const directoryMeta = parseMeta(meta());
+    const bytes = points();
+    if (read === null || directoryMeta === null) throw new Error('no directory');
+    const located = parsePoints(new Uint8Array(bytes).buffer, directoryMeta);
+    if (located === null) throw new Error('no points');
+    const directory = createDirectory(directoryMeta, located);
+    const pages = new Set<string>();
+    read.rows.forEach((row, index) => {
+      const record = recordOf(row, index, STAMP);
+      const input = { id: record.id, hint: null, settled: true, now, timeZone };
+      const view = { ...input, record, status: NO_STATUS, outlook: null };
+      pages.add(schoolView(view)?.page ?? `none for ${record.id}`);
+      // Until its record is read, a school has a name at most, and no page.
+      expect(schoolView({ ...view, record: null, settled: false })?.page).toBeUndefined();
+    });
+    const live = { closings: null, covered: null, predictions: null };
+    for (const id of directory.meta.districts.ids) {
+      const view = { id, directory, settled: true, live, shipped: true, now, timeZone };
+      pages.add(districtView(view)?.page ?? `none for ${id}`);
+      expect(districtView({ ...view, directory: null, settled: false })?.page).toBeUndefined();
+    }
+    const built = [...files.keys()]
+      .filter((file) => /^(?:schools|districts)\/[a-z]{2}\/[^/]+-\w+\/index\.html$/u.test(file))
+      .map((file) => `/${file.replace(/index\.html$/u, '')}`);
+    expect([...pages].sort()).toEqual(built.sort());
   });
 });
 
@@ -453,6 +509,41 @@ describe('a school page (src/pages/render.ts)', () => {
       expect(html, id).toContain(`href="/?district=${id}"`);
       expect(html, id).not.toMatch(/\?zip=/u);
     }
+  });
+
+  it('keeps a person on a list wherever they came from, and a crawler on every page', () => {
+    const files = build();
+    /** Where the page of `file` sends a reader, or null where it lets it stay. */
+    const sent = (file: string, referrer: string, userAgent: string): string | null => {
+      const html = files.get(file);
+      const code = /<script>(if\(.*?)<\/script>/u.exec(html ?? '')?.[1];
+      if (html === undefined) throw new Error(`no ${file}`);
+      if (code === undefined) return null;
+      let to: string | null = null;
+      runInNewContext(code, {
+        document: { referrer },
+        navigator: { userAgent },
+        location: {
+          origin: 'https://snowlightmap.com',
+          replace: (href: string) => {
+            to = href;
+          },
+        },
+      });
+      return to;
+    };
+    const person = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Safari/604.1';
+    const crawler = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+    const site = 'https://snowlightmap.com/';
+    for (const list of ['schools/index.html', 'schools/ks/index.html']) {
+      expect(sent(list, site, person), list).toBeNull();
+      expect(sent(list, '', person), list).toBeNull();
+      expect(sent(list, 'https://search.test/', person), list).toBeNull();
+      expect(sent(list, '', crawler), list).toBeNull();
+    }
+    const school = 'schools/ks/shawnee-mission-east-high-201164001574/index.html';
+    expect(sent(school, site, person)).toBe('/?school=201164001574');
+    expect(sent(school, '', crawler)).toBeNull();
   });
 });
 
@@ -1167,6 +1258,10 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     expect(page).toContain(
       '<p class="built-note">If this is more than 15 minutes old, load the page again with ?t= and the current time added to its address.</p>',
     );
+    // Both lines are for tools: first on the page as it is read, and out of a search result's words.
+    const note = /<\/header><div data-nosnippet>(.*?)<\/div>/u.exec(page)?.[1] ?? '';
+    expect(note).toMatch(/^<p class="built">.*<\/p><p class="built-note">[^<]*<\/p>$/u);
+    expect(page.split('data-nosnippet')).toHaveLength(2);
   });
 
   it('is linked from llms.txt, with the rule never to guess a page’s address', () => {
@@ -1292,7 +1387,8 @@ describe('JSON-LD', () => {
   ]);
 
   it('says only what the page shows, with no license or citation property', () => {
-    const files = build();
+    // Every page changed since a build that saw other facts of each: all but /schools/ are dated.
+    const files = build({ seen: seenOtherwise() });
     const sitemaps = [...files.entries()].filter(([file]) => file.startsWith('sitemaps/'));
     for (const [file, html] of HTML(files)) {
       const data = jsonLd(html);
@@ -1333,8 +1429,135 @@ describe('JSON-LD', () => {
       expect(entry?.[1]).toBe(data.dateModified);
     }
     const school = jsonLd(schoolOf(files, SHAWNEE_MISSION_EAST));
-    expect(school.dateModified).toBe('2026-12-01T11:50:00Z');
+    expect(school.dateModified).toBe('2026-12-01T12:00:00Z');
     expect((school.about as Record<string, unknown>)['@type']).toBe('HighSchool');
+  });
+});
+
+describe('a page’s lastmod (src/pages/changes.ts)', () => {
+  const at = (time: string): Date => new Date(`2026-12-01T${time}:00Z`);
+  const DAYS = ['2026-12-01', '2026-12-02'] as const;
+  const FORECAST = [0.62, 0.2, 0.3, 0.1] as const;
+  const SCHOOL = '201164001574';
+  const DISTRICT = '2011640';
+
+  /** The next build after one that saw `seen`: each page's lastmod by its id, and what it saw. */
+  function next(
+    seen: unknown,
+    overrides: Partial<RawInputs>,
+  ): { lastmod: Map<string, string | null>; seen: unknown; files: Map<string, string> } {
+    let kept: unknown = null;
+    const files = build({ ...overrides, seen, keep: (file) => (kept = file) });
+    const lastmod = new Map<string, string | null>();
+    for (const [file, xml] of files) {
+      if (!file.startsWith('sitemaps/')) continue;
+      for (const [, page = '', time] of xml.matchAll(
+        /<loc>[^<]*?([^</-]+)\/<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?/gu,
+      )) {
+        lastmod.set(page, time ?? null);
+      }
+    }
+    return { lastmod, seen: JSON.parse(JSON.stringify(kept)), files };
+  }
+
+  it('is left out until a page changes, and never moves with a file’s or a build’s time', () => {
+    const first = next(null, {});
+    expect([...first.lastmod.values()].filter((time) => time !== null)).toEqual([]);
+    expect(first.files.get('sitemap.xml')).not.toContain('<lastmod>');
+    // Newer files that say the same, another chance for the same day, five minutes on.
+    const second = next(first.seen, {
+      builtAt: at('12:05'),
+      closings: closings('2026-12-01T12:03:00Z', {
+        '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
+        '2026-12-02': [{ school: NORTH, status: 1, shift: 120, ago: 5 }],
+      }),
+      predictions: predictions('2026-12-01T12:02:00Z', DAYS, [0.44, 0.1, 0.5, 0.1]),
+    });
+    expect([...second.lastmod.values()].filter((time) => time !== null)).toEqual([]);
+    expect(second.seen).toEqual(first.seen);
+  });
+
+  it('moves for the one school whose closing was taken down, its district and its state, in page and sitemap alike', () => {
+    const first = next(null, {});
+    const second = next(first.seen, {
+      builtAt: at('12:05'),
+      closings: closings('2026-12-01T12:03:00Z', {
+        '2026-12-02': [{ school: NORTH, status: 1, shift: 120, ago: 5 }],
+      }),
+    });
+    const dated = [...second.lastmod].filter(([, time]) => time !== null);
+    // The district's page and the state's list say it too; no page near them moves.
+    const moved = '2026-12-01T12:05:00Z';
+    expect(new Map(dated)).toEqual(
+      new Map([
+        ['ks', moved],
+        [DISTRICT, moved],
+        [SCHOOL, moved],
+      ]),
+    );
+    const page = jsonLd(schoolOf(second.files, SHAWNEE_MISSION_EAST));
+    expect(page.dateModified).toBe('2026-12-01T12:05:00Z');
+    expect(jsonLd(schoolOf(second.files, BELINDER)).dateModified).toBeUndefined();
+    // And it stays there, build after build, a build with no live file among them.
+    const blind = next(second.seen, { builtAt: at('12:10'), closings: null, predictions: null });
+    expect(blind.lastmod.get(SCHOOL)).toBe('2026-12-01T12:05:00Z');
+    expect(blind.lastmod.get('ks')).toBe('2026-12-01T12:05:00Z');
+    expect([...blind.lastmod.values()].filter((time) => time !== null)).toHaveLength(3);
+  });
+
+  it('moves for a chance’s new day, on the district’s page and its schools’', () => {
+    const none = { closings: closings('2026-12-01T11:50:00Z', {}) };
+    const first = next(null, none);
+    const second = next(first.seen, {
+      ...none,
+      builtAt: new Date('2026-12-02T12:00:00Z'),
+      closings: closings('2026-12-02T11:50:00Z', {}),
+      predictions: predictions('2026-12-02T11:30:00Z', ['2026-12-02', '2026-12-03'], FORECAST),
+    });
+    expect(second.lastmod.get(SCHOOL)).toBe('2026-12-02T12:00:00Z');
+    expect(second.lastmod.get(DISTRICT)).toBe('2026-12-02T12:00:00Z');
+    // The lists show no chance, and nothing was posted.
+    expect(second.lastmod.get('ks')).toBeNull();
+  });
+
+  it('moves for a school the directory says something new of', () => {
+    const first = next(null, {});
+    const rows = ROWS.map((row, i) => (i === BELINDER ? row.with(13, 401) : row));
+    const second = next(first.seen, {
+      builtAt: at('12:05'),
+      shard: () => ({ ...(shard() as object), rows }),
+    });
+    const dated = [...second.lastmod].filter(([, time]) => time !== null);
+    expect(dated).toEqual([[ROWS[BELINDER]?.[0], '2026-12-01T12:05:00Z']]);
+  });
+});
+
+describe('a page’s lastmod and its past winters', () => {
+  it('does not move where a build cannot read the files the past winters are in', () => {
+    let kept: unknown = null;
+    let count = -1;
+    const next = (overrides: Partial<RawInputs>): number => {
+      build({
+        predictions: naming(STANDING),
+        standing: standingFile(),
+        ...overrides,
+        seen: kept,
+        keep: (file, changed) => {
+          kept = JSON.parse(JSON.stringify(file));
+          count = changed.length;
+        },
+      });
+      return count;
+    };
+    expect(next({})).toBe(0);
+    // The section leaves the pages and comes back: a file out of reach is no news of a school.
+    expect(next({ standing: null })).toBe(0);
+    expect(next({ predictions: null })).toBe(0);
+    expect(next({})).toBe(0);
+    // A new standing file that says something else is.
+    const usual = structuredClone(standingFile().usual) as { advisory: number[] };
+    usual.advisory[0] = 9.9;
+    expect(next({ standing: standingFile({ usual }) })).toBeGreaterThan(0);
   });
 });
 
@@ -1354,6 +1577,35 @@ describe('sitemaps, links and titles', () => {
     }
     expect([...locs].sort()).toEqual([...pages, `${SITE}/`].sort());
     expect(new Set(locs).size).toBe(locs.length);
+  });
+
+  it('has a sitemap for each state’s districts and schools, the lists and the districts first', () => {
+    const files = build();
+    const index = files.get('sitemap.xml') ?? '';
+    expect(
+      [...index.matchAll(/\/sitemaps\/([^<]+)\.xml<\/loc>/gu)].map((match) => match[1]),
+    ).toEqual(['states', 'districts-ks', 'districts-mo', 'schools-ks', 'schools-mo']);
+    expect(files.get('sitemaps/states.xml')).toContain(`<loc>${SITE}/</loc>`);
+    expect(files.get('sitemaps/states.xml')).toContain(`<loc>${SITE}/schools/mo/</loc>`);
+    for (const state of ['ks', 'mo']) {
+      for (const group of ['schools', 'districts']) {
+        const xml = files.get(`sitemaps/${group}-${state}.xml`) ?? '';
+        const found = [...xml.matchAll(/<loc>([^<]+)<\/loc>/gu)].map((match) => match[1] ?? '');
+        expect(found.length).toBeGreaterThan(0);
+        for (const url of found) expect(url).toContain(`${SITE}/${group}/${state}/`);
+      }
+    }
+  });
+
+  it('goes on in a second file where a state has more pages than one sitemap holds', () => {
+    const pages = Array.from({ length: SITEMAP_URLS + 1 }, (_, i) => ({
+      path: `/schools/ks/x-${String(i)}/`,
+      modified: null,
+    }));
+    expect(sitemapFiles('schools-ks', pages).map(({ path: file, urls }) => [file, urls])).toEqual([
+      ['sitemaps/schools-ks.xml', SITEMAP_URLS],
+      ['sitemaps/schools-ks-2.xml', 1],
+    ]);
   });
 
   it('links every school from its district or state, every district from its state, every state from /schools/', () => {

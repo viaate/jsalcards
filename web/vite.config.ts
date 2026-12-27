@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
 import { copy } from './src/copy.ts';
+import { frontLinksCopy } from './src/copy-front-links.ts';
 import { waitlistCopy } from './src/copy-waitlist.ts';
 import { DATA_DIR, pwaHead, pwaOptions } from './src/pwa/config.ts';
 import { compileHints } from './tools/compile-hints.ts';
@@ -90,7 +91,7 @@ export default defineConfig(({ mode }) => {
       accounts(loadEnv(mode, import.meta.dirname, 'VITE_API_')),
       // Before htmlCopy: keeps index.html's blocks for the waitlist or for the code screen.
       waitlist(waitlistOn, import.meta.dirname),
-      htmlCopy(pageCopy(copy, waitlistCopy)),
+      htmlCopy(pageCopy(copy, waitlistCopy, undefined, frontLinksCopy)),
       // The themes this build may show, written into index.html (tools/themes.ts): never one
       // waiting for the owner's approval, unless VITE_THEMES_PREVIEW names it.
       themes(themesPreview),
@@ -114,7 +115,11 @@ export default defineConfig(({ mode }) => {
         root: import.meta.dirname,
         ...(process.env.SNOWLIGHT_PAGES_LIVE === undefined
           ? {}
-          : { liveDir: process.env.SNOWLIGHT_PAGES_LIVE }),
+          : {
+              liveDir: process.env.SNOWLIGHT_PAGES_LIVE,
+              // A build with live files of its own keeps its record with them.
+              seenDir: `${process.env.SNOWLIGHT_PAGES_LIVE}/.pages`,
+            }),
       }),
       // Where MapLibre's page module is built to, for the map to ask for it ahead of running it.
       maplibreUrl(),
@@ -142,7 +147,7 @@ export default defineConfig(({ mode }) => {
       // Service worker and manifest links; the page registers the worker after load (src/pwa).
       // The notifications' part of the worker, written beside it (tools/push-worker.ts).
       isVitest ? [] : [VitePWA(pwaOptions()), pwaHead(), pushWorker(import.meta.dirname)],
-      // Last: the built page without the comments written for its readers (tools/page-comments.ts).
+      // Last: the built page without what is there for its readers alone (tools/page-comments.ts).
       pageComments(),
     ],
     // Component tests mount into jsdom, so they need Svelte's browser build.

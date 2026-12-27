@@ -17,6 +17,7 @@ import type { StatusKey } from '../copy.ts';
 import { format } from '../copy-format.ts';
 import { pagesFormat } from '../copy-pages.ts';
 import type { LocalDate } from '../types/generated/index.ts';
+import { shortKey } from './changes.ts';
 import { closingsAt, nextDay, postedRows, rowDetail, rowReason } from './lines.ts';
 import { schoolZoneOf, statusAt, statusKey } from './lines.ts';
 import type { Block, LiveContext, PostedDay } from './lines.ts';
@@ -165,6 +166,7 @@ export function districtBlock(unit: UnitPosts | null): Block | null {
     at: unit.at,
     generatedAt: unit.generatedAt,
     timeZone: unit.timeZone,
+    key: shortKey(unit.posts),
     days: [...new Set(rows.map((row) => row.day))].map((day) => mostPosted(unit, day)),
   };
 }
@@ -258,6 +260,17 @@ export function statePosts(units: readonly ListedUnit[]): StatePosts | null {
       .map(([day, entries]) => ({ day, entries }))
       .sort((a, b) => (a.day < b.day ? -1 : 1)),
   };
+}
+
+/**
+ * What of a state's list its page's lastmod counts as a change (changes.ts): who has what posted
+ * for each day; a day with nothing says nothing new. Null where no page may say.
+ */
+export function postedKey(posted: StatePosts | null): string | null {
+  if (posted === null) return null;
+  return shortKey(
+    posted.days.flatMap(({ entries }) => entries.map(({ unit, posts }) => [unit.path, posts])),
+  );
 }
 
 /** The most entries a day lists in one run; a longer day is grouped by county, whole. */

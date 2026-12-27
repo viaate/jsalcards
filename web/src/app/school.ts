@@ -84,6 +84,7 @@ import { awaitStanding, heldStanding, readStanding } from '../data/standing';
 import { parseInstant } from '../state/instant';
 import { casedName, displayName } from '../text/names';
 import { stateOfId } from '../text/school-names';
+import { schoolPath } from '../pages/slug';
 import { PUBLISHED_PATHS, Reason, Status } from '../types/generated';
 import type {
   ClosingsFile,
@@ -198,6 +199,8 @@ export interface SchoolView {
   readonly nearby: readonly NearbyView[];
   /** True until the school's record is read. */
   readonly loading: boolean;
+  /** The school's own page ("/schools/ks/…/", src/pages/slug.ts); absent until its record is read. */
+  readonly page?: string;
   /**
    * The season line: the school's closed, delayed, remote and early-dismissal
    * days this school year (data/season.ts); null or absent when the season
@@ -850,6 +853,7 @@ export function schoolView(input: ViewInput): SchoolView | null {
     facts: factsOf(record),
     nearby: nearbyOf(record, input.closings ?? null, now, replay, input.nearbyZones ?? NO_ZONES),
     loading: false,
+    page: schoolPath(record.state, shown, id),
     // A past day on the map is that day's: the season so far is not.
     season: replay === null ? seasonLine(input.season ?? null, record, now) : null,
     // A past day's card is not offered: the cards say what is current, as of when.

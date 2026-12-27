@@ -4,10 +4,12 @@
  * none of them and keeps public/robots.txt, LOCKED_ROBOTS, as it is.
  *
  * - /sitemap.xml, a sitemap index naming each sitemap with its lastmod;
- *   /sitemaps/schools-<n>.xml (SITEMAP_URLS a file), /sitemaps/districts-<n>.xml and
- *   /sitemaps/hubs-1.xml (the map, /schools/, each state and each state's private schools).
- *   A page's lastmod is the newest as-of time it shows (its JSON-LD dateModified); a page that
- *   shows none has none. A sitemap's lastmod is the newest of its pages'.
+ *   /sitemaps/states.xml (the map, /schools/, each state and each state's private schools), then
+ *   /sitemaps/districts-<st>.xml for each state, then /sitemaps/schools-<st>.xml: the pages that
+ *   lead to the rest first, and a search engine's report says how each state is read. One over
+ *   SITEMAP_URLS goes on in schools-<st>-2.xml.
+ *   A page's lastmod is when it last really changed (changes.ts; its JSON-LD dateModified); a page
+ *   whose time is unknown has none. A sitemap's lastmod is the newest of its pages'.
  * - robots.txt lets every crawler in, names the main AI crawlers in a group of their own so a
  *   later Disallow for "*" leaves them in, and names the sitemap.
  * - /llms.txt (llmstxt.org): what the site is, how its pages are laid out, and how to use and
@@ -30,9 +32,10 @@ import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
 import { lookupFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { Block } from './lines.ts';
-import { escapeHtml, gradesOf, isoOf, placeOf, SITE } from './render.ts';
+import { escapeHtml, gradesOf, isoOf, placeOf } from './render.ts';
 import type { SchoolEntry } from './render.ts';
 import {
+  SITE,
   ID_KEY_OTHER,
   ID_KEY_PUBLIC,
   idKey,
@@ -84,7 +87,7 @@ export function openRobots(): string {
   ].join('\n');
 }
 
-/** A page in a sitemap: its path and the newest as-of time it shows, if any. */
+/** A page in a sitemap: its path and when it last really changed, where that is known. */
 export interface SitemapPage {
   readonly path: string;
   readonly modified: Date | null;
@@ -115,7 +118,7 @@ function newest(pages: readonly SitemapPage[]): Date | null {
   return found;
 }
 
-/** The sitemaps of a group ("schools", "districts", "hubs"), SITEMAP_URLS pages a file. */
+/** The sitemaps of a group ("states", "districts-ks", "schools-ks"), SITEMAP_URLS pages a file. */
 export function sitemapFiles(group: string, pages: readonly SitemapPage[]): SitemapFile[] {
   const files: SitemapFile[] = [];
   for (let start = 0, n = 1; start < pages.length; start += SITEMAP_URLS, n++) {
@@ -125,7 +128,7 @@ export function sitemapFiles(group: string, pages: readonly SitemapPage[]): Site
         `<url><loc>${escapeXml(`${SITE}${path}`)}</loc>${modified === null ? '' : `<lastmod>${isoOf(modified)}</lastmod>`}</url>`,
     );
     files.push({
-      path: `sitemaps/${group}-${String(n)}.xml`,
+      path: `sitemaps/${group}${n === 1 ? '' : `-${String(n)}`}.xml`,
       text: `${XML}<urlset xmlns="${NS}">\n${urls.join('\n')}\n</urlset>\n`,
       urls: chunk.length,
       modified: newest(chunk),

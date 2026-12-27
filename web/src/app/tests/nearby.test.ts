@@ -42,14 +42,17 @@ afterEach(() => {
 
 describe('askPlace', () => {
   it('hands over the place, or null where there is none to have', () => {
+    // The page's own browser, here one without it, where none is handed in.
+    let own: unknown = 'none yet';
+    askPlace({}, (place) => (own = place));
+    expect(own).toBeNull();
     const answers: unknown[] = [];
     const ask = (from: Locator): void => {
-      askPlace({}, (place) => answers.push(place), from);
+      askPlace({}, (place) => answers.push(place), from.geolocation);
     };
     ask(locator('prompt', 'kansas-city').locator);
     ask(locator('prompt', 'error').locator);
-    ask({});
-    expect(answers).toEqual([{ lat: 39.0997, lon: -94.5786 }, null, null]);
+    expect(answers).toEqual([{ lat: 39.0997, lon: -94.5786 }, null]);
   });
 });
 

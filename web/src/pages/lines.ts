@@ -68,6 +68,13 @@ export interface Block {
   readonly generatedAt: string;
   /** The clock the lines and the time are told by. */
   readonly timeZone: string;
+  /**
+   * What of the lines a page's lastmod counts as a change (changes.ts): each posted row's day and
+   * what it says, '' for none; for a chance, its day.
+   */
+  readonly key: string;
+  /** A chance's chance of no school, 0 to 1. */
+  readonly chance?: number;
   /** A chance's one plain reason, as the panel says it under the chance, or null for none. */
   readonly reason?: string | null;
   /** A status's days, as its first sentence answers for them (copy-pages.ts answer); null for none posted. */
@@ -353,14 +360,18 @@ export function statusBlock(context: LiveContext, school: number, district: numb
   if (timeZone === null || at === null) return null;
   try {
     const status = statusAt(context, school, timeZone, at);
-    const rows: { day: LocalDate; line: string; status: StatusKey | null }[] = postedRows(
-      status,
-      format.localDay(at, timeZone),
-    ).map(({ day, row }) => ({
-      day,
-      line: rowLine(row, day, timeZone),
-      status: statusKey(row.status),
-    }));
+    const posted = postedRows(status, format.localDay(at, timeZone));
+    const rows: { day: LocalDate; line: string; status: StatusKey | null }[] = posted.map(
+      ({ day, row }) => ({
+        day,
+        line: rowLine(row, day, timeZone),
+        status: statusKey(row.status),
+      }),
+    );
+    const keys = posted.map(({ day, row }) => {
+      const { status: code, shiftMinutes, clockMinute, manual, reason } = row;
+      return [day, code, shiftMinutes, clockMinute, manual ? 1 : 0, reason].join(':');
+    });
     const shown = mapDay(at, timeZone);
     if (shown !== null && !rows.some((row) => row.day === shown)) {
       rows.push({ day: shown, line: pagesFormat.nothingPosted(shown), status: null });
@@ -373,6 +384,7 @@ export function statusBlock(context: LiveContext, school: number, district: numb
       generatedAt: closings.generated_at,
       timeZone,
       days: rows.map((row) => ({ day: row.day, status: row.status })),
+      key: keys.sort().join(' '),
     };
   } catch {
     // A zone or a value the formatters refuse: no status rather than a wrong one.
@@ -448,6 +460,8 @@ export function chanceBlock(
       at,
       generatedAt: predictions.generated_at,
       timeZone: outlook.timeZone,
+      key: forecast.day,
+      chance: forecast.noSchool,
       reason,
     };
   } catch {

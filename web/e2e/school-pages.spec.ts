@@ -31,6 +31,9 @@ import type { Page } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { Plugin, PreviewServer } from 'vite';
 
+import { copy } from '../src/copy';
+import { frontLinksCopy } from '../src/copy-front-links';
+import { nearCopy } from '../src/copy-pages';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import {
@@ -231,8 +234,8 @@ test.describe('the open site', () => {
 
   test('the sitemaps, robots.txt and llms.txt are served', async ({ request }) => {
     const index = await (await request.get(`${site}/sitemap.xml`)).text();
-    expect(index).toContain('<loc>https://snowlightmap.com/sitemaps/schools-1.xml</loc>');
-    const schools = await (await request.get(`${site}/sitemaps/schools-1.xml`)).text();
+    expect(index).toContain('<loc>https://snowlightmap.com/sitemaps/schools-ks.xml</loc>');
+    const schools = await (await request.get(`${site}/sitemaps/schools-ks.xml`)).text();
     expect(schools).toContain(`<loc>https://snowlightmap.com${EAST}</loc>`);
     const robots = await (await request.get(`${site}/robots.txt`)).text();
     expect(robots).toContain('User-agent: GPTBot\n');
@@ -317,22 +320,41 @@ test.describe('the open site', () => {
     await expect(page).toHaveTitle(
       /^Shawnee Mission Public Schools, KS: closings today and tomorrow, snow day chance \| Snowlight$/u,
     );
-    // A state's page and the list of states keep people: each has a button to the map of their area.
+    // And the map says whose page it is on: the district's own, once.
+    const canonical = page.locator('link[rel="canonical"]');
+    await expect(canonical).toHaveAttribute(
+      'href',
+      'https://snowlightmap.com/districts/ks/shawnee-mission-public-schools-2011640/',
+    );
+    // The lists stay, from wherever a person comes: each has a button to the map of their area.
     for (const address of ['/schools/ks/', '/schools/']) {
       await page.goto(`${site}${address}`);
-      await expect(page.getByRole('link', { name: 'Show my area' })).toHaveAttribute(
+      await expect(page.getByRole('link', { name: copy.map.locate })).toHaveAttribute(
         'href',
         '/?near',
       );
       expect(page.url()).toBe(`${site}${address}`);
     }
-    await page.getByRole('link', { name: 'Show my area' }).click();
+    await page.getByRole('link', { name: copy.map.locate }).click();
     // Nothing answers the question here: the map says to type a town instead.
-    await expect(page.locator('.search-input')).toHaveAttribute(
-      'placeholder',
-      'Type your town or ZIP code',
-      { timeout: 90_000 },
-    );
+    await expect(page.locator('.search-input')).toHaveAttribute('placeholder', nearCopy.typeTown, {
+      timeout: 90_000,
+    });
+    await expect(canonical).toHaveAttribute('href', 'https://snowlightmap.com/');
+    // The map's menu leads to them, state by state, down to a school, which opens in the map.
+    await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
+    await page.locator('aside.menu').getByRole('link', { name: frontLinksCopy.schools }).click();
+    await expect(page.locator('h2').first()).toHaveText(frontLinksCopy.schools);
+    await expect(page).toHaveURL(`${site}/schools/`);
+    await page.getByRole('link', { name: 'Kansas', exact: true }).click();
+    await expect(page.locator('h1')).toHaveText('School closings in Kansas');
+    await expect(page).toHaveURL(`${site}/schools/ks/`);
+    been.length = 0;
+    await page
+      .getByRole('link', { name: 'Shawnee Mission Public Schools', exact: true })
+      .last()
+      .click();
+    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?district=2011640`);
     await page.goto(`${site}${EAST}`);
     await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=201164001574`);
     // The map names the open school in the tab's title, as the school's own page does.
@@ -343,6 +365,10 @@ test.describe('the open site', () => {
     await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High', {
       timeout: 90_000,
     });
+    await expect(canonical).toHaveAttribute('href', `https://snowlightmap.com${EAST}`);
+    await page.goto(`${site}/?school=201164001574&privacy`);
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(canonical).toHaveAttribute('href', 'https://snowlightmap.com/?privacy');
     await context.close();
   });
 
@@ -411,7 +437,8 @@ test('the locked site serves no school page, list, sitemap, llms.txt or 404 page
     '/schools/',
     EAST,
     '/sitemap.xml',
-    '/sitemaps/schools-1.xml',
+    '/sitemaps/states.xml',
+    '/sitemaps/schools-ks.xml',
     '/llms.txt',
     '/schools/ks/names/sh.txt',
     '/schools/ids/2011640.txt',

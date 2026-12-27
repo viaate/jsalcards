@@ -34,6 +34,8 @@ web/test-results/
 web/public/data/
 # The live files the school pages are built with (web/scripts/fetch-live.mjs); never committed
 web/.live/
+# What the last build saw of each page, for its lastmod (web/src/pages/changes.ts); never committed
+web/.pages/
 web/playwright-report/
 web/blob-report/
 

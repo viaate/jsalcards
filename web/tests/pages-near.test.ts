@@ -365,6 +365,30 @@ describe('a district’s and a school’s page say what is closed near here', ()
     }
   });
 
+  it('moves no page’s lastmod for a closing near it, only the closed one’s own pages and its state’s', () => {
+    let kept: unknown = null;
+    const changed = (days: Readonly<Record<string, readonly MadeRow[]>>): string[] => {
+      let paths: string[] = [];
+      road(days, {
+        seen: kept,
+        keep: (seen, pages) => {
+          kept = JSON.parse(JSON.stringify(seen));
+          paths = pages.map(({ path }) => path);
+        },
+      });
+      return paths.sort();
+    };
+    expect(changed({})).toEqual([]);
+    const own = [
+      '/districts/mo/mile-5-district-2900006/',
+      '/schools/mo/',
+      `/schools/mo/mile-5-school-${idsOf(ROAD)[5] ?? ''}/`,
+    ];
+    expect(changed({ [TODAY]: [{ school: 5, status: 0 }] })).toEqual(own);
+    expect(changed({ [TODAY]: [{ school: 5, status: 0 }] })).toEqual([]);
+    expect(changed({})).toEqual(own);
+  });
+
   it('puts a charter or online school’s own district last, where too few others are near', () => {
     const files = road({});
     // Eight others within reach: neither is named, though both are nearest.
