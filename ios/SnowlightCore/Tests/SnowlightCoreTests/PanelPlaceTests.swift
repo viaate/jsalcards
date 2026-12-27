@@ -139,10 +139,10 @@ final class PanelPlaceTests: XCTestCase {
     }
 
     /// A window with room for the drawn rest keeps it: the iPhone 17 Pro (62 at its top) and the
-    /// closed Duo (0), at every rest. A shorter one rests the panel lower, by what the callout (38
-    /// high, 30 over the dot) needs under the top: the open Duo on its side, where the dot would
+    /// closed Duo (0), at every rest. A shorter one has the dot lower, by what the callout (38
+    /// high, 30 over the dot) needs under the top, and the panel only where less than 100 of map would be left under the dot: the open Duo on its side, where the dot would
     /// stand above the window, and a small iPhone, where the callout would reach the time.
-    func testAShortWindowRestsThePanelLowerSoTheCalloutHasRoom() throws {
+    func testAShortWindowHasTheCalloutClearAndThePanelNoLowerThanItMustBe() throws {
         let rests = [MySchoolModel.PanelRest.statusOnly, .details, .chance]
         for rest in rests {
             let phone = try XCTUnwrap(panelPlace(shape: .bottomBar, rest: rest, windowHeight: 874, bottomInset: 83, safeWidth: 402))
@@ -157,7 +157,7 @@ final class PanelPlaceTests: XCTestCase {
         XCTAssertEqual(open.markerY, 4)
         XCTAssertEqual(
             open.clear(ofTop: 0),
-            PanelPlace(rest: 217, markerX: 175, markerY: 76, margin: 20, trailing: 20, grabberCentre: 433.5,
+            PanelPlace(rest: 176, markerX: 175, markerY: 76, margin: 20, trailing: 20, grabberCentre: 433.5,
                        calloutFrom: 16, calloutTo: 851)
         )
         for (height, top, bottom) in [(812.0, 50.0, 83.0), (667, 20, 49), (669, 24, 83)] {
@@ -165,10 +165,15 @@ final class PanelPlaceTests: XCTestCase {
                 let drawn = try XCTUnwrap(panelPlace(shape: .bottomBar, rest: rest, windowHeight: height, bottomInset: bottom, safeWidth: 375))
                 let kept = drawn.clear(ofTop: top)
                 XCTAssertGreaterThanOrEqual(kept.markerY - 30 - 38, top + 8, "\(height), \(rest)")
-                XCTAssertEqual(kept.rest - kept.markerY, drawn.rest - drawn.markerY)
+                XCTAssertGreaterThanOrEqual(kept.rest - kept.markerY, 100, "\(height), \(rest)")
+                XCTAssertGreaterThanOrEqual(kept.rest, drawn.rest, "\(height), \(rest)")
+                XCTAssertTrue(kept.rest == drawn.rest || kept.rest - kept.markerY == 100, "\(height), \(rest)")
                 XCTAssertLessThan(kept.rest, height / 2, "\(height), \(rest)")
             }
         }
+        // On the smallest iPhone the phrase of "How cooked are you" is over the tab bar on a storm evening.
+        let small = try XCTUnwrap(panelPlace(shape: .bottomBar, rest: .chance, windowHeight: 667, bottomInset: 49, safeWidth: 375))
+        XCTAssertEqual(small.clear(ofTop: 20).rest, 196)
     }
 
     /// The season card M1 draws (no chance card, no strip) lands where the build spec

@@ -964,8 +964,9 @@ Where the panel rests and where the dot sits come from the room alone, through
   area). `panelShape(outsideScreen:widthClass:)` takes the same two inputs as
   `SideControls`.
 - **`PanelPlace.clear(ofTop:)`** keeps the dot and its callout in the window where one is too short for the
-  drawn rest: the panel rests as much lower as the callout needs to stand 8 under the safe
-  area's top: on a 375 x 812 pt iPhone the callout would else reach the time, and in a window 669 pt
+  drawn rest: the dot stands as much lower as the callout needs to be 8 under the safe
+  area's top, and the panel only where less than 100 pt of map would be left between the two, the least that is drawn over the
+  tab bar; so on the smallest iPhone the phrase of "How cooked are you" is over the tab bar on a storm evening. On a 375 x 812 pt iPhone the callout would else reach the time, and in a window 669 pt
   high whose panel does not float the dot would stand above it (`PanelPlaceTests`). The 17 Pro and the closed Duo keep their places. My School's content keeps
   to the readable column there (rule 10), as Call it's does.
 - **`panelPlace(shape:details:windowHeight:bottomInset:safeWidth:)`** gives the panel's rest,
