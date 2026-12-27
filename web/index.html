@@ -998,17 +998,23 @@
       @media (max-width: 374px) {
         .legend {
           display: grid;
+          grid-template-rows: repeat(2, minmax(16px, auto));
           grid-template-columns: auto auto;
           justify-content: start;
           padding-bottom: calc((var(--control-height) - 16px) / 2);
         }
       }
 
+      /*
+        As tall as its word from the first: the page can be painted with a key's
+        mark in and its word, or the keys after it, still on their way.
+      */
       .legend li {
         display: flex;
         flex: none;
         gap: var(--key-gap);
         align-items: center;
+        min-height: 16px;
       }
 
       /*
@@ -1030,6 +1036,13 @@
 
       .legend li:nth-child(3) {
         width: calc(10px + var(--key-gap) + 3.64em);
+      }
+
+      /* The third stands under the first there: their column is its width before it is in. */
+      @media (max-width: 374px) {
+        .legend li:nth-child(1) {
+          width: calc(10px + var(--key-gap) + 3.64em);
+        }
       }
 
       .legend:has(.count) li {

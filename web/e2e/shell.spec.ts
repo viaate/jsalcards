@@ -10,6 +10,8 @@
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -657,6 +659,60 @@ async function box(page: Page, selector: string): Promise<Box> {
   return found;
 }
 
+/**
+ * Records every layout shift of `page` from its first frame: what moved, and from where to where.
+ * What moved is read as it moves: later the page may have taken it away.
+ */
+async function recordShifts(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const shifts: string[] = [];
+    (window as unknown as { __shifts: string[] }).__shifts = shifts;
+    const place = ({ x, y, width, height }: DOMRectReadOnly): string =>
+      `${String(width)}x${String(height)} at ${String(x)},${String(y)}`;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const { value, sources } = entry as unknown as {
+          value: number;
+          sources: {
+            node?: Node | null;
+            previousRect: DOMRectReadOnly;
+            currentRect: DOMRectReadOnly;
+          }[];
+        };
+        const moved = sources.map(
+          ({ node, previousRect, currentRect }) =>
+            `${node?.nodeName ?? '?'} "${node?.textContent?.trim() ?? ''}" from ${place(previousRect)} to ${place(currentRect)}`,
+        );
+        shifts.push(`${String(value)}: ${moved.join(' | ')}`);
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+}
+
+/** The layout shifts recorded so far (recordShifts). */
+async function shiftsOf(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __shifts: string[] }).__shifts);
+}
+
+/** Waits until the page as it is has been painted, told of in a turn of its own. */
+async function painted(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => performance.getEntriesByName('first-contentful-paint').length > 0,
+    null,
+    { timeout: 60_000 },
+  );
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            setTimeout(resolve);
+          });
+        });
+      }),
+  );
+}
+
 test.describe('first paint, before any script', () => {
   for (const viewport of VIEWPORTS) {
     test(`paints the ground, outline, search pill and wordmark with no JavaScript (${viewport.name})`, async ({
@@ -896,21 +952,7 @@ test.describe('first paint, before any script', () => {
       for (const delay of [300, 1500]) {
         const context = await newContext(browser, viewport);
         const page = await context.newPage();
-        await page.addInitScript(() => {
-          const shifts: string[] = [];
-          (window as unknown as { __shifts: string[] }).__shifts = shifts;
-          new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) {
-              const { value, sources } = entry as unknown as {
-                value: number;
-                sources: { node?: Node | null }[];
-              };
-              shifts.push(
-                `${String(value)} ${sources.map((source) => source.node?.textContent?.trim() ?? '?').join(' | ')}`,
-              );
-            }
-          }).observe({ type: 'layout-shift', buffered: true });
-        });
+        await recordShifts(page);
         await page.route(/\.woff2$/, async (route) => {
           await new Promise((resolve) => setTimeout(resolve, delay));
           await route.continue().catch(() => undefined);
@@ -921,10 +963,7 @@ test.describe('first paint, before any script', () => {
         });
         await page.waitForTimeout(500);
         const label = `${viewport.name}, font after ${String(delay)} ms`;
-        expect(
-          await page.evaluate(() => (window as unknown as { __shifts: string[] }).__shifts),
-          label,
-        ).toEqual([]);
+        expect(await shiftsOf(page), label).toEqual([]);
         // Set in Geist, every word fits the slot its key keeps.
         const overflow = await page.evaluate(() =>
           [...document.querySelectorAll('ul.legend li')].map((item) => {
@@ -937,6 +976,72 @@ test.describe('first paint, before any script', () => {
           expect(past, `${label}: ${overflow.join(', ')}`).toBeLessThanOrEqual(0.5);
         await context.close();
       }
+    }
+  });
+
+  test('the page painted before all of it has come: what is on the screen keeps its place', async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    const html = await (await request.get('/')).text();
+    // A browser paints what it has of a page. Cut after each tag of the bar and the key, with the
+    // rest sent only once that much is on the screen.
+    const from = html.indexOf('<header class="bar"');
+    const to = html.indexOf('</ul>', html.indexOf('<ul class="legend"'));
+    expect(from).toBeGreaterThan(0);
+    const cuts = [...html.slice(from, to).matchAll(/>/g)].map(({ index }) => from + index + 1);
+    expect(cuts.length).toBeGreaterThan(30);
+
+    let cut = 0;
+    let sendRest = (): void => undefined;
+    const server = createServer((asked, response) => {
+      const url = asked.url ?? '/';
+      if (url === '/') {
+        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        response.write(html.slice(0, cut));
+        sendRest = () => {
+          response.end(html.slice(cut));
+        };
+      } else if (url.endsWith('.woff2')) {
+        void request.get(url).then(async (font) => {
+          response.writeHead(200, { 'content-type': 'font/woff2' });
+          response.end(await font.body());
+        });
+      }
+      // The scripts never come, so the page stays the one that was served.
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      for (const viewport of [
+        DESKTOP,
+        PHONE,
+        // The narrowest phones: the key on two lines.
+        { ...PHONE, name: 'phone 360x740', width: 360, height: 740 },
+      ]) {
+        const context = await newContext(browser, viewport);
+        const page = await context.newPage();
+        await recordShifts(page);
+        const moved: string[] = [];
+        for (cut of cuts) {
+          await page.goto(`http://127.0.0.1:${String(port)}/`, { waitUntil: 'commit' });
+          await painted(page);
+          sendRest();
+          await page.waitForFunction(() => document.readyState !== 'loading');
+          await painted(page);
+          for (const shift of await shiftsOf(page))
+            moved.push(`cut after ${html.slice(Math.max(from, cut - 40), cut)}: ${shift}`);
+        }
+        expect(moved, viewport.name).toEqual([]);
+        await expect(page.locator('ul.legend li')).toHaveText(
+          STATUS_KEYS.map((key) => copy.status[key]),
+        );
+        await context.close();
+      }
+    } finally {
+      server.closeAllConnections();
+      server.close();
     }
   });
 
