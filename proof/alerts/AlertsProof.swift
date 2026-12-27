@@ -144,6 +144,10 @@ final class AlertsProof: XCTestCase {
         XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 20), "the app's own question of age, \(name)")
         sleep(1)
         shot("age-\(name)")
+        if name != "large" {
+            let notNow = app.buttons["Not now"].firstMatch
+            XCTAssertTrue(notNow.exists && notNow.frame.maxY <= app.frame.maxY, "the whole of Not now is on the screen, \(name): \(notNow.frame) in \(app.frame)")
+        }
         pick("1990")
         shot("age-\(name)-picked")
     }
