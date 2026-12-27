@@ -2227,13 +2227,13 @@ func namedPoints(for picture: String) -> [NamedPoint] {
         points.append(NamedPoint(x: 40, y: 22, expect: .near(Wanted.pageLight, 8), what: "the Light tile " + Wanted.pageLight.hex, judged: placesMeasuredHere))
         points.append(NamedPoint(x: 72, y: 22, expect: .near(Wanted.pageDark, 8), what: "the Dark tile " + Wanted.pageDark.hex, judged: placesMeasuredHere))
         // No Outside screen row on an iPhone: under the Appearance row, which ends at about
-        // 30%, the page down x 50% from 37% to 41%, between two of the page's last lines, where the
+        // 30%, the page down x 60% from 37% to 41%, between two of the page's last lines, where the
         // row's second tile would be. On
         // light-settings-forced-row, where the tour shows the row on this iPhone, the same
         // run must fail: the negative sample that shows it can.
         let forced = picture == "light-settings-forced-row"
         points.append(NamedPoint(
-            x: 50, y: 37, expect: .near(page.shade, 8),
+            x: 60, y: 37, expect: .near(page.shade, 8),
             what: forced
                 ? "the row forced on (a negative sample): the 'no Outside screen row' run must fail here"
                 : "no Outside screen row: the page all the way down to 41%",

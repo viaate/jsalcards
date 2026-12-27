@@ -509,7 +509,7 @@ left and the top:
 | `<look>-map` (no school picked), `<look>-map-offline`, `-updated`, `-unreached` (nothing on the map, and why) | 91%, 52% | the map's ground within 8, at the Atlantic: `mapBg` light, `#000000` dark. That it is the map of the whole country its facts say |
 | `<look>-myschool`, `-callit` (no school picked) | the boxes from 42% to 58% across: 39% to 43%, 46% to 51%, 56% to 59% | at least 40, 60 and 60 from the `page` color: the tab's glyph, its words, the button that opens Pick |
 | settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
-| settings but `-saved` and `-install` | x 50%, every point from 37% to 41% | the `page` color: no Outside screen row on an iPhone |
+| settings but `-saved` and `-install` | x 60%, every point from 37% to 41% | the `page` color: no Outside screen row on an iPhone |
 | `light-settings-saved` (two schools saved, R36d) | 40%, 46% and 72%, 46%; x 5% to 50%, some point from 18% to 22% and from 25% to 29% | the two tiles, under the Saved schools section; at least 60 from the `page` color: the two schools' rows drawn |
 | `light-settings-install` (the `map` job: the same, and when this copy stops opening) | as `-saved`; and x 14% to 50%, some point from 71% to 75%, from 76% to 79% and from 83% to 88% | the same; and at least 60 from the `page` color: the line, the button under it and the last row's words |
 | every `<look>-settings*` on the iPhone, at its last row | the boxes from 19, 434 to 20, 448 pt and from 66, 445 to 330, 460 pt; lower where more stands over the last lines: on `-first` 53, `-forced-row` 141.5, `-saved` and `-picture` 196, `-install` 294 | at least 16 from the `page` color: the thin ring round the app's mark; at most 170 from it: the two links, no stronger than `ink2` |
@@ -2028,7 +2028,7 @@ page, and on the `map` job `light-search-saved`, `dark-search-saved` and, in the
 `light-search-open-saved` (`-tour.schools storm -tour.recent shown`: three schools saved, with their days, and three
 opened before); no tour launch reads the site's list.
 
-**The UI tests** (`UITests/SchoolsTapTests.swift`, eleven, on the `ui` job, in the map's group, which
+**The UI tests** (`UITests/SchoolsTapTests.swift`, twelve, on the `ui` job, in the map's group, which
 has the time for them) do it by hand: Pick opens, a made-up name is typed, its school tapped,
 Continue lands on My School and Settings lists it as home; in Search a tap opens a school's page, which
 offers it as home or saved, then, saved, as home only, and changes nothing when it is closed; with the field emptied again the school opened
@@ -2504,7 +2504,7 @@ clock again each time it is shown, so tiles that 9 PM has closed are never drawn
 
 Two more states are for the pictures of friends, on the same Monday at 88% (`tour-callit-sure`), when no flakes can go on: `unpicked` and `sure`.
 
-Seven UI tests (`UITests/CallItTapTests.swift`) tap on those states with a finger: the other tile takes the pick and costs no flakes; the "?" opens How it works with "no cash value" in view, and All rules behind it; an amount brings its button,
+Nine UI tests (`UITests/CallItTapTests.swift`) tap on those states with a finger: the other tile takes the pick and costs no flakes; the "?" opens How it works with "no cash value" in view, and All rules behind it; an amount brings its button,
 100 go on Closed and leave the balance, the other tile is no button meanwhile, and sold they are back; Monday's wrong Closed keeps its card
 through Tuesday's pick, and "My school was closed" in the opened card gives back the 100 that an old game had on it; "Yes" answers the question, and the win stands in its place;
 under Monday's card the button of an amount chosen, and the line under it, end over the tab bar; and at the largest text size every button of the page is inside the
