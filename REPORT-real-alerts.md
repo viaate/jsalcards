@@ -12,7 +12,7 @@ side/real-join holds my work up to `be326a0`. After that come:
 
 ## The checks
 
-On `67a70d3` these are green: CI, iOS core, ui, map, app (Xcode 26.6), duo and all four proof jobs. **app (xcode-27) was still running when I wrote this**; it was green on `be326a0`. `ae35953` only takes the proof away and changes nothing under `ios/`, so no checks ran on it. All six pushes with checks are used.
+On `67a70d3` these are green: CI, iOS core, ui, map, both app builds (Xcode 26.6 and 27), duo and all four proof jobs. `ae35953` only takes the proof away and changes nothing under `ios/`, so no checks ran on it. All six pushes with checks are used.
 
 ## What is true now, and how it was shown
 
