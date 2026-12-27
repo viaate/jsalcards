@@ -67,14 +67,12 @@ def _lend(root: Path, monkeypatch: pytest.MonkeyPatch, lines: Sequence[str] | No
 
 def _config(sha256: str | None) -> PredictConfig:
     """The pass's settings with the files on (``None``: off)."""
-    if sha256 is None:
-        return world.CONFIG
-    return world.CONFIG.model_copy(
-        update={
-            "serve": world.CONFIG.serve.model_copy(update={"habits": True}),
-            "own_part": world.CONFIG.own_part.model_copy(update={"sha256": sha256}),
-        }
-    )
+    update: dict[str, object] = {
+        "serve": world.CONFIG.serve.model_copy(update={"habits": sha256 is not None})
+    }
+    if sha256 is not None:
+        update["own_part"] = world.CONFIG.own_part.model_copy(update={"sha256": sha256})
+    return world.CONFIG.model_copy(update=update)
 
 
 # --- the files ------------------------------------------------------------------------------------

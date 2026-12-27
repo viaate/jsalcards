@@ -111,9 +111,9 @@ def _ruled(folder: Path) -> Path:
     """The committed config as a file in ``folder``, with the day after a winter closing as ruled
     on Dec 25, 2026 (``model.day_after_high``): the story's Missouri numbers here are that ruling's,
     whatever January makes of it. They are the model's without any district's own history and
-    without a state's own level too (no ``own_part`` block): the story with those is told in
-    ``test_own_serve`` and ``test_state_levels``. CI's own drill (ci.yml) runs the committed file
-    as it is."""
+    without a state's own level too (no ``own_part`` block, and so no habit files): the story with
+    those is told in ``test_own_serve``, ``test_state_levels`` and ``test_habits``. CI's own drill
+    (ci.yml) runs the committed file as it is."""
     text = CONFIG_PATH.read_text(encoding="utf-8")
     start = text.index("\n  day_after_high:\n")
     head, block = text[:start], text[start:]
@@ -129,6 +129,9 @@ def _ruled(folder: Path) -> Path:
         )
         assert found == 1
     text, found = re.subn(r"^own_part:\n(?:[ #].*\n|\n)*", "", head + block, flags=re.MULTILINE)
+    assert found == 1
+    # The files of how easily each district closes stand in that block's file.
+    text, found = re.subn(r"^  habits: \S+$", "  habits: false", text, flags=re.MULTILINE)
     assert found == 1
     path = folder / "predict.yaml"
     path.write_text(text, encoding="utf-8")
