@@ -17,5 +17,7 @@
 	</array>
 	<key>SnowlightGroup</key>
 	<string>group.$(SNOWLIGHT_APP_ID)</string>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 </dict>
 </plist>

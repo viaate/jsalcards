@@ -122,6 +122,13 @@ extension PanelPlace {
         }
         return rest + 2 * Bands.length(Band.panelCorner)
     }
+
+    /// Whether that point of the map is seen: beside the panel that floats over it, or over the panel's top edge, until
+    /// that panel is first taken off its rest. VoiceOver finds the school's callout only while its marker is there.
+    public func sees(x: Double, y: Double, isFree: Bool) -> Bool {
+        let foot = floating == nil && !isFree ? rest : Double.infinity
+        return x >= (floating?.end ?? 0) && x <= calloutTo + Bands.length(Band.calloutEdge) && y >= 0 && y <= foot
+    }
 }
 
 extension PanelPlace {

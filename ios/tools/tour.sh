@@ -490,10 +490,10 @@ if [ "$TOUR_SET" = map ]; then
   check_facts dark-map-state
   # The live map (R36), in both looks: the lights of a made-up storm of 291 schools, the key with
   # its counts, the day pill, the two buttons and the chosen school's marker, from the fixture
-  # tour-map-lights (Tour/TourMap.swift), with no request.
-  shoot light light-map-lights map diff -tour.camera national -tour.lights storm
+  # tour-map-lights (Tour/TourMap.swift), with no request; over the dots of every other school (-tour.dots).
+  shoot light light-map-lights map diff -tour.camera national -tour.lights storm -tour.dots shown
   check_facts light-map-lights
-  shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm
+  shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm -tour.dots shown
   check_facts dark-map-lights
   # The map of tomorrow's chances (the layers button's second choice), round the same storm the evening before it.
   for mode in light dark; do
@@ -552,6 +552,28 @@ if [ "$TOUR_SET" = map ]; then
     shoot "$mode" "$mode-map-quiet" map diff -tour.camera national -tour.lights quiet
     check_facts "$mode-map-quiet"
   done
+  # Every school is a dot at every zoom (Map/SchoolDots.swift): a quiet day, the country drawn by its schools alone, and
+  # the town round the school, both from a made-up country's 30,000 (-tour.dots). Each held to the words of the same
+  # screen with none.
+  for mode in light dark; do
+    WORDS_OF=$mode-map-quiet
+    shoot "$mode" "$mode-map-dots" map diff -tour.camera national -tour.lights quiet -tour.dots shown
+    check_facts "$mode-map-dots"
+  done
+  status_bar_at "10:12"
+  for mode in light dark; do
+    WORDS_OF=$mode-myschool-nothing
+    shoot "$mode" "$mode-myschool-dots" myschool diff -tour.fixture tour-nothing-town -tour.lights town -tour.dots shown
+    echo "--- $mode-myschool-dots.facts.txt"; cat "$OUT/words/$mode-myschool-dots.facts.txt" 2>/dev/null || true
+    for want in "map views made: 1" "network requests: 0" "map: idle"; do
+      if ! grep -qxF "$want" "$OUT/words/$mode-myschool-dots.facts.txt" 2>/dev/null; then
+        echo "::error::'$mode-myschool-dots': the facts do not say '$want'."
+        FAILED=1
+      fi
+    done
+  done
+  WORDS_OF=""
+  status_bar_at "6:55"
   # The map with nothing on it, and the one line that says why (lead, Dec 25, 2026): no network and nothing ever
   # read, no network with a file from before, and the data out of reach. In both looks, and two in the open
   # Duo's room, where the map with no school picked is too.
@@ -751,6 +773,10 @@ if [ "$TOUR_SET" = map ]; then
   larger light-myschool-now-chance -tour.fixture tour-now-chance -tour.read live
   status_bar_at "10:12"
   larger light-myschool-now-nothing -tour.fixture tour-now-nothing
+  # Last, since it needs a copy of the app of its own: the archive's dots over the network.
+  # shellcheck source-path=SCRIPTDIR source=archive.sh
+  . "$(dirname "$0")/archive.sh"
+  archive_picture
   exit $FAILED
 fi
 

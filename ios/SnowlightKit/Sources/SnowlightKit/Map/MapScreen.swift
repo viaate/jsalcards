@@ -106,7 +106,7 @@ struct MapScreen: View {
             .allowsHitTesting(false)
             if let live = live, live.school != nil, let name = name, let room = nameRoom {
                 GeometryReader { _ in
-                    MapHomeName(callout: live.name(name), room: room, spot: host.homeSpot)
+                    MapHomeName(callout: live.name(name), room: room, host: host)
                 }
                 .ignoresSafeArea()
             }

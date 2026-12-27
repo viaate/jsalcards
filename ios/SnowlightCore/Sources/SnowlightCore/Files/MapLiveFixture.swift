@@ -143,3 +143,33 @@ extension MapLiveInput {
         return SchoolPoints(directory: directory, longitudes: longitudes, latitudes: latitudes, districts: districts)
     }
 }
+
+/// The places of a made-up country's schools, for the picture tour's dots (ios/tools/make-tour-schools.mjs): four bytes a
+/// school, its longitude and its latitude each as a 65,535th part of the way across a box round the lower 48 states,
+/// little-endian. A place is right to about a hundred meters.
+extension SchoolPoints {
+    /// The box, in millionths of a degree.
+    static let madeUpWest = -125_000_000
+    static let madeUpEast = -66_000_000
+    static let madeUpSouth = 24_000_000
+    static let madeUpNorth = 50_000_000
+
+    /// The schools the bytes hold, or nil for bytes that hold none.
+    public static func decode(madeUp data: Data) -> SchoolPoints? {
+        let bytes = [UInt8](data)
+        guard !bytes.isEmpty, bytes.count % 4 == 0 else {
+            return nil
+        }
+        func across(_ at: Int, _ from: Int, _ to: Int) -> Int32 {
+            let part = Int(bytes[at]) | Int(bytes[at + 1]) << 8
+            return Int32(from + (to - from) * part / 65_535)
+        }
+        let starts = stride(from: 0, to: bytes.count, by: 4)
+        return SchoolPoints(
+            directory: DirectoryStamp(generatedOn: "2027-01-10", schools: bytes.count / 4, districts: 0),
+            longitudes: starts.map { across($0, madeUpWest, madeUpEast) },
+            latitudes: starts.map { across($0 + 2, madeUpSouth, madeUpNorth) },
+            districts: Array(repeating: -1, count: bytes.count / 4)
+        )
+    }
+}

@@ -8,9 +8,9 @@
 // It is the one full-bleed surface (R15 rule 2): it runs to every edge of the window,
 // under the status bar, the system's bars and, on the closed iPhone Duo, its side column
 // (M1 2.5, D2). A hand moves the live map as it does the Map tab's (Map/MapHost.swift): on the open Duo right
-// here, and over a panel at the window's foot through that page's scroll (Map/MapPad.swift). The school's marker,
-// its stem and its callout then go with the map, frame by frame, and one round button takes it back. All
-// but that button and the callout is hidden from VoiceOver (M1 6.1).
+// here, and over a panel at the window's foot through that page's scroll (Map/MapPad.swift). The map then carries the
+// school's marker, its stem and its callout as they are drawn here, in the very frame (Map/MapCarried.swift), and one
+// round button takes it back. All but that button and the callout is hidden from VoiceOver (M1 6.1).
 //
 // The map's look follows the app's look through the pairing the app ships with (State/
 // MapLook.swift: matched, the pale map in the light look and the dark map in the dark). The
@@ -84,14 +84,14 @@ struct MapWindow: View {
             }
             if let form = marker, mapKnowsSchool {
                 if let host = mapBehind {
-                    // A hand may have moved the map: the marker goes with it.
-                    OverMovedMap(track: host.track, from: place.calloutFrom, to: place.calloutTo) { isMoved, marker in
-                        if !isMoved || marker != nil {
-                            school(form, on: marker)
-                        }
+                    // Under a hand it goes with the map: under the panel and out of the window, as the map does, and VoiceOver
+                    // passes over it once it is out of sight.
+                    MapCarried(by: host, place: place, isFree: isFree) {
+                        school(form)
                     }
+                    .allowsHitTesting(false)
                 } else {
-                    school(form, on: nil)
+                    school(form)
                 }
             }
             if place.floating != nil && mapBehind != nil {
@@ -124,11 +124,9 @@ struct MapWindow: View {
         }
     }
 
-    /// The school's marker: at the panel's own point for it or, over a map that a hand has moved, where the
-    /// school has gone. There it slides under the panel and out of the window as the map does, and VoiceOver
-    /// passes over it once it is out of sight.
-    private func school(_ form: MySchoolModel.CalloutForm, on moved: MovedMarker?) -> some View {
-        let point = CGPoint(x: moved?.x ?? place.markerX, y: moved?.y ?? place.markerY)
+    /// The school's marker, at the panel's own point for it, with the friends round it.
+    private func school(_ form: MySchoolModel.CalloutForm) -> some View {
+        let point = CGPoint(x: place.markerX, y: place.markerY)
         return ZStack(alignment: .topLeading) {
             if !friendsRing.isEmpty {
                 FriendsRing(ring: friendsRing, at: point, room: place.floating == nil ? CGFloat(place.rest) - point.y : CGFloat.infinity)
@@ -137,19 +135,11 @@ struct MapWindow: View {
                 form: form,
                 callout: callout,
                 at: point,
-                from: CGFloat(moved?.calloutFrom ?? place.calloutFrom),
-                to: CGFloat(moved?.calloutTo ?? place.calloutTo)
+                from: CGFloat(place.calloutFrom),
+                to: CGFloat(place.calloutTo)
             )
         }
         .allowsHitTesting(false)
-        .accessibilityHidden(moved.map { at in !isSeen(at) } ?? false)
-    }
-
-    /// Whether a marker is on the part of the map that no panel covers.
-    private func isSeen(_ marker: MovedMarker) -> Bool {
-        let edge = Bands.length(Band.calloutEdge)
-        let foot = place.floating == nil && !isFree ? place.rest : Double.infinity
-        return marker.x >= (place.floating?.end ?? 0) && marker.isSeen(width: place.calloutTo + edge, foot: foot)
     }
 
     /// Where the card of a school tapped on the open Duo's map stands: beside the panel, under the
@@ -175,20 +165,6 @@ struct MapWindow: View {
         case .dark:
             return ResolvedAppearance.dark
         }
-    }
-}
-
-/// What a page draws over a map that a hand may have moved: the one view that hears of the map's frames, so
-/// that none of the page is made again for them. Handed whether the map is away from the page's own point for the
-/// school, and where the marker then stands, nil once it has left the map.
-private struct OverMovedMap<Content: View>: View {
-    @ObservedObject var track: MapTrack
-    let from: Double
-    let to: Double
-    @ViewBuilder let content: (Bool, MovedMarker?) -> Content
-
-    var body: some View {
-        content(track.sight != nil, track.marker(from: from, to: to))
     }
 }
 

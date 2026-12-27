@@ -162,6 +162,10 @@ public struct RootView: View {
             behind?.show(lights)
             Tour.hearTaps(on: host, behind)
         }
+        if let points = Tour.dots {
+            host?.know(points)
+            behind?.know(points)
+        }
         _mapHost = State(initialValue: host)
         _panelHost = State(initialValue: behind)
         #endif

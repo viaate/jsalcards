@@ -22,7 +22,7 @@ enum Heard {
         if let result = model.result {
             all.append(result.words.drawnString)
             all += [result.next?.drawnString].compactMap { $0 }
-            all += [result.saysClosed, result.send?.button].compactMap { $0.map(button) }
+            all += [result.saysClosed.map(button), result.usedClosed.map { $0.drawnString + ", dimmed, button" }, result.send.map { button($0.button) }].compactMap { $0 }
         }
         if let question = model.question {
             all.append(question.asks.drawnString)

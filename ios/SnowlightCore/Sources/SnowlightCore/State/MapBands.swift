@@ -1,7 +1,8 @@
 // Every length of what floats over the map, in points, as the approved draft-3 map draws it
 // (design/app/premium/d3t/map-full-light.html, "MF" below, and d3t/app.css, "CSS"). The map
 // itself has its own sizes in its styles (ios/tools/export-style.mjs row 6). The views read
-// this table; none holds a length of its own. My School's lengths are Bands.swift's.
+// this table; none holds a length of its own. My School's lengths are Bands.swift's. Where each of them stands
+// over the one map of My School is MapChromePlace.swift's.
 
 /// The names of the lengths.
 public enum MapBand: Equatable, Hashable, Sendable, CaseIterable {
@@ -58,6 +59,10 @@ public enum MapBand: Equatable, Hashable, Sendable, CaseIterable {
     case keyLineGap
     /// A status's mark. MF:20.
     case mark
+    /// The key's bottom, above the top edge of My School's panel let down: 697 less 670, in the picture of the one screen.
+    case keyAbovePanel
+    /// The top of the map's credit, on one line, above that edge: 697 less 676.
+    case creditAbovePanel
 }
 
 /// The table.
@@ -125,7 +130,16 @@ public enum MapBands {
             return 6
         case .mark:
             return 9
+        case .keyAbovePanel:
+            return 27
+        case .creditAbovePanel:
+            return 21
         }
+    }
+
+    /// The top of the second round button, the arrow back to the school, under the layers button at `layers`.
+    public static func arrowTop(under layers: Double) -> Double {
+        return layers + length(MapBand.button) + length(MapBand.buttonGap)
     }
 
     /// The pill's top, from the window's top, where the safe area starts at `safeTop`. Where that is a mere bar, 20 on a

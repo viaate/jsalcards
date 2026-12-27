@@ -5,7 +5,7 @@ import XCTest
 final class MapSheetPlaceTests: XCTestCase {
     /// The phones the app runs on, held upright, each with its tab bar's inset, or the closed Duo's own and its
     /// side controls'; and the top of its safe area.
-    private struct Phone {
+    struct Phone {
         let shape: PanelShape
         let width: Double
         let height: Double
@@ -21,7 +21,7 @@ final class MapSheetPlaceTests: XCTestCase {
         }
     }
 
-    private static let phones: [Phone] = [
+    static let phones: [Phone] = [
         Phone(shape: .bottomBar, width: 375, height: 667, top: 20, bottom: 49),
         // The smallest, if its tab bar takes as much as the others'.
         Phone(shape: .bottomBar, width: 375, height: 667, top: 20, bottom: 83, least: 2),
@@ -38,9 +38,15 @@ final class MapSheetPlaceTests: XCTestCase {
         Phone(shape: .outsideUnder, width: 466, height: 678, top: 0, bottom: 34, trailing: 84),
     ]
 
-    private func place(on phone: Phone, head: Double = MapSheetPlace.head, rows: [Double]) -> MapSheetPlace {
+    private func place(on phone: Phone, head: Double = MapSheetPlace.head, rows: [Double], low: Double? = nil) -> MapSheetPlace {
         return mapSheetPlace(shape: phone.shape, windowWidth: phone.width, windowHeight: phone.height, bottom: phone.bottom,
-                             trailing: phone.trailing, head: head, rows: rows, buttonsFoot: phone.buttons)
+                             trailing: phone.trailing, head: head, rows: rows, buttonsFoot: phone.buttons, low: low)
+    }
+
+    /// My School's list, let down to its one row and not to its title.
+    private func placeOverRow(on phone: Phone, schools: Int) -> MapSheetPlace {
+        let low = PanelHeights.lowered(row: PanelRow.height(box: 0), windowHeight: phone.height, bottomInset: phone.bottom)
+        return place(on: phone, rows: rows(schools), low: low)
     }
 
     /// The rows of so many saved schools: "Add a school" too, until there are five.
@@ -74,6 +80,10 @@ final class MapSheetPlaceTests: XCTestCase {
         XCTAssertEqual(three.cover, 98, "the tab bar's 83 and the drawing's 15 over it")
         XCTAssertEqual(place(on: phone, rows: rows(2)).heights.tops, [523, 709])
         XCTAssertEqual(place(on: phone, rows: rows(5)).heights.tops, [461, 709], "four of five, and the fifth is scrolled to")
+        let overRow = placeOverRow(on: phone, schools: 3)
+        XCTAssertEqual(overRow.heights.tops, [461, 697], "the same list, let down to My School's one row")
+        XCTAssertEqual([overRow.mapFoot, overRow.cover], [461, 98])
+        XCTAssertEqual(placeOverRow(on: phone, schools: 2).heights.tops, [523, 697])
     }
 
     func testTheClosedDuo() {
@@ -82,6 +92,9 @@ final class MapSheetPlaceTests: XCTestCase {
         XCTAssertEqual(beside.width, 373)
         XCTAssertEqual(beside.margin, 16)
         XCTAssertEqual(beside.cover, 15, "its rows end over the window's own foot, as drawn")
+        XCTAssertEqual(placeOverRow(on: MapSheetPlaceTests.phones[9], schools: 2).heights.tops, [410, 563])
+        XCTAssertEqual(placeOverRow(on: MapSheetPlaceTests.phones[11], schools: 2).heights.tops, [410, 550])
+        XCTAssertEqual(placeOverRow(on: MapSheetPlaceTests.phones[11], schools: 2).cover, beside.cover)
         let under = place(on: MapSheetPlaceTests.phones[10], rows: rows(2))
         XCTAssertEqual(under.heights, beside.heights)
         XCTAssertEqual(under.width, 457)

@@ -234,10 +234,14 @@ final class CallItRecordTests: XCTestCase {
     }
 
     /// Three picks a school year can be set aside, at any school: without an end to it every Closed would cost nothing.
-    /// The number is kept with the year's counts, and the next school year starts it again.
+    /// The number is kept with the year's counts, and the next school year starts it again. On the fourth the button is
+    /// still there, dimmed, and a tap would change nothing.
     func testThreePicksASchoolYearCanBeSetAside() throws {
         func button(_ book: CallItBook, _ input: MySchoolInput) -> String? {
             return callItModel(book, input).result?.saysClosed?.drawnString
+        }
+        func dimmed(_ book: CallItBook, _ input: MySchoolInput) -> String? {
+            return callItModel(book, input).result?.usedClosed?.drawnString
         }
         var played = try play([("2027-01-04", 0.01, .open, .open)])
         let flakes = played.flakes
@@ -252,6 +256,10 @@ final class CallItRecordTests: XCTestCase {
         let after = try afternoon("2027-01-08")
         let fourth = try play([("2027-01-08", 0.3, .closed, .open)], from: played)
         XCTAssertNil(button(fourth, after))
+        XCTAssertEqual(dimmed(fourth, after), "My school was closed")
+        XCTAssertEqual(dimmed(try readBack(fourth), after), "My school was closed", "and in an app opened anew")
+        XCTAssertEqual(words(fourth, after).filter { $0 == "My school was closed" }.count, 1)
+        XCTAssertEqual(Heard.page(callItModel(fourth, after)).filter { $0.hasPrefix("My school") }, ["My school was closed, dimmed, button"])
         XCTAssertEqual(fourth.sayingClosed(in: after), fourth)
         XCTAssertEqual(fourth.flakes, flakes)
         XCTAssertEqual(record(fourth, after), ["Right this year: you 1 of 2, the forecast 2 of 2.", "Best streak 1"])
@@ -259,6 +267,7 @@ final class CallItRecordTests: XCTestCase {
         let autumn = try play([("2027-09-08", 0.3, .closed, .open)], from: fourth)
         let day = try afternoon("2027-09-08")
         XCTAssertEqual(button(autumn, day), "My school was closed")
+        XCTAssertNil(dimmed(autumn, day))
         XCTAssertEqual(autumn.sayingClosed(in: day).flakes, autumn.flakes)
         XCTAssertEqual(autumn.sayingClosed(in: day).year?.aside, 1)
         // More than three, or fewer than none, is no number of ours: the year's counts are made from the rows then.
@@ -268,6 +277,50 @@ final class CallItRecordTests: XCTestCase {
             let read = try book(text.replacingOccurrences(of: #""aside":3"#, with: #""aside":\#(wrong)"#))
             XCTAssertEqual(record(read, after), record(fourth, after))
             XCTAssertEqual(read.past, fourth.past)
+        }
+    }
+
+    /// The button is dimmed only where the limit alone is in the way: not while one is left, and with all three used not
+    /// under a result that would have no button either.
+    func testTheButtonIsNotDimmedBeforeTheLimit() throws {
+        var played = CallItBook()
+        XCTAssertNil(callItModel(played, try afternoon("2027-01-04")).result)
+        for (used, day) in ["2027-01-04", "2027-01-05", "2027-01-06"].enumerated() {
+            let after = try afternoon(day)
+            let lost = try play([(day, 0.3, .closed, .open)], from: played)
+            XCTAssertEqual(lost.year?.aside ?? 0, used, day)
+            XCTAssertNotNil(callItModel(lost, after).result?.saysClosed, day)
+            XCTAssertNil(callItModel(lost, after).result?.usedClosed, day)
+            played = lost.sayingClosed(in: after)
+            // Set aside, the third too: "Called off", with nothing to say again.
+            XCTAssertEqual(callItModel(played, after).result?.title.drawnString, "Called off", day)
+            XCTAssertNil(callItModel(played, after).result?.saysClosed, day)
+            XCTAssertNil(callItModel(played, after).result?.usedClosed, day)
+        }
+        XCTAssertEqual(played.year?.aside, 3)
+        // A right pick, a wrong Open and a day given back.
+        for (side, was) in [(CallSide.closed, Was.closed), (.open, .open), (.open, .closed), (.closed, .gone)] {
+            let after = try afternoon("2027-01-07", closed: was == .closed)
+            let result = try XCTUnwrap(callItModel(try play([("2027-01-07", 0.3, side, was)], from: played), after).result)
+            XCTAssertNil(result.saysClosed, "\(side), the day \(was)")
+            XCTAssertNil(result.usedClosed, "\(side), the day \(was)")
+        }
+        // A wrong Closed: the limit alone. Not once a later day is told at another school, nor where a late start was
+        // posted for its day or the person's own word settled it.
+        let after = try afternoon("2027-01-07")
+        let fourth = try play([("2027-01-07", 0.3, .closed, .open)], from: played)
+        XCTAssertNotNil(callItModel(fourth, after).result?.usedClosed)
+        let later = try play([("2027-01-08", 0.3, .open, .open)], from: fourth, school: 3)
+        XCTAssertEqual(callItModel(later, try afternoon("2027-01-08")).result?.words.drawnString, "No closing was up for Thursday when we checked, so Open wins.")
+        XCTAssertNil(callItModel(later, try afternoon("2027-01-08")).result?.usedClosed)
+        let text = String(decoding: try XCTUnwrap(fourth.stored()), as: UTF8.self)
+        let ends = #""day":"2027-01-07""#
+        XCTAssertEqual(text.components(separatedBy: ends).count, 2)
+        for why in ["shifted", "said"] {
+            let told = try book(text.replacingOccurrences(of: ends, with: ends + #","\#(why)":true"#))
+            XCTAssertEqual(told.past.first.map { why == "said" ? $0.said : $0.shifted }, true, why)
+            XCTAssertNotNil(callItModel(told, after).result, why)
+            XCTAssertNil(callItModel(told, after).result?.usedClosed, why)
         }
     }
 
@@ -286,12 +339,13 @@ final class CallItRecordTests: XCTestCase {
         XCTAssertEqual(record(told.sayingClosed(in: morning), morning), ["Right this year: you 1 of 1, the forecast 1 of 1.", "Best streak 3"])
     }
 
-    /// The record is the person's, over all their schools: the same whichever is shown, and there at a school they have
-    /// made no pick for, where no row is.
+    /// The record is the person's, over all their schools: the same whichever is shown, and its line in all rules is there
+    /// at a school they have made no pick for, where no row is.
     func testTwoSchools() throws {
         let one = try play([("2027-01-11", 0.6, .closed, .closed)])
         let other = try afternoon("2027-01-11", school: 3)
-        XCTAssertEqual(words(one, other).suffix(3), ["Your picks", "1 of 1 right", "Right this year: you 1 of 1, the forecast 1 of 1."])
+        XCTAssertEqual(words(one, other).last, "Right this year: you 1 of 1, the forecast 1 of 1.")
+        XCTAssertEqual(words(one, other).filter { ["Your picks", "1 of 1 right"].contains($0) }, [])
         let both = try play([("2027-01-12", 0.6, .open, .closed), ("2027-01-13", 0.2, .open, .open)], from: one, school: 3)
         for school in [1, 3] {
             let shown = try afternoon("2027-01-13", school: school)
@@ -300,6 +354,33 @@ final class CallItRecordTests: XCTestCase {
         // Before a school's own record is read there is no list, so no record of the picks either.
         let reads = CallItReads(closings: nil, predictions: nil, season: nil, record: nil, settled: false, chanceIsOver: false, days: DayWords())
         XCTAssertFalse(shownTexts(in: callItModel(both, reads)).map { $0.drawnString }.contains("Your picks"))
+    }
+
+    /// "Your picks" and the count beside it stand over rows alone: at a school with no pick yet, and at one whose only pick
+    /// is the question over it, there is neither, whatever the person has right elsewhere.
+    func testAnEmptyListHasNoTitle() throws {
+        func head(_ book: CallItBook, _ input: MySchoolInput) -> [String?] {
+            let page = callItModel(book, input)
+            return [page.listTitle?.drawnString, page.record?.drawnString, String(page.rows.count)]
+        }
+        let monday = "2027-01-11"
+        let one = try play([(monday, 0.6, .closed, .closed)])
+        XCTAssertEqual(head(CallItBook(), try afternoon(monday)), [nil, nil, "0"], "a new game")
+        XCTAssertEqual(head(one, try afternoon(monday)), ["Your picks", "1 of 1 right", "1"], "the school of the pick")
+        XCTAssertEqual(head(one, try afternoon(monday, school: 3)), [nil, nil, "0"], "the other one")
+        XCTAssertEqual(callItModel(one, try afternoon(monday, school: 3)).howItWorks.record.count, 1, "the year's line stays")
+        // The other school's first pick, once picks have closed: it is the question, and a row only when it is told.
+        let eve = try evening(before: "2027-01-12", 0.2, school: 3)
+        let both = one.seen(eve).picking(.open, in: eve)
+        let late = try wall(monday, 22)
+        let night = try input(closings(late), predictions(late, "2027-01-12", 0.2), season("2027-01-10"), school: 3, now: late)
+        XCTAssertNotNil(callItModel(both, night).question)
+        XCTAssertEqual(head(both, night), [nil, nil, "0"])
+        let told = both.seen(try afternoon("2027-01-12", school: 3))
+        XCTAssertEqual(head(told, try afternoon("2027-01-12", school: 3)), ["Your picks", "2 of 2 right", "1"])
+        // A day given back leaves a row and nothing to count.
+        let back = try play([(monday, 0.6, .closed, .gone)])
+        XCTAssertEqual(head(back, try afternoon(monday)), ["Your picks", nil, "1"])
     }
 
     // The school year --------------------------------------------------------------------------

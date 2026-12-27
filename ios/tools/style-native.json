@@ -1,7 +1,7 @@
 {
   "about": [
     "The corrections file of ios/tools/export-style.mjs (M3 part 1, SPEC r6 2.2): every piece of the site's map style the native engine cannot take as it is, and its replacement, and the pieces the style spec's support table has no iOS entry for, each with its proof.",
-    "replacements: the rows of SPEC r6 2.2's table. export-style.mjs applies rows 1, 2, 3, 4a, 4b, 5, 6, 10 (its export half), 14, 15 and 16, each by its own function, to exactly the layers and sources a row names here; every layer a row names must be in the site's style. Rows 7, 8, 10's run-time half and 13 are part 2's, and 9, 11 and 12 are not style; they are listed so the table is whole.",
+    "replacements: the rows of SPEC r6 2.2's table. export-style.mjs applies rows 1, 2, 3, 4a, 4b, 5, 6, 7, 10 (its export half), 14, 15 and 16, each by its own function, to exactly the layers and sources a row names here; every layer a row names must be in the site's style. Rows 8, 10's run-time half and 13 are part 2's, and 9, 11 and 12 are not style; they are listed so the table is whole.",
     "unlisted: a piece with no iOS entry fails the check unless it is named here. runtime: the pieces the kit builds at run time, each checked against the table too (none in part 1). interpolations: the interpolation types read under interpolate's own entry.",
     "watched: the site's lines export-style.mjs restates, by sha256; a change fails the check (a warning on the words watch) until they are restated again."
   ],
@@ -94,11 +94,14 @@
     },
     {
       "row": "7",
-      "piece": "the dust, drawn by the same custom layer",
-      "why": "the same",
-      "replacement": "part 2; step 2 writes no dust source",
-      "proof": "part 2",
-      "part": 2
+      "piece": "the dust, every school's dot from points.bin, drawn by the same custom layer from zoom 5 to 10 (dots.ts)",
+      "why": "the same; and the app draws the whole country by its schools, where the site's fade away toward zoom 5",
+      "replacement": "one circle layer at every zoom, right under the archive's own, over the source school-dust, which the app puts its own in the place of (Map/SchoolDots.swift); the site's curve from zoom 9 in, with the app's own numbers further out and the country's lines quieter under them; and the archive's dots come in from nothing between zoom 9 and 9.5, since this engine adds up what the site's layer takes the brighter of",
+      "proof": "the check (every piece read); the pictures light-map-dots, dark-map-dots, light-myschool-dots and dark-myschool-dots",
+      "part": 2,
+      "layers": ["school-light", "school-dots", "us-states-simple", "us-outline-simple"],
+      "newSources": ["school-dust"],
+      "newLayers": ["school-dust"]
     },
     {
       "row": "8",

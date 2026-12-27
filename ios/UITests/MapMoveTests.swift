@@ -45,6 +45,14 @@ final class MapMoveTests: XCTestCase {
         XCTAssertLessThanOrEqual(back(app).frame.maxY, panel, "over the panel")
         XCTAssertFalse(back(app).frame.intersects(down), "clear of the callout")
 
+        // The callout and the lights are one map: a light has gone exactly as far as the callout.
+        let light = CGVector(dx: MapMoveTests.light.dx + down.midX - start.midX, dy: MapMoveTests.light.dy + down.midY - start.midY)
+        spot(light, in: app).tap()
+        XCTAssertTrue(saying("Synthetic Town School 2", in: app).waitForExistence(timeout: 20), "a light is as far from the callout as before")
+        let close = app.buttons["Close"].firstMatch
+        close.tap()
+        goes(close, "its card is closed again")
+
         back(app).tap()
         let again = moves(app, from: down, "a tap on it takes the map back to the school") { now in abs(now.midY - start.midY) < 1 }
         XCTAssertEqual(again.midX, start.midX, accuracy: 1)

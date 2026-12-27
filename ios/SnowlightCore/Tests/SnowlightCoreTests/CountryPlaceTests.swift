@@ -74,8 +74,8 @@ final class CountryPlaceTests: XCTestCase {
     }
 
     /// Every edge of the country is in its room, and it fills it from one side to the other.
-    /// The Map tab beside its panel: the country keeps as clear of it and of the side controls as behind Pick.
-    func testTheMapTabsCountryKeepsClearOfThePanel() throws {
+    /// The map beside a panel: the country keeps as clear of it and of the side controls as behind Pick.
+    func testTheCountryKeepsClearOfThePanel() throws {
         func layout(trailing: Double = 84, panelEnd: Double?, sheetTop: Double? = nil) -> MapLayout {
             return mapTabLayout(windowWidth: window.width, windowHeight: window.height, top: 0, leading: 0, bottom: 21, trailing: trailing,
                                 panelEnd: panelEnd, sheetTop: sheetTop)

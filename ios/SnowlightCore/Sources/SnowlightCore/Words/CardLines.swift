@@ -96,9 +96,14 @@ enum CardLines {
     /// "Tomorrow" or "Today" where that is known, else "Tuesday".
     static func when(_ day: String, today: String?) -> ShownText? {
         if let known = today, day == known || day == siteNextDay(known) {
-            return capital(day == known ? AppWords.today : AppWords.tomorrow)
+            return when(day == known ? PostedDay.today : PostedDay.tomorrow)
         }
         return try? SiteFormat.weekday(day)
+    }
+
+    /// The same of a day known as one of the two: "Today", "Tomorrow".
+    static func when(_ which: PostedDay) -> ShownText {
+        return capital(which == PostedDay.today ? AppWords.today : AppWords.tomorrow)
     }
 
     /// The status in one word, as the widgets have it: "Closed", "Delayed", "Remote", "Early".

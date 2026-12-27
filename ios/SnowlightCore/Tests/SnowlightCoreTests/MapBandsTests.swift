@@ -16,8 +16,12 @@ final class MapBandsTests: XCTestCase {
         let first = pill + at(.buttonsBelowPill)
         XCTAssertEqual(first, 110) // :31 .mbtn style="top:110px"
         XCTAssertEqual(first + at(.button) + at(.buttonGap), 164) // :32 top:164px
+        XCTAssertEqual(MapBands.arrowTop(under: first), 164)
         let keyBottom = 791 - at(.keyAboveBar)
         XCTAssertEqual(keyBottom - at(.keyHeight), 722) // :18 .legend { top: 722px; }
+        // Over My School's panel let down to its row, in the picture of the one screen.
+        XCTAssertEqual(697 - at(.keyAbovePanel), 670)
+        XCTAssertEqual(697 - at(.creditAbovePanel), 676)
         // A screen with no bar at its top (the closed Duo) keeps the pill off the edge.
         XCTAssertEqual(MapBands.pillTop(safeTop: 0), 8)
         XCTAssertEqual(MapBands.pillTop(safeTop: 20), 28, "clear of the dots of an iPad's window")

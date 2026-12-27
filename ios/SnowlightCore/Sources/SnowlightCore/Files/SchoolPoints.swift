@@ -51,6 +51,19 @@ public struct SchoolPoints: Equatable, Sendable {
         return sameStamp(directory, site.directory)
     }
 
+    /// Every place that has a school, once: what the map draws a dot at. Schools under one roof have one place, and a
+    /// dot drawn twice there would be a brighter one, as if it said something. In the directory's order.
+    public var places: [MapPlace] {
+        var seen = Set<UInt64>(minimumCapacity: count)
+        var places: [MapPlace] = []
+        places.reserveCapacity(count)
+        for (longitude, latitude) in zip(longitudes, latitudes)
+        where seen.insert(UInt64(UInt32(bitPattern: longitude)) << 32 | UInt64(UInt32(bitPattern: latitude))).inserted {
+            places.append(MapPlace(lat: Double(latitude) * microdegrees, lon: Double(longitude) * microdegrees))
+        }
+        return places
+    }
+
     /// A school's place, or nil where the directory has no such position.
     func place(of school: Int) -> MapPlace? {
         guard school >= 0, school < longitudes.count else {

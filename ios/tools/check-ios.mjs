@@ -83,7 +83,9 @@
 //       the app's own page in iOS Settings, whose address Pick/PhoneSettings.swift alone makes,
 //       in one form (view.settings); and the profile inside the app and a notice of the phone's own,
 //       which Shell/ThisInstall.swift alone reads and makes, each in one form, so the one notice is
-//       the one that says this copy of the app stops opening (phone.install);
+//       the one that says this copy of the app stops opening (phone.install); and the one key with
+//       which an iPhone gives the map 120 frames a second, in each file an app's own Info.plist is
+//       made of (map.rate);
 //   (h) what keeps an ordinary iPhone upright and still gives the open iPhone Duo its whole inner
 //       screen: project.yml's one orientation line, upright alone, and nowhere the key that asks
 //       for the full screen, with which the Duo draws the app scaled (duo.window);
@@ -324,7 +326,11 @@ const MAP_LINK_FORM = /^URL\(string: address\)$/;
  * (g) How the map engine reaches the network (rule map.engine): Map/MapEngine.swift's own lines,
  * each there once, and no other line of it that names the session, its settings or a text. The
  * same settings as the app's readers in Net/ (nothing kept, no cookie, no credential), and a
- * User-Agent and an Accept-Language of the app's own.
+ * User-Agent and an Accept-Language of the app's own. And each request passes through the file's one
+ * delegate, kept as long as the app runs (the engine holds it weakly), whose lines are MAP_ENGINE_PLAIN's,
+ * one after another: a piece of a file, and only a piece, is asked for with "Accept-Encoding: identity",
+ * since a host cuts a zipped answer's piece out of the zipped file; and a file's first piece never "only if
+ * it is new", since an app from before that kept the zipped one.
  */
 const MAP_ENGINE = `${MAP_DIR}MapEngine.swift`;
 const MAP_ENGINE_LINES = [
@@ -338,6 +344,23 @@ const MAP_ENGINE_LINES = [
   'configuration.httpMaximumConnectionsPerHost = 8',
   'configuration.httpAdditionalHeaders = ["User-Agent": "Snowlight", "Accept-Language": "en"]',
   'MLNNetworkConfiguration.sharedManager.sessionConfiguration = configuration',
+  'private static let plain = PlainRanges()',
+  'MLNNetworkConfiguration.sharedManager.delegate = MapEngine.plain',
+];
+const MAP_ENGINE_PLAIN = [
+  'final class PlainRanges: NSObject, MLNNetworkConfigurationDelegate, Sendable {',
+  'func willSend(_ request: NSMutableURLRequest) -> NSMutableURLRequest {',
+  'guard let piece = request.value(forHTTPHeaderField: "Range") else {',
+  'return request',
+  '}',
+  'request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")',
+  'if piece.hasPrefix("bytes=0-") {',
+  'request.setValue(nil, forHTTPHeaderField: "If-None-Match")',
+  'request.setValue(nil, forHTTPHeaderField: "If-Modified-Since")',
+  '}',
+  'return request',
+  '}',
+  '}',
 ];
 const MAP_ENGINE_NAMES = /URL|[cC]onfiguration|MLN|"/;
 /**
@@ -1242,7 +1265,7 @@ const CARD_NEVER = [
   [/(?<![A-Za-z0-9_])(?:recipients|didStartSending|didReceive|didCancelSending)(?![A-Za-z0-9_])/, 'who a message goes to, or that one was sent', 'sheet.recipients = names'],
 ];
 /** Every key and value of the file that gives the app its address, and of the card's own Info.plist, in order. */
-const CARD_OPENS_HOLDS = 'CFBundleURLTypes CFBundleTypeRole Viewer CFBundleURLName school CFBundleURLSchemes snowlight SnowlightGroup group.$(SNOWLIGHT_APP_ID)';
+const CARD_OPENS_HOLDS = 'CFBundleURLTypes CFBundleTypeRole Viewer CFBundleURLName school CFBundleURLSchemes snowlight SnowlightGroup group.$(SNOWLIGHT_APP_ID) CADisableMinimumFrameDurationOnPhone';
 const CARD_PLIST_HOLDS = 'NSExtension NSExtensionPointIdentifier com.apple.message-payload-provider NSExtensionPrincipalClass CardViewController';
 
 /**
@@ -2454,6 +2477,7 @@ function checkTree(files, banned) {
 
   checkIgnored(files, hit);
   checkDuoWindow(files, hit);
+  checkMapRate(files, hit);
   checkWidget(files, hit);
   checkCard(files, hit);
   checkAlertsPart(files, hit);
@@ -2564,6 +2588,26 @@ function checkDuoWindow(files, hit) {
   const project = files.get('ios/project.yml');
   if (typeof project === 'string' && withoutComments('ios/project.yml', project).split(ORIENTATION_LINE).length !== 2) {
     hit('duo.window', 'ios/project.yml', 0, `the app's orientation line is not there once: ${ORIENTATION_LINE}`);
+  }
+}
+
+/** The app's own Info.plist where project.yml builds it: this key and no other, since Xcode has no setting for it. With the
+ * extensions CARD_OPENS takes its place, and says the key too. */
+const APP_PLIST = `${APP}Info.plist`;
+const RATE_KEY = 'CADisableMinimumFrameDurationOnPhone';
+const APP_PLIST_LINE = 'INFOPLIST_FILE: App/Info.plist';
+
+/** (g) Rule map.rate. */
+function checkMapRate(files, hit) {
+  for (const path of [APP_PLIST, CARD_OPENS]) {
+    const text = files.get(path);
+    if (typeof text !== 'string') continue;
+    if (!new RegExp(`<key>${RATE_KEY}</key>\\s*<true\\s*/>`).test(text)) hit('map.rate', path, 0, `it does not say ${RATE_KEY}, so an iPhone draws the map 60 times a second`);
+    if (path === APP_PLIST && text.split('<key>').length !== 2) hit('map.rate', path, 0, `it says more than ${RATE_KEY}: every other key is a setting in project.yml`);
+  }
+  const project = files.get('ios/project.yml');
+  if (typeof project === 'string' && withoutComments('ios/project.yml', project).split(APP_PLIST_LINE).length !== 2) {
+    hit('map.rate', 'ios/project.yml', 0, `the app's own Info.plist is not there once: ${APP_PLIST_LINE}`);
   }
 }
 
@@ -3181,13 +3225,16 @@ function checkMapHost(path, swift, hit) {
 
 /** (g) Map/MapEngine.swift: its own lines and no other (rule map.engine). */
 function checkMapEngine(path, swift, hit) {
-  const seen = new Map(MAP_ENGINE_LINES.map((line) => [line, 0]));
+  const plain = MAP_ENGINE_PLAIN.filter((line) => MAP_ENGINE_NAMES.test(line));
+  const seen = new Map([...MAP_ENGINE_LINES, ...plain].map((line) => [line, 0]));
   swift.uncommented.split('\n').forEach((raw, index) => {
     const line = raw.trim();
     if (seen.has(line)) seen.set(line, seen.get(line) + 1);
     else if (line !== 'import MapLibre' && MAP_ENGINE_NAMES.test(line)) hit('map.engine', path, index + 1, `'${line}' is not one of the file's own lines`);
   });
   for (const [line, times] of seen) if (times !== 1) hit('map.engine', path, 0, `'${line}' is there ${times} times, not once`);
+  const lines = swift.uncommented.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+  if (!`\n${lines.join('\n')}\n`.includes(`\n${MAP_ENGINE_PLAIN.join('\n')}\n`)) hit('map.engine', path, 0, 'what each request passes through (PlainRanges) is not in its one form: a piece of a file, and only a piece, asked for unzipped');
 }
 
 /** (g) The two files of Map/ that hold an address or make a link of one (rules map.address, map.resources). */
@@ -4356,7 +4403,7 @@ const PROXY_CLEAN = String.raw`export const LIVE_PATHS =
 const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';\n";
 const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n  habits: 'predictions/habits/{id}.json',\n  standing: 'predictions/standing/{id}.json',\n} as const;\n";
 
-const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${PHOTO_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
+const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${PHOTO_SENTENCE}\n  ${ORIENTATION_LINE}\n  ${APP_PLIST_LINE}\n`;
 /** Shell/Shown.swift, with the one share sheet and the one notice's words. */
 const SHARE_CARD_SHEET = 'UIActivityViewController(activityItems: [SharedCard(share: share, post: post, story: story), share.text.drawnString], applicationActivities: nil)';
 const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc open(_ share: SchoolShare, post: UIImage, story: UIImage) -> UIViewController {\n    ' + SHARE_CARD_SHEET + '\n}\nprivate final class SharedCard: NSObject, UIActivityItemSource {\n    func activityViewControllerPlaceholderItem(_ sheet: UIActivityViewController) -> Any {\n        post\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\nextension ShownText {\n' + nightForms(SHOWN) + '}\n';
@@ -4415,7 +4462,8 @@ const CARD_CLEAN = new Map([
   [CARD_PICTURES, 'import Foundation\n\nextension Bundle {\n    static var module: Bundle {\n        Bundle.main\n    }\n}\n'],
 ]);
 const CARD_PLIST_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>NSExtension</key>\n\t<dict>\n\t\t<key>NSExtensionPointIdentifier</key>\n\t\t<string>com.apple.message-payload-provider</string>\n\t\t<key>NSExtensionPrincipalClass</key>\n\t\t<string>CardViewController</string>\n\t</dict>\n</dict>\n</plist>\n';
-const CARD_OPENS_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Viewer</string>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>school</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>snowlight</string>\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n\t<key>SnowlightGroup</key>\n\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n</dict>\n</plist>\n';
+const CARD_OPENS_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Viewer</string>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>school</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>snowlight</string>\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n\t<key>SnowlightGroup</key>\n\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n\t<key>CADisableMinimumFrameDurationOnPhone</key>\n\t<true/>\n</dict>\n</plist>\n';
+const APP_PLIST_CLEAN = '<plist version="1.0">\n<dict>\n\t<key>CADisableMinimumFrameDurationOnPhone</key>\n\t<true/>\n</dict>\n</plist>\n';
 const THIS_APP_CLEAN = `import Foundation\n\nenum ThisApp {\n    static let hasCard: Bool = {\n        guard let parts = Bundle.main.builtInPlugInsURL else {\n            return false\n        }\n        return (try? parts.appending(component: "${CARD_BUNDLE}").checkResourceIsReachable()) == true\n    }()\n    static let hasAlerts: Bool = Bundle.main.object(forInfoDictionaryKey: "${STORM_SETTING}") as? Bool == true\n}\n`;
 /** (k) The clean files of what is sent and kept: their imports, and their pieces one after another. */
 const SENT_CLEAN = new Map([
@@ -4485,7 +4533,7 @@ const LOCATION_CLEAN = [
   '',
 ].join('\n');
 /** (g) The map engine's settings, a feed that makes the two hosts, and a host that makes its view. */
-const MAP_ENGINE_CLEAN = `import Foundation\nimport MapLibre\nenum MapEngine {\n    static let prepared: Bool = {\n${MAP_ENGINE_LINES.map((line) => `        ${line}`).join('\n')}\n        return true\n    }()\n}\n`;
+const MAP_ENGINE_CLEAN = `import Foundation\nimport MapLibre\nenum MapEngine {\n    static let prepared: Bool = {\n${MAP_ENGINE_LINES.map((line) => `        ${line}`).join('\n')}\n        return true\n    }()\n}\n${MAP_ENGINE_PLAIN.join('\n')}\n`;
 const MAP_FEED_CLEAN = 'final class MapFeed {\n    private let records = SchoolRecords()\n    func make() {\n        let forTab = MapHost(sources: sources, place: MapHost.Place.tab)\n        let behind = MapHost(sources: sources, place: MapHost.Place.panel)\n    }\n    func start() {\n        records.start(site: site)\n    }\n}\n';
 const MAP_HOST_CLEAN = 'import MapLibre\nfinal class MapHost {\n    func view(_ text: String) -> SnowlightMapView {\n        SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n    }\n}\n';
 
@@ -4552,6 +4600,7 @@ const CLEAN = new Map([
   ...ALERTS_CLEAN,
   [CARD_PLIST, CARD_PLIST_CLEAN],
   [CARD_OPENS, CARD_OPENS_CLEAN],
+  [APP_PLIST, APP_PLIST_CLEAN],
   [THIS_APP, THIS_APP_CLEAN],
   ...WIDGET_CLEAN,
   [WIDGET_PLIST, WIDGET_PLIST_CLEAN],
@@ -5066,6 +5115,11 @@ SAMPLES.push(
   { name: 'a cookie store given to the map engine', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('configuration.httpCookieStorage = nil', 'configuration.httpCookieStorage = HTTPCookieStorage.shared')]] },
   { name: "the phone's name sent by the map engine", rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('"User-Agent": "Snowlight"', '"User-Agent": phone')]] },
   { name: 'another session made in Map/MapEngine.swift', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('        return true', '        let other = URLSession(configuration: configuration)\n        return true')]] },
+  { name: "a delegate of the map engine's that nothing keeps", rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('delegate = MapEngine.plain', 'delegate = PlainRanges()')]] },
+  { name: 'the map engine with no delegate', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('MLNNetworkConfiguration.sharedManager.delegate = MapEngine.plain', '')]] },
+  { name: 'a piece of a file that the map engine lets come zipped', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")\n', '')]] },
+  { name: 'every request of the map engine asked for unzipped', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('else {\nreturn request\n}', 'else {\nrequest.setValue("identity", forHTTPHeaderField: "Accept-Encoding")\nreturn request\n}')]] },
+  { name: "every request of the map engine asked for unzipped, the header's line there once", rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('else {\nreturn request\n}\nrequest.setValue("identity", forHTTPHeaderField: "Accept-Encoding")', 'else {\nreturn plain(request)\n}\nrequest.setValue("identity", forHTTPHeaderField: "Accept-Encoding")')]] },
   { name: "the engine's settings in Map/MapFeed.swift", rules: ['view.network'], files: [[MAP_FEED, MAP_FEED_CLEAN.replace('    func start', '    let settings = URLSessionConfiguration.default\n    func start')]] },
   { name: 'drawnString in Map/SnowlightMapView.swift', rules: ['words.drawn'], files: [[MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    func name(_ text: ShownText) {\n        accessibilityLabel = text.drawnString\n    }\n}\n']] },
   { name: 'map.showsUserLocation = true in Map/MapHost.swift', rules: ['map.location'], files: [[MAP_HOST_FILE, '#if DEBUG\nimport MapLibre\nfunc set(_ map: SnowlightMapView) {\n    map.showsUserLocation = true\n}\n#endif\n']] },
@@ -5085,6 +5139,10 @@ SAMPLES.push(
   { name: 'the app turned on its side on every iPhone', rules: ['duo.window'], files: [[PROJECT, PROJECT_CLEAN.replace(ORIENTATION_LINE, `${ORIENTATION_LINE} UIInterfaceOrientationLandscapeRight`)]], says: "is not the app's one orientation line" },
   { name: 'no orientation line in project.yml', rules: ['duo.window'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${ORIENTATION_LINE}\n`, '')]], says: 'is not there once' },
   { name: 'the full screen asked for in project.yml', rules: ['duo.window'], files: [[PROJECT, `${PROJECT_CLEAN}  INFOPLIST_KEY_UIRequiresFullScreen: "YES"\n`]], says: 'draws the app scaled' },
+  { name: "no 120 frames a second in the app's Info.plist", rules: ['map.rate'], files: [[APP_PLIST, APP_PLIST_CLEAN.replace('<true/>', '<false/>')]], says: '60 times a second' },
+  { name: 'no 120 frames a second with the extensions', rules: ['map.rate'], files: [[CARD_OPENS, CARD_OPENS_CLEAN.replace('<true/>', '<false/>')]], says: '60 times a second' },
+  { name: "another key in the app's Info.plist", rules: ['map.rate'], files: [[APP_PLIST, APP_PLIST_CLEAN.replace('<dict>', '<dict>\n\t<key>UIFileSharingEnabled</key>\n\t<true/>')]], says: 'a setting in project.yml' },
+  { name: 'no Info.plist in project.yml', rules: ['map.rate'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${APP_PLIST_LINE}\n`, '')]], says: 'is not there once' },
   { name: "another address than the app's page in Pick/PhoneSettings.swift", rules: ['view.settings'], files: [[PHONE_SETTINGS, SETTINGS_CLEAN.replace('openSettingsURLString', 'openNotificationSettingsURLString')]] },
   { name: "the app asked for its icon in Pick/PhoneSettings.swift", rules: ['view.settings'], files: [[PHONE_SETTINGS, SETTINGS_CLEAN.replace('enum PhoneSettings {\n', 'enum PhoneSettings {\n    static let app = UIApplication.shared\n')]] },
   { name: 'a request made in Pick/PhoneSettings.swift', rules: ['view.network'], files: [[PHONE_SETTINGS, SETTINGS_CLEAN.replace('enum PhoneSettings {\n', 'enum PhoneSettings {\n    static let session = URLSession.shared\n')]] },
@@ -5544,7 +5602,7 @@ const RULES = [
   'tour.debug',
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
-  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'duo.window', 'widget.lock', 'card.extension', 'alerts.part', 'alerts.notices', 'alerts.desk', 'alerts.storm', 'phone.keys', 'phone.age',
+  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'map.rate', 'duo.window', 'widget.lock', 'card.extension', 'alerts.part', 'alerts.notices', 'alerts.desk', 'alerts.storm', 'phone.keys', 'phone.age',
   'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online', 'net.kept', 'net.server',
 ];
 

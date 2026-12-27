@@ -122,8 +122,8 @@ private struct CountChip<Mark: View>: View {
 }
 
 /// How the school's last pick went: "You were right" and "+56", with the button that sends it to a friend. A tap on the
-/// card opens what was posted or found, when the next pick shows, and the button that sets a wrong Closed aside; VoiceOver
-/// is told all of it on the card itself.
+/// card opens what was posted or found, when the next pick shows, and the button that sets a wrong Closed aside, dimmed once
+/// all of a school year's are used; VoiceOver is told all of it on the card itself, but for a button that does nothing.
 struct CallItResult: View {
     let result: CallItModel.Result
     let sayClosed: () -> Void
@@ -228,6 +228,15 @@ struct CallItResult: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.top, CallItLength.cardCut)
+            } else if let used = result.usedClosed {
+                // The same pill in its place, to be read and not tapped.
+                Button {
+                } label: {
+                    CardPill(words: used, isOut: true)
+                }
+                .buttonStyle(AsDrawnButtonStyle())
+                .disabled(true)
+                .padding(.top, CallItLength.cardCut)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -278,6 +287,8 @@ struct CardPill: View {
     let words: ShownText
     /// Whether it takes its share of the card's width, or no more than its words.
     var isWide = false
+    /// Whether it takes no tap: its words in grey, still to be read, as on Pick's Continue while it waits.
+    var isOut = false
 
     @Environment(\.onGlass) private var onGlass
 
@@ -286,7 +297,7 @@ struct CardPill: View {
             .typeStyle(.counts)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(Color.token(.ink))
+            .foregroundStyle(Color.token(isOut ? Token.ink3 : Token.ink))
             .padding(.horizontal, CallItLength.tileSide)
             .padding(.vertical, CallItLength.chipGap)
             .frame(maxWidth: isWide ? CGFloat.infinity : nil, minHeight: CallItLength.amount)

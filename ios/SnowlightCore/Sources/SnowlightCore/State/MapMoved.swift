@@ -1,9 +1,10 @@
 import Foundation
 
 // The map behind a panel once a hand has moved it (Map/MapHost.swift in the kit): where it was moved to,
-// where the school's marker then stands, and where the round button that brings the map back goes. The
-// marker, its stem and its callout are drawn by the page over the map, at a point worked out for the camera
-// the map's last frame was drawn with, so they stand over the school's true place on every frame.
+// how far it has taken the school's marker from the page's own point for it, and where the round button that brings
+// the map back goes. The marker, its stem and its callout are drawn once, where they stand with the map at rest; the
+// map then carries that drawing as it is, by the way worked out here for the very frame it is about to draw
+// (Map/MapCarried.swift in the kit).
 //
 // Kept is not the camera but the place under the marker's own point. The map behind a panel is drawn in
 // windows of several heights (a strip while the panel is at its rest, the whole window once it has been let
@@ -78,35 +79,47 @@ extension MapModel {
     }
 }
 
-/// The school's marker over a map that is moved.
+/// Where the school's marker stands on a map that is moved.
 public struct MovedMarker: Equatable, Sendable {
     /// The marker's middle, in points from the window's top leading corner; also outside the window.
     public let x: Double
     public let y: Double
-    /// What its callout is kept between. On the map it is the page's own room; where the marker leaves that
-    /// at a side the callout leaves with it, never farther from it than its stem.
-    public let calloutFrom: Double
-    public let calloutTo: Double
 
-    /// How far from the end of the callout its stem stands at the least: the callout's round end, and a little.
-    static let stem = 24.0
-
-    /// Nil where nothing of the marker or its callout can be in the window any more.
-    public init?(of school: MapPlace, on sight: MapSight, from: Double, to: Double) {
-        let at = sight.point(of: school)
-        guard at.x.isFinite, at.y.isFinite, at.x > -sight.width, at.x < 2 * sight.width,
-              at.y > -MapBack.beside, at.y < sight.height + MapBack.over + MapBack.tall else {
+    /// `width` and `height` are the map's own. Nil where nothing of the marker or its callout can be in the window
+    /// any more.
+    public init?(x: Double, y: Double, width: Double, height: Double) {
+        guard x.isFinite, y.isFinite, x > -width, x < 2 * width,
+              y > -MapBack.beside, y < height + MapBack.over + MapBack.tall else {
             return nil
         }
-        x = at.x
-        y = at.y
-        calloutFrom = min(from, at.x - MovedMarker.stem)
-        calloutTo = max(to, at.x + MovedMarker.stem)
+        self.x = x
+        self.y = y
+    }
+}
+
+/// How far the map has taken what a page draws at the school from the page's own point for it. The callout goes by the
+/// same way as its marker, so what kept it between the window's edges at rest goes along.
+public struct CarriedWay: Equatable, Sendable {
+    public let dx: Double
+    public let dy: Double
+
+    /// At the page's own point.
+    public static let none: CarriedWay = CarriedWay(dx: 0, dy: 0)
+
+    private init(dx: Double, dy: Double) {
+        self.dx = dx
+        self.dy = dy
     }
 
-    /// Whether the marker itself is in the part of the map that is seen: VoiceOver reads its callout only then.
-    public func isSeen(width: Double, foot: Double) -> Bool {
-        return x >= 0 && x <= width && y >= 0 && y <= foot
+    /// From the page's point to where the map has the school, both from the window's top leading corner, in whole
+    /// pixels of a screen with so many to a point: the words stay as sharp as they were drawn, and a map at rest, whose
+    /// own sums end a hair beside that point, moves nothing.
+    public init(from rest: (x: Double, y: Double), to at: (x: Double, y: Double), pixels: Double) {
+        func whole(_ way: Double) -> Double {
+            return way.isFinite && pixels > 0 ? (way * pixels).rounded() / pixels : 0
+        }
+        dx = whole(at.x - rest.x)
+        dy = whole(at.y - rest.y)
     }
 }
 
