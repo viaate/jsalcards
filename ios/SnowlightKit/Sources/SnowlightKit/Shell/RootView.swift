@@ -1,7 +1,8 @@
 // The app's root view: the system's tab bar with the four tabs, then the search tab.
 //
 // The system draws the bar, its glass and the search button; none of that is drawn here.
-// Only the four tab icons are ours: approved draft 3's glyphs (Shell/Names.swift). The My
+// Only the four tab icons are ours, approved draft 3's glyphs (Shell/Names.swift), and the
+// chosen one's ink, which follows the glass (`colorTabs`). The My
 // School tab shows the school's panel over the map (MySchool/MySchoolScreen.swift) when it
 // is handed a model; so does the Call it tab with the game (CallIt/CallItPage.swift). With no
 // school picked My School and Call it say what they will show, with a button that opens Pick
@@ -123,6 +124,13 @@ public struct RootView: View {
         // keeps its own choice, so that the app then reads it as it would on any launch.
         Tour.prepare()
         BarTry.prepare()
+        #endif
+        #if DEBUG
+        if BarTry.isEnd {
+            RootView.colorTabs()
+        }
+        #else
+        RootView.colorTabs()
         #endif
         _appearance = StateObject(wrappedValue: AppearanceStore())
         _outside = StateObject(wrappedValue: OutsideScreenStore())
@@ -617,6 +625,21 @@ public struct RootView: View {
         #else
         return ThisPhone.hasOuterScreen
         #endif
+    }
+
+    /// The chosen tab in the ink of the glass it lies on, on every tab bar made after this. iOS turns the bar's glass over by what is
+    /// under it: dark over the night of "How cooked are you" in the light look, light over its snow in the dark one, and the other tabs
+    /// with it. The tint of the pages (`shell`) stays in the app's look, so the chosen tab was black on black there. This color is asked
+    /// for in the look of the glass.
+    private static func colorTabs() {
+        let ink = UIColor.token(.ink)
+        let look = UITabBarAppearance()
+        for layout in [look.stackedLayoutAppearance, look.inlineLayoutAppearance, look.compactInlineLayoutAppearance] {
+            layout.selected.iconColor = ink
+            layout.selected.titleTextAttributes = [NSAttributedString.Key.foregroundColor: ink]
+        }
+        UITabBar.appearance().standardAppearance = look
+        UITabBar.appearance().scrollEdgeAppearance = look
     }
 
     /// The system's tab view: the four tabs and the search tab.

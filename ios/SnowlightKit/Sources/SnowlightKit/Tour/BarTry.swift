@@ -7,7 +7,9 @@ import SwiftUI
 import UIKit
 
 @MainActor enum BarTry {
-    static let way: String = UserDefaults.standard.string(forKey: "tour.bar") ?? "now"
+    static let way: String = UserDefaults.standard.string(forKey: "tour.bar") ?? "end"
+    /// The app as it is to be (RootView.colorTabs), with today's tint on the tabs ("end") or on each page alone ("look").
+    static let isEnd: Bool = ["end", "look"].contains(way)
     static let isBare: Bool = ["proxy", "label", "look", "none"].contains(way)
 
     static func prepare() {
@@ -17,14 +19,6 @@ import UIKit
             UITabBar.appearance().tintColor = ink
         case "label":
             UITabBar.appearance().tintColor = UIColor.label
-        case "look":
-            let look = UITabBarAppearance()
-            for one in [look.stackedLayoutAppearance, look.inlineLayoutAppearance, look.compactInlineLayoutAppearance] {
-                one.selected.iconColor = ink
-                one.selected.titleTextAttributes = [NSAttributedString.Key.foregroundColor: ink]
-            }
-            UITabBar.appearance().standardAppearance = look
-            UITabBar.appearance().scrollEdgeAppearance = look
         default:
             break
         }

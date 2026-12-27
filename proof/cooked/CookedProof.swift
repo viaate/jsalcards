@@ -58,6 +58,24 @@ final class CookedProof: XCTestCase {
         }
     }
 
+    /// Another tab and back over the black card, and a look switched with the bar on the screen.
+    func testTheSwitch() {
+        for way in ways {
+            tour(way, Self.night + Self.large)
+            for tab in ["Map", "My School"] {
+                app.tabBars.buttons[tab].firstMatch.tap()
+                sleep(2)
+                shot("\(way)-switch-\(tab == "Map" ? "map" : "again")")
+            }
+            tour(way, ["-tour.screen", "settings"])
+            for look in ["Dark", "Light"] {
+                app.buttons[look].firstMatch.tap()
+                sleep(3)
+                shot("\(way)-switch-\(look.lowercased())")
+            }
+        }
+    }
+
     /// The counts of all five places, none of them over two lines.
     func testTheCounts() {
         for place in 1...5 {
@@ -71,7 +89,7 @@ final class CookedProof: XCTestCase {
 
     /// The pages, as they are now and with the tint on each of them.
     func testThePages() {
-        for way in ["now", "proxy"] {
+        for way in ways {
             tour(way, ["-tour.screen", "settings", "-tour.schools", "two"])
             shot("page-settings-\(way)")
             drag(0.4)
