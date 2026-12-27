@@ -3656,7 +3656,8 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   again for that, and nothing is told or drawn while the map rests.
 - *The way back* is one round button, with the locate mark, over the credit at the right ("Back to your school" for
   VoiceOver). It is there only while a hand has moved the map, steps over the callout where that comes by
-  (`MapBack`), and flies the map back, or cuts for a person who asked for less motion. A moved place is kept while the app
+  (`MapBack`), and flies the map back, or cuts for a person who asked for less motion. Over half a step of zoom or more the way is the engine's
+  flight, which keeps the school in the window all the way; its plain move swung it out (`MapHostWatch.farSteps`). A moved place is kept while the app
   runs, over the tabs and a fold; another home school or a new start begins at the school.
 - *A tap on the map behind My School* that means a school opens its card, or comes closer to several, as on the
   Map tab. One where no school is opens the Map tab, as the card of the schools around does, and that map then opens at

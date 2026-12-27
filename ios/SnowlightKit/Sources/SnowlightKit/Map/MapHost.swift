@@ -938,12 +938,30 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         return !isStill
     }
 
+    /// From so many steps of zoom on, the way there is the engine's flight, which slides and zooms along one curve and
+    /// keeps the place it goes to in the window. Its plain move does the two apart: over many steps the school swung
+    /// out of the window and came back at the end.
+    private static let farSteps = 0.5
+
+    /// How long a flight over so many steps of zoom takes, in seconds: the plain move's 0.3, and longer the farther.
+    private static func flightTime(_ steps: Double) -> TimeInterval {
+        min(0.9, 0.3 + 0.08 * steps)
+    }
+
     /// Sets the camera. The engine tells of a flight frame by frame, but not of a jump until it is over, so
     /// the move is timed here too. And it ends the flight before this one, and tells of that, before it
     /// starts: what is kept of this one is kept after.
     private func move(_ map: MLNMapView, to camera: MapView, animated: Bool) {
         isMoving = true
-        map.setCenter(CLLocationCoordinate2D(latitude: camera.lat, longitude: camera.lon), zoomLevel: camera.zoom, animated: animated)
+        let middle = CLLocationCoordinate2D(latitude: camera.lat, longitude: camera.lon)
+        let steps: Double = abs(camera.zoom - map.zoomLevel)
+        if animated && steps >= MapHostWatch.farSteps {
+            let height: CLLocationDistance = MLNAltitudeForZoomLevel(camera.zoom, 0, camera.lat, map.frame.size)
+            let there = MLNMapCamera(lookingAtCenter: middle, altitude: height, pitch: 0, heading: 0)
+            map.fly(to: there, withDuration: MapHostWatch.flightTime(steps))
+        } else {
+            map.setCenter(middle, zoomLevel: camera.zoom, animated: animated)
+        }
         isMoving = false
         movedAt = DeviceClock.forward()
         flight = animated && (place == MapHost.Place.tab || takesHand) ? camera : nil
