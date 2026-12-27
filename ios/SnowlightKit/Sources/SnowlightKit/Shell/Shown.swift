@@ -162,13 +162,17 @@ struct ShareCardButton<Label: View>: View {
             } label: {
                 label
             }
+            .accessibilityLabel(SchoolShare.button.text)
             .background {
+                // Named before it, and hidden: a name given to both was read twice.
                 ShareSpotView(spot: spot)
+                    .accessibilityHidden(true)
             }
         } else {
             ShareSheetButton(share) {
                 label
             }
+            .accessibilityLabel(SchoolShare.button.text)
         }
     }
 }

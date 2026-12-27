@@ -81,7 +81,6 @@ struct ShareButton: View {
             TopRowRound(symbol: SymbolName.share, size: 16, raised: 1)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(SchoolShare.button.text)
         .padding(-TopRowRound.reach)
     }
 }
