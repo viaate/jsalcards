@@ -14,8 +14,9 @@ winter storm warning or advisory for the area.
 
 ## What is built, and what the rest waits for
 
-As of Dec 25, 2026. One row for each part that is built, or whose test is written, and that does not
-move a chance yet or can still be taken back. The counts come from the public files under
+As of Dec 25, 2026, and the rows on each district's own history and a state's own level as of Dec 27.
+One row for each part that is built, or whose test is written, and that does not move a chance yet or
+can still be taken back. The counts come from the public files under
 `https://viaate.github.io/snowlight-live/v1/` on Dec 24, 2026 (`competitor/trial/switch.json`,
 `competitor/trial/fits.json`, `competitor/scoreboard.json`, `predictions/switch.json`,
 `predictions/read-audit.json`, `predictions/learn.json`), for school days through Dec 23, 2026, and
@@ -31,6 +32,8 @@ they go on changing there. The table only sums up: the section named in a row ho
 | The class levels' own learning ("The storm-class levels", the ramp; "The read labels") | on, with no weight yet | Alert mornings whose lists were shown to be read whole. An advisory has its full weight at 300 rows (0), 8 storms (0) and 15 market-days (0), a warning and a cold day at 100 rows and 8 storms each (0). 4,935 advisory and 1,272 snow warning district-days went by, 470 and 102 of them on a list we cover, and none passed the reading rule. That rule stays as strict as it is | itself, at the start of every predict run | none set: the first storm morning read whole |
 | The check of the levels of Dec 22 ("The levels of Dec 22", "Going back") | on: the levels serve, and the check can send them back | School days from Jan 4, 2027: 3 storms, 30 closed and 100 open alert district-days (none yet, no such day has come) | the line `competitor: levels:` says stay or go back, on the fair choice of districts (the lead's ruling of Dec 25, 2026). The registered rows stand beside it with their own verdict, and a warning line says so where the two differ. The lead makes the commit to go back | Mon Jan 11, 2027, then each Monday; the last time Apr 1, 2027, or the 30th date with a closing if that is sooner |
 | Each district's own part ("Each district's own part in shadow") | shadow | Districts labeled on alert mornings, from the same reading as the class levels (0 rows, so no district has a part), then its gates (each-school P7y, P7) | the lead, after the gates | none set |
+| Each district's own history ("Each district's own history") | off: the file and the strengths are in place and no chance reads them. One line turns it on and off (`own_part.serve`) | Nothing to go on at half and quarter strength. To go to whole strength: 10 storms of this winter with a moved district, or 5 in one state (none yet) | the lead; a strength only by the rules in its section | Feb 1 and Mar 15, 2027, the only two days a strength may change |
+| A state's own level, for the first alert day of a storm ("A state's own level") | off. One line turns it on and off (`own_part.state_level`) | Nothing for Ohio's advisories and for North Dakota's advisories and warnings, whose check says better. Every other state and class: a check that says so | the lead | none set |
 | The older learner ("The model learns on its own") | on, nothing swapped in yet | 100 storm district-days to hold out (32, all of Dec 14 to 17), on 3 storm days in 2 states and at most half the live days, then no worse there than the model served now | its own check, in every predict run | none set |
 | Wind alerts ("The G-W1 wind screen") | off, recorded only | 300 windy rows (27), on 30 dates (6), with 5 dates each in 3 regions (0); counted Nov 29, 2026 | the screen; a rule is written only if it passes | June 2027 |
 | Closings with no alert ("The no-alert read before 4 PM") | on: such a day has followed the forecast from its first file since Dec 21 | Nothing. The test of the hours before 4 PM no longer decides, it is worked out once as a report | nobody | Apr 1, 2027, or the 30th date with a closing if that is sooner |
@@ -2933,30 +2936,70 @@ strength. Missouri and Ohio's winters to 2019-20 are where the rule was made, so
 Rhode Island before, so they are not fresh states; this question had never been asked of them. Only
 South Carolina is fresh. It is a check of the direction and can't pass or fail the part alone.
 
+**The answers.** Each state was scored once, on Dec 26, 2026. In each field: the best multiple, its
+95% range and the verdict. All of it is by state or together, never by district.
+
+| State | Storms, districts | Raised, advisory days | Lowered, advisory days | Warning days | Of two districts within 25 miles, one closed: the one with the higher part |
+|---|---|---|---|---|---|
+| Ohio, 2021-22 on | 36, 665 | 0.63 (0.36 to 0.90), real, size not sure | 0.57 (0.32 to 0.83), real, size not sure | 0.65 (-0.16 to 1.83), weak | 61.8% of 20,532 pairs |
+| Illinois | 64, 846 | 1.41 (0.95 to 1.87), good | 1.48 (0.92 to 2.04), good | 1.12 (0.57 to 1.68), good | 61.5% of 34,741 |
+| North Dakota | 98, 165 | 2.33 (0.96 to 3.70), good | 1.75 (0.54 to 2.96), good | 2.42 (1.47 to 3.38), good | 59.3% of 1,802 |
+| Rhode Island | 30, 42 | 0.61 (-1.03 to 2.29), weak | -0.08 (-2.83 to 2.67), weak | -0.21 (-0.92 to 0.50), weak | 51.8% of 1,025 |
+| South Carolina (fresh, not in the line below) | 8, 69 | too few days to tell | too few days to tell | 3.99 (-4.90 to 12.88), weak | 52.4% of 42 |
+| **The first four together** | 139, 134 and 75 storms with a moved district | **1.15 (0.46 to 1.84), real, size not sure** | **1.07 (0.33 to 1.81), real, size not sure** | **0.96 (-0.06 to 1.98), weak** | |
+| **The strength** | | **0.5** | **0.5, and 0.25 where the check below is not passed** | **0.25** | |
+
+- **The order of the districts was right more often than not in each of Illinois' 8 winters** (56% to
+  67% of the pairs; 50% is a coin). In Rhode Island and South Carolina it is hardly better than a coin.
+- **Rhode Island and South Carolina prove nothing by themselves.** They have few districts and few
+  storms; their districts get the strengths of the first four together. South Carolina points the
+  right way with all its days in one (1.19, but from -1.07 to 3.44).
+- Each verdict is read with the days starting from the state's own level, where a move has its right
+  size. The class level is too high for North Dakota and Illinois, so the same move is too many points
+  there; that is why their strength is cut on those days (above).
+- **Read from the class levels, both advisory answers together would be "good"** (raised 0.81, from
+  0.62 to 1.01; lowered 0.74, from 0.54 to 0.94), and the strength 1.0. The plan had named the other
+  reading as the one that counts, so this one changes nothing.
+- **Side runs, set before the score, that can change nothing.** Illinois with its winters without any
+  closing on file read as "had school" and not as unknown: 1.45, 1.29 and 1.92, good three times,
+  64.3% of 64,364 pairs. Rhode Island's and South Carolina's say what their rows say: weak, or too few.
+- No state's whole range lies under 0.5, so no state has a strength of its own. The nearest is Rhode
+  Island's on warning days, which ends at 0.503; under 0.5 its strength there would be 0.10.
+
 **Lowering needs one more check**, because a district that forgets to file closings looks strict in
 the score as well: of 20 or more closings posted elsewhere in the lowered districts, at most 15% may
-be missing from the state's file. Where that has not passed, lowering runs at half: North Dakota,
-Rhode Island and South Carolina have no such lists. **Ohio did not pass**: 5 of 32 were missing, one
-too many.
+be missing from the state's file. Where that has not passed, lowering runs at half, 0.25.
 
-| State, once each | Raised, advisory days | Lowered, advisory days | Warning days |
+| State | Posted closings in lowered districts | Missing from the state's file | Passed |
 |---|---|---|---|
-| Ohio, 2021-22 on | real, size not sure | real, size not sure | weak |
-| North Dakota | good | good | good |
-| Rhode Island | weak | weak | weak |
-| South Carolina (fresh) | too few days to tell | too few days to tell | weak |
-| Illinois | | | |
-| **Together, and the strength served** | | | |
+| Ohio | 32 | 5, 16% | no, by one day |
+| Illinois | 27 | 6, 22% | no |
+| North Dakota, Rhode Island, South Carolina | no such lists, or too few | | no |
+| Missouri | | | yes, by a second record: the state's yearly count of school hours lost, where its strict districts lost 4 to 8 hours less than the ones near them |
 
-Each verdict is read with the days starting from the state's own level, where a move has its right
-size. From the class level, which is too high for North Dakota, its raises and its lowerings are "real,
-size not sure" (0.79 and 0.55) and its warnings good; that is why its strength is cut there (above).
+None of the eleven was on file as a day with school: those days are unknown there.
 
-**This table is not finished. The lead fills in the empty fields, the numbers and the strengths after
-Illinois is scored.** Until then no strength is set, and nothing in the code depends on one.
+**What the strengths come to.** An advisory day of 25% becomes at most 31% in Missouri and Ohio, 29% in
+Illinois and 27% in North Dakota, and at least 22% in Missouri and 24% in the others. By edition 1
+2,567 districts have a part and 1,472 of them move by a point or more on some kind of day. The largest
+moves of a day's level are 6 points up and 4 down. A state's average stays where it was: 0.000 before
+the rounding, and as shown North Dakota's is the furthest off, by 0.105.
 
-**The running check.** The same script reads this winter's proven days on Feb 1 and Mar 15, 2027. An
-answer whose whole range is under 0 there goes to its weak strength.
+**The running checks** are on Feb 1 and Mar 15, 2027, and on no other day. The same script reads the
+proven days from Jan 4, 2027 on, against the chances without the part (`prb`). The rules were written on
+Dec 27, 2026, before any of those days:
+
+- **All states, to 1.0**, each of the three answers alone. Both must hold: the new days alone have 10
+  storms or more with a moved district, a best multiple of 0.5 or more and a 95% range over 0; and the
+  new storms put together with the first four states' above have their whole 97.5% range at 0.5 or more
+  (97.5% because there are two more looks).
+- **One state, to 1.0**, only where its own answer above is "good" (Illinois and North Dakota): its own new
+  days have 5 such storms or more, 0.5 or more and a 95% range over 0. The cut on days that start from
+  the class level stays.
+- **Lowering over half** needs the check of the posted closings passed on the days from Jan 4 on too.
+- **Down:** a whole 95% range of the new days under 0 takes that answer to its weak strength (0.10 to 0.25).
+- With fewer than 5 storms nothing changes either way. Whatever else is seen is written down and
+  changes nothing.
 
 ### Switching it on, and the way back
 
@@ -2969,10 +3012,9 @@ answer whose whole range is under 0 there goes to its weak strength.
 3. The pass's log then says how many districts have a part, how many move, the largest moves each way
    and every state's balance. The pass itself takes every part out when a state's average moves by more
    than a tenth of a point (`OWN PART OFF`). Go back if that line is there, or if the log shows a move
-   of more than 15 points up or 8 down, half of that at half strength: about the most the bounds allow.
+   of more than 8 points up or 5 down, then look why: at these strengths edition 1 gives 6 and 4.
    The log's moves are of a day's level. A chance that follows the snow in the forecast can move a
-   little further: in a made-up storm the file of the first five states moved one by 13 points up and
-   10 down at the most with every strength at 1, and by 7 and 5 at half.
+   little further: in a made-up storm the shown chances moved by 7 points up and 3 down at the most.
 
 **The way back is `serve: 0.0`.** The next predict run serves the chances without it, at the latest
 after 320 minutes; the files may stay. The fair board then counts from Dec 22, 2026 again, the days
@@ -3015,10 +3057,20 @@ all days (the file's line `all`). The shares stand in `own-levels-ed<n>.csv`, pi
   whole strength; the smaller strength of North Dakota and Illinois is for the days that start from
   the class level.
 - **The why** names the state's own records as the day's start (`state_record`, as Missouri's).
-- **It is never called proven.** The states' shares were looked at before this rule was written. A kind
-  of day is switched on only where a check of each winter by the winters before it says it is better
-  than the class level: first days in North Dakota (advisory, warning) and in Ohio (advisory). Ohio's
-  warnings, Rhode Island and South Carolina can't be told, so they stay off; so do all later days.
+- **It is never called proven.** The states' shares were looked at before this rule was written. A class
+  of days may be switched on, and its first days only, where a check of each winter by the winters
+  before it says the state's share is better than the class level. The table has the change in Brier
+  score x1000 (under 0 is better) and its 95% range. Later days stay off everywhere.
+
+  | State, class | All its days | First days | May be switched on |
+  |---|---|---|---|
+  | North Dakota, advisory | -32.5 (-43.1 to -21.2) | -33.8 (-44.1 to -22.8) | yes |
+  | North Dakota, warning | -11.7 (-26.6 to +2.5) | -19.0 (-35.3 to -2.6) | yes |
+  | Ohio, advisory | -42.1 (-84.0 to -0.2) | -32.4 (-72.3 to +7.4) | yes: better on all days together, on first days alone it only leans that way |
+  | Ohio, warning | -11.1 (-75.2 to +84.4) | -31.4 (-103.1 to +57.8) | no, can't tell |
+  | Illinois, advisory | -8.2 (-17.4 to +2.3) | -6.3 (-12.8 to +0.2) | no, can't tell |
+  | Illinois, warning | -8.3 (-115.4 to +113.2) | -7.4 (-124.7 to +123.6) | no, can't tell |
+  | Rhode Island, South Carolina | | | no, can't tell in either class |
 - **What it would do**: Ohio's first advisory days from 25% to 48% (47% on average, with the districts
   above), North Dakota's from 24% to 8% and its first warning days from 50% to 48%, on average.
 - A day in the evening file that turns from a first to a later day goes back to the class level and the
