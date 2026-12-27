@@ -78,6 +78,66 @@ final class CookedProof: XCTestCase {
         }
     }
 
+    /// One way after the other through every turn of the glass: launched over the night, another tab and back three times, the night
+    /// scrolled away and back, the snow under the bar and gone and back, another tab from the snow, and Search and back.
+    func testTheWays() {
+        for way in ways {
+            tour(way, Self.night + Self.large)
+            shot("\(way)-1-large")
+            for turn in 1...3 {
+                app.tabBars.buttons["Map"].firstMatch.tap()
+                sleep(2)
+                if turn == 1 {
+                    shot("\(way)-2-map")
+                }
+                app.tabBars.buttons["My School"].firstMatch.tap()
+                sleep(2)
+                shot("\(way)-3-again\(turn)")
+            }
+            sleep(4)
+            shot("\(way)-4-later")
+            drag(0.38)
+            shot("\(way)-5-up")
+            drag(-0.38)
+            sleep(1)
+            shot("\(way)-6-back")
+            tour(way, Self.night)
+            shot("\(way)-7-rest")
+            drag(0.38)
+            shot("\(way)-8-restup")
+            drag(-0.38)
+            sleep(1)
+            shot("\(way)-9-restback")
+            app.tabBars.buttons["Call it"].firstMatch.tap()
+            sleep(2)
+            shot("\(way)-a-callit")
+            app.tabBars.buttons["My School"].firstMatch.tap()
+            sleep(2)
+            shot("\(way)-b-restagain")
+        }
+    }
+
+    /// The look switched with the bar on the screen, and Search and back over the night.
+    func testTheRest() {
+        for way in ways {
+            tour(way, ["-tour.screen", "settings"])
+            for look in ["Dark", "Light"] {
+                app.buttons[look].firstMatch.tap()
+                sleep(2)
+                shot("\(way)-c-\(look.lowercased())")
+            }
+            tour(way, Self.night + Self.large)
+            for tab in ["Search", "My School"] {
+                let one = app.buttons[tab].firstMatch
+                if one.waitForExistence(timeout: 5) {
+                    one.tap()
+                    sleep(2)
+                    shot("\(way)-d-\(tab == "Search" ? "search" : "searched")")
+                }
+            }
+        }
+    }
+
     /// The search field's own clear button, soon after the letters and long after.
     func testTheSearch() {
         for way in ways {

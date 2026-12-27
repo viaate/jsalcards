@@ -960,7 +960,11 @@ public struct RootView: View {
         Label {
             ShownLabel(tab.title)
         } icon: {
+            #if DEBUG
+            selection == screen ? chosen.tryImage : other.tabImage
+            #else
             (selection == screen ? chosen : other).tabImage
+            #endif
         }
     }
 }

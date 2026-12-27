@@ -146,6 +146,12 @@ struct GlyphName {
         Image(name, bundle: .module)
     }
 
+    #if DEBUG
+    var tryImage: Image {
+        BarTry.image(name) ?? tabImage
+    }
+    #endif
+
     /// The image with no accessibility label, for a drawing beside words: VoiceOver
     /// never reads its asset name.
     var decorative: Image {

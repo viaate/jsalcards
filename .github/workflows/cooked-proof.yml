@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: cooked-try
+  group: cooked-try-ways
   cancel-in-progress: true
 jobs:
   proof:
@@ -18,8 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {what: small, on: macos-26, xcode: /Applications/Xcode_26.6.app/Contents/Developer}
-          - {what: usual, on: macos-26, xcode: /Applications/Xcode_26.6.app/Contents/Developer}
+          - {what: light, on: macos-26, xcode: /Applications/Xcode_26.6.app/Contents/Developer}
+          - {what: dark, on: macos-26, xcode: /Applications/Xcode_26.6.app/Contents/Developer}
           - {what: next, on: xcode-27, xcode: ""}
     name: cooked, ${{ matrix.what }}
     runs-on: ${{ matrix.on }}

@@ -1,10 +1,9 @@
 #!/bin/bash
-# A try, on one branch only: run.sh small, usual or next: the app as it is to be. The pictures are in out/.
+# A try, on one branch only: run.sh light, dark or next: several ways to color the chosen tab. The pictures are in out/.
 set -uo pipefail
-PART=${1:?small or usual}
+PART=${1:?light, dark or next}
 PHONE="iPhone 17 Pro"
 SYSTEM="iOS 26"
-[ "$PART" = small ] && PHONE="iPhone SE (3rd generation)"
 [ "$PART" = next ] && PHONE="iPhone 18 Pro" && SYSTEM="iOS 27"
 mkdir -p out
 OUT="$PWD/out"
@@ -63,39 +62,26 @@ duo() {  # the closed Duo, whose tabs stand at its side
   xcrun simctl boot "$UDID"
   dress
 }
+shade() {  # shade <light or dark> <mark> <test> ...
+  xcrun simctl ui "$UDID" appearance "$1"
+  prove "$2$1-" "${@:3}"
+}
 case $PART in
-  small) WAYS="now,end"; looks "" testTheSearch ;;
-  usual) WAYS="now,end,look"; looks "" testTheSearch testTheSwitch ;;
-  next) WAYS="now,end,look"; looks "" testTheBar testTheSearch testTheSwitch ;;
+  light|dark)
+    WAYS="now,hold,kvo,clear,std,clearstd,item,end"; shade "$PART" "" testTheWays
+    WAYS="hold,kvo,clear,std,item"; shade "$PART" "" testTheRest
+    WAYS="now,hold,clear"; shade "$PART" "" testTheSearch
+    ;;
+  next)
+    WAYS="now,hold,clear,std"; looks "" testTheWays testTheRest
+    ;;
 esac
-if [ "$PART" = usual ]; then
-  # The tour's own pictures of the block, launched and judged as the map job does.
-  APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app"
-  xcrun simctl install "$UDID" "$APP"
-  mkdir -p out/full/light out/full/dark
-  shoot() {
-    local mode=$1 name=$2; shift 2
-    xcrun simctl ui "$UDID" appearance "$mode"
-    xcrun simctl launch --terminate-running-process "$UDID" com.snowlightmap.app -tour.screen myschool -tour.name "$name" "$@" > /dev/null
-    sleep 5
-    xcrun simctl io "$UDID" screenshot --type=png "out/full/$mode/$name.png" 2> /dev/null
-  }
-  NIGHT="-tour.fixture tour-night -tour.read live"
-  for mode in light dark; do
-    for place in 1 5; do shoot $mode $mode-myschool-cooked-$place $NIGHT -tour.habit $place; done
-    shoot $mode $mode-myschool-cooked-closed -tour.fixture tour-closed-next -tour.read live -tour.habit 1
-    shoot $mode $mode-myschool-cooked-1-xxxl $NIGHT -tour.habit 1 -UIPreferredContentSizeCategoryName UICTContentSizeCategoryXXXL
-  done
-  shoot light light-myschool-cooked-3 $NIGHT -tour.habit 3
-  shoot light light-myschool-cooked-show $NIGHT -tour.habit 1 -tour.habitShow open
-  shoot light light-myschool-cooked-1-ax5 $NIGHT -tour.habit 1 -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
-  xcrun swiftc -O ios/tools/pixels.swift -o "$RUNNER_TEMP/pixels" || exit 1
-  SIM_DEVICE="iPhone 17 Pro" "$RUNNER_TEMP/pixels" out/full > out/pixels.txt; echo "pixels ended with $?"
-  grep -E "chosen tab|WRONG" out/pixels.txt
-fi
-if [ "$PART" = next ]; then
-  WAYS="now,end,look"
-  duo
-  looks "duo-" testTheBar
+if [ "$PART" = dark ]; then  # and the small phone
+  small=$(make com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$SYSTEM") || exit 1
+  xcrun simctl shutdown "$UDID"
+  UDID=$small
+  xcrun simctl boot "$UDID"
+  dress
+  WAYS="now,hold,clear,std"; looks "small-" testTheWays
 fi
 exit "$ENDED"

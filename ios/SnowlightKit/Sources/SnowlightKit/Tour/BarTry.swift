@@ -12,6 +12,14 @@ import UIKit
     static let isEnd: Bool = ["end", "look"].contains(way)
     static let isBare: Bool = ["proxy", "label", "look", "none"].contains(way)
 
+    /// The chosen tab's glyph in its own ink, for the way that leaves the tint alone.
+    static func image(_ name: String) -> Image? {
+        guard way == "item", let found = UIImage(named: name, in: Bundle.module, with: nil) else {
+            return nil
+        }
+        return Image(uiImage: found.withTintColor(UIColor.token(.ink), renderingMode: UIImage.RenderingMode.alwaysOriginal))
+    }
+
     static func prepare() {
         let ink = UIColor.token(.ink)
         switch way {
@@ -19,6 +27,22 @@ import UIKit
             UITabBar.appearance().tintColor = ink
         case "label":
             UITabBar.appearance().tintColor = UIColor.label
+        case "clear", "clearstd", "std":
+            // The appearance without the default background, for the bar over a scrolled page alone, or both.
+            let look = UITabBarAppearance()
+            if way != "std" {
+                look.configureWithTransparentBackground()
+            }
+            for layout in [look.stackedLayoutAppearance, look.inlineLayoutAppearance, look.compactInlineLayoutAppearance] {
+                layout.selected.iconColor = ink
+                layout.selected.titleTextAttributes = [NSAttributedString.Key.foregroundColor: ink]
+            }
+            UITabBar.appearance().standardAppearance = look
+            if way == "clear" {
+                UITabBar.appearance().scrollEdgeAppearance = look
+            }
+        case "item":
+            UITabBarItem.appearance().setTitleTextAttributes([NSAttributedString.Key.foregroundColor: ink], for: UIControl.State.selected)
         default:
             break
         }
@@ -33,6 +57,11 @@ struct BarTryBar: ViewModifier {
                 BarTryHand()
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
+                if BarTry.way == "hold" {
+                    TabInk()
+                        .frame(width: 0, height: 0)
+                        .accessibilityHidden(true)
+                }
             }
     }
 
@@ -78,6 +107,8 @@ private struct BarTryHand: UIViewRepresentable {
 private final class BarTryView: UIView {
     private var isDone = false
     private var teller: Task<Void, Never>?
+    private var watched: UITabBar?
+    private var isWriting = false
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -101,6 +132,10 @@ private final class BarTryView: UIView {
             isDone = true
             if BarTry.way == "live" {
                 bar.tintColor = UIColor.token(.ink)
+            } else if BarTry.way == "kvo" {
+                bar.tintColor = UIColor.token(.ink)
+                bar.addObserver(self, forKeyPath: "tintColor", options: [], context: nil)
+                watched = bar
             } else if BarTry.way == "style" {
                 bar.overrideUserInterfaceStyle = window.traitCollection.userInterfaceStyle
             }
@@ -111,6 +146,17 @@ private final class BarTryView: UIView {
         var lines: [String] = [String(describing: bar.tintColor)]
         BarTryView.tell(bar, 0, &lines)
         try? lines.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
+    }
+
+    nonisolated override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        MainActor.assumeIsolated {
+            guard !isWriting, let bar = watched else {
+                return
+            }
+            isWriting = true
+            bar.tintColor = UIColor.token(.ink)
+            isWriting = false
+        }
     }
 
     private static func bar(under one: UIViewController?) -> UITabBar? {
