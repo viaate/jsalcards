@@ -271,7 +271,8 @@ struct CallItScreen: View {
     }
 }
 
-/// The lengths of the drawing (December 26, 2026), in points.
+/// The lengths of the drawing (December 26, 2026; its tiles as drawn again a day later, less tall and with a smaller percent),
+/// in points.
 enum CallItLength {
     /// Under the last row, above the tab bar.
     static let foot: CGFloat = 20
@@ -293,14 +294,20 @@ enum CallItLength {
     static let cardGap: CGFloat = 22
     static let tilesGap: CGFloat = 16
     static let tileCut: CGFloat = 10
-    /// A tile: 112 high with a percent and as low as an amount's button without, its corners 24, 16 inside.
-    static let tile: CGFloat = 112
-    static let bareTile: CGFloat = 60
+    /// The corners of a card.
     static let radius: CGFloat = 24
+    /// A tile: 92 high with a percent and 60 without, its corners 22, 16 inside at its sides and 14 over its word and under its
+    /// percent.
+    static let tile: CGFloat = 92
+    static let bareTile: CGFloat = 60
+    static let tileRadius: CGFloat = 22
     static let tileSide: CGFloat = 16
+    static let tileTop: CGFloat = 14
     static let mark: CGFloat = 12
     static let markGap: CGFloat = 8
-    static let percentGap: CGFloat = 12
+    /// The percent 6 under the word, and its sign 1 after the number.
+    static let percentGap: CGFloat = 6
+    static let signGap: CGFloat = 1
     /// The tick, 14 from the tile's corner.
     static let tick: CGFloat = 24
     static let tickMark: CGFloat = 11
