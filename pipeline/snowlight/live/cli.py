@@ -58,6 +58,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any, Final
 
@@ -467,45 +468,77 @@ def _verify() -> ssl.SSLContext | bool:
     return ssl.create_default_context(cafile=bundle) if bundle else True
 
 
-def make_client(
-    seconds: float | None = None,
-) -> httpx.Client:  # pragma: no cover - a real network client
-    """The live passes' client; ``seconds``: the most one whole answer may take
-    (:class:`snowlight.bounded.Client`), as the chance and Flights loops ask."""
-    settings: dict[str, Any] = {
-        "headers": {"User-Agent": USER_AGENT},
-        "timeout": httpx.Timeout(30.0, connect=15.0),
-        "verify": _verify(),
-    }
-    if seconds is None:
-        return beating(httpx.Client(**settings))
-    return beating(bounded.Client(seconds=seconds, **settings))
+ANSWER_SECONDS: Final = 60.0
+"""The most one whole answer of the live host, the state database, the deployed site and GitHub's
+API may take: its headers, body and redirects (:mod:`snowlight.bounded`). A host that sends a byte
+now and then never meets a timeout, which is for the next bytes only. On Dec 26, 2026 the reader's
+longest exchange, a state push of 3.9 MB in all its requests, took 6 s, and the whole handshake
+9 s."""
+WHOLE_ARTIFACT_SECONDS: Final = 120.0
+"""The same for the site's whole Pages artifact, read when the small directory one does not read:
+its 140 MB need 14 s at 10 MB/s, so a download eight times slower is still read. With the pause
+after it this stays well under :data:`PULSE_MAX_AGE`, since a download makes no pulse."""
+DOWNLOADS_SECONDS: Final = 600.0
+"""The most all the downloads of one handshake may take together, from the first on, retries and
+pauses too; the small artifact always leaves the whole one :data:`WHOLE_ARTIFACT_SECONDS` of it.
+As long as the site's CDN keeps a copy (``max-age=600``), and no shorter: after the downloads the
+site's own copy is read, which counts once it was fetched 2 minutes after the deploy
+(:data:`~snowlight.directory.deployed.SETTLE`), and the reader waits 2 minutes for one
+(``edition_max_wait_seconds``). So when slow downloads took all this time, every copy from before
+that is gone by the end of the wait: a slow download costs a pass minutes and, while the site
+answers, never the map. With less, a new deploy could go unread, and that blanks every file. A
+host that says nothing took 11 minutes here before there was a limit."""
 
 
-def make_deployed(config: LiveConfig, env: Env) -> DeployedSource:  # pragma: no cover
-    """The deployed site's edition, read through its Pages deployments (S8-0's reader)."""
-    from snowlight.directory.deployed import Reader  # noqa: PLC0415 - only the real ingest
+def make_client(seconds: float | None = None) -> httpx.Client:
+    """The live passes' client. One whole answer may take ``seconds`` at most (``None``:
+    :data:`ANSWER_SECONDS`; :class:`snowlight.bounded.Client`), and past it a request fails as
+    one to a dead host does."""
+    return beating(
+        bounded.Client(
+            seconds=ANSWER_SECONDS if seconds is None else seconds,
+            headers={"User-Agent": USER_AGENT},
+            timeout=httpx.Timeout(30.0, connect=15.0),
+            verify=_verify(),
+        )
+    )
+
+
+def make_deployed(config: LiveConfig, env: Env) -> DeployedSource:
+    """The deployed site's edition, read through its Pages deployments (S8-0's reader), each
+    whole answer over in :data:`ANSWER_SECONDS` (the whole artifact's in
+    :data:`WHOLE_ARTIFACT_SECONDS`) and all its downloads in :data:`DOWNLOADS_SECONDS`."""
+    from snowlight.directory.deployed import (  # noqa: PLC0415 - only the real ingest
+        DIRECTORY_ARTIFACT,
+        MOST_ARTIFACT_BYTES,
+        PAGES_ARTIFACT,
+        Reader,
+    )
     from snowlight.live.edition import PagesDeployed  # noqa: PLC0415
 
-    token = _secret(env, "GITHUB_TOKEN")
-    api = httpx.Client(
-        base_url="https://api.github.com",
-        headers={
+    settings: dict[str, Any] = {
+        "follow_redirects": True,
+        "timeout": httpx.Timeout(60.0, connect=30.0),
+        "verify": _verify(),
+    }
+    github: dict[str, Any] = settings | {
+        "headers": {
             "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
+            "Authorization": f"Bearer {_secret(env, 'GITHUB_TOKEN')}",
             "User-Agent": USER_AGENT,
             "X-GitHub-Api-Version": "2022-11-28",
         },
-        follow_redirects=True,
-        timeout=httpx.Timeout(60.0, connect=30.0),
-        verify=_verify(),
+    }
+    limit = bounded.Limit(DOWNLOADS_SECONDS)
+    api = bounded.Client(seconds=ANSWER_SECONDS, base_url="https://api.github.com", **github)
+    small = bounded.Client(
+        seconds=ANSWER_SECONDS, left=partial(limit.left, WHOLE_ARTIFACT_SECONDS), **github
     )
-    cdn = httpx.Client(
-        headers={"User-Agent": USER_AGENT},
-        follow_redirects=True,
-        max_redirects=5,
-        timeout=httpx.Timeout(60.0, connect=30.0),
-        verify=_verify(),
+    whole = bounded.Client(
+        seconds=WHOLE_ARTIFACT_SECONDS, left=limit.left, most=MOST_ARTIFACT_BYTES, **github
+    )
+    cdn = bounded.Client(
+        seconds=ANSWER_SECONDS, headers={"User-Agent": USER_AGENT}, max_redirects=5, **settings
     )
     reader = Reader(
         site_url=config.site,
@@ -513,6 +546,9 @@ def make_deployed(config: LiveConfig, env: Env) -> DeployedSource:  # pragma: no
         api=beating(api),
         cdn=beating(cdn),
         max_wait=timedelta(seconds=config.edition_max_wait_seconds),
+        downloads={DIRECTORY_ARTIFACT: beating(small), PAGES_ARTIFACT: beating(whole)},
+        pause=bounded.pause,
+        before_downloads=limit.start,
     )
     return PagesDeployed(reader)
 
@@ -1189,8 +1225,9 @@ argument). The pulse is touched at every tick of a pass's reads (every 5 s), per
 folded into the ledger and per source resolved, at each request to and answer from the
 live host, the state database, the deployed site and GitHub's API (:func:`beating`, at most
 every :data:`BEAT_EVERY`), and after each pass, push and 60-s check. So a healthy loop's
-longest silence is one request (its timeout: 60 s at most, plus a 10-s pause or a 30-s
-CDN poll) or the idle wait before a 60-s check, never a whole publish or push. A hang that
+longest silence is one answer (:data:`ANSWER_SECONDS`, or :data:`WHOLE_ARTIFACT_SECONDS` for
+the site's whole artifact, whatever the host does, plus a 10-s pause or a 30-s CDN
+poll) or the idle wait before a 60-s check, never a whole publish or push. A hang that
 holds the interpreter is ended within 4 minutes of its last pulse (this, a 10-s look and
 the grace), and the publish gap after it stays near 13 minutes even when the next run's
 first sweep reads for 2.5 minutes."""

@@ -98,7 +98,7 @@ KIND_OF_CLASS: Final[Mapping[WeatherClass, Kind]] = {
     WeatherClass.ICE: "warning",
     WeatherClass.BLIZZARD: "warning",
 }
-"""Each alert class's kind in the habit box (``exposure.CLASSES``)."""
+"""Each alert class's kind of day (``exposure.CLASSES``)."""
 OUTCOME_OF: Final[Mapping[str, Outcome]] = {
     "C": "closed",
     "H": "remote",

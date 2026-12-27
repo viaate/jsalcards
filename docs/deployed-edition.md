@@ -70,7 +70,11 @@ failure (from the cache or the data mirror, below), and the preview tries twice 
 
 `snowlight directory deployed-edition --max-wait SECONDS` bounds the wait for a fresh CDN copy
 (default 900, at most 86400). The preview keeps the default; a caller with a start-up budget,
-such as the live ingest, gives less, fails sooner, and tries again on its next run.
+such as the live ingest, gives less, fails sooner, and tries again on its next run. Apart from
+that wait and the one for a deploy in progress, a read asks for 5 minutes at most, whatever a host
+does. One answer has 60 seconds, the site's whole artifact 120. The small directory artifact
+always leaves the whole one a minute, and the last two and a half minutes are always the site's
+own, so a slow download from GitHub alone never fails a read.
 
 ## Recovery from an edition that names another directory
 

@@ -1,5 +1,6 @@
-"""Each airport's own record in bad weather (D8), the habit box of Flights, by the lead's rulings
-LR-F1 (the test counts days, not flights or blocks) and LR-F5 (the test holds under its own null).
+"""Each airport's own record in bad weather (D8), the record box of an airport's and a flight's
+panel, by the lead's rulings LR-F1 (the test counts days, not flights or blocks) and LR-F5 (the
+test holds under its own null).
 
 For each weather kind (:class:`snowlight.flights.obs.Kind`), the airport's blocks of that kind
 (from the hourly reports) and the share of their departures cancelled. The record holds the
@@ -69,7 +70,7 @@ MIN_CARRIER_FLIGHTS: Final = 2
 
 
 class Verdict(IntEnum):
-    """What an airport's (or carrier's) record says (the habit box's words). Value 1 (the
+    """What an airport's (or carrier's) record says (the record box's words). Value 1 (the
     retired middle verdict) is never given."""
 
     NONE = 0

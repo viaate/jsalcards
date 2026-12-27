@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 import pytest
 
+from snowlight import bounded
 from snowlight.cli import main
 from snowlight.directory import cli as cli_module
 from snowlight.directory import deployed as deployed_module
@@ -1159,7 +1160,7 @@ def test_cli_gives_the_reader_its_own_clients_and_wait(
     GitHub answers an artifact download with a redirect to blob storage on another
     host, which must be followed without the token. The CDN never sees the token.
     """
-    real_client = httpx.Client
+    real_client = bounded.Client
     sent: list[httpx.Request] = []
 
     def route(request: httpx.Request) -> httpx.Response:
@@ -1179,9 +1180,9 @@ def test_cli_gives_the_reader_its_own_clients_and_wait(
 
     def reader(**kwargs: Any) -> Reader:
         made.append(kwargs)
-        return Reader(**kwargs, now=pages.clock.now, sleep=pages.clock.sleep)
+        return Reader(**{**kwargs, "now": pages.clock.now, "sleep": pages.clock.sleep})
 
-    monkeypatch.setattr(httpx, "Client", client)
+    monkeypatch.setattr(bounded, "Client", client)
     monkeypatch.setattr(cli_module, "Reader", reader)
     monkeypatch.setenv("GITHUB_TOKEN", "token")
     out = tmp_path / "edition.json"
@@ -1266,17 +1267,15 @@ def test_cli_max_wait_takes_a_whole_day(
 
 
 def _cli_clients(monkeypatch: pytest.MonkeyPatch, pages: Pages) -> list[dict[str, Any]]:
-    """Record the keyword arguments of each httpx.Client the command makes."""
-    real_client = httpx.Client
+    """Record the keyword arguments of each client the command makes (none of them httpx's own,
+    which has no limit on a whole answer)."""
     made: list[dict[str, Any]] = []
 
     def client(**kwargs: Any) -> httpx.Client:
-        if "transport" in kwargs:  # the test's own clients, in pages.reader()
-            return real_client(**kwargs)
         made.append(kwargs)
-        return real_client(transport=httpx.MockTransport(pages.cdn))
+        return httpx.Client(transport=httpx.MockTransport(pages.cdn))
 
-    monkeypatch.setattr(httpx, "Client", client)
+    monkeypatch.setattr(bounded, "Client", client)
     monkeypatch.setattr(cli_module, "Reader", lambda **_kwargs: pages.reader())
     monkeypatch.setenv("GITHUB_TOKEN", "token")
     return made
@@ -1288,8 +1287,9 @@ def test_cli_verifies_tls_with_the_bundle_in_ssl_cert_file(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """httpx no longer reads SSL_CERT_FILE: the command builds the context from it, for both
-    clients, so a proxy's CA bundle is trusted; without it, the default trust store."""
+    """httpx no longer reads SSL_CERT_FILE: the command builds the context from it, for each of its
+    clients (GitHub's API, its two downloads, the CDN), so a proxy's CA bundle is trusted; without
+    it, the default trust store."""
     certifi = pytest.importorskip("certifi")
     bundle = Path(certifi.where())
     made = _cli_clients(monkeypatch, pages)
@@ -1297,7 +1297,7 @@ def test_cli_verifies_tls_with_the_bundle_in_ssl_cert_file(
     argv = ["directory", "deployed-edition", "--site", SITE, "--out", str(tmp_path / "e.json")]
     monkeypatch.setenv("SSL_CERT_FILE", str(bundle))
     assert main([*argv, "--repository", REPO]) == 0
-    assert len(made) == 2
+    assert len(made) == 4
     certificates = bundle.read_text(encoding="utf-8").count("BEGIN CERTIFICATE")
     assert certificates > 0
     for kwargs in made:
@@ -1309,7 +1309,7 @@ def test_cli_verifies_tls_with_the_bundle_in_ssl_cert_file(
     made.clear()
     monkeypatch.delenv("SSL_CERT_FILE")
     assert main([*argv, "--repository", REPO]) == 0
-    assert [kwargs["verify"] for kwargs in made] == [True, True]
+    assert [kwargs["verify"] for kwargs in made] == [True] * 4
     # A bundle that cannot be read is a one-line error, and nothing is read.
     made.clear()
     monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "missing.pem"))

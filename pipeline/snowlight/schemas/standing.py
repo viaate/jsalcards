@@ -327,8 +327,9 @@ class StandingFile(CompactModel):
     record: StandingRecord
     record_sum: StandingSums
     record_full: StandingRecordFull = StandingRecordFull(advisory=(), warning=(), cold=())
-    """Where a district has a complete record of a class, the panel shows it in place of its
-    ``record`` row (records-mo MO-4)."""
+    """Where a district has a complete record of a class, its own page and its schools' show it
+    under "Past winters" in place of its ``record`` row (records-mo MO-4); the panel shows
+    neither."""
     history: tuple[HistoryRow, ...] = ()
     """The districts whose own history moves a snow or ice alert day by a point or more (none:
     the field is left out)."""

@@ -28,6 +28,7 @@ from snowlight import __version__, bounded
 from snowlight.directory.deployed import (
     DEPLOY_WAIT,
     DIRECTORY_ARTIFACT,
+    MOST_ARTIFACT_BYTES,
     PAGES_ARTIFACT,
     DeployedEditionError,
     Reader,
@@ -81,9 +82,6 @@ so twice when no artifact is."""
 WHOLE_SECONDS: Final = 30.0
 """What the small directory artifact leaves to the whole one, before the site's own. At 10 MB/s
 the 140 MB need 14 s; when the small one failed at once, the whole one has its time as well."""
-MOST_ARTIFACT_BYTES: Final = 512 * 1024 * 1024
-"""The site's whole Pages artifact (140 MB on Dec 25, 2026) is read when the small directory one
-does not read; nothing else the loops read comes near this."""
 BOUNDARIES_SECONDS: Final = 120.0
 """The most the start of a run may spend asking for the NWS boundaries (two pages, and two files of
 19 and 26 MB when a new release is out), retries too; past it the saved copy stands."""

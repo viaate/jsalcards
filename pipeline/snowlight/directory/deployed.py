@@ -148,6 +148,9 @@ POLL = timedelta(seconds=30)
 # timeout is 10 minutes.
 DEPLOY_POLL = timedelta(seconds=15)
 DEPLOY_WAIT = timedelta(minutes=4)
+# The most bytes a client with a cap may take in for the whole Pages artifact (140 MB on Dec 25,
+# 2026): the cap of every other answer (bounded.MOST_BYTES) is under it.
+MOST_ARTIFACT_BYTES = 512 * 1024 * 1024
 # Tries for a CDN or API answer that is neither a 200 nor a 404 (a 5xx, a timeout).
 TRIES = 5
 RETRY_PAUSE = timedelta(seconds=10)
@@ -246,6 +249,8 @@ class Reader:
     ``downloads`` names the client that asks for an artifact, by the artifact's name (``api`` for
     one it does not name), and ``pause`` is the wait on a client between two of its tries (``sleep``
     when not given): a caller with a time for it all keeps some of it for the next source so.
+    ``before_downloads`` is called in each read once the artifacts are listed, before the first
+    is asked for: there a caller starts the time it gives to them alone.
     """
 
     site_url: str
@@ -259,6 +264,7 @@ class Reader:
     notes: list[str] = field(default_factory=list)
     downloads: Mapping[str, httpx.Client] = field(default_factory=dict)
     pause: Callable[[httpx.Client, float], None] | None = None
+    before_downloads: Callable[[], None] | None = None
 
     def read(self) -> DeployedEdition:
         """Return the edition the site serves.
@@ -466,6 +472,8 @@ class Reader:
                 )
                 return None
             directory = [artifact for artifact in readable if artifact["name"] != PAGES_ARTIFACT]
+            if self.before_downloads is not None:
+                self.before_downloads()
             files = self._directory_files(directory[0]) if len(directory) == 1 else None
             source = f"the directory artifact of run {run_id}, the live deploy"
             if files is None:
