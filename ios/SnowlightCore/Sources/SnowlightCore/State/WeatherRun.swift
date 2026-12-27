@@ -244,7 +244,7 @@ struct WeatherRun {
             held.busHour = next
             since[.busHour] = now
             return true
-        case .closings, .predictions, .season, .day, .opens, .list, .index, .shard:
+        case .closings, .predictions, .season, .day, .opens, .habits, .standing, .list, .index, .shard:
             return false
         }
     }

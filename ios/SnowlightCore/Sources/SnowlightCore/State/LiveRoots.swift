@@ -379,10 +379,15 @@ struct LiveRoots: Equatable {
         }
     }
 
-    /// Whether a file's reads say which root to read from. The one of the open schools does not: it is read beside the
-    /// others, and a host that lacks it alone must not turn them to the other root, or off it.
+    /// Whether a file's reads say which root to read from. The one of the open schools does not, nor do those of the past:
+    /// they are read beside the others, and a host that lacks one alone must not turn them to the other root, or off it.
     private static func tells(_ file: LiveFile) -> Bool {
-        return file != .opens
+        switch file {
+        case .opens, .habits, .standing:
+            return false
+        case .closings, .predictions, .season, .weatherNow, .busHour, .day, .part:
+            return true
+        }
     }
 
     /// The root whose answer is taken is remembered (`took`, and the second's 404 or 410).

@@ -39,7 +39,7 @@ struct KeptHold: Equatable {
             season = Copy(file: file, made: nil, since: since)
         case .predictions(let file):
             predictions = Copy(file: file, made: file.generatedAtMs, since: since)
-        case .record:
+        case .record, .habits:
             break
         }
     }

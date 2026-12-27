@@ -19,8 +19,8 @@ import Foundation
 // - The temperature at the bus hour (weather/bus-hour.json, Files/WeatherFiles.swift) is no part of the chance: it stands
 //   where the cold would, and only where the chance states no cold. The Why page leaves it out too where a row of the sum
 //   says how cold the morning will feel, though that adds less than 1%.
-// - The approved drawing's "Nights like this" waits: the site says it from its standing file,
-//   which the app does not read.
+// - What the district did on past storm days is said from the site's standing file, read only for a storm day
+//   (State/PastRun.swift). The approved drawing's "Nights like this" waits.
 //
 // A chance beside a posted status has the same details, for its Why page, and its card says two
 // things of them (`beside`): one reason, and the night in fewer hours.
@@ -31,11 +31,55 @@ enum ChanceDetailLines {
     /// The details of the headline's day; nil where the file holds no forecast for it. `notPosted`
     /// is whether the day is known to have no row yet (MySchoolModel's `posting`): the Why page says
     /// it in the very cases My School does.
-    static func details(_ headline: ChanceHeadline, zone: String, input: MySchoolInput, notPosted: Bool) -> ChanceDetails? {
+    static func details(
+        _ headline: ChanceHeadline, zone: String, input: MySchoolInput, notPosted: Bool, past: ChanceWords.PastSource = ChanceWords.PastSource.unread
+    ) -> ChanceDetails? {
         guard let file = input.predictions, let found = detail(headline.day, zone: zone, input: input, file: file) else {
             return nil
         }
-        return details(headline, found, zone: zone, input: input, notPosted: notPosted)
+        return details(headline, found, zone: zone, input: input, notPosted: notPosted, past: past)
+    }
+
+    /// What is known of the past storm days of the school's district, and what is still to be read of it: the standing file on
+    /// a day it says more of (app/school.ts `stormDay`), and the row of how easily it closes for the block `asked` for, or
+    /// for the district's own row of the why (`pastSteps`). `fits` is whether the block may stand on the page.
+    static func past(_ input: MySchoolInput, outlook: Outlook?, asked: HabitPlace?, fits: Bool?) -> (source: ChanceWords.PastSource, wants: PastWants) {
+        var wants = PastWants()
+        guard let file = input.predictions else {
+            return (source: ChanceWords.PastSource.unread, wants: wants)
+        }
+        func want(_ place: HabitPlace?) {
+            if let part = place?.part, let stamp = file.habitsStamp {
+                wants.habits = (part: part, stamp: stamp)
+            }
+        }
+        want(asked)
+        guard let found = outlook, let stamp = file.standingStamp, isStormDay(found, input: input, file: file) else {
+            return (source: ChanceWords.PastSource.unread, wants: wants)
+        }
+        wants.standing = stamp
+        guard let standing = input.past.standing, standing.stamp == stamp.text, sameStamp(standing.directory, file.directory) else {
+            return (source: ChanceWords.PastSource.unread, wants: wants)
+        }
+        let district = input.record.district?.index
+        var habit: Habit?
+        if district.flatMap({ standing.unit($0)?.past }) != nil, file.habitsStamp != nil {
+            let place = HabitPlace(of: input.record)
+            want(place)
+            habit = place.flatMap { input.past.habit(of: $0) }
+        }
+        return (source: ChanceWords.PastSource(standing, district: district, habit: habit, told: fits != false), wants: wants)
+    }
+
+    /// Whether today or tomorrow is a day the standing file says more of.
+    private static func isStormDay(_ outlook: Outlook, input: MySchoolInput, file: PredictionsFile) -> Bool {
+        return [outlook.today, outlook.tomorrow].contains { day in
+            guard case .some(.forecast(let forecast)) = day,
+                  let base = detail(forecast.day, zone: outlook.timeZone, input: input, file: file)?.why?.base else {
+                return false
+            }
+            return ChanceSum.standingSaysMore(base)
+        }
     }
 
     /// The forecast of a day, for the input's school: its district's, or a private school's own.
@@ -50,7 +94,7 @@ enum ChanceDetailLines {
     }
 
     private static func details(
-        _ headline: ChanceHeadline, _ detail: ForecastDetail, zone: String, input: MySchoolInput, notPosted: Bool
+        _ headline: ChanceHeadline, _ detail: ForecastDetail, zone: String, input: MySchoolInput, notPosted: Bool, past: ChanceWords.PastSource
     ) -> ChanceDetails {
         // The school's district, named whole as the header names it; a school with none, itself.
         let named = SchoolLines.schoolName(input.record)?.name
@@ -58,7 +102,7 @@ enum ChanceDetailLines {
         return details(
             headline, detail, school: named, district: who, state: input.record.state, zones: ChanceZones(school: zone, viewer: input.viewerZone),
             now: input.now, notPosted: notPosted,
-            atSeven: input.weather.atSeven(headline.day, input.record, clock: zone, at: input.now)
+            atSeven: input.weather.atSeven(headline.day, input.record, clock: zone, at: input.now), past: past
         )
     }
 
@@ -209,11 +253,13 @@ enum ChanceDetailLines {
     }
 
     /// The same for the headline's day; nil where the file holds no forecast for it.
-    static func beside(_ headline: ChanceHeadline, zone: String, input: MySchoolInput, notPosted: Bool) -> Beside? {
+    static func beside(
+        _ headline: ChanceHeadline, zone: String, input: MySchoolInput, notPosted: Bool, past: ChanceWords.PastSource = ChanceWords.PastSource.unread
+    ) -> Beside? {
         guard let file = input.predictions, let found = detail(headline.day, zone: zone, input: input, file: file) else {
             return nil
         }
-        let whole = details(headline, found, zone: zone, input: input, notPosted: notPosted)
+        let whole = details(headline, found, zone: zone, input: input, notPosted: notPosted, past: past)
         var night: ChanceDetails.CardNight?
         if whole.night != nil, let shown = found.night {
             night = (try? cardNight(shown, now: input.now, ChanceZones(school: zone, viewer: input.viewerZone))).flatMap { $0 }

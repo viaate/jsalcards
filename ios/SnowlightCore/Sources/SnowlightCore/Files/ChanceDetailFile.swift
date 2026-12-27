@@ -976,30 +976,30 @@ func forecastDetail(_ value: JSONValue, _ context: DetailContext) -> ForecastDet
     )
 }
 
+/// A place's own entry of the file: its days, and the districts next door, others of the directory (`neighborsOf`).
+func forecastEntry(district: Int?, school: Int?, file: PredictionsFile) -> (days: [Forecast], neighbors: [Int]) {
+    var days: [Forecast] = []
+    var listed: JSONValue?
+    if let wanted = district {
+        let entry = file.districts.first(where: { $0.district == wanted })
+        days = entry?.days ?? []
+        listed = entry?.raw.fields?["neighbors"]
+    } else if let wanted = school, let place = file.schools.firstIndex(where: { $0.school == wanted }) {
+        days = (element(file.schools, place)?.days ?? []).compactMap { element(file.outlooks, $0) }
+        listed = element(file.raw.fields?["schools"]?.items ?? [], place)?.fields?["neighbors"]
+    }
+    let neighbors = (listed?.items ?? []).compactMap { wholeValue($0, 0, Double(file.directory.districts - 1)) }.filter { $0 != district }
+    return (days: days, neighbors: neighbors)
+}
+
 /// The detail of the day the chance is for, from the file and the school's own entry in it
 /// (school-day.ts `dayOutlook` and `schoolOutlook`): nil where the file holds no forecast there.
 func forecastDetail(district: Int?, school: Int?, day: String, zone: String, file: PredictionsFile) -> ForecastDetail? {
     guard let at = file.days.firstIndex(of: day) else {
         return nil
     }
-    var forecast: Forecast?
-    var listed: JSONValue?
-    if let wanted = district {
-        let entry = file.districts.first(where: { $0.district == wanted })
-        forecast = entry.flatMap { element($0.days, at) }
-        listed = entry?.raw.fields?["neighbors"]
-    } else if let wanted = school, let place = file.schools.firstIndex(where: { $0.school == wanted }) {
-        forecast = element(file.schools, place).flatMap { element($0.days, at) }.flatMap { element(file.outlooks, $0) }
-        listed = element(file.raw.fields?["schools"]?.items ?? [], place)?.fields?["neighbors"]
-    }
-    // The districts next door: others of the directory (`neighborsOf`).
-    var neighbors: [Int] = []
-    for item in listed?.items ?? [] {
-        if let next = wholeValue(item, 0, Double(file.directory.districts - 1)), next != district {
-            neighbors.append(next)
-        }
-    }
-    guard case .some(.forecast(let value)) = forecast else {
+    let (days, neighbors) = forecastEntry(district: district, school: school, file: file)
+    guard case .some(.forecast(let value)) = element(days, at) else {
         return nil
     }
     let context = DetailContext(

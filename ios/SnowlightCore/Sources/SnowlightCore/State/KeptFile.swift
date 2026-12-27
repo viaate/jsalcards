@@ -6,7 +6,8 @@ import Foundation
 // gave it and the root that host is. Nothing of the person: no list of schools, no place, and no time
 // but the one above.
 //
-//   - A copy is one of the three live files read for every school, or the details shard a saved school's record is in, kept
+//   - A copy is one of the three live files read for every school, one of the files of how easily schools close that a
+//     saved school's row is in, or the details shard a saved school's record is in, kept
 //     by that school's id: the shard's bytes as they came, 256 schools, read again by the one reader
 //     of shards (Files/DetailsFiles.swift), so a kept record is checked as a read one is.
 //   - The copy ends with nothing of its own and begins with a few short lines. The second of them is a
@@ -19,8 +20,8 @@ import Foundation
 
 /// What the phone may keep a copy of.
 public enum KeptItem: Hashable, Sendable {
-    /// One of the three live files read for every school. A day's own file is never kept: it is read once, and what
-    /// it says is kept as a settled pick.
+    /// One of the three live files read for every school, or one of how easily schools close, by its number. A day's own
+    /// file is never kept: it is read once, and what it says is kept as a settled pick.
     case live(LiveFile)
     /// The record of a saved school.
     case record(HomeSchool)
@@ -30,6 +31,7 @@ public enum KeptItem: Hashable, Sendable {
 
     private static let recordStart = "record-"
     private static let partStart = "part-"
+    private static let habitsStart = "habits-"
 
     /// The copy's name.
     var name: String {
@@ -46,6 +48,10 @@ public enum KeptItem: Hashable, Sendable {
             return "weather-now"
         case .live(.busHour):
             return "bus-hour"
+        case .live(.habits(let part)):
+            return KeptItem.habitsStart + String(part.number)
+        case .live(.standing(let stamp)):
+            return "standing-" + stamp.text
         case .live(.day(let day)):
             return "day-" + day.text
         case .live(.part(let part)):
@@ -75,6 +81,11 @@ public enum KeptItem: Hashable, Sendable {
         if name.hasPrefix(KeptItem.partStart), let part = Int(name.dropFirst(KeptItem.partStart.count)).flatMap({ LivePart(number: $0) }),
            KeptItem.live(.part(part)).name == name {
             self = KeptItem.live(.part(part))
+            return
+        }
+        if name.hasPrefix(KeptItem.habitsStart), let part = Int(name.dropFirst(KeptItem.habitsStart.count)).flatMap({ LivePart(number: $0) }),
+           KeptItem.live(.habits(part)).name == name {
+            self = KeptItem.live(.habits(part))
             return
         }
         guard name.hasPrefix(KeptItem.recordStart),
@@ -147,7 +158,9 @@ public struct KeptCopy: Equatable, Sendable {
             return SeasonFile.decode(body).map { KeptBrought(copy: self, what: .season($0)) }
         case .live(.part(let part)):
             return PredictionsFile.decode(body).flatMap { part.holds($0) ? KeptBrought(copy: self, what: .predictions($0)) : nil }
-        case .live(.day), .live(.opens), .live(.weatherNow), .live(.busHour):
+        case .live(.habits(let part)):
+            return HabitFile.decode(body, part: part).map { KeptBrought(copy: self, what: .habits($0)) }
+        case .live(.day), .live(.opens), .live(.weatherNow), .live(.busHour), .live(.standing):
             return nil
         case .record(let school):
             return parseShard(JSONValue.read(body))?.record(of: school.id).map { KeptBrought(copy: self, what: .record($0)) }
@@ -214,13 +227,14 @@ public struct KeptBrought: Equatable, Sendable {
         case predictions(PredictionsFile)
         case season(SeasonFile)
         case record(SchoolRecord)
+        case habits(HabitFile)
     }
 
     let copy: KeptCopy
     let what: What
 
-    /// The directory it is of.
-    var directory: DirectoryStamp {
+    /// The directory it is of; nil for a file that names districts by their own numbers.
+    var directory: DirectoryStamp? {
         switch what {
         case .closings(let file):
             return file.directory
@@ -230,6 +244,8 @@ public struct KeptBrought: Equatable, Sendable {
             return file.directory
         case .record(let record):
             return record.directory
+        case .habits:
+            return nil
         }
     }
 

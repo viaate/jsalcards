@@ -56,7 +56,7 @@ public struct KeptPages: Equatable, Sendable {
     /// change what they say, or have them say something. While the directory changes, also the page told from the last
     /// closings file that has the school's place (`KeptRules`, rule 12).
     /// `weather` is what is outside now, which no copy tells: it is read by this launch or not had.
-    func said(of record: SchoolRecord, viewerZone: String?, weather: OutsideWeather = OutsideWeather(), at now: LiveMoment) -> (page: MySchoolModel?, turn: Int64?) {
+    func said(of record: SchoolRecord, viewerZone: String?, weather: OutsideWeather = OutsideWeather(), past: PastFiles = PastFiles(), at now: LiveMoment) -> (page: MySchoolModel?, turn: Int64?) {
         let copy = hold.closings == nil ? copies.saidClosings(at: now) : nil
         let last = hold.lastClosings(for: record, copy: copy)
         let school = last?.school ?? record
@@ -72,6 +72,7 @@ public struct KeptPages: Equatable, Sendable {
         )
         input.reads = had.reads(at: now).asCopy
         input.weather = weather
+        input.past = past
         let page = mySchoolModel(input)
         if last != nil {
             guard KeptRules.tellsPosted(page) else {

@@ -12,9 +12,10 @@ import Foundation
 // root from the list is taken only where the site's own rule for one would take it (web/src/pwa/
 // config.ts `liveRootOf`: https, a folder, no query, fragment or credentials), and of those only
 // in its plainest form (`isLiveRoot`), so nothing a server sends can name anything but a folder on
-// a named host; the files asked for there are always the seven below and one more for a widget. One,
-// a day's, is named by a real calendar day and by nothing else (`LiveDay`), and that one more, one of the
-// parts the chances are cut into, by a number the app works out from a school's id (`LivePart`).
+// a named host; the files asked for there are always the nine below and one more for a widget. One,
+// a day's, is named by a real calendar day and by nothing else (`LiveDay`); that one more, one of the
+// parts the chances are cut into, and one of the files of how easily schools close by a number the app
+// works out from a school's id (`LivePart`); and the standing file by its stamp (`StandingStamp`).
 //
 // This file and Files/SiteFiles.swift are the two of SnowlightCore that make an address, each in
 // one form (tools/check-ios.mjs, rule core.address, which holds the two roots to the site's
@@ -140,8 +141,8 @@ public struct LiveAddress: Equatable, Hashable, Sendable {
 }
 
 /// A live file's path below a root: the three the site's page reads (web/src/data/files.ts `LIVE_PATHS`), three for the
-/// app (the schools that said they are open, docs/notify.md, and the weather outside, docs/live.md),
-/// a day's own (`PUBLISHED_PATHS.liveDay`), and a part of the chances (web/src/data/open-address.ts `partPath`).
+/// app (the schools that said they are open, docs/notify.md, and the weather outside, docs/live.md), two of the past
+/// (web/src/data/habit.ts `habitUrl` and standing.ts `standingUrl`), a day's own (`PUBLISHED_PATHS.liveDay`), and a part of the chances (web/src/data/open-address.ts `partPath`).
 private func livePath(_ file: LiveFile) -> String {
     switch file {
     case .closings:
@@ -156,6 +157,10 @@ private func livePath(_ file: LiveFile) -> String {
         return "weather/now.json"
     case .busHour:
         return "weather/bus-hour.json"
+    case .habits(let part):
+        return "predictions/habits/" + String(part.number) + ".json"
+    case .standing(let stamp):
+        return "predictions/standing/" + stamp.text + ".json"
     case .day(let day):
         return "live/days/" + day.text + ".json"
     case .part(let part):

@@ -163,6 +163,8 @@ final class LiveRunTests: XCTestCase {
         private(set) var askedOpens: [(name: String, at: Int64)] = []
         /// The reads of the weather outside, by the same names (WeatherRunTests).
         private(set) var weather: [(name: String, at: Int64)] = []
+        /// The reads of the past (PastRunTests).
+        private(set) var past: [(name: String, at: Int64)] = []
         /// The requests stopped, by the same names, and when.
         private(set) var stopped: [(name: String, at: Int64)] = []
         /// The hosts each live file was asked of, each named once, in order.
@@ -198,6 +200,10 @@ final class LiveRunTests: XCTestCase {
                 return "weather now"
             case .live(.busHour):
                 return "bus hour"
+            case .live(.habits(let part)):
+                return "habits " + String(part.number)
+            case .live(.standing(let stamp)):
+                return "standing " + stamp.text
             case .live(.day(let day)):
                 return "day " + day.text
             case .live(.part(let part)):
@@ -257,6 +263,7 @@ final class LiveRunTests: XCTestCase {
                 cantReach += 1
             }
             watch?(self)
+            opening += step.opens.map { (now + (phone?.opens ?? 0), $0) }
             for id in step.stops {
                 XCTAssertNotNil(open[id], "a request stopped was on its way")
                 stopped.append((open.removeValue(forKey: id) ?? "", now))
@@ -270,6 +277,8 @@ final class LiveRunTests: XCTestCase {
                     askedOpens.append((name, now))
                 } else if case .live(let of) = ask.part, WeatherRun.files.contains(of) {
                     weather.append((name, now))
+                } else if file.hasPrefix("habits ") || file.hasPrefix("standing ") {
+                    past.append((name, now))
                 } else {
                     asked.append((name, now))
                 }

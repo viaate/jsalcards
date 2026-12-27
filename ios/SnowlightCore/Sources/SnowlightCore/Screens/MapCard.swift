@@ -32,6 +32,8 @@ public struct MapCardInput: Sendable {
     public var opens: OpensWord?
     /// The weather outside, for a saved school's row and a school's page; the card itself says none.
     public var weather: OutsideWeather = OutsideWeather()
+    /// What has been read of the past, for a school's page.
+    public var past: PastFiles = PastFiles()
 
     /// `zone` is the phone's zone as the bytes of its name (the kit's DeviceClock); `settled`
     /// whether the first reads of the live files have ended; `saysNothing` whether what is held may say
@@ -89,6 +91,7 @@ public struct MapCardInput: Sendable {
         )
         input.opens = opens
         input.weather = weather
+        input.past = past
         return mySchoolModel(input)
     }
 
@@ -108,7 +111,7 @@ public struct MapCardInput: Sendable {
 
     /// What the phone's copies say of a school now, and when that changes by the clock alone.
     func copy(of record: SchoolRecord) -> (page: MySchoolModel?, turn: Int64?) {
-        return kept?.said(of: record, viewerZone: viewerZone, weather: weather, at: LiveMoment(wall: now, monotonic: forward)) ?? (page: nil, turn: nil)
+        return kept?.said(of: record, viewerZone: viewerZone, weather: weather, past: past, at: LiveMoment(wall: now, monotonic: forward)) ?? (page: nil, turn: nil)
     }
 
     /// When Snowlight last got through, as far as the phone's copy of the closings file says.

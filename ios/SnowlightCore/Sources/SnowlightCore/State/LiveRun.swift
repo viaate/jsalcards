@@ -133,6 +133,10 @@ public struct LiveAsk: Equatable, Sendable {
             return WeatherNow.decode(data).map { LiveBrought(what: .weatherNow($0)) }
         case .live(.busHour):
             return BusHour.decode(data).map { LiveBrought(what: .busHour($0)) }
+        case .live(.habits(let part)):
+            return HabitFile.decode(data, part: part).map { LiveBrought(what: .habits($0)) }
+        case .live(.standing(let stamp)):
+            return stamp.decode(data).map { LiveBrought(what: .standing($0)) }
         case .live(.part):
             return nil
         case .list:
@@ -158,6 +162,8 @@ public struct LiveBrought: Equatable, Sendable {
         case opens(OpensFile)
         case weatherNow(WeatherNow)
         case busHour(BusHour)
+        case habits(HabitFile)
+        case standing(StandingFile)
         case list(SiteFiles)
         case index(DetailsIndex)
         /// A shard's directory, and the record of the school asked for; nil where it has none.
@@ -253,6 +259,8 @@ public struct LiveRun {
 
     /// The weather outside, as State/WeatherRun.swift has it: the pages say it, a widget (`told`) does not.
     var weather = OutsideWeather()
+    /// What has been read of the past, as State/PastRun.swift has it: for the app's own pages alone.
+    var past = PastFiles()
     private var hold = LiveHold()
     /// The phone's copies of the live files, each until the network has answered for it.
     private var copies = KeptHold()
@@ -603,7 +611,7 @@ public struct LiveRun {
             return hold.predictions?.directory
         case .season:
             return hold.season?.directory
-        case .day, .part, .opens, .weatherNow, .busHour:
+        case .day, .part, .opens, .weatherNow, .busHour, .habits, .standing:
             return nil
         }
     }
@@ -615,7 +623,7 @@ public struct LiveRun {
             return hold.closings?.generatedAtMs
         case .predictions:
             return hold.predictions?.generatedAtMs
-        case .season, .day, .part, .opens, .weatherNow, .busHour:
+        case .season, .day, .part, .opens, .weatherNow, .busHour, .habits, .standing:
             return nil
         }
     }
@@ -641,7 +649,7 @@ public struct LiveRun {
                 return false
             }
             hold.hold(copy.held(at: now))
-        case .day, .part, .opens, .weatherNow, .busHour:
+        case .day, .part, .opens, .weatherNow, .busHour, .habits, .standing:
             return false
         }
         return true
@@ -821,7 +829,7 @@ public struct LiveRun {
                 how = hold.take(predictions: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
             case .season(let next):
                 how = hold.take(season: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
-            case .day, .opens, .weatherNow, .busHour, .list, .index, .shard:
+            case .day, .opens, .weatherNow, .busHour, .habits, .standing, .list, .index, .shard:
                 break
             }
         case .unchanged:
@@ -921,7 +929,7 @@ public struct LiveRun {
             return hold.predictions != nil
         case .season:
             return hold.season != nil
-        case .day, .part, .opens, .weatherNow, .busHour:
+        case .day, .part, .opens, .weatherNow, .busHour, .habits, .standing:
             return false
         }
     }
@@ -1328,7 +1336,7 @@ public struct LiveRun {
         let own = ownPage(record, viewerZone: viewer, at: now)
         // A status posted for the day leads before the predictions file has come: the game still waits for it.
         settled = filesSettled && own.lead != MySchoolModel.Lead.loading
-        let told = keptPages?.said(of: record, viewerZone: viewer, weather: weather, at: now)
+        let told = keptPages?.said(of: record, viewerZone: viewer, weather: weather, past: past, at: now)
         copyTurn = told?.turn
         return told?.page ?? own
     }
@@ -1338,6 +1346,7 @@ public struct LiveRun {
         var input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: [copies.predictions?.file].compactMap { $0 })
         input.opens = opens
         input.weather = weather
+        input.past = past
         let model = mySchoolModel(input)
         switch model.lead {
         case .loading:

@@ -110,6 +110,11 @@ public struct MySchoolModel: Equatable, Sendable {
     /// (`chanceCard`), where it is another day's (a chance never stands beside a status posted
     /// for its own day).
     public let chance: Chance?
+    /// How easily the school closes next to those nearby, right under the day's answer (Screens/HabitBlock.swift); nil where
+    /// nothing is known of it, and on a day that is no day for it (Days/HabitDay.swift).
+    public internal(set) var habit: HabitBlock? = nil
+    /// What the page has a use for of the past, for State/PastRun.swift to read.
+    public internal(set) var past: PastWants = PastWants()
     /// The card of a chance that does not lead (sheet D's D1c): what it says besides the chance.
     public let chanceCard: ChanceCard?
     /// In that card's place, when the next chance shows: beside a posted status, where the file has
@@ -684,6 +689,12 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         told = nil
     }
 
+    // How easily it closes, and what is known of its district's own past storm days.
+    let habitDay = HabitDay(status: status, outlook: outlook, closings: input.closings, predictions: input.predictions, record: record, zone: zone, now: input.now)
+    let habitFits = habitDay.fits(input.past.points)
+    let asked = habitDay.ask(habitFits)
+    let (past, pastWants) = ChanceDetailLines.past(input, outlook: outlook, asked: asked, fits: habitFits)
+
     // With no closings file had, nothing of the school's day can be said: unless the chance
     // leads, the screen says it cannot reach its data (D5).
     var lead = MySchoolModel.Lead.cantReach(AppWords.cantReach)
@@ -829,7 +840,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             posting = notPosted ? AppWords.notPostedYet : nil
             // Its night, its rows and its why (ChanceDetails).
             if let headline = told, let clock = outlook?.timeZone {
-                chance?.details = ChanceDetailLines.details(headline, zone: clock, input: input, notPosted: notPosted)
+                chance?.details = ChanceDetailLines.details(headline, zone: clock, input: input, notPosted: notPosted, past: past)
             }
             callout = nil
             if let name = named?.name, lit == nil {
@@ -845,7 +856,7 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
             // Another day's, beside a status: D1c's card.
             var beside: ChanceDetailLines.Beside?
             if let headline = told, let clock = outlook?.timeZone {
-                beside = ChanceDetailLines.beside(headline, zone: clock, input: input, notPosted: notPosted)
+                beside = ChanceDetailLines.beside(headline, zone: clock, input: input, notPosted: notPosted, past: past)
             }
             chance?.details = beside?.details
             chanceCard = MySchoolModel.ChanceCard(
@@ -867,6 +878,10 @@ public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
         bands: bands,
         lead: lead,
         chance: chance,
+        habit: asked.flatMap { place in
+            input.past.habit(of: place).flatMap { HabitLines.block($0, place, of: record, isClosedToday: habitDay.isClosedToday) }
+        },
+        past: pastWants,
         chanceCard: chanceCard,
         waitCard: waitCard,
         cards: cards,

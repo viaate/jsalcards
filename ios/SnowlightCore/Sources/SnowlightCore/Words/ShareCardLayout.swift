@@ -148,11 +148,156 @@ extension SchoolShare {
     }
 }
 
-/// The laying out of one card.
-final class ShareCardLayout {
+/// How a line of a picture's type is set: its weight, its size where that is its own, and what stands between its letters and
+/// its words, as shares of the size.
+struct CardRow {
+    let w: CardWeight
+    let s: Double
+    let tr: Double
+    var ws = 0.0
+}
+
+/// The site's tools for a picture's type (web/src/ui/share-card.ts `reader`, `ink`, `wrap`, `even`, `offsets`), over whatever face
+/// they are handed: a school's card and the picture of how easily it closes (Words/HabitPicture.swift) are set with the same ones.
+final class CardType {
     static let left = 84.0
     static let right = 996.0
     static let measure = right - left
+
+    struct Box {
+        let advance: Double
+        let left: Double
+        let right: Double
+        let n: Int
+        let sp: Int
+    }
+
+    private struct Key: Hashable {
+        let text: String
+        let weight: CardWeight
+    }
+
+    private let face: (String, CardWeight) -> CardFaceBox
+    private var memo: [Key: Box] = [:]
+
+    init(face: @escaping (String, CardWeight) -> CardFaceBox) {
+        self.face = face
+    }
+
+    static func isSpace(_ letter: Character) -> Bool {
+        return letter == " " || String(letter) == SiteFormat.noBreakSpace
+    }
+
+    func read(_ text: String, _ weight: CardWeight) -> Box {
+        let key = Key(text: text, weight: weight)
+        if let known = memo[key] {
+            return known
+        }
+        let own = face(text, weight)
+        let box = Box(advance: own.advance, left: own.left, right: own.right, n: text.count, sp: text.filter(CardType.isSpace).count)
+        memo[key] = box
+        return box
+    }
+
+    func ink(_ text: String, _ r: CardRow) -> Double {
+        let box = read(text, r.w)
+        return box.left + box.right + Double(box.n - 1) * r.tr * 100 + Double(box.sp) * r.ws * 100
+    }
+
+    /// At spaces, and a word wider than the line on its own broken where it must (`wrap`).
+    func wrap(_ text: String, _ r: CardRow, _ size: Double) -> [String] {
+        func wide(_ line: String) -> Bool {
+            return (ink(line, r) * size) / 100 > CardType.measure
+        }
+        var lines: [String] = []
+        var line = ""
+        func push(_ word: String) {
+            var rest = word
+            while wide(rest), rest.count > 1 {
+                let letters = Array(rest)
+                var fit = 1
+                while fit < letters.count, !wide(String(letters[...fit])) {
+                    fit += 1
+                }
+                lines.append(String(letters[..<fit]))
+                rest = String(letters[fit...])
+            }
+            line = rest
+        }
+        for part in text.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }) {
+            let word = String(part)
+            if line.isEmpty {
+                push(word)
+                continue
+            }
+            let joined = "\(line) \(word)"
+            if !wide(joined) {
+                line = joined
+            } else {
+                lines.append(line)
+                push(word)
+            }
+        }
+        if !line.isEmpty {
+            lines.append(line)
+        }
+        return lines
+    }
+
+    /// On the fewest lines up to `most`, then the most even of those; nil where it does not fit (`even`).
+    func even(_ text: String, _ r: CardRow, _ size: Double, _ most: Int) -> [String]? {
+        let words = text.split(separator: " ").map { String($0) }
+        for count in 1...most where words.count >= count {
+            var best: (widest: Double, lines: [String])?
+            func search(_ start: Int, _ left: Int, _ lines: [String], _ widest: Double) {
+                if left == 1 {
+                    let line = words[start...].joined(separator: " ")
+                    let all = max(widest, (ink(line, r) * size) / 100)
+                    if all <= CardType.measure, best.map({ all < $0.widest }) ?? true {
+                        best = (all, lines + [line])
+                    }
+                    return
+                }
+                var end = start + 1
+                while end <= words.count - (left - 1) {
+                    let line = words[start..<end].joined(separator: " ")
+                    let wide = (ink(line, r) * size) / 100
+                    if wide > CardType.measure {
+                        break
+                    }
+                    search(end, left - 1, lines + [line], max(widest, wide))
+                    end += 1
+                }
+            }
+            search(0, count, [], 0)
+            if let found = best {
+                return found.lines
+            }
+        }
+        return nil
+    }
+
+    /// Where each letter of a line starts, at 100 pixels, from the line's origin (`offsets`).
+    func offsets(_ text: String, _ r: CardRow) -> [Double] {
+        var out: [Double] = []
+        var spaces = 0.0
+        var before = ""
+        for (at, letter) in text.enumerated() {
+            before.append(letter)
+            out.append(read(before, r.w).advance - read(String(letter), r.w).advance + Double(at) * r.tr * 100 + spaces * r.ws * 100)
+            if CardType.isSpace(letter) {
+                spaces += 1
+            }
+        }
+        return out
+    }
+}
+
+/// The laying out of one card.
+final class ShareCardLayout {
+    static let left = CardType.left
+    static let right = CardType.right
+    static let measure = CardType.measure
     static let minType = 40.0
     static let cap = 0.71
     static let desc = 0.17
@@ -192,39 +337,19 @@ final class ShareCardLayout {
     static let litTick = 0x36C9B3
     static let unlitTick = 0x2C6B64
 
-    private struct Row {
-        let w: CardWeight
-        let s: Double
-        let tr: Double
-        var ws = 0.0
-    }
-
-    private static let place = Row(w: .medium, s: 40, tr: -0.012)
-    private static let name = Row(w: .bold, s: 68, tr: -0.022)
-    private static let big = Row(w: .bold, s: 100, tr: -0.038, ws: 0.07)
-    private static let number = Row(w: .bold, s: 100, tr: -0.045)
-    private static let day = Row(w: .bold, s: 68, tr: -0.022)
-    private static let fact = Row(w: .semibold, s: 60, tr: -0.016)
-    private static let reason = Row(w: .medium, s: 50, tr: -0.016)
-    private static let words = Row(w: .medium, s: 44, tr: -0.014)
-    private static let more = Row(w: .semibold, s: 46, tr: -0.015)
-    private static let meaning = Row(w: .bold, s: 72, tr: -0.022)
-    private static let chanceDay = Row(w: .medium, s: 50, tr: -0.016)
-    private static let season = Row(w: .medium, s: 38, tr: -0.012)
-    private static let host = Row(w: .bold, s: 48, tr: -0.022)
-
-    private struct Box {
-        let advance: Double
-        let left: Double
-        let right: Double
-        let n: Int
-        let sp: Int
-    }
-
-    private struct Key: Hashable {
-        let text: String
-        let weight: CardWeight
-    }
+    private static let place = CardRow(w: .medium, s: 40, tr: -0.012)
+    private static let name = CardRow(w: .bold, s: 68, tr: -0.022)
+    private static let big = CardRow(w: .bold, s: 100, tr: -0.038, ws: 0.07)
+    private static let number = CardRow(w: .bold, s: 100, tr: -0.045)
+    private static let day = CardRow(w: .bold, s: 68, tr: -0.022)
+    private static let fact = CardRow(w: .semibold, s: 60, tr: -0.016)
+    private static let reason = CardRow(w: .medium, s: 50, tr: -0.016)
+    private static let words = CardRow(w: .medium, s: 44, tr: -0.014)
+    private static let more = CardRow(w: .semibold, s: 46, tr: -0.015)
+    private static let meaning = CardRow(w: .bold, s: 72, tr: -0.022)
+    private static let chanceDay = CardRow(w: .medium, s: 50, tr: -0.016)
+    private static let season = CardRow(w: .medium, s: 38, tr: -0.012)
+    private static let host = CardRow(w: .bold, s: 48, tr: -0.022)
 
     private struct Lines {
         var size = 0.0
@@ -234,7 +359,7 @@ final class ShareCardLayout {
     private struct Draft {
         let role: CardRun.Role
         let text: String
-        let r: Row
+        let r: CardRow
         let size: Double
         let color: Int
         let x: Double
@@ -244,7 +369,7 @@ final class ShareCardLayout {
     private struct Fact {
         let role: CardRun.Role
         let text: String
-        let r: Row
+        let r: CardRow
         let color: Int
         let gap: Double
         let size: Double
@@ -267,13 +392,12 @@ final class ShareCardLayout {
 
     private let model: ShareCardModel
     private let shape: ShareShape
-    private let face: (String, CardWeight) -> CardFaceBox
-    private var memo: [Key: Box] = [:]
+    private let type: CardType
 
     init(model: ShareCardModel, shape: ShareShape, face: @escaping (String, CardWeight) -> CardFaceBox) {
         self.model = model
         self.shape = shape
-        self.face = face
+        type = CardType(face: face)
     }
 
     // Measures ---------------------------------------------------------------------------
@@ -284,30 +408,26 @@ final class ShareCardLayout {
     }
 
     private static func isSpace(_ letter: Character) -> Bool {
-        return letter == " " || String(letter) == SiteFormat.noBreakSpace
+        return CardType.isSpace(letter)
     }
 
-    private func read(_ text: String, _ weight: CardWeight) -> Box {
-        let key = Key(text: text, weight: weight)
-        if let known = memo[key] {
-            return known
-        }
-        let own = face(text, weight)
-        let box = Box(advance: own.advance, left: own.left, right: own.right, n: text.count, sp: text.filter(ShareCardLayout.isSpace).count)
-        memo[key] = box
-        return box
+    private func ink(_ text: String, _ r: CardRow) -> Double {
+        return type.ink(text, r)
     }
 
-    private func ink(_ text: String, _ r: Row) -> Double {
-        let box = read(text, r.w)
-        return box.left + box.right + Double(box.n - 1) * r.tr * 100 + Double(box.sp) * r.ws * 100
+    private func wrap(_ text: String, _ r: CardRow, _ size: Double) -> [String] {
+        return type.wrap(text, r, size)
     }
 
-    private func fit(_ text: String, _ r: Row, _ most: Double, _ room: Double = measure) -> Double {
+    private func even(_ text: String, _ r: CardRow, _ size: Double, _ most: Int) -> [String]? {
+        return type.even(text, r, size, most)
+    }
+
+    private func fit(_ text: String, _ r: CardRow, _ most: Double, _ room: Double = measure) -> Double {
         return min(most, ((100 * room) / ink(text, r)).rounded(.down))
     }
 
-    private func cut(_ text: String, _ r: Row, _ size: Double, _ room: Double) -> String {
+    private func cut(_ text: String, _ r: CardRow, _ size: Double, _ room: Double) -> String {
         if (ink(text, r) * size) / 100 <= room {
             return text
         }
@@ -321,88 +441,15 @@ final class ShareCardLayout {
         return String(letters) + CardWords.cut
     }
 
-    private func fits(_ text: String, _ r: Row, _ most: Double, _ room: Double = measure) -> (text: String, size: Double) {
+    private func fits(_ text: String, _ r: CardRow, _ most: Double, _ room: Double = measure) -> (text: String, size: Double) {
         let size = max(ShareCardLayout.minType, fit(text, r, most, room))
         return (cut(text, r, size, room), size)
     }
 
     // Lines ------------------------------------------------------------------------------
 
-    /// At spaces, and a word wider than the line on its own broken where it must (`wrap`).
-    private func wrap(_ text: String, _ r: Row, _ size: Double) -> [String] {
-        func wide(_ line: String) -> Bool {
-            return (ink(line, r) * size) / 100 > ShareCardLayout.measure
-        }
-        var lines: [String] = []
-        var line = ""
-        func push(_ word: String) {
-            var rest = word
-            while wide(rest), rest.count > 1 {
-                let letters = Array(rest)
-                var fit = 1
-                while fit < letters.count, !wide(String(letters[...fit])) {
-                    fit += 1
-                }
-                lines.append(String(letters[..<fit]))
-                rest = String(letters[fit...])
-            }
-            line = rest
-        }
-        for part in text.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }) {
-            let word = String(part)
-            if line.isEmpty {
-                push(word)
-                continue
-            }
-            let joined = "\(line) \(word)"
-            if !wide(joined) {
-                line = joined
-            } else {
-                lines.append(line)
-                push(word)
-            }
-        }
-        if !line.isEmpty {
-            lines.append(line)
-        }
-        return lines
-    }
-
-    /// On the fewest lines up to `most`, then the most even of those; nil where it does not fit (`even`).
-    private func even(_ text: String, _ r: Row, _ size: Double, _ most: Int) -> [String]? {
-        let words = text.split(separator: " ").map { String($0) }
-        for count in 1...most where words.count >= count {
-            var best: (widest: Double, lines: [String])?
-            func search(_ start: Int, _ left: Int, _ lines: [String], _ widest: Double) {
-                if left == 1 {
-                    let line = words[start...].joined(separator: " ")
-                    let all = max(widest, (ink(line, r) * size) / 100)
-                    if all <= ShareCardLayout.measure, best.map({ all < $0.widest }) ?? true {
-                        best = (all, lines + [line])
-                    }
-                    return
-                }
-                var end = start + 1
-                while end <= words.count - (left - 1) {
-                    let line = words[start..<end].joined(separator: " ")
-                    let wide = (ink(line, r) * size) / 100
-                    if wide > ShareCardLayout.measure {
-                        break
-                    }
-                    search(end, left - 1, lines + [line], max(widest, wide))
-                    end += 1
-                }
-            }
-            search(0, count, [], 0)
-            if let found = best {
-                return found.lines
-            }
-        }
-        return nil
-    }
-
     /// The lines filled in order, the last one cut (`fill`).
-    private func fill(_ text: String, _ r: Row, _ size: Double, _ most: Int) -> [String] {
+    private func fill(_ text: String, _ r: CardRow, _ size: Double, _ most: Int) -> [String] {
         let lines = wrap(text, r, size)
         if lines.count <= most {
             return lines
@@ -430,13 +477,13 @@ final class ShareCardLayout {
         }
     }
 
-    private func fitBoth(_ a: String, _ b: String, _ r: Row, _ most: Double) -> Double {
+    private func fitBoth(_ a: String, _ b: String, _ r: CardRow, _ most: Double) -> Double {
         let size = min(fit(a, r, most), fit(b, r, most))
         return size >= ShareCardLayout.minType ? size : 0
     }
 
     /// A paragraph, never cut, on one line or two; nil where it does not stand on two (`paragraph`).
-    private func paragraph(_ text: String, _ r: Row, _ most: Double) -> Lines? {
+    private func paragraph(_ text: String, _ r: CardRow, _ most: Double) -> Lines? {
         if (ink(text, r) * ShareCardLayout.minType) / 100 > 2 * ShareCardLayout.measure + ShareCardLayout.minType {
             return nil
         }
@@ -507,7 +554,7 @@ final class ShareCardLayout {
         let tone = lead?.tone ?? ShareCardModel.Tone.chance
         let colors = ShareCardLayout.colors(tone)
         var drafts: [Draft] = []
-        func put(_ role: CardRun.Role, _ text: String, _ r: Row, _ size: Double, _ color: Int, _ y: Double, _ x: Double = ShareCardLayout.left) {
+        func put(_ role: CardRun.Role, _ text: String, _ r: CardRow, _ size: Double, _ color: Int, _ y: Double, _ x: Double = ShareCardLayout.left) {
             drafts.append(Draft(role: role, text: text, r: r, size: size, color: color, x: x, y: y))
         }
 
@@ -570,7 +617,7 @@ final class ShareCardLayout {
 
         // The facts under the big line.
         var facts: [Fact] = []
-        func add(_ role: CardRun.Role, _ line: (text: String, size: Double), _ r: Row, _ color: Int, _ gap: Double) {
+        func add(_ role: CardRun.Role, _ line: (text: String, size: Double), _ r: CardRow, _ color: Int, _ gap: Double) {
             facts.append(Fact(role: role, text: line.text, r: r, color: color, gap: facts.isEmpty ? 0 : gap, size: line.size))
         }
         func second(_ line: ShareCardModel.Line) {
@@ -823,28 +870,13 @@ final class ShareCardLayout {
         }
     }
 
-    /// Where each letter of a line starts, at 100 pixels, from the line's origin (`offsets`).
-    private func offsets(_ text: String, _ r: Row) -> [Double] {
-        var out: [Double] = []
-        var spaces = 0.0
-        var before = ""
-        for (at, letter) in text.enumerated() {
-            before.append(letter)
-            out.append(read(before, r.w).advance - read(String(letter), r.w).advance + Double(at) * r.tr * 100 + spaces * r.ws * 100)
-            if ShareCardLayout.isSpace(letter) {
-                spaces += 1
-            }
-        }
-        return out
-    }
-
     private func finish(_ plan: Plan, _ dropped: [CardPart]) -> SharePlan {
         let colors = ShareCardLayout.colors(plan.tone)
         let runs = plan.drafts.map { draft -> CardRun in
-            let origin = draft.x + (read(draft.text, draft.r.w).left * draft.size) / 100
+            let origin = draft.x + (type.read(draft.text, draft.r.w).left * draft.size) / 100
             return CardRun(
                 role: draft.role, text: draft.text, x: draft.x, y: draft.y, size: Int(draft.size), weight: draft.r.w, color: draft.color,
-                width: (ink(draft.text, draft.r) * draft.size) / 100, at: offsets(draft.text, draft.r).map { origin + ($0 * draft.size) / 100 }
+                width: (ink(draft.text, draft.r) * draft.size) / 100, at: type.offsets(draft.text, draft.r).map { origin + ($0 * draft.size) / 100 }
             )
         }
         let letters = runs.flatMap { run in

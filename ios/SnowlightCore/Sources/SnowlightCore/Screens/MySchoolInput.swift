@@ -46,6 +46,8 @@ public struct MySchoolInput {
     var opens: OpensWord? = nil
     /// The weather outside (State/WeatherRun.swift); nothing for an input that is not one of the app's own pages.
     var weather = OutsideWeather()
+    /// What has been read of the past (State/PastRun.swift); nothing for an input that is not one of the app's own pages.
+    var past = PastFiles()
 
     /// The viewer's zone for the phone's own zone name (route step 1c): the name where the
     /// app's zone check accepts it (`isTimeZone`, on the app's list and known to this
@@ -84,6 +86,7 @@ extension MySchoolInput {
         )
         none.reads = reads
         none.weather = weather
+        none.past = past
         return none
     }
 }

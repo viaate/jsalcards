@@ -49,6 +49,7 @@ public struct SchoolPageInput: Sendable {
         input.reads = reads
         input.opens = files.opens
         input.weather = files.weather
+        input.past = files.past
         let model = mySchoolModel(input)
         switch model.lead {
         case .loading:

@@ -169,7 +169,7 @@ enum KeptRules {
             switch item {
             case .record(let school):
                 return !saved.contains(school)
-            case .live(.part(let part)):
+            case .live(.part(let part)), .live(.habits(let part)):
                 return !saved.contains { LivePart(of: $0) == part }
             case .live:
                 return false

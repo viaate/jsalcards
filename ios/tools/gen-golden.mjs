@@ -604,8 +604,8 @@ const WATCH_MODULES = ['app/school.ts', 'app/chance.ts', 'data/live.ts', 'data/s
  * position. The app reads whole files alone, so no part of one (`part` is null), and the closings
  * file has answered here (`unheard` is false: with none the site gives no chance). The files are read by the site's own readers; `closings` is null where it refuses.
  */
-function watchedPanel(site, { closings: rawClosings, season: rawSeason, predictions: rawPredictions, row, school, now, viewer }) {
-  const { schoolView, schoolLines, nearbyTurn, earlier } = site['app/school.ts'];
+function watchedPanel(site, { closings: rawClosings, season: rawSeason, predictions: rawPredictions, row, school, now, viewer, habits = false, names = null }) {
+  const { schoolView, schoolLines, nearbyTurn, earlier, habitsRoot } = site['app/school.ts'];
   const { nextTurn, latestZone } = site['app/chance.ts'];
   const { toldZones } = site['data/live.ts'];
   const { schoolOutlook, schoolStatus } = site['data/school-day.ts'];
@@ -647,13 +647,13 @@ function watchedPanel(site, { closings: rawClosings, season: rawSeason, predicti
     zone,
     closings,
     nearbyZones: { told, districtOf: null },
-    names: null,
+    names,
     now: at,
     timeZone: viewer,
     replay: null,
     season,
-    // The block on how easily it closes has a family of its own (habits).
-    habits: null,
+    // The block on how easily it closes is asked for by the family habits alone.
+    habits: habits ? habitsRoot({ url: () => 'https://snowlightmap.com/data/predictions/latest.json' }, file) : null,
   });
   // The panel's next turn (WATCH_TURN).
   const lights = nearbyTurn(record, zone, { told, districtOf: null }, at);
@@ -3780,6 +3780,257 @@ const FAMILIES = [
       const shapes = MARK_SHAPES.map((shape, at) => ['shape', at, shape.map(([kind, ...points]) => [kind, ...points.map((point) => Math.round(point * 1e6) / 1e6)])]);
       say(`share-card: ${said.length} schools' cards, ${models.length} samples, ${cards.length} arrangements, left out: ${[...dropped].join(', ')}`);
       return [...said, ...models.map((model, at) => ['model', at, cardOf(model)]), ...cards, ...tones, ['ticks', TICK_COLORS.lit, TICK_COLORS.unlit], ...shapes];
+    },
+  },
+  {
+    // How easily a school closes next to those nearby ("How cooked are you"): the row the site reads (data/habit.ts
+    // `habitOf`), when its panel has the block at all (app/school.ts `habitFits`, through schoolView), the words
+    // (copy-habit.ts), and the numbers of the block's drawing (ui/HabitCard.svelte, restated below; ui/habit-art.ts) and of
+    // the picture a student sends (ui/habit-card.ts `drawHabit`, run on a context that writes down what it is told, with the
+    // share-card family's made-up face). The kinds:
+    // ["row", id, whose, charter, file, row or null]: the row as [part, tier, days, none, home, near, storms, winters];
+    // ["word", key, text]; ["phrase", tier, part, closed today, text]; ["scale", tier, text];
+    // ["proof", whose, none, days, home, nearby, winters, [[parts], [parts]], title, [[count, name], ...]];
+    // ["message", tier, whose, name, text]; ["how", key, text]: a sentence of the page "How Snowlight guesses";
+    // ["variant", key, tour file, changes]; ["fits", variant, now, each school's district or null, null or
+    //   [id, whose, charter, closed today]]: null where the panel says nothing or waits;
+    // ["look", tier, at, size, falling, night, sky, flake, glow]; ["scene", tier, r, x, crest, height, cy, [[x, y, r, opacity], ...]];
+    // ["picture", tier, part, whose, name, none, days, home, near, winters, kind, [[words, size, weight, color, first x, y,
+    //   the letters' x added up], ...], [[x, y, r, color], ...], [crest, drop, lift, x, cy, r]].
+    family: 'habits',
+    minCases: 700,
+    maxBytes: 330_000,
+    modules: [...WATCH_MODULES, 'data/habit.ts', 'copy-habit.ts', 'copy-how.ts', 'ui/habit-art.ts', 'ui/habit-card.ts'],
+    cases: (site) => {
+      const { habitOf } = site['data/habit.ts'];
+      const { habitCopy, ladder, proofParts, pictureProof, message } = site['copy-habit.ts'];
+      const { LOOKS, TIERS, STANDS, SNOW, INK, GAP, hillAt, snowfall } = site['ui/habit-art.ts'];
+      const { drawHabit } = site['ui/habit-card.ts'];
+      restatedWatch();
+      restated('web/src/ui/HabitCard.svelte', 'the phrase', `    const { tier, part } = habit;
+    if (ask.closedToday && (tier === 1 || tier === 2)) return habitCopy.closedToday[tier];
+    return habitCopy.phrases[tier][ladder(part)] ?? '';`);
+      restated('web/src/ui/HabitCard.svelte', 'the scene', `  const r = $derived(58 * look.size);
+  const x = $derived(W * look.at);
+  /** The hill's top: as low as this snowflake needs, and never so high that the night is a strip. */
+  const crest = $derived(Math.max(56, r * STANDS + 10 - DROP * (2 * look.at - 1) ** 2));
+  const H = $derived(crest + DROP + 16);
+  const cy = $derived(hillAt(x, W, crest, DROP) - r * (STANDS - 1));`);
+      restated('web/src/ui/HabitCard.svelte', 'the scene\'s snow', `    snowfall(Math.round(look.falling * 0.6)).filter(
+      (flake) => Math.hypot(flake.x * W - x, flake.y * crest - cy) > r * 1.1,
+    ),`);
+      restated('web/src/ui/HabitCard.svelte', 'a falling flake', `          cx={flake.x * W}
+          cy={flake.y * crest}
+          r={0.6 + flake.size * 1.1}
+          opacity={(0.25 + flake.size * 0.5) * Math.min(1, 0.15 + 1.6 * flake.y)}`);
+      const round = (value) => Math.round(value * 100) / 100;
+
+      // The rows, good and bad: the pipeline's own list, then files and rows of every other wrong form.
+      const golden = fixture('predict/golden/habit_rows.json');
+      const example = fixture('schemas/examples/synthetic-habits.json');
+      const WHOSE = ['public', 'district', 'private'];
+      const rows = [];
+      const row = (id, whose, charter, file) => {
+        const found = habitOf(file, { id, whose, charter });
+        rows.push(['row', id, whose, charter, file, found === null ? null : [found.part, found.tier, found.days, found.none, found.home, found.near, found.storms, found.winters]]);
+      };
+      const partFor = (id) => parseInt(id, id.length === 8 ? 36 : 10) % 127;
+      const fileOf = (one, part) => ({ schema_version: 1, part, parts: 127, districts: [one], schools: [] });
+      for (const one of golden.taken) for (const charter of [false, true]) row(one[0], 'public', charter, fileOf(one, partFor(one[0])));
+      for (const [, one] of golden.refused) row(one[0], 'public', false, fileOf(one, one[0] === golden.taken[0][0] ? partFor(one[0]) : golden.another));
+      for (const [, one] of golden.refused) row(one[0], 'district', false, fileOf(one, partFor(one[0])));
+      for (const whose of WHOSE) for (const id of ['9900017', '9900144', 'Z990002F', '9900018']) row(id, whose, false, example);
+      const good = golden.taken[4];
+      const own = partFor(good[0]);
+      const base = fileOf(good, own);
+      for (const [path, value] of [
+        [['schema_version'], 2], [['schema_version'], '1'], [['part'], own + 1], [['part'], String(own)], [['parts'], 128], [['districts'], null], [['districts'], {}],
+        [['districts'], []], [['districts', 0], good.slice(0, 8)], [['districts', 0], [...good, 0]], [['districts', 0], 'row'],
+        ...good.slice(1).flatMap((_, at) => [-1, 1.5, '3', null, 10000].map((wrong) => [['districts', 0, at + 1], wrong])),
+      ]) row(good[0], 'public', false, changed(base, path, value));
+      // Two rows of one district: the first counts. A private school's own list, by its own id.
+      row(good[0], 'public', false, { ...base, districts: [[good[0], 9], good] });
+      row('Z990002F', 'private', false, { ...example, schools: [], districts: example.schools });
+      for (const file of [null, [], 'file', 7]) row(good[0], 'public', false, file);
+
+      // The words.
+      const words = [
+        ...['less', 'more', 'nearby', 'button', 'story', 'chat', 'ask'].map((key) => ['word', key, habitCopy[key]]),
+        ...WHOSE.map((whose) => ['word', whose, habitCopy.whose[whose]]),
+        ...TIERS.map((tier) => ['scale', tier, habitCopy.scale[tier]]),
+      ];
+      const phraseOf = (tier, part, closedToday) => {
+        if (closedToday && (tier === 1 || tier === 2)) return habitCopy.closedToday[tier];
+        return habitCopy.phrases[tier][ladder(part)] ?? '';
+      };
+      for (const tier of TIERS) {
+        for (const part of [0, 1, 2, 3, 4, 113, 126]) words.push(['phrase', tier, part, false, phraseOf(tier, part, false)]);
+        words.push(['phrase', tier, 113, true, phraseOf(tier, 113, true)]);
+      }
+      const proofs = [];
+      for (const whose of WHOSE) {
+        for (const [none, days, home, nearby] of [
+          [0, 8, 0, 5], [8, 8, 0, 4], [8, 8, 2, 4], [6, 8, 0, 3], [6, 8, 1, 3], [6, 8, 6, 6], [5, 12, 0, 0], [5, 12, 0, 12], [5, 12, 1, 11], [1, 6, 0, 1], [21, 40, 0, 11],
+        ]) {
+          for (const winters of [1, 4]) {
+            const { title, counts } = pictureProof(whose, none, days, home, nearby, winters);
+            proofs.push(['proof', whose, none, days, home, nearby, winters, proofParts(whose, none, days, home, nearby), title, counts]);
+          }
+        }
+      }
+      const NAMES = ['Synthetic Middle School B', 'Synthetic School No. 2.', 'St. Synthetic Academy'];
+      const messages = TIERS.flatMap((tier) => WHOSE.flatMap((whose) => NAMES.map((name) => ['message', tier, whose, name, message(tier, whose, name)])));
+      const page = site['copy-how.ts'].howCopy.sections.flatMap(({ blocks }) => blocks).map(({ p }) => p ?? '').join(' ');
+      const how = [['habit', 'The more storms we know, the more it counts.']].map(([key, text]) => {
+        if (page.split(text).length !== 2) throw new Stop(EXIT_DIFFERS, `habits: the page How Snowlight guesses does not say '${text}' once`);
+        return ['how', key, text];
+      });
+
+      // When the block stands.
+      const variants = new Map();
+      const variant = (key, from, changes) => variants.set(key, { from, changes });
+      const ROW = ['record', 'row'];
+      const ON = [['predictions', 'habits'], '0123456789ab'];
+      const today = (at, value) => [['closings', 'days', 0, 'reasons', at], value];
+      const DAY0 = ['predictions', 'districts', 0, 'days', 0];
+      const heads = (now) => [[...DAY0, 'why', 'reasons'], [
+        { kind: 'snow_total', points: 14, low: 6, high: 9, overnight: true }, { kind: 'outlook', points: 5, now, like: [3, 5, 1], to: 2, share: 40, scope: 0, f: [0, 6, 9] },
+      ]];
+      variant('off', 'tour-chance', []);
+      variant('off-empty', 'tour-chance', [[['predictions', 'habits'], '']]);
+      variant('off-number', 'tour-chance', [[['predictions', 'habits'], 7]]);
+      variant('no-predictions', 'tour-closed', []);
+      variant('chance', 'tour-chance', [ON]);
+      variant('chance-calm', 'tour-calm', [ON]);
+      variant('chance-beside', 'tour-beside', [ON]);
+      for (let reason = 0; reason < 8; reason += 1) {
+        variant(`chance-reason-${reason}`, 'tour-chance', [ON, [[...DAY0, 'reasons'], [0, reason]]]);
+        variant(`tomorrow-reason-${reason}`, 'tour-chance', [ON, [['predictions', 'districts', 0, 'days', 1, 'reasons'], [reason]]]);
+        // Another school listed today: of this district (0), of the one next door (3, 5).
+        variant(`listed-own-${reason}`, 'tour-chance', [ON, today(0, reason)]);
+        variant(`listed-by-${reason}`, 'tour-chance', [ON, today(3, reason)]);
+        variant(`listed-tomorrow-${reason}`, 'tour-chance', [ON, today(3, null), [['closings', 'days', 1, 'reasons', 0], reason]]);
+      }
+      for (let now = 0; now < 12; now += 1) variant(`outlook-${now}`, 'tour-chance', [ON, today(3, null), heads(now), [['predictions', 'forecast_at'], '2027-01-12T10:00:00Z']]);
+      const posted = [[['predictions'], { ...tourFixture('tour-chance').predictions, habits: '0123456789ab' }], today(4, null)];
+      for (const reason of [null, 0, 1, 2, 3, 4, 5, 6, 7, 8, 255]) {
+        variant(`closed-reason-${reason}`, 'tour-closed', [...posted, today(1, reason)]);
+        variant(`day-after-reason-${reason}`, 'tour-tomorrow', [[['predictions'], posted[0][1]], today(3, null), [['closings', 'days', 1, 'reasons', 1], reason]]);
+        variant(`later-reason-${reason}`, 'tour-days', [...posted, [['closings', 'days', 2, 'reasons', 0], reason]]);
+      }
+      for (const key of ['tour-delayed', 'tour-remote', 'tour-early']) variant(key, key, posted.slice(0, 1));
+      variant('charter', 'tour-chance', [ON, [[...ROW, 2], 2]]);
+      variant('online', 'tour-chance', [ON, [[...ROW, 2], 4]]);
+      variant('private', 'tour-chance', [ON, [[...ROW, 0], '0000000A'], [[...ROW, 1], 'Synthetic Private School E'], [[...ROW, 2], 1], [[...ROW, 3], null], [[...ROW, 4], null], [[...ROW, 5], null], [['school'], 4]]);
+      variant('another-directory', 'tour-chance', [ON, [['closings', 'directory', 'generated_on'], '2026-10-01']]);
+      const fits = [];
+      const PLACES = [null, [0, 0, 0, 1, -1, 1], [0, 0, 0, 1, -1, -1]];
+      const said = new Set();
+      for (const [key, { from, changes }] of variants) {
+        const file = withChanges(tourFixture(from), changes);
+        const now = Date.parse(file.now);
+        for (const places of PLACES) {
+          const names = places === null ? null : { stamp: TOUR_DIRECTORY, districtOf: (school) => places[school] ?? -1, schools: () => 2, naming: () => null };
+          const { view } = watchedPanel(site, {
+            closings: file.closings, season: file.season, predictions: file.predictions ?? null, row: file.record.row, school: file.school, now, viewer: file.viewer_zone,
+            habits: true, names,
+          });
+          const block = view.habit;
+          said.add(block === undefined ? 'none' : String(block.closedToday));
+          fits.push(['fits', key, now, places, block === undefined ? null : [block.id, block.whose, block.charter, block.closedToday]]);
+        }
+      }
+      if (said.size !== 3) throw new Stop(EXIT_DIFFERS, `habits: the panels say only ${[...said].join(', ')}`);
+
+      // The drawing.
+      const looks = TIERS.map((tier) => {
+        const look = LOOKS[tier];
+        return ['look', tier, look.at, look.size, look.falling, look.night, look.sky, look.flake, look.glow];
+      });
+      const scenes = TIERS.map((tier) => {
+        const look = LOOKS[tier];
+        const [W, DROP] = [360, 13];
+        const r = 58 * look.size;
+        const x = W * look.at;
+        const crest = Math.max(56, r * STANDS + 10 - DROP * (2 * look.at - 1) ** 2);
+        const cy = hillAt(x, W, crest, DROP) - r * (STANDS - 1);
+        const snow = snowfall(Math.round(look.falling * 0.6)).filter((flake) => Math.hypot(flake.x * W - x, flake.y * crest - cy) > r * 1.1);
+        return ['scene', tier, round(r), round(x), round(crest), round(crest + DROP + 16), round(cy), snow.map((flake) => [
+          round(flake.x * W), round(flake.y * crest), round(0.6 + flake.size * 1.1), round((0.25 + flake.size * 0.5) * Math.min(1, 0.15 + 1.6 * flake.y)),
+        ])];
+      });
+      const face = (text) => {
+        let advance = 0;
+        let before = 0;
+        for (let at = 0; at < text.length; at++) {
+          const code = text.charCodeAt(at);
+          advance += 34 + ((code * 7) % 41);
+          if (at > 0) advance -= (before + code) % 3;
+          before = code;
+        }
+        return { advance, left: -3, right: advance - 2 };
+      };
+      const drawn = (picture, kind) => {
+        const letters = [];
+        const dots = [];
+        const curves = [];
+        const shade = { addColorStop: () => undefined };
+        const gradients = [];
+        const context = {
+          font: '', fillStyle: '',
+          fillText(text, x, y) {
+            const [, weight, size] = /^(\d+) (\d+)px/u.exec(this.font);
+            letters.push({ text, size: Number(size), weight: Number(weight), color: this.fillStyle, x, y });
+          },
+          arc(x, y, r) { dots.push([round(x), round(y), round(r), this.fillStyle]); },
+          createLinearGradient: () => shade,
+          createRadialGradient: (...at) => { gradients.push(at); return shade; },
+          quadraticCurveTo: (...at) => void curves.push(at),
+          moveTo: (...at) => void curves.push(at),
+        };
+        for (const name of ['fillRect', 'beginPath', 'closePath', 'fill', 'save', 'clip', 'restore', 'lineTo']) context[name] = () => undefined;
+        drawHabit(context, picture, kind, face);
+        const runs = [];
+        for (const one of letters) {
+          const last = runs.at(-1);
+          if (last !== undefined && last.y === one.y && last.size === one.size && last.color === one.color && one.x > last.x && one.x - last.x < 1.1 * one.size) {
+            last.text += one.text;
+            last.sum += one.x;
+            last.x = one.x;
+          } else runs.push({ ...one, from: one.x, sum: one.x });
+        }
+        // The first curve is the night's edge under the snowflake, the last the snow's own.
+        const quads = curves.filter((at) => at.length === 4);
+        const middle = (at) => (at[1] + at[3]) / 2;
+        const drop = (quads.at(-1)[3] - quads.at(-1)[1]) / 2;
+        const crest = middle(quads.at(-1));
+        const [x, cy, , , , reach] = gradients[0];
+        return [
+          runs.map((run) => [run.text, run.size, run.weight, run.color, round(run.from), round(run.y), round(run.sum)]), dots,
+          [round(crest), round(drop), round(crest - middle(quads[0])), round(x), round(cy), round(reach / 2.1)],
+        ];
+      };
+      const pictures = [];
+      const LONG = [
+        'Synthetic Middle School B', 'Oak', 'Synthetic Street-Pine Hollow Regional High School of Science and Technology',
+        'The Synthetic Consolidated Independent School District of Upper Pine Hollow and Lower Oak Township', 'Syntheticpinehollowconsolidatedschool',
+      ];
+      const ROWS = { 1: [3, 9], 2: [4, 8], 3: [6, 6], 4: [8, 4], 5: [10, 5] };
+      for (const tier of TIERS) {
+        for (let part = 0; part < 5; part += 1) {
+          const [none, near] = ROWS[tier];
+          const whose = WHOSE[part % 3];
+          const [home, winters] = [part === 3 ? 1 : 0, part === 1 ? 1 : 5];
+          const name = LONG[(tier + part) % LONG.length];
+          const habit = { part, tier, days: 12, none, home, near, storms: 8, winters };
+          for (const kind of ['story', 'chat']) {
+            pictures.push(['picture', tier, part, whose, name, none, 12, home, near, winters, kind, ...drawn({ id: '9900017', name, whose, habit, host: 'snowlightmap.com' }, kind)]);
+          }
+        }
+      }
+      const inks = [['ink', 'snow', ...SNOW], ...Object.entries(INK).map(([key, color]) => ['ink', key, color]), ['reach', round(STANDS), round(GAP)]];
+      say(`habits: ${rows.length} rows, ${rows.filter((one) => one[5] !== null).length} taken; ${fits.length} panels, ${fits.filter((one) => one[4] !== null).length} with the block; ${pictures.length} pictures`);
+      return [...rows, ...words, ...proofs, ...messages, ...how, ...[...variants].map(([key, { from, changes }]) => ['variant', key, `tour/${from}.json`, changes]), ...fits, ...looks, ...scenes, ...inks, ...pictures];
     },
   },
   {

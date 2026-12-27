@@ -401,7 +401,7 @@ final class DirectoryChangeTests: XCTestCase {
     }
 
     private func kept(_ phone: LiveRunTests.Phone) -> (closings: String?, record: String?) {
-        return (phone.read(.live(.closings))?.directory.generatedOn, phone.read(.record(home))?.directory.generatedOn)
+        return (phone.read(.live(.closings))?.directory?.generatedOn, phone.read(.record(home))?.directory?.generatedOn)
     }
 
     /// The app ended and opened again while the directory changes: the phone still has the closings file that goes with
@@ -475,11 +475,11 @@ final class DirectoryChangeTests: XCTestCase {
         host.files["predictions"] = (Data("\"q\"".utf8), try chances("2027-01-12T11:58:00Z", LiveRunTests.nextEdition))
         world.run(until: 7 * DirectoryChangeTests.minute)
         XCTAssertEqual(world.run.predictions?.directory.generatedOn, "2026-12-01")
-        XCTAssertEqual(phone.read(.live(.predictions))?.directory.generatedOn, "2026-09-24")
+        XCTAssertEqual(phone.read(.live(.predictions))?.directory?.generatedOn, "2026-09-24")
         put(host, site: LiveRunTests.nextEdition)
         host.files["closings"] = (Data("\"2\"".utf8), closings("2027-01-12T12:02:30Z", LiveRunTests.nextEdition))
         world.run(until: 16 * DirectoryChangeTests.minute)
-        XCTAssertEqual(phone.read(.live(.predictions))?.directory.generatedOn, "2026-12-01")
+        XCTAssertEqual(phone.read(.live(.predictions))?.directory?.generatedOn, "2026-12-01")
         XCTAssertEqual(kept(phone).closings, "2026-12-01")
         XCTAssertEqual(kept(phone).record, "2026-12-01")
     }
@@ -506,6 +506,6 @@ final class DirectoryChangeTests: XCTestCase {
         XCTAssertEqual(world.run.record?.index, Place.after.home)
         XCTAssertEqual(age(world), "Live \u{b7} 7:04 AM")
         XCTAssertEqual(pages.said, ["loading", "Closed Tuesday, January 12"])
-        XCTAssertEqual(phone.read(.record(home))?.directory.generatedOn, "2026-12-01")
+        XCTAssertEqual(phone.read(.record(home))?.directory?.generatedOn, "2026-12-01")
     }
 }
