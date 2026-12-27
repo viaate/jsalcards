@@ -55,7 +55,8 @@ public struct KeptPages: Equatable, Sendable {
     /// say nothing, and then the school's page is as if there were none. `turn` is when the clock alone may
     /// change what they say, or have them say something. While the directory changes, also the page told from the last
     /// closings file that has the school's place (`KeptRules`, rule 12).
-    func said(of record: SchoolRecord, viewerZone: String?, at now: LiveMoment) -> (page: MySchoolModel?, turn: Int64?) {
+    /// `weather` is what is outside now, which no copy tells: it is read by this launch or not had.
+    func said(of record: SchoolRecord, viewerZone: String?, weather: OutsideWeather = OutsideWeather(), at now: LiveMoment) -> (page: MySchoolModel?, turn: Int64?) {
         let copy = hold.closings == nil ? copies.saidClosings(at: now) : nil
         let last = hold.lastClosings(for: record, copy: copy)
         let school = last?.school ?? record
@@ -70,6 +71,7 @@ public struct KeptPages: Equatable, Sendable {
             closings: closings, season: copies.season?.file, predictions: predictions, zones: [copies.predictions?.file].compactMap { $0 }
         )
         input.reads = had.reads(at: now).asCopy
+        input.weather = weather
         let page = mySchoolModel(input)
         if last != nil {
             guard KeptRules.tellsPosted(page) else {

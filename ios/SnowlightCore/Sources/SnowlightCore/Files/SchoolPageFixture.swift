@@ -18,6 +18,7 @@ extension MySchoolInput {
     public var forPage: SchoolPageInput {
         var files = MapCardInput(closings: closings, predictions: predictions, viewerZone: viewerZone, now: now, settled: true)
         files.opens = opens
+        files.weather = weather
         return SchoolPageInput(
             files: files,
             season: season,
@@ -48,6 +49,15 @@ extension MapLiveInput {
         callout.day = light == nil ? nil : .today
         callout.school = HomeSchool(id: own.id)
         return callout
+    }
+}
+
+extension SchoolPageInput {
+    /// The same files, with what is outside the schools now.
+    public func with(_ weather: OutsideWeather) -> SchoolPageInput {
+        var known = files
+        known.weather = weather
+        return SchoolPageInput(files: known, season: season, online: online, heldMs: heldMs, isTrying: isTrying)
     }
 }
 

@@ -44,6 +44,8 @@ public struct MySchoolInput {
     var days: DayWords? = nil
     /// What the schools that said they are open have said (State/OpensRun.swift); nil for nothing read.
     var opens: OpensWord? = nil
+    /// The weather outside (State/WeatherRun.swift); nothing for an input that is not one of the app's own pages.
+    var weather = OutsideWeather()
 
     /// The viewer's zone for the phone's own zone name (route step 1c): the name where the
     /// app's zone check accepts it (`isTimeZone`, on the app's list and known to this
@@ -81,6 +83,7 @@ extension MySchoolInput {
             now: now
         )
         none.reads = reads
+        none.weather = weather
         return none
     }
 }

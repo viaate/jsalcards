@@ -276,6 +276,13 @@ private struct WhyContent: View {
                 WhyTimeline(moments: why.moments)
                     .padding(.top, CGFloat(ChanceBands.timelineGap))
             }
+            if let bus = why.busHourIs {
+                ShownLabel(bus)
+                    .typeStyle(.sub)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, CGFloat(ChanceBands.sentenceGap))
+            }
             WhySum(why: why)
                 .padding(.top, CGFloat(ChanceBands.sumGap))
         }

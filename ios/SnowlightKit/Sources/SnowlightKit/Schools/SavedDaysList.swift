@@ -7,13 +7,16 @@
 // foot (lead ruling R39), and in Search while nothing is typed, where the schools last searched have them with
 // their towns (Shell/SearchStartList.swift).
 //
-// How they differ from the drawing: the weather is left out, as everywhere in the app; where a crest is
+// At the row's end stands what is outside the school now, its sign and "28°", where that is known, in the middle of
+// the row's height; under the day at the accessibility sizes.
+//
+// How they differ from the drawing: where a crest is
 // drawn stands the picture a person added of their own (Picture/), and with none the name begins at the edge; a chance has its pie in the shape's place; and a line
 // that is longer than its room, as a late start's, goes on under itself, so no word of a day is ever cut. So
 // does a name, on a second line, and at the accessibility sizes on as many as it takes: it ends with the
 // campus, by which alone two schools of one name differ.
 //
-// VoiceOver reads a row as one element: the name, then the day. Every word is SnowlightCore's
+// VoiceOver reads a row as one element: the name, the day, then "28 degrees, Snow in Sampleton". Every word is SnowlightCore's
 // (Screens/SavedDays.swift).
 
 import SnowlightCore
@@ -84,10 +87,13 @@ private struct SavedDayLabel: View {
     /// A person's own picture of the school.
     @ScaledMetric(relativeTo: .headline) private var picture: CGFloat = 34
 
+    /// The side of the sign of what is outside.
+    @ScaledMetric(relativeTo: .headline) private var sign: CGFloat = CGFloat(ClosedBands.rowWeatherSign)
+
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
             SchoolPicture(school: row.school, size: picture, gap: 12)
-            told
+            content
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
@@ -95,6 +101,42 @@ private struct SavedDayLabel: View {
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder private var content: some View {
+        if let weather = row.weather {
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    told
+                    outside(weather)
+                }
+            } else {
+                HStack(alignment: .center, spacing: CGFloat(ClosedBands.weatherRoom)) {
+                    told
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    outside(weather)
+                        .fixedSize()
+                }
+            }
+        } else {
+            told
+        }
+    }
+
+    /// The sign of what is outside now, and its degrees.
+    private func outside(_ weather: MySchoolModel.Weather) -> some View {
+        HStack(alignment: .center, spacing: CGFloat(ClosedBands.rowWeatherSignGap)) {
+            weather.symbol.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: weather.signWidth(sign), height: sign)
+                .accessibilityHidden(true)
+            ShownLabel(weather.value)
+                .typeStyle(.textStrong)
+                .accessibilityLabel(weather.said.text)
+        }
+        .foregroundStyle(Color.token(.ink))
+    }
+
+    /// The name, and the day under it.
     private var told: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let name = row.name {

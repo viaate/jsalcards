@@ -13,6 +13,9 @@ public enum ClosedBands {
     public static let weatherTitleLine: Double = 20
     /// The least room between the word and the weather; with less, the weather goes under the day.
     public static let weatherRoom: Double = 12
+    /// The same at the end of a saved school's row (premium/d3t/map-light.html), its sign beside its value.
+    public static let rowWeatherSign: Double = 20
+    public static let rowWeatherSignGap: Double = 5
 
     // The night in the next day's card.
     public static let nightGap: Double = 12

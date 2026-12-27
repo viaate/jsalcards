@@ -19,11 +19,24 @@ struct OtherDayBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            EvenLines {
-                ShownLabel(other.line)
-                    .typeStyle(.cantReach)
-                    .foregroundStyle(Color.token(other.status.inkToken))
+            LineBesideNow(weather: other.weather) {
+                EvenLines {
+                    ShownLabel(other.line)
+                        .typeStyle(.cantReach)
+                        .foregroundStyle(Color.token(other.status.inkToken))
+                }
+            } under: {
+                day
             }
+            GreyLines(first: other.note, second: other.details)
+        }
+        .padding(.top, CGFloat(Bands.length(Band.heroGap)))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What is known of a late start or an early dismissal, then the day and when it was posted.
+    private var day: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if let fact = other.fact {
                 ShownLabel(fact)
                     .typeStyle(.day)
@@ -33,22 +46,26 @@ struct OtherDayBlock: View {
             }
             DayRow(day: other.day, posted: other.posted)
                 .padding(.top, CGFloat(Bands.length(Band.dayGap)))
-            GreyLines(first: other.note, second: other.details)
         }
-        .padding(.top, CGFloat(Bands.length(Band.heroGap)))
-        .accessibilityElement(children: .combine)
     }
 }
 
 /// The grey lines under a day row (H:33, `.details`: 400 15/20, `ink2`), the first 6 below it
 /// and the second straight under the first; nothing where there is neither.
+/// Over them the day's own snow, where the temperature has its place beside the word.
 struct GreyLines: View {
+    var forecast: ShownText? = nil
     let first: ShownText?
     let second: ShownText?
 
     var body: some View {
-        if first != nil || second != nil {
+        if forecast != nil || first != nil || second != nil {
             VStack(alignment: .leading, spacing: 0) {
+                if let line = forecast {
+                    GreyLines.line(line)
+                        // "5 to 8 inches of snow".
+                        .accessibilityLabel(line.aloud.text)
+                }
                 if let line = first {
                     GreyLines.line(line)
                 }

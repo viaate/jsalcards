@@ -6,11 +6,13 @@
 // - The line stands in the big word's place, 8 below the name (H:21), in the draft's page title
 //   (CSS:272, 700 34/40), in `ink`, its lines broken as evenly as they go (`text-wrap: balance`),
 //   so no word is left alone: EvenLines below.
+// - At its right, where the line keeps to two lines beside it, stands what is outside the school now, where that is
+//   known; else it goes under the day (MySchool/WeatherBlock.swift).
 // - The day sits 5 below it, as it does under the big word (H:27-28), with no Posted.
 // - Where the site says when the next chance shows (its `waitLine`), that line sits under the
 //   day in the draft's grey line there (H:33, `.details`: 400 15/20, `ink2`, 6 below).
 //
-// VoiceOver reads the block as one element: the line, the day, and the next chance's line.
+// VoiceOver reads the block as one element: the line, what is outside now, the day, and the next chance's line.
 // Every word is the model's (MySchoolModel.Nothing).
 
 import SnowlightCore
@@ -21,16 +23,19 @@ struct NothingBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            EvenLines {
-                ShownLabel(nothing.line)
-                    .typeStyle(.cantReach)
+            LineBesideNow(weather: nothing.weather) {
+                EvenLines {
+                    ShownLabel(nothing.line)
+                        .typeStyle(.cantReach)
+                        .foregroundStyle(Color.token(.ink))
+                }
+            } under: {
+                ShownLabel(nothing.day)
+                    .typeStyle(.day)
                     .foregroundStyle(Color.token(.ink))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, CGFloat(Bands.length(Band.dayGap)))
             }
-            ShownLabel(nothing.day)
-                .typeStyle(.day)
-                .foregroundStyle(Color.token(.ink))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, CGFloat(Bands.length(Band.dayGap)))
             if let wait = nothing.wait {
                 ShownLabel(wait)
                     .typeStyle(.panelLine)

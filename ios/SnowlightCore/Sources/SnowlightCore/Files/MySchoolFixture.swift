@@ -14,13 +14,33 @@ import Foundation
 //   season         live/season.json as an object, or null for none;
 //   predictions    predictions/latest.json as an object, or null or left out for none (from
 //                  route step 1b; a fixture that has one gives as `school_zone` the zone the
-//                  panel tells from it, `toldSchoolZone`, which MySchoolChanceTests holds).
+//                  panel tells from it, `toldSchoolZone`, which MySchoolChanceTests holds);
+//   weather_now    weather/now.json as an object, and
+//   bus_hour       weather/bus-hour.json as an object: each left out for none, and refused with the whole
+//                  fixture where the app would not take it, so no picture is without what it is to show;
 //   opens          live/opens.json as an object, or left out for none.
 //
 // Every zone is checked as every zone of the app is (`isTimeZone`): a name off the app's list
 // makes the whole fixture refused, so the tour fails rather than show a guessed clock. A
 // closings, season or predictions file the site would refuse is had as none, as the site has
 // it.
+
+extension OutsideWeather {
+    /// The weather a fixture's keys hold; nil where one of the two does not read.
+    static func made(of fields: [String: JSONValue]) -> OutsideWeather? {
+        let now = fields["weather_now"].map { WeatherNow($0) }
+        let bus = fields["bus_hour"].map { BusHour($0) }
+        guard now.map({ $0 != nil }) ?? true, bus.map({ $0 != nil }) ?? true else {
+            return nil
+        }
+        return OutsideWeather(now: now ?? nil, busHour: bus ?? nil)
+    }
+
+    /// The weather of a fixture that has nothing else, `{ "weather_now": ... }`, for the made-up storm's schools.
+    public static func decode(_ fixture: Data) -> OutsideWeather? {
+        return JSONValue.read(fixture)?.fields.flatMap { made(of: $0) }
+    }
+}
 
 extension MySchoolInput {
     /// The input a fixture holds, or nil where it does not read. `viewerZone`, when given,
@@ -60,6 +80,9 @@ extension MySchoolInput {
         if let file = fields["predictions"], file != JSONValue.null {
             predictions = parsePredictions(file)
         }
+        guard let weather = OutsideWeather.made(of: fields) else {
+            return nil
+        }
         var input = MySchoolInput(
             closings: parseClosings(closings),
             predictions: predictions,
@@ -71,6 +94,7 @@ extension MySchoolInput {
             now: now
         )
         input.opens = OpensFile(fields["opens"]).map { OpensWord(file: $0, isRenewing: false) }
+        input.weather = weather
         return input
     }
 

@@ -14,6 +14,9 @@ public struct ChanceDetails: Equatable, Sendable {
     public let badge: ShownText?
     /// How cold it feels at the bus stop, where the chance's own sum states it.
     public let cold: Cold?
+    /// The temperature forecast for 7 AM of the day, in the cold's place: nil where that is said, so that a page never has
+    /// two temperatures, and where the app does not have it.
+    public let busHour: BusHour?
     /// "Snow forecast in" and how long, where the night's chart shows and its snow is ahead.
     public let countdown: Countdown?
     /// "Up from 41% at 5 PM": what the chance was at the run before (`chanceFormat.moved`).
@@ -36,6 +39,16 @@ public struct ChanceDetails: Equatable, Sendable {
         public let title: ShownText
         /// "12 degrees", read by VoiceOver in place of the value.
         public let spoken: ShownText
+    }
+
+    /// "19°" and "Bus hour, 7 AM".
+    public struct BusHour: Equatable, Sendable {
+        public let value: ShownText
+        public let title: ShownText
+        /// "19 degrees", read by VoiceOver in place of the value.
+        public let spoken: ShownText
+        /// The day has an inch of snow or more in its forecast: the sign is then the snow cloud.
+        public let snows: Bool
     }
 
     /// "Snow forecast in ", its space with it, and "4h 46m": one line in two weights.
@@ -123,6 +136,8 @@ public struct ChanceDetails: Equatable, Sendable {
         public let sentence: ShownText?
         /// What comes, first to last: now, the snow, the cold, the day's own call.
         public let moments: [Moment]
+        /// What the bus hour is, once, under a timeline that has it; nil under any other.
+        public let busHourIs: ShownText?
         /// The start, then each part that moved the chance: they add up to it.
         public let parts: [Part]
         /// "All together", "64%".

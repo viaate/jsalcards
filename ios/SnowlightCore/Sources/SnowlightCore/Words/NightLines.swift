@@ -17,7 +17,7 @@ enum NightLines {
 
     /// "5 to 8 in of snow", by the details' own row, "5 to 8 in by 8 AM"; nil where no amount is said.
     static func snow(_ details: ChanceDetails?) -> ShownText? {
-        let row = details?.rows.first { $0.icon == .snow && $0.title.drawnString == ChanceWords.snow }
+        let row = details?.rows.first { $0.icon == .snow && ChanceDetailLines.isSnow($0.title) }
         guard let amount = row?.value?.drawnString.components(separatedBy: " by ").first else {
             return nil
         }

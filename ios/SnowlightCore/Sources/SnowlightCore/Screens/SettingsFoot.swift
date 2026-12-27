@@ -108,6 +108,8 @@ public struct SettingsFoot: Equatable, Sendable {
     public let mapData: MapData
     public let install: Install?
     public let name: ShownText
+    /// Where the temperature outside comes from, over the links.
+    public let temperature: ShownText
     /// How Snowlight guesses, then the privacy policy.
     public let links: [Link]
 
@@ -128,6 +130,7 @@ public struct SettingsFoot: Equatable, Sendable {
         support = SettingsFoot.link(to: .support)
         mapData = MapData(title: AppWords.mapData, openMapTiles: AppWords.openMapTiles, openStreetMap: AppWords.openStreetMap)
         name = SiteWords.appName
+        temperature = AppWords.temperatureComesFrom
         links = [SettingsFoot.link(to: .how), SettingsFoot.link(to: .privacy)]
     }
 

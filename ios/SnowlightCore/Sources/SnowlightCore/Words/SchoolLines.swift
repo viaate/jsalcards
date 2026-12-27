@@ -270,8 +270,16 @@ enum SchoolLines {
         guard let city = record.city else {
             return nil
         }
-        let cased = String(decoding: WrittenName.cased(Array(city.utf16)), as: UTF16.self)
-        return ShownText(cased + townComma + record.state)
+        return ShownText(cased(city) + townComma + record.state)
+    }
+
+    /// The same with no state, "Sampleton", for a sentence about the town (Words/OutsideLines.swift).
+    static func townAlone(_ record: SchoolRecord) -> ShownText? {
+        return record.city.map { ShownText(cased($0)) }
+    }
+
+    private static func cased(_ city: String) -> String {
+        return String(decoding: WrittenName.cased(Array(city.utf16)), as: UTF16.self)
     }
 
     /// Between a town and its state.

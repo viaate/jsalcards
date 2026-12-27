@@ -12,7 +12,8 @@
 //
 // A day's own file is asked for by the game and not by that run (State/DayRun.swift); it is read over the same
 // roots by the same rules, and its end is told to the run of those reads. So is the file of the schools that said they
-// are open (State/OpensRun.swift), whose word is handed to the page of the school shown.
+// are open (State/OpensRun.swift), whose word is handed to the page of the school shown, and so are the two files of the
+// weather outside (State/WeatherRun.swift), for the app alone: what they say is handed to the run of the pages before each step.
 //
 // The newest file wins, whichever root it came from: each closings and predictions file says when
 // it was made, and one made earlier than the file held is not taken (`newerClosings`,
@@ -105,12 +106,17 @@ public struct RootedRun {
     private var hasNoPart = false
     private var days = DayRun()
     private var open = OpensRun()
+    private var weather = WeatherRun()
+    /// What it had at the last step, and whether a school's page over My School or a map shows a chance.
+    public private(set) var outside: OutsideWeather = OutsideWeather()
+    private var pageHasChance = false
     private var roots: LiveRoots
     private var inFront = false
     /// Whether a school is shown: with none, nothing is asked for (LR-17).
     private var hasSchool = false
     /// Whether the whole country's map is seen, which has its two files with no school (LiveRun).
     private var seesCountry = false
+    private var opensPage = false
     private var made = 0
     /// The reads on their way, by the run's own number for each.
     private var reads: [Int: Rooted] = [:]
@@ -267,6 +273,16 @@ public struct RootedRun {
         open.read(inFront && hasSchool && reader == LiveReader.app)
     }
 
+    /// Whether the page of a school that is open shows a chance: the temperature at the bus hour is then read for it, as for
+    /// My School's own. True where a step is due at once.
+    @discardableResult
+    public mutating func chance(onPage now: Bool) -> Bool {
+        defer {
+            pageHasChance = now
+        }
+        return now && !pageHasChance
+    }
+
     /// The days a pick of the game waits for, whose files alone are read (State/DayRun.swift): a read of any other
     /// is stopped, and its file and tag are let go. True where a step is due at once.
     @discardableResult
@@ -297,6 +313,7 @@ public struct RootedRun {
     public mutating func country(_ now: Bool, page: Bool = false) {
         run.country(now, page: page)
         seesCountry = now
+        opensPage = now && page
     }
 
     /// The phone's copies the kit is about to read.
@@ -349,6 +366,7 @@ public struct RootedRun {
         inFront = now
         days.read(inFront && hasSchool)
         open.read(inFront && hasSchool && reader == LiveReader.app)
+        weather.front(now)
     }
 
     /// Whether the phone is online, as the system says: each word of it is of a network that came,
@@ -358,6 +376,7 @@ public struct RootedRun {
         if now {
             days.online()
             open.online()
+            weather.online()
             roots.online()
         }
     }
@@ -368,6 +387,7 @@ public struct RootedRun {
         run.saves(isSaving)
         days.saves(isSaving)
         open.saves(isSaving)
+        weather.saves(isSaving)
     }
 
     /// A person asks for what is not had (`LiveRun.again`), of a second root left alone too. False where that
@@ -448,6 +468,9 @@ public struct RootedRun {
             let stands = open.ended(ask, end, at: now)
             run.opens = open.word
             return stands
+        }
+        if case .live(let file) = ask.source, WeatherRun.files.contains(file) {
+            return weather.ended(file, ask, end, isAbsent: isAbsent, at: now)
         }
         return run.ended(ask, end, at: now)
     }
@@ -530,11 +553,16 @@ public struct RootedRun {
         }
         open.beside(run.closings)
         run.opens = open.word
+        outside = weather.had(at: now)
+        run.weather = outside
         var step = run.step(at: now, zone: zone)
+        if reader == LiveReader.app {
+            weather.want(now: hasSchool || (seesCountry && opensPage), busHour: (hasSchool && step.model?.chance != nil) || pageHasChance)
+        }
         // A file the second root gave a moment ago is not asked for again: the read is over as it
         // begins, and the run looks once more.
         var plain: [LiveRequest] = []
-        while !begin(step.asks + days.asks(at: now) + open.asks(at: now), &plain, at: now) {
+        while !begin(step.asks + days.asks(at: now) + open.asks(at: now) + weather.asks(at: now), &plain, at: now) {
             step = run.step(at: now, zone: zone)
         }
         requests += asked(at: now) + plain
@@ -636,6 +664,7 @@ public struct RootedRun {
         guard let first = own else {
             return nil
         }
-        return max(1, min(first, roots.untilNext(at: now) ?? first, days.untilNext(at: now) ?? first, open.untilNext(at: now) ?? first))
+        let beside: [Int64?] = [roots.untilNext(at: now), days.untilNext(at: now), open.untilNext(at: now), weather.untilNext(at: now)]
+        return max(1, beside.compactMap { $0 }.reduce(first, min))
     }
 }

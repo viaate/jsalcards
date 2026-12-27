@@ -601,6 +601,31 @@ if [ "$TOUR_SET" = map ]; then
   for mode in light dark; do
     shoot "$mode" "$mode-myschool-others" myschool diff -tour.fixture tour-closed -tour.schools storm
   done
+  # What is outside the school now (the weather lane): a closed day with snow falling there, a late start whose wide
+  # word leaves room for the short title alone, a day with nothing posted, a chance with the bus hour's temperature and
+  # its Why page, and the saved schools' rows with theirs, in the Map tab's sheet, at My School's foot and in
+  # Search (-tour.weather shown, Tour/TourDays.swift), each in both looks. Here for the time this job has left.
+  status_bar_at "8:14"
+  for mode in light dark; do
+    shoot "$mode" "$mode-myschool-now-closed" myschool diff -tour.fixture tour-now-closed
+    shoot "$mode" "$mode-myschool-now-delayed" myschool diff -tour.fixture tour-now-delayed
+  done
+  status_bar_at "10:12"
+  for mode in light dark; do
+    shoot "$mode" "$mode-myschool-now-nothing" myschool diff -tour.fixture tour-now-nothing
+  done
+  status_bar_at "8:14"
+  for mode in light dark; do
+    shoot "$mode" "$mode-myschool-now-chance" myschool diff -tour.fixture tour-now-chance -tour.read live
+    shoot "$mode" "$mode-myschool-now-why" myschool diff -tour.fixture tour-now-chance -tour.read live -tour.why open
+  done
+  status_bar_at "6:55"
+  for mode in light dark; do
+    shoot "$mode" "$mode-map-now-saved" map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.weather shown
+    check_facts "$mode-map-now-saved"
+    shoot "$mode" "$mode-myschool-now-others" myschool diff -tour.fixture tour-closed -tour.schools storm -tour.weather shown
+    shoot "$mode" "$mode-search-now-saved" search diff -tour.schools storm -tour.recent shown -tour.weather shown
+  done
   # What the phone keeps (lead ruling R39), taken here because this list has the time for it: the first reads
   # on their way with the school's name had (-tour.read named), and no network with the page told from the
   # phone's copies, by its age (-tour.read kept).
@@ -662,6 +687,25 @@ if [ "$TOUR_SET" = map ]; then
   large light-map-card map -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
   large light-map-saved map -tour.camera national -tour.lights storm -tour.schools storm
   large light-school-page settings -tour.page tour-details
+  # What is outside now, at that size.
+  large light-map-now-saved map -tour.camera national -tour.lights storm -tour.schools storm -tour.weather shown
+  status_bar_at "8:14"
+  large light-myschool-now-closed myschool -tour.fixture tour-now-closed
+  large light-myschool-now-chance myschool -tour.fixture tour-now-chance -tour.read live
+  large light-myschool-now-why myschool -tour.fixture tour-now-chance -tour.read live -tour.why open
+  # There the weather lies under the bar, so it is pictured at the first of the accessibility sizes too, where the page
+  # is laid out in the same way: <picture>-ax1.
+  larger() {
+    local name=$1; shift
+    WORDS_OF=$name
+    shoot light "$name-ax1" myschool diff "$@" -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityM
+    WORDS_OF=""
+  }
+  larger light-myschool-now-closed -tour.fixture tour-now-closed
+  larger light-myschool-now-delayed -tour.fixture tour-now-delayed
+  larger light-myschool-now-chance -tour.fixture tour-now-chance -tour.read live
+  status_bar_at "10:12"
+  larger light-myschool-now-nothing -tour.fixture tour-now-nothing
   exit $FAILED
 fi
 

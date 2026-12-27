@@ -2,7 +2,8 @@
 // link to Support under it and the row that names whose map data is drawn, and the line that says when this
 // copy of the app stops opening, with its button (lead R39); no drawing has these, so they are the page's own grey line, link and row. Then
 // approved draft 3's last row (settings-light.html): the app's icon and name over its links to two pages
-// of the site. That row stays the last, where the drawing has it.
+// of the site. That row stays the last, where the drawing has it; under its links it says where the temperature outside
+// comes from.
 //
 // The drawing's links read "How the chance works" and "Privacy"; here each is its page's own title on
 // the site. iOS opens them in the browser.
@@ -15,6 +16,8 @@ struct SettingsFootView: View {
 
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var textSize
+    /// The height of a line of grey text.
+    @ScaledMetric(relativeTo: .footnote) private var lineBox: CGFloat = 18
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -128,6 +131,15 @@ struct SettingsFootView: View {
                         }
                     }
                 }
+                ShownLabel(install.foot.temperature)
+                    .typeStyle(.sub)
+                    .foregroundStyle(Color.token(.ink2))
+                    .fixedSize(horizontal: false, vertical: true)
+                    // 6 under the links' words, on the empty part of their places, which still take the finger.
+                    .padding(.top, 6 - max(0, SettingsFootView.linkPlace - lineBox))
+                    .allowsHitTesting(false)
+                    // Clear of the tab bar.
+                    .padding(.bottom, 12)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,6 +191,9 @@ struct SettingsFootView: View {
         }
     }
 
+    /// The least height of a link's place.
+    private static let linkPlace: CGFloat = 44
+
     /// One link, its words at the top of a place tall enough for a finger.
     @ViewBuilder private func link(_ link: SettingsFoot.Link) -> some View {
         if let address = link.page.address {
@@ -193,7 +208,7 @@ struct SettingsFootView: View {
             .typeStyle(.sub)
             .foregroundStyle(Color.token(.ink2))
             .multilineTextAlignment(.leading)
-            .frame(minHeight: 44, alignment: .topLeading)
+            .frame(minHeight: SettingsFootView.linkPlace, alignment: .topLeading)
             .contentShape(Rectangle())
     }
 }

@@ -62,6 +62,9 @@ public enum ChanceBands {
     public static let nowDot: Double = 10
     public static let nowRing: Double = 14
     public static let lineWidth: Double = 1
+    /// The bus before the bus hour, and the room between them.
+    public static let busSign: Double = 13
+    public static let busSignGap: Double = 4
     /// HC:29 .ticks { margin-top: 1px }
     public static let tickGap: Double = 1
 

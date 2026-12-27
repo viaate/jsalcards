@@ -161,6 +161,8 @@ final class LiveRunTests: XCTestCase {
         /// Those of the open schools' file, which a run of its own reads beside the rest, are in `askedOpens` (OpensTests).
         private(set) var asked: [(name: String, at: Int64)] = []
         private(set) var askedOpens: [(name: String, at: Int64)] = []
+        /// The reads of the weather outside, by the same names (WeatherRunTests).
+        private(set) var weather: [(name: String, at: Int64)] = []
         /// The requests stopped, by the same names, and when.
         private(set) var stopped: [(name: String, at: Int64)] = []
         /// The hosts each live file was asked of, each named once, in order.
@@ -266,6 +268,8 @@ final class LiveRunTests: XCTestCase {
                 let name = request.place == .second ? "second " + file : file
                 if file == "opens" {
                     askedOpens.append((name, now))
+                } else if case .live(let of) = ask.part, WeatherRun.files.contains(of) {
+                    weather.append((name, now))
                 } else {
                     asked.append((name, now))
                 }
@@ -360,7 +364,9 @@ final class LiveRunTests: XCTestCase {
                 }
                 coming.removeAll { $0.at <= now }
                 look()
-                if steps > 5_000 {
+                // Each read made beside the pages' own (the open schools', the weather's) has one step more, that of its answer:
+                // one that goes round without end makes two for each, and is past this all the same.
+                if steps > 5_000 + askedOpens.count + weather.count {
                     XCTFail("the run spins")
                     return
                 }
@@ -476,7 +482,8 @@ final class LiveRunTests: XCTestCase {
         world.run.front(true)
         world.look()
         XCTAssertEqual(world.asked.map { $0.name }, ["closings", "predictions", "season", "list"])
-        XCTAssertEqual(world.step.requests.map { $0.seconds }, [20, 60, 20, 20])
+        XCTAssertEqual(world.weather.map { $0.name }, ["weather now"], "beside them, and no chance is known yet")
+        XCTAssertEqual(world.step.requests.map { $0.seconds }, [20, 60, 20, 20, 20])
         XCTAssertEqual(world.step.model?.lead, .loading)
         let read = try closedWorld()
         read.run.show(try school("000000000002"))
