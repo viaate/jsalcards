@@ -42,11 +42,13 @@ down() {
   xcrun simctl delete "$UDID"
 }
 build() {  # build <before|after> <Debug|Release>
-  local v=$1 how=$2
+  local v=$1 how=$2 DEFINE=""
+  # The tour, whose made-up town this needs, is debug code: here it is built as fast as a release.
+  [ "$how" = Release ] && DEFINE='SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG'
   (cd "$TREE/$v/ios" && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project-mark.yml) || return 1
   if ! xcodebuild build-for-testing -project "$TREE/$v/ios/SnowlightMarkProof.xcodeproj" -scheme MarkProof -destination "id=$UDID" -configuration "$how" \
     -derivedDataPath "$RUNNER_TEMP/dd-$v" -clonedSourcePackagesDirPath "$RUNNER_TEMP/dd/SourcePackages" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-    COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO "SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG SWIFT_PACKAGE" -IDEBuildingContinueBuildingAfterErrors=YES > "$OUT/build-$v.log" 2>&1; then
+    COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO ${DEFINE:+"$DEFINE"} -IDEBuildingContinueBuildingAfterErrors=YES > "$OUT/build-$v.log" 2>&1; then
     grep -E "error:" "$OUT/build-$v.log" | sort -u | head -60
     tail -15 "$OUT/build-$v.log"
     return 1
