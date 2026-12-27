@@ -409,6 +409,8 @@ final class MapFeed: ObservableObject {
             return false
         }
         points = read
+        tab?.know(read)
+        panel?.know(read)
         school?.know(read)
         lacksPlaces = false
         picture()
@@ -432,6 +434,9 @@ final class MapFeed: ObservableObject {
         }
         let host = MapHost(sources: sources, place: MapHost.Place.tab)
         host.show(shown)
+        if let points = points {
+            host.know(points)
+        }
         host.tapped = { [weak self] spot, zoom, model in
             self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.tab)
         }
@@ -449,6 +454,9 @@ final class MapFeed: ObservableObject {
         }
         let host = MapHost(sources: sources, place: MapHost.Place.panel)
         host.show(live)
+        if let points = points {
+            host.know(points)
+        }
         host.tapped = { [weak self] spot, zoom, model in
             self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.panel)
         }

@@ -26,6 +26,7 @@ name: iOS app
 # they did is read from their logs.
 on:
   push:
+    branches-ignore: ["side/map-dots-try"]
     paths:
       - ios/**
       - .github/workflows/ios-app.yml

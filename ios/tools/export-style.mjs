@@ -187,6 +187,7 @@ async function loadSite() {
     'map/basemap/limits.ts',
     'map/basemap/openfreemap.ts',
     'map/basemap/fonts.ts',
+    'map/basemap/dots.ts',
     'map/basemap/mask/format.ts',
     'theme/themes.ts',
     'theme/css.ts',
@@ -452,6 +453,12 @@ function sizeAt(value, zoom) {
   return stops[stops.length - 1];
 }
 
+/**
+ * Row 7's sizes and strengths further out than the site's own, by zoom: the app draws the whole country by its
+ * schools, where the site has none from zoom 5 out. Found by eye on a phone's window, with every school there is.
+ */
+const FAR_DOTS = { radius: [[3, 0.5]], opacity: [[3, 0.2]] };
+
 /** Holds a table of SnowlightCore's State/MapMarks.swift to a mark's radius and ring as drawn, from the first zoom it is drawn at. */
 function heldMarks(name, radius, ring) {
   const found = new RegExp(`static let ${name}: \\[\\(zoom: Double, radius: Double\\)\\] = \\[(.*)\\]`).exec(readFileSync(MAP_MARKS_SWIFT, 'utf8'));
@@ -624,6 +631,39 @@ const REPLACE = {
     heldMarks('dot', layerOf(style, 'school-dots', row.row).paint['circle-radius'], 0);
   },
   /**
+   * Row 7: every school's dot from the app's own list of their places, which the app puts in (Map/SchoolDots.swift):
+   * one circle layer from the national view in, right under the archive's own dots, which the site's tiles hold from
+   * zoom 9. One curve for both, the site's (dots.ts), from the first zoom at which it draws anything; FAR_DOTS further
+   * out. The site keeps the brighter of a dot drawn twice; this engine adds the two up, so the archive's come in from
+   * nothing at the site's own first zoom to whole where the dots are whole, and no dot jumps as its tile comes.
+   */
+  7(style, row, site) {
+    const { SCHOOL_DOT_RADIUS, SCHOOL_DOT_OPACITY, SCHOOL_DOTS_FROM, dotAt } = site['map/basemap/dots.ts'];
+    const [below, dots] = row.layers.map((id) => layerOf(style, id, row.row));
+    const [source] = row.newSources;
+    const drawn = SCHOOL_DOT_OPACITY.filter(([, value]) => value > 0);
+    const curves = {
+      radius: [...FAR_DOTS.radius, ...SCHOOL_DOT_RADIUS],
+      opacity: [...FAR_DOTS.opacity, ...drawn],
+    };
+    for (const [name, stops] of Object.entries(curves)) {
+      if (stops.some(([zoom, value], i) => i > 0 && (zoom <= stops[i - 1][0] || value < stops[i - 1][1]))) throw new Stop(EXIT_DIFFERS, `row 7: the dots' ${name} goes back on its way in: ${JSON.stringify(stops)}`);
+    }
+    const last = Object.keys(style.sources).at(-1);
+    addSourceAfter(style, last, source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    style.layers.splice(style.layers.indexOf(below), 0, {
+      id: row.newLayers[0],
+      type: 'circle',
+      source,
+      paint: { 'circle-radius': byZoom(...curves.radius.flat()), 'circle-color': dots.paint['circle-color'], 'circle-opacity': byZoom(...curves.opacity.flat()), 'circle-pitch-alignment': 'map' },
+    });
+    for (const key of ['circle-opacity', 'circle-stroke-opacity']) {
+      const value = dots.paint[key];
+      if (value[3] !== dots.minzoom || value[4] !== dotAt(SCHOOL_DOT_OPACITY, dots.minzoom) || value[5] !== SCHOOL_DOTS_FROM || value[6] !== 1) throw new Stop(EXIT_DIFFERS, `row 7: '${dots.id}' does not start with the site's own curve in its ${key}: ${JSON.stringify(value)}`);
+      value[4] = 0;
+    }
+  },
+  /**
    * Row 16: every color as the engine's parser reads it. The site's Daylight theme writes its
    * street labels' halo as `rgb(r g b / a)`; the engine's parser splits a function's parts on
    * commas alone, and drops a layer whose color it cannot read.
@@ -662,7 +702,7 @@ const REPLACE = {
 };
 
 /** The rows the export applies, in the order it applies them. */
-const APPLIED = ['1', '2', '3', '4a', '4b', '5', '6', '10', '14', '15', '16'];
+const APPLIED = ['1', '2', '3', '4a', '4b', '5', '6', '7', '10', '14', '15', '16'];
 
 // The bundled geography ------------------------------------------------------------------
 

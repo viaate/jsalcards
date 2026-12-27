@@ -24,6 +24,10 @@
 //     -tour.moved <down>,<left>   with -tour.lights town: that map as a finger leaves it that has
 //                                 gone so many points down and to the left
 //
+//     -tour.dots shown            with a map: every school of a made-up country is a dot under the lights, as every school
+//                                 there is on the app's own maps (Map/SchoolDots.swift): 30,000 places strewn round the
+//                                 country's cities by tools/make-tour-schools.mjs, some of them round the town
+//
 //     -tour.card <lat>,<lon>      with -tour.lights: the card of the school lit there is open, as a
 //                                 tap on its light opens it. With -tour.lights a tap by hand opens
 //                                 one too. The schools' records are the fixture tour-map-shard's,
@@ -94,6 +98,18 @@ extension Tour {
             return nil
         }
         return MapLiveInput.around(input, town: town)
+    }()
+
+    /// The schools of a made-up country, for their dots, on a launch that asks for them; nil on every other.
+    static let dots: SchoolPoints? = {
+        guard Tour.makesMap, UserDefaults.standard.string(forKey: "tour.dots") == "shown" else {
+            return nil
+        }
+        let points = TourFixtures.bytes(named: "tour-map-schools.bin").flatMap { SchoolPoints.decode(madeUp: $0) }
+        if points == nil {
+            Tour.note("the made-up country's schools do not read")
+        }
+        return points
     }()
 
     /// The records of the town's twenty schools, a shard of the school details made up here: "Synthetic Town
