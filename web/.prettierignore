@@ -4,6 +4,7 @@ dist-waitlist/
 dist-waitlist-chrome/
 dist-accounts/
 dist-get/
+.pages/
 coverage/
 playwright-report/
 test-results/
