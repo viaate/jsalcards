@@ -324,7 +324,11 @@ const MAP_LINK_FORM = /^URL\(string: address\)$/;
  * (g) How the map engine reaches the network (rule map.engine): Map/MapEngine.swift's own lines,
  * each there once, and no other line of it that names the session, its settings or a text. The
  * same settings as the app's readers in Net/ (nothing kept, no cookie, no credential), and a
- * User-Agent and an Accept-Language of the app's own.
+ * User-Agent and an Accept-Language of the app's own. And each request passes through the file's one
+ * delegate, kept as long as the app runs (the engine holds it weakly), whose lines are MAP_ENGINE_PLAIN's,
+ * one after another: a piece of a file, and only a piece, is asked for with "Accept-Encoding: identity",
+ * since a host cuts a zipped answer's piece out of the zipped file; and a file's first piece never "only if
+ * it is new", since an app from before that kept the zipped one.
  */
 const MAP_ENGINE = `${MAP_DIR}MapEngine.swift`;
 const MAP_ENGINE_LINES = [
@@ -338,6 +342,23 @@ const MAP_ENGINE_LINES = [
   'configuration.httpMaximumConnectionsPerHost = 8',
   'configuration.httpAdditionalHeaders = ["User-Agent": "Snowlight", "Accept-Language": "en"]',
   'MLNNetworkConfiguration.sharedManager.sessionConfiguration = configuration',
+  'private static let plain = PlainRanges()',
+  'MLNNetworkConfiguration.sharedManager.delegate = MapEngine.plain',
+];
+const MAP_ENGINE_PLAIN = [
+  'final class PlainRanges: NSObject, MLNNetworkConfigurationDelegate, Sendable {',
+  'func willSend(_ request: NSMutableURLRequest) -> NSMutableURLRequest {',
+  'guard let piece = request.value(forHTTPHeaderField: "Range") else {',
+  'return request',
+  '}',
+  'request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")',
+  'if piece.hasPrefix("bytes=0-") {',
+  'request.setValue(nil, forHTTPHeaderField: "If-None-Match")',
+  'request.setValue(nil, forHTTPHeaderField: "If-Modified-Since")',
+  '}',
+  'return request',
+  '}',
+  '}',
 ];
 const MAP_ENGINE_NAMES = /URL|[cC]onfiguration|MLN|"/;
 /**
@@ -3181,13 +3202,16 @@ function checkMapHost(path, swift, hit) {
 
 /** (g) Map/MapEngine.swift: its own lines and no other (rule map.engine). */
 function checkMapEngine(path, swift, hit) {
-  const seen = new Map(MAP_ENGINE_LINES.map((line) => [line, 0]));
+  const plain = MAP_ENGINE_PLAIN.filter((line) => MAP_ENGINE_NAMES.test(line));
+  const seen = new Map([...MAP_ENGINE_LINES, ...plain].map((line) => [line, 0]));
   swift.uncommented.split('\n').forEach((raw, index) => {
     const line = raw.trim();
     if (seen.has(line)) seen.set(line, seen.get(line) + 1);
     else if (line !== 'import MapLibre' && MAP_ENGINE_NAMES.test(line)) hit('map.engine', path, index + 1, `'${line}' is not one of the file's own lines`);
   });
   for (const [line, times] of seen) if (times !== 1) hit('map.engine', path, 0, `'${line}' is there ${times} times, not once`);
+  const lines = swift.uncommented.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+  if (!`\n${lines.join('\n')}\n`.includes(`\n${MAP_ENGINE_PLAIN.join('\n')}\n`)) hit('map.engine', path, 0, 'what each request passes through (PlainRanges) is not in its one form: a piece of a file, and only a piece, asked for unzipped');
 }
 
 /** (g) The two files of Map/ that hold an address or make a link of one (rules map.address, map.resources). */
@@ -4485,7 +4509,7 @@ const LOCATION_CLEAN = [
   '',
 ].join('\n');
 /** (g) The map engine's settings, a feed that makes the two hosts, and a host that makes its view. */
-const MAP_ENGINE_CLEAN = `import Foundation\nimport MapLibre\nenum MapEngine {\n    static let prepared: Bool = {\n${MAP_ENGINE_LINES.map((line) => `        ${line}`).join('\n')}\n        return true\n    }()\n}\n`;
+const MAP_ENGINE_CLEAN = `import Foundation\nimport MapLibre\nenum MapEngine {\n    static let prepared: Bool = {\n${MAP_ENGINE_LINES.map((line) => `        ${line}`).join('\n')}\n        return true\n    }()\n}\n${MAP_ENGINE_PLAIN.join('\n')}\n`;
 const MAP_FEED_CLEAN = 'final class MapFeed {\n    private let records = SchoolRecords()\n    func make() {\n        let forTab = MapHost(sources: sources, place: MapHost.Place.tab)\n        let behind = MapHost(sources: sources, place: MapHost.Place.panel)\n    }\n    func start() {\n        records.start(site: site)\n    }\n}\n';
 const MAP_HOST_CLEAN = 'import MapLibre\nfinal class MapHost {\n    func view(_ text: String) -> SnowlightMapView {\n        SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n    }\n}\n';
 
@@ -5066,6 +5090,11 @@ SAMPLES.push(
   { name: 'a cookie store given to the map engine', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('configuration.httpCookieStorage = nil', 'configuration.httpCookieStorage = HTTPCookieStorage.shared')]] },
   { name: "the phone's name sent by the map engine", rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('"User-Agent": "Snowlight"', '"User-Agent": phone')]] },
   { name: 'another session made in Map/MapEngine.swift', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('        return true', '        let other = URLSession(configuration: configuration)\n        return true')]] },
+  { name: "a delegate of the map engine's that nothing keeps", rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('delegate = MapEngine.plain', 'delegate = PlainRanges()')]] },
+  { name: 'the map engine with no delegate', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('MLNNetworkConfiguration.sharedManager.delegate = MapEngine.plain', '')]] },
+  { name: 'a piece of a file that the map engine lets come zipped', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")\n', '')]] },
+  { name: 'every request of the map engine asked for unzipped', rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('else {\nreturn request\n}', 'else {\nrequest.setValue("identity", forHTTPHeaderField: "Accept-Encoding")\nreturn request\n}')]] },
+  { name: "every request of the map engine asked for unzipped, the header's line there once", rules: ['map.engine'], files: [[MAP_ENGINE, MAP_ENGINE_CLEAN.replace('else {\nreturn request\n}\nrequest.setValue("identity", forHTTPHeaderField: "Accept-Encoding")', 'else {\nreturn plain(request)\n}\nrequest.setValue("identity", forHTTPHeaderField: "Accept-Encoding")')]] },
   { name: "the engine's settings in Map/MapFeed.swift", rules: ['view.network'], files: [[MAP_FEED, MAP_FEED_CLEAN.replace('    func start', '    let settings = URLSessionConfiguration.default\n    func start')]] },
   { name: 'drawnString in Map/SnowlightMapView.swift', rules: ['words.drawn'], files: [[MAP_VIEW_FILE, 'import MapLibre\nfinal class SnowlightMapView: MLNMapView {\n    func name(_ text: ShownText) {\n        accessibilityLabel = text.drawnString\n    }\n}\n']] },
   { name: 'map.showsUserLocation = true in Map/MapHost.swift', rules: ['map.location'], files: [[MAP_HOST_FILE, '#if DEBUG\nimport MapLibre\nfunc set(_ map: SnowlightMapView) {\n    map.showsUserLocation = true\n}\n#endif\n']] },

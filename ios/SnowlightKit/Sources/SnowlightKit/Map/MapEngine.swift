@@ -9,6 +9,11 @@
 // school archive, by ranges. A tile's address says which part of the country is looked at,
 // and nothing of who looks.
 //
+// A piece of a file is asked for as it lies in the file, never zipped (`PlainRanges`): the phone's own
+// session says of every request that it may come zipped, and the site's host then cuts the piece out of
+// the zipped file. The archive's first 127 bytes came as 118 that no one can read, and no dot was ever
+// drawn on a phone. The street tiles, whole files, still travel zipped.
+//
 // This file alone of Map/ may name the session's settings, in the forms below (rule map.engine).
 
 import Foundation
@@ -19,6 +24,9 @@ enum MapEngine {
     static func prepare() {
         _ = MapEngine.prepared
     }
+
+    /// What each request passes through. The engine holds it weakly, so it is kept here, as long as the app runs.
+    private static let plain = PlainRanges()
 
     private static let prepared: Bool = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -31,6 +39,25 @@ enum MapEngine {
         configuration.httpMaximumConnectionsPerHost = 8
         configuration.httpAdditionalHeaders = ["User-Agent": "Snowlight", "Accept-Language": "en"]
         MLNNetworkConfiguration.sharedManager.sessionConfiguration = configuration
+        MLNNetworkConfiguration.sharedManager.delegate = MapEngine.plain
         return true
     }()
+}
+
+/// Has every piece of a file come as it lies in the file. The engine asks it of each request, on a thread of its own:
+/// it holds nothing, and changes only the request it is handed.
+final class PlainRanges: NSObject, MLNNetworkConfigurationDelegate, Sendable {
+    func willSend(_ request: NSMutableURLRequest) -> NSMutableURLRequest {
+        guard let piece = request.value(forHTTPHeaderField: "Range") else {
+            return request
+        }
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        if piece.hasPrefix("bytes=0-") {
+            // The archive's first piece is asked for whole, never "only if it is new": a phone that had an app from
+            // before this one keeps the zipped piece in the engine's store, and the host would say that it still holds.
+            request.setValue(nil, forHTTPHeaderField: "If-None-Match")
+            request.setValue(nil, forHTTPHeaderField: "If-Modified-Since")
+        }
+        return request
+    }
 }

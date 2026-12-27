@@ -73,7 +73,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    symbol names in `Shell/Names.swift`, the two names of `Shell/ThisPhone.swift`, rule
    11, the three names of `Shell/ThisInstall.swift`, rule 12, the one of `Text/ThisApp.swift`, the eight header words of `Net/LiveFetcher.swift` and the four
    header words of `Net/SiteFetcher.swift`, rule 5; the map's names and the site's own six
-   addresses in `Map/MapNames.swift`, `map.names` and `map.address`; and the four header words of
+   addresses in `Map/MapNames.swift`, `map.names` and `map.address`; and the ten header words of
    `Map/MapEngine.swift`, `map.engine`);
    `Text(` only in `Shell/Shown.swift`, and there
    only as `Text(verbatim:)` from a `ShownText`; no word table named; no system formatter;
@@ -220,7 +220,9 @@ Each rule is held by a script, a test or the compiler, named beside it.
    site's own file (`map.address`); the second is made by `SiteFiles` alone. `Map/MapEngine.swift`
    gives the engine its one session before the first map view, with the live fetcher's settings:
    nothing kept, no cookie, no credential, and the same two headers in place of the system's
-   (`map.engine` holds the file line by line). The engine keeps the tiles it read in its own store
+   (`map.engine` holds the file line by line). A piece of a file is asked for as it lies in the file
+   ("The archive is read by pieces" below); a whole file, as a street tile is, may come zipped. No other read of the app
+   asks for a piece. The engine keeps the tiles it read in its own store
    on the phone, as a browser does. What a tile's address says is which part of the country is
    looked at. The maps are made and the engine started only with a school chosen, behind Pick on
    the open iPhone Duo, or after its "Not now", and never on a launch of the picture tour, whose own maps read files of the
@@ -3668,6 +3670,12 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 - The engine reads the style it is made with before its view is handed back, so before it has a
   delegate to tell (MapLibre 7.1.0, `setStyleJSON:` and `Style::Impl::loadJSON`). A host therefore
   fills the lights and the marker itself once the view is made, and again at each later style.
+
+**The archive is read by pieces.** Until Dec 27, 2026 no phone had ever drawn a dot of it. The engine asks for a piece of
+the file, `Range: bytes=0-126` first; the phone's own session adds that the answer may come zipped (`Accept-Encoding`); and the
+site's host then cuts the piece out of the zipped file, so the first 127 bytes came as 118 that no one can read. A browser
+never asks for a piece zipped, so the site always had its dots. `Map/MapEngine.swift` now asks for each piece as it lies in
+the file (`identity`), and for a whole file, a street tile, as before. No other read of the app asks for pieces.
 
 **What it needs from the site.** The places and the school archive have the names `data/files.json`
 gives them (S1). Until the site serves that file the map draws the country, the streets, the towns
