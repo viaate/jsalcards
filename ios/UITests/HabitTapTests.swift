@@ -1,6 +1,7 @@
 // "How cooked are you" under a finger and as VoiceOver reads it: the block is one element, its phrase, its counts and its place on
 // the scale; then "Show a friend", which turns into "Story" and "Group chat", each of which opens iOS's own share sheet over its
-// picture. And of a school with no row the page says nothing at all.
+// picture. And of a school with no row the page says nothing at all. Its block is a night, which turns the tab bar's glass over it
+// dark in the light look too: every tab is read there, also after another tab (TabGlass.swift).
 //
 // Each test starts the app once on My School with a made-up storm night (-tour.fixture tour-night), one with the school at the
 // scale's first place (-tour.habit 1: Tour/TourHabit.swift). Nothing is read or sent, and no app of the share sheet is picked.
@@ -57,6 +58,35 @@ final class HabitTapTests: XCTestCase {
             XCTAssertEqual(found.count, 0, "and no word of it: \(words)")
         }
         app.terminate()
+    }
+
+    /// At the largest of the standard text sizes the block's night lies under the whole tab bar, and iOS turns its glass dark. The chosen
+    /// tab was black on it; and one way to color it left the glass half turned, with every tab white on pale, after the map and back.
+    @MainActor
+    func testEveryTabIsReadOverTheNightAlsoAfterTheMap() throws {
+        let app = start("ui-habit-tabs", more: ["-tour.read", "live", "-tour.habit", "2", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])
+        comes(app.tabBars.buttons["Map"].firstMatch, "the tab bar is there", in: app)
+        areRead("as My School opens over the night", light: true, in: app)
+        app.tabBars.buttons["Map"].firstMatch.tap()
+        areRead("on the light map", light: false, in: app)
+        app.tabBars.buttons["My School"].firstMatch.tap()
+        areRead("back over the night", light: true, in: app)
+        app.terminate()
+    }
+
+    /// Every tab at least 3 to 1 from the glass beside it, in the ink that glass asks for, twice in a row: iOS turns its glass over
+    /// some time after a page is shown.
+    @MainActor
+    private func areRead(_ when: String, light: Bool, in app: XCUIApplication) {
+        var held = 0
+        var last: [TabOnGlass] = []
+        for _ in 0..<8 where held < 2 {
+            Thread.sleep(forTimeInterval: 2)
+            last = app.tabsOnGlass(["My School", "Map", "Call it", "Settings"])
+            print("ui-read\ttabs\t\(when): \(last.map(\.told).joined(separator: ", "))")
+            held = !last.isEmpty && last.allSatisfy { $0.contrast >= 3 && $0.isLight == light } ? held + 1 : 0
+        }
+        XCTAssertEqual(held, 2, "\(when), a tab cannot be read: \(last.map(\.told).joined(separator: ", "))")
     }
 
     @MainActor

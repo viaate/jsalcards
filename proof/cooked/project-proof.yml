@@ -7,6 +7,10 @@ targets:
     platform: iOS
     sources:
       - path: ../proof/cooked/CookedProof.swift
+      # The app's own UI test of the tabs, to be started in each way (run.sh).
+      - path: UITests/HabitTapTests.swift
+      - path: UITests/TabGlass.swift
+      - path: UITests/Telling.swift
     dependencies:
       - target: Snowlight
     settings:

@@ -21,6 +21,18 @@ make() {
 UDID=$(make "$KIND" "$SYSTEM") || { xcrun simctl list runtimes; exit 1; }
 cp proof/cooked/project-proof.yml ios/
 xcrun simctl boot "$UDID"
+# The app's own test of the tabs, told which way to start.
+sed -i '' 's/app.launchArguments = \[/app.launchArguments = ["-tour.bar", ProcessInfo.processInfo.environment["WAY"] ?? "end"] + [/' ios/UITests/HabitTapTests.swift
+grep -n "tour.bar" ios/UITests/HabitTapTests.swift || exit 1
+own() {  # own <way> ...: that test in each way; only "hold" and the like may pass
+  local way
+  for way in "$@"; do
+    TEST_RUNNER_WAY="$way" xcodebuild test-without-building -project ios/SnowlightCookedProof.xcodeproj -scheme CookedProof -destination "id=$UDID" -configuration Debug \
+      -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:CookedProof/HabitTapTests/testEveryTabIsReadOverTheNightAlsoAfterTheMap > "out/own-$way.log" 2>&1
+    echo "[$SECONDS s] the app's own test, $way: $?"
+    grep -E "ui-read|error:" "out/own-$way.log" | cut -c1-400
+  done
+}
 build() {
   (cd ios && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec project-proof.yml) || exit 1
   if ! xcodebuild build-for-testing -project ios/SnowlightCookedProof.xcodeproj -scheme CookedProof -destination "id=$UDID" -configuration Debug \
@@ -76,6 +88,7 @@ case $PART in
     WAYS="now,hold,clear,std"; looks "" testTheWays testTheRest
     ;;
 esac
+[ "$PART" = light ] && own hold clear now end
 if [ "$PART" = dark ]; then  # and the small phone
   small=$(make com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$SYSTEM") || exit 1
   xcrun simctl shutdown "$UDID"
