@@ -3708,6 +3708,8 @@ itself takes the counts in when they come: the text of its row, and at times the
 
 `web/src/app/school.ts` `habitFits` is the rule, for both panels.
 
+The iPhone app has the same block from the same files (`ios/README.md`, "How cooked are you"), on a school's page alone.
+
 **The picture** (`web/src/ui/habit-card.ts`) is drawn on the device: a post and a story, with the
 place's name, the phrase, the five marks and the count. The link beside it is the place's own,
 `?school=<id>` or `?district=<id>`.

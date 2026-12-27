@@ -92,14 +92,14 @@ export const appPrivacyCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'The app reads public files from three companies. GitHub hosts the closings, the chances and the list of schools. Cloudflare hands out the same files where that way is blocked. OpenFreeMap hosts the street map.',
       'If the app shows the weather at your school, it takes that from a public file too. The file is the same for everyone, so it does not show which school is yours.',
       'Like any website, each of them sees the internet address your iPhone connects from and which file it asks for.',
-      'The details of schools come in files of 256 schools each. The widgets and a live update in a text read files by themselves too, and one of those has the chances for a small group of districts.',
+      'The details of schools come in files of 256 schools each. How easily a school closes comes in a file for a small group of districts. The widgets and a live update in a text read files by themselves too, and one of those has the chances for a small group of districts.',
       'So the files asked for can show about which school you look at, and sometimes exactly which one.',
       'The map comes in small squares, so the company that hosts it sees which part of the map you look at.',
       'We keep no list of this, and we do not use it to find out who you are.',
       'Alerts and friends use our own server. It sees your internet address too. We use it only to stop anyone from asking too often, and keep a scrambled form of it for up to 2 days.',
     ]),
     section('When you leave the app', [
-      'If you share a school, the text goes only where you send it. If you call a school, your iPhone makes the call.',
+      'If you share a school, the text and the picture go only where you send them. If you call a school, your iPhone makes the call.',
       'A link to our website opens in your browser. The website has its own privacy policy, at snowlightmap.com/?privacy.',
     ]),
     section('Apple', [

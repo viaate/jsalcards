@@ -1407,6 +1407,38 @@ from any closings file of the right directory, however old. `MySchoolModel` hold
 `school-chance`'s cases). The pictures of the chance are taken with their files just read (`-tour.read
 live`), so that they show the line.
 
+### "How cooked are you": how easily the school closes
+
+Right under the day's answer and its weather, above everything that explains it, a school's page and My School say in one of
+the site's 25 phrases how easily the school's district closes next to the districts around it, with the two counts it
+comes from, a snow hill with the snowflake on the school's own of five places, and "Show a friend". The site has it from the
+same files in the same words (`docs/predict.md`, "How easily a school closes"); the app adds none.
+
+- **It follows the files.** Without the `habits` stamp in `predictions/latest.json` the app asks for no file and draws
+  nothing; a school without a row has no block, no gap and no line that says so. `habitRow` (`Files/HabitFile.swift`) takes
+  and refuses the rows `habitOf` does, and `HabitDay` (`Days/HabitDay.swift`) has it where `habitFits` does: not on a day of a flood, a
+  hurricane, a severe storm, heat or an outage, nor while the page loads.
+- **The files.** `State/PastRun.swift` reads the one of 127 files the open page's school is in, keeps it on the phone, tells
+  it from there with no network, and reads it again only where the stamp names a newer one. A read that brought nothing is
+  made once more after a minute. The standing file, for the row below, is read on a storm day alone and never kept.
+- **It pushes nothing.** A row that is in within a second of the day stands in its place; a later one under the page's
+  cards, for as long as that page is shown (`MySchool/SchoolDay.swift`).
+- **The words** are in `Words/HabitWords.swift` and in no other file; the hill's numbers in `State/HabitLook.swift`, its lengths in
+  `State/HabitBands.swift`. It is drawn as the widget's hill is (`Hill/HabitScene.swift`), the same in light and dark. VoiceOver reads
+  the phrase, the counts and the place on the scale as one, then the button.
+- **Show a friend** turns into "Story" and "Group chat". Each opens iOS's share sheet with a picture of that shape (1080 by 1920,
+  1080 by 1350) and the site's message with the link to the school. `Words/HabitPicture.swift` says where each letter goes, by the
+  site's own rules, and `Share/HabitDrawing.swift` draws it, off the main thread, as soon as the button is tapped. It has no day on it,
+  no picture of a person's own and no name of a person. A sheet put away says nothing.
+- **The why** has the row "What ... did before" where the district's own past moved the chance (`ChanceDetailWhy.swift`), with
+  the counts behind it, or without them where the block on the same page has said them. Behind the row the app says too, in the site's
+  words, that the more storms are known, the more it counts.
+
+Held by the golden families `habits` and `chance-details`, `HabitTests`, `PastRunTests`, `TourWordsTests`, two UI tests
+(`UITests/HabitTapTests.swift`) and the pictures `<look>-myschool-cooked-*`, `<look>-school-page-cooked` and
+`light-cooked-*` (`-tour.habit`, `Tour/TourHabit.swift`), in the `map` job. The map's small card has no block: a tap on it opens the
+page, which has. No widget, alert, storm card, live text or Call it says any of it.
+
 ### Share, and the school's phone and address (lead R39)
 
 **The share button.** At the end of the page's top row, as every drawing has it (36 round on the card's
@@ -3343,6 +3375,8 @@ network, something at all. LR-7 ("memory only") held until version 4.
 | `State/RecordRun.swift` | the same for the other saved schools' records (`opens`, `opened`, `copies(of:)`; `RecordRunTests`) |
 | `Screens/WaitingModel.swift`, `MySchool/FirstRead.swift` | the page while it waits, under the school's name, and what stands under its line and its shapes |
 | `Net/KeptFiles.swift` | the one file that touches the disk: one folder below Application Support, left out of the phone's backup; a copy written whole or not at all, one thing after another in the order asked for; and what is no copy deleted from the folder as it is listed, since an app ended as it writes may leave a part of one |
+
+The file of how easily the school closes is kept in the same way (`State/PastRun.swift`), for the school of a page.
 
 What is on the disk is what the hosts publish for everyone. A record is kept as the whole shard it came
 in, 256 schools, under the id of the school it is for, which the phone's list of saved schools holds too.

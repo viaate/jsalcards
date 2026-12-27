@@ -77,7 +77,10 @@ final class JSONReadTests: XCTestCase {
         for path in tour where path.hasPrefix("tour/tour-friends-") {
             XCTAssertNotNil(FriendsBook.decode(try FixtureFile.data(path)), path)
         }
-        for path in tour where !path.hasPrefix("tour/tour-map-") && !path.hasPrefix("tour/tour-friends-") {
+        // Nor is what is made up of how easily schools close: one file for each place of the scale.
+        let habits = try FixtureFile.data("tour/tour-habits.json")
+        XCTAssertEqual(JSONValue.read(habits), JSONDecoderRead.read(habits))
+        for path in tour where !path.hasPrefix("tour/tour-map-") && !path.hasPrefix("tour/tour-friends-") && path != "tour/tour-habits.json" {
             let data = try FixtureFile.data(path)
             let made = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil), path)
             let judged = try XCTUnwrap(MySchoolInput.decode(read: JSONDecoderRead.read(data), viewerZone: nil), path)
