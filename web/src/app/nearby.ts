@@ -3,8 +3,8 @@
  * the site know where they are, and on the whole country otherwise.
  *
  * The site never asks where anyone is on load (browsers and audits count
- * that against a site): it asks when "Show my area" is tapped, and from then
- * on the phone opens over that area. On load the page only reads whether it
+ * that against a site): it asks when "Show my area" is tapped (here, or as a
+ * link: near-link.ts), and from then on the phone opens over that area. On load the page only reads whether it
  * may know (the Permissions API, which asks nothing), and where it may, reads
  * the phone's position roughly, taking a recent one it already has. A
  * position that is slow to come, or none, opens the whole country, and so does
@@ -24,6 +24,31 @@ export const HOME_VIEW_PROPERTY = '--home-view';
 
 /** The parts of `navigator` read here, so tests can hand in their own. */
 export type Locator = Partial<Pick<Navigator, 'permissions' | 'geolocation'>>;
+
+/**
+ * Asks the browser where the viewer is, and hands it to `done`: null when they say no, or it has
+ * no answer to give. Where they have not said yet, the browser asks them first.
+ */
+export function askPlace(
+  options: PositionOptions,
+  done: (place: Place | null) => void,
+  geolocation: Geolocation = navigator.geolocation,
+): void {
+  try {
+    geolocation.getCurrentPosition(
+      ({ coords }) => {
+        done({ lat: coords.latitude, lon: coords.longitude });
+      },
+      () => {
+        done(null);
+      },
+      options,
+    );
+  } catch {
+    // A browser with none of it.
+    done(null);
+  }
+}
 
 /** Whether this screen opens near its viewer (a phone, held either way), as the page's style says. */
 export function opensNearby(element: Element): boolean {
@@ -52,22 +77,13 @@ export async function grantedPlace(
     const timer = setTimeout(() => {
       resolve(null);
     }, wait);
-    const done = (place: Place | null): void => {
-      clearTimeout(timer);
-      resolve(place);
-    };
-    try {
-      geolocation.getCurrentPosition(
-        ({ coords }) => {
-          done({ lat: coords.latitude, lon: coords.longitude });
-        },
-        () => {
-          done(null);
-        },
-        { enableHighAccuracy: false, maximumAge: NEARBY_MAX_AGE_MS, timeout: wait },
-      );
-    } catch {
-      done(null);
-    }
+    askPlace(
+      { enableHighAccuracy: false, maximumAge: NEARBY_MAX_AGE_MS, timeout: wait },
+      (place) => {
+        clearTimeout(timer);
+        resolve(place);
+      },
+      geolocation,
+    );
   });
 }

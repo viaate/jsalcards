@@ -4,8 +4,9 @@
  * The same rules hold here as in src/copy.ts, and `npm run lint:copy` reads this file as the
  * site's copy (scripts/check-copy.mjs COPY_MODULES).
  *
- * A page is read hours or days after it is built, so nothing here says "today" or "tomorrow":
- * every status and every chance names its day, and the time it is as of.
+ * A page is read hours or days after it is built, so nothing on it says "today" or "tomorrow":
+ * every status and every chance names its day, and the time it is as of. Only a title and a
+ * description do, which say what the page is for, never what is so.
  */
 
 import { copy } from './copy.ts';
@@ -28,6 +29,9 @@ const DOT = ' · ';
 export const pagesCopy = /* @__PURE__ */ deepFreeze({
   schools: 'Schools',
   schoolsByState: 'Schools by state',
+  /** The list of states' own heading, and the line under it, over the button to /?near. */
+  nearYou: 'School closings near you',
+  nearYouLine: 'See which schools near you are closed, delayed or remote.',
   liveMap: 'Live map',
   privacy: 'Privacy',
   terms: 'Terms',
@@ -38,16 +42,35 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   /** A page's section on its district's past winters, or a private school's own (history.ts). */
   pastWinters: 'Past winters',
   about: 'About the school',
+  aboutDistrict: 'About the district',
   nearby: 'Schools nearby',
   address: 'Address',
   county: 'County',
+  counties: 'Counties',
+  town: 'Town',
+  towns: 'Towns',
   grades: 'Grades',
   students: 'Students',
   district: 'District',
   statusMissing: 'The latest status is on the live map.',
   chanceMissing: 'The chance of a snow day is on the live map.',
-  districts: 'Districts',
+  /** What a state's page folds away at its end, and its private schools' page: every page of it. */
+  districts: 'All districts',
+  allPrivate: 'All private schools',
   otherSchools: 'Other public schools',
+  /** The row to the map on a state's page, where the live file could not be read. */
+  closedOnMap: 'See what’s closed on the live map',
+  /** Under the counties of a day, of the state's others; and on its private schools' page. */
+  otherCounties: 'Nothing posted in the other counties.',
+  otherCountiesPrivate: 'Nothing posted for private schools in the other counties.',
+  /** On /schools/, over the states with nothing posted, under those with something. */
+  otherStates: 'Other states',
+  /** A district's and a school's section on the districts around it (near.ts). */
+  nearHere: 'Near here',
+  /** Under it, where some of those districts have something posted: of the rest. */
+  nothingElseNear: 'No closing, delay or remote day posted for the others.',
+  /** Over the schools whose county the directory does not give, in a list by county. */
+  noCounty: 'No county listed',
   kind: {
     public: 'Public school',
     charter: 'Public charter school',
@@ -65,6 +88,11 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
     'There is no page at this address. You can find your school on the live map, or by its state.',
   /** Above the two address patterns (lookupFormat.notFoundByName and notFoundById). */
   notFoundTools: 'For apps and other tools:',
+});
+
+/** The map's search field where /?near has no place to show (app/near-link.ts). */
+export const nearCopy = /* @__PURE__ */ deepFreeze({
+  typeTown: 'Type your town or ZIP code',
 });
 
 export type PagesCopy = typeof pagesCopy;
@@ -119,9 +147,19 @@ function posted(instant: Date, timeZone: string): string {
   return `${copy.detail.posted} ${moment(instant, timeZone)}`;
 }
 
+/** How many of a district's schools have a status, where not all do: "12 of 41 schools". */
+function someSchools(some: number, all: number): string {
+  return `${format.number(some)} of ${format.schools(all)}`;
+}
+
 /** A day with no row: "No closing, delay or remote day posted for Mon, Nov 30." */
 function nothingPosted(day: string): string {
   return `No closing, delay or remote day posted for ${format.day(day)}.`;
+}
+
+/** Under the districts nearby, none with anything posted: "Nothing posted for these districts for Tue, Dec 1 or Wed, Dec 2." */
+function nothingNear(days: readonly string[]): string {
+  return `Nothing posted for these districts for ${days.map(format.day).join(' or ')}.`;
 }
 
 /** "Chance of no school on Tue, Dec 1: 4% · Delayed start: 2%". */
@@ -189,19 +227,71 @@ function kindIn(kind: SchoolKind, place: string): string {
   return `${pagesCopy.kind[kind]} in ${place}`;
 }
 
-/** "School district in California". */
-function districtIn(state: string): string {
-  return `School district in ${state}`;
+/** "School district in Los Angeles, CA", "School district in California". */
+function districtIn(place: string): string {
+  return `School district in ${place}`;
+}
+
+/** What each status says of a school or a district in a sentence: for one, and for several. */
+const HAS: Readonly<Record<StatusKey, readonly [one: string, several: string]>> = {
+  closed: ['is closed', 'are closed'],
+  delayed: ['has a delayed start', 'have a delayed start'],
+  remote: ['has a remote day', 'have a remote day'],
+  earlyDismissal: ['has an early dismissal', 'have an early dismissal'],
+};
+
+/** A day as a page's first sentence gives it: what is posted, and for how many where not for all. */
+interface AnswerDay {
+  readonly day: string;
+  readonly status: StatusKey | null;
+  readonly some?: readonly [some: number, all: number];
+}
+
+/** "Tue, Dec 1", "Tue, Dec 1 or Wed, Dec 2". */
+function orDays(days: readonly string[]): string {
+  return days.map(format.day).join(' or ');
+}
+
+/**
+ * A page's first sentence: whether the school or the district is closed, with its day, and one
+ * more for the next day it speaks of: "Alder Valley is closed Tue, Dec 1. It has no closing, delay
+ * or remote day posted for Wed, Dec 2."; "1 of 5 schools in Alder Valley is closed Tue, Dec 1."
+ * Two days at most: the lines under it give the rest.
+ */
+function answer(name: string, days: readonly AnswerDay[]): string {
+  const two = days.slice(0, 2);
+  // "Bath Community Schools are closed", "Alder Valley is closed".
+  const several = /\bschools$/iu.test(name);
+  const none = `${several ? 'have' : 'has'} no closing, delay or remote day posted for`;
+  if (two.every(({ status }) => status === null)) {
+    return `${name} ${none} ${orDays(two.map(({ day }) => day))}.`;
+  }
+  return two
+    .map(({ day, status, some }, i) => {
+      if (some !== undefined && status !== null) {
+        const [count, all] = some;
+        return `${someSchools(count, all)} ${i === 0 ? `in ${name}` : 'there'} ${HAS[status][count === 1 ? 0 : 1]} ${format.day(day)}.`;
+      }
+      const who = i === 0 ? name : several ? 'They' : 'It';
+      const has = status === null ? none : HAS[status][several ? 1 : 0];
+      return `${who} ${has} ${format.day(day)}.`;
+    })
+    .join(' ');
+}
+
+/** "School closings in California". */
+function closingsIn(state: string): string {
+  return `School closings in ${state}`;
+}
+
+/** "Private school closings in California". */
+function privateClosingsIn(state: string): string {
+  return `Private school closings in ${state}`;
 }
 
 /** "Schools in California", "Schools in Los Angeles Unified". */
 function schoolsIn(place: string): string {
   return `Schools in ${place}`;
-}
-
-/** "Private schools in California". */
-function privateIn(state: string): string {
-  return `Private schools in ${state}`;
 }
 
 /** "All 783 schools in Los Angeles Unified". */
@@ -214,24 +304,29 @@ function schoolTitle(name: string, place: string): string {
   return `${name}, ${place}: closings and snow day chance | ${copy.appName}`;
 }
 
-/** "Los Angeles Unified, CA: school closings and snow day chance | Snowlight". */
-function districtTitle(name: string, state: string): string {
-  return `${name}, ${state}: school closings and snow day chance | ${copy.appName}`;
+/**
+ * "Los Angeles Unified, CA: school closings today and tomorrow, snow day chance | Snowlight", its
+ * town in the place where its name does not say it; a name with "School" in it is not told
+ * "school" again: "Bath Community Schools, MI: closings today and tomorrow, snow day chance".
+ */
+function districtTitle(name: string, place: string): string {
+  const closings = /\bschools?\b/iu.test(name) ? 'closings' : 'school closings';
+  return `${name}, ${place}: ${closings} today and tomorrow, snow day chance | ${copy.appName}`;
 }
 
-/** "California: school closings and snow day chances | Snowlight". */
+/** "School closings in California today and tomorrow | Snowlight". */
 function stateTitle(state: string): string {
-  return `${state}: school closings and snow day chances | ${copy.appName}`;
+  return `${closingsIn(state)} today and tomorrow | ${copy.appName}`;
 }
 
-/** "Private schools in California: closings and snow day chances | Snowlight". */
+/** "Private school closings in California today and tomorrow | Snowlight". */
 function privateTitle(state: string): string {
-  return `${privateIn(state)}: closings and snow day chances | ${copy.appName}`;
+  return `${privateClosingsIn(state)} today and tomorrow | ${copy.appName}`;
 }
 
-/** The list of states' title. */
+/** The list of states' title: "School closings near you, state by state | Snowlight". */
 function indexTitle(): string {
-  return `${pagesCopy.schoolsByState}: school closings and snow day chances | ${copy.appName}`;
+  return `${pagesCopy.nearYou}, state by state | ${copy.appName}`;
 }
 
 /** A school page's description: lasting facts only, never a status or a chance. */
@@ -241,22 +336,22 @@ function schoolDescription(name: string, place: string): string {
 
 /** A district page's description. */
 function districtDescription(name: string, state: string, schools: number): string {
-  return `School closings, delays and the chance of a snow day for the ${format.schools(schools)} of ${name} in ${state}, on the ${copy.appName} map.`;
+  return `Is ${name} closed today or tomorrow? Closings, delays and the chance of a snow day for its ${format.schools(schools)} in ${state}, and what is closed near it.`;
 }
 
 /** A state page's description. */
 function stateDescription(state: string): string {
-  return `School closings, delays and the chance of a snow day for every school district in ${state}, on the ${copy.appName} map.`;
+  return `Which schools in ${state} are closed today or tomorrow? Every district and private school with a closing, delay or remote day posted.`;
 }
 
 /** A state's private schools' description. */
 function privateDescription(state: string): string {
-  return `School closings, delays and the chance of a snow day for the private schools in ${state}, on the ${copy.appName} map.`;
+  return `Which private schools in ${state} are closed today or tomorrow? Each one with a closing, delay or remote day posted.`;
 }
 
 /** The list of states' description. */
 function indexDescription(schools: number): string {
-  return `School closings, delays and the chance of a snow day for ${format.schools(schools)}, by state and district, on the ${copy.appName} map.`;
+  return `Which schools near you are closed today or tomorrow? Closings, delays and the chance of a snow day for ${format.schools(schools)}, on a map and by state.`;
 }
 
 export const pagesFormat = /* @__PURE__ */ deepFreeze({
@@ -268,6 +363,11 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   statusOn,
   posted,
   nothingPosted,
+  answer,
+  closingsIn,
+  privateClosingsIn,
+  someSchools,
+  nothingNear,
   chanceLine,
   forecastFor,
   namesHeader,
@@ -276,7 +376,6 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   kindIn,
   districtIn,
   schoolsIn,
-  privateIn,
   allSchools,
   schoolTitle,
   districtTitle,
@@ -303,3 +402,79 @@ export const lookupFormat = /* @__PURE__ */ deepFreeze({
   notFoundByName,
   notFoundById,
 });
+
+/** What each status is called where districts and schools with it are counted: "10 closed". */
+const COUNTED: Readonly<Record<StatusKey, string>> = {
+  closed: 'closed',
+  delayed: 'delayed',
+  remote: 'remote',
+  earlyDismissal: 'out early',
+};
+
+/** What a day's list holds, in its first sentence: one of the kind, and several. */
+const KINDS: Readonly<Record<StatusKey, readonly [one: string, several: string]>> = {
+  closed: ['a closing', 'closings'],
+  delayed: ['a delay', 'delays'],
+  remote: ['a remote day', 'remote days'],
+  earlyDismissal: ['an early dismissal', 'early dismissals'],
+};
+
+/** What it says instead of three kinds or four, whose names would be a line: a closing is named. */
+const CLOSINGS_AND_MORE = ['a closing and other changes', 'closings or other changes'] as const;
+
+/** The same where nothing is closed, and instead of the two longest kinds. */
+const MANY_KINDS = 'schedule changes';
+
+/** "Tue, Dec 1" as one piece, so no line of a large sentence ends inside it. */
+function wholeDay(day: string): string {
+  return format.day(day).replace(/ /gu, '\u00a0');
+}
+
+/** How many of a county's or a state's districts and schools have a status: "10 closed", "2 out early". */
+function counted(n: number, status: StatusKey): string {
+  return `${format.number(n)} ${COUNTED[status]}`;
+}
+
+/** A district's status in a list where fewer than half its schools have it: "1 of 12 closed". */
+function someOf(some: number, all: number, status: StatusKey): string {
+  return `${format.number(some)} of ${counted(all, status)}`;
+}
+
+/**
+ * A state's first sentence for a day with something posted, and its private schools', with only
+ * the kinds that are posted: "60 districts and 3 private schools have closings or delays Tue, Dec
+ * 1."; "1 school has a closing Tue, Dec 1." `privates` where every one of `schools` is private.
+ */
+function dayPosted(
+  day: string,
+  of: { readonly districts: number; readonly schools: number },
+  kinds: readonly StatusKey[],
+  privates: boolean,
+): string {
+  const count = (n: number, one: string): string[] =>
+    n === 0 ? [] : [`${format.number(n)} ${n === 1 ? one : `${one}s`}`];
+  const who = [
+    ...count(of.districts, 'district'),
+    ...count(of.schools, privates ? 'private school' : 'school'),
+  ];
+  const one = of.districts + of.schools === 1;
+  const longest = kinds.length === 2 && !kinds.includes('closed') && !kinds.includes('delayed');
+  const what =
+    kinds.length > 2 && kinds.includes('closed')
+      ? CLOSINGS_AND_MORE[one ? 0 : 1]
+      : kinds.length > 2 || (longest && !one)
+        ? MANY_KINDS
+        : kinds.map((kind) => KINDS[kind][one ? 0 : 1]).join(one ? ' and ' : ' or ');
+  return `${who.join(' and ')} ${one ? 'has' : 'have'} ${what} ${wholeDay(day)}.`;
+}
+
+/** The same with nothing posted: "No closings or delays posted for Mon, Dec 28." */
+function dayClear(day: string, privates: boolean): string {
+  return `No ${privates ? 'private school ' : ''}closings or delays posted for ${wholeDay(day)}.`;
+}
+
+/**
+ * The words of the lists (a state's page, its private schools' and /schools/), apart from
+ * pagesFormat for the same reason: a school's page shows none of them.
+ */
+export const listFormat = /* @__PURE__ */ deepFreeze({ counted, someOf, dayPosted, dayClear });

@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
 
   import type { DistrictSchoolView, DistrictView } from '../app/district';
+  import { panelPageShown } from '../app/page-link';
   import { copy } from '../copy';
   import { pagesFormat } from '../copy-pages';
   import ChanceSection from './ChanceSection.svelte';
@@ -53,6 +54,10 @@
       ? view.size
       : `${pagesFormat.districtIn(view.stateName)} · ${view.size}`,
   );
+
+  // The district's own page is the address search engines keep for this one (app/page-link.ts).
+  const ownPage = $derived(view.page);
+  $effect(() => (ownPage === undefined ? undefined : panelPageShown(ownPage)));
 
   // The tab's title and the page's description name the open district, as its own page does,
   // so search engines and shared links tell one district from another; both back on close.

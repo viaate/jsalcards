@@ -51,6 +51,7 @@ import type { PreviewServer } from 'vite';
 import { STATUS_KEYS, copy } from '../src/copy';
 import { chanceCopy, chanceFormat } from '../src/copy-chance';
 import { diagCopy, diagFormat } from '../src/copy-diag';
+import { frontLinksCopy } from '../src/copy-front-links';
 import { format } from '../src/copy-format';
 import { laterCopy, laterFormat } from '../src/copy-later';
 import { THEME_STORAGE_KEY } from '../src/theme/event';
@@ -593,6 +594,19 @@ test.describe('with no data shipped', () => {
       await expect(menu.locator('.value:not(:empty)')).toHaveCount(0);
       expect(await menu.textContent()).not.toMatch(/not enough|no data/iu);
       await expectMenuGrid(menu, viewport.width >= 720 ? 40 : 44, where);
+      // Last, the page's own two links (index.html), in rows like About's.
+      const links = menu.locator('#links a');
+      await expect(links).toHaveText([frontLinksCopy.schools, frontLinksCopy.how]);
+      await expect(links.first()).toHaveAttribute('href', '/schools/');
+      const about = await menu.getByRole('button', { name: copy.nav.about }).boundingBox();
+      if (about === null) throw new Error('no box');
+      for (const [n, link] of (await links.all()).entries()) {
+        await expect(link).toBeVisible();
+        expect(await link.boundingBox(), where).toEqual({
+          ...about,
+          y: about.y + (n + 1) * about.height,
+        });
+      }
 
       // Under the field and lined up with it (at a desktop's size its left edge on the field's),
       // clear of the key at the foot of the screen, and nothing on it moved.
