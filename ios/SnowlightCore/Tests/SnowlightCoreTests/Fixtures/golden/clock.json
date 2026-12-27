@@ -1,6 +1,6 @@
 {"family": "clock", "min_cases": 1443, "made_from": [
 {"path": "web/src/copy-format.ts", "sha256": "9f0cb42c9055438040f9f01bf90516f7677ea7a00f728731b6560245aa42118e"},
-{"path": "web/src/copy.ts", "sha256": "3064e235aa0e6338953ce19b8b8676cf9fda51c9d5dd4b18d1144d22741528de"}
+{"path": "web/src/copy.ts", "sha256": "d0b58de12ee3b01631d57940b9e01656e1c0b42c62b5efacf27eac33456b0e2f"}
 ], "cases": [
 [0,"12:00\u00a0AM"],
 [1,"12:01\u00a0AM"],

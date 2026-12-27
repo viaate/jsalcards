@@ -59,13 +59,15 @@ describe('the invite page (join.html, vite.join.config.ts)', () => {
   });
 
   it("takes a code and a school of exactly the server's forms", () => {
-    const form = /var FORM = \/\^#\((.+?)\)\\\.\((.+?)\)\$\/i;/u.exec(built(null));
+    const form = /var FORM = (\/\^#\((.+?)\)\\\.\((.+?)\)\$\/i);/u.exec(read('join.html'));
     const code = /const CODE = \/\^(.+?)\$\/;/u.exec(read('../api/src/friends.ts'))?.[1];
     const school = /const SCHOOL_ID = \/\^\(\?:(.+?)\)\$\/;/u.exec(
       read('../api/src/validate.ts'),
     )?.[1];
-    expect(form?.[1]).toBe(code);
-    expect(form?.[2]).toBe(school);
+    expect(form?.[2]).toBe(code);
+    expect(form?.[3]).toBe(school);
+    // The built page's script has shorter names, and the same forms.
+    expect(built(null)).toContain(form?.[1]);
   });
 
   it('is written to /join/index.html', () => {
