@@ -156,30 +156,28 @@ async function mapReady(page: Page): Promise<void> {
 }
 
 /**
- * Puts a theme on in the page, and answers what the engine says: true once it is on. Null is
- * Midnight, and `how` 'previewTheme' only tries it, keeping nothing.
+ * Puts a theme on in the page and keeps it, null for Midnight, and answers what the engine says:
+ * true once it is on.
  *
  * The page acts on the change in the same turn as the engine's answer, so this wait ends in a turn
  * of its own, as fontsReady's does: Chromium 141 can throw an answer away while the page's work
  * runs ahead of it (e2e/waits.ts, docs/checks.md).
  */
-async function putOn(
-  page: Page,
-  id: ThemeId | null,
-  how: 'useTheme' | 'previewTheme' = 'useTheme',
-): Promise<boolean | undefined> {
-  return page.evaluate(
-    async ([theme, call]) => {
-      const engine = window.snowlightTheme;
-      const on =
-        call === 'previewTheme' && theme !== null
-          ? await engine?.previewTheme(theme)
-          : await engine?.useTheme(theme);
-      await new Promise((resolve) => setTimeout(resolve));
-      return on;
-    },
-    [id, how] as const,
-  );
+async function putOn(page: Page, id: ThemeId | null): Promise<boolean | undefined> {
+  return page.evaluate(async (theme) => {
+    const on = await window.snowlightTheme?.useTheme(theme);
+    await new Promise((resolve) => setTimeout(resolve));
+    return on;
+  }, id);
+}
+
+/** Tries a theme on in the page, keeping nothing. Answers, and ends its wait, as putOn does. */
+async function tryOn(page: Page, id: ThemeId): Promise<boolean | undefined> {
+  return page.evaluate(async (theme) => {
+    const on = await window.snowlightTheme?.previewTheme(theme);
+    await new Promise((resolve) => setTimeout(resolve));
+    return on;
+  }, id);
 }
 
 /** The map's ground as its style has it: the color, or the sea's and the street ground's by zoom. */
@@ -358,7 +356,7 @@ test('tries Snowball, puts it on and keeps it across a reload, its face fetched 
   expect(asked).toEqual([]);
 
   // Tried: the whole page and the map in Snowball, in its own face, and nothing kept.
-  expect(await putOn(page, 'snowball', 'previewTheme')).toBe(true);
+  expect(await tryOn(page, 'snowball')).toBe(true);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.dataset.theme))
     .toBe('snowball');
