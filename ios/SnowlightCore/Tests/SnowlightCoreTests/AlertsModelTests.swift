@@ -53,6 +53,8 @@ final class AlertsModelTests: XCTestCase {
         let young = AlertsModel(.young, book: PhoneBook())
         XCTAssertEqual(young.line?.drawnString, "Alerts are for people 13 and older.")
         XCTAssertNil(young.turnOn)
+        XCTAssertEqual(young.notNow.drawnString, "Done", "there is nothing to put off")
+        XCTAssertEqual(AlertsModel(.off, book: PhoneBook()).notNow.drawnString, "Not now")
         XCTAssertEqual(young.more, [])
 
         let blocked = AlertsModel(.blocked, book: on)

@@ -82,13 +82,13 @@ public struct AlertsModel: Equatable, Sendable {
     /// The "?" itself, for VoiceOver.
     public let moreName: ShownText
     public let rows: Rows?
-    /// "Not now", on My School alone.
+    /// "Not now", on My School alone, or "Done" to somebody alerts are not for, who has nothing to put off.
     public let notNow: ShownText
 
     public init(_ stage: Stage, book: PhoneBook) {
         self.stage = stage
         title = AppWords.alertsTitle
-        notNow = AppWords.notNow
+        notNow = stage == .young ? AppWords.friendsDone : AppWords.notNow
         let offers = stage == .off || stage == .asking || stage == .cannot
         turnOn = offers ? AppWords.alertsTurnOn : nil
         openSettings = stage == .blocked ? AppWords.openSettings : nil

@@ -444,8 +444,8 @@ final class AlertsProof: XCTestCase {
             shot("alert-\(kind)")
             if kind == "plain", there {
                 banner().tap()
+                XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "a tap opens the app")
                 sleep(4)
-                XCTAssertEqual(app.state, .runningForeground, "a tap opens the app")
                 XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Maple Street School'")).firstMatch.exists, "at its school")
                 shot("alert-opened")
             } else {
