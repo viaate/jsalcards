@@ -18,7 +18,11 @@ import Foundation
 //   weather_now    weather/now.json as an object, and
 //   bus_hour       weather/bus-hour.json as an object: each left out for none, and refused with the whole
 //                  fixture where the app would not take it, so no picture is without what it is to show;
-//   opens          live/opens.json as an object, or left out for none.
+//   opens          live/opens.json as an object, or left out for none;
+//   past           { standing: the standing file the predictions file names, as an object }, or left out for none.
+//
+// How easily the school closes is made up apart, for any of them: tour-habits.json has one file of it for each of the
+// scale's five places, by the place's number (`decode(_:viewerZone:habits:place:)`).
 //
 // Every zone is checked as every zone of the app is (`isTimeZone`): a name off the app's list
 // makes the whole fixture refused, so the tour fails rather than show a guessed clock. A
@@ -47,6 +51,21 @@ extension MySchoolInput {
     /// is the UTF-8 bytes of a zone name that takes the fixture's `viewer_zone`'s place.
     public static func decode(_ fixture: Data, viewerZone: Data?) -> MySchoolInput? {
         return decode(read: JSONValue.read(fixture), viewerZone: viewerZone)
+    }
+
+    /// The input a fixture holds, with the made-up school in one of the scale's five places: the predictions file then names
+    /// the files of it, as the live one does. Nil where either does not read.
+    public static func decode(_ fixture: Data, viewerZone: Data?, habits: Data, place: Int) -> MySchoolInput? {
+        guard let made = JSONValue.read(habits)?.fields?[String(place)], let stamp = made.fields?["stamp"],
+              let part = wholeValue(made.fields?["part"], 0, 126).flatMap({ LivePart(number: $0) }),
+              var fields = JSONValue.read(fixture)?.fields, var predictions = fields["predictions"]?.fields else {
+            return nil
+        }
+        predictions["habits"] = stamp
+        fields["predictions"] = .object(predictions)
+        var input = decode(read: .object(fields), viewerZone: viewerZone)
+        input?.past.habits[part] = HabitFile(part: part, stamp: stamp.text, json: made)
+        return input
     }
 
     /// The input a fixture's JSON holds, as `decode(_:viewerZone:)` reads it once its bytes are
@@ -95,6 +114,12 @@ extension MySchoolInput {
         )
         input.opens = OpensFile(fields["opens"]).map { OpensWord(file: $0, isRenewing: false) }
         input.weather = weather
+        if let standing = fields["past"]?.fields?["standing"] {
+            guard let file = predictions?.standingStamp.flatMap({ StandingFile(standing, stamp: $0.text) }) else {
+                return nil
+            }
+            input.past.standing = file
+        }
         return input
     }
 

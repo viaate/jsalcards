@@ -60,6 +60,14 @@ public struct PastFiles: Equatable, Sendable {
 
     public init() {}
 
+    /// The same files, by what each calls itself: this is asked at every step, and the standing file alone is most of a megabyte.
+    public static func == (a: PastFiles, b: PastFiles) -> Bool {
+        return a.standing?.stamp == b.standing?.stamp && a.points?.directory == b.points?.directory
+            && a.habits.count == b.habits.count && a.habits.allSatisfy { part, file in
+                b.habits[part].map { $0.stamp == file.stamp } ?? false
+            }
+    }
+
     /// A place's row, or nil where nothing is known.
     func habit(of place: HabitPlace) -> Habit? {
         return place.part.flatMap { habits[$0] }.flatMap { habitRow($0.json, place) }

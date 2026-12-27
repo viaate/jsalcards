@@ -442,10 +442,12 @@ enum ChanceDetailLines {
             rest: reason?.rest.map { ShownText($0) },
             moments: try moments(headline.day, weekday, night: night, cold: cold, bus: bus, district: district, zones, now: now, notPosted: notPosted),
             parts: sum.rows.map { row in
-                ChanceDetails.Part(
+                // The district's own row says too why it is worth more in one place than in another; and that alone where the
+                // page has its counts already.
+                let line = [row.text, row.key == "history" ? HabitWords.counts : ""].filter { !$0.isEmpty }.joined(separator: AppWords.space.drawnString)
+                return ChanceDetails.Part(
                     title: ShownText(row.title),
-                    // The district's own row says too why it is worth more in one place than in another.
-                    line: row.text.isEmpty ? nil : ShownText(row.key == "history" ? [row.text, HabitWords.counts].joined(separator: AppWords.space.drawnString) : row.text),
+                    line: line.isEmpty ? nil : ShownText(line),
                     value: ShownText(row.number),
                     pieces: row.parts.map { ChanceDetails.Piece(title: ShownText($0.label), value: ShownText(ChanceWords.points($0.points))) },
                     lowers: row.points < 0

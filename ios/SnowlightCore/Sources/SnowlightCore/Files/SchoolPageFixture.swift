@@ -19,6 +19,7 @@ extension MySchoolInput {
         var files = MapCardInput(closings: closings, predictions: predictions, viewerZone: viewerZone, now: now, settled: true)
         files.opens = opens
         files.weather = weather
+        files.past = past
         return SchoolPageInput(
             files: files,
             season: season,

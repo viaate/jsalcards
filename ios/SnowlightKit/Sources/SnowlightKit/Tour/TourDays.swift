@@ -41,7 +41,7 @@ extension Tour {
         guard TourPlan.ofThisLaunch != nil, let name = UserDefaults.standard.string(forKey: "tour.page") else {
             return nil
         }
-        guard let bytes = TourFixtures.bytes(named: name), let input = MySchoolInput.decode(bytes, viewerZone: nil) else {
+        guard let bytes = TourFixtures.bytes(named: name), let input = Tour.decode(bytes, viewerZone: nil) else {
             Tour.note("there is no tour fixture named " + name + " for a school's page, or it does not read")
             return nil
         }

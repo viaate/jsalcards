@@ -61,6 +61,8 @@
 //     -tour.find found            with -tour.screen search only: the same name typed in Search
 //                                 and the schools found (TourPick.swift)
 //     -tour.shared story          with -tour.fixture only: the share card of that page alone, story or post (TourShare.swift)
+//     -tour.habit <place>         with a fixture: how easily its school closes is known, 1 to 5 on the scale; -tour.habitShow
+//                                 with it: its button turned into the two shapes, or the picture of one (TourHabit.swift)
 //     -tour.picture made          the school shown has a person's own picture, a made-up one (TourShare.swift)
 //     -tour.why open              with -tour.fixture only: open the chance's Why page
 //                                 (Tour/TourChance.swift)
@@ -529,7 +531,7 @@ struct TourFixture: Sendable {
     /// in as its UTF-8 bytes; then, with tour.read, at that point of its reads (SnowlightCore's
     /// `reading` and `withNoLiveFile`). Nil when the fixture does not read.
     var input: MySchoolInput? {
-        guard let decoded = MySchoolInput.decode(bytes, viewerZone: viewerZone.map { Data($0.utf8) }) else {
+        guard let decoded = Tour.decode(bytes, viewerZone: viewerZone.map { Data($0.utf8) }) else {
             return nil
         }
         switch read {
@@ -629,6 +631,9 @@ struct TourStage: ViewModifier {
             .overlay {
                 if let shape = Tour.cardShape {
                     TourShare(shape: shape)
+                }
+                if let kind = Tour.habitKind {
+                    TourHabit(kind: kind)
                 }
             }
             .environment(\.placeholderGround, TourPlan.ofThisLaunch?.proofGround == true ? Token.chance : Token.page)
@@ -912,6 +917,11 @@ enum Tour {
         }
         // The share card of a fixture's page (-tour.shared, TourShare.swift): its own lines.
         if let lines = Tour.cardWords {
+            Tour.write(lines, for: plan)
+            return
+        }
+        // The picture a student sends (-tour.habitShow, TourHabit.swift): its own lines.
+        if let lines = Tour.habitWords {
             Tour.write(lines, for: plan)
             return
         }

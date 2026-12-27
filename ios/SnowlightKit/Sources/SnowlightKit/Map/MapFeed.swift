@@ -409,6 +409,7 @@ final class MapFeed: ObservableObject {
             return false
         }
         points = read
+        school?.know(read)
         lacksPlaces = false
         picture()
         make()
@@ -514,6 +515,9 @@ final class MapFeed: ObservableObject {
         days.hasChance = { [weak self] now in
             self?.school?.chance(onPage: now)
         }
+        days.wantsPast = { [weak self] wants in
+            self?.school?.past(onPage: wants)
+        }
         days.told = { [weak self] school in
             self?.records.told(school)
         }
@@ -562,6 +566,7 @@ final class MapFeed: ObservableObject {
         )
         files.opens = opens
         files.weather = school?.outside ?? OutsideWeather()
+        files.past = school?.past ?? PastFiles()
         return SchoolPageInput(
             files: files,
             season: season,

@@ -47,6 +47,11 @@ public struct HabitPicture: Equatable, Sendable {
         let at: [Double]
     }
 
+    /// All it says, from its top down, whatever the lines it is broken into.
+    public var words: ShownText {
+        return ShownText(runs.map { $0.text }.joined(separator: AppWords.space.drawnString))
+    }
+
     /// The hill's edge, `lift` higher: where it starts and ends at both sides, and the point its curve bends to.
     public func edge(lift: Double = 0) -> (side: Double, bend: Double) {
         return (side: crest + drop - lift, bend: crest - drop - lift)

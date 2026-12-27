@@ -163,6 +163,19 @@ enum TypeStyle {
     /// The hours and the months under a card's drawing: 13 points, medium, line box 16.
     case markName
 
+    // "How cooked are you" (MySchool/HabitCard.swift): the site's own block (web/src/ui/HabitCard.svelte), not fitted.
+
+    /// The phrase: 34 points, bold, CSS tracking -0.035em, line box 36; one of a few words 42 and 44; on the narrowest column 30 and 32.
+    case habitPhrase
+    case habitShort
+    case habitNarrow
+    /// The counts: 14 points, medium, line box 20.
+    case habitProof
+    /// "Closes less", "Closes more": 13 points, semibold, line box 18.
+    case habitEnd
+    /// Its buttons: 16 points, semibold, line box 20.
+    case habitButton
+
     var size: CGFloat {
         switch self {
         case .titlePage:
@@ -225,6 +238,18 @@ enum TypeStyle {
             return 27
         case .markName:
             return 13
+        case .habitPhrase:
+            return 34
+        case .habitShort:
+            return 42
+        case .habitNarrow:
+            return 30
+        case .habitProof:
+            return 14
+        case .habitEnd:
+            return 13
+        case .habitButton:
+            return 16
         }
     }
 
@@ -263,6 +288,12 @@ enum TypeStyle {
             return .semibold
         case .wordmark:
             return .bold
+        case .habitPhrase, .habitShort, .habitNarrow:
+            return .bold
+        case .habitProof:
+            return .medium
+        case .habitEnd, .habitButton:
+            return .semibold
         }
     }
 
@@ -330,6 +361,14 @@ enum TypeStyle {
             return -0.89 // estimated, not fitted (the system's own +0.29 at 27 taken off); CSS -0.6
         case .markName:
             return 0 // the chart's times' value, the same size and weight
+        case .habitPhrase:
+            return -1.45 // estimated, not fitted (the page title's move, -0.26, the same size and weight); CSS -1.19
+        case .habitShort:
+            return -2.14 // estimated, not fitted (the card number's move, -0.37, the nearest); CSS -1.76
+        case .habitNarrow:
+            return -1.34 // estimated, not fitted (the forecast's move, -0.29, the nearest); CSS -1.05
+        case .habitProof, .habitEnd, .habitButton:
+            return 0 // the site sets none
         }
     }
 
@@ -344,7 +383,7 @@ enum TypeStyle {
             return .subheadline
         case .sub, .subStrong:
             return .footnote
-        case .statusWord, .chanceNumber, .chancePercent, .cantReach, .coldValue, .weatherValue:
+        case .statusWord, .chanceNumber, .chancePercent, .cantReach, .coldValue, .weatherValue, .habitPhrase, .habitShort, .habitNarrow:
             return .largeTitle
         case .schoolName:
             return .title2
@@ -371,6 +410,10 @@ enum TypeStyle {
         case .cardPercent:
             return .largeTitle
         case .text, .textStrong, .wordmark:
+            return .headline
+        case .habitProof, .habitEnd:
+            return .footnote
+        case .habitButton:
             return .headline
         }
     }
@@ -425,6 +468,16 @@ enum TypeStyle {
             return CGFloat(ClosedBands.weatherLine)
         case .markName:
             return CGFloat(ClosedBands.nightHoursLine)
+        case .habitPhrase:
+            return 36
+        case .habitShort:
+            return 44
+        case .habitNarrow:
+            return 32
+        case .habitProof, .habitButton:
+            return 20
+        case .habitEnd:
+            return 18
         }
     }
 

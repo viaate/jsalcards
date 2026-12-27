@@ -3,6 +3,9 @@
 // says which drawing gives which part). It is what stands inside My School's panel, and what the
 // page of any other school stands on, so the two can never say or draw a day in two ways.
 //
+// "How cooked are you" (MySchool/HabitCard.swift) stands right under what leads, above what explains it. Its row is a file of its own:
+// where that is not in a second after the day is on the page, the block stands under the cards for as long as the page shows the school.
+//
 // The cards stand in one order on every page (the Closed screen's plan): the other posted days, the next
 // day's chance or when it shows, this school year, the schools around. The last is My School's alone, since a
 // tap on it opens the Map tab, which stands at the home school.
@@ -29,6 +32,11 @@ struct SchoolDay: View {
     let openWhy: () -> Void
 
     @Environment(\.dynamicTypeSize) private var textSize
+    /// Whether "How cooked are you" is on the page now, and whether it came too late for its place under the day's answer.
+    @State private var hasHabit = false
+    @State private var habitIsLate = false
+    /// How long its place is kept free for it (web/src/ui/habit-place.svelte.ts `HABIT_WAIT_MS`).
+    private static let habitWait: Duration = Duration.seconds(1)
 
     /// The panel's content, top to bottom (M1 2.6; route step 8).
     var body: some View {
@@ -71,7 +79,10 @@ struct SchoolDay: View {
                 } else if let shown = nothing {
                     NothingBlock(nothing: shown)
                 } else if let chance = model.leadingChance {
-                    ChanceBlock(chance: chance, freshness: model.freshness, text: model.text, openWhy: openWhy)
+                    ChanceBlock(chance: chance, freshness: model.freshness, habit: habitIsLate ? nil : model.habit, text: model.text, openWhy: openWhy)
+                }
+                if model.leadingChance == nil, !habitIsLate {
+                    habit
                 }
                 // Under a status or the line that nothing is on file; the chance has it under its own lines.
                 if model.leadingChance == nil, TextUpdateButton.isOffered(model.text) {
@@ -91,6 +102,10 @@ struct SchoolDay: View {
                     cards
                         .padding(.top, CGFloat(Bands.length(cardGap)))
                 }
+                // Come late, it pushes down nothing that is being read or is about to be tapped.
+                if habitIsLate {
+                    habit
+                }
                 if !model.facts.isEmpty {
                     SchoolFacts(facts: model.facts)
                 }
@@ -103,6 +118,27 @@ struct SchoolDay: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .onChange(of: model.habit != nil, initial: true) { _, isIn in
+            hasHabit = isIn
+        }
+        // From the moment the school's day is on the page.
+        .task(id: loading || cantReach != nil ? nil : model.header?.school) {
+            habitIsLate = false
+            do {
+                try await Task.sleep(for: SchoolDay.habitWait)
+            } catch {
+                return
+            }
+            habitIsLate = !hasHabit
+        }
+    }
+
+    /// How easily the school closes next to those nearby; nothing, and no gap, where that is not known.
+    @ViewBuilder private var habit: some View {
+        if let block = model.habit {
+            HabitCard(habit: block)
+                .padding(.top, CGFloat(HabitBands.gap))
+        }
     }
 
     /// The posted status the panel draws, or nil.

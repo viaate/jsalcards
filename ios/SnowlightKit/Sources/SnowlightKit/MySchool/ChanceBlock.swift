@@ -12,6 +12,7 @@
 // - the chance's line and, where the site gives one, the chance of a late start (D1B:67);
 // - "Not posted yet · Live · 5:50 AM" (lead R39: D6's update line, moved up from the page's foot to
 //   where a small phone shows it at once), or the update line alone where the first is not known;
+// - "How cooked are you", above all that explains the chance (HabitCard.swift);
 // - "Text a live update", in the form of the app that can (Text/TextUpdate.swift);
 // - the line with "Why 64%" at its end (HC:63): "Snow forecast in 4h 46m" while the night's
 //   snow is ahead, else what the chance was at the run before, else Why alone, leading;
@@ -34,6 +35,8 @@ struct ChanceBlock: View {
     let chance: MySchoolModel.Chance
     /// "Not posted yet · Live · 5:50 AM", or the update line alone; nil for neither.
     let freshness: ShownText?
+    /// "How cooked are you" (MySchool/HabitCard.swift); nil where it is not known.
+    var habit: HabitBlock?
     /// The live update that can be texted of it (Text/TextUpdate.swift); nil for none.
     var text: LiveText?
     /// Called when "Why 64%" is tapped.
@@ -48,6 +51,10 @@ struct ChanceBlock: View {
                     .foregroundStyle(Color.token(.ink2))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, CGFloat(chance.delay == nil ? Bands.length(Band.delayGap) : ChanceBands.freshnessGap))
+            }
+            if let block = habit {
+                HabitCard(habit: block)
+                    .padding(.top, CGFloat(HabitBands.gap))
             }
             if TextUpdateButton.isOffered(text) {
                 TextUpdateButton(text: text)

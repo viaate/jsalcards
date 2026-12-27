@@ -39,6 +39,8 @@ final class LiveSchool: ObservableObject {
     @Published private(set) var opens: OpensWord?
     /// The weather outside every school, for the other schools' rows and pages.
     @Published private(set) var outside = OutsideWeather()
+    /// What is known of the past, for the pages of the other schools.
+    @Published private(set) var past = PastFiles()
     /// The record of the school shown; nil until it is read.
     @Published private(set) var record: SchoolRecord?
     /// What the site's directory says of the saved schools: that it does not have the one shown, or
@@ -192,6 +194,10 @@ final class LiveSchool: ObservableObject {
     /// Reads copies the phone kept; what each brings is a step of its own.
     private func open(_ items: [KeptItem]) {
         run.opens(items, at: LiveSchool.moment())
+        read(items)
+    }
+
+    private func read(_ items: [KeptItem]) {
         for item in items {
             let reading: Task<KeptBrought?, Never> = phone.read(item)
             Task { [weak self] in
@@ -241,6 +247,20 @@ final class LiveSchool: ObservableObject {
         }
     }
 
+    /// What the open page of a school has a use for of what is known of the past: its files are then read.
+    func past(onPage wants: PastWants) {
+        if run.past(onPage: wants) {
+            look()
+        }
+    }
+
+    /// Which school is whose, as the map has read it: a day of floods next door has no joke beside it.
+    func know(_ points: SchoolPoints) {
+        if run.know(points) {
+            look()
+        }
+    }
+
     /// The scene is active or not: files are read only while it is.
     func front(_ inFront: Bool) {
         run.front(inFront)
@@ -260,6 +280,7 @@ final class LiveSchool: ObservableObject {
         for request in step.requests {
             start(request)
         }
+        read(step.opens)
         sleeping?.cancel()
         sleeping = nil
         guard let wake = step.wake else {
@@ -297,6 +318,9 @@ final class LiveSchool: ObservableObject {
         }
         if outside != run.outside {
             outside = run.outside
+        }
+        if past != run.past {
+            past = run.past
         }
         if record != run.record {
             record = run.record

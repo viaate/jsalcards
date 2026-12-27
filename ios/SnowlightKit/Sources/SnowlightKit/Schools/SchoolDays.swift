@@ -43,6 +43,8 @@ final class SchoolDays: ObservableObject {
     var lookAgain: ((HomeSchool) -> Void)?
     /// Called with whether the open page shows a chance, as that changes.
     var hasChance: ((Bool) -> Void)?
+    /// Called with what the open page has a use for of what is known of the past, as that changes.
+    var wantsPast: ((PastWants) -> Void)?
     /// Called with what the site's directory says of a saved school, and with one whose being found again
     /// has been handed on.
     var heard: ((DirectoryWord) -> Void)?
@@ -60,6 +62,7 @@ final class SchoolDays: ObservableObject {
     private var named: HomeSchool?
     private var waking: Task<Void, Never>?
     private var saidChance = false
+    private var saidPast = PastWants()
     /// Since when the open page has been only shapes, on the clock that only moves forward.
     private var shapesSince: Int64?
 
@@ -234,6 +237,11 @@ final class SchoolDays: ObservableObject {
         if now != saidChance {
             saidChance = now
             hasChance?(now)
+        }
+        let past: PastWants = opened == nil ? PastWants() : page?.model?.past ?? PastWants()
+        if past != saidPast {
+            saidPast = past
+            wantsPast?(past)
         }
     }
 

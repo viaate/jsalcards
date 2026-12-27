@@ -6,7 +6,7 @@
 // characters to a control that takes a plain string: controls are given the text view
 // below, or a label built from ShownLabel, and a UIKit view is given its VoiceOver label
 // by a function (the map view's, M3 2.4). One more says one aloud (sayAloud), two hand one to the
-// system's share sheet (ShareSheetButton, and ShareCardButton with a school's picture), one gives the app's one notice its words (Shell/ThisInstall.swift), one gives a live
+// system's share sheet (ShareSheetButton, and ShareCardButton and SharePictureButton with a picture), one gives the app's one notice its words (Shell/ThisInstall.swift), one gives a live
 // update's message the words under its picture (Text/CardMessage.swift), and one lists the saved schools in the
 // Home Screen widget's editor.
 
@@ -113,6 +113,9 @@ extension PickShare: SharedWords {
     var title: ShownText? { nil }
 }
 
+/// How easily a school closes: the site's own message and the link to the school.
+extension HabitShare: SharedWords {}
+
 /// A button that opens the system's share sheet over one of those, one plain text: whatever app a person
 /// picks gets all of it, and the sheet asks no network for a picture of a link. The app sends nothing itself,
 /// and hears nothing of what was picked.
@@ -193,19 +196,61 @@ struct ShareCardButton<Label: View>: View {
     }
 }
 
-/// Where the share button stands: the sheet opens from there, in a bubble on an iPad.
+/// A button that opens the same sheet over the one picture it is for (MySchool/HabitCard.swift), whatever app is picked. The picture
+/// may still be drawn as it is tapped: then the sheet opens as soon as it is there, once.
+struct SharePictureButton<Label: View>: View {
+    private let share: HabitShare
+    private let picture: () async -> UIImage
+    private let label: Label
+    @State private var spot = ShareSpot()
+    @State private var isWaiting = false
+
+    init(_ share: HabitShare, picture: @escaping () async -> UIImage, @ViewBuilder label: () -> Label) {
+        self.share = share
+        self.picture = picture
+        self.label = label()
+    }
+
+    var body: some View {
+        Button {
+            guard !isWaiting else {
+                return
+            }
+            isWaiting = true
+            Task { @MainActor in
+                let made: UIImage = await picture()
+                isWaiting = false
+                spot.open(share, post: made, story: made)
+            }
+        } label: {
+            label
+        }
+        .background {
+            ShareSpotView(spot: spot)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Where a share button stands: the sheet opens from there, in a bubble on an iPad.
 @MainActor private final class ShareSpot {
     let view = UIView()
 
     /// Both shapes are drawn at the tap: what iOS asks for later may be asked from anywhere.
     func open(_ share: SchoolShare, _ drawing: ShareDrawing) {
-        guard let post = drawing(share, ShareShape.post), var top = view.window?.rootViewController else {
+        if let post = drawing(share, ShareShape.post) {
+            open(share, post: post, story: drawing(share, ShareShape.story) ?? post)
+        }
+    }
+
+    /// The system's share sheet over a picture, in the shape an app that takes a story gets and in every other's, and its message.
+    func open(_ share: any SharedWords, post: UIImage, story: UIImage) {
+        guard var top = view.window?.rootViewController else {
             return
         }
         while let next = top.presentedViewController, !next.isBeingDismissed {
             top = next
         }
-        let story = drawing(share, ShareShape.story) ?? post
         let sheet = UIActivityViewController(activityItems: [SharedCard(share: share, post: post, story: story), share.text.drawnString], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = view.bounds
@@ -224,14 +269,14 @@ private struct ShareSpotView: UIViewRepresentable {
     func updateUIView(_ view: UIView, context: Context) {}
 }
 
-/// The picture as the share sheet asks for it: the post to show and to hand over, the story to an app that takes one, and
+/// A picture as the share sheet asks for it: the post to show and to hand over, the story to an app that takes one, and
 /// the school's name over the sheet and as a mail's subject. It asks no network for anything.
 private final class SharedCard: NSObject, UIActivityItemSource {
-    private let share: SchoolShare
+    private let share: any SharedWords
     private let post: UIImage
     private let story: UIImage
 
-    init(share: SchoolShare, post: UIImage, story: UIImage) {
+    init(share: any SharedWords, post: UIImage, story: UIImage) {
         self.share = share
         self.post = post
         self.story = story

@@ -186,4 +186,30 @@ final class HabitTests: XCTestCase {
             }
         }
     }
+
+    /// The picture tour's made-up school stands on each of the scale's five places, on every fixture the pictures are of; and
+    /// on none where nothing is said of it.
+    func testTheTourHasASchoolAtEveryPlace() throws {
+        let habits = try FixtureFile.data("tour/tour-habits.json")
+        for name in ["tour-night", "tour-closed-next", "tour-before"] {
+            let bytes = try FixtureFile.data("tour/\(name).json")
+            XCTAssertNil(mySchoolModel(try XCTUnwrap(MySchoolInput.decode(bytes, viewerZone: nil), name)).habit, name)
+            for tier in 1...5 {
+                let input = try XCTUnwrap(MySchoolInput.decode(bytes, viewerZone: nil, habits: habits, place: tier), "\(name) \(tier)")
+                let block = try XCTUnwrap(mySchoolModel(input).habit, "\(name) \(tier)")
+                XCTAssertEqual(block.phrase.drawnString, HabitWords.phrase(tier, part: 1, closedToday: name == "tour-closed-next"), name)
+                let page = schoolPage(input.shownSchool, row: nil, record: input.shownRecord, isMissing: false, isOut: false, in: ChosenSchools(), input.forPage)
+                XCTAssertEqual(page.model?.habit, block, name)
+            }
+        }
+        // The why's own row: the counts are said on the page or behind the row, never in both.
+        let before = try FixtureFile.data("tour/tour-before.json")
+        for (tier, line) in [(nil, "Next to districts nearby, storm by storm, that raises this chance. "), (5, "")] as [(Int?, String)] {
+            let input = try tier.map { MySchoolInput.decode(before, viewerZone: nil, habits: habits, place: $0) } ?? MySchoolInput.decode(before, viewerZone: nil)
+            let parts = try XCTUnwrap(mySchoolModel(try XCTUnwrap(input)).chance?.details?.why?.parts)
+            let row = try XCTUnwrap(parts.first { $0.title.drawnString == "What Synthetic District One did before" })
+            XCTAssertEqual(row.value.drawnString, "+5")
+            XCTAssertEqual(row.line?.drawnString, line + HabitWords.counts)
+        }
+    }
 }
