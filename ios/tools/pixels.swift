@@ -116,6 +116,8 @@
 //     the sheet of How it works (callItPoints below).
 //   - "How cooked are you" (<look>-myschool-cooked-<which>), and the picture a student sends of it (light-cooked-<shape>):
 //     cookedPoints below;
+//     and on the first, wherever the tab bar is, the chosen tab's glyph against the glass beside it, at least 3 to 1
+//     (chosenTab below): over the block's night and its snow iOS turns the bar's glass over, and the glyph has to turn with it;
 //   - the share cards (light-card-<state>-<shape>): the card's own ground and the black round it (shareCardPoints below);
 //   - every other picture at the largest text size (<picture>-ax5): its ground alone (largestPoints below);
 //   - the iPad's pictures (ipad-<look>-<screen>): two points, printed only (ipadPoints below);
@@ -2148,6 +2150,30 @@ func cookedPoints(for picture: String) -> [NamedPoint]? {
     ]
 }
 
+/// The chosen tab as the eye has to find it: the solid roof of My School's glyph, and the glass of its capsule on both sides
+/// of the glyph, in points of the iPhone 17 Pro's window (the glyph is drawn from 57 to 77 across and from 805 to 825 down).
+struct TabGlyph {
+    let ink: CGRect
+    let grounds: [CGRect]
+    /// The least contrast of the two, as the web's own rule counts it for what is no text (WCAG 1.4.11).
+    let least: Double
+}
+
+/// On the pictures with "How cooked are you" over the tab bar. That block is a night with a hill of snow, whatever the look: under
+/// the bar the first turns iOS's glass dark in the light look (-cooked-1-xxxl), the second turns it light in the dark look
+/// (dark-myschool-cooked-1). The glyph stood there at 1.3 to 1 and 1.0 to 1 while its color was the app's look's; the other pictures
+/// have 4 to 1 and more.
+func chosenTab(for picture: String) -> TabGlyph? {
+    guard picture.hasPrefix("light-myschool-cooked-") || picture.hasPrefix("dark-myschool-cooked-"), !picture.contains("-why") else {
+        return nil
+    }
+    return TabGlyph(
+        ink: CGRect(x: 64.5, y: 808, width: 4.5, height: 3),
+        grounds: [CGRect(x: 39, y: 805, width: 14, height: 20), CGRect(x: 81, y: 805, width: 14, height: 20)],
+        least: 3
+    )
+}
+
 /// The points to read in a picture, by the picture's name.
 func namedPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix(duoClosed) {
@@ -2492,6 +2518,54 @@ extension Bitmap {
     }
 }
 
+extension Shade {
+    /// How much light it gives, 0 to 1 (WCAG's relative luminance).
+    var light: Double {
+        func part(_ channel: Int) -> Double {
+            let share = Double(channel) / 255
+            return share <= 0.04045 ? share / 12.92 : pow((share + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * part(red) + 0.7152 * part(green) + 0.0722 * part(blue)
+    }
+
+    /// The contrast of the two, 1 to 21.
+    func contrast(with other: Shade) -> Double {
+        (max(light, other.light) + 0.05) / (min(light, other.light) + 0.05)
+    }
+}
+
+extension Bitmap {
+    /// Every shade of a box, in points; nil when the box leaves the picture.
+    func shades(in box: CGRect) -> [Shade]? {
+        let scale = Double(width) / windowPointsAcross
+        let (left, right) = (Int((box.minX * scale).rounded()), Int((box.maxX * scale).rounded()))
+        let (top, bottom) = (Int((box.minY * scale).rounded()), Int((box.maxY * scale).rounded()))
+        guard let memory = context.data, top >= 0, bottom <= height, top < bottom, left >= 0, right <= width, left < right else {
+            return nil
+        }
+        let bytes = memory.assumingMemoryBound(to: UInt8.self)
+        return (top..<bottom).flatMap { row in
+            (left..<right).map { column in
+                let offset = row * context.bytesPerRow + column * 4
+                return Shade(red: Int(bytes[offset]), green: Int(bytes[offset + 1]), blue: Int(bytes[offset + 2]))
+            }
+        }
+    }
+
+    /// The glyph's middle shade, and of all the glass beside it the shade it stands out from least.
+    func readable(_ tab: TabGlyph) -> (ink: Shade, ground: Shade, contrast: Double)? {
+        guard let inks = shades(in: tab.ink)?.sorted(by: { $0.light < $1.light }) else {
+            return nil
+        }
+        let ink = inks[inks.count / 2]
+        let grounds = tab.grounds.compactMap { shades(in: $0) }
+        guard grounds.count == tab.grounds.count, let ground = grounds.joined().min(by: { $0.contrast(with: ink) < $1.contrast(with: ink) }) else {
+            return nil
+        }
+        return (ink, ground, ink.contrast(with: ground))
+    }
+}
+
 /// Reads every picture under the folder. Returns the status to end with.
 func readPictures(under folder: String) -> Int32 {
     let found = (try? FileManager.default.subpathsOfDirectory(atPath: folder)) ?? []
@@ -2600,6 +2674,16 @@ func readPictures(under folder: String) -> Int32 {
                 wrong += 1
             }
             print([name, place, farthest.hex, box.what, verdict].joined(separator: " "))
+        }
+        if let tab = chosenTab(for: name) {
+            let what = "the chosen tab's glyph against the glass beside it, at least " + twoDecimals(tab.least) + " to 1"
+            let found = bitmap.readable(tab)
+            let holds = found.map { $0.contrast >= tab.least } ?? false
+            if placesMeasuredHere && !holds {
+                wrong += 1
+            }
+            let seen = found.map { $0.ink.hex + " on " + $0.ground.hex + ", " + twoDecimals($0.contrast) + " to 1" } ?? "could not be read"
+            print([name, seen, what, placesMeasuredHere ? (holds ? "ok" : "WRONG") : (holds ? "yes" : "no")].joined(separator: " "))
         }
     }
     return wrong == 0 ? 0 : 1

@@ -526,6 +526,9 @@ if [ "$TOUR_SET" = map ]; then
   done
   shoot light light-myschool-cooked-3 myschool diff -tour.fixture tour-night -tour.read live -tour.habit 3
   WORDS_OF=light-myschool-cooked-1; shoot light light-myschool-cooked-show myschool diff -tour.fixture tour-night -tour.read live -tour.habit 1 -tour.habitShow open
+  # At the largest of the standard text sizes the block's night lies under the whole tab bar, whose glass iOS then turns dark.
+  shoot light light-myschool-cooked-1-xxxl myschool diff -tour.fixture tour-night -tour.read live -tour.habit 1 \
+    -UIPreferredContentSizeCategoryName UICTContentSizeCategoryXXXL
   shoot light light-myschool-cooked-1-ax5 myschool diff -tour.fixture tour-night -tour.read live -tour.habit 1 \
     -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
   WORDS_OF=dark-myschool-cooked-5; shoot dark dark-myschool-open-cooked myschool diff -tour.fixture tour-night -tour.read live -tour.habit 5 -tour.room open

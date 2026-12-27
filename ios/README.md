@@ -586,6 +586,7 @@ left and the top:
 | `duo-closed-*-map` (no school picked) | down x 90% from y 58% to 96%; 90%, 40% | something of the side controls at least 60 from the map's ground; that ground, printed only |
 | `duo-closed-*-callit` (no school picked) | from x 30% to 52%: y 36% to 40%, 45% to 49%, 57% to 60% | at least 40 from the ground (the glyph), then 60 (the words, the button) |
 | `duo-closed-*-settings*` | across y 42%: x 2% to 4%, and x 41% to 42% | the chosen tile's ring (at least 60 from the page) at the first place with Beside the map, at the second with Under the controls (`-under`, `-chose-under`, `-kept`); the other place the page (within 12) |
+| `<look>-myschool-cooked-{1,3,5,closed,show}`, and `-1` at the largest of the standard text sizes (`-1-xxxl`) and at the largest of all (`-1-ax5`) | the roof of the chosen tab's house (64.5 to 69 across, 808 to 811 pt), and the glass of its capsule on both sides (39 to 53 and 81 to 95 across, 805 to 825 pt) | the roof's middle shade at least 3 to 1 from every point of that glass, as the web counts contrast (WCAG 1.4.11): the block's night turns the bar's glass dark in the light look, its snow turns it light in the dark look, and the chosen tab has to turn with it |
 
 The tab and tile places were measured on the small iPhone 17 Pro pictures of iOS app run
 42914332720 (iOS 26.5), and hold the same in run 42898061415: the chosen capsule 20 away
@@ -1440,7 +1441,8 @@ same files in the same words (`docs/predict.md`, "How easily a school closes"); 
 
 Held by the golden families `habits` and `chance-details`, `HabitTests`, `PastRunTests`, `TourWordsTests`, two UI tests
 (`UITests/HabitTapTests.swift`) and the pictures `<look>-myschool-cooked-*`, `<look>-school-page-cooked` and
-`light-cooked-*` (`-tour.habit`, `Tour/TourHabit.swift`), in the `map` job. The map's small card has no block: a tap on it opens the
+`light-cooked-*` (`-tour.habit`, `Tour/TourHabit.swift`), in the `map` job. On those with the tab bar the chosen tab's
+house is read against its own glass (`tools/pixels.swift`, `chosenTab`). The map's small card has no block: a tap on it opens the
 page, which has. No widget, alert, storm card, live text or Call it says any of it.
 
 ### Share, and the school's phone and address (lead R39)
