@@ -107,7 +107,9 @@ state's page, whenever the file was read.
 A row that opens a page has an arrow to the right, one that unfolds an arrow down; the closings' own
 rows have none. Folding is the browser's own `<details>`, with no script, and every link is in the
 page either way. A few lines of script (`KEEP_FOLDS`) keep which rows are open with the page's place
-in the browser's history, so whoever opens a county, then a district, and goes back finds it open.
+in the browser's history, so whoever opens a county, then a district, and goes back finds it open. They
+stand at the page's end and run before it is whole: run later, the browser puts the person back while
+the row is still folded, and their place is lost.
 A row's parts are told apart for a screen reader, and for a tool that reads the page as text, by
 commas kept out of sight: "Alder Valley, 11 of 12 schools, Closed". On these lists a name NCES left
 hanging loses its end (`listName`): "… School District of the City of", or a county cut short, "…

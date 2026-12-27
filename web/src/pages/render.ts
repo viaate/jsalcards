@@ -326,8 +326,6 @@ function page(frame: Frame, css: string): string {
     '<link rel=icon href=/favicon-32.v2.png>',
     `<link rel=stylesheet href=${escapeHtml(css)}>`,
     frame.live === undefined ? '' : `<script src=${escapeHtml(frame.live.script)} defer></script>`,
-    // A module waits for the whole page, so it can stand here and leave the body to what is said.
-    frame.folds === true ? `<script type=module>${KEEP_FOLDS}</script>` : '',
     jsonLdScript(frame.jsonLd),
     tight(
       [
@@ -349,6 +347,7 @@ function page(frame: Frame, css: string): string {
         ].join(frame.app === undefined ? ' ' : DOT)}</footer>`,
       ].join(''),
     ),
+    frame.folds === true ? `<script>${KEEP_FOLDS}</script>` : '',
     '</body></html>\n',
   ].join('');
 }
@@ -358,9 +357,12 @@ function page(frame: Frame, css: string): string {
  * a county, then a district in it, and goes back finds the county open and the place the same,
  * where the browser has let the page go meanwhile. A row is known by the start of what it stands
  * under (its day) and its own name. Folding itself needs no script.
+ *
+ * It is the last thing in the page and runs while the page is still being read: once a page is whole,
+ * the browser puts a person back in it, and with the rows still folded their place is past its end.
  */
 const KEEP_FOLDS =
-  "const a=[...document.querySelectorAll('details')].map(d=>[d,d.parentNode.firstChild.textContent.slice(0,11)+d.querySelector('span span').firstChild.data]),s=history.state||[];for(const[d,k]of a)s.includes(k)&&(d.open=!0);addEventListener('toggle',()=>history.replaceState(a.filter(([d])=>d.open).map(([,k])=>k),''),!0)";
+  "{const a=[...document.querySelectorAll('details')].map(d=>[d,d.parentNode.firstChild.textContent.slice(0,11)+d.querySelector('span span').firstChild.data]),s=history.state||[];for(const[d,k]of a)s.includes(k)&&(d.open=!0);addEventListener('toggle',()=>history.replaceState(a.filter(([d])=>d.open).map(([,k])=>k),''),!0)}";
 
 /** "Updated <time>", in the block's own zone, the time element carrying the file's instant. */
 function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {

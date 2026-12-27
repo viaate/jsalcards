@@ -301,15 +301,21 @@ test.describe('the open site', () => {
     await fold.locator('summary').click();
     const other = page.getByRole('link', { name: pagesCopy.schoolsByState });
     await other.scrollIntoViewIfNeeded();
-    const place = (): Promise<number> => page.evaluate(() => Math.round(scrollY));
+    // The page's own size too: a place that differs because the page does says so.
+    const place = (): Promise<{ from: number; height: number; main: number }> =>
+      page.evaluate(() => ({
+        from: scrollY,
+        height: document.documentElement.getBoundingClientRect().height,
+        main: scrollY + (document.querySelector('main')?.getBoundingClientRect().top ?? 0),
+      }));
     const left = await place();
-    expect(left).toBeGreaterThan(0);
+    expect(left.from).toBeGreaterThan(0);
     await other.click();
     await expect(page).toHaveURL(`${site}/schools/`);
     await page.goBack();
     await expect(page).toHaveURL(`${site}/schools/ks/`);
     await expect(fold).toHaveAttribute('open');
-    await expect.poll(place).toBe(left);
+    await expect.poll(place).toEqual(left);
     await context.close();
   });
 

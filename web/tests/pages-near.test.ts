@@ -780,8 +780,8 @@ describe('a state’s page says what is closed', () => {
         }
         // Its data, and on a page with folds the few lines that remember which are open.
         expect([...doc.scripts].map(({ type }) => type)).toEqual([
-          ...(file === 'schools/index.html' ? [] : ['module']),
           'application/ld+json',
+          ...(file === 'schools/index.html' ? [] : ['']),
         ]);
       }
     }
@@ -794,9 +794,13 @@ describe('a state’s page says what is closed', () => {
     /** The page as the browser opens it, with what its history kept; and which rows are open. */
     const opened = (page: string): { folds: HTMLDetailsElement[]; open: () => string[] } => {
       const doc = new DOMParser().parseFromString(page, 'text/html');
-      const script = doc.querySelector('script[type=module]')?.textContent ?? '';
+      // The last thing in the page and no module: it has to run before the page is whole, when the
+      // browser puts a person back in it.
+      const last = doc.body.lastElementChild;
+      expect(last?.outerHTML).toMatch(/^<script>/u);
+      const script = last?.textContent ?? '';
       document.body.innerHTML = doc.querySelector('main')?.outerHTML ?? '';
-      window.eval(`{${script}}`);
+      window.eval(script);
       const folds = [...document.querySelectorAll('details')];
       const open = (): string[] =>
         folds

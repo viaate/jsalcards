@@ -518,8 +518,11 @@ describe('a school page (src/pages/render.ts)', () => {
     /** Where the page of `file` sends a reader, or null where it lets it stay. */
     const sent = (file: string, referrer: string, userAgent: string): string | null => {
       const html = files.get(file);
-      const code = /<script>(.*?)<\/script>/u.exec(html ?? '')?.[1];
       if (html === undefined) throw new Error(`no ${file}`);
+      // A list's one script of its own keeps its rows open, and has no word of where the page is.
+      const code = [...html.matchAll(/<script>(.*?)<\/script>/gu)]
+        .map((script) => script[1] ?? '')
+        .find((script) => script.includes('location'));
       if (code === undefined) return null;
       let to: string | null = null;
       runInNewContext(code, {
