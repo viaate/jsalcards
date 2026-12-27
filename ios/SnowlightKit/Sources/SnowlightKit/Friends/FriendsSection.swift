@@ -14,7 +14,7 @@ struct FriendsSection: View {
         if let seen = friends.book.seenAs {
             VStack(alignment: .leading, spacing: 0) {
                 SectionHeading(title: asks.title, aside: nil)
-                    .padding(.top, 13)
+                    .padding(.top, 24)
                 ShownLabel(seen)
                     .typeStyle(.sub)
                     .foregroundStyle(Color.token(.ink2))

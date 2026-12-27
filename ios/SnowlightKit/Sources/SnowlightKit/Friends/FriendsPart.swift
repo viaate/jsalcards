@@ -184,10 +184,16 @@ private struct FriendsList: View {
         }
         VStack(spacing: 0) {
             ForEach(model.rows) { row in
-                FriendRow(row: row, ruled: isRuled(row))
+                FriendRow(row: row, last: model.rows.last?.place ?? row.place, ruled: isRuled(row))
+                    // iOS lifts a held row and may move it over the next one: it has the panel's own ground, so that
+                    // nothing shows through it. On glass there is no such color.
+                    .padding(.horizontal, FriendLength.own)
+                    .background(onGlass ? Color.clear : Color.panelGround(onGlass: false))
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: CallItLength.tileRadius, style: RoundedCornerStyle.continuous))
                     .contextMenu {
                         held(row)
                     }
+                    .padding(.horizontal, -FriendLength.own)
             }
         }
         .padding(.top, CallItLength.payGap)
@@ -369,6 +375,8 @@ struct FriendsRow: View {
 /// is grey until they have picked for the day. The person's own row stands on a ground of its own.
 struct FriendRow: View {
     let row: FriendsModel.Row
+    /// The last row's place, the widest: every row has the room for it, so that the letters stand under each other.
+    let last: ShownText
     /// A hairline over it, from the words' edge.
     let ruled: Bool
 
@@ -377,12 +385,10 @@ struct FriendRow: View {
 
     var body: some View {
         HStack(spacing: CallItLength.rowGap) {
-            ShownLabel(row.place)
-                .modifier(CallItType(15, Font.Weight.semibold, growsWith: Font.TextStyle.subheadline))
-                .foregroundStyle(Color.token(.ink2))
-                .lineLimit(1)
-                .fixedSize()
-                .frame(minWidth: FriendLength.place)
+            room
+                .overlay {
+                    place(row.place)
+                }
             FriendLetter(mark: row.face, size: CallItLength.rowMark, ground: ground)
             WordsAndValue(alignment: VerticalAlignment.center) {
                 VStack(alignment: .leading, spacing: FriendLength.lines) {
@@ -418,16 +424,38 @@ struct FriendRow: View {
         }
         .overlay(alignment: .top) {
             if ruled {
-                Rectangle()
-                    .fill(Color.token(.line))
-                    .frame(height: CallItLength.rule)
-                    .padding(.leading, FriendLength.place + CallItLength.rowMark + 2 * CallItLength.rowGap)
-                    .accessibilityHidden(true)
+                HStack(spacing: CallItLength.rowGap) {
+                    room
+                        .frame(height: CallItLength.rule)
+                    Color.clear
+                        .frame(width: CallItLength.rowMark, height: CallItLength.rule)
+                    Rectangle()
+                        .fill(Color.token(.line))
+                        .frame(height: CallItLength.rule)
+                }
+                .accessibilityHidden(true)
             }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.said.words.text)
+    }
+
+    /// A place's number, its digits all of one width.
+    private func place(_ number: ShownText) -> some View {
+        ShownLabel(number)
+            .modifier(CallItType(15, Font.Weight.semibold, growsWith: Font.TextStyle.subheadline))
+            .monospacedDigit()
+            .foregroundStyle(Color.token(.ink2))
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    /// The room every row keeps for its number.
+    private var room: some View {
+        place(last)
+            .hidden()
+            .frame(minWidth: FriendLength.place)
     }
 
     private var ground: Color {

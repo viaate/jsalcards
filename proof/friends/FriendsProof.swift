@@ -105,7 +105,7 @@ final class FriendsProof: XCTestCase {
             XCUIDevice.shared.appearance = look
             let name = look == .light ? "light" : "dark"
             for (game, friends) in [("unpicked", "before"), ("sure", "before"), ("sure", "looked"), ("closed", "told"), ("sure", "ten"), ("sure", "none")] {
-                let app = FriendsProof.start(game, friends: friends)
+                let app = FriendsProof.start(game, friends: friends, more: ["-tour.appearance", name])
                 let last = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", friends == "none" ? "Play with friends" : "Leave the group")).firstMatch
                 XCTAssertTrue(last.waitForExistence(timeout: 60))
                 settle()
@@ -126,7 +126,7 @@ final class FriendsProof: XCTestCase {
                 }
                 app.terminate()
             }
-            let settings = FriendsProof.start(nil, friends: "looked")
+            let settings = FriendsProof.start(nil, friends: "looked", more: ["-tour.appearance", name])
             let leave = settings.buttons["Leave the group"].firstMatch
             XCTAssertTrue(leave.waitForExistence(timeout: 60))
             bring(leave, in: settings)
@@ -135,7 +135,7 @@ final class FriendsProof: XCTestCase {
             settings.terminate()
         }
         XCUIDevice.shared.appearance = .light
-        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        let largest = ["-tour.appearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         for friends in ["looked", "make", "ready", "join"] {
             let app = FriendsProof.start("sure", friends: friends, more: largest)
             settle()
