@@ -1257,6 +1257,10 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     expect(page).toContain(
       '<p class="built-note">If this is more than 15 minutes old, load the page again with ?t= and the current time added to its address.</p>',
     );
+    // Both lines are for tools: first on the page as it is read, and out of a search result's words.
+    const note = /<\/header><div data-nosnippet>(.*?)<\/div>/u.exec(page)?.[1] ?? '';
+    expect(note).toMatch(/^<p class="built">.*<\/p><p class="built-note">[^<]*<\/p>$/u);
+    expect(page.split('data-nosnippet')).toHaveLength(2);
   });
 
   it('is linked from llms.txt, with the rule never to guess a page’s address', () => {

@@ -30,6 +30,8 @@ file it names, which `fetch-live.mjs` fetches too), and none where the panel sho
 reason points at the panel's rows; then one sentence on what the forecast is for: the school as
 the federal directory lists it, one entry, with its grades and address. No page carries a credit,
 source or license line: the credit request is in `/llms.txt` alone (the owner's ruling of Nov 30).
+A school's page opens with two lines for tools, "Page built" with its time and when to load it
+again; they are marked `data-nosnippet`, so a search engine's result never quotes them.
 
 Under the map link, a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the

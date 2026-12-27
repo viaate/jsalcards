@@ -208,7 +208,10 @@ interface Frame {
    * open, or the map); a reader without JavaScript stays and reads the page.
    */
   readonly app?: string;
-  /** When the page was built, on the school's clock, shown first so a reader can tell its age. */
+  /**
+   * When the page was built, on the school's clock, shown first so a tool can tell its age. A
+   * search engine leaves it out of its result (data-nosnippet), which says what the page is for.
+   */
   readonly built?: { readonly at: Date; readonly timeZone: string };
 }
 
@@ -278,7 +281,7 @@ function page(frame: Frame, css: string): string {
     `<header>${link('/', copy.appName)}</header>`,
     frame.built === undefined
       ? ''
-      : `<p class="built">${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p class="built-note">${escapeHtml(pagesFormat.builtNote())}</p>`,
+      : `<div data-nosnippet><p class="built">${escapeHtml(pagesFormat.builtLead())} <time datetime="${escapeHtml(isoOf(frame.built.at))}">${escapeHtml(pagesFormat.moment(frame.built.at, frame.built.timeZone))}</time></p><p class="built-note">${escapeHtml(pagesFormat.builtNote())}</p></div>`,
     `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
     `<main${frame.live?.attributes ?? ''}>${frame.body}</main>`,
     `<footer>${[
