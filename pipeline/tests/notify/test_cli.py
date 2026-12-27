@@ -14,7 +14,7 @@ import argparse
 import functools
 import json
 from collections.abc import Callable, Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -43,6 +43,7 @@ from snowlight import cli as main_cli
 from snowlight.directory.points import NO_DISTRICT, decode, encode
 from snowlight.live.cli import DEFAULT_CONFIG
 from snowlight.live.overrides import DeployedSchools
+from snowlight.live.publishers import GitHubPublisher
 from snowlight.notify import cli
 from snowlight.notify.d1 import Secrets
 from snowlight.notify.deliver import Clock
@@ -585,7 +586,35 @@ def test_chance_notifier_end_to_end(push: PushService) -> None:
     assert quiet(file, directory(), evening).startswith("notify chance: 1 due, 1 sent")
 
 
-def no_answer(_at: datetime) -> bytes | None:
+@dataclass(frozen=True)
+class Host:
+    """The live files the chance job reads, as its own reader of GitHub gets them:
+    ``answers`` gives each by name at a time (``None``: not there), or an error status, or
+    raises as the transport does."""
+
+    answers: Callable[[str, datetime], bytes | int | None]
+
+    def read(self, name: str, at: datetime) -> bytes | None:
+        def answer(request: httpx.Request) -> httpx.Response:
+            assert request.url.path.endswith(f"/contents/v1/live/{name}.json")
+            found = self.answers(name, at)
+            if isinstance(found, bytes):
+                return httpx.Response(200, content=found)
+            # A request id is new at every ask.
+            headers = {"x-github-request-id": f"40BC:{at:%H%M%S}"}
+            return httpx.Response(404 if found is None else found, headers=headers)
+
+        with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+            host = GitHubPublisher(repository="example/live", token="t", client=client)  # noqa: S106
+            return host.read(f"v1/live/{name}.json")
+
+
+def closings_only(gives: Callable[[datetime], bytes | int | None]) -> Host:
+    """The closings file as ``gives`` says."""
+    return Host(lambda _name, at: gives(at))
+
+
+def no_answer(*_at: datetime) -> bytes | None:
     raise httpx.ReadTimeout("the host said nothing")
 
 
@@ -601,19 +630,29 @@ def another_edition(at: datetime) -> bytes:
     return json.dumps(value).encode()
 
 
-UNKNOWN: dict[str, tuple[Callable[[datetime], bytes | None], str]] = {
-    "no answer": (no_answer, "did not read (ReadTimeout)"),
+UNKNOWN: dict[str, tuple[Host, str]] = {
+    "no answer": (closings_only(no_answer), "the closings file did not read (ReadTimeout)"),
+    "an error": (
+        closings_only(lambda _at: 500),
+        "the closings file did not read (HTTP 500, server)",
+    ),
     "half a file": (
-        lambda at: shows(at, closed=True)[:-40],
-        "did not read (ValidationError)",
+        closings_only(lambda at: shows(at, closed=True)[:-40]),
+        "the closings file did not read (ValidationError)",
     ),
-    "a code nobody knows": (another_code, "did not read (ValidationError)"),
-    "no file": (lambda _at: None, "is not there"),
+    "a code nobody knows": (
+        closings_only(another_code),
+        "the closings file did not read (ValidationError)",
+    ),
+    "no file": (closings_only(lambda _at: None), "the closings file is not there"),
     "an old file": (
-        lambda at: shows(at - timedelta(minutes=21), closed=True),
-        "is not from the last 20 minutes",
+        closings_only(lambda at: shows(at - timedelta(minutes=21), closed=True)),
+        "the closings file is not from the last 20 minutes",
     ),
-    "another directory": (another_edition, "is for another directory"),
+    "another directory": (
+        closings_only(another_edition),
+        "the closings file is for another directory",
+    ),
 }
 """The ways a pass cannot tell which schools have a status, and how the log says each."""
 
@@ -626,7 +665,7 @@ def test_no_chance_is_sent_while_the_closings_are_not_known(
     """A school may have closed for tomorrow in the very file that does not read, so nothing is
     sent and nothing is logged as sent. The next pass asks again: once the file reads, the
     chance goes out, or never for a school it shows as closed."""
-    gives, why = UNKNOWN[way]
+    unknown, why = UNKNOWN[way]
     fake = database()
     add_vapid(fake)
     # One is due the evening check, one a first chance over its threshold.
@@ -639,12 +678,12 @@ def test_no_chance_is_sent_while_the_closings_are_not_known(
     )
     add_user(fake, "u2", [(IDS[0], "Lincoln High")], [Browser.make(push.endpoint("chance"))])
     now = EVENING
-    file: Callable[[datetime], bytes | None] = gives
+    host = unknown
     asked: list[datetime] = []
 
     def closings() -> bytes | None:
         asked.append(now)
-        return file(now)
+        return host.read("closings", now)
 
     notifier = cli.ChanceNotifier(
         secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
@@ -662,8 +701,7 @@ def test_no_chance_is_sent_while_the_closings_are_not_known(
         return notifier(predictions, directory(), now)
 
     assert a_pass() == (
-        "::warning::notify chance: nothing is sent while the closings are not known: "
-        f"the closings file {why}"
+        f"::warning::notify chance: nothing is sent while the closings are not known: {why}"
     )
     # Said once: the passes that find it as it was ask again and add no line.
     for _pass in range(2):
@@ -673,13 +711,13 @@ def test_no_chance_is_sent_while_the_closings_are_not_known(
     assert push.received == []
     assert fake.rows("SELECT * FROM notify_sent") == []
     # Another cause is a change, and so is the first one again.
-    file = no_answer if gives is not no_answer else UNKNOWN["no file"][0]
-    assert "nothing is sent" in a_pass()
-    file = gives
+    host = closings_only(lambda _at: 401)
+    assert a_pass().endswith("the closings file did not read (HTTP 401, bad_credentials)")
+    host = unknown
     assert a_pass().endswith(why)
     assert push.received == []
 
-    file = functools.partial(shows, closed=closed)
+    host = closings_only(functools.partial(shows, closed=closed))
     said = a_pass()
     due = 0 if closed else 2
     assert said.startswith(f"notify chance: {due} due, {due} sent")

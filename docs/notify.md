@@ -159,7 +159,8 @@ notifications, or moves them, without asking.
   public `v1/live/closings.json` first, through GitHub's API. When that cannot say which
   schools have a status, the pass reads no account, sends nothing and logs nothing as sent;
   the log says why once (`::warning::notify chance: nothing is sent while the closings are
-  not known: the closings file did not read (ReadTimeout)`), again only when the cause
+  not known: the closings file did not read (ReadTimeout)`, or `(HTTP 500, server)`: the
+  code with GitHub's reason), again only when the cause
   changes, and `; the closings file reads again` once it does. The reader writes that file
   every 5 minutes: at none of the 1,397 times the chance file went up from Dec 6 to 27, 2026
   was it over 20 minutes old. A notification problem only warns; it never darkens a pass. Only the step that

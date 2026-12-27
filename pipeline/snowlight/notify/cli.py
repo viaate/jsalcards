@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Final
 
 import httpx
 
+from snowlight.live.publishers import HostRefusedError, PublishError
 from snowlight.notify import store
 from snowlight.notify.d1 import D1, RETRY_PAUSE, D1Error, NoTablesError, Secrets
 from snowlight.notify.deliver import Clock, Report, Sender, deliver
@@ -103,6 +104,18 @@ def _what(error: Exception) -> str:
     """An error as the log may show it: a D1Error's own message names only the HTTP status;
     anything else only its type (its message could hold an address or a key)."""
     return str(error) if isinstance(error, D1Error) else type(error).__name__
+
+
+def _unread(error: Exception) -> str:
+    """Why a public file did not read, as the log may show it: the HTTP status with GitHub's
+    reason (a fixed code), or the error's type. The live host's reader wraps what went wrong in
+    an error of its own, so that one is looked into. Its text is not used: it can hold counts, a
+    time and a request id, which are new at every ask, and a cause is said once."""
+    if isinstance(error, HostRefusedError):
+        return f"HTTP {error.refusal.status}, {error.refusal.reason}"
+    if isinstance(error, PublishError) and error.__cause__ is not None:
+        return type(error.__cause__).__name__
+    return type(error).__name__
 
 
 def public_file(
@@ -416,7 +429,7 @@ class ChanceNotifier:
             shown = None if data is None else self.parse(data)
             why = why_not_known(shown, directory.stamp, now)
         except Exception as error:
-            shown, why = None, f"did not read ({type(error).__name__})"
+            shown, why = None, f"did not read ({_unread(error)})"
         if why is not None:
             return self._hold(why)
 
