@@ -81,7 +81,7 @@ final class PastRunTests: XCTestCase {
         XCTAssertEqual(reads(world, habits), [300])
         let block = try XCTUnwrap(world.step.model?.habit)
         XCTAssertEqual(block.phrase.drawnString, "Look who closed")
-        XCTAssertEqual(block.proof.map { $0.filter { $0.isCount }.map { $0.text.drawnString } }, [["6 of 12"], ["9 of the same 12"]])
+        XCTAssertEqual(block.proof.map { $0.filter { $0.isCount }.map { $0.text.drawnString } }, [["6\u{A0}of\u{A0}12"], ["9 of the same 12"]])
         XCTAssertEqual(
             block.spoken.drawnString,
             "Look who closed. Its district had no school on 6 of 12 storm days. Districts nearby: about 9 of the same 12. Closes a bit less than districts nearby."
@@ -157,10 +157,10 @@ final class PastRunTests: XCTestCase {
         next.run(until: 1_000)
         XCTAssertEqual(next.past.count, 1)
         XCTAssertEqual(next.tagged.filter { $0.name == habits }.count, 1)
-        XCTAssertEqual(next.step.model?.habit?.proof.first?[1].text.drawnString, "6 of 12")
+        XCTAssertEqual(next.step.model?.habit?.proof.first?[1].text.drawnString, "6\u{A0}of\u{A0}12")
         next.run(until: 1_000_000)
         XCTAssertEqual(next.past.count, 1)
-        XCTAssertEqual(next.step.model?.habit?.proof.first?[1].text.drawnString, "5 of 12")
+        XCTAssertEqual(next.step.model?.habit?.proof.first?[1].text.drawnString, "5\u{A0}of\u{A0}12")
         // The host's word that it has not changed is an answer too.
         let same = try self.world("cccccccccccc", phone: phone, made: "2027-01-12T11:20:00Z")
         same.replies[habits] = Reply(says: .unchanged)

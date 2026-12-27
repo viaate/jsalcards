@@ -54,7 +54,8 @@ enum HabitLines {
             isShort: phrase.utf16.count <= 16,
             proof: proof.map { sentence in
                 HabitWords.parts(sentence).enumerated().filter { !$0.element.isEmpty }.map {
-                    HabitBlock.Piece(text: ShownText($0.element), isCount: $0.offset % 2 == 1)
+                    let isCount = $0.offset % 2 == 1
+                    return HabitBlock.Piece(text: ShownText(isCount ? whole($0.element) : $0.element), isCount: isCount)
                 }
             },
             less: ShownText(HabitWords.less),
@@ -66,5 +67,11 @@ enum HabitLines {
             scene: HabitScenePlan(tier: habit.tier),
             share: HabitShare(name: name.drawnString, owner: place.owner, habit: habit, link: link.text)
         )
+    }
+
+    /// "7 of 14" never breaks across lines; the longer "9 of the same 14" may, for at the largest text sizes no line holds it.
+    private static func whole(_ count: String) -> String {
+        let words = count.split(separator: " ")
+        return words.joined(separator: words.count == 3 ? SiteFormat.noBreakSpace : " ")
     }
 }

@@ -56,7 +56,7 @@ final class CookedProof: XCTestCase {
 
     /// The largest text of all, whose page is long.
     func testLargest() {
-        pages([("largest", Self.night + ["-tour.habit", "1"]), ("largest-shapes", Self.night + ["-tour.habit", "3", "-tour.habitShow", "open"])], steps: 6)
+        pages([("largest", Self.night + ["-tour.habit", "1"]), ("largest-shapes", Self.night + ["-tour.habit", "3", "-tour.habitShow", "open"])], steps: 11)
     }
 
     /// iOS's own sheet, over each picture.
