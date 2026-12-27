@@ -124,8 +124,9 @@ export type { AreaHint, AreaSchoolView, AreaView } from './area';
  */
 const DAY_WAIT_MS = 30_000;
 /**
- * How many tries of that code may fail outright before live shows: four, the last 7 s after the
- * first. A file that keeps failing (blocked by a filter, say) seldom comes later.
+ * How many tries for a file of that code may fail outright before live shows: four, the last 7 s
+ * after the first. A file that keeps failing (blocked by a filter, say) seldom comes later. With
+ * every file in, the import has two (late-code.ts `lost`).
  */
 const DAY_TRIES = 4;
 

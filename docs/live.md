@@ -2309,14 +2309,16 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   The first request for each of its files is left going beside the newest, so a slow answer to it
   still opens the day, and the day's own file is asked for again beside a request that has stalled
   (`web/src/app/asked-again.ts`). With nothing more of the code for 30 s, then with nothing more of
-  the file for 30 s, or once the code's fourth try fails outright (about 7 s) or the server no longer
-  has a file of it, the live map shows as it is and the address loses the day, as for a day that
-  cannot be shown; an answer after that changes nothing on the screen, and the page does not load
-  again for it (`DAY_WAIT_MS` and `DAY_TRIES` in `web/src/app/boot.ts`). Those 30 s start again with
-  each piece of a script or of the day's file, and as the code's style sheet is asked for, once its
-  scripts are in; of the sheet itself only its coming whole is heard. There is no limit on the whole:
-  a day whose files each take 20 s opens after a minute, and one that never stops coming is waited
-  for. The wordmark, and Back out of the day, end the wait at once.
+  the file for 30 s, the live map shows as it is and the address loses the day, as for a day that
+  cannot be shown. So it does once the fourth try for one of the code's files fails outright (about
+  7 s), once the server no longer has one of them, and once the code itself fails to load a second
+  time with all of them in (about 1 s), as the browser may keep it failed. An answer after that
+  changes nothing on the screen, and the page does not load again for it (`DAY_WAIT_MS` and
+  `DAY_TRIES` in `web/src/app/boot.ts`). Those 30 s start again with each piece of a script or of the
+  day's file, and as the code's style sheet is asked for, once its scripts are in; of the sheet
+  itself only its coming whole is heard. There is no limit on the whole: a day whose files each take
+  20 s opens after a minute, and one that never stops coming is waited for. The wordmark, and Back
+  out of the day, end the wait at once.
   The menu's code (`web/src/ui/menu-host.ts`) loads the same way once its button is pressed, a slow
   answer to its first request still counting, and is tried for until it comes: the menu opens once
   it is in, however often the button was pressed meanwhile. What the menu shows beside its controls

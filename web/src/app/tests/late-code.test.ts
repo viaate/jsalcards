@@ -545,6 +545,24 @@ describe('lateCode', () => {
     },
   );
 
+  it('is lost at the second try of an import that fails with every file in, whatever `most` says', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('x'))),
+    );
+    const lost = vi.fn();
+    const stop = new AbortController();
+    const importing = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    void lateCode([A], importing, { lost, most: 4, signal: stop.signal })();
+    await vi.advanceTimersByTimeAsync(900);
+    expect(importing).toHaveBeenCalledTimes(1);
+    expect(lost).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(importing).toHaveBeenCalledTimes(2);
+    expect(lost).toHaveBeenCalledTimes(1);
+    stop.abort();
+  });
+
   it('keeps no failure: a call after one that could not bring the module starts again', async () => {
     let files = 0;
     const load = lateCode([A], () => Promise.resolve('code'), {

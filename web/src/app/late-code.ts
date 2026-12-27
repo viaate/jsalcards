@@ -251,8 +251,9 @@ export interface LateCodeOptions {
    */
   readonly lost?: (error: unknown) => void;
   /**
-   * From which try on (the first is 1) one that fails outright, of its files or of its import, has
-   * the module lost: `lost` hears of it then, if an open panel waits on it. By default none does.
+   * From which try on (the first is 1) one for a file of it that fails outright has the module
+   * lost: `lost` hears of it then, if an open panel waits on it. By default none does. An import
+   * that fails with every file in has two tries, whatever this is.
    */
   readonly most?: number;
   /** Whether a slow answer to a first request still counts, the later ones beside it (downloads). */
