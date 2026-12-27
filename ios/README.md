@@ -1421,7 +1421,8 @@ same files in the same words (`docs/predict.md`, "How easily a school closes"); 
   hurricane, a severe storm, heat or an outage, nor while the page loads.
 - **The files.** `State/PastRun.swift` reads the one of 127 files the open page's school is in, keeps it on the phone, tells
   it from there with no network, and reads it again only where the stamp names a newer one. A read that brought nothing is
-  made once more after a minute. The standing file, for the row below, is read on a storm day alone and never kept.
+  made once more after a minute. The standing file, for the row below, is read on a storm day alone and never kept,
+  for it is about 0.9 MB.
 - **It pushes nothing.** A row that is in within a second of the day stands in its place; a later one under the page's
   cards, for as long as that page is shown (`MySchool/SchoolDay.swift`).
 - **The words** are in `Words/HabitWords.swift` and in no other file; the hill's numbers in `State/HabitLook.swift`, its lengths in
