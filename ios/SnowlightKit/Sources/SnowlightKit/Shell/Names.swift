@@ -45,11 +45,18 @@ struct SymbolName {
     /// A saved school's grip.
     static let grip = SymbolName(name: "line.3.horizontal")
 
+    // A person's own picture of a school, in Settings (Picture/PicturePicker.swift).
+    static let more = SymbolName(name: "ellipsis")
+    static let photo = SymbolName(name: "photo")
+    static let trash = SymbolName(name: "trash")
+
     /// The map's locate button: the drawing's own arrow (d3t/app.js `locate`), which is the
     /// system's.
     static let locate = SymbolName(name: "location.fill")
     /// The same button with no school picked, back to the whole country.
     static let country = SymbolName(name: "globe.americas")
+    /// The map's layers button.
+    static let layers = SymbolName(name: "square.3.layers.3d")
     /// The map's credit button.
     static let credit = SymbolName(name: "info")
 
@@ -158,4 +165,14 @@ struct GlyphName {
 
     /// The app's own icon, in its own colors, at the foot of Settings.
     static let appIcon = GlyphName(name: "app.icon")
+}
+
+/// The apps that take a picture for a story, a whole phone screen high, by the names iOS gives their parts in the share
+/// sheet: they are handed the card's story shape (Shell/Shown.swift).
+enum StoryApps {
+    private static let names = ["com.burbn.instagram.shareextension", "com.toyopagroup.picaboo.share"]
+
+    static func has(_ activity: UIActivity.ActivityType?) -> Bool {
+        names.contains { name in activity == UIActivity.ActivityType(name) }
+    }
 }

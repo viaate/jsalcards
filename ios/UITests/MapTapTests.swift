@@ -144,6 +144,41 @@ final class MapTapTests: XCTestCase {
         app.terminate()
     }
 
+    /// The layers button: its menu has the two maps, the closings' ticked, and the roads. Tomorrow's chances change the day
+    /// over the map and the key under it; the roads go off and on; and the map's credit stays where it is.
+    @MainActor
+    func testTheLayersMenu() throws {
+        let app = start("ui-map-layers")
+        let layers = button("Map layers", in: app)
+        let credit = button("Map attribution", in: app)
+        expect(layers, "the layers button is there")
+        expect(credit, "and the map's credit")
+        expect(saying(startingWith: "Delayed", in: app), "the key says the closings' statuses")
+        XCTAssertLessThan(layers.frame.maxY, button("Show my area", in: app).frame.minY, "the layers button stands over the other two")
+
+        layers.tap()
+        let chance = button("Chance for tomorrow", in: app)
+        expect(chance, "its menu has tomorrow's chances")
+        XCTAssertTrue(button("Closings today", in: app).exists, "the closings")
+        XCTAssertTrue(button("Roads", in: app).exists, "and the roads")
+        chance.tap()
+        expect(saying(startingWith: "Wednesday, January 13", in: app), "the day is tomorrow")
+        expect(saying("30%+", in: app), "and the key says the chances' steps")
+        expectGone(saying(startingWith: "Delayed", in: app), "in the statuses' place")
+        XCTAssertTrue(credit.exists, "the credit is still there")
+
+        layers.tap()
+        let roads = button("Roads", in: app)
+        expect(roads, "the menu opens again")
+        roads.tap()
+        expect(layers, "with the roads off the map is there")
+        layers.tap()
+        expect(button("Closings today", in: app), "and the menu again")
+        button("Closings today", in: app).tap()
+        expect(saying(startingWith: "Delayed", in: app), "the closings are back")
+        app.terminate()
+    }
+
     /// As on the site: nothing opens, the map comes closer, and there a tap means one school.
     @MainActor
     func testATapBetweenSeveralSchoolsZoomsIn() throws {

@@ -114,6 +114,7 @@
 //   - Call it with the game (<look>-callit-<state>, R36): the map's ground, the school's dot, the grabber, the tab bar, and what the
 //     state draws: the two tiles, the amounts and the button under them, the card over the question, the panel's ground, or
 //     the sheet of How it works (callItPoints below).
+//   - the share cards (light-card-<state>-<shape>): the card's own ground and the black round it (shareCardPoints below);
 //   - every other picture at the largest text size (<picture>-ax5): its ground alone (largestPoints below);
 //   - the iPad's pictures (ipad-<look>-<screen>): two points, printed only (ipadPoints below);
 //   - the iPhone Duo's closed pictures (duo-closed-<look>-<screen>[-<variant>]): their own
@@ -206,6 +207,8 @@ struct NamedPoint {
 enum Wanted {
     static let pageLight = Shade(red: 0xff, green: 0xff, blue: 0xff)
     static let pageDark = Shade(red: 0x13, green: 0x14, blue: 0x18)
+    /// The green of the made-up picture of a school (Tour/TourPicture.swift).
+    static let ownPicture = Shade(red: 0x21, green: 0x59, blue: 0x4a)
     static let probeTeal = Shade(red: 0x12, green: 0xa5, blue: 0x94)
     /// The tab bar's glass over the dark Settings page. That page is a scroll view since version 4 (its last row
     /// stands at its foot), and over one iOS draws its glass lighter than over a plain page: #17181b there, this
@@ -289,11 +292,12 @@ let tabBarY = 94
 /// The points of a My School picture drawn from a tour fixture, <look>-myschool-<variant>
 /// (M1 5.4), in its look; empty for a variant whose places are not written here.
 func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
-    if ["chance", "chance-delay", "night", "calm"].contains(variant) {
+    if ["chance", "chance-delay", "night", "calm", "opens-chance"].contains(variant) {
         // The line under the chance: 543 to 563, or 567 to 587 under the late start's; on the calm
         // day, whose number stands higher with no badge over it, it has no point.
-        let line: Int? = variant == "calm" ? nil : (variant == "chance-delay" ? 66 : 63)
-        return mySchoolChancePoints(look: dark, calm: variant == "calm", line: line)
+        // "Open today" under the name of a school with a small chance (-opens-chance): "Not posted yet" at 563 to 577.
+        let line: Int? = variant == "calm" ? nil : (["chance-delay", "opens-chance"].contains(variant) ? 66 : 63)
+        return mySchoolChancePoints(look: dark, calm: variant == "calm" || variant == "opens-chance", line: line)
     }
     if variant == "late" {
         // A small chance with no badge, as the calm day's, so its lines stand where light-myschool-calm has
@@ -328,7 +332,7 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
     // A closed day with more under it (tour-closed-next, -friday, -first, -cold) is that screen with cards down to
     // the bar and, at the word's right, its forecast (closedDayPoints); -map is the first over a drawn town, and
     // -moved and -away the same with that town moved by a hand.
-    let whole = ["closed-next", "closed-friday", "closed-first", "closed-cold", "map", "moved", "away"].contains(variant)
+    let whole = ["closed-next", "closed-friday", "closed-first", "closed-cold", "map", "moved", "away", "picture"].contains(variant)
     guard whole || ["closed", "details", "tomorrow", "closed-ax5", "closed-next-ax5", "live", "kept", "facts", "others"].contains(variant) else {
         return []
     }
@@ -393,6 +397,12 @@ func mySchoolPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         points.append(NamedPoint(x: 50, y: 31, expect: .near(grab, 16), what: "the grabber, grab " + grab.hex, judged: placesMeasuredHere))
     }
     points.append(shareButtonPoint(y: details ? 32 : 34, fill: fill))
+    if variant == "picture" {
+        // tour-closed-next with a person's own picture: before the district's line, and in the callout.
+        points += [(6, 34, "before the district's line"), (9, 12, "in the callout")].map { x, y, place in
+            NamedPoint(x: x, y: y, expect: .near(Wanted.ownPicture, 12), what: "a person's own picture " + place + " " + Wanted.ownPicture.hex, judged: placesMeasuredHere)
+        }
+    }
     if variant == "facts" {
         // Under the season card, whose foot is at 547: the phone's row from 561 to 617, its number at the
         // row's end across y 67% (585.6 pt), and the address's under it, its second line across y 77%
@@ -559,6 +569,9 @@ struct StatePicture {
         // D3 on a Saturday: "No school" on one line from 362, the season card at 492 to 564 under the grey line. Worked out
         // from the run that had "No closing or delay on file" on two lines of 40 and the card 40 lower.
         "nothing": StatePicture(marker: .unlit, cards: [60], word: (43, Shade(red: 0x0d, green: 0x0e, blue: 0x12), Shade(red: 0xf4, green: 0xf5, blue: 0xf7), "the line that nothing is posted, in ink")),
+        // "Open today" in D3's place and height, as the school's own list says it, and under its day the card that no day was
+        // counted, 450 to 543. Read off iOS app run 52017495461.
+        "opens": StatePicture(marker: .unlit, cards: [55, 61], word: (43, Shade(red: 0x0d, green: 0x0e, blue: 0x12), Shade(red: 0xf4, green: 0xf5, blue: 0xf7), "Open today in ink")),
         // D1c: the chance's card at 475 to 565, the season card at 575 to 647.
         "beside": StatePicture(marker: .closed, cards: [59, 70], word: closedWord),
         // D4a and D4b: Wednesday's card at 475 to 562, Thursday's, with its late start's line, at
@@ -2004,6 +2017,26 @@ func ipadPoints() -> [NamedPoint] {
     ]
 }
 
+/// The points of a share card (light-card-<state>-<shape>), as wide as the screen and in its middle: its ground at both
+/// edges, whole across, and black over it and under it.
+func shareCardPoints(for picture: String) -> [NamedPoint] {
+    let grounds = [
+        "closed": Shade(red: 0x17, green: 0x91, blue: 0xdc),
+        "delayed": Shade(red: 0xf0, green: 0xa0, blue: 0x20),
+        "night": Shade(red: 0x14, green: 0x3f, blue: 0x3c),
+    ]
+    let parts = picture.split(separator: "-").map { String($0) }
+    guard parts.count == 4, let ground = grounds[parts[2]] else {
+        return []
+    }
+    let black = Shade(red: 0, green: 0, blue: 0)
+    return [(2, 50), (98, 50), (2, 65), (98, 65)].map { x, y in
+        NamedPoint(x: x, y: y, expect: .near(ground, 8), what: "the card's ground " + ground.hex, judged: placesMeasuredHere)
+    } + [6, 97].map { y in
+        NamedPoint(x: 50, y: y, expect: .near(black, 8), what: "nothing over or under the card", judged: placesMeasuredHere)
+    }
+}
+
 /// The points to read in a picture, by the picture's name.
 func namedPoints(for picture: String) -> [NamedPoint] {
     if picture.hasPrefix(duoClosed) {
@@ -2020,6 +2053,9 @@ func namedPoints(for picture: String) -> [NamedPoint] {
     }
     guard let page = pageShade(for: picture) else {
         return []
+    }
+    if picture.hasPrefix("light-card-") {
+        return shareCardPoints(for: picture)
     }
     let parts = picture.split(separator: "-").map { String($0) }
     let screen = parts.count > 1 ? parts[1] : ""
@@ -2092,7 +2128,10 @@ func namedPoints(for picture: String) -> [NamedPoint] {
             }
         }
     }
-    if picture == "light-settings-saved" || picture == "light-settings-install" {
+    if picture == "light-settings-picture" {
+        points.append(NamedPoint(x: 6, y: 20, expect: .near(Wanted.ownPicture, 12), what: "a person's own picture on the first row " + Wanted.ownPicture.hex, judged: placesMeasuredHere))
+    }
+    if ["light-settings-saved", "light-settings-install", "light-settings-picture"].contains(picture) {
         // Settings with two schools saved (R36d). Places worked out from the plain Settings
         // pictures', whose tiles lie from 175 to 237 pt: with the Saved schools section over
         // them (its heading, two rows of 58 from 150 pt, "Add a school" of 52) they lie from

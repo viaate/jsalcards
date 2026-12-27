@@ -63,13 +63,18 @@ public struct MapLiveInput: Sendable {
 public struct MapLive: Equatable, Sendable {
     /// The lit schools, status by status, in the order they are drawn: the last over the
     /// others (closed over delayed over remote over early, as the site's lights rank).
-    public let lights: [Lights]
+    public private(set) var lights: [Lights]
+    /// The schools with a chance of no school tomorrow, on the map that shows those (Screens/MapChance.swift); drawn
+    /// under the lights.
+    public var chances: [Chances] = []
     /// The day pill; nil while there is nothing true to say in it.
-    public let pill: Pill?
+    public private(set) var pill: Pill?
     /// The key under the map.
-    public let key: Key
+    public internal(set) var key: Key
     /// The chosen school's place and its light, or nil where it is not known.
-    public let school: School?
+    public internal(set) var school: School?
+    /// What the map of tomorrow's chances says beside the chosen school's name; nil on the map of the closings.
+    var tomorrow: Tomorrow?
     /// The directory the lights' schools are of; nil until the schools' places are had.
     let directory: DirectoryStamp?
     /// The next instant the model changes with no new file: a clock's 3:30 PM or midnight, or
@@ -81,6 +86,21 @@ public struct MapLive: Equatable, Sendable {
     /// network: there the pill itself says so at once (`linePill`).
     public var slow: ShownText? {
         return waits ? AppWords.stillLoading : nil
+    }
+
+    /// The chip beside the chosen school's name on the map of tomorrow's chances, and the day it is of.
+    struct Tomorrow: Equatable, Sendable {
+        var chip: ShownText?
+        var form = MySchoolModel.CalloutForm.unlit
+        var day: MySchoolModel.CalloutDay?
+    }
+
+    /// My School's callout as it stands on this map: its chip is of the day the map shows.
+    public func name(_ callout: MySchoolModel.Callout) -> MySchoolModel.Callout {
+        guard let said = tomorrow else {
+            return callout
+        }
+        return MySchoolModel.Callout(name: callout.name, chip: said.chip, form: said.form, day: said.day, school: callout.school)
     }
 
     /// The schools of one status.
@@ -111,6 +131,19 @@ public struct MapLive: Equatable, Sendable {
         public let items: [Item]
         /// "No closings on the map now.", where the files are read and light no school; nil elsewhere.
         public var none: ShownText? = nil
+        /// What the lights of the map of tomorrow's chances mean; nil on the map of the closings.
+        public var chances: Chances? = nil
+
+        /// "Chance of no school", then each step's mark and what it begins at: "10%+".
+        public struct Chances: Equatable, Sendable {
+            public let title: ShownText
+            public let steps: [Step]
+
+            public struct Step: Equatable, Sendable {
+                public let step: ChanceStep
+                public let name: ShownText
+            }
+        }
 
         public struct Item: Equatable, Sendable {
             public let status: StatusKey
@@ -131,13 +164,31 @@ public struct MapLive: Equatable, Sendable {
         public let place: MapPlace
         /// Its light's status, or nil where it has none.
         public let status: StatusKey?
+
+        /// The same with another light, or none.
+        func lit(_ status: StatusKey?) -> School {
+            return School(id: id, index: index, place: place, status: status)
+        }
+    }
+
+    /// The same map with another pill, and with other lights.
+    func saying(_ next: Pill?) -> MapLive {
+        var made = self
+        made.pill = next
+        return made
+    }
+
+    func lighting(_ next: [Lights]) -> MapLive {
+        var made = self
+        made.lights = next
+        return made
     }
 
     /// The map with no live file yet: no light, no pill, the key's names alone.
     public static let empty: MapLive = MapLive(lights: [], pill: nil, key: mapKey(nil), school: nil, directory: nil, nextChange: nil, waits: true)
 }
 
-/// The words of the two buttons over the map, and the credit the second one opens. They are the
+/// The words of the buttons over the map, the menu the first one opens and the credit the last one does. They are the
 /// same whatever the live files say.
 public struct MapControls: Equatable, Sendable {
     /// The locate button's VoiceOver label: the site's `copy.map.locate`, or with no school on the map, when the
@@ -147,6 +198,23 @@ public struct MapControls: Equatable, Sendable {
     public let creditButton: ShownText
     /// Whose map data is drawn.
     public let credit: MapCredit
+    /// The layers button's VoiceOver label, and its menu's words.
+    public var layers: ShownText {
+        return AppWords.mapLayers
+    }
+
+    public func layer(_ layer: MapLayer) -> ShownText {
+        switch layer {
+        case .closings:
+            return AppWords.closingsToday
+        case .chance:
+            return AppWords.chanceForTomorrow
+        }
+    }
+
+    public var roads: ShownText {
+        return AppWords.roads
+    }
 
     public static let standard: MapControls = MapControls(locate: SiteWords.mapLocate, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
     /// The same on the map behind My School and Call it, whose one button is there once a hand has moved it.
@@ -265,7 +333,7 @@ func mapZones(_ told: ToldZones, unzoned: Bool) -> (all: [String?], named: [Stri
 }
 
 /// A light's status, as a view may know it.
-private func lightKey(_ status: ClosingStatus) -> StatusKey {
+func lightKey(_ status: ClosingStatus) -> StatusKey {
     switch status {
     case .closed:
         return StatusKey.closed
@@ -279,7 +347,7 @@ private func lightKey(_ status: ClosingStatus) -> StatusKey {
 }
 
 /// The key for these counts (`countStatuses`), or with none of them.
-private func mapKey(_ counts: [Int]?) -> MapLive.Key {
+func mapKey(_ counts: [Int]?) -> MapLive.Key {
     let statuses: [(status: ClosingStatus, name: ShownText)] = [
         (ClosingStatus.closed, SiteWords.statusClosed),
         (ClosingStatus.delayed, SiteWords.statusDelayed),

@@ -102,8 +102,9 @@ public struct LiveMoment: Equatable, Sendable {
     }
 }
 
-/// A live file the app reads: three it reads again and again, and the fourth, one day's, only while a pick of the
-/// game waits for that day (State/DayRun.swift).
+/// A live file the app reads: three it reads again and again; one day's, only while a pick of the game waits for that
+/// day (State/DayRun.swift); and three that a run of their own may read beside those: the schools that said they are
+/// open, and the weather outside, now and at the bus hour. Nothing here waits for one of them.
 public enum LiveFile: Equatable, Hashable, Sendable {
     /// live/closings.json
     case closings
@@ -111,6 +112,12 @@ public enum LiveFile: Equatable, Hashable, Sendable {
     case predictions
     /// live/season.json
     case season
+    /// live/opens.json
+    case opens
+    /// weather/now.json
+    case weatherNow
+    /// weather/bus-hour.json
+    case busHour
     /// live/days/<day>.json
     case day(LiveDay)
     /// predictions/parts/<number>.json: a school's own part of the predictions file, read in its place by a widget
@@ -165,16 +172,19 @@ struct LiveSchedule: Equatable {
         case .day:
             // The live run writes a day's file again about every five minutes.
             return LivePace.chancesEvery
+        case .opens, .weatherNow, .busHour:
+            // Written with the closings file and with the chances: read as often as the chances are.
+            return LivePace.chancesEvery
         case .season:
             return LivePace.seasonEvery
         }
     }
 
-    /// How long one read of a file may take; the season file's and a day's are the closings file's (the
-    /// app's rule: the site's season read has no timeout of its own).
+    /// How long one read of a file may take; the season file's, a day's and the three the app
+    /// alone reads are the closings file's (the app's rule: the site's season read has no timeout of its own).
     static func timeout(_ file: LiveFile) -> Int64 {
         switch file {
-        case .closings, .season, .day:
+        case .closings, .season, .day, .opens, .weatherNow, .busHour:
             return LivePace.closingsTimeout
         case .predictions, .part:
             return LivePace.chancesTimeout

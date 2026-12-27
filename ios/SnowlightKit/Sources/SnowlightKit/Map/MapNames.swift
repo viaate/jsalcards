@@ -46,6 +46,11 @@ enum MapNames {
     /// or another number for none.
     static let light = "light"
 
+    /// The street tiles' roads, from the widest to the smallest, and their names: what the menu's "Roads" is.
+    static let roadLayers = [
+        "ofm-road-tunnel", "ofm-road-casing", "ofm-road", "ofm-bridge-casing", "ofm-bridge", "ofm-label-street", "ofm-label-major-road",
+    ]
+
     /// The credit's links, as the site's are.
     static let openFreeMap = "https://openfreemap.org"
     static let openMapTiles = "https://www.openmaptiles.org/"

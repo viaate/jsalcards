@@ -434,7 +434,7 @@ private func callout(_ page: MySchoolModel, about day: String?) -> MySchoolModel
     guard let shown = page.callout, let asked = day, case .chance = shown.form, shown.day != .dated(asked) else {
         return page.callout
     }
-    return MySchoolModel.Callout(name: shown.name, chip: nil, form: .unlit)
+    return MySchoolModel.Callout(name: shown.name, chip: nil, form: .unlit, school: shown.school)
 }
 
 /// The Call it model for the game kept and a screen's input, at its moment. `keepsResult` is whether the

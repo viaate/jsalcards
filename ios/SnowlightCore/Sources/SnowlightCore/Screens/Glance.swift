@@ -198,7 +198,7 @@ private struct GlanceTeller {
         let model = mySchoolModel(page)
         if let row = posted(model.lead, page), let said = GlanceLines.posted(
             row.row, day: row.day, which: row.which, school: school, name: name, made: page.closings?.generatedAtMs, isOld: !isFresh(page.closings?.generatedAtMs),
-            viewer: page.viewerZone, now: now, around: posted(around: row.day)
+            viewer: page.viewerZone, now: now, around: posted(around: row.day), next: next(after: row, model, page)
         ) {
             return lit(said, on: row.day)
         }
@@ -270,6 +270,15 @@ private struct GlanceTeller {
             return nil
         }
         return min(closings, chances)
+    }
+
+    /// The chance of the day after a day posted for today, where the page has one beside it and both files are as young as
+    /// a chance needs.
+    private func next(after row: (row: StatusRow, day: String, which: PostedDay), _ model: MySchoolModel, _ page: MySchoolInput) -> MySchoolModel.Chance? {
+        guard !input.postedAlone, row.which == .today, let chance = model.chance, chance.day == siteNextDay(row.day), chanceMade(page) != nil else {
+            return nil
+        }
+        return chance
     }
 
     /// The posted row the page leads with.

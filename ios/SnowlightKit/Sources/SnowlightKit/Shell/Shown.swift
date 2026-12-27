@@ -5,11 +5,12 @@
 // reads a ShownText's characters, so no other view can draw words of its own or hand
 // characters to a control that takes a plain string: controls are given the text view
 // below, or a label built from ShownLabel, and a UIKit view is given its VoiceOver label
-// by a function (the map view's, M3 2.4). One more says one aloud (sayAloud), one hands one to the
-// system's share sheet (ShareSheetButton), one gives the app's one notice its words (Shell/ThisInstall.swift), one gives a live
+// by a function (the map view's, M3 2.4). One more says one aloud (sayAloud), two hand one to the
+// system's share sheet (ShareSheetButton, and ShareCardButton with a school's picture), one gives the app's one notice its words (Shell/ThisInstall.swift), one gives a live
 // update's message the words under its picture (Text/CardMessage.swift), and one lists the saved schools in the
 // Home Screen widget's editor.
 
+import LinkPresentation
 import Messages
 import SnowlightCore
 import SwiftUI
@@ -123,6 +124,131 @@ struct ShareSheetButton<Label: View>: View {
         ShareLink(item: share.text.drawnString, subject: share.title?.text) {
             label
         }
+    }
+}
+
+// The card of a school's page ------------------------------------------------------------
+
+extension ShownText {
+    /// What one line of it measures in a font: its advance, and how far its ink reaches from its origin to each side.
+    func box(in font: UIFont) -> CardFaceBox {
+        let line: CTLine = CTLineCreateWithAttributedString(NSAttributedString(string: drawnString, attributes: [.font: font]))
+        let advance: Double = CTLineGetTypographicBounds(line, nil, nil, nil)
+        let ink: CGRect = CTLineGetBoundsWithOptions(line, CTLineBoundsOptions.useGlyphPathBounds)
+        guard !ink.isNull, ink.width > 0 else {
+            return CardFaceBox(advance: advance, left: 0, right: advance)
+        }
+        return CardFaceBox(advance: advance, left: -Double(ink.minX), right: Double(ink.maxX))
+    }
+
+    /// Draws one line of it into the drawing under way, its baseline there.
+    func draw(_ font: UIFont, _ color: UIColor, at start: CGPoint) {
+        NSAttributedString(string: drawnString, attributes: [.font: font, .foregroundColor: color]).draw(at: CGPoint(x: start.x, y: start.y - font.ascender))
+    }
+}
+
+/// Draws a school's card in a shape; nil where it has none.
+typealias ShareDrawing = @MainActor (SchoolShare, ShareShape) -> UIImage?
+
+/// A button that opens the system's share sheet over a school's card: its picture, made here and now (Share/CardPicture.swift),
+/// then today's message with its link. Every app gets the post's shape but those that take a story (`StoryApps`). Where the
+/// page says nothing of the school's day there is no picture, and the link goes alone. The page hands it the drawing, since
+/// the widgets and the live card are built with this file too, and draw no share card.
+struct ShareCardButton<Label: View>: View {
+    private let share: SchoolShare
+    private let drawing: ShareDrawing
+    private let label: Label
+    @State private var spot = ShareSpot()
+
+    init(_ share: SchoolShare, drawing: @escaping ShareDrawing, @ViewBuilder label: () -> Label) {
+        self.share = share
+        self.drawing = drawing
+        self.label = label()
+    }
+
+    var body: some View {
+        if share.hasCard {
+            Button {
+                spot.open(share, drawing)
+            } label: {
+                label
+            }
+            .accessibilityLabel(SchoolShare.button.text)
+            .background {
+                // Named before it, and hidden: a name given to both was read twice.
+                ShareSpotView(spot: spot)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            ShareSheetButton(share) {
+                label
+            }
+            .accessibilityLabel(SchoolShare.button.text)
+        }
+    }
+}
+
+/// Where the share button stands: the sheet opens from there, in a bubble on an iPad.
+@MainActor private final class ShareSpot {
+    let view = UIView()
+
+    /// Both shapes are drawn at the tap: what iOS asks for later may be asked from anywhere.
+    func open(_ share: SchoolShare, _ drawing: ShareDrawing) {
+        guard let post = drawing(share, ShareShape.post), var top = view.window?.rootViewController else {
+            return
+        }
+        while let next = top.presentedViewController, !next.isBeingDismissed {
+            top = next
+        }
+        let story = drawing(share, ShareShape.story) ?? post
+        let sheet = UIActivityViewController(activityItems: [SharedCard(share: share, post: post, story: story), share.text.drawnString], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = view.bounds
+        top.present(sheet, animated: true)
+    }
+}
+
+private struct ShareSpotView: UIViewRepresentable {
+    let spot: ShareSpot
+
+    func makeUIView(context: Context) -> UIView {
+        spot.view.isUserInteractionEnabled = false
+        return spot.view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {}
+}
+
+/// The picture as the share sheet asks for it: the post to show and to hand over, the story to an app that takes one, and
+/// the school's name over the sheet and as a mail's subject. It asks no network for anything.
+private final class SharedCard: NSObject, UIActivityItemSource {
+    private let share: SchoolShare
+    private let post: UIImage
+    private let story: UIImage
+
+    init(share: SchoolShare, post: UIImage, story: UIImage) {
+        self.share = share
+        self.post = post
+        self.story = story
+    }
+
+    func activityViewControllerPlaceholderItem(_ sheet: UIActivityViewController) -> Any {
+        post
+    }
+
+    func activityViewController(_ sheet: UIActivityViewController, itemForActivityType activity: UIActivity.ActivityType?) -> Any? {
+        StoryApps.has(activity) ? story : post
+    }
+
+    func activityViewController(_ sheet: UIActivityViewController, subjectForActivityType activity: UIActivity.ActivityType?) -> String {
+        share.title.map { $0.drawnString } ?? share.text.drawnString
+    }
+
+    func activityViewControllerLinkMetadata(_ sheet: UIActivityViewController) -> LPLinkMetadata? {
+        let shown = LPLinkMetadata()
+        shown.title = share.title?.drawnString
+        shown.imageProvider = NSItemProvider(object: post)
+        return shown
     }
 }
 

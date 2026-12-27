@@ -267,3 +267,21 @@ approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its look se
 approved	approved by the lead, Dec 25, 2026: the Home Screen widget: its own editor: what the three are	Look
 approved	the lead, Dec 26, 2026: the Home Screen widget: what the gallery says of the snow hill	A snowflake that fills up with the chance of no school. It is full when school is closed.
 approved	the lead, Dec 26, 2026: the Home Screen widget: what the gallery says of the light beams, before "Map" and the map's own credit	A light over your school, as high as the chance of no school. It has no end when school is closed.
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	When were you born?
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	This stays on your iPhone. We don’t keep the date or send it anywhere.
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Month
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Year
+pending	proposed by lane real-alerts, Dec 26, 2026: the one question about age before alerts or friends	Next
+approved	the lead, Dec 26, 2026, in the brief of the page's app: the season card of a school with no day counted, before "since Oct 26"	No closed, late or remote days found
+approved	the lead, Dec 26, 2026, in the brief of the page's app: the menu of the map's layers button	Closings today
+approved	the lead, Dec 26, 2026, in the brief of the page's app: the menu of the map's layers button	Chance for tomorrow
+approved	the lead, Dec 26, 2026, in the brief of the page's app: the menu of the map's layers button	Roads
+pending	proposed by lane real-page, Dec 26, 2026: what VoiceOver says of the map's layers button	Map layers
+pending	proposed by lane real-page, Dec 26, 2026: after a number, in the key of the map of tomorrow's chances: 10%+	%+
+pending	proposed by lane real-page, Dec 26, 2026: in the place of the map's key, where no school has a chance of 10% or more	No chance of 10% or more tomorrow.
+approved	the lead, Dec 26, 2026, in the brief of the page's app: a person's own picture of a school, in Settings	Add a picture
+approved	the lead, Dec 26, 2026, in the brief of the page's app: a person's own picture of a school, in Settings	Remove picture
+approved	the lead, Dec 26, 2026, in the brief of the page's app: a person's own picture of a school, in Settings	Only on this iPhone. We never see it.
+pending	proposed by lane real-page, Dec 26, 2026: a person's own picture: in the place of "Add a picture" where there is one	Change picture
+pending	proposed by lane real-page, Dec 26, 2026: a person's own picture: what VoiceOver calls the small menu on the row	Picture
+pending	proposed by lane real-page, Dec 26, 2026: a person's own picture: a photo that cannot be opened	That picture can’t be used. Try another one.

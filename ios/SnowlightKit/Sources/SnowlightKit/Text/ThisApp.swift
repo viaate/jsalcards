@@ -13,4 +13,11 @@ enum ThisApp {
         }
         return (try? parts.appending(component: "SnowlightCard.appex").checkResourceIsReachable()) == true
     }()
+
+    /// Whether this app was built to get alerts: only then does it have the part that Apple hands them to, and the leave to
+    /// ask for them (project-alerts.yml). Without it there is no switch, and nothing is asked or sent.
+    static let hasAlerts: Bool = {
+        guard let parts = Bundle.main.builtInPlugInsURL else { return false }
+        return (try? parts.appending(component: "SnowlightAlerts.appex").checkResourceIsReachable()) == true
+    }()
 }

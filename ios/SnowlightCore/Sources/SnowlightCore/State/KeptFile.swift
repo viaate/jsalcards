@@ -40,6 +40,12 @@ public enum KeptItem: Hashable, Sendable {
             return "predictions"
         case .live(.season):
             return "season"
+        case .live(.opens):
+            return "opens"
+        case .live(.weatherNow):
+            return "weather-now"
+        case .live(.busHour):
+            return "bus-hour"
         case .live(.day(let day)):
             return "day-" + day.text
         case .live(.part(let part)):
@@ -141,7 +147,7 @@ public struct KeptCopy: Equatable, Sendable {
             return SeasonFile.decode(body).map { KeptBrought(copy: self, what: .season($0)) }
         case .live(.part(let part)):
             return PredictionsFile.decode(body).flatMap { part.holds($0) ? KeptBrought(copy: self, what: .predictions($0)) : nil }
-        case .live(.day):
+        case .live(.day), .live(.opens), .live(.weatherNow), .live(.busHour):
             return nil
         case .record(let school):
             return parseShard(JSONValue.read(body))?.record(of: school.id).map { KeptBrought(copy: self, what: .record($0)) }

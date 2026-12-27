@@ -1,6 +1,8 @@
 // The Settings screen: its title, the Saved schools section once a school is picked
 // (Settings/SavedSchools.swift) and before that a row in its place that opens Pick, the Appearance
-// section and, on an iPhone Duo only, the Outside screen section right under it. It scrolls where it is taller than its room.
+// section and, on an iPhone Duo only, the Outside screen section right under it. The section on alerts stands after the
+// schools (Alerts/AlertsSection.swift) and the one on friends last (Friends/FriendsSection.swift). It scrolls where it is
+// taller than its room.
 //
 // Every word on it is a field of the screen's model. Its content keeps to the readable
 // column (Layout/ReadableColumn.swift). The Outside screen section is drawn as Appearance
@@ -97,6 +99,7 @@ struct SettingsScreen: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
             }
+            AlertsSection()
             SectionHeading(title: model.heading, aside: model.followsPhone)
                 .padding(.horizontal, 20)
                 .padding(.top, saved == nil && model.pick == nil ? 24 : 13)
@@ -113,6 +116,7 @@ struct SettingsScreen: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 16)
             }
+            FriendsSection()
         }
         .readableColumn()
     }

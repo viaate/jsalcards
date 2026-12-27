@@ -37,6 +37,12 @@ final class TourWordsTests: XCTestCase {
     private static let slow = ["light-myschool-slow.txt"]
     private static let cantReach = ["light-myschool-cant-reach.txt", "dark-myschool-cant-reach.txt"]
     private static let cut = ["light-myschool-cant-reach-named.txt"]
+    private static let chances = ["light-map-chance.txt", "dark-map-chance.txt"]
+    private static let opens = ["light-myschool-opens.txt", "dark-myschool-opens.txt"]
+    private static let opensChance = ["light-myschool-opens-chance.txt"]
+    /// The share cards', by the fixtures of `-tour.shared`.
+    private static let cards = ["closed", "delayed", "night"]
+    private static let cardFiles = cards.flatMap { ["light-card-\($0)-story.txt", "light-card-\($0)-post.txt"] }
     private static let search = ["light-search.txt"]
     private static let searchSaved = ["light-search-saved.txt"]
 
@@ -111,6 +117,46 @@ final class TourWordsTests: XCTestCase {
         XCTAssertEqual(page.sentence?.drawnString.hasPrefix("School was off the day before, and it stays below freezing."), true)
         XCTAssertEqual(page.sentence?.drawnString.hasSuffix("If the watch turns into a warning, this chance goes up."), true)
         try hold(Self.after, to: model)
+    }
+
+    /// `-tour.lights chance`: the map of tomorrow's chances round the made-up storm, with the shell's tabs before it and the
+    /// map's own label last.
+    func testTheMapOfTomorrowsChances() throws {
+        let storm = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        let evening = try XCTUnwrap(storm.ofTomorrowsChances)
+        try hold(Self.chances, to: ShellModel(appearance: .system).tabs, mapChance(evening, over: mapLive(evening)), SiteWords.mapLabel)
+    }
+
+    /// tour-open: the school said itself that it is open, no chance is had, and no day of it was counted. And tour-open-chance:
+    /// the same word with tomorrow's chance leading, and never today's.
+    func testTheDayASchoolSaysItIsOpen() throws {
+        let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-open.json"), viewerZone: nil))
+        let model = mySchoolModel(input)
+        guard case .nothing(let said) = model.lead else {
+            return XCTFail("\(model.lead)")
+        }
+        XCTAssertEqual(said.line.drawnString, "Open today")
+        XCTAssertEqual(model.season?.counts.drawnString, "No closed, late or remote days found ")
+        XCTAssertEqual(model.season?.since?.drawnString, "since Oct 27")
+        XCTAssertEqual(model.share?.cardWords.map { $0.drawnString }.contains("Open today"), true)
+        try hold(Self.opens, to: model)
+        let chance = try live("tour-open-chance")
+        XCTAssertEqual(chance.lead, MySchoolModel.Lead.chance)
+        XCTAssertEqual(chance.unposted?.drawnString, "Open today")
+        XCTAssertEqual(chance.chance?.day, "2027-01-13")
+        try hold(Self.opensChance, to: chance)
+    }
+
+    /// `-tour.shared`: each card's lines, one to a line, in either shape.
+    func testTheShareCards() throws {
+        for card in Self.cards {
+            let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data("tour/tour-\(card).json"), viewerZone: nil))
+            let words = try XCTUnwrap(mySchoolModel(input).share).cardWords.map { $0.drawnString + "\n" }.joined()
+            XCTAssertFalse(words.isEmpty)
+            for shape in ["story", "post"] {
+                XCTAssertEqual(String(decoding: try FixtureFile.data("tour-words/light-card-\(card)-\(shape).txt"), as: UTF8.self), words, card)
+            }
+        }
     }
 
     /// The Why page on tour-chance: the words the model offers, with the alert's card over the panel.
@@ -303,7 +349,7 @@ final class TourWordsTests: XCTestCase {
         let folder = try XCTUnwrap(GoldenFile.folder()).deletingLastPathComponent().appendingPathComponent("tour-words", isDirectory: true)
         let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
         let known = Self.first + Self.town + Self.openTown + Self.late + Self.after + Self.why + Self.cold + Self.slow + Self.cantReach
-            + Self.cut + Self.search + Self.searchSaved + Self.callIt.values.flatMap { $0 }
+            + Self.cut + Self.search + Self.searchSaved + Self.chances + Self.opens + Self.opensChance + Self.cardFiles + Self.callIt.values.flatMap { $0 }
         XCTAssertEqual(found.filter { $0.hasSuffix(".txt") }.sorted(), known.sorted())
     }
 }

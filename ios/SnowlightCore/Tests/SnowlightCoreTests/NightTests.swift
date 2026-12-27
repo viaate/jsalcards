@@ -134,6 +134,8 @@ final class NightTests: XCTestCase {
         let made = try input(closings("2027-01-12T10:52:00Z", [day(tuesday, [(1, 0)])]), chances("2027-01-12T10:50:00Z", tuesday, 0.41, 0.07))
         XCTAssertEqual(try faces(made, "2027-01-12T10:55:00Z"), [
             "closed|Closed|Today|Posted 5:42 AM|Today|Posted 5:42 AM",
+            // The Lock Screen's face changes here, and this one does not: its own second line is no chance.
+            "closed|Closed|Today|Posted 5:42 AM|Today|Posted 5:42 AM",
             "closed old|Closed|Today|Updated 5:52 AM|Today|Updated 5:52 AM",
             "out|No update|Since Tue 5:52 AM|-|Since Tue 5:52 AM|-",
         ])

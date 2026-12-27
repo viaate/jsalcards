@@ -51,6 +51,9 @@ enum AppFormat {
         return beforeSince ? ShownText(said + AppWords.space.drawnString) : ShownText(said)
     }
 
+    /// In their place for a school with none, with the space before the since: "No closed, late or remote days found ".
+    static let seasonNone = joined([AppWords.noDaysFound, AppWords.space])
+
     /// The counts of the card of the schools around: "11 closed · 3 delayed ", each status with its
     /// number, joined as `seasonCounts` and ended with its space. Remote and early are the season line's own words.
     /// It throws for a count the site's number refuses, and for no status at all.
@@ -104,6 +107,11 @@ enum AppFormat {
     /// no part.
     static func oneLine(_ parts: [ShownText]) -> ShownText? {
         return SiteFormat.dotted(parts)
+    }
+
+    /// "10%+": where a step of the map's chances begins.
+    static func atLeast(_ percent: Int) -> ShownText {
+        return joined([(try? SiteFormat.number(Double(percent))) ?? ShownText(String()), AppWords.orMore])
     }
 
     /// Words set after others on one line, with the site's dot before them: " · Live 6:55 AM".

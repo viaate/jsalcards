@@ -16,6 +16,8 @@
 // touches, so the map's gestures reach it. In debug builds the same measure goes to the
 // picture tour.
 //
+// Over the home school stands its name, as on My School's own map (Map/MapHomeName.swift).
+//
 // A tap on a school's light or dot opens its card at the map's foot, in the place of the key
 // (Map/MapCardView.swift, Map/MapCards.swift): never taller than the room under the round buttons,
 // whose foot this page measures.
@@ -40,6 +42,10 @@ struct MapScreen: View {
     let live: MapLive?
     /// The saved schools and their days, for the sheet and the panel of a wide window.
     @ObservedObject var days: SchoolDays
+    /// What the lights are of, chosen in the layers button's menu.
+    @Binding var layer: MapLayer
+    /// The home school's name with its chip, as My School's callout has it; nil while there is none to tell.
+    var name: MySchoolModel.Callout?
     /// Opens a school's page, or My School for the home school; and "Add a school".
     let open: (HomeSchool) -> Void
     let add: () -> Void
@@ -55,6 +61,8 @@ struct MapScreen: View {
     @State private var window = CGSize.zero
     /// The lights have waited for 8 s for their files.
     @State private var isSlow = false
+    /// Whether the roads are drawn.
+    @State private var hasRoads = true
     /// How far the list of the panel, or of the sheet, is scrolled.
     @State private var kept = KeptScroll()
     /// The heights of the sheet's title and of a row, as drawn, which grow with the text; and those that the
@@ -95,6 +103,12 @@ struct MapScreen: View {
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
+            if let live = live, live.school != nil, let name = name, let room = nameRoom {
+                GeometryReader { _ in
+                    MapHomeName(callout: live.name(name), room: room, spot: host.homeSpot)
+                }
+                .ignoresSafeArea()
+            }
             if let live = live {
                 controls(live)
                     .task(id: live.waits) {
@@ -149,6 +163,9 @@ struct MapScreen: View {
                 .ignoresSafeArea()
             }
         }
+        .onChange(of: hasRoads) {
+            host.roads(hasRoads)
+        }
         // The panel and the sheet come and go with the window and with the schools: the map's room with
         // them.
         .onChange(of: floating) {
@@ -193,6 +210,24 @@ struct MapScreen: View {
             trailing: Double(insets.trailing),
             head: Double(parts[SavedDaysPart.title] ?? head),
             rows: rows.map { height in Double(height) },
+            buttonsFoot: Double(buttonsFoot)
+        )
+    }
+
+    /// Where the home school's name may stand, once the window is measured.
+    private var nameRoom: MapNameRoom? {
+        if safe.width <= 0 || window.width <= 0 || buttonsFoot <= 0 || (hasSheet && sheet == nil) {
+            return nil
+        }
+        return MapNameRoom(
+            windowWidth: Double(window.width),
+            windowHeight: Double(window.height),
+            safeTop: Double(insets.top),
+            leading: Double(insets.leading),
+            bottom: Double(insets.bottom),
+            trailing: Double(insets.trailing),
+            panelEnd: floating?.end,
+            sheetTop: sheet?.mapFoot,
             buttonsFoot: Double(buttonsFoot)
         )
     }
@@ -269,7 +304,7 @@ struct MapScreen: View {
                 .padding(.horizontal, edge)
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    MapButtons(hasSchool: live.school != nil, country: host.wholeCountry) {
+                    MapButtons(layer: $layer, hasRoads: $hasRoads, hasSchool: live.school != nil, country: host.wholeCountry) {
                         host.goHome(animated: !reduceMotion)
                     }
                     .onGeometryChange(for: CGFloat.self) { buttons in

@@ -2,11 +2,12 @@
 // name (approved draft 3: myschool-closed-light.html:17-20 and :72-77; d3t/app.css:276-277).
 //
 // The draft's row holds the school's crest, the district line and the share button; the
-// row is 36 high, set by the round share button (CSS:292), 9 after the line (H:17). The crest is
-// left out (RD-4, as the lead ruled on SPEC r4: the line starts at the content's edge). The share
+// row is 36 high, set by the round share button (CSS:292), 9 after the line (H:17). The app has
+// no crest and no badge in its place (RD-4, and the owner, Dec 26 2026): the line starts at the content's edge. Only a
+// picture a person added in Settings stands before it (Picture/SchoolPictures.swift). The share
 // button came with lead R39: round on `fill`, in the dark look with the card's thin light line inside
 // its top edge (CSS:292-294), Apple's own share drawing in `ink`. It takes a finger 44 wide and high
-// and opens the system's share sheet over the site's card text and link (Shell/Shown.swift,
+// and opens the system's share sheet over the site's card, its text and link (Shell/Shown.swift,
 // SnowlightCore's SchoolShare). VoiceOver says "Share". The line is centred on the row (align-items: center), in `ink2`, and wraps if
 // it must, at the dot: "Grades 6–8" keeps together, but at the accessibility text sizes. The name sits 9
 // below the row, in `ink`; VoiceOver reads it as a heading.
@@ -32,9 +33,13 @@ struct SchoolHeader: View {
 
     @Environment(\.dynamicTypeSize) private var textSize
 
+    /// A person's own picture of the school: as tall as the page's drawing has it, and larger with the text.
+    @ScaledMetric(relativeTo: .subheadline) private var pictureSide: CGFloat = 28
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
+                SchoolPicture(school: header.school, size: pictureSide, gap: 8)
                 ShownLabel(textSize.isAccessibilitySize ? header.districtLine.loose : header.districtLine)
                     .typeStyle(.panelLine)
                     .foregroundStyle(Color.token(.ink2))
@@ -71,12 +76,11 @@ struct ShareButton: View {
     let share: SchoolShare
 
     var body: some View {
-        ShareSheetButton(share) {
+        ShareCardButton(share, drawing: CardPicture.image(of:_:)) {
             // The drawing's box stands higher than it is broad: raised to look centred in the round.
             TopRowRound(symbol: SymbolName.share, size: 16, raised: 1)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(SchoolShare.button.text)
         .padding(-TopRowRound.reach)
     }
 }

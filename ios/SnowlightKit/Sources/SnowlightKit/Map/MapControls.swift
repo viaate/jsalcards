@@ -4,8 +4,8 @@
 // in the system's own glass. Each length is SnowlightCore's (State/MapBands.swift), each color a
 // token, each word the model's (Screens/MapLive.swift).
 //
-// How it differs from the drawing: its first round button (the map's layers) opens a menu the
-// app does not have yet, so the locate button stands in its place and the credit's under it.
+// Its first round button opens the menu of the map's layers, iOS's own: what the lights are of, and whether the roads are
+// drawn. The locate button stands under it, and under that one the credit's.
 // The credit is the site's (its "i" on the map), which the drawing leaves out and the map
 // data's owners ask for: a tap opens whose data it is, each a link. Over a page's panel, where the map has no
 // buttons, two of its lines stand in sight (`MapCreditLines`).
@@ -147,6 +147,77 @@ struct MapNote: View {
     }
 }
 
+/// The key of the map of tomorrow's chances: what the lights are, each step's mark with the chance it begins at, and the
+/// statuses that were posted for tomorrow already; on one line where it fits, else on two.
+private struct ChanceKeyLines: View {
+    let chances: MapLive.Key.Chances
+    let items: [MapLive.Key.Item]
+
+    var body: some View {
+        ViewThatFits(in: Axis.Set.horizontal) {
+            HStack(spacing: CGFloat(MapBands.length(MapBand.keyGap))) {
+                title
+                steps
+                posted
+            }
+            .fixedSize()
+            .frame(minHeight: CGFloat(MapBands.length(MapBand.keyHeight)))
+            VStack(alignment: .leading, spacing: CGFloat(MapBands.length(MapBand.keyLineGap))) {
+                title
+                HStack(spacing: CGFloat(MapBands.length(MapBand.keyGap))) {
+                    steps
+                }
+                if !items.isEmpty {
+                    HStack(spacing: CGFloat(MapBands.length(MapBand.keyGap))) {
+                        posted
+                    }
+                }
+            }
+            .fixedSize()
+            .padding(.vertical, CGFloat(MapBands.length(MapBand.pillTwoLinePadding)))
+        }
+    }
+
+    private var title: some View {
+        ShownLabel(chances.title)
+            .modifier(MapWordsStyle(size: 13, weight: Font.Weight.semibold, growsWith: Font.TextStyle.footnote))
+            .foregroundStyle(Color.token(.mapInk))
+    }
+
+    private var steps: some View {
+        ForEach(chances.steps, id: \.step) { one in
+            HStack(spacing: CGFloat(MapBands.length(MapBand.keyItemGap))) {
+                Circle()
+                    .fill(Color.token(ChanceKeyLines.color(one.step)))
+                    .frame(width: CGFloat(MapBands.length(MapBand.mark)), height: CGFloat(MapBands.length(MapBand.mark)))
+                    .accessibilityHidden(true)
+                ShownLabel(one.name)
+                    .modifier(MapWordsStyle(size: 13, weight: Font.Weight.semibold, growsWith: Font.TextStyle.footnote))
+                    .foregroundStyle(Color.token(.mapInk))
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var posted: some View {
+        ForEach(items.indices, id: \.self) { index in
+            MapKeyItem(item: items[index])
+        }
+    }
+
+    /// The color of a step's lights, as the styles have it (ios/tools/export-style.mjs row 6).
+    private static func color(_ step: ChanceStep) -> Token {
+        switch step {
+        case .some:
+            return Token.chanceLo
+        case .more:
+            return Token.chance
+        case .most:
+            return Token.chanceInk
+        }
+    }
+}
+
 /// The key: the four statuses, each with its mark and how many schools the map lights in it, on
 /// one line where it fits, else on two of two; on a quiet day, one line that says that no school is lit.
 struct MapKey: View {
@@ -161,6 +232,8 @@ struct MapKey: View {
                     .foregroundStyle(Color.token(.mapInk))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: CGFloat(MapBands.length(MapBand.keyHeight)))
+            } else if let chances = key.chances {
+                ChanceKeyLines(chances: chances, items: key.items)
             } else {
                 statuses
             }
@@ -284,8 +357,43 @@ struct StatusMark: View {
     }
 }
 
-/// The two round buttons: back to the school's own area, or to the whole country with none, and whose map data is drawn.
+/// The menu of the layers button: one of the two maps, ticked, and under a line whether the roads are drawn.
+private struct MapLayersMenu: View {
+    let words: MapControls
+    @Binding var layer: MapLayer
+    @Binding var hasRoads: Bool
+
+    var body: some View {
+        Menu {
+            Picker(selection: $layer) {
+                ForEach(MapLayer.allCases, id: \.self) { one in
+                    ShownLabel(words.layer(one))
+                        .tag(one)
+                }
+            } label: {
+                ShownLabel(words.layers)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Section {
+                Toggle(isOn: $hasRoads) {
+                    ShownLabel(words.roads)
+                }
+            }
+        } label: {
+            MapButtonFace(symbol: SymbolName.layers)
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .accessibilityLabel(words.layers.text)
+    }
+}
+
+/// The round buttons: the map's layers, back to the school's own area, or to the whole country with none, and whose map
+/// data is drawn.
 struct MapButtons: View {
+    @Binding var layer: MapLayer
+    @Binding var hasRoads: Bool
     /// Whether the map has a school to go back to.
     let hasSchool: Bool
     /// Whether the whole country is in view.
@@ -297,6 +405,7 @@ struct MapButtons: View {
     var body: some View {
         let words: MapControls = hasSchool ? MapControls.standard : MapControls.country
         VStack(spacing: CGFloat(MapBands.length(MapBand.buttonGap))) {
+            MapLayersMenu(words: words, layer: $layer, hasRoads: $hasRoads)
             if hasSchool {
                 Button(action: goHome) {
                     MapButtonFace(symbol: SymbolName.locate)

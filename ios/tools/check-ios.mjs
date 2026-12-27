@@ -400,6 +400,8 @@ const THIS_INSTALL_WORDS = new Set(['embedded', 'mobileprovision', 'install.end'
 /** The names of VIEW_DEVICE and CLOCK_ZONE it may hold, each only inside a form above or as the type of that one value. */
 const THIS_INSTALL_DEVICE = [...INSTALL_FORMS.slice(0, 4).map((one) => one[1]), /Locale\.HourCycle\.(?:zeroToTwentyThree|oneToTwentyFour)(?![A-Za-z0-9_])/];
 /** The sentence iOS asks with, whole, on its one line of project.yml (R36). */
+/** (c) The sentence iOS asks with when a person saves a shared card to their photos: to add, never to read (rule view.share). */
+const PHOTO_SENTENCE = 'INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "To save the card you share. Snowlight never sees your photos."';
 const LOCATION_SENTENCE = 'INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Snowlight finds the schools near you on your device. Your location is never sent."';
 
 /**
@@ -435,6 +437,7 @@ const NET_IMPORTS = new Map([
   [LIVE_SCHOOL, new Set(['Combine', 'Foundation', 'SnowlightCore'])],
   [SCHOOL_RECORDS, new Set(['Foundation', 'SnowlightCore'])],
   [PHONE_ONLINE, new Set(['Foundation', 'Network'])],
+  [`${NET_DIR}ServerFetcher.swift`, new Set(['Foundation', 'SnowlightCore'])],
 ]);
 const NET_IMPORTS_OTHER = new Set(['Foundation']);
 /**
@@ -526,12 +529,14 @@ const DEVICE_CLOCK_FORMS = [
 const LIVE_ROOT = 'https://viaate.github.io/snowlight-live/v1/';
 const LIVE_SECOND_ROOT = 'https://status.snowlightmap.com/api/live/v1/';
 const LIVE_PATHS = ['live/closings.json', 'predictions/latest.json', 'live/season.json'];
+/** Three the app alone reads: openings of schools, and the weather's two. The site's second root serves them by the list it has. */
+const LIVE_APP_PATHS = ['live/opens.json', 'weather/now.json', 'weather/bus-hour.json'];
 const LIVE_DAY_PATH = 'live/days/{id}.json';
 /** The texts Files/LiveAddress.swift makes the five of, in this order: the day, and the part's number, each between two. */
 /** A widget's: one of the parts the chances are cut into (web/src/data/open-address.ts `partPath` and PREDICTION_PARTS). */
 const LIVE_PART_PATH = 'predictions/parts/{number}.json';
 const LIVE_PARTS = 127;
-const LIVE_PATH_TEXTS = [...LIVE_PATHS, ...LIVE_DAY_PATH.split('{id}'), ...LIVE_PART_PATH.split('{number}')];
+const LIVE_PATH_TEXTS = [...LIVE_PATHS, ...LIVE_APP_PATHS, ...LIVE_DAY_PATH.split('{id}'), ...LIVE_PART_PATH.split('{number}')];
 /** Every literal Net/LiveFetcher.swift may hold: the headers it sets or reads, and its two values. */
 const LIVE_FETCHER_WORDS = new Set(['User-Agent', 'Snowlight', 'Accept-Language', 'en', 'If-None-Match', 'ETag', 'Content-Type', 'Access-Control-Allow-Origin']);
 /** The entries of the network list Net/LiveFetcher.swift may use: its session, its request. */
@@ -1094,6 +1099,17 @@ const CONTACT_LITERAL = /^(?:tel|telprompt|sms|mailto|facetime|facetime-audio):/
  * once, over the text SnowlightCore made for it. No view may hand it anything else, nor open the older one.
  */
 const FORM_SHARE = /ShareLink\s*\(\s*item\s*:\s*share\s*\.\s*text\s*\.\s*drawnString\s*,\s*subject\s*:\s*share\s*\.\s*title\s*\?\s*\.\s*text\s*\)/;
+/**
+ * The one other way (rule view.share), for the school's page alone: the sheet that hands over the card's picture and the same
+ * text, made once; the class iOS asks for the picture, whose answers are the kit's own; and, in Shell/Names.swift, the two
+ * apps that are given the story's shape, asked by name and in no other way.
+ */
+const FORMS_SHARE_CARD = [
+  [/UIActivityViewController\s*\(\s*activityItems\s*:\s*\[\s*SharedCard\s*\(\s*share\s*:\s*share\s*,\s*post\s*:\s*post\s*,\s*story\s*:\s*story\s*\)\s*,\s*share\s*\.\s*text\s*\.\s*drawnString\s*\]\s*,\s*applicationActivities\s*:\s*nil\s*\)/, 1],
+  [/private\s+final\s+class\s+SharedCard\s*:\s*NSObject\s*,\s*UIActivityItemSource\s*\{/, 1],
+  [/func\s+activityViewController(?:PlaceholderItem|LinkMetadata)?\s*\(\s*_\s+sheet\s*:\s*UIActivityViewController\s*(?:,\s*(?:itemForActivityType|subjectForActivityType)\s+activity\s*:\s*UIActivity\s*\.\s*ActivityType\s*\?\s*)?\)/, 4],
+];
+const FORM_STORY_APPS = /static\s+func\s+has\s*\(\s*_\s+activity\s*:\s*UIActivity\s*\.\s*ActivityType\s*\?\s*\)\s*->\s*Bool\s*\{\s*names\s*\.\s*contains\s*\{\s*name\s+in\s+activity\s*==\s*UIActivity\s*\.\s*ActivityType\s*\(\s*name\s*\)\s*\}\s*\}/;
 const SHARE_NAMES = /(?<![A-Za-z0-9_])(?:ShareLink|SharePreview|UIActivityViewController|UIActivityItemSource|UIActivity|Transferable|shareLink)(?![A-Za-z0-9_])/;
 
 /**
@@ -1238,6 +1254,10 @@ const WIDGET_FILES = new Set([WIDGET_LOCK, WIDGET_VIEWS, WIDGET_HOME, WIDGET_NIG
 const WIDGET_PROJECT = 'ios/project-widget.yml';
 const CARD_PROJECT = 'ios/project-card.yml';
 const SHARED_PLACE = `${NET_DIR}SharedPlace.swift`;
+const PICTURE_DIR = 'ios/SnowlightKit/Sources/SnowlightKit/Picture/';
+/** The pictures as the pages draw them, which alone asks whether this build has the shared folder. */
+const SCHOOL_PICTURES = `${PICTURE_DIR}SchoolPictures.swift`;
+const FORM_CAN_KEEP = /^SharedPlace\.folder\(\) != nil(?![^\n])/;
 const LOCK_WIDGETS = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/LockWidgets.swift';
 const NIGHT_FILES = `${NET_DIR}NightFiles.swift`;
 const NIGHT_PICTURES = 'ios/SnowlightKit/Sources/SnowlightKit/Map/NightPictures.swift';
@@ -1323,6 +1343,8 @@ const NIGHT_FORMS = [
   [WIDGET_LOOKS, "        if look == HomeLook.beams {\n            sizes.insert(size)\n        }\n        SharedPlace.put(beams: sizes)\n", "the sizes of the light beams told to the app, that of the one that asks among them", ["sizes.insert(size)\n", "_ = size\n"]],
   [WIDGET_HILL, "        .accessibilityElement(children: .ignore)\n        .accessibilityLabel(entry.glance.nightSpoken.text)\n        .widgetURL(entry.glance.page)\n", "what VoiceOver says, whole, and a tap that opens its school in the app", ["entry.glance.page", "other"]],
   [WIDGET_BEAMS, "        .accessibilityElement(children: .ignore)\n        .accessibilityLabel(entry.glance.nightSpoken.text)\n        .widgetURL(entry.glance.page)\n", "what VoiceOver says, whole, and a tap that opens its school in the app", ["entry.glance.page", "other"]],
+  [SHARED_PLACE, "    static func picture(of school: HomeSchool) -> Data? {\n        guard let folder = SharedPlace.folder() else {\n            return nil\n        }\n        return try? Data(contentsOf: SharedPictures.file(of: school, in: folder))\n    }\n", "a person's own picture of a school read", ["try? Data(contentsOf: SharedPictures.file(of: school, in: folder))", "nil"]],
+  [SHARED_PLACE, "    static func put(picture: Data?, of school: HomeSchool) -> Bool {\n        guard let folder = SharedPlace.folder() else {\n            return false\n        }\n        let file: URL = SharedPictures.file(of: school, in: folder)\n        guard let bytes = picture else {\n            try? FileManager.default.removeItem(at: file)\n            return !FileManager.default.fileExists(atPath: file.path)\n        }\n        try? FileManager.default.createDirectory(at: SharedPictures.folder(in: folder), withIntermediateDirectories: true)\n        return (try? bytes.write(to: file, options: .atomic)) != nil\n    }\n", "and kept or taken away", ["bytes.write(to: file, options: .atomic)", "bytes.write(to: file)"]],
   [WIDGET_HILL, "HillScene(size, share: night.share, ", "the snowflake lit as far as SnowlightCore says", ["night.share", "1"]],
 ];
 WIDGET_FORMS.push(...NIGHT_FORMS.map(([path, text, what, breaks]) => [path, asWritten(text), what, breaks]));
@@ -1350,13 +1372,90 @@ const PRIVACY_FILES = [
   [`${APP}PrivacyInfo.xcprivacy`, PRIVACY_HOLDS + PRIVACY_STORE_HOLDS + PRIVACY_CLOCK_HOLDS],
   [`${CARD}PrivacyInfo.xcprivacy`, PRIVACY_HOLDS + PRIVACY_STORE_HOLDS + PRIVACY_CLOCK_HOLDS],
   [WIDGET_PRIVACY, PRIVACY_HOLDS + PRIVACY_CLOCK_HOLDS],
+  ['ios/Alerts/PrivacyInfo.xcprivacy', PRIVACY_HOLDS],
 ];
 const WIDGET_NAMES = /(?<![A-Za-z0-9_])(?:Widget(?:Kit|Center|Bundle|Family)|TimelineProvider|forSecurityApplicationGroupIdentifier)(?![A-Za-z0-9_])/;
 /** What names either extension in a project file. */
-const WIDGET_IN_PROJECT = /widget|SnowlightCard|project-card|Card\/|URLTypes|app-extension|application-groups|CODE_SIGN_ENTITLEMENTS/i;
+const WIDGET_IN_PROJECT = /widget|SnowlightAlerts|project-alerts|SNOWLIGHT_PUSH|LiveActivities|SnowlightCard|project-card|Card\/|URLTypes|app-extension|application-groups|CODE_SIGN_ENTITLEMENTS/i;
+
+/**
+ * (k) What the app sends, and what it keeps to be able to (alerts and friends). Five files hold it, and each piece of them
+ * that can reach the network, the Keychain, iOS's own word on an age or an address is held here whole, as it is written but
+ * for its comments: [the file, the piece, what it is, changes that break it]. Outside these pieces the files name none of it,
+ * and no other file names any of it at all. A change to one of them is a change here too, with its reason.
+ */
+const SERVER_FETCHER = `${NET_DIR}ServerFetcher.swift`;
+const PHONE_KEYS = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/PhoneKeys.swift';
+const AGE_SHEET = 'ios/SnowlightKit/Sources/SnowlightKit/Age/AgeSheet.swift';
+const SERVER_ADDRESS = 'ios/SnowlightCore/Sources/SnowlightCore/Files/ServerAddress.swift';
+const JOIN_LINK = 'ios/SnowlightCore/Sources/SnowlightCore/Files/JoinLink.swift';
+/** The rule of each. */
+const SENT_RULES = new Map([[SERVER_FETCHER, 'net.server'], [PHONE_KEYS, 'phone.keys'], [AGE_SHEET, 'phone.age'], [SERVER_ADDRESS, 'core.server'], [JOIN_LINK, 'core.card']]);
+/** The kit's two folders that may send a call and hold a key: the alerts and the friends. */
+const SENDERS = ['ios/SnowlightKit/Sources/SnowlightKit/Alerts/', 'ios/SnowlightKit/Sources/SnowlightKit/Friends/'];
+const SENT_TEXTS = [
+  [SERVER_FETCHER, "    static let shared = ServerFetcher()\n\n    private let session: URLSession\n", "the one there is, and its one session", [["private let session", "var session"]]],
+  [SERVER_FETCHER, "    init() {\n        let configuration = URLSessionConfiguration.ephemeral\n        configuration.urlCache = nil\n        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData\n        configuration.httpCookieStorage = nil\n        configuration.httpCookieAcceptPolicy = .never\n        configuration.httpShouldSetCookies = false\n        configuration.urlCredentialStorage = nil\n        session = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)\n    }\n", "a session that keeps nothing, with no cookie, credential or cache, and that follows no redirect", [["        configuration.httpCookieStorage = nil\n", ""], ["delegate: NoRedirect()", "delegate: nil"], [".ephemeral", ".default"], ["        configuration.urlCredentialStorage = nil\n", ""]]],
+  [SERVER_FETCHER, "    deinit {\n        session.invalidateAndCancel()\n    }\n", "its end", [["invalidateAndCancel", "finishTasksAndInvalidate"]]],
+  [SERVER_FETCHER, "    func send(_ call: ServerCall) async -> ServerAnswer {\n        #if DEBUG\n        guard TourPlan.ofThisLaunch == nil else {\n            return ServerAnswer.unreachable\n        }\n        #endif\n        let seconds: Double = 20\n        let address = call.address\n        var request = URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: seconds)\n        request.httpShouldHandleCookies = false\n        request.httpMethod = ServerFetcher.word(for: call.method)\n        request.setValue(\"Snowlight\", forHTTPHeaderField: \"User-Agent\")\n        request.setValue(\"en\", forHTTPHeaderField: \"Accept-Language\")\n        if let body = call.body {\n            request.setValue(\"application/json\", forHTTPHeaderField: \"Content-Type\")\n            request.httpBody = body\n        }\n        if let key = call.key {\n            guard let letters = String(data: key, encoding: .utf8) else {\n                return ServerAnswer.unreachable\n            }\n            request.setValue(\"Bearer \" + letters, forHTTPHeaderField: \"Authorization\")\n        }\n        let asked = request\n        let session = self.session\n        return await withTaskGroup(of: ServerAnswer.self) { group in\n            group.addTask {\n                guard let reply = try? await session.data(for: asked), let answer = reply.1 as? HTTPURLResponse else {\n                    return ServerAnswer.unreachable\n                }\n                return ServerFetcher.answer(answer.statusCode, reply.0)\n            }\n            group.addTask {\n                try? await Task.sleep(for: .seconds(seconds))\n                return ServerAnswer.unreachable\n            }\n            let first = await group.next() ?? ServerAnswer.unreachable\n            group.cancelAll()\n            return first\n        }\n    }\n", "one call of SnowlightCore's sent once as it is, with this app's own two headers, its body and its key, and none on a launch of the picture tour", [["TourPlan.ofThisLaunch == nil", "true"], ["let address = call.address", "let address = other.address"], ["        request.httpShouldHandleCookies = false\n", ""], ["call.key", "call.key ?? other"], ["\"Bearer \" + letters", "\"Bearer \" + letters + name"], ["\"Accept-Language\")\n", "\"Accept-Language\")\n        request.setValue(name, forHTTPHeaderField: \"User-Agent\")\n"], ["let seconds: Double = 20", "let seconds: Double = 90"]]],
+  [SERVER_FETCHER, "    private static func answer(_ status: Int, _ body: Data) -> ServerAnswer {\n        guard body.count <= 65_536, !(300..<400).contains(status) else {\n            return ServerAnswer.unreachable\n        }\n        if (200..<300).contains(status) {\n            return ServerAnswer.ok(body)\n        }\n        return ServerAnswer.refused(status, String(data: body, encoding: .utf8) ?? \"\")\n    }\n", "an answer that is no page of a network that asks for a sign-in", [[", !(300..<400).contains(status)", ""], ["65_536", "65_536_000"]]],
+  [SERVER_FETCHER, "    private static func word(for method: ServerCall.Method) -> String {\n        switch method {\n        case .get:\n            return \"GET\"\n        case .post:\n            return \"POST\"\n        case .put:\n            return \"PUT\"\n        case .delete:\n            return \"DELETE\"\n        }\n    }\n", "the four methods", [["return \"DELETE\"", "return \"GET\""]]],
+  [SERVER_FETCHER, "private final class NoRedirect: NSObject, URLSessionTaskDelegate {\n    func urlSession(\n        _ session: URLSession,\n        task: URLSessionTask,\n        willPerformHTTPRedirection response: HTTPURLResponse,\n        newRequest request: URLRequest,\n        completionHandler: @escaping @Sendable (URLRequest?) -> Void\n    ) {\n        completionHandler(nil)\n    }\n}\n", "the refusal of every redirect", [["completionHandler(nil)", "completionHandler(request)"]]],
+  [PHONE_KEYS, "    func read() -> Data? {\n        PhoneKey.forgetTheLastInstalls()\n        var asked = place\n        asked[kSecReturnData] = true\n        asked[kSecMatchLimit] = kSecMatchLimitOne\n        var found: CFTypeRef?\n        guard SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess else {\n            return nil\n        }\n        return found as? Data\n    }\n", "a key read, once those of an install before this one are gone", [["        PhoneKey.forgetTheLastInstalls()\n", ""]]],
+  [PHONE_KEYS, "    func keep(_ key: Data) -> Bool {\n        PhoneKey.forgetTheLastInstalls()\n        SecItemDelete(place as CFDictionary)\n        var item = place\n        item[kSecValueData] = key\n        item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly\n        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess\n    }\n", "a key kept on this device alone, or not at all", [["AfterFirstUnlockThisDeviceOnly", "AfterFirstUnlock"], ["nil) == errSecSuccess", "nil) != errSecParam"]]],
+  [PHONE_KEYS, "    func forget() {\n        SecItemDelete(place as CFDictionary)\n    }\n", "a key forgotten", [["    func forget() {\n        SecItemDelete(place", "    func forget() {\n        SecItemDelete(other"]]],
+  [PHONE_KEYS, "    static func made() -> Data {\n        ServerKey.letters(of: Data((0..<32).map { _ in UInt8.random(in: UInt8.min...UInt8.max) }))\n    }\n", "a friend's key, 32 random bytes", [["0..<32", "0..<4"]]],
+  [PHONE_KEYS, "    private var place: [CFString: Any] {\n        [kSecClass: kSecClassGenericPassword, kSecAttrService: \"snowlight\", kSecAttrAccount: self == PhoneKey.phone ? \"phone\" : \"friends\"]\n    }\n", "the app's own two places in the Keychain", [["\"snowlight\"", "\"snowlight\", kSecAttrSynchronizable: true"]]],
+  [PHONE_KEYS, "    private static func forgetTheLastInstalls() {\n        let store: UserDefaults = .standard\n        guard InstallMark.isFresh(store) else {\n            return\n        }\n        for key in PhoneKey.allCases {\n            key.forget()\n        }\n        InstallMark.set(in: store)\n    }\n", "both forgotten on a fresh install, which is then marked", [["            key.forget()\n", "            _ = key\n"]]],
+  [AGE_SHEET, "struct PhonesAge: AgeTool {\n    let request: DeclaredAgeRangeAction\n\n    @MainActor func ask() async -> AgeAnswer {\n        guard let response = try? await request(ageGates: AgeAnswer.least) else {\n            return AgeAnswer.unknown\n        }\n        switch response {\n        case .sharing(let range):\n            return AgeAnswer(from: range.lowerBound, to: range.upperBound)\n        case .declinedSharing:\n            return AgeAnswer.unknown\n        @unknown default:\n            return AgeAnswer.unknown\n        }\n    }\n}\n", "iOS asked whether someone is 13 or older, and nothing else", [["ageGates: AgeAnswer.least", "ageGates: 13, 16, 18"]]],
+  [AGE_SHEET, "@MainActor enum Ages {\n    static var answer: AgeAnswer {\n        AgeAnswer.kept(in: store)\n    }\n\n    static func keep(_ answer: AgeAnswer) {\n        answer.keep(in: store)\n    }\n\n    private static let store: UserDefaults = .standard\n}\n", "the answer kept, yes or no", [["answer.keep(in: store)", "store.set(answer)"]]],
+  [AGE_SHEET, "    @Environment(\\.requestAgeRange) private var request\n", "iOS's own question, held by the one view that asks", [["private var request", "var request"]]],
+  [AGE_SHEET, "    private func ask() async {\n        var answer = Ages.answer\n        if answer == AgeAnswer.unknown, AsksAge.asksThePhone {\n            answer = await PhonesAge(request: request).ask()\n        }\n        guard answer == AgeAnswer.unknown, let next = AgeQuestion(at: DeviceClock.wall(), zone: DeviceClock.zone()) else {\n            end(answer)\n            return\n        }\n        said = AgeAnswer.unknown\n        question = next\n        showsQuestion = true\n    }\n", "nobody asked twice, and iOS before the app", [["answer == AgeAnswer.unknown, AsksAge", "AsksAge"]]],
+  [AGE_SHEET, "    private func end(_ answer: AgeAnswer) {\n        Ages.keep(answer)\n        isAsking = false\n        done(answer)\n    }\n", "the answer kept before it is told", [["        Ages.keep(answer)\n", ""]]],
+  [SERVER_ADDRESS, "private let serverRoot = \"https://snowlight-api.claudette-speaking.workers.dev/v1/\"\n", "the one server", [["snowlight-api.claudette-speaking", "other"]]],
+  [SERVER_ADDRESS, "    private init?(_ method: Method, _ path: String, body: Data? = nil, key: Data? = nil) {\n        guard let address = URL(string: serverRoot + path) else {\n            return nil\n        }\n        self.method = method\n        self.address = address\n        self.body = body\n        self.key = key\n    }\n", "an address made below that root alone", [["URL(string: serverRoot + path)", "URL(string: path)"], ["private init?", "public init?"]]],
+  [SERVER_ADDRESS, "    static func phoneNew(_ body: Data) -> ServerCall? {\n        return ServerCall(.post, \"phones\", body: body)\n    }\n\n    static func phoneChange(_ body: Data, key: Data) -> ServerCall? {\n        guard isPhoneKey(key) else {\n            return nil\n        }\n        return ServerCall(.put, \"phones/me\", body: body, key: key)\n    }\n\n    static func phoneGone(key: Data) -> ServerCall? {\n        guard isPhoneKey(key) else {\n            return nil\n        }\n        return ServerCall(.delete, \"phones/me\", key: key)\n    }\n\n\n    static func friendsNew(_ body: Data, key: Data) -> ServerCall? {\n        return friends(.post, \"friends\", body: body, key: key)\n    }\n\n    static func friendsJoin(_ body: Data, key: Data) -> ServerCall? {\n        return friends(.post, \"friends/join\", body: body, key: key)\n    }\n\n    static func friends(on day: LiveDay, key: Data) -> ServerCall? {\n        return friends(.get, \"friends?day=\" + day.text, body: nil, key: key)\n    }\n\n    static func friendsMe(_ body: Data, key: Data) -> ServerCall? {\n        return friends(.put, \"friends/me\", body: body, key: key)\n    }\n\n    static func friendsLook(_ body: Data, key: Data) -> ServerCall? {\n        return friends(.post, \"friends/look\", body: body, key: key)\n    }\n\n    static func friendsCode(key: Data) -> ServerCall? {\n        return friends(.post, \"friends/code\", body: nil, key: key)\n    }\n\n    static func friendsRemove(_ ref: String, key: Data) -> ServerCall? {\n        guard isFriendRef(ref) else {\n            return nil\n        }\n        return friends(.delete, \"friends/members/\" + ref, body: nil, key: key)\n    }\n\n    static func friendsLeave(key: Data) -> ServerCall? {\n        return friends(.delete, \"friends/me\", body: nil, key: key)\n    }\n\n    private static func friends(_ method: Method, _ path: String, body: Data?, key: Data) -> ServerCall? {\n        guard isFriendKey(key) else {\n            return nil\n        }\n        return ServerCall(method, path, body: body, key: key)\n    }\n", "the calls there are", [["\"phones\", body: body", "\"phones?from=app\", body: body"], ["        guard isFriendRef(ref) else {\n            return nil\n        }\n", ""], ["        guard isFriendKey(key) else {\n            return nil\n        }\n", ""], ["\"friends/look\"", "\"events\""]]],
+  [SERVER_ADDRESS, "    public init?(_ body: Data) {\n        guard let fields = JSONValue.read(body)?.fields, case .string(let error)? = fields[\"error\"] else {\n            return nil\n        }\n        self.error = error\n        retryAfter = ServerRefusal.whole(fields[\"retry_after\"]).map { Int64($0) }\n        if case .array(let names)? = fields[\"free\"] {\n            free = names.compactMap { ServerRefusal.whole($0) }\n        } else {\n            free = []\n        }\n    }\n", "what the server says when it refuses", [["\"error\"", "\"message\""]]],
+  [SERVER_ADDRESS, "func isPhoneKey(_ key: Data) -> Bool {\n    let bytes = [UInt8](key)\n    return bytes.count == 66 && bytes[22] == 0x2E && bytes[..<22].allSatisfy(isKeyLetter) && bytes[23...].allSatisfy(isKeyLetter)\n}\n", "the form of a phone's key", [["bytes.count == 66 && ", ""]]],
+  [SERVER_ADDRESS, "func isFriendKey(_ key: Data) -> Bool {\n    return key.count == 43 && key.allSatisfy(isKeyLetter)\n}\n", "the form of a friend's key", [["key.count == 43 && ", ""]]],
+  [SERVER_ADDRESS, "func isFriendRef(_ text: String) -> Bool {\n    let letters = Array(\"23456789bcdfghjkmnpqrstvwxyz\".utf8)\n    let bytes = Array(text.utf8)\n    return bytes.count == 6 && bytes.allSatisfy { letters.contains($0) }\n}\n", "the form of the server's name for a friend", [["bytes.count == 6 && ", ""]]],
+  [JOIN_LINK, "private let joinPage = \"snowlight://join/\"\n", "the address of an invitation in the app", [["snowlight://join/", "https://join/"]]],
+  [JOIN_LINK, "    init?(opened text: String) {\n        guard text.hasPrefix(joinPage) else {\n            return nil\n        }\n        let parts = text.dropFirst(joinPage.count).split(separator: \".\", omittingEmptySubsequences: false).map { String($0) }\n        guard parts.count == 2, isGroupCode(parts[0]), let id = parseSchoolId(parts[1]), id == parts[1] else {\n            return nil\n        }\n        code = parts[0]\n        school = HomeSchool(id: id)\n    }\n", "an invitation taken only in its one form", [["isGroupCode(parts[0]), ", ""], ["parts.count == 2, ", ""]]],
+  [JOIN_LINK, "func isGroupCode(_ text: String) -> Bool {\n    let letters = Array(\"23456789BCDFGHJKMNPQRSTVWXYZ\".utf8)\n    let bytes = Array(text.utf8)\n    return bytes.count == 12 && bytes.allSatisfy { letters.contains($0) }\n}\n", "the form of a group's code", [["bytes.count == 12 && ", ""]]],
+];
+const SENT_FORMS = SENT_TEXTS.map(([path, text, what]) => [path, asWritten(text), what]);
+const sentSpans = (path, swift) => formSpans(swift.uncommented, SENT_FORMS.filter(([file]) => file === path).map((one) => one[1]));
+/** Names that one file may use, in its pieces: [the file, its names, the import that brings them, a sample]. */
+const SENT_NAMES = [
+  [SERVER_FETCHER, /(?<![A-Za-z0-9_])(?:request|asked|session|setValue|httpMethod|httpBody|addValue|contentsOf)(?![A-Za-z0-9_])/, null, null],
+  [PHONE_KEYS, /(?<![A-Za-z0-9_])(?:k?Sec[A-Z][A-Za-z0-9_]*|errSec[A-Za-z0-9_]*|Security)(?![A-Za-z0-9_])/, 'Security', 'let all = SecItemCopyMatching(asked, nil)'],
+  [AGE_SHEET, /(?<![A-Za-z0-9_])(?:DeclaredAgeRange[A-Za-z0-9_]*|AgeRangeService|requestAgeRange|Ages\s*\.\s*keep)(?![A-Za-z0-9_])/, 'DeclaredAgeRange', 'let answer = try await AgeRangeService.shared.requestAgeRange(ageGates: 13)'],
+  [SERVER_ADDRESS, /(?<![A-Za-z0-9_])(?:serverRoot|URL\s*(?:\.\s*init\s*)?\()/, null, null],
+  [JOIN_LINK, /(?<![A-Za-z0-9_])(?:joinPage|URL\s*(?:\.\s*init\s*)?\()/, null, null],
+];
+
+/**
+ * (k) The part of the app that iOS hands an alert to (rule alerts.part): its folder, what it and the app may ask Apple for,
+ * and project-alerts.yml, which adds to project-widget.yml's app this part, those rights and the storm card and no more.
+ */
+const ALERTS = 'ios/Alerts/';
+const ALERTS_PLIST = `${ALERTS}Info.plist`;
+const ALERTS_PRIVACY = `${ALERTS}PrivacyInfo.xcprivacy`;
+const ALERTS_FILES = new Set([`${ALERTS}AlertPart.swift`, ALERTS_PLIST, ALERTS_PRIVACY]);
+const ALERTS_BUNDLE = 'SnowlightAlerts.appex';
+const ALERTS_PROJECT = 'ios/project-alerts.yml';
+const PUSH_RIGHTS = `${APP}Push.entitlements`;
+const PUSH_RIGHTS_HOLDS = 'aps-environment $(SNOWLIGHT_PUSH) com.apple.developer.declared-age-range com.apple.developer.usernotifications.time-sensitive com.apple.security.application-groups group.$(SNOWLIGHT_APP_ID)';
+const ALERTS_PLIST_HOLDS = 'NSExtension NSExtensionPointIdentifier com.apple.usernotifications.service NSExtensionPrincipalClass AlertPart SnowlightGroup group.$(SNOWLIGHT_APP_ID)';
+const ALERTS_APP_LINES = [
+  'include:', '  - project-widget.yml', 'name: SnowlightWithAlerts', 'targets:', '  Snowlight:', '    dependencies:', '      - target: SnowlightAlerts',
+  '    settings:', '      base:', '        CODE_SIGN_ENTITLEMENTS: App/Push.entitlements', '        INFOPLIST_KEY_NSSupportsLiveActivities: "YES"',
+  '      configs:', '        Debug:', '          SNOWLIGHT_PUSH: development', '        Release:', '          SNOWLIGHT_PUSH: production', '  SnowlightAlerts:',
+];
+const FORM_HAS_ALERTS = asWritten(`static let hasAlerts: Bool = { guard let parts = Bundle.main.builtInPlugInsURL else { return false } return (try? parts.appending(component: "${ALERTS_BUNDLE}").checkResourceIsReachable()) == true }()`);
 
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
-const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'SnowlightWithWidget.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
+const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'SnowlightWithWidget.xcodeproj', 'SnowlightWithAlerts.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
 
 const RUNNERS = ['ubuntu-24.04', 'macos-26', 'xcode-27'];
 const ACTIONS = ['actions/checkout@v7', 'actions/setup-node@v7', 'actions/upload-artifact@v7'];
@@ -1380,7 +1479,7 @@ function isOtherWorkflow(path) {
 }
 
 function isViewCode(path) {
-  return path.endsWith('.swift') && (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD) || path.startsWith(WIDGET_DIR)) && !path.includes('/Tour/');
+  return path.endsWith('.swift') && (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD) || path.startsWith(WIDGET_DIR) || path.startsWith(ALERTS)) && !path.includes('/Tour/');
 }
 
 /** The debug tour: the one part of the kit and the app that the words rules leave alone. */
@@ -2012,6 +2111,8 @@ function checkTree(files, banned) {
 
     // (c) Who may read the live files and the site's, the debug tour's files included (rule net.caller).
     if (isViewCode(path) || isTourCode(path)) checkCallers(path, swift, hit);
+    // (k) What is sent, and what is kept to be able to (rules net.server, phone.keys, phone.age, core.server, core.card).
+    if (isViewCode(path) || isTourCode(path) || path.startsWith(CORE)) checkSent(path, swift, hit);
     if (isViewCode(path) || isTourCode(path) || path.startsWith(CORE)) checkSharing(path, swift, hit);
 
     if (isViewCode(path)) {
@@ -2023,7 +2124,9 @@ function checkTree(files, banned) {
         if (path === THIS_INSTALL && !literal.interpolated && THIS_INSTALL_WORDS.has(literal.value)) {
           continue;
         }
-        if (path === THIS_APP && !literal.interpolated && literal.value === CARD_BUNDLE) continue;
+        if (path === THIS_APP && !literal.interpolated && [CARD_BUNDLE, ALERTS_BUNDLE].includes(literal.value)) continue;
+        // (k) What is sent and kept: the literals of the pieces, each held whole.
+        if (SENT_RULES.has(path) && !literal.interpolated && isInSent(path, swift, literal.line)) continue;
         // (i) The widgets' own name in iOS, and the line of the Info.plist that names the shared folder.
         if (path === WIDGET_LOCK && !literal.interpolated && literal.value === WIDGET_KIND) continue;
         if (path === WIDGET_HOME && !literal.interpolated && [WIDGET_HOME_KIND, WIDGET_HOME_WORD, WIDGET_LOOK_WORDS.get('homeLook')].includes(literal.value)) continue;
@@ -2080,7 +2183,7 @@ function checkTree(files, banned) {
           hit('words.drawn', path, found.line, 'drawnString outside Shell/Shown.swift');
         }
       }
-      const sharedForms = formSpans(swift.uncommented, WIDGET_FORMS.filter(([file]) => file === path).map((one) => one[1]));
+      const sharedForms = [...formSpans(swift.uncommented, WIDGET_FORMS.filter(([file]) => file === path).map((one) => one[1])), ...sentSpans(path, swift)];
       for (const [pattern, what] of VIEW_SYSTEM_WORDS) {
         for (const found of matches(swift.code, pattern)) {
           // (i) The two words the editor of the Home Screen's widget takes from iOS's own kind of text.
@@ -2115,10 +2218,12 @@ function checkTree(files, banned) {
       // (g) Shell/ThisInstall.swift names the bundle, the locale and .current inside its forms only.
       const installForms = path === THIS_INSTALL ? formSpans(swift.uncommented, THIS_INSTALL_DEVICE) : [];
       // (j) The part in Messages, and the kit's look for it, name the bundle, an address and the store inside their forms only.
-      if (path === THIS_APP) installForms.push(...formSpans(swift.uncommented, [FORM_HAS_CARD]));
+      if (path === THIS_APP) installForms.push(...formSpans(swift.uncommented, [FORM_HAS_CARD, FORM_HAS_ALERTS]));
       if (path.startsWith(CARD)) installForms.push(...formSpans(swift.uncommented, CARD_FORMS.filter(([file]) => file === path).map((one) => one[1])));
       // (i) And the widgets, with the folder they share with the app.
       installForms.push(...formSpans(swift.uncommented, WIDGET_FORMS.filter(([file]) => file === path).map((one) => one[1])));
+      // (k) And what is sent and kept, inside its pieces.
+      installForms.push(...sentSpans(path, swift));
       for (const [pattern, what] of [...CLOCK_ZONE, ...VIEW_DEVICE]) {
         if (STORE_FILES.has(path) && what === SETTINGS_STORE) continue;
         if (path === THIS_PHONE && what === THIS_PHONE_READS) continue;
@@ -2155,6 +2260,7 @@ function checkTree(files, banned) {
       }
       if (path === LIVE_FETCHER) checkLiveFetcher(path, swift, hit);
       else if (path === SITE_FETCHER) checkSiteFetcher(path, swift, hit);
+      else if (path === SERVER_FETCHER) checkSentNetwork(path, swift, 'view.network', hit);
       else if (path === PHONE_ONLINE) checkPhoneOnline(path, swift, hit);
       else if (path === KEPT_FILES) checkKeptFiles(path, swift, hit);
       else if (path === MAP_ENGINE) checkMapEngine(path, swift, hit);
@@ -2175,7 +2281,7 @@ function checkTree(files, banned) {
       checkUnsafe(path, swift, hit);
     }
 
-    if (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD) || path.startsWith(WIDGET_DIR)) {
+    if (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD) || path.startsWith(WIDGET_DIR) || path.startsWith(ALERTS)) {
       // (b) The kit and the app see SnowlightCore only through what it makes public.
       for (const found of matches(swift.code, PRIVATE_IMPORT)) {
         hit('view.import', path, found.line, `${found.text}: an attribute that sees past what SnowlightCore makes public`);
@@ -2222,12 +2328,13 @@ function checkTree(files, banned) {
         for (const found of matches(swift.code, pattern)) hit('core.device', path, found.line, `the machine: ${what}`);
       }
       checkMachinePaths(path, swift, 'core.device', hit);
-      // (c), (j) Five files of SnowlightCore make addresses, each in its own forms.
+      // (c), (j), (k) Six files of SnowlightCore make addresses, each in its own forms, and one reads an invitation's.
       if (path === SITE_FILES) checkSiteFiles(path, swift, hit);
       else if (path === LIVE_ADDRESS) checkLiveAddress(path, swift, hit);
       else if (path === SCHOOL_LINK) checkSchoolLink(path, swift, hit);
       else if (path === SITE_PAGES) checkSitePages(path, swift, files, hit);
       else if (path === CARD_LINK) checkCardLink(path, swift, hit);
+      else if (path === SERVER_ADDRESS || path === JOIN_LINK) checkSentNetwork(path, swift, 'core.network', hit);
       else checkNetwork(path, swift, 'core.network', hit);
       checkUnsafe(path, swift, hit);
       for (const [pattern, what] of CORE_FORMATTER) {
@@ -2294,6 +2401,7 @@ function checkTree(files, banned) {
   checkDuoWindow(files, hit);
   checkWidget(files, hit);
   checkCard(files, hit);
+  checkAlertsPart(files, hit);
   checkLocationSentence(files, hit);
   checkAppWords(files, banned, hit);
   checkFamilies(files, hit);
@@ -2378,6 +2486,8 @@ function checkLocationSentence(files, hit) {
     else hit('map.location', 'ios/project.yml', index + 1, `'${line.trim()}' is not the app's one location line (${LOCATION_SENTENCE})`);
   });
   if (held !== 1) hit('map.location', 'ios/project.yml', 0, `the sentence iOS asks for the phone's place with is there ${held} times, not once: ${LOCATION_SENTENCE}`);
+  const photos = lines.map((line) => line.trim()).filter((line) => /NSPhotoLibrary/.test(line));
+  if (photos.length !== 1 || photos[0] !== PHOTO_SENTENCE) hit('view.share', 'ios/project.yml', 0, `the photos are asked for with '${photos.join("', '")}', not with the one line ${PHOTO_SENTENCE}`);
 }
 
 /** The app's one orientation line in project.yml: upright alone. The Duo's inner screen does not
@@ -2403,7 +2513,7 @@ function checkDuoWindow(files, hit) {
 function checkWidget(files, hit) {
   for (const [path, text] of files) {
     if (path.startsWith(WIDGET_DIR) && !WIDGET_FILES.has(path)) hit('widget.lock', path, 0, `the widgets' folder holds ${[...WIDGET_FILES].map((one) => one.slice(WIDGET_DIR.length)).join(', ')} and no other file`);
-    if (path.endsWith('.entitlements') && path !== WIDGET_GROUP) hit('widget.lock', path, 0, "an entitlements file that is not the widgets' own: the app alone asks for none");
+    if (path.endsWith('.entitlements') && path !== WIDGET_GROUP && path !== PUSH_RIGHTS) hit('widget.lock', path, 0, "an entitlements file that is neither the widgets' own nor what the app asks for with alerts");
     if (typeof text !== 'string') continue;
     if (path.endsWith('.swift') && (path.startsWith(KIT) || path.startsWith(APP) || path.startsWith(CARD))) {
       const swift = readSwift(text);
@@ -2417,7 +2527,14 @@ function checkWidget(files, hit) {
         for (const found of matches(swift.code, /(?<![A-Za-z0-9_])NightFiles(?![A-Za-z0-9_])/)) hit('widget.lock', path, found.line, "the Home Screen's pictures, used outside Net/NightFiles.swift and Map/NightPictures.swift");
       }
       if (path !== SHARED_PLACE && path !== KEPT_FILES && path !== LOCK_WIDGETS && path !== NIGHT_FILES) {
-        for (const found of matches(swift.code, /(?<![A-Za-z0-9_])SharedPlace(?![A-Za-z0-9_])/)) hit('widget.lock', path, found.line, 'the folder shared with the widgets, used outside Net/KeptFiles.swift and Shell/LockWidgets.swift');
+        for (const found of matches(swift.code, /(?<![A-Za-z0-9_])SharedPlace(?![A-Za-z0-9_])/)) {
+          // A person's own picture of a school is read wherever it is drawn, and put there by Settings' one row.
+          const rest = swift.code.slice(found.match.index);
+          if (/^SharedPlace\.picture\(of:/.test(rest) || (path.startsWith(PICTURE_DIR) && /^SharedPlace\.put\(picture:/.test(rest))) continue;
+          // And whether there is a folder to keep one in, for the one store of them.
+          if (path === SCHOOL_PICTURES && FORM_CAN_KEEP.test(rest)) continue;
+          hit('widget.lock', path, found.line, 'the folder shared with the widgets, used outside Net/KeptFiles.swift and Shell/LockWidgets.swift');
+        }
       }
     }
   }
@@ -2594,6 +2711,83 @@ function checkCardLink(path, swift, hit) {
   checkForms(path, swift, CARD_LINK_FORMS, [], 'core.card', hit);
 }
 
+/** (k) Whether a line lies in one of a file's pieces. */
+function isInSent(path, swift, line) {
+  return sentSpans(path, swift).some(([from, to]) => line >= lineAt(swift.uncommented, from) && line <= lineAt(swift.uncommented, to - 1));
+}
+
+/** (k) A file that makes or sends a call names the network inside its pieces alone. */
+function checkSentNetwork(path, swift, rule, hit) {
+  const spans = sentSpans(path, swift);
+  for (const [pattern, what] of NETWORK) {
+    for (const found of matches(swift.code, pattern)) {
+      if (!spans.some(([from, to]) => found.match.index >= from && found.match.index < to)) hit(rule, path, found.line, `the network: ${what}`);
+    }
+  }
+}
+
+/** (k) Each piece once in its file and its names nowhere else (SENT_TEXTS, SENT_NAMES); who may send a call and hold a key. */
+function checkSent(path, swift, hit) {
+  const own = SENT_RULES.get(path);
+  const spans = own === undefined ? [] : sentSpans(path, swift);
+  if (own !== undefined) {
+    for (const [file, form, what] of SENT_FORMS) {
+      if (file !== path) continue;
+      const there = formSpans(swift.uncommented, [form]).length;
+      if (there !== 1) hit(own, path, 0, `${there} times, not once, as tools/check-ios.mjs has it (SENT_TEXTS): ${what}`);
+    }
+    for (const literal of swift.literals) {
+      if (literal.interpolated || !isInSent(path, swift, literal.line)) hit(own, path, literal.line, `"${literal.value}" outside the pieces of this file that may hold text`);
+    }
+  }
+  for (const [file, names, module, sample] of SENT_NAMES) {
+    if (file !== path && sample === null) continue;
+    for (const found of matches(swift.code, names)) {
+      if (file === path && spans.some(([from, to]) => found.match.index >= from && found.match.index < to)) continue;
+      if (file === path && found.text === module && /import\s+$/.test(swift.code.slice(0, found.match.index))) continue;
+      hit(SENT_RULES.get(file), path, found.line, `${found.text}: ${file === path ? 'outside the pieces of this file that may name it' : `only ${file} may name it`}`);
+    }
+  }
+  if (path.startsWith(CORE) || SENDERS.some((folder) => path.startsWith(folder))) return;
+  if (path !== SERVER_FETCHER) {
+    for (const found of matches(swift.code, /(?<![A-Za-z0-9_])ServerFetcher(?![A-Za-z0-9_])/)) hit('net.caller', path, found.line, "ServerFetcher: what is sent to the app's server is sent by the kit's Alerts/ and Friends/ alone");
+  }
+  if (path !== PHONE_KEYS) {
+    for (const found of matches(swift.code, /(?<![A-Za-z0-9_])PhoneKey(?![A-Za-z0-9_])/)) hit('phone.keys', path, found.line, "PhoneKey: the keys are read by the kit's Alerts/ and Friends/ alone");
+  }
+}
+
+/** (k) Rule alerts.part. */
+function checkAlertsPart(files, hit) {
+  for (const path of files.keys()) {
+    if (path.startsWith(ALERTS) && !ALERTS_FILES.has(path)) hit('alerts.part', path, 0, `the alerts' folder holds ${[...ALERTS_FILES].map((one) => one.slice(ALERTS.length)).join(', ')} and no other file`);
+  }
+  for (const [path, whole, what] of [
+    [PUSH_RIGHTS, PUSH_RIGHTS_HOLDS, 'what the app asks Apple for'],
+    [ALERTS_PLIST, ALERTS_PLIST_HOLDS, "the alerts' part, which asks for no permission"],
+  ]) {
+    const text = files.get(path);
+    if (typeof text !== 'string') continue;
+    const said = text.replace(/<[^>]*>/g, ' ').trim().replace(/\s+/g, ' ');
+    if (said !== whole) hit('alerts.part', path, 0, `it holds '${said}', not ${what} ('${whole}')`);
+  }
+  const app = files.get(THIS_APP);
+  if (typeof app === 'string' && formSpans(readSwift(app).uncommented, [FORM_HAS_ALERTS]).length !== 1) {
+    hit('alerts.part', THIS_APP, 0, `it looks for ${ALERTS_BUNDLE} inside the app in one form`);
+  }
+  if (typeof files.get(ALERTS_PROJECT) !== 'string') return;
+  const lines = withoutComments(ALERTS_PROJECT, files.get(ALERTS_PROJECT)).split('\n').map((line) => line.trimEnd()).filter((line) => line !== '');
+  ALERTS_APP_LINES.forEach((line, index) => {
+    if (lines[index] !== line) hit('alerts.part', ALERTS_PROJECT, 0, `line ${index + 1} without its comments is '${lines[index] ?? ''}', not '${line}': it adds to the app the part for alerts, its rights and the storm card alone`);
+  });
+  for (const line of lines.slice(ALERTS_APP_LINES.length)) {
+    if (!line.startsWith('    ')) hit('alerts.part', ALERTS_PROJECT, 0, `'${line.trim()}': another target, a scheme or a setting of the whole project after the alerts' part`);
+    if (/INFOPLIST_KEY_NS/.test(line)) hit('alerts.part', ALERTS_PROJECT, 0, `'${line.trim()}': the alerts' part asks for no permission`);
+    if (/package: SnowlightKit/.test(line)) hit('alerts.part', ALERTS_PROJECT, 0, `'${line.trim()}': the whole kit, with the map's engine, in the alerts' part`);
+    if (/ENTITLEMENTS/.test(line) && line.trim() !== 'CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements') hit('alerts.part', ALERTS_PROJECT, 0, `'${line.trim()}': the alerts' part shares the widgets' folder and is allowed nothing else`);
+  }
+}
+
 /** (j) Rule card.extension. */
 function checkCard(files, hit) {
   for (const [path, text] of files) {
@@ -2634,10 +2828,18 @@ function checkSharing(path, swift, hit) {
   }
   const spans = path === SHOWN ? formSpans(swift.code, [FORM_SHARE]) : [];
   if (spans.length > 1) hit('view.share', path, 0, `the share sheet is opened ${spans.length} times in Shell/Shown.swift, not once`);
+  if (path === SHOWN) {
+    for (const [form, most] of FORMS_SHARE_CARD) {
+      const held = formSpans(swift.code, [form]);
+      if (held.length > most) hit('view.share', path, 0, `a part of the school's card is handed over ${held.length} times in Shell/Shown.swift, not ${most}`);
+      spans.push(...held);
+    }
+  }
+  if (path === NAMES) spans.push(...formSpans(swift.code, [FORM_STORY_APPS]));
   for (const found of matches(swift.code, SHARE_NAMES)) {
     const at = found.match.index;
     if (!spans.some(([from, to]) => at >= from && at < to)) {
-      hit('view.share', path, found.line, `${found.text} outside its one form in Shell/Shown.swift, ShareLink(item: share.text.drawnString, subject: share.title?.text)`);
+      hit('view.share', path, found.line, `${found.text} outside its one form in Shell/Shown.swift, ShareLink(item: share.text.drawnString, subject: share.title?.text), and the school's card's (FORMS_SHARE_CARD)`);
     }
   }
 }
@@ -2848,6 +3050,11 @@ function checkLiveSite(files, hit) {
   const days = String.raw`live\/days\/\d{4}-\d{2}-\d{2}\.json`;
   if (served === null || !served[1].split('|').includes(days)) {
     hit('net.site', SITE_LIVE.proxy, 0, `the second live root does not say that it serves a day's file (LIVE_PATHS: ${days})`);
+  }
+  // Its list has some paths with a choice of names in them, "weather\\/(?:now|bus-hour)": each path is tried whole.
+  const list = served === null ? null : new RegExp(`^(?:${served[1]})$`);
+  for (const path of LIVE_APP_PATHS) {
+    if (list === null || !list.test(path)) hit('net.site', SITE_LIVE.proxy, 0, `the second live root does not serve ${path}, which Files/LiveAddress.swift names`);
   }
 }
 
@@ -3968,6 +4175,12 @@ const LIVE_ADDRESS_CLEAN = [
   '        return "predictions/latest.json"',
   '    case .season:',
   '        return "live/season.json"',
+  '    case .opens:',
+  '        return "live/opens.json"',
+  '    case .weatherNow:',
+  '        return "weather/now.json"',
+  '    case .busHour:',
+  '        return "weather/bus-hour.json"',
   '    case .day(let day):',
   '        return "live/days/" + day.text + ".json"',
   '    case .part(let part):',
@@ -4080,14 +4293,15 @@ const SITE_FILES_CLEAN = 'import Foundation\nprivate let siteDataFolder = "https
 const PREVIEW_CLEAN = "      - working-directory: web\n        env:\n          VITE_SNOWLIGHT_LIVE_ROOT: ${{ vars.SNOWLIGHT_LIVE_ROOT || 'https://viaate.github.io/snowlight-live/v1/' }}\n          VITE_SNOWLIGHT_LIVE_FALLBACK: ${{ vars.SNOWLIGHT_LIVE_FALLBACK || ((vars.SNOWLIGHT_LIVE_ROOT == '' || vars.SNOWLIGHT_LIVE_ROOT == 'https://viaate.github.io/snowlight-live/v1/') && 'https://status.snowlightmap.com/api/live/v1/' || '') }}\n";
 const FILES_TS_CLEAN = 'const LIVE_PATHS: ReadonlySet<string> = new Set([\n  LIVE_CLOSINGS_PATH,\n  PUBLISHED_PATHS.predictions,\n  PUBLISHED_PATHS.liveSeason,\n]);\n';
 const PROXY_CLEAN = String.raw`export const LIVE_PATHS =
-  /^(?:live\/closings\.json|predictions\/latest\.json|live\/season\.json|live\/days\/\d{4}-\d{2}-\d{2}\.json|flights\/latest\.json)$/;
+  /^(?:live\/closings\.json|predictions\/latest\.json|live\/season\.json|live\/opens\.json|weather\/(?:now|bus-hour)\.json|live\/days\/\d{4}-\d{2}-\d{2}\.json|flights\/latest\.json)$/;
 `;
 const CONFIG_TS_CLEAN = "export const LIVE_CLOSINGS_PATH = 'live/closings.json';\n";
 const GENERATED_CLEAN = "export const PUBLISHED_PATHS = {\n  closings: 'live/closings.json',\n  covered: 'live/covered.json',\n  liveDay: 'live/days/{id}.json',\n  liveSeason: 'live/season.json',\n  predictions: 'predictions/latest.json',\n} as const;\n";
 
-const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
+const PROJECT_CLEAN = `settings:\n  # CODE_SIGN_IDENTITY: Apple Development\n  CODE_SIGN_IDENTITY: "-"\n  DEVELOPMENT_TEAM: $(SNOWLIGHT_TEAM)\n  ${LOCATION_SENTENCE}\n  ${PHOTO_SENTENCE}\n  ${ORIENTATION_LINE}\n`;
 /** Shell/Shown.swift, with the one share sheet and the one notice's words. */
-const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\nextension ShownText {\n' + nightForms(SHOWN) + '}\n';
+const SHARE_CARD_SHEET = 'UIActivityViewController(activityItems: [SharedCard(share: share, post: post, story: story), share.text.drawnString], applicationActivities: nil)';
+const SHOWN_CLEAN = 'import SwiftUI\nimport UserNotifications\nextension ShownText {\n    var text: Text { Text(verbatim: drawnString) }\n}\nstruct ShareSchool: View {\n    let share: SchoolShare\n    let label: Image\n    var body: some View {\n        ShareLink(item: share.text.drawnString, subject: share.title?.text) {\n            label\n        }\n    }\n}\nfunc open(_ share: SchoolShare, post: UIImage, story: UIImage) -> UIViewController {\n    ' + SHARE_CARD_SHEET + '\n}\nprivate final class SharedCard: NSObject, UIActivityItemSource {\n    func activityViewControllerPlaceholderItem(_ sheet: UIActivityViewController) -> Any {\n        post\n    }\n}\nfunc giveNoticeWords(to content: UNMutableNotificationContent, from text: ShownText) {\n    content.body = text.drawnString\n}\nextension ShownText {\n' + nightForms(SHOWN) + '}\n';
 /** The clean files of the widgets' project. */
 /** (j) The live card's files: the least that holds each form once. */
 const CARD_LINK_CLEAN = [
@@ -4144,7 +4358,20 @@ const CARD_CLEAN = new Map([
 ]);
 const CARD_PLIST_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>NSExtension</key>\n\t<dict>\n\t\t<key>NSExtensionPointIdentifier</key>\n\t\t<string>com.apple.message-payload-provider</string>\n\t\t<key>NSExtensionPrincipalClass</key>\n\t\t<string>CardViewController</string>\n\t</dict>\n</dict>\n</plist>\n';
 const CARD_OPENS_CLEAN = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Viewer</string>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>school</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>snowlight</string>\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n\t<key>SnowlightGroup</key>\n\t<string>group.$(SNOWLIGHT_APP_ID)</string>\n</dict>\n</plist>\n';
-const THIS_APP_CLEAN = `import Foundation\n\nenum ThisApp {\n    static let hasCard: Bool = {\n        guard let parts = Bundle.main.builtInPlugInsURL else {\n            return false\n        }\n        return (try? parts.appending(component: "${CARD_BUNDLE}").checkResourceIsReachable()) == true\n    }()\n}\n`;
+const THIS_APP_CLEAN = `import Foundation\n\nenum ThisApp {\n    static let hasCard: Bool = {\n        guard let parts = Bundle.main.builtInPlugInsURL else {\n            return false\n        }\n        return (try? parts.appending(component: "${CARD_BUNDLE}").checkResourceIsReachable()) == true\n    }()\n    static let hasAlerts: Bool = {\n        guard let parts = Bundle.main.builtInPlugInsURL else {\n            return false\n        }\n        return (try? parts.appending(component: "${ALERTS_BUNDLE}").checkResourceIsReachable()) == true\n    }()\n}\n`;
+/** (k) The clean files of what is sent and kept: their imports, and their pieces one after another. */
+const SENT_CLEAN = new Map([
+  [SERVER_FETCHER, ['import Foundation\nimport SnowlightCore\n']], [PHONE_KEYS, ['import Foundation\nimport Security\nimport SnowlightCore\n']],
+  [AGE_SHEET, ['import DeclaredAgeRange\nimport SnowlightCore\nimport SwiftUI\n']], [SERVER_ADDRESS, ['import Foundation\n']], [JOIN_LINK, ['import Foundation\n']],
+].map(([path, [imports]]) => [path, imports + SENT_TEXTS.filter(([file]) => file === path).map((one) => one[1]).join('\n')]));
+const plistOf = (words) => `<plist version="1.0">${words.split(' ').map((word) => `<string>${word}</string>`).join('')}</plist>\n`;
+const ALERTS_CLEAN = new Map([
+  [`${ALERTS}AlertPart.swift`, 'import UserNotifications\n\n@objc(AlertPart)\nfinal class AlertPart: UNNotificationServiceExtension {\n}\n'],
+  [ALERTS_PLIST, plistOf(ALERTS_PLIST_HOLDS)],
+  [ALERTS_PRIVACY, plistOf(PRIVACY_HOLDS)],
+  [PUSH_RIGHTS, plistOf(PUSH_RIGHTS_HOLDS)],
+  [ALERTS_PROJECT, `# alerts\n${ALERTS_APP_LINES.join('\n')}\n    type: app-extension\n    settings:\n      base:\n        CODE_SIGN_ENTITLEMENTS: Widget/AppGroup.entitlements\n`],
+]);
 /** The widgets' own files as they are: each form is broken in them. */
 const WIDGET_CLEAN = new Map([
   [WIDGET_LOCK, 'import SnowlightCore\nimport SwiftUI\nimport WidgetKit\n\nstruct LockWidget: Widget {\n    var body: some WidgetConfiguration {\n        StaticConfiguration(kind: "snowlight.lock", provider: LockProvider()) { entry in\n            LockFace(glance: entry.glance)\n        }\n        .configurationDisplayName(Glance.name.text)\n        .description(Glance.about.text)\n        .supportedFamilies([.accessoryCircular, .accessoryRectangular])\n    }\n}\nfunc hand(_ plan: GlancePlan, _ again: Date?, _ completion: @escaping (Timeline<LockEntry>) -> Void) {\n    completion(Timeline(entries: plan.entries.map { LockEntry($0) }, policy: again.map { TimelineReloadPolicy.after($0) } ?? TimelineReloadPolicy.never))\n}\nprivate func moment(_ milliseconds: Int64) -> Date {\n    Date(timeIntervalSince1970: Double(milliseconds) * 0.001)\n}\n'],
@@ -4262,6 +4489,8 @@ const CLEAN = new Map([
   [THIS_INSTALL, THIS_INSTALL_CLEAN],
   [CARD_LINK, CARD_LINK_CLEAN],
   ...CARD_CLEAN,
+  ...SENT_CLEAN,
+  ...ALERTS_CLEAN,
   [CARD_PLIST, CARD_PLIST_CLEAN],
   [CARD_OPENS, CARD_OPENS_CLEAN],
   [THIS_APP, THIS_APP_CLEAN],
@@ -5114,6 +5343,44 @@ for (const [path, , what, [old, made]] of WIDGET_FORMS) {
 for (const [path, , what, [old, made]] of CARD_FORMS) {
   SAMPLES.push({ name: `in ${path}, ${made === '' ? `no ${old.trim()}` : made}`, rules: ['card.extension'], says: what, files: [[path, altered(CARD_CLEAN.get(path), old, made)]] });
 }
+for (const [path, , what, breaks] of SENT_TEXTS) {
+  for (const [old, made] of breaks) {
+    SAMPLES.push({ name: `in ${path}, ${made.trim() === '' ? `no ${old.trim()}` : made.trim()}`, rules: [SENT_RULES.get(path)], says: what, files: [[path, altered(SENT_CLEAN.get(path), old, made)]] });
+  }
+}
+for (const [path, , , sample] of SENT_NAMES) {
+  if (sample === null) continue;
+  SAMPLES.push(
+    { name: `${sample}, in a view`, rules: [SENT_RULES.get(path)], files: [[VIEW, view(sample)]] },
+    { name: `${sample}, once more in ${path}`, rules: [SENT_RULES.get(path)], files: [[path, `${SENT_CLEAN.get(path)}${sample}\n`]] },
+  );
+}
+SAMPLES.push(
+  { name: 'a second session in Net/ServerFetcher.swift', rules: ['view.network'], files: [[SERVER_FETCHER, `${SENT_CLEAN.get(SERVER_FETCHER)}let other = URLSession.shared\n`]] },
+  { name: 'an address in Net/ServerFetcher.swift', rules: ['net.server'], files: [[SERVER_FETCHER, `${SENT_CLEAN.get(SERVER_FETCHER)}let other = "https://example.com/"\n`]] },
+  { name: 'a print in Net/ServerFetcher.swift', rules: ['net.log'], files: [[SERVER_FETCHER, `${SENT_CLEAN.get(SERVER_FETCHER)}func say() {\n    print(1)\n}\n`]] },
+  { name: 'a call sent by a view of another part', rules: ['net.caller'], files: [[VIEW, view('let sent = ServerFetcher.shared')]] },
+  { name: 'a call sent by the debug tour', rules: ['net.caller'], files: [[TOUR, '#if DEBUG\nlet sent = ServerFetcher.shared\n#endif\n']] },
+  { name: 'a call sent by the live card', rules: ['net.caller'], files: [[CARD_STORE, `${CARD_CLEAN.get(CARD_STORE)}let sent = ServerFetcher.shared\n`]] },
+  { name: 'a key read by a view of another part', rules: ['phone.keys'], files: [[VIEW, view('let key = PhoneKey.friends.read()')]] },
+  { name: 'a second address in Files/ServerAddress.swift', rules: ['core.server'], files: [[SERVER_ADDRESS, `${SENT_CLEAN.get(SERVER_ADDRESS)}private let other = "https://example.com/v1/"\n`]] },
+  { name: 'a URL made once more in Files/ServerAddress.swift', rules: ['core.server', 'core.network'], files: [[SERVER_ADDRESS, `${SENT_CLEAN.get(SERVER_ADDRESS)}let other = URL(string: name)\n`]] },
+  { name: "the server's address in another file of SnowlightCore", rules: ['core.network'], files: [[CORE_FILE, core('let root = "https://snowlight-api.claudette-speaking.workers.dev/v1/"')]] },
+  { name: "another address in Files/JoinLink.swift", rules: ['core.card'], files: [[JOIN_LINK, `${SENT_CLEAN.get(JOIN_LINK)}private let other = "https://example.com/"\n`]] },
+  { name: "another file in the alerts' folder", rules: ['alerts.part'], files: [[`${ALERTS}Other.swift`, 'import Foundation\n']] },
+  { name: "words written in the alerts' part", rules: ['words.literal'], files: [[`${ALERTS}AlertPart.swift`, `${ALERTS_CLEAN.get(`${ALERTS}AlertPart.swift`)}let line = "Closed"\n`]] },
+  { name: "a request in the alerts' part", rules: ['view.network'], files: [[`${ALERTS}AlertPart.swift`, `${ALERTS_CLEAN.get(`${ALERTS}AlertPart.swift`)}let other = URLSession.shared\n`]] },
+  { name: 'one more right for the app', rules: ['alerts.part'], says: 'what the app asks Apple for', files: [[PUSH_RIGHTS, plistOf(`${PUSH_RIGHTS_HOLDS} com.apple.developer.healthkit`)]] },
+  { name: "a permission asked for by the alerts' part", rules: ['alerts.part'], says: 'which asks for no permission', files: [[ALERTS_PLIST, plistOf(`NSContactsUsageDescription Friends ${ALERTS_PLIST_HOLDS}`)]] },
+  { name: "the alerts' project without its part", rules: ['alerts.part'], files: [[ALERTS_PROJECT, altered(ALERTS_CLEAN.get(ALERTS_PROJECT), '  SnowlightAlerts:\n', '')]] },
+  { name: "the alerts' part with the app's own rights", rules: ['alerts.part'], files: [[ALERTS_PROJECT, altered(ALERTS_CLEAN.get(ALERTS_PROJECT), 'Widget/AppGroup.entitlements', 'App/Push.entitlements')]] },
+  { name: 'the alerts in the plain project', rules: ['widget.lock'], files: [['ios/project.yml', 'targets:\n  SnowlightAlerts:\n    platform: iOS\n']] },
+  { name: 'the part for alerts looked for under another name', rules: ['alerts.part', 'words.literal'], files: [[THIS_APP, altered(THIS_APP_CLEAN, ALERTS_BUNDLE, 'Other.appex')]] },
+  { name: 'the shared folder asked for by the pictures in another way', rules: ['widget.lock'], files: [[SCHOOL_PICTURES, view('let folder = SharedPlace.folder() != nil ? more : none')]] },
+  { name: 'whether the shared folder is there, asked by another file of the pictures', rules: ['widget.lock'], files: [[`${PICTURE_DIR}PicturePicker.swift`, view('let canKeep = SharedPlace.folder() != nil')]] },
+  { name: "a school's picture put there by another view", rules: ['widget.lock'], files: [[VIEW, view('let kept = SharedPlace.put(picture: nil, of: school)')]] },
+  { name: 'a second root that does not serve the openings', rules: ['net.site'], says: 'live/opens.json', files: [[SITE_LIVE.proxy, altered(PROXY_CLEAN, 'live\\/opens\\.json|', '')]] },
+);
 for (const [, what, example] of CARD_NEVER) {
   SAMPLES.push({ name: `in the live card: ${what}`, rules: ['card.extension'], says: what, files: [[CARD_CONTROLLER, altered(CARD_CLEAN.get(CARD_CONTROLLER), '        address = message\n', `        address = message\n        ${example}\n`)]] });
 }
@@ -5147,8 +5414,14 @@ SAMPLES.push(
   { name: 'a call in another file of SnowlightCore', rules: ['core.link'], files: [[CORE_FILE, core('let call = "tel:+1" + digits')]] },
   { name: 'a mail in the names file', rules: ['core.link', 'words.names'], files: [[NAMES, 'enum MailName {\n    static let ours = "mailto:someone"\n}\n']] },
   { name: 'the share sheet opened by another view', rules: ['view.share'], files: [[VIEW, view('ShareLink(item: image, preview: preview)')]] },
+  { name: 'all the photos asked for', rules: ['view.share'], files: [[PROJECT, `${PROJECT_CLEAN}  INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "To look"\n`]] },
+  { name: 'no sentence for saving a shared card', rules: ['view.share'], files: [[PROJECT, PROJECT_CLEAN.replace(`  ${PHOTO_SENTENCE}\n`, '')]] },
   { name: 'the older share sheet', rules: ['view.share'], files: [[VIEW, view('let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)')]] },
   { name: 'another text shared from Shell/Shown.swift', rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'share.text.drawnString', 'share.text.drawnString + more')]] },
+  { name: "another thing beside the school's card in the share sheet", rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'story: story), share', 'story: story), more, share')]] },
+  { name: "a second sheet for the school's card", rules: ['view.share'], files: [[SHOWN, `${SHOWN_CLEAN}let more = ${SHARE_CARD_SHEET}\n`]] },
+  { name: 'an activity of the app\'s own in the share sheet', rules: ['view.share'], files: [[SHOWN, altered(SHOWN_CLEAN, 'applicationActivities: nil', 'applicationActivities: [UIActivity()]')]] },
+  { name: "the school's card's sheet in another view", rules: ['view.share'], files: [[VIEW, view(`let sheet = ${SHARE_CARD_SHEET}`)]] },
   { name: 'a second share sheet in Shell/Shown.swift', rules: ['view.share'], files: [[SHOWN, SHOWN_CLEAN + 'struct More: View {\n    var body: some View { ShareLink(item: share.text.drawnString, subject: share.title?.text) { label } }\n}\n']] },
 );
 // (c) Each form of the site's fetcher, those it shares with the live one among them, broken in its clean sample too.
@@ -5194,14 +5467,14 @@ const RULES = [
   'view.device', 'view.layout', 'view.network', 'view.import', 'code.unsafe',
   'core.showntext', 'core.screenliteral', 'core.publicstring', 'language.file',
   'appwords.list', 'appwords.format', 'appwords.banned', 'appwords.style', 'appformat.literal',
-  'core.import', 'core.device', 'core.network', 'core.address', 'core.link', 'core.card', 'core.formatter', 'core.pattern', 'core.crash',
+  'core.import', 'core.device', 'core.network', 'core.address', 'core.server', 'core.link', 'core.card', 'core.formatter', 'core.pattern', 'core.crash',
   'tests.device', 'tests.network', 'tests.import', 'tests.skip', 'tests.count',
   'families.unnamed', 'families.missing',
   'tour.debug',
   'glyph.flat',
   'map.import', 'map.mln', 'map.package', 'map.view', 'tour.network',
-  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'duo.window', 'widget.lock', 'card.extension',
-  'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online', 'net.kept',
+  'map.names', 'map.address', 'map.resources', 'map.engine', 'map.host', 'map.location', 'view.settings', 'view.share', 'phone.install', 'duo.window', 'widget.lock', 'card.extension', 'alerts.part', 'phone.keys', 'phone.age',
+  'device.clock', 'net.fetch', 'net.address', 'net.literal', 'net.log', 'net.import', 'net.site', 'net.caller', 'net.online', 'net.kept', 'net.server',
 ];
 
 /**

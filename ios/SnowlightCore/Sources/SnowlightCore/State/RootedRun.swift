@@ -11,7 +11,8 @@
 // taken if it is newer, whichever root sent it.
 //
 // A day's own file is asked for by the game and not by that run (State/DayRun.swift); it is read over the same
-// roots by the same rules, and its end is told to the run of those reads.
+// roots by the same rules, and its end is told to the run of those reads. So is the file of the schools that said they
+// are open (State/OpensRun.swift), whose word is handed to the page of the school shown.
 //
 // The newest file wins, whichever root it came from: each closings and predictions file says when
 // it was made, and one made earlier than the file held is not taken (`newerClosings`,
@@ -103,6 +104,7 @@ public struct RootedRun {
     /// something else in its place (the pipeline's word that none could be cut).
     private var hasNoPart = false
     private var days = DayRun()
+    private var open = OpensRun()
     private var roots: LiveRoots
     private var inFront = false
     /// Whether a school is shown: with none, nothing is asked for (LR-17).
@@ -173,6 +175,11 @@ public struct RootedRun {
     /// What is known of the days the game asked for (`want`).
     public var dayWords: DayWords {
         return days.words
+    }
+
+    /// What the schools that said they are open have said, for every page, card and row (State/OpensRun.swift).
+    public var opens: OpensWord? {
+        return open.word
     }
 
     /// The record of the school shown; nil until it is read.
@@ -257,6 +264,7 @@ public struct RootedRun {
         part = next.flatMap { LivePart(of: $0) }
         hasSchool = next != nil
         days.read(inFront && hasSchool)
+        open.read(inFront && hasSchool && reader == LiveReader.app)
     }
 
     /// The days a pick of the game waits for, whose files alone are read (State/DayRun.swift): a read of any other
@@ -340,6 +348,7 @@ public struct RootedRun {
         }
         inFront = now
         days.read(inFront && hasSchool)
+        open.read(inFront && hasSchool && reader == LiveReader.app)
     }
 
     /// Whether the phone is online, as the system says: each word of it is of a network that came,
@@ -348,6 +357,7 @@ public struct RootedRun {
         run.online(now)
         if now {
             days.online()
+            open.online()
             roots.online()
         }
     }
@@ -357,6 +367,7 @@ public struct RootedRun {
     public mutating func saves(_ isSaving: Bool) {
         run.saves(isSaving)
         days.saves(isSaving)
+        open.saves(isSaving)
     }
 
     /// A person asks for what is not had (`LiveRun.again`), of a second root left alone too. False where that
@@ -432,6 +443,11 @@ public struct RootedRun {
     private mutating func ended(_ ask: LiveAsk, _ end: LiveEnd, isAbsent: Bool = false, at now: LiveMoment) -> Bool {
         if case .live(.day(let day)) = ask.source {
             return days.ended(day, ask, end, isAbsent: isAbsent, at: now)
+        }
+        if case .live(.opens) = ask.source {
+            let stands = open.ended(ask, end, at: now)
+            run.opens = open.word
+            return stands
         }
         return run.ended(ask, end, at: now)
     }
@@ -512,11 +528,13 @@ public struct RootedRun {
             requests = asked(at: now)
             finish(at: now)
         }
+        open.beside(run.closings)
+        run.opens = open.word
         var step = run.step(at: now, zone: zone)
         // A file the second root gave a moment ago is not asked for again: the read is over as it
         // begins, and the run looks once more.
         var plain: [LiveRequest] = []
-        while !begin(step.asks + days.asks(at: now), &plain, at: now) {
+        while !begin(step.asks + days.asks(at: now) + open.asks(at: now), &plain, at: now) {
             step = run.step(at: now, zone: zone)
         }
         requests += asked(at: now) + plain
@@ -618,6 +636,6 @@ public struct RootedRun {
         guard let first = own else {
             return nil
         }
-        return max(1, min(first, roots.untilNext(at: now) ?? first, days.untilNext(at: now) ?? first))
+        return max(1, min(first, roots.untilNext(at: now) ?? first, days.untilNext(at: now) ?? first, open.untilNext(at: now) ?? first))
     }
 }

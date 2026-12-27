@@ -6,3 +6,4 @@ project-store.yml
 DerivedData/
 .swiftpm/
 Local.xcconfig*
+SnowlightWithAlerts.xcodeproj/

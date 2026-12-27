@@ -237,7 +237,8 @@ struct CallItScreen: View {
                 )
                 .padding(.top, CallItLength.askGap)
             }
-            // The rows of friends and their picks go here (lane FRIENDS), under the tiles and over the person's own.
+            // Friends stand under the tiles and over the person's own picks (Friends/FriendsPart.swift).
+            FriendsPart()
             if model.noPick != nil || model.line != nil {
                 CallItRest(title: model.noPick, line: model.line)
                     .padding(.top, model.asks == nil && model.result == nil ? CallItLength.restGap : CallItLength.cardGap)

@@ -568,4 +568,42 @@ enum AppWords {
     /// Approved: lead, Dec 26 2026: what the gallery says of the two others.
     static let hillAbout = ShownText("A snowflake that fills up with the chance of no school. It is full when school is closed.")
     static let beamsAbout = ShownText("A light over your school, as high as the chance of no school. It has no end when school is closed.")
+
+    // The question about a person's age, before alerts or friends (Screens/AgeQuestion.swift).
+    /// Pending: the question.
+    static let ageAsks = ShownText("When were you born?")
+    /// Pending: the line under it.
+    static let ageNote = ShownText("This stays on your iPhone. We don’t keep the date or send it anywhere.")
+    /// Pending: the two fields with nothing picked, and the button.
+    static let ageMonth = ShownText("Month")
+    static let ageYear = ShownText("Year")
+    static let ageGo = ShownText("Next")
+
+    // My School's season card, for a school with no day counted.
+    /// The brief's.
+    static let noDaysFound = ShownText("No closed, late or remote days found")
+
+    // The menu of the map's layers button (Screens/MapLive.swift MapControls), and the map of tomorrow's chances.
+    /// The brief's.
+    static let closingsToday = ShownText("Closings today")
+    /// The brief's.
+    static let chanceForTomorrow = ShownText("Chance for tomorrow")
+    /// The brief's.
+    static let roads = ShownText("Roads")
+    /// PENDING OWNER: what VoiceOver says of the button.
+    static let mapLayers = ShownText("Map layers")
+    /// PENDING OWNER: after a number, in that map's key: "10%+".
+    static let orMore = ShownText("%+")
+    /// PENDING OWNER: in the place of the key, where no school has a chance of 10% or more.
+    static let noChanceTomorrow = ShownText("No chance of 10% or more tomorrow.")
+
+    // A person's own picture of a school, in Settings (Screens/PictureMenu.swift).
+    /// The three are the brief's.
+    static let addPicture = ShownText("Add a picture")
+    static let removePicture = ShownText("Remove picture")
+    static let pictureStays = ShownText("Only on this iPhone. We never see it.")
+    /// Pending: with a picture there, in the place of the first; what VoiceOver calls the menu; and for a photo that cannot be opened.
+    static let changePicture = ShownText("Change picture")
+    static let picture = ShownText("Picture")
+    static let pictureFailed = ShownText("That picture can’t be used. Try another one.")
 }

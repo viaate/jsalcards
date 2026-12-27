@@ -96,5 +96,5 @@ private func waitingHeader(_ record: SchoolRecord) -> MySchoolModel.Header? {
     guard let named = SchoolLines.schoolName(record) else {
         return nil
     }
-    return MySchoolModel.Header(districtLine: SchoolLines.districtLine(record), name: named.name, campus: named.campus)
+    return MySchoolModel.Header(districtLine: SchoolLines.districtLine(record), name: named.name, campus: named.campus, school: HomeSchool(id: record.id))
 }

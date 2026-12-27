@@ -7,7 +7,8 @@ name: iOS core
 # own code and fails when one of its answers no longer matches the golden files the Swift
 # tests are held to. The map check (ios/tools/map-check.sh) fails when the map's files made
 # from the site's own differ from what the site would make now. The App Store's script runs dry,
-# against stand-ins for Xcode (ios/tools/store-dry.sh). The screens are parsed for
+# against stand-ins for Xcode (ios/tools/store-dry.sh). What the app sends goes to a server on the
+# same machine, which holds each call to its form (ios/tools/server-check.sh). The screens are parsed for
 # syntax only; the Mac compiles them.
 # The tests and the golden check always run under a zone that is not UTC: on a UTC
 # machine, code that leans on the device's zone by mistake gives right answers.
@@ -61,7 +62,7 @@ jobs:
         run: bash ios/tools/map-check.sh
       - name: The screens parse (syntax only; the Mac compiles them)
         run: |
-          find ios/SnowlightKit/Sources ios/App ios/Widget ios/Card -name '*.swift' -print0 | xargs -0 -n 1 swiftc -frontend -parse
+          find ios/SnowlightKit/Sources ios/App ios/Widget ios/Card ios/Alerts -name '*.swift' -print0 | xargs -0 -n 1 swiftc -frontend -parse
       - name: Core tests in a half-hour zone with clock changes
         env:
           TZ: America/St_Johns
@@ -72,3 +73,5 @@ jobs:
           TZ: Pacific/Kiritimati
           SNOWLIGHT_EXPECT_ZONE: Pacific/Kiritimati
         run: swift test --package-path ios/SnowlightCore
+      - name: What the app sends, to a server on this machine
+        run: bash ios/tools/server-check.sh

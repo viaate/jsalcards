@@ -579,7 +579,7 @@ final class KeptWeekTests: XCTestCase {
                 oracle.kept.predictions = pending[item]?.0
             case .record:
                 oracle.kept.record = pending[item]?.1
-            case .live(.season), .live(.day), .live(.part):
+            case .live(.season), .live(.day), .live(.part), .live(.opens), .live(.weatherNow), .live(.busHour):
                 break
             }
         }

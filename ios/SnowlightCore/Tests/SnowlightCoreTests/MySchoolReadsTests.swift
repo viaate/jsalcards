@@ -394,7 +394,7 @@ final class MySchoolReadsTests: XCTestCase {
         let nowhere = MySchoolInput(closings: own.closings, predictions: nil, season: own.season, school: own.school, record: own.record, schoolZone: unknownZone, viewerZone: own.viewerZone, now: own.now)
         let unsaid = mySchoolModel(nowhere.reading(settled))
         XCTAssertEqual(unsaid.lead, .held(.unsaid))
-        XCTAssertEqual(unsaid.callout, MySchoolModel.Callout(name: ShownText("Synthetic Middle School B"), chip: nil, form: .unlit))
+        XCTAssertEqual(unsaid.callout, MySchoolModel.Callout(name: ShownText("Synthetic Middle School B"), chip: nil, form: .unlit, school: HomeSchool(id: own.record.id)))
         XCTAssertEqual(words(unsaid), tabs + [
             "Synthetic Middle School B", "Synthetic District One · Grades\u{00A0}6–8", "Synthetic Middle School B",
             "This school year", "2 closed · 1 delayed ", "since Oct 27", "Live · 6:50\u{00A0}AM",

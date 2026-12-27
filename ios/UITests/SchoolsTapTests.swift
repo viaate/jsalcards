@@ -207,6 +207,20 @@ final class SchoolsTapTests: XCTestCase {
         app.terminate()
     }
 
+    /// The share button of a page that says the school's day: one tap opens iOS's own sheet, over the card's picture made
+    /// there and then. What each app does with it is the system's and the app's own.
+    @MainActor
+    func testOneTapOpensTheShareSheet() throws {
+        let app = start("ui-schools-share", screen: "myschool", schools: "two", more: ["-tour.fixture", "tour-closed"])
+        let share = button("Share", in: app)
+        expect(share, State.tappable, "the page can be shared")
+        share.tap()
+        let sheet = app.descendants(matching: XCUIElement.ElementType.any)
+            .matching(NSPredicate(format: "identifier == 'ActivityListView' OR label == 'Copy' OR label == 'Save Image'")).firstMatch
+        expect(sheet, State.there, "one tap opens iOS's share sheet")
+        app.terminate()
+    }
+
     /// Settings: the saved schools are listed; a tap opens one's page and leaves the home school alone, the
     /// page's own button makes it home, a swipe removes one.
     @MainActor

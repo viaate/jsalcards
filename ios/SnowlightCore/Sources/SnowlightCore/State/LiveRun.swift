@@ -18,7 +18,7 @@ import Foundation
 //   - the live files at the site's pace (State/LiveSchedule.swift), the first reads and what the
 //     screen says until then as the site's `settled` (State/LiveHold.swift);
 //   - one day's file, the fourth of the live files, is no concern of this run: State/DayRun.swift reads it, for the
-//     game alone, while a pick waits for that day;
+//     game alone, while a pick waits for that day; nor are the schools that said they are open and the weather outside;
 //   - a live file still not had, because its read brought nothing, is read again 1, 2, 4, 8 and
 //     16 s after (app/school.ts `readAgain`), beside its own pace; and again from the start when
 //     the app comes back to the front or the phone back online with nothing held (the app's
@@ -84,7 +84,7 @@ import Foundation
 
 /// Where a read goes.
 public enum LiveSource: Equatable, Sendable {
-    /// One of the four live files.
+    /// One of the live files.
     case live(LiveFile)
     /// The site's list of its files; `again` for one read now, whatever list is kept.
     case files(again: Bool)
@@ -126,7 +126,9 @@ public struct LiveAsk: Equatable, Sendable {
             return SeasonFile.decode(data).map { LiveBrought(what: .season($0)) }
         case .live(.day(let day)):
             return DayFile.decode(data, of: day).map { LiveBrought(what: .day($0)) }
-        case .live(.part):
+        case .live(.opens):
+            return OpensFile.decode(data).map { LiveBrought(what: .opens($0)) }
+        case .live(.part), .live(.weatherNow), .live(.busHour):
             return nil
         case .list:
             return SiteFiles.decode(data).map { LiveBrought($0) }
@@ -148,6 +150,7 @@ public struct LiveBrought: Equatable, Sendable {
         case predictions(PredictionsFile)
         case season(SeasonFile)
         case day(DayFile)
+        case opens(OpensFile)
         case list(SiteFiles)
         case index(DetailsIndex)
         /// A shard's directory, and the record of the school asked for; nil where it has none.
@@ -280,6 +283,8 @@ public struct LiveRun {
     /// Whether the whole country's map is seen, and a school's page over it (`country`).
     private var seesCountry = false
     private var opensPage = false
+    /// What the schools that said they are open have said: another run's reads (State/OpensRun.swift), for the page.
+    var opens: OpensWord?
     private var list: SiteFiles?
     private var index: DetailsIndex?
     private var recordHeld: SchoolRecord?
@@ -589,7 +594,7 @@ public struct LiveRun {
             return hold.predictions?.directory
         case .season:
             return hold.season?.directory
-        case .day, .part:
+        case .day, .part, .opens, .weatherNow, .busHour:
             return nil
         }
     }
@@ -601,7 +606,7 @@ public struct LiveRun {
             return hold.closings?.generatedAtMs
         case .predictions:
             return hold.predictions?.generatedAtMs
-        case .season, .day, .part:
+        case .season, .day, .part, .opens, .weatherNow, .busHour:
             return nil
         }
     }
@@ -627,7 +632,7 @@ public struct LiveRun {
                 return false
             }
             hold.hold(copy.held(at: now))
-        case .day, .part:
+        case .day, .part, .opens, .weatherNow, .busHour:
             return false
         }
         return true
@@ -807,7 +812,7 @@ public struct LiveRun {
                 how = hold.take(predictions: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
             case .season(let next):
                 how = hold.take(season: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
-            case .day, .list, .index, .shard:
+            case .day, .opens, .list, .index, .shard:
                 break
             }
         case .unchanged:
@@ -907,7 +912,7 @@ public struct LiveRun {
             return hold.predictions != nil
         case .season:
             return hold.season != nil
-        case .day, .part:
+        case .day, .part, .opens, .weatherNow, .busHour:
             return false
         }
     }
@@ -1321,7 +1326,8 @@ public struct LiveRun {
 
     /// The page this launch's own reads give, the phone's copies aside.
     private mutating func ownPage(_ record: SchoolRecord, viewerZone viewer: String?, at now: LiveMoment) -> MySchoolModel {
-        let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: [copies.predictions?.file].compactMap { $0 })
+        var input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: [copies.predictions?.file].compactMap { $0 })
+        input.opens = opens
         let model = mySchoolModel(input)
         switch model.lead {
         case .loading:

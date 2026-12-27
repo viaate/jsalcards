@@ -66,6 +66,34 @@ extension MapLiveInput {
                             zone: Data((viewerZone ?? "").utf8), now: now, online: online, heldMs: 0, settled: true, isCut: true)
     }
 
+    /// Tomorrow's chances round the same storm, made up from the places alone: as high as 88% in its middle, and lower with
+    /// the way from there; the evening before the storm's lights, with nothing posted yet.
+    public var ofTomorrowsChances: MapLiveInput? {
+        guard let held = points, let read = closings, let today = localDay(now, viewerZone ?? String()), let tomorrow = siteNextDay(today) else {
+            return nil
+        }
+        let outlooks = (0...99).map { percent -> Forecast in
+            percent == 0 ? Forecast.noThreat(raw: JSONValue.null)
+                : Forecast.forecast(DayForecast(noSchool: Double(percent) / 100, delay: 0, reasons: [], busesAt: nil, raw: JSONValue.null))
+        }
+        let schools = (0..<held.count).compactMap { index -> SchoolForecast? in
+            guard let place = held.place(of: index) else {
+                return nil
+            }
+            // Longer from west to east, as a front lies.
+            let east = (place.lon + 84.6) / 5.2
+            let north = (place.lat - 42.4) / 1.9
+            let percent = Int(max(0, 88 * exp(-(east * east + north * north))))
+            return SchoolForecast(school: index, zone: 0, days: [0, percent])
+        }
+        let file = PredictionsFile(
+            generatedAt: read.generatedAt, generatedAtMs: read.generatedAtMs, directory: held.directory, days: [today, tomorrow],
+            districts: [], schools: schools, outlooks: outlooks, zones: [viewerZone ?? String()], raw: JSONValue.null
+        )
+        return MapLiveInput(closings: nil, predictions: file, points: held, record: record, zone: Data((viewerZone ?? String()).utf8),
+                            now: now, online: true, heldMs: 0, settled: true)
+    }
+
     /// The map behind a My School fixture: what the files of `input` put on it, with the schools at the
     /// places of `town`, the bytes of a fixture such as tour-map-town.json. That is one JSON object with these
     /// keys, every school of it made up:
@@ -99,7 +127,7 @@ extension MapLiveInput {
     }
 
     /// The schools' places from their longitudes and latitudes in turn, whole millionths of a degree.
-    private static func placesOf(_ numbers: [JSONValue], directory: DirectoryStamp, districts: [Int32]) -> SchoolPoints? {
+    static func placesOf(_ numbers: [JSONValue], directory: DirectoryStamp, districts: [Int32]) -> SchoolPoints? {
         var longitudes: [Int32] = []
         var latitudes: [Int32] = []
         for (at, number) in numbers.enumerated() {

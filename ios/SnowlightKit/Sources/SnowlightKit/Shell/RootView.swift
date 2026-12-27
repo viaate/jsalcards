@@ -66,7 +66,8 @@
 // card's words opens it; for the home school each opens My School, whose page that is.
 //
 // A tap on a live update in Messages opens the app at that school (`CardLink.school(opened:)`), by the same page. While Pick
-// still stands, since no school is picked on this phone, the page comes over it, and the live files are read for it.
+// still stands, since no school is picked on this phone, the page comes over it, and the live files are read for it. A friend's
+// invitation opens the app the same way (`JoinLink(opened:)`) and goes to Friends/JoinPlace.swift, which asks before anything is done.
 //
 // Every word on screen is a field of the shell's model: a view never names a word table
 // (they are not public, so the compiler refuses) and holds no text in quotes.
@@ -97,6 +98,8 @@ public struct RootView: View {
     @State private var seesCountry = false
     /// Whether this launch was asked for a school's page by a live update in Messages.
     @State private var opensLink = false
+    /// The invitation to a group of friends this launch was opened with, until it is answered (Friends/JoinPlace.swift).
+    @State private var invitation: JoinLink?
 
     /// Whether the button of a tab with no school has asked for Pick.
     @State private var asksPick = false
@@ -177,6 +180,8 @@ public struct RootView: View {
     /// tabs, which are not always there: Pick may be back on an iPhone Duo with a school still kept.
     private var window: some View {
         pages
+            .modifier(JoinPlace(link: $invitation))
+            .environment(\.appDesk, desk)
             // Which school, whether the country's map is seen, and whether the app is in front (files
             // are read only then).
             .onChange(of: schools.chosen, initial: true) { before, now in
@@ -224,6 +229,9 @@ public struct RootView: View {
                 if let school = CardLink.school(opened: address) {
                     opensLink = true
                     openPage(school)
+                } else {
+                    // Or the invitation of a friend.
+                    invitation = JoinLink(opened: address)
                 }
             }
             // The game hears every read, whichever tab is shown, so a pick settles.
@@ -698,6 +706,13 @@ public struct RootView: View {
         }
     }
 
+    /// What the parts that stand on several pages need (Shell/AppDesk.swift).
+    private var desk: AppDesk {
+        AppDesk(schools: schools, callIt: callIt) { school in
+            openPage(school)
+        }
+    }
+
     /// What opens a school's page, and what the page asks for.
     private var pagesOfSchools: SchoolPages {
         SchoolPages(
@@ -806,7 +821,12 @@ public struct RootView: View {
     @ViewBuilder private var mapPage: some View {
         #if DEBUG
         if let host = mapHost {
-            mapScreen(host, live: Tour.mapLights)
+            mapScreen(host, live: Tour.lights(of: maps.layer))
+                .onChange(of: maps.layer) {
+                    if let lights = Tour.lights(of: maps.layer) {
+                        host.show(lights)
+                    }
+                }
         } else {
             liveMap
         }
@@ -817,7 +837,7 @@ public struct RootView: View {
 
     @ViewBuilder private var liveMap: some View {
         if let host = maps.tab {
-            mapScreen(host, live: maps.live)
+            mapScreen(host, live: maps.shown)
         } else if RootView.readsLive {
             Color.token(.mapBg)
                 .ignoresSafeArea()
@@ -835,11 +855,23 @@ public struct RootView: View {
         }
     }
 
+    /// The home school's name on the map: My School's own callout.
+    private var homeName: MySchoolModel.Callout? {
+        #if DEBUG
+        if TourPlan.ofThisLaunch != nil {
+            return live.model?.callout ?? Tour.homeName
+        }
+        #endif
+        return live.model?.callout
+    }
+
     private func mapScreen(_ host: MapHost, live: MapLive?) -> some View {
         MapScreen(
             host: host,
             live: live,
             days: days,
+            layer: $maps.layer,
+            name: homeName,
             open: { school in
                 openPage(school)
             },

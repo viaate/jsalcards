@@ -28,6 +28,8 @@ public struct MapCardInput: Sendable {
     /// Whether the chances of the predictions file are over by the clock that only moves forward: its schools'
     /// clocks are still told from it.
     let chanceIsOver: Bool
+    /// What the schools that said they are open have said (`RootedRun.opens`); nil for nothing read.
+    public var opens: OpensWord?
 
     /// `zone` is the phone's zone as the bytes of its name (the kit's DeviceClock); `settled`
     /// whether the first reads of the live files have ended; `saysNothing` whether what is held may say
@@ -73,7 +75,7 @@ public struct MapCardInput: Sendable {
 
     /// My School's model of any school, from these files alone.
     func model(of record: SchoolRecord) -> MySchoolModel {
-        return mySchoolModel(MySchoolInput(
+        var input = MySchoolInput(
             closings: closings,
             predictions: chances,
             season: nil,
@@ -82,7 +84,9 @@ public struct MapCardInput: Sendable {
             schoolZone: clock(of: record),
             viewerZone: viewerZone,
             now: now
-        ))
+        )
+        input.opens = opens
+        return mySchoolModel(input)
     }
 
     /// What My School leads with, as far as it may be said yet: until the first reads have ended only a
