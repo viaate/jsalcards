@@ -117,6 +117,8 @@ private struct SchoolPageSheet: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .modifier(KeepsScroll(days.kept))
+                // What scrolls up fades out before it can lie under the two buttons.
+                .modifier(ClockVeil(.sheet, inset: top + TopRowRound.side, whole: 0.85))
                 HStack(spacing: gap) {
                     if let handed = share {
                         ShareButton(share: handed)
