@@ -1,0 +1,15 @@
+name: Back button probe
+on:
+  push:
+    branches: ['side/probe-back*']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm init -y >/dev/null && npm i --no-audit --no-fund @playwright/test@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node probe.mjs
