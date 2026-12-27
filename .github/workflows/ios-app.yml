@@ -51,9 +51,11 @@ jobs:
     # A standard runner: free for this public repository.
     # The limit only ends a job that hangs. Run 51215714686 took 23:45, and at the 30 minutes it
     # was a slow machine or version 4's longer build could have stopped a job in which nothing was
-    # wrong. The tours have limits of their own inside it.
+    # wrong. At 40 one did: the joined app's build took 14 minutes on a slow machine, not 8, and its
+    # pictures were cut off after 20 with nothing wrong in them (run 52059127966). The tours have
+    # limits of their own inside it.
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_OS_PREFIX: "iOS 26."
@@ -126,8 +128,9 @@ jobs:
     # alone (no Release build, no Release check, no iPhone build), then the tour's map
     # list and the iPad's. Also a standard runner, free for this public repository.
     # The limit was 30, of which run 51740269524 used 15; the iPad's step may take 12 more.
+    # At 42, run 52059127966 needed 39 and had not come to its last checks' end.
     runs-on: macos-26
-    timeout-minutes: 42
+    timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_OS_PREFIX: "iOS 26."
@@ -205,10 +208,10 @@ jobs:
     # then four groups, the second and third on one simulator, built for testing unsigned once by
     # the first. The number of tests the groups ran together is held to
     # ios/tools/ui-test-count.txt. Also a standard runner, free for this public repository.
-    # The limit is the four groups' own, 66 minutes, and what comes before them, some 2, with room
+    # The limit is the four groups' own, 72 minutes, and what comes before them, some 2, with room
     # for a slow machine, so that a group that hangs is ended by its own limit and the log says which.
     runs-on: macos-26
-    timeout-minutes: 71
+    timeout-minutes: 77
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_OS_PREFIX: "iOS 26."
@@ -245,8 +248,8 @@ jobs:
         run: |
           xcodebuild -resolvePackageDependencies -project ios/Snowlight.xcodeproj -scheme Snowlight -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm"
       - name: The on-screen words of My School, read by a UI test
-        # It builds the tests too: 13:17 on a slow machine (run 51257986225).
-        timeout-minutes: 18
+        # It builds the tests too: 13:17 on a slow machine (run 51257986225), 14:57 in run 52059127966.
+        timeout-minutes: 24
         run: bash ios/tools/ui-test.sh my-school
       - name: The on-screen words of the map, read by a UI test
         # It took 13:05 in run 51741921312, before the test of a tab with no school.

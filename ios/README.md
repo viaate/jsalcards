@@ -4520,7 +4520,9 @@ duo; iOS core took one to two minutes on every step):
 
 On step 2b the xcode-27 job passed the 27-minute line (a slow runner: the Duo's tour ran
 to its deadline), so the Duo's pictures moved to their own `duo` job (cut (3)); no job
-passed 27 minutes again until version 3 (28:07 in run 51215714686; "The workflows" above). The `duo` job may fail like the xcode-27 job: its three red runs
+passed 27 minutes again until version 3 (28:07 in run 51215714686; "The workflows" above). With weather,
+friends and alerts joined, run 52059127966 took 38.8 minutes in `map`, 43.9 in `ui`, 38.7 on xcode-27 and 25.7 in `duo`, and
+`app` was ended at its 40 with its pictures not done, so the limits are 60, and 77 for `ui`. The `duo` job may fail like the xcode-27 job: its three red runs
 were the simulator's (a screenshot that never came, twice, and once an install so slow
 that its 1000-second budget ran out after 9 of its 18 pictures, all 9 passing). No run was
 ever started again by hand.
