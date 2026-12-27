@@ -71,7 +71,7 @@
       <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
     </svg>
   </button>
-  <article>
+  <article class:even={page !== 'how'}>
     <h1 id="legal-title" tabindex="-1" bind:this={heading}>{doc.title}</h1>
     <LegalBlocks blocks={doc.blocks} lead />
     {#each doc.sections as section, index (index)}
@@ -137,6 +137,9 @@
     margin: 0 auto;
     padding: calc(var(--inset-top, 0px) + 72px) calc(var(--inset-right, 0px) + 20px)
       calc(var(--inset-bottom, 0px) + 64px) calc(var(--inset-left, 0px) + 20px);
+  }
+
+  .even {
     text-wrap: pretty;
   }
 
