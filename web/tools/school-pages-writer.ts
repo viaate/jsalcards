@@ -17,11 +17,13 @@
  * file's types (tsconfig.node.json) stay Node's.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { SENT_FILE, indexNowSettings, pickAddresses } from './indexnow.ts';
+import type { Changed } from './indexnow.ts';
 import type { StagedFiles } from './school-pages.ts';
 import { stagedNaming } from './school-names.ts';
 import type { NameFixes } from '../src/text/school-names.ts';
@@ -40,7 +42,7 @@ export interface PagesInputs {
   readonly css: string;
   readonly live?: string;
   readonly seen?: unknown;
-  readonly keep?: (seen: object) => void;
+  readonly keep?: (seen: object, changed: readonly Changed[]) => void;
 }
 
 export interface PagesBuilder {
@@ -184,9 +186,15 @@ async function writePages(job: PagesJob): Promise<object> {
     ...read,
     ...(job.live === undefined ? {} : { live: job.live }),
     seen: liveJson(job.seenDir, SEEN_FILE),
-    keep: (seen) => {
+    keep: (seen, changed) => {
       mkdirSync(job.seenDir, { recursive: true });
       writeFileSync(path.join(job.seenDir, SEEN_FILE), JSON.stringify(seen));
+      // The addresses for IndexNow, while its switch is on; no record at all while it is off.
+      const sent = path.join(job.seenDir, SENT_FILE);
+      if (indexNowSettings(path.join(job.root, 'indexnow.json')).on) {
+        const before = liveJson(job.seenDir, SENT_FILE);
+        writeFileSync(sent, JSON.stringify(pickAddresses(changed, before, new Date(job.builtAt))));
+      } else rmSync(sent, { force: true });
     },
   };
   const write = pagesWriter(job.outDir);

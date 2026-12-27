@@ -38,7 +38,7 @@ import type { DirectoryStamp } from '../types/generated/index.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
 import { PageChanges, shortKey } from './changes.ts';
-import type { ChangesFile } from './changes.ts';
+import type { ChangedPage, ChangesFile } from './changes.ts';
 import { chanceBlock, liveContext, reasonOf, standingFor, statusBlock } from './lines.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
 import {
@@ -89,8 +89,8 @@ export interface RawInputs {
   readonly live?: string;
   /** What the last build saw of each page (changes.ts), or absent or null without one. */
   readonly seen?: unknown;
-  /** Takes what this build saw of each page, for the next to read as `seen`. */
-  readonly keep?: (seen: ChangesFile) => void;
+  /** Takes what this build saw of each page, for the next to read as `seen`, and what changed. */
+  readonly keep?: (seen: ChangesFile, changed: readonly ChangedPage[]) => void;
 }
 
 /** What the build wrote, for its log and the tests. */
@@ -376,11 +376,16 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     return {
       ...school,
       extra,
-      modified: changes.see(school.id, {
-        status: status?.key ?? null,
-        chance: chance?.key ?? null,
-        facts: factsKey([facts, extra]),
-      }),
+      modified: changes.see(
+        school.id,
+        school.path,
+        {
+          status: status?.key ?? null,
+          chance: chance?.key ?? null,
+          facts: factsKey([facts, extra]),
+        },
+        chance?.chance,
+      ),
     };
   });
 
@@ -417,14 +422,19 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     return {
       ...district,
       extra,
-      modified: changes.see(id, {
-        status: null,
-        chance: chance?.key ?? null,
-        facts: factsKey([name, path, past, listed, extra]),
-      }),
+      modified: changes.see(
+        id,
+        path,
+        {
+          status: null,
+          chance: chance?.key ?? null,
+          facts: factsKey([name, path, past, listed, extra]),
+        },
+        chance?.chance,
+      ),
     };
   });
-  raw.keep?.(changes.file());
+  raw.keep?.(changes.file(), changes.changed);
 
   const byState = new Map<string, { schools: SchoolEntry[]; districts: DistrictEntry[] }>();
   const stateOf = (code: string): { schools: SchoolEntry[]; districts: DistrictEntry[] } => {
@@ -545,7 +555,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     withChance: schools.filter((school) => school.chance !== null).length,
     withReason: schools.filter((school) => (school.chance?.reason ?? null) !== null).length,
     withPast: schools.filter((school) => school.past !== null).length,
-    changed: changes.changed,
+    changed: changes.changed.length,
     dated: changes.dated,
     nameLists: names.files,
     nameListMost: names.most,

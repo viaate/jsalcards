@@ -1523,6 +1523,35 @@ describe('a page’s lastmod (src/pages/changes.ts)', () => {
   });
 });
 
+describe('a page’s lastmod and its past winters', () => {
+  it('does not move where a build cannot read the files the past winters are in', () => {
+    let kept: unknown = null;
+    let count = -1;
+    const next = (overrides: Partial<RawInputs>): number => {
+      build({
+        predictions: naming(STANDING),
+        standing: standingFile(),
+        ...overrides,
+        seen: kept,
+        keep: (file, changed) => {
+          kept = JSON.parse(JSON.stringify(file));
+          count = changed.length;
+        },
+      });
+      return count;
+    };
+    expect(next({})).toBe(0);
+    // The section leaves the pages and comes back: a file out of reach is no news of a school.
+    expect(next({ standing: null })).toBe(0);
+    expect(next({ predictions: null })).toBe(0);
+    expect(next({})).toBe(0);
+    // A new standing file that says something else is.
+    const usual = structuredClone(standingFile().usual) as { advisory: number[] };
+    usual.advisory[0] = 9.9;
+    expect(next({ standing: standingFile({ usual }) })).toBeGreaterThan(0);
+  });
+});
+
 describe('sitemaps, links and titles', () => {
   it('lists every page in exactly one sitemap, each under the limits, all in the index', () => {
     const files = build();

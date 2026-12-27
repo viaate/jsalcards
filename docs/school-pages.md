@@ -17,6 +17,7 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
 | `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `states.xml` (the map and the lists), then `districts-<st>.xml` and `schools-<st>.xml` for each state |
+| `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
 | `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, the name lists and id files, and the credit request |
 
@@ -123,6 +124,23 @@ nothing new keeps nothing new. A live file that a build could not read changes n
 the first time, and every page when the record is lost, has no lastmod until something of it
 changes; the lists (`/schools/`, a state's) never have one. The `Updated` times on the page are the
 files' own, as before.
+
+## Telling search engines
+
+IndexNow (https://www.indexnow.org/documentation) lets a site tell Bing and the other engines that
+take it which addresses changed, instead of waiting for their next visit. Google does not take it.
+It is off: turn it on by `"on": true` in `web/indexnow.json`, and off again the same way. The key
+beside it is no secret: `web/public/<key>.txt` serves it, which is how an engine knows the sender
+has the site; a new key needs both changed.
+
+While it is on, the build picks the addresses that changed since the last one
+(`tools/indexnow.ts`): what a status changed first, then the highest chances, at most 10,000 a UTC
+day and at most 3,000 of them for anything but a status, so the evening every chance turns to a
+new day leaves room for a storm's closings. The pick and the day's count are kept with the record
+above before anything is sent; with no record of today, today counts as used. After the deploy,
+`scripts/indexnow.mjs` sends that pick in one request, only from the default branch's own run,
+and says in the run's notices how many it sent and what the answer was. It never tries twice and
+never fails a deploy. `node scripts/indexnow.mjs .pages --dry` says what a build here would send.
 
 ## When the pages are built
 

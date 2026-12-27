@@ -55,13 +55,21 @@ function recordOf(value: unknown): Readonly<Record<string, unknown>> | null {
   return file.pages;
 }
 
+/** A page this build found changed, and what of it did: a status before a chance before a fact. */
+export interface ChangedPage {
+  readonly path: string;
+  readonly why: 'status' | 'chance' | 'facts';
+  /** Its chance of no school now, 0 to 1, or null for none. */
+  readonly chance: number | null;
+}
+
 /** One build's look at every page, beside the last build's. */
 export class PageChanges {
   readonly #before: Readonly<Record<string, unknown>> | null;
   readonly #after: Record<string, Seen> = {};
   readonly #now: number;
-  /** How many pages this build found changed. */
-  changed = 0;
+  /** The pages this build found changed. */
+  readonly changed: ChangedPage[] = [];
   /** How many have a known time. */
   dated = 0;
 
@@ -71,8 +79,11 @@ export class PageChanges {
     this.#now = Math.floor(builtAt.getTime() / 1000);
   }
 
-  /** When the page of this NCES id last changed, this build included; null where it is unknown. */
-  see(id: string, keys: PageKeys): Date | null {
+  /**
+   * When the page of this NCES id, at `path`, last changed, this build included; null where it is
+   * unknown.
+   */
+  see(id: string, path: string, keys: PageKeys, now: number | null = null): Date | null {
     const found = this.#before?.[id];
     const before = isSeen(found) ? found : null;
     const status = keys.status ?? before?.[0] ?? null;
@@ -80,12 +91,16 @@ export class PageChanges {
     const facts = keys.facts ?? before?.[2] ?? null;
     const differs = (was: string | null | undefined, is: string | null): boolean =>
       typeof was === 'string' && is !== was;
-    const changed =
-      before !== null &&
-      (differs(before[0], status) || differs(before[1], chance) || differs(before[2], facts));
-    const at = changed ? this.#now : (before?.[3] ?? 0);
+    const why = differs(before?.[0], status)
+      ? 'status'
+      : differs(before?.[1], chance)
+        ? 'chance'
+        : differs(before?.[2], facts)
+          ? 'facts'
+          : null;
+    const at = why === null ? (before?.[3] ?? 0) : this.#now;
     this.#after[id] = [status, chance, facts, at];
-    if (changed) this.changed++;
+    if (why !== null) this.changed.push({ path, why, chance: now });
     if (at > 0) this.dated++;
     return at > 0 ? new Date(at * 1000) : null;
   }

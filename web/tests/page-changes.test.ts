@@ -14,7 +14,7 @@ function builds(...seen: readonly (readonly [Date, PageKeys])[]): (string | null
   let before: unknown = null;
   return seen.map(([at, keys]) => {
     const changes = new PageChanges(before, at);
-    const modified = changes.see('201164001574', keys);
+    const modified = changes.see('201164001574', '/x/', keys);
     before = JSON.parse(JSON.stringify(changes.file()));
     return modified?.toISOString() ?? null;
   });
@@ -57,21 +57,41 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
 
   it('counts what changed, dates nothing it has no record of, and refuses a record it cannot read', () => {
     const first = new PageChanges(null, FIRST);
-    for (const id of ['1', '2', '3']) first.see(id, OPEN);
-    expect([first.changed, first.dated]).toEqual([0, 0]);
+    for (const id of ['1', '2', '3']) first.see(id, `/${id}/`, OPEN);
+    expect([first.changed, first.dated]).toEqual([[], 0]);
     const second = new PageChanges(first.file(), LATER);
-    second.see('1', { ...OPEN, facts: 'b' });
-    second.see('2', OPEN);
-    expect(second.see('4', OPEN)).toBeNull();
-    expect([second.changed, second.dated]).toEqual([1, 1]);
+    second.see('1', '/1/', { ...OPEN, facts: 'b' });
+    second.see('2', '/2/', OPEN);
+    expect(second.see('4', '/4/', OPEN)).toBeNull();
+    expect(second.changed).toEqual([{ path: '/1/', why: 'facts', chance: null }]);
+    expect(second.dated).toBe(1);
     // A page gone from the site is gone from the record.
     expect(Object.keys(second.file().pages)).toEqual(['1', '2', '4']);
     for (const bad of [undefined, 'x', [], { schema_version: 2, pages: {} }, { schema_version: 1 }])
-      expect(new PageChanges(bad, LATER).see('1', { ...OPEN, facts: 'b' })).toBeNull();
-    for (const row of [null, [], ['', '', 'a'], ['', '', 'a', 'x'], [1, '', 'a', 0]]) {
+      expect(new PageChanges(bad, LATER).see('1', '/1/', { ...OPEN, facts: 'b' })).toBeNull();
+    for (const row of [
+      null,
+      [],
+      ['', '', 'a'],
+      ['', '', 'a', 'x'],
+      [1, '', 'a', 0],
+      ['', '', 2, 0],
+    ]) {
       const record = { schema_version: 1, pages: { 1: row } };
-      expect(new PageChanges(record, LATER).see('1', { ...OPEN, facts: 'b' })).toBeNull();
+      expect(new PageChanges(record, LATER).see('1', '/1/', { ...OPEN, facts: 'b' })).toBeNull();
     }
+  });
+
+  it('says what of a page changed, a status before a chance before a fact', () => {
+    const first = new PageChanges(null, FIRST);
+    for (const id of ['1', '2']) first.see(id, `/${id}/`, OPEN);
+    const second = new PageChanges(first.file(), LATER);
+    second.see('1', '/1/', { status: 'x', chance: '2026-12-03', facts: 'b' }, 0.4);
+    second.see('2', '/2/', { ...OPEN, chance: '2026-12-03', facts: 'b' }, 0.1);
+    expect(second.changed).toEqual([
+      { path: '/1/', why: 'status', chance: 0.4 },
+      { path: '/2/', why: 'chance', chance: 0.1 },
+    ]);
   });
 
   it('gives the same words the same key, and other words another', () => {

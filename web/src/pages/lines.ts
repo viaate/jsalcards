@@ -73,6 +73,8 @@ export interface Block {
    * what it says, '' for none; for a chance, its day.
    */
   readonly key: string;
+  /** A chance's chance of no school, 0 to 1. */
+  readonly chance?: number;
   /** A chance's one plain reason, as the panel says it under the chance, or null for none. */
   readonly reason?: string | null;
 }
@@ -393,6 +395,7 @@ export function chanceBlock(
       generatedAt: predictions.generated_at,
       timeZone: outlook.timeZone,
       key: forecast.day,
+      chance: forecast.noSchool,
       reason,
     };
   } catch {
