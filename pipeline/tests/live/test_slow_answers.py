@@ -1,6 +1,6 @@
 """A host that sends its answer a byte at a time never holds the closings reader or the sender past
 the time one whole answer has, and leaves what the map shows and what people were told as they
-were (docs/live.md, "Stuck passes").
+were (docs/live.md, "Slow answers").
 
 Every https host is one server on this machine (:class:`Gate`), reached over real sockets by the
 clients the live code makes itself. Behind it stand the made-up GitHub, site, API and database of
@@ -14,6 +14,7 @@ import functools
 import sqlite3
 import sys
 import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -35,6 +36,8 @@ from snowlight.directory import cli as directory_cli
 from snowlight.directory import deployed
 from snowlight.directory.deployed import DIRECTORY_ARTIFACT, PAGES_ARTIFACT
 from snowlight.live import cli as live_cli
+from snowlight.live import kept
+from snowlight.live.alerts import IssueError, Issues
 from snowlight.live.d1 import CloudflareD1, D1Error, Secrets
 from snowlight.live.edition import EditionState, EditionWatch
 from snowlight.live.ingest import SourceRead
@@ -58,10 +61,18 @@ HELD = 30.0
 """Far past all the tries any call here makes at :data:`SECONDS` each."""
 GITHUB = "api.github.com"
 SITE = httpx.URL(deployed_site.SITE).host
-BLOBS = "blobs.synthetic.example"
+SMALL, WHOLE = "small.synthetic.example", "whole.synthetic.example"
+"""Where GitHub keeps the small directory artifact and the site's whole one."""
 D1 = "d1.synthetic.example"
 ADMIN = "api.synthetic.example"
 CLOSINGS = "v1/live/closings.json"
+LIVE_TIMES = {
+    name: getattr(live_cli, name)
+    for name in ("ANSWER_SECONDS", "WHOLE_ARTIFACT_SECONDS", "DOWNLOADS_SECONDS")
+}
+"""The reader's times as it has them, before the tests cut them."""
+CDN_KEEPS = 600
+"""Seconds the site's CDN keeps a copy (``max-age``, docs/deployed-edition.md)."""
 
 each_drip = pytest.mark.parametrize(
     "slow",
@@ -117,9 +128,9 @@ class Gate:
                         content=body,
                     )
                     answer = gate.hosts[host](asked)
-                    self.send_response(answer.status_code)
+                    self.send_response_only(answer.status_code)  # its Date is the host's own
                     for name, value in answer.headers.items():
-                        if name not in {"content-length", "date"}:
+                        if name != "content-length":
                             self.send_header(name, value)
                     self.send_header("Content-Length", str(len(answer.content)))
                     self.end_headers()
@@ -160,6 +171,7 @@ def gate(monkeypatch: pytest.MonkeyPatch) -> Iterator[Gate]:
     monkeypatch.setattr(notify_cli, "ANSWER_SECONDS", SECONDS)
     monkeypatch.setattr(deployed, "TRIES", 2)
     monkeypatch.setattr(deployed, "RETRY_PAUSE", timedelta(0))
+    monkeypatch.setattr(deployed, "POLL", timedelta(seconds=0.2))
     made = Gate()
     server = ThreadingHTTPServer(("127.0.0.1", 0), made.handler())
     server.daemon_threads = True
@@ -208,12 +220,36 @@ def _query() -> object:
     return CloudflareD1(live_cli.make_client(), secrets, pause=0).run("db", [("SELECT 1", ())])
 
 
+def _evidence() -> object:
+    config = live_cli.LiveConfig({}, {"kind": "d1"}, deployed_site.SITE, deployed_site.REPO)
+    env = {
+        "CLOUDFLARE_API_TOKEN": "SYNTHETIC",
+        "CLOUDFLARE_ACCOUNT_ID": "acct",
+        "CLOUDFLARE_API_URL": f"https://{D1}",
+    }
+    store = live_cli.make_evidence_reader(config, env, live_cli.make_client())
+    return store.held(kept.KINDS, seconds=4.0)
+
+
+def _newest_run() -> object:
+    env = {"GITHUB_TOKEN": "token", "GITHUB_REPOSITORY": deployed_site.REPO}
+    return live_cli.newest_ingest_run(env)
+
+
 ASKS = [
     pytest.param(GITHUB, lambda: _host().read(CLOSINGS), PublishError, id="live-host-read"),
     pytest.param(
         GITHUB, lambda: _host().write({CLOSINGS: b"{}"}), PublishError, id="live-host-write"
     ),
+    pytest.param(
+        GITHUB,
+        lambda: Issues(live_cli.make_client(), deployed_site.REPO, "token").open_issues(),
+        IssueError,
+        id="issues",
+    ),
+    pytest.param(GITHUB, _newest_run, type(None), id="runs"),  # None: it could not be read
     pytest.param(D1, _query, D1Error, id="state-database"),
+    pytest.param(D1, _evidence, D1Error, id="evidence-databases"),
     pytest.param(
         ADMIN,
         lambda: fetch_live(live_cli.make_client(), f"https://{ADMIN}/", pause=0),
@@ -346,21 +382,34 @@ def _pages(gate: Gate) -> deployed_site.Pages:
         deployed_site._site(deployed_site.NEW_META, edition=edition)
     )
     pages.artifacts = [
-        {"name": name, "expired": False, "archive_download_url": f"https://{BLOBS}/{name}"}
-        for name in (DIRECTORY_ARTIFACT, PAGES_ARTIFACT)
+        {"name": name, "expired": False, "archive_download_url": f"https://{host}/{name}"}
+        for name, host in ((DIRECTORY_ARTIFACT, SMALL), (PAGES_ARTIFACT, WHOLE))
     ]
-    gate.hosts |= {
-        GITHUB: pages.api,
-        SITE: pages.cdn,
-        BLOBS: lambda _request: httpx.Response(200, content=pages.archive),
-    }
+    gate.hosts |= {GITHUB: pages.api, SITE: pages.cdn} | dict.fromkeys(
+        (SMALL, WHOLE), lambda _request: httpx.Response(200, content=pages.archive)
+    )
     return pages
 
 
-def _watch() -> EditionWatch:
-    config = live_cli.LiveConfig({}, {}, deployed_site.SITE, deployed_site.REPO)
+def _watch(max_wait: int = 1) -> EditionWatch:
+    config = live_cli.LiveConfig(
+        {}, {}, deployed_site.SITE, deployed_site.REPO, edition_max_wait_seconds=max_wait
+    )
     source = live_cli.make_deployed(config, {"GITHUB_TOKEN": "token"})
     return EditionWatch(own=deployed_site.NEW, source=source)
+
+
+def _new_deploy(pages: deployed_site.Pages, renewed: Callable[[], bool] = lambda: False) -> None:
+    """A new deploy of the same directory. Until ``renewed`` the CDN has the copy it fetched as
+    the deploy ended, which cannot say what is deployed: then only an artifact can."""
+    ended = deployed_site.DEPLOYED_AT - timedelta(hours=1)
+    pages.deploy(at=ended)
+
+    def fetched(clock: deployed_site.Clock) -> datetime:
+        return clock.at if renewed() else ended
+
+    pages.cdn_answers = lambda clock: (200, deployed_site.NEW.to_json_bytes(), fetched(clock))
+    pages.page_fetched = fetched
 
 
 @each_drip
@@ -388,7 +437,7 @@ def test_slow_downloads_of_a_new_deploy_leave_the_site_its_turn(
     watch = _watch()
     assert watch.check(MORNING).state is EditionState.EQUAL
     pages.deploy(at=deployed_site.DEPLOYED_AT - timedelta(hours=1))
-    gate.slow[BLOBS] = slow
+    gate.slow |= {SMALL: slow, WHOLE: slow}
     before = pages.cdn_reads()
     took, found = slow_host.held(lambda: watch.check(MORNING + timedelta(minutes=1)), HELD)
     assert not isinstance(found, BaseException), found
@@ -398,31 +447,124 @@ def test_slow_downloads_of_a_new_deploy_leave_the_site_its_turn(
     assert pages.cdn_reads() > before
 
 
-def test_the_whole_artifact_is_read_past_the_bytes_of_every_other_answer(
-    gate: Gate, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "slow", [slow_host.body_drips, slow_host.headers_drip, slow_host.says_nothing]
+)
+def test_a_slow_small_artifact_leaves_the_whole_one_its_time(
+    slow: slow_host.Serve, gate: Gate, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The site's whole artifact is over the cap one answer has by default, and is still read when
-    the small one is not there."""
-    monkeypatch.setattr(live_cli, "WHOLE_ARTIFACT_SECONDS", 60.0)
-    monkeypatch.setattr(live_cli, "DOWNLOADS_SECONDS", 60.0)
+    """The site's own copy is from before the deploy, so a whole artifact never asked for would
+    blank the map. The pause between tries is the live one, cut to the small one's time."""
+    monkeypatch.setattr(deployed, "TRIES", 5)
+    monkeypatch.setattr(deployed, "RETRY_PAUSE", timedelta(seconds=10))
+    pages = _pages(gate)
+    watch = _watch()
+    assert watch.check(MORNING).state is EditionState.EQUAL
+    _new_deploy(pages)
+    gate.slow[SMALL] = slow
+    found = _ended(lambda: watch.check(MORNING + timedelta(minutes=1)))
+    assert (found.state, found.wants_blank) == (EditionState.EQUAL, False), found.note
+    assert gate.dripped
+    assert pages.cdn_reads() == 0
+
+
+@pytest.mark.parametrize("slow", [slow_host.body_drips, slow_host.says_nothing])
+def test_slow_downloads_never_blank_the_map_while_the_site_is_well(
+    slow: slow_host.Serve, gate: Gate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every live time at a sixtieth, and the worst copy the CDN can have: one fetched just too
+    early to count, so it is kept :data:`CDN_KEEPS` more. The downloads and the wait after them
+    last until it is renewed, and no longer."""
+    config = live_cli.LiveConfig.load(live_cli.DEFAULT_CONFIG)
+    for name, seconds in LIVE_TIMES.items():
+        monkeypatch.setattr(live_cli, name, seconds / 60)
+    for name, seconds in (("RETRY_PAUSE", 10), ("POLL", 30)):
+        monkeypatch.setattr(deployed, name, timedelta(seconds=seconds / 60))
+    monkeypatch.setattr(deployed, "TRIES", 5)
+    real = httpx.Timeout
+    monkeypatch.setattr(httpx, "Timeout", lambda most, **_connect: real(most / 60))
+    pages = _pages(gate)
+    watch = _watch(config.edition_max_wait_seconds // 60)
+    assert watch.check(MORNING).state is EditionState.EQUAL
+    renewed = time.monotonic() + (deployed.SETTLE.total_seconds() + CDN_KEEPS) / 60
+    _new_deploy(pages, lambda: time.monotonic() >= renewed)
+    gate.slow |= {SMALL: slow, WHOLE: slow}
+    took, found = slow_host.held(lambda: watch.check(MORNING + timedelta(minutes=1)), HELD)
+    assert not isinstance(found, BaseException), found
+    assert (found.state, found.wants_blank) == (EditionState.EQUAL, False), found.note
+    assert {f"{SMALL} /{DIRECTORY_ARTIFACT}", f"{WHOLE} /{PAGES_ARTIFACT}"} == set(gate.dripped)
+    assert took < 16.0  # 12 s, and over 16 without one time for all the downloads
+
+
+@each_drip
+def test_a_slow_github_before_the_downloads_takes_none_of_their_time(
+    slow: slow_host.Serve, gate: Gate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(deployed, "TRIES", 5)
+    pages = _pages(gate)
+    watch = _watch()
+    assert watch.check(MORNING).state is EditionState.EQUAL
+    _new_deploy(pages)
+    gate.slow[GITHUB] = slow
+    gate.when = lambda: len(gate.dripped) < 3  # 3 s, and the downloads have 2.5
+    found = _ended(lambda: watch.check(MORNING + timedelta(minutes=1)))
+    assert (found.state, found.wants_blank) == (EditionState.EQUAL, False), found.note
+    assert len(gate.dripped) == 3
+
+
+@each_drip
+def test_a_slow_site_ends_the_check_as_a_dead_one_does(slow: slow_host.Serve, gate: Gate) -> None:
+    """With no artifact to read either, a new deploy is unknown and the map is blanked, as when
+    the site is down. It must end, and the next check read the site again."""
+    pages = _pages(gate)
+    watch = _watch()
+    assert watch.check(MORNING).state is EditionState.EQUAL
+    _new_deploy(pages, lambda: True)
+    pages.artifacts = []
+    gate.slow[SITE] = _hangs_up
+    dead = _ended(lambda: watch.check(MORNING + timedelta(minutes=1)))
+    gate.slow[SITE], gate.dripped = slow, []
+    found = _ended(lambda: watch.check(MORNING + timedelta(minutes=2)))
+    assert gate.dripped
+    assert (found.state, found.wants_blank) == (dead.state, dead.wants_blank)
+    assert (found.state, found.wants_blank) == (EditionState.UNREADABLE, True)
+    gate.slow.clear()
+    assert watch.check(MORNING + timedelta(minutes=3)).state is EditionState.EQUAL
+
+
+def _over_the_bytes(gate: Gate) -> deployed_site.Pages:
+    """The made-up site with no small artifact, its whole one over the bytes any other answer
+    may have."""
     pages = _pages(gate)
     edition = deployed_site.NEW.to_json_bytes()
     files = deployed_site._site(deployed_site.NEW_META, edition=edition)
     files["./data/schools/details/1.0123456789.json"] = bytes(bounded.MOST_BYTES)
     whole = deployed_site._artifact(files)
     assert len(whole) > bounded.MOST_BYTES
-    gate.hosts[BLOBS] = lambda request: (
-        httpx.Response(200, content=whole)
-        if request.url.path == f"/{PAGES_ARTIFACT}"
-        else httpx.Response(404)
-    )
+    gate.hosts |= {
+        SMALL: lambda _request: httpx.Response(404),
+        WHOLE: lambda _request: httpx.Response(200, content=whole),
+    }
+    return pages
+
+
+def test_the_whole_artifact_is_read_past_the_bytes_of_every_other_answer(
+    gate: Gate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The site's whole artifact is over the cap one answer has by default, and is still read when
+    the small one is not there."""
+    monkeypatch.setattr(live_cli, "WHOLE_ARTIFACT_SECONDS", 60.0)
+    monkeypatch.setattr(live_cli, "DOWNLOADS_SECONDS", 120.0)
+    pages = _over_the_bytes(gate)
     assert _watch().check(MORNING).state is EditionState.EQUAL
     assert pages.cdn_reads() == 0
 
 
-@pytest.mark.parametrize(("host", "code"), [(BLOBS, 0), (GITHUB, 1)], ids=["downloads", "api"])
+@pytest.mark.parametrize(
+    ("hosts", "code"), [((SMALL, WHOLE), 0), ((GITHUB,), 1)], ids=["downloads", "api"]
+)
 def test_the_start_of_a_run_is_not_held_by_a_slow_github(
-    host: str, code: int, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    hosts: tuple[str, ...], code: int, gate: Gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``deployed-edition``, the first command of each reader run: with slow downloads the site
     itself is read; with GitHub's API slow it fails in time, and no older file is left."""
@@ -432,7 +574,7 @@ def test_the_start_of_a_run_is_not_held_by_a_slow_github(
     monkeypatch.setattr(directory_cli, "SITE_SECONDS", 3.0)
     monkeypatch.setenv("GITHUB_TOKEN", "token")
     pages = _pages(gate)
-    gate.slow[host] = slow_host.body_drips
+    gate.slow |= dict.fromkeys(hosts, slow_host.body_drips)
     out = tmp_path / "edition.json"
     out.write_text("{}", encoding="utf-8")
     argv = ["directory", "deployed-edition", "--site", deployed_site.SITE, "--out", str(out)]

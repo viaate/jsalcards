@@ -439,7 +439,7 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   | Asked | One answer | When it fails |
   |---|---|---|
   | Live host, state and evidence databases, admin API, GitHub's issues and runs | 60 s (`ANSWER_SECONDS`) | the pass fails or is refused and the files stand; a push or a check is tried again later |
-  | The deployed directory, at each check | 60 s; 120 s for the site's whole artifact (`WHOLE_ARTIFACT_SECONDS`); all downloads of one check 240 s (`DOWNLOADS_SECONDS`) | the last equal verdict stands for 30 minutes; for a new deploy, the small artifact, the whole one, then the site's own files |
+  | The deployed directory, at each check | 60 s; 120 s for the site's whole artifact (`WHOLE_ARTIFACT_SECONDS`); all downloads of one check 10 minutes (`DOWNLOADS_SECONDS`), 2 of them always left to the whole artifact | the last equal verdict stands for 30 minutes; for a new deploy, the small artifact, the whole one, then the site's own files |
   | `deployed-edition`, before the loop | 60 s, a download 120 s; 5 minutes of asking in all, half of it kept for the site | the start step fails and the next run tries |
   | The lists | the source's own deadline, inside the pass's 240 s | `late`; the source's last read stands |
   | The notifications (live-ingest) | 30 s | no status is sent; the next run sends it |
@@ -447,9 +447,20 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
   Real answers are far under these. On Dec 26, 2026 a whole state push (3.9 MB in 59 parts) took
   6 s, a morning shipment under 1 s and all of `deployed-edition` 9 s; the whole artifact, 140 MB,
   needs 14 s at 10 MB/s. A pull or a push still ends by its own bound, but an answer under way
-  when that comes may take its 60 s past it. A new deploy that no source can read still blanks the
-  files, as before. `tests/live/test_slow_answers.py` holds all of this against hosts on one
-  machine that send a byte at a time.
+  when that comes may take its 60 s past it. `tests/live/test_slow_answers.py` holds every row but
+  the lists' against hosts on one machine that send a byte at a time, and
+  `tests/live/test_pass_cap.py` the lists'.
+
+  A new deploy that no source can read blanks the files, so a slow source must leave the next one
+  its turn. Downloads that are both slow use up their 10 minutes, and the site's CDN keeps a copy
+  no longer than that (`max-age=600`): by the end of the 2 minutes the reader waits for one
+  (`edition_max_wait_seconds`), the site's own copy is from after the deploy. So while the site
+  answers, slow downloads hold up the passes for about 12 minutes at most and the map stands.
+  What still blanks it is a new deploy with no artifact to read (GitHub's list of them is slow or
+  down, or the downloads fail sooner than that) while the site is slow or down too, or its copy is
+  from before the deploy and is not renewed in the 2 minutes. For a host that is down or says nothing
+  this was always so. For one that sends a byte now and then it is new: the watcher used to end
+  the reader before it got that far, and the files stood until the next run.
 - **Cancels.** The runner signals only the loop step's own shell on a cancel (a mode change,
   the stall drill, the job's timeout): SIGINT, then SIGTERM 7.5 s later. The step runs the
   watcher in a process group of its own and traps both: it passes a TERM to the watcher,

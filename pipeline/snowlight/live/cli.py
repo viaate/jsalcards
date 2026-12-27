@@ -58,6 +58,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any, Final
 
@@ -66,7 +67,7 @@ import yaml  # type: ignore[import-untyped, unused-ignore]
 from pydantic import ValidationError
 
 from snowlight import bounded
-from snowlight.directory.deployed import DeployedEdition, DeployedEditionError
+from snowlight.directory.deployed import DeployedEditionError
 from snowlight.live.alerts import (
     ALERTS,
     Issues,
@@ -477,9 +478,16 @@ WHOLE_ARTIFACT_SECONDS: Final = 120.0
 """The same for the site's whole Pages artifact, read when the small directory one does not read:
 its 140 MB need 14 s at 10 MB/s, so a download eight times slower is still read. With the pause
 after it this stays well under :data:`PULSE_MAX_AGE`, since a download makes no pulse."""
-DOWNLOADS_SECONDS: Final = 240.0
-"""The most all the downloads of one handshake may take together, retries and pauses too. The
-site's own copy is read after them, so slow downloads cost a pass minutes and never the map."""
+DOWNLOADS_SECONDS: Final = 600.0
+"""The most all the downloads of one handshake may take together, from the first on, retries and
+pauses too; the small artifact always leaves the whole one :data:`WHOLE_ARTIFACT_SECONDS` of it.
+As long as the site's CDN keeps a copy (``max-age=600``), and no shorter: after the downloads the
+site's own copy is read, which counts once it was fetched 2 minutes after the deploy
+(:data:`~snowlight.directory.deployed.SETTLE`), and the reader waits 2 minutes for one
+(``edition_max_wait_seconds``). So when slow downloads took all this time, every copy from before
+that is gone by the end of the wait: a slow download costs a pass minutes and, while the site
+answers, never the map. With less, a new deploy could go unread, and that blanks every file. A
+host that says nothing took 11 minutes here before there was a limit."""
 
 
 def make_client(seconds: float | None = None) -> httpx.Client:
@@ -494,18 +502,6 @@ def make_client(seconds: float | None = None) -> httpx.Client:
             verify=_verify(),
         )
     )
-
-
-@dataclass(frozen=True, slots=True)
-class _TimedDownloads:
-    """``source``, the time of its ``downloads`` started anew at each read."""
-
-    source: DeployedSource
-    downloads: bounded.Limit
-
-    def read(self) -> DeployedEdition:
-        self.downloads.start()
-        return self.source.read()
 
 
 def make_deployed(config: LiveConfig, env: Env) -> DeployedSource:
@@ -535,7 +531,9 @@ def make_deployed(config: LiveConfig, env: Env) -> DeployedSource:
     }
     limit = bounded.Limit(DOWNLOADS_SECONDS)
     api = bounded.Client(seconds=ANSWER_SECONDS, base_url="https://api.github.com", **github)
-    small = bounded.Client(seconds=ANSWER_SECONDS, left=limit.left, **github)
+    small = bounded.Client(
+        seconds=ANSWER_SECONDS, left=partial(limit.left, WHOLE_ARTIFACT_SECONDS), **github
+    )
     whole = bounded.Client(
         seconds=WHOLE_ARTIFACT_SECONDS, left=limit.left, most=MOST_ARTIFACT_BYTES, **github
     )
@@ -550,8 +548,9 @@ def make_deployed(config: LiveConfig, env: Env) -> DeployedSource:
         max_wait=timedelta(seconds=config.edition_max_wait_seconds),
         downloads={DIRECTORY_ARTIFACT: beating(small), PAGES_ARTIFACT: beating(whole)},
         pause=bounded.pause,
+        before_downloads=limit.start,
     )
-    return _TimedDownloads(PagesDeployed(reader), limit)
+    return PagesDeployed(reader)
 
 
 def make_watch(config: LiveConfig, env: Env, site_data: Path) -> EditionWatch:  # pragma: no cover
