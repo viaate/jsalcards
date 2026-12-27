@@ -10,12 +10,21 @@
     <meta name="theme-color" content="#000000" />
     <!-- get-redirect -->
     <!-- waitlist:off:start -->
-    <title>%copy.appName%</title>
+    <title>%copy.meta.title%</title>
     <meta name="description" content="%copy.meta.description%" />
     <meta property="og:title" content="%copy.share.title%" />
     <meta property="og:description" content="%copy.share.description%" />
     <meta property="og:image" content="https://snowlightmap.com/share-card.v1.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    <!-- The site's name for a search engine: the title says what the page is for. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "%copy.appName%",
+        "url": "https://snowlightmap.com/"
+      }
+    </script>
     <!-- waitlist:off:end -->
     <!-- waitlist:on:start -->
     <title>%copy.waitlist.meta.shareTitle%</title>

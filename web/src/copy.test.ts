@@ -155,7 +155,11 @@ describe('copy', () => {
     expect(copy.nav.about).toBe('About');
     expect(copy.live.offline).toBe('Offline');
     expect(copy.manifest.name).toBe(copy.appName);
-    expect(copy.share.description).toBe(copy.meta.description);
+    // A search result's words may name the chance; a shared link's card may not (tests/share-card.test.ts).
+    expect(copy.share.description).toBe(copy.manifest.description);
+    expect(copy.meta.title).toBe(`Snow day chance and school closings map | ${copy.appName}`);
+    expect(copy.meta.title.length).toBeLessThan(60);
+    expect(copy.meta.description.length).toBeLessThanOrEqual(155);
   });
 
   it('says what the site is and how to read its lights in two short lines', () => {

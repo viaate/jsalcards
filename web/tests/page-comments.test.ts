@@ -22,10 +22,12 @@ describe('the page without its comments', () => {
     expect(dropComments('<script data-x="1">\n// why\nrun();\n</script>')).toBe(
       '<script data-x="1">run();</script>',
     );
+    expect(dropComments('<script type="application/ld+json">\n{ "a": 1 }\n</script>')).toBe(
+      '<script type="application/ld+json">{"a":1}</script>',
+    );
     for (const kept of [
       '<script type="module">\n  // why\n</script>',
       '<script type="application/json">\n// not code\n</script>',
-      '<script type="application/ld+json">\n{ "a": 1 }\n</script>',
       '<script src="/a.js">\n// why\n</script>',
     ]) {
       expect(dropComments(kept)).toBe(kept);

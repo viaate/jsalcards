@@ -823,6 +823,12 @@ export function pwaHead(): Plugin {
           attrs: { rel: 'apple-touch-icon', href: `${base}${APPLE_TOUCH_ICON}` },
           injectTo: 'head',
         },
+        // The name under the icon on an iPhone's Home Screen: the page's title is longer.
+        {
+          tag: 'meta',
+          attrs: { name: 'apple-mobile-web-app-title', content: 'Snowlight' },
+          injectTo: 'head',
+        },
         {
           tag: 'meta',
           attrs: { name: 'apple-mobile-web-app-status-bar-style', content: 'black' },

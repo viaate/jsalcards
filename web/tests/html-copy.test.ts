@@ -28,9 +28,18 @@ describe('renderHtmlCopy', () => {
   it('leaves index.html with no unfilled placeholders and no strings of its own', () => {
     const rendered = renderHtmlCopy(indexHtml, pageCopy(copy, waitlistCopy));
     expect(rendered).not.toMatch(/%copy\./);
-    expect(rendered).toContain(`<title>${copy.appName}</title>`);
+    expect(rendered).toContain(`<title>${copy.meta.title}</title>`);
     expect(rendered).toContain(`content="${copy.meta.description}"`);
-    expect(indexHtml).toMatch(/<title>%copy\.appName%<\/title>/);
+    expect(indexHtml).toMatch(/<title>%copy\.meta\.title%<\/title>/);
+    // The site's name, for a search engine (schema.org WebSite), and nothing else of it.
+    const ld =
+      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/u.exec(rendered)?.[1] ?? '';
+    expect(JSON.parse(ld)).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: copy.appName,
+      url: 'https://snowlightmap.com/',
+    });
   });
 
   it('fills the waitlist and its privacy page from the waitlist words', () => {

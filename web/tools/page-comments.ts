@@ -13,6 +13,8 @@ const MARKER = /^ [\w-]+(?::[\w-]+)* $/u;
 /** A classic inline script: no src and no type, or a JavaScript one. */
 const SCRIPT =
   /(<script(?![^>]*\bsrc=)(?![^>]*\btype="(?!text\/javascript")[^"]*")[^>]*>)([\s\S]*?)(<\/script>)/gu;
+/** The page's facts for a search engine, JSON that needs no space between its parts. */
+const FACTS = /(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/gu;
 /** What keeps its lines: a script, a style sheet, and text shown or kept as it is written. */
 const WHOLE = /(<(script|style|pre|textarea|template)\b[\s\S]*?<\/\2\s*>)/giu;
 /** A line's end with the space around it, which HTML reads as one space. */
@@ -52,6 +54,11 @@ export function dropComments(html: string): string {
     .replace(
       SCRIPT,
       (_all, open: string, code: string, close: string) => `${open}${leanScript(code)}${close}`,
+    )
+    .replace(
+      FACTS,
+      (_all, open: string, json: string, close: string) =>
+        `${open}${JSON.stringify(JSON.parse(json))}${close}`,
     );
 }
 
