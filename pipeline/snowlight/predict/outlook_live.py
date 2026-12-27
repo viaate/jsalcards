@@ -65,7 +65,9 @@ after the file is published, but the loop's next pass waits for it: an AWS feed 
 down must not hold back a pass that carries a new warning. A healthy pass reads a new run's
 values in a few seconds; one that runs out of time reads the rest as not read (the identity
 when on, a skipped sample in the record: never imputed)."""
-READ_TIMEOUT: Final = httpx.Timeout(10.0, connect=5.0)
+_READ_S: Final = 10.0
+_CONNECT_S: Final = 5.0
+READ_TIMEOUT: Final = httpx.Timeout(_READ_S, connect=_CONNECT_S)
 """Each forecast request's limit for the outlook (the history's reader allows 30 seconds)."""
 READ_ATTEMPTS: Final = 2
 """Tries per forecast request for the outlook (the history's reader tries 6 times)."""
@@ -117,6 +119,11 @@ class Budget:
         """The seconds left of the pass's time (the fetcher's ``left``: an answer under way
         stops once it is up)."""
         return self.until - self.clock()
+
+    def timeout(self) -> httpx.Timeout:
+        """One request's limits where it starts: :data:`READ_TIMEOUT`, cut to the time left."""
+        left = max(self.remaining(), 0.1)
+        return httpx.Timeout(min(_READ_S, left), connect=min(_CONNECT_S, left))
 
     def check(self) -> None:
         """Raises:

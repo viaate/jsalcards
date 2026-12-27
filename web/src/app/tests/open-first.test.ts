@@ -212,6 +212,20 @@ describe('a linked school’s panel', () => {
     expect(early.views.at(-1)?.status).toMatchObject([{ tone: 'closed' }]);
   });
 
+  it('shows a posted closing at once while its chances never come, and is not done answering', async () => {
+    live.whole = () => never<Response>();
+    const early = open({ part: never() }, 1);
+    await settle();
+    expect(early.views.at(-1)).toMatchObject({ loading: false, status: [{ tone: 'closed' }] });
+    await settle(EARLY_WAIT_MS + 100);
+    expect(early.views.at(-1)).toMatchObject({ status: [{ tone: 'closed' }], chance: null });
+    expect(early.answered).toBe(0);
+    // One with nothing posted says nothing of its day until then.
+    const open0 = open({ part: never() });
+    await settle();
+    expect(open0.views.at(-1)).toMatchObject({ loading: true, status: [] });
+  });
+
   it('waits for the whole file where the part did not come', async () => {
     const early = open({ part: null });
     await settle();
@@ -456,6 +470,15 @@ describe('a linked district’s panel', () => {
     const whole = openDistrict(null, null);
     await settle();
     expect(words(whole.views.at(-1))).toEqual(words(first));
+  });
+
+  it('shows a posted closing from its own file while its chances never come', async () => {
+    live.whole = () => never<Response>();
+    const early = openDistrict(own, null);
+    await settle();
+    expect(early.directory).not.toHaveBeenCalled();
+    expect(early.views.at(-1)).toMatchObject({ loading: false, count: 2, chance: null });
+    expect(early.views.at(-1)?.schools.map(({ tone }) => tone)).toContain('closed');
   });
 
   it('names the district next door only once the whole directory says its name', async () => {

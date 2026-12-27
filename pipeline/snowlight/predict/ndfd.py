@@ -17,6 +17,10 @@ Objects
 * ``iceaccum`` (``YZUZ98``): ice accumulation, 0/1/227, mm, the same periods;
 * ``apt`` (``YTUZ98``): apparent temperature, 0/0/193, K, hourly to 36 hours.
 
+A fourth is read by itself, never as part of a run: ``maxt`` (``YGUZ98``), each day's high,
+0/0/4, K, one message a day (:func:`high_head`), for the school day right after a winter closing
+(:mod:`snowlight.predict.forecast_high`).
+
 Each file is WMO-framed (a heading line between GRIB messages); the reader finds each
 ``GRIB`` and its 8-byte length, so a framed AWS or NCEI file and an unframed one read alike.
 Files are read by HTTP range: a 1 KB head per message, then only the messages a window needs.
@@ -104,8 +108,9 @@ class LongHeadError(HeadError):
 
 class Element(StrEnum):
     """An NDFD element, by its folder name on AWS. The night-before chance reads the first
-    three (:data:`ELEMENTS`); the rest are read only by the label-night forecast extract
-    (:mod:`snowlight.predict.night_extract`)."""
+    three (:data:`ELEMENTS`), and the school day right after a winter closing the day's high
+    (:mod:`snowlight.predict.forecast_high`); the rest are read only by the label-night forecast
+    extract (:mod:`snowlight.predict.night_extract`)."""
 
     SNOW = "snow"
     ICE = "iceaccum"
@@ -114,6 +119,7 @@ class Element(StrEnum):
     POP12 = "pop12"
     QPF = "qpf"
     WX = "wx"
+    HIGH = "maxt"
 
     @property
     def heading(self) -> str:
@@ -134,6 +140,7 @@ HEADING: Final[Mapping[Element, str]] = {
     Element.POP12: "YDUZ98",
     Element.QPF: "YIUZ98",
     Element.WX: "YJUZ98",
+    Element.HIGH: "YGUZ98",
 }
 PARAMETER: Final[Mapping[Element, tuple[int, int, int]]] = {
     Element.SNOW: (0, 1, 29),
@@ -143,6 +150,7 @@ PARAMETER: Final[Mapping[Element, tuple[int, int, int]]] = {
     Element.POP12: (0, 1, 8),
     Element.QPF: (0, 1, 8),
     Element.WX: (0, 1, 192),
+    Element.HIGH: (0, 0, 4),
 }
 ELEMENTS: Final = (Element.SNOW, Element.ICE, Element.APT)
 """The elements of a run of the night-before chance (:func:`assemble_runs`)."""
@@ -258,7 +266,7 @@ def sample(grid: Floats, where: Cells) -> Floats:
 
 # --- listings and runs --------------------------------------------------------------------------
 
-_NAME: Final = re.compile(r"\b(Y[SZTEDIJ]UZ98)_KWBN_(\d{12})\b")
+_NAME: Final = re.compile(r"\b(Y[SZTEDIJG]UZ98)_KWBN_(\d{12})\b")
 _HEADING_ELEMENT: Final = {heading: element for element, heading in HEADING.items()}
 
 
@@ -384,7 +392,7 @@ def ncei_catalog_url(day: date) -> str:
 
 
 _DATASET: Final = re.compile(
-    r'<dataset\s+name="(Y[SZTEDIJ]UZ98_KWBN_\d{12})"[^>]*urlPath="([^"]+)"'
+    r'<dataset\s+name="(Y[SZTEDIJG]UZ98_KWBN_\d{12})"[^>]*urlPath="([^"]+)"'
 )
 
 
@@ -1053,6 +1061,21 @@ def apt_heads(heads: Sequence[Head], at: Iterable[datetime]) -> dict[datetime, H
     """The run's apparent temperature messages valid at each time of ``at``."""
     wanted = set(at)
     return {head.end: head for head in heads if head.end in wanted}
+
+
+def high_head(heads: Iterable[Head], day: date) -> Head | None:
+    """The message of ``day``'s high (:attr:`Element.HIGH`): the statistical one whose interval
+    ends at 00Z after ``day``, as every CONUS high's does (12Z to 00Z: 7 AM to 7 PM Eastern
+    standard time). ``None``: the file holds none for the day."""
+    ends = datetime.combine(day + timedelta(days=1), time(0), tzinfo=UTC)
+    for head in heads:
+        if (
+            head.parameter == Element.HIGH.parameter
+            and head.template == _STATISTICAL
+            and head.end == ends
+        ):
+            return head
+    return None
 
 
 def still_to_come(end: datetime, as_of: datetime) -> float:

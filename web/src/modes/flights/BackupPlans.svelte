@@ -82,7 +82,7 @@
   /** Every plan found, and those that may be ranked: none with a usual leg (forecastPlans). */
   const found = $derived(inputs === null ? [] : backupPlans(inputs));
   const plans = $derived(forecastPlans(found).slice(0, MAX_PLANS));
-  /** How much of your flight's chance is the usual rate: then no plan and no verdict at all. */
+  /** Your flight: with the usual rate in its chance, whole or part, no plan and no verdict. */
   const ownLeg = $derived(own?.legs[0] ?? null);
   const risky = $derived(looksRisky(own));
   /** The waivers file read lately, or null: a missing or old one gives the advice no waiver line. */
@@ -138,9 +138,7 @@
   {:else if own === null}
     <p class="fl-note">{tripsCopy.backup.noForecast}</p>
   {:else if ownLeg?.usual === true}
-    <p class="fl-note" data-testid="backup-usual">
-      {ownLeg.allUsual ? tripsCopy.backup.usualOwn : tripsCopy.backup.usualOwnPart}
-    </p>
+    <p class="fl-note" data-testid="backup-usual">{tripsCopy.backup.usualOwn}</p>
   {:else if !risky}
     <p class="fl-note" data-testid="backup-fine">{tripsCopy.backup.notRisky}</p>
   {:else}

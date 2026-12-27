@@ -854,9 +854,9 @@ test('a pressed day lights the map within a second on a throttled phone', async 
     // The clock stops as the day's lights reach the glow layer, the last step the page takes:
     // the frame that draws them is the GPU's, here SwiftShader's in software on a shared
     // machine, which times the machine rather than the page.
-    // The page writes the time down and short reads fetch it: one call left waiting on a promise
-    // of the page for as long as a slow machine takes can be dropped by the browser (Chromium
-    // 141 does so to a promise nothing holds), and says then that the page went elsewhere.
+    // The page writes the time down and short reads fetch it. A wait that ended as the lights
+    // are set would have the page's own drawing between its end and its answer, and Chromium 141
+    // can throw the answer away there (docs/checks.md, "Tests that hold on a slow machine").
     await row.evaluate(
       (element, { id, count }) => {
         const page = window as unknown as { tapToLit?: number };

@@ -42,7 +42,7 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import AfterValidator, Field, StringConstraints, model_validator
 
-from snowlight.schemas.base import SCREENED, PublishedModel, screen_text
+from snowlight.schemas.base import SCREENED, CompactModel, PublishedModel, screen_text
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.scalars import (
     INDEX_MAX,
@@ -919,8 +919,20 @@ type DayTally = Annotated[
     Field(ge=0, le=366, description="How many days of a school year one school had a status."),
 ]
 
+type SeasonMark = Annotated[
+    int,
+    Field(
+        ge=0,
+        le=366 * 4 - 1,
+        description=(
+            "One day counted for one school: the days since the first day counted, times 4, "
+            "plus the status (0 closed, 1 delayed, 2 remote, 3 early dismissal)."
+        ),
+    ),
+]
 
-class SeasonFile(PublishedModel):
+
+class SeasonFile(CompactModel):
     """live/season.json: each school's closed, delayed, remote and early-dismissal days this
     school year.
 
@@ -929,7 +941,7 @@ class SeasonFile(PublishedModel):
     the status its timeline ended the day on; a status taken back by then counts nowhere.
     One row per school with at least one such day, in school order: ``gaps`` as in
     closings.json, and ``closed[i]``, ``delayed[i]``, ``remote[i]`` and
-    ``early_dismissal[i]`` are the i-th school's days.
+    ``early_dismissal[i]`` are the i-th school's days. ``marks`` says which days those are.
     """
 
     schema_version: SchemaVersion
@@ -959,6 +971,15 @@ class SeasonFile(PublishedModel):
     delayed: tuple[DayTally, ...]
     remote: tuple[DayTally, ...]
     early_dismissal: tuple[DayTally, ...]
+    marks: Annotated[
+        tuple[SeasonMark, ...],
+        Field(
+            description=(
+                "The days counted, school by school in the file's order, each school's rising: "
+                "as many of each status as its counts. Left out of a file that does not say them."
+            )
+        ),
+    ] = ()
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -980,7 +1001,28 @@ class SeasonFile(PublishedModel):
             raise ValueError(f"school {self.schools()[-1]} is not in the directory")
         if self.content_sha256 is None and self.gaps:
             raise ValueError("an emptied file lists no school")
+        if self.marks:
+            self._check_marks(days)
         return self
+
+    def _check_marks(self, days: int) -> None:
+        """Each school's marks are the days its counts count."""
+        at = 0
+        for position, row in enumerate(self.rows().values()):
+            mine = self.marks[at : at + sum(row)]
+            at += len(mine)
+            on = [mark // len(SEASON_STATUSES) for mark in mine]
+            if any(after <= before for before, after in pairwise(on)):
+                raise ValueError(f"row {position}: a school's marks must rise, one a day")
+            if on and on[-1] >= days:
+                raise ValueError(f"row {position}: a mark after the last day counted")
+            seen = [0] * len(SEASON_STATUSES)
+            for mark in mine:
+                seen[mark % len(SEASON_STATUSES)] += 1
+            if tuple(seen) != row:
+                raise ValueError(f"row {position}: marks that are not the days counted")
+        if at != len(self.marks):
+            raise ValueError("marks past the last school's")
 
     def schools(self) -> tuple[int, ...]:
         """Each school's index, in order."""

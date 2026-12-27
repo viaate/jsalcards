@@ -1,0 +1,70 @@
+{
+  "bars": 12,
+  "lines": [
+    {
+      "bar": 0,
+      "say": "In this town, the *chickens* go to school.",
+      "shot": "The town at night, its sign, and hens in the streets.",
+      "fact": "On Monday, Feb. 11, 2008, 85 Rhode Island Red hens were found inside Northeast High School in Philadelphia before classes."
+    },
+    {
+      "bar": 1.25,
+      "say": "You see, nobody asked them to.",
+      "shot": "Three people shrug.",
+      "fact": "deadpan, no claim"
+    },
+    {
+      "bar": 2.25,
+      "say": "One man turned on the light.",
+      "shot": "A man in a vest walks in and turns the light on.",
+      "fact": "The building engineer turned on the light and saw 12 chickens in a circle."
+    },
+    {
+      "bar": 3,
+      "say": "There were *twelve*, in a circle.",
+      "shot": "Twelve hens in a ring look at us.",
+      "fact": "The building engineer turned on the light and saw 12 chickens in a circle."
+    },
+    {
+      "bar": 4,
+      "say": "Then he found 73 more.",
+      "shot": "Hens come in from every side, one by one.",
+      "fact": "On Monday, Feb. 11, 2008, 85 Rhode Island Red hens were found inside Northeast High School in Philadelphia before classes."
+    },
+    {
+      "bar": 4.75,
+      "say": "So they closed the school.",
+      "shot": "Children throw their arms up.",
+      "fact": "Classes were cancelled that day for the school's 3,600 students."
+    },
+    {
+      "bar": 5.75,
+      "say": "And this one is *real*. Philadelphia, 2008.",
+      "shot": "The drop onto the real school.",
+      "fact": "On Monday, Feb. 11, 2008, 85 Rhode Island Red hens were found inside Northeast High School in Philadelphia before classes."
+    },
+    {
+      "bar": 7.25,
+      "say": "The hens moved to a farm. They laid eggs.",
+      "shot": "A hen on a walk with a man who carries a box.",
+      "fact": "The hens were taken to Fox Chase Farm in Philadelphia and were laying eggs there."
+    },
+    {
+      "bar": 8.75,
+      "say": "The kids got the day off. The chickens *never* came back.",
+      "shot": "Children run past a hen that stands still.",
+      "fact": "Classes were cancelled that day for the school's 3,600 students."
+    },
+    {
+      "bar": 10.5,
+      "say": "Snowlight can't predict chickens. Only snow days.",
+      "shot": "The country and its closed schools.",
+      "fact": "deadpan, no claim"
+    }
+  ],
+  "caption": "In this town, the chickens go to school. Would you go to class with them?",
+  "thumbnail": {
+    "words": "School closed by / *85* / *chickens*",
+    "at": 1.5
+  }
+}

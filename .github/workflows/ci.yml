@@ -24,8 +24,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  web:
-    name: web
+  # The site's checks run in two jobs of about the same length side by side, and one last job,
+  # "web", is green only when both passed. As one job they took 7 minutes on most runners and
+  # 11.5 on a slow one, near its limit of 15. Half of that was one check, the read of the whole site
+  # for words outside the copy modules, which ran twice over on one CPU; "npm run lint:copy" now
+  # makes it once. It has a job without the other tests, so it never shares its CPU with them: it
+  # takes up to 160 s and its own limit is 300. web/tests/ci-web.test.ts holds that every test file
+  # is in exactly one of the two jobs, and that "npm run test" runs them all.
+  web-checks:
+    name: web checks
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -46,10 +53,78 @@ jobs:
       # request, and no cached package asked about again, so a slow registry costs little.
       - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npm run check
-      - run: npm run lint
       - run: npm run format:check
-      - run: npm run test
+      - run: npm run lint:copy
       - run: npm run build
+
+  # ESLint is here, not with the other checks, only to keep the two jobs about even.
+  web-tests:
+    name: web tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run test:site
+
+  # All of the site's checks passed: the one job to read, or to require, for them. It always runs,
+  # since GitHub counts a skipped required check as passed, and it fails unless both succeeded.
+  web:
+    name: web
+    needs: [web-checks, web-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: every web job passed
+        env:
+          CHECKS: ${{ needs.web-checks.result }}
+          TESTS: ${{ needs.web-tests.result }}
+        run: |
+          echo "checks: $CHECKS, tests: $TESTS"
+          [ "$CHECKS" = success ] && [ "$TESTS" = success ]
+
+  # The tests of the tool that posts the storm videos (social/zernio, docs/reels.md). They use the
+  # official SDK with a fake service in memory or on this machine, never the network, and no key:
+  # this job is given none.
+  social:
+    name: social
+    runs-on: ubuntu-24.04
+    # About a minute; the limit leaves room for a day when Ubuntu's package mirror is slow.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: social/zernio
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: social/zernio/package-lock.json
+
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      # The tests make small videos, and the runner has no ffmpeg of its own.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npm test
 
   # The accounts API (api/): types and its tests, which run the Worker in
   # Miniflare with a local D1 database. api.yml deploys it.

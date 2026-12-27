@@ -135,6 +135,7 @@ from snowlight.live.season import (
 from snowlight.output import JSONValue, dumps_json, write_bytes_atomic, write_json
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.live import (
+    SEASON_STATUSES,
     Closing,
     ClosingsFile,
     DayIndex,
@@ -339,6 +340,39 @@ def blank_files(
         content_sha256=None,
     ).to_json_bytes()
     return files
+
+
+def season_marks(
+    season: SeasonFile, days: Mapping[date, DayStatuses], ids: Mapping[int, str]
+) -> SeasonFile:
+    """``season`` with the days behind its counts (``marks``), from the ledger days it was
+    counted from; ``ids`` gives the NCES id of each index of its directory.
+
+    Where they are not the days counted, for any school, the file is ``season`` as it is, its
+    counts true and no days in it, and the log says so: never a guess, and never a pass lost.
+
+    It is here and not in :mod:`snowlight.live.season`, whose every change makes the next run
+    refuse its carry (:func:`~snowlight.live.versions.live_version`)."""
+    listed = season.schools()
+    marks: dict[str, list[int]] = {}
+    try:
+        for school in listed:
+            marks[ids[school]] = []
+        for day in sorted(days):
+            if season.since <= day <= season.through:
+                first = (day - season.since).days * len(SEASON_STATUSES)
+                for nces_id, status in days[day].items():
+                    if nces_id in marks:
+                        marks[nces_id].append(first + SEASON_STATUSES.index(status))
+        return SeasonFile.model_validate(
+            {
+                **dict(season),
+                "marks": tuple(mark for school in listed for mark in marks[ids[school]]),
+            }
+        )
+    except (KeyError, ValueError) as error:
+        LOG.warning("%s: its days are left out, they do not make its counts: %s", SEASON, error)
+        return season
 
 
 def _blank_time(now: datetime, last: datetime | None) -> datetime:
@@ -1848,7 +1882,9 @@ class LivePublisher:
             ledger = self.ledger.with_days(finals, through=through)
             season = ledger.season(through=through, directory=self.directory, stamp=stamp)
             if season is not None:
-                body = season.to_json_bytes()
+                if self._ids is None:
+                    self._ids = edition_ids(self.directory)
+                body = season_marks(season, ledger.days, self._ids).to_json_bytes()
                 digest = hashlib.sha256(body).hexdigest()
                 if self.memory.season.get(prefix) != digest:
                     files[SEASON] = body

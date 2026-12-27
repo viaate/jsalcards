@@ -104,11 +104,36 @@ def live_events(feed: ActiveFeed) -> list[LiveEvent]:
 
 def live_heads_ups(feed: ActiveFeed) -> list[LiveEvent]:
     """The feed's heads-up events (watches and cold advisories, S7-F spec-f s. 2), read as
-    :func:`live_events` reads the class-making ones. The pass does not read them yet (S7-F F3
-    wires them in); the parity tests compare them with the history's heads-up rows."""
+    :func:`live_events` reads the class-making ones: for the frozen record, and what a day says of
+    a watch (:func:`heads_ups_out`); the parity tests compare them with the history's heads-up
+    rows."""
     found: list[LiveEvent] = []
     for alert in feed.alerts:
         found.extend(_events(alert, HEADS_UP_BY_CODE))
+    return found
+
+
+def heads_ups_out(feed: ActiveFeed) -> list[LiveEvent]:
+    """The heads-ups (:func:`live_heads_ups`) that stand in the feed itself, for the words alone
+    (``why.watch``, :func:`snowlight.predict.serve.watches_on`): nothing remembers them, so one
+    that left the feed is gone. The feed may still hold a message once a newer one has taken its
+    place or taken the event back, so in each zone an event is what its newest message there says,
+    and one that message ends (``CAN``, ``UPG`` or ``EXP``) is not out there."""
+    newest: dict[tuple[str, str], datetime] = {}
+    for alert in feed.alerts:
+        if alert.status != "Actual":
+            continue
+        for vtec in alert.vtec:
+            code = f"{vtec.phenomena}.{vtec.significance}"
+            if code in HEADS_UP_BY_CODE:
+                key = f"{vtec.office}.{code}.{vtec.etn:04d}"
+                for ugc in alert.ugc:
+                    newest[key, ugc] = max(newest.get((key, ugc), alert.sent), alert.sent)
+    found: list[LiveEvent] = []
+    for item in live_heads_ups(feed):
+        zones = frozenset(u for u in item.ugcs if newest[item.key, u] <= item.event.issued)
+        if zones:
+            found.append(replace(item, ugcs=zones))
     return found
 
 

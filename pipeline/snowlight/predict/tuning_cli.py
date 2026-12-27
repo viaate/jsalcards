@@ -310,7 +310,11 @@ def run_night_extract(args: argparse.Namespace) -> int:  # pragma: no cover - th
 
     from snowlight.predict import artifact as artifact_module  # noqa: PLC0415
     from snowlight.predict import forecast_history as history  # noqa: PLC0415
-    from snowlight.predict.inputs import client, read_deployed_meta, read_local  # noqa: PLC0415
+    from snowlight.predict.inputs import (  # noqa: PLC0415
+        patient_client,
+        read_deployed_meta,
+        read_local,
+    )
 
     config = PredictConfig.load(args.config)
     nights = night_extract.load_nights(args.nights.read_text(encoding="utf-8"))
@@ -328,7 +332,7 @@ def run_night_extract(args: argparse.Namespace) -> int:  # pragma: no cover - th
     weather: list[pl.DataFrame] = []
     runs: list[dict[str, object]] = []
     errors: dict[str, list[str]] = {}
-    with client() as http:
+    with patient_client() as http:  # NCEI takes some 30 s a day's catalog
         fetcher = history.Fetcher(http)
         days = sorted({d for night in nights for d in (night.day - timedelta(days=1), night.day)})
         with ThreadPoolExecutor(max_workers=args.workers) as pool:

@@ -172,7 +172,7 @@ def test_a_no_alert_day_s_line_names_the_snow_or_the_ice() -> None:
 # --- serving ------------------------------------------------------------------------------------
 
 
-def model_with(settings: fa.AdjustSettings) -> ServeModel:
+def model_with(settings: fa.AdjustSettings, config: PredictConfig = world.CONFIG) -> ServeModel:
     """The world's model as a pass builds it: with its model at the earlier levels, which its
     no-alert days are worked out on."""
     anchor = an.fit(
@@ -180,10 +180,10 @@ def model_with(settings: fa.AdjustSettings) -> ServeModel:
     )
     anchor = replace(anchor, climate=NATION, adjust=replace(settings, timing_bus=False))
     built = build_model(
-        world.directory(), world.model(), world.CONFIG, lambda _x, _y: None, anchor=anchor
+        world.directory(), world.model(), config, lambda _x, _y: None, anchor=anchor
     )
     earlier = earlier_anchor(CONFIG, world.model(), anchor)
-    with_earlier(built, earlier, world.CONFIG, lambda _x, _y: None)
+    with_earlier(built, earlier, config, lambda _x, _y: None)
     assert built.earlier_model is not None
     return built
 
