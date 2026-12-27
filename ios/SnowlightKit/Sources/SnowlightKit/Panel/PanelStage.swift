@@ -19,7 +19,8 @@
 // panel's own outline from its top edge to the window's bottom edge (lead ruling R21, B2):
 // the system's scroll edge effect under the tab bar (RD-16) dissolves the panel onto what
 // lies behind the scroll view, and so onto the sheet's color, as the draft draws it (rows 8
-// and 16d), never onto the map's ground.
+// and 16d), never onto the map's ground. Where the page springs back below its rest, that ground goes down with it,
+// out of sight under the panel's own: it never stays behind as a second panel.
 //
 // Call it's page ends at the bar's top edge (`endsAtBar`), as its pictures with flakes have it: it is full of buttons and
 // numbers, and none is half read behind the bar's glass.
@@ -135,6 +136,8 @@ private struct RestingPanel<Content: View>: View {
     @State private var dragged: CGFloat?
     /// Counts the times the page is taken back to its top.
     @State private var toTop = 0
+    /// How far the page is pulled, or springs, below its own top; 0 where it is not.
+    @State private var under: CGFloat = 0
     /// What a panel let down shows; it grows with the text.
     @ScaledMetric(relativeTo: .title2) private var peek: CGFloat = CGFloat(PanelHeights.peek)
 
@@ -193,8 +196,8 @@ private struct RestingPanel<Content: View>: View {
                 )
             }
             RestingPanel.backing()
-                .frame(width: width, height: max(0, size.height - top))
-                .padding(.top, top)
+                .frame(width: width, height: max(0, size.height - ground(top)))
+                .padding(.top, ground(top))
             scroll(top: top, heights: heights)
             if endsAtBar {
                 underBar
@@ -215,6 +218,12 @@ private struct RestingPanel<Content: View>: View {
         .onChange(of: Double(top) > heights.highest) {
             leaves()
         }
+    }
+
+    /// Where the ground behind the scroll view begins: at the panel's top edge, and well under it while the page is
+    /// below its top, so that not even a frame that comes late shows it.
+    private func ground(_ top: CGFloat) -> CGFloat {
+        under > 0 ? top + under + CGFloat(Bands.length(Band.panelCorner)) : top
     }
 
     /// Stands the panel at a height. Let down, it shows its first rows, wherever its page was.
@@ -278,6 +287,15 @@ private struct RestingPanel<Content: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollTargetBehavior(SettlesPanel(kept: kept, reach: reach))
         .modifier(KeepsScroll(kept, toTop: toTop, room: size.height - insets.bottom, top: reach))
+        .onScrollGeometryChange(for: CGFloat.self) { room in
+            max(0, -(room.contentOffset.y + room.contentInsets.top))
+        } action: { _, now in
+            under = now
+            if now > 0 {
+                // A hard throw springs farther than the map reaches under a panel at rest.
+                leaves()
+            }
+        }
         // From where the panel's top edge comes up to the clock until it has left the screen.
         .modifier(ClockVeil(.sheet, start: top - insets.top, inset: insets.top, width: width, comes: insets.top))
         .ignoresSafeArea()
