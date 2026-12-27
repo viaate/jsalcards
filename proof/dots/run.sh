@@ -73,8 +73,8 @@ done
 for round in 1 2 3; do
   look dark cost-with-$round 90 "${COUNTRY[@]}" -proof.late YES -proof.move YES
   look dark cost-bare-$round 90 "${COUNTRY[@]}" -proof.late YES -proof.move YES -proof.bare YES
+  look dark cost-whole-$round 90 "${COUNTRY[@]}" -proof.late YES -proof.move YES -proof.whole YES
 done
-look dark cost-naive 90 "${COUNTRY[@]}" -proof.late YES -proof.move YES -proof.naive YES
 # A school picked, from nothing kept on the phone.
 anew
 look dark first-myschool 90 "${HOME_SCHOOL[@]}"
@@ -85,17 +85,4 @@ for round in 1 2; do
   look dark both-with-$round 90 "${HOME_SCHOOL[@]}" -proof.late YES -proof.both YES
   look dark both-bare-$round 90 "${HOME_SCHOOL[@]}" -proof.late YES -proof.both YES -proof.bare YES
 done
-# The app as people have it, with the engine as it was; a day goes by; and then this one is put over it.
-cp -R "$APP" "$RUNNER_TEMP/now.app"
-engine_as_it_was
-build Release release-as-it-was || exit 0
-anew
-look dark was-myschool 90 "${HOME_SCHOOL[@]}" -proof.late YES -proof.bare YES
-xcrun simctl terminate "$UDID" "$ID"
-STORE=$(find "$(xcrun simctl get_app_container "$UDID" "$ID" data)/Library" -name "cache.db" | head -1); say "the engine's store: ${STORE##*/data/}"
-sqlite3 "$STORE" "select substr(url, -40), length(data), datetime(expires, 'unixepoch'), must_revalidate from resources where url like '%mlnRange%'" | tee "$OUT/store-was.txt"
-sqlite3 "$STORE" "update resources set expires = strftime('%s','now') - 86400, accessed = strftime('%s','now') - 86400; pragma wal_checkpoint(truncate);"
-xcrun simctl install "$UDID" "$RUNNER_TEMP/now.app"
-look dark over-myschool 90 "${HOME_SCHOOL[@]}" -proof.late YES -proof.bare YES
-sqlite3 "$STORE" "select substr(url, -40), length(data), datetime(expires, 'unixepoch'), must_revalidate from resources where url like '%mlnRange%'" | tee "$OUT/store-over.txt"
 exit 0

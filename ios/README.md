@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1149 today: 1148 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1152 today: 1151 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -3590,7 +3590,7 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 | `Screens/MapLive.swift`, `Words/MapWords.swift`, `State/MapBands.swift` | what the live files put on the map (`mapLive(_:)`): the lit schools status by status, the key's counts, the pill's words, the chosen school's place and light, and the next instant any of it changes; the map's words; every length |
 | `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, makes the two maps, and counts the schools around the home school |
 | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
-| `Map/SchoolDots.swift` | every school's dot at every zoom, from the places the app holds |
+| `Map/SchoolDots.swift`, `State/MapDots.swift` | every school's dot at every zoom, from the places the app holds; and which near places are one dot, far out |
 | `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
 | `Screens/MapZoomed.swift` | where the pins of the schools found stand over the country behind a panel once a tap has zoomed it in |
 | `State/MapMoved.swift`, `Map/MapPad.swift` | the map behind a panel once a hand has moved it: where the school's marker and callout then are, the camera kept for another window, and the round button back; and the piece of a phone's page through which that map hears the fingers |
@@ -3689,6 +3689,11 @@ from zoom 9 on it is the site's own. So the map of a quiet day is full of school
   close their strengths add up, so far out the color is a gray, which is as bright as a city gets. The country's border and its
   states' are at 0.6 there.
 - *Where schools share a place* there is one dot (`SchoolPoints.places`): 118,211 schools stood at 109,861 places in Dec 2026.
+- *Far out near places are one dot* (`State/MapDots.swift`): until zoom 5, places within a quarter to half a point of each
+  other on the screen, as strong as all their dots one on the other. No eye can tell. The whole country is so drawn with 40,000
+  dots in place of 110,000, and the fullest tile of the engine's holds 31,000. That is needed: with a dot for every place the
+  whole country had empty states (Ohio, Wisconsin, Washington and more), since of a tile with 50,000 dots the engine drew the
+  first 33,000 (on a Mac's simulator; no phone was asked). `SchoolDotsTests` holds a country as full as the real one to it.
 - *What it costs.* DOTCOST
 - *A light covers its school's dot*: the lights are drawn over the dots. What a tap means is unchanged: the lights at every
   zoom, a school's own dot from zoom 9.

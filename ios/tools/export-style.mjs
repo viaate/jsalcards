@@ -112,6 +112,8 @@ const STREET_TILES = `"tiles":["${TILES}{z}/{x}/{y}"]`;
 const TOKENS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'Tokens.swift');
 /** What a tap on the map is judged by: the sizes of the marks as they are drawn (Screens/MapTap.swift). */
 const MAP_MARKS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'MapMarks.swift');
+/** Which schools' dots are one dot, further out (row 7). */
+const MAP_DOTS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'MapDots.swift');
 /** The archive of no school the style names until the site's list of files gives the real one: the tour's own. */
 const NO_SCHOOLS = 'no-schools.pmtiles';
 const TOUR_NO_SCHOOLS = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'tour', 'tiles', 'tour-map-schools.pmtiles');
@@ -468,6 +470,8 @@ const FAR_DOTS = {
   },
   color: { dark: [[2, '#c8c8c8'], [5, '#dcdcdc']], light: [[2, '#7d858f'], [5, '#646c76']] },
   colorWhole: 7,
+  /** From here in every place's dot is its own: MapDots.merged ends one zoom step before, to which row 7 holds it. */
+  alone: 5,
   lines: [3, 0.6],
 };
 
@@ -645,8 +649,15 @@ const REPLACE = {
   /**
    * Row 7: every school's dot from the app's own list of their places, which the app puts in (Map/SchoolDots.swift):
    * one circle layer from the national view in, right under the archive's own dots, which the site's tiles hold from
-   * zoom 9. One curve for both, the site's (dots.ts) from there in and FAR_DOTS further out. The site keeps the brighter of a dot drawn twice; this engine adds the two up, so the archive's come in from
-   * nothing at the site's own first zoom to whole where the dots are whole, and no dot jumps as its tile comes.
+   * zoom 9. One curve for both, the site's (dots.ts) from there in and FAR_DOTS further out. The site keeps the brighter
+   * of a dot drawn twice; this engine adds the two up, so the archive's come in from nothing at the site's own first zoom
+   * to whole where the site's are whole, and no dot jumps as its tile comes.
+   *
+   * Further out than FAR_DOTS.alone a dot may stand for several schools' places that lie too near each other to be told
+   * apart (SnowlightCore's State/MapDots.swift says which, and for which of the engine's whole zoom steps): it is as strong
+   * as that many dots one on the other, 1 - (1 - strength) ^ places. A strength that differs from dot to dot is worked out
+   * by this engine at whole zooms and goes straight between them, so its curve has its stops there: the site's last, at
+   * 9.5, stands at 10, by when the archive's dots have long covered these.
    */
   7(style, row, site, geo, appearance) {
     const { SCHOOL_DOT_RADIUS, SCHOOL_DOT_OPACITY, SCHOOL_DOTS_FROM, dotAt } = site['map/basemap/dots.ts'];
@@ -660,16 +671,21 @@ const REPLACE = {
     for (const [name, stops] of Object.entries(curves)) {
       if (stops.some(([zoom, value], i) => i > 0 && (zoom <= stops[i - 1][0] || value < stops[i - 1][1]))) throw new Stop(EXIT_DIFFERS, `row 7: the dots' ${name} goes back on its way in: ${JSON.stringify(stops)}`);
     }
+    const merged = /static let merged = 1\.\.\.([0-9]+)$/m.exec(readFileSync(MAP_DOTS_SWIFT, 'utf8'));
+    if (Number(merged?.[1]) + 1 !== FAR_DOTS.alone) throw new Stop(EXIT_DIFFERS, `row 7: MapDots.swift joins dots up to zoom step ${merged?.[1]}, and the strengths are for dots alone from ${FAR_DOTS.alone}`);
+    const opacity = curves.opacity.map(([zoom, value]) => [Math.ceil(zoom), zoom > FAR_DOTS.alone ? value : ['-', 1, ['^', Number((1 - value).toFixed(4)), ['get', 'places']]]]);
+    if (opacity.some(([zoom], i) => i > 0 && zoom <= opacity[i - 1][0])) throw new Stop(EXIT_DIFFERS, `row 7: two of the dots' strengths stand at one whole zoom: ${JSON.stringify(opacity)}`);
     const last = Object.keys(style.sources).at(-1);
     addSourceAfter(style, last, source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     style.layers.splice(style.layers.indexOf(below), 0, {
       id: row.newLayers[0],
       type: 'circle',
       source,
+      filter: ['all', ['<=', ['get', 'from'], ['zoom']], ['>=', ['get', 'to'], ['zoom']]],
       paint: {
         'circle-radius': byZoom(...curves.radius.flat()),
         'circle-color': byZoom(...FAR_DOTS.color[appearance].flat(), FAR_DOTS.colorWhole, dots.paint['circle-color']),
-        'circle-opacity': byZoom(...curves.opacity.flat()),
+        'circle-opacity': byZoom(...opacity.flat(1)),
         'circle-pitch-alignment': 'map',
       },
     });

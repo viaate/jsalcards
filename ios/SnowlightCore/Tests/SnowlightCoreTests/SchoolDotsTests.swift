@@ -39,6 +39,86 @@ final class SchoolDotsTests: XCTestCase {
         XCTAssertEqual(at, places.count, "every dot is a school's own place, in the directory's order")
     }
 
+    /// Dots drawn at one zoom step, each with how many places it stands for.
+    private func drawn(_ dots: [MapDots], at step: Int) -> [(place: MapPlace, places: Int)] {
+        return dots.filter { $0.from <= step && step <= $0.to }.flatMap { alike in alike.dots.map { (place: $0, places: alike.places) } }
+    }
+
+    /// The square of the map a place is in, of so many across the world.
+    private func square(_ place: MapPlace, across: Int) -> [Int] {
+        return [Int(mercatorXFromLng(place.lon) * Double(across)), Int(mercatorYFromLat(place.lat) * Double(across))]
+    }
+
+    /// Two schools across the street and a third down the road: one dot far out, as strong as three, then two, then three,
+    /// and the school far from them all has its own at every zoom, at its very place.
+    func testNearSchoolsAreOneDotFarOut() throws {
+        let held = points([(-93_265_000, 44_977_800), (-93_264_900, 44_977_800), (-93_244_000, 44_977_800), (-78_878_000, 42_886_000)])
+        let places = held.places
+        let dots = held.dots
+        XCTAssertEqual(dots.filter { $0.places == 1 && $0.from == 0 }.map { $0.dots }, [[places[3]]])
+        let far = drawn(dots, at: 0)
+        XCTAssertEqual(far.map { $0.places }.sorted(), [1, 3])
+        let middle = try XCTUnwrap(far.first { $0.places == 3 }).place
+        XCTAssertEqual(middle.lon, -93.257_966_666, accuracy: 0.000_001)
+        XCTAssertEqual(middle.lat, 44.977_8, accuracy: 0.000_001)
+        XCTAssertEqual(drawn(dots, at: 4).map { $0.places }.sorted(), [1, 1, 2])
+        for step in 5...22 {
+            let close = drawn(dots, at: step)
+            XCTAssertEqual(Set(close.map { $0.place }), Set(places))
+            XCTAssertEqual(close.map { $0.places }, [1, 1, 1, 1])
+        }
+        XCTAssertEqual(points([]).dots, [])
+    }
+
+    /// Of a whole country: at each zoom step there is one dot for each quarter point of the screen that has a school, in it,
+    /// and it stands for every place there; from zoom 5 in, a dot for every place.
+    func testEveryZoomHasEverySchool() throws {
+        let places = try madeUp().places
+        let dots = try madeUp().dots
+        for step in 0...4 {
+            let across = 1 << (max(step, 1) + 11)
+            var there: [[Int]: Int] = [:]
+            for place in places {
+                there[square(place, across: across), default: 0] += 1
+            }
+            var said: [[Int]: Int] = [:]
+            for dot in drawn(dots, at: step) {
+                XCTAssertNil(said.updateValue(dot.places, forKey: square(dot.place, across: across)), "two dots where one is enough")
+            }
+            XCTAssertEqual(said, there.mapValues { min($0, 12) })
+        }
+        for step in 5...22 {
+            let close = drawn(dots, at: step)
+            XCTAssertEqual(close.count, places.count)
+            XCTAssertTrue(close.allSatisfy { $0.places == 1 })
+        }
+        XCTAssertEqual(Set(drawn(dots, at: 5).map { $0.place }), Set(places))
+    }
+
+    /// As many schools as the real country's, as near each other as those: the engine left out the last of a tile's dots
+    /// where one tile held 50,000 (a Mac's simulator, Dec 2026), and drew every one of 40,000.
+    func testNoTileIsTooFull() throws {
+        let country = try madeUp()
+        var many: [(Int32, Int32)] = []
+        for (school, place) in zip(country.longitudes, country.latitudes).enumerated() {
+            for near in 0..<4 {
+                let turn = Double(school * 4 + near) * 2.4
+                let reach = 40_000 * Double(near) / 3
+                many.append((place.0 + Int32(reach * cos(turn)), place.1 + Int32(reach * sin(turn))))
+            }
+        }
+        let dots = points(many).dots
+        for step in 0...8 {
+            var tiles: [[Int]: Int] = [:]
+            for dot in drawn(dots, at: step) {
+                tiles[square(dot.place, across: 1 << step), default: 0] += 1
+            }
+            XCTAssertLessThan(try XCTUnwrap(tiles.values.max()), 35_000, "zoom \(step)")
+        }
+        XCTAssertLessThan(drawn(dots, at: 2).count, 60_000)
+        XCTAssertLessThan(dots.count, 150, "few shapes, whatever the country")
+    }
+
     /// The bytes of a made-up country: the corners of its box, and one place to the number.
     func testAMadeUpCountryReads() throws {
         let read = try XCTUnwrap(SchoolPoints.decode(madeUp: Data([0, 0, 0, 0, 255, 255, 255, 255, 1, 0, 0, 1])))

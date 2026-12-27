@@ -4,7 +4,7 @@
 //   -proof.move YES         then the map is moved for eight seconds and the frames are counted
 //   -proof.bare YES         the kit's own dots are left out
 //   -proof.late YES         the dots are asked for once the app has been quiet for some seconds, so what follows is theirs alone
-//   -proof.naive YES        one feature for each school, in place of the kit's one for all
+//   -proof.whole YES        every place in one shape at every zoom, none joined, in place of the kit's own
 //   -proof.both YES         the Map tab is opened too, after a while, and the memory is said at the end
 import CoreLocation
 import Foundation
@@ -17,7 +17,7 @@ import UIKit
     static let name = UserDefaults.standard.string(forKey: "proof.name")
     static let bare = UserDefaults.standard.bool(forKey: "proof.bare")
     static let late = UserDefaults.standard.bool(forKey: "proof.late")
-    static let naive = UserDefaults.standard.bool(forKey: "proof.naive")
+    static let whole = UserDefaults.standard.bool(forKey: "proof.whole")
     static let both = UserDefaults.standard.bool(forKey: "proof.both")
     static let moves = UserDefaults.standard.bool(forKey: "proof.move")
     static let zoom = UserDefaults.standard.object(forKey: "proof.zoom") == nil ? nil : UserDefaults.standard.double(forKey: "proof.zoom")
@@ -28,7 +28,8 @@ import UIKit
     static var asked = 0.0
     static var turns: CFRunLoopObserver?
     static var turnBegan = 0.0
-    static var longest: [(at: Double, took: Double)] = []
+    static var turnWork = 0.0
+    static var longest: [(at: Double, took: Double, work: Double)] = []
     static var compiling = 0.0
     static var compiled: [(at: Double, took: Double, id: Int, defines: String)] = []
     static var frames: [(at: Double, encoding: Double, rendering: Double)] = []
@@ -36,6 +37,8 @@ import UIKit
     static var mover: Mover?
 
     static func now() -> Double { ProcessInfo.processInfo.systemUptime * 1000 }
+    /// What the main thread has worked so far, not waited, in milliseconds.
+    static func work() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1_000_000 }
 
     static func say(_ line: String) {
         lines.append(String(format: "%8.1f ms  ", now() - start) + line)
@@ -58,10 +61,10 @@ import UIKit
         let ear = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.allActivities.rawValue, true, 0) { _, activity in
             MainActor.assumeIsolated {
                 if activity == .beforeTimers || activity == .beforeWaiting || activity == .exit, turnBegan > 0 {
-                    longest.append((turnBegan, now() - turnBegan))
+                    longest.append((turnBegan, now() - turnBegan, work() - turnWork))
                     turnBegan = 0
                 }
-                if activity == .afterWaiting || activity == .beforeTimers { turnBegan = now() }
+                if activity == .afterWaiting || activity == .beforeTimers { turnBegan = now(); turnWork = work() }
             }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), ear, .commonModes)
@@ -71,9 +74,11 @@ import UIKit
     /// Says the longest turns since the last time, and forgets them.
     static func sayTurns(_ of: String) {
         let sorted = longest.sorted { $0.took > $1.took }
-        let dearest: [String] = sorted.prefix(6).map { String(format: "%.1f (at %.0f)", $0.took, $0.at - start) }
+        let dearest: [String] = sorted.prefix(6).map { String(format: "%.1f worked %.1f (at %.0f)", $0.took, $0.work, $0.at - start) }
+        let worked = longest.map { $0.work }.sorted()
         let over: Int = sorted.filter { $0.took > 8 }.count
-        say("\(of): main thread turns \(sorted.count), longest \(dearest.joined(separator: ", ")) ms, over 8 ms: \(over)")
+        let overWork: Int = worked.filter { $0 > 8 }.count
+        say("\(of): main thread turns \(sorted.count), longest \(dearest.joined(separator: ", ")) ms, over 8 ms: \(over); worked over 8 ms: \(overWork), most \(String(format: "%.1f", worked.last ?? 0)), in all \(String(format: "%.0f", worked.reduce(0, +))) ms of \(String(format: "%.0f", longest.map { $0.took }.reduce(0, +)))")
         longest = []
     }
 
@@ -168,6 +173,11 @@ import UIKit
                     + ", over 20 ms: " + String(gaps.filter { $0 > 20 }.count))
             }
             say("moved: map frames " + sums() + "; footprint " + footprint())
+            let all = frames, half = mover.half
+            frames = all.filter { $0.at < half }
+            say("moved: the country dragged, map frames " + sums())
+            frames = all.filter { $0.at >= half }
+            say("moved: in and out, map frames " + sums())
             sayTurns("while moved")
             finish("done")
         }
@@ -192,14 +202,12 @@ import UIKit
         try? (lines.joined(separator: "\n") + "\n").write(to: folder.appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
     }
 
-    /// The plain way: a feature for each school.
+    /// The plain way: every place a dot at every zoom.
     nonisolated static func each(_ points: SchoolPoints) async -> MLNShapeSource {
-        let shapes: [MLNShape & MLNFeature] = points.places.map { place in
-            let one = MLNPointFeature()
-            one.coordinate = CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
-            return one
-        }
-        return MLNShapeSource(identifier: MapNames.everySchool, shape: MLNShapeCollectionFeature(shapes: shapes), options: [MLNShapeSourceOption.maximumZoomLevel: NSNumber(value: 14), MLNShapeSourceOption.buffer: NSNumber(value: 0)])
+        let spots: [CLLocationCoordinate2D] = points.places.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+        let shape = MLNPointCollectionFeature(coordinates: spots, count: UInt(spots.count))
+        shape.attributes = ["from": NSNumber(value: 0), "to": NSNumber(value: 24), "places": NSNumber(value: 1)]
+        return MLNShapeSource(identifier: MapNames.everySchool, shape: shape, options: [MLNShapeSourceOption.maximumZoomLevel: NSNumber(value: 14), MLNShapeSourceOption.buffer: NSNumber(value: 0)])
     }
 
     /// Eight seconds: the country dragged about, then in to zoom 6 and out again.
@@ -208,6 +216,7 @@ import UIKit
         var link: CADisplayLink?
         var ticks: [Double] = []
         var began = 0.0
+        var half = 0.0
         var done: (([Double]) -> Void)?
         let from: CLLocationCoordinate2D
         let zoom: Double
@@ -238,6 +247,7 @@ import UIKit
             if t < 4 {
                 map.setCenter(CLLocationCoordinate2D(latitude: from.latitude + 4 * sin(t * 3), longitude: from.longitude + 8 * sin(t * 2)), zoomLevel: zoom + 0.6, animated: false)
             } else {
+                if half == 0 { half = DotsProof.now() }
                 let way = sin((t - 4) / 4 * Double.pi)
                 map.setCenter(CLLocationCoordinate2D(latitude: from.latitude + (41 - from.latitude) * way, longitude: from.longitude + (-88 - from.longitude) * way), zoomLevel: zoom + 0.6 + 3.6 * way, animated: false)
             }
