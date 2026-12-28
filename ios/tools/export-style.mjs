@@ -637,6 +637,8 @@ const REPLACE = {
     const [below, dots] = row.layers.map((id) => layerOf(style, id, row.row));
     const [source] = row.newSources;
     if (dotAt(SCHOOL_DOT_OPACITY, SCHOOL_DUST_FROM) !== 0) throw new Stop(EXIT_DIFFERS, `row 7: the site's dots are not at nothing where they begin, at zoom ${SCHOOL_DUST_FROM}: they would come all at once`);
+    // A tile further out than zoom 5 is fuller than the engine draws (SchoolDotsTests, testNoTileIsTooFull): whole states would be empty.
+    if (SCHOOL_DUST_FROM < 5) throw new Stop(EXIT_DIFFERS, `row 7: the site's dots begin at zoom ${SCHOOL_DUST_FROM}, where one of the engine's tiles holds more of them than it draws`);
     const last = Object.keys(style.sources).at(-1);
     addSourceAfter(style, last, source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     style.layers.splice(style.layers.indexOf(below), 0, {
