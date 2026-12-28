@@ -3721,6 +3721,16 @@ the engine lays circles over each other where the site adds light up and then to
   much ink as the night has light.
 - *What stays*: the points' radius, so what a tap finds and the ring round a tapped school (`State/MapMarks.swift`), and the own
   school's marker. No circle is drawn that was not drawn before.
+- *Measured* on a Mac's simulator with made-up lights, beside the site's (Dec 28, 2026). A lone closed school by night, how wide it
+  is in points and how strong in its middle, of 255: at zoom 2.3 it was 2.5 and 148 and is 5.2 and 103, the site's 5.4 and 98; at
+  zoom 4 it was 4.3 and 202 and is 16.3 and 104, the site's 16.7 and 98; at zoom 5.5 it was 6.9 and 236 and is 10.6 and 178, the
+  site's 10.5 and 176. By night all four statuses are within 15 percent of the site's width, middle and light from zoom 2.3 to
+  5.5. In a storm of 6,251 lights by night the state lines stand out about as much as on the site or more: at zoom 2.3 by 66 to
+  85, the site's by 43 to 60, where they had been down to 17. The crowds of that storm took 40 to 50 milliseconds to count, those
+  of a region of 23,379 chances 100 to 150, off the main thread and in a debug build. No phone was asked.
+- *One thing the engine does*: as the map passes a whole zoom, for one frame it can draw the lights of the old tile and of the new
+  ones over each other, and they are brighter for that frame (`update_renderables.hpp`: the old one stays until all the new
+  ones are there, and circles are not cut at a tile's edge). One of two filmed zooms showed it, at zoom 5.
 
 **Every school is a dot** from about a whole state in, on every map of the app, under the lights and the school's marker;
 over the whole country none is, as on the site. There only the schools with something posted are on the map, over the land
