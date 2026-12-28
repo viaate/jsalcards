@@ -3160,6 +3160,7 @@ describe('account copy (src/copy-account.ts)', () => {
     expect(accountFormat.age(90 * 60_000)).toBe('2 h');
     expect(accountFormat.age(3 * 24 * 3_600_000)).toBe('3 d');
     expect(accountFormat.action('set_status')).toBe('Set a status');
+    expect(accountFormat.action('rename_friend')).toBe('Changed a name in a friends group');
     expect(accountFormat.action('delete_friend')).toBe('Removed a person from a friends group');
     expect(accountFormat.action('delete_friend_group')).toBe('Deleted a friends group');
     expect(accountFormat.accounts(1)).toBe('1 account');

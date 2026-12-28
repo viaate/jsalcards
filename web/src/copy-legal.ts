@@ -108,7 +108,7 @@ const privacy: LegalDocument = {
               ],
               [
                 'You play Call it with friends in the iPhone app',
-                'A made-up name and a color, your newest pick, your streak, your flakes, how many picks were right and the last day the app checked in. Not your school, and no account',
+                'The name your group sees and a color, your newest pick, your streak, your flakes, how many picks were right and the last day the app checked in. Not your school, and no account',
                 'To show your group how everyone is doing',
               ],
               [
@@ -277,7 +277,7 @@ const terms: LegalDocument = {
               text: 'Keep your password to yourself. You are responsible for what happens under your account.',
             },
             {
-              text: 'Usernames are public. We may change or remove a username that is offensive, impersonates someone, or breaks these terms.',
+              text: 'Usernames are public. We may change or remove a username, or a name in a group of friends, that is offensive, impersonates someone, or breaks these terms.',
             },
             { text: 'We may suspend or close an account that breaks these terms.' },
           ],

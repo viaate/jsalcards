@@ -12,7 +12,7 @@ You can use Snowlight's map and snow-day chances without an account, and we coll
 | You turn on alerts on this website | Your browser's push address, your alert settings (which kinds, your chance threshold, your evening check time, quiet hours) and a log of alerts sent | To send the alerts you chose, and never the same one twice |
 | You save a flight on this website | The flight, its day, its airports and times, your ticket type, when you need to be there, which flight alerts you want, and a log of the ones sent | To show how the flight looks and send the alerts you chose |
 | You turn on alerts in the iPhone app | Your iPhone's address for alerts, up to 5 saved schools, your alert settings, the last day the app checked in and a log of the newest alerts. No name and no account | To send the alerts you chose, and not the same one twice |
-| You play Call it with friends in the iPhone app | A made-up name and a color, your newest pick, your streak, your flakes, how many picks were right and the last day the app checked in. Not your school, and no account | To show your group how everyone is doing |
+| You play Call it with friends in the iPhone app | The name your group sees and a color, your newest pick, your streak, your flakes, how many picks were right and the last day the app checked in. Not your school, and no account | To show your group how everyone is doing |
 | You join the waitlist | Your email address only | To send you one email when Snowlight opens |
 
 Your username and join number are public. Your name and email are not. The game in the app never shows your username.
@@ -87,7 +87,7 @@ Snowlight shows school closings and estimates the chance of a snow day. It is no
 
 - You must be 13 or older to make an account, to turn on alerts or to play with friends in the iPhone app.
 - Keep your password to yourself. You are responsible for what happens under your account.
-- Usernames are public. We may change or remove a username that is offensive, impersonates someone, or breaks these terms.
+- Usernames are public. We may change or remove a username, or a name in a group of friends, that is offensive, impersonates someone, or breaks these terms.
 - We may suspend or close an account that breaks these terms.
 
 ## Call it and flakes
