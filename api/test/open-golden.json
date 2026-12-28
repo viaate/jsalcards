@@ -1,0 +1,597 @@
+{
+  "one school": {
+    "ask": "/open/v1/closings?school=269999000001",
+    "status": 200,
+    "answer": {
+      "school": {
+        "id": "269999000001",
+        "name": "Pine Hollow Elementary",
+        "city": "Pine Hollow",
+        "state": "MI",
+        "district": {
+          "id": "2699990",
+          "name": "Pine Hollow Area Schools"
+        }
+      },
+      "days": [
+        {
+          "day": "2027-01-12",
+          "which": "today",
+          "status": "closed",
+          "reason": "winter_storm",
+          "posted_at": "2027-01-12T10:14:00Z",
+          "minutes": null,
+          "time": null,
+          "known_from": null
+        },
+        {
+          "day": "2027-01-13",
+          "which": "next_school_day",
+          "status": "no_report",
+          "reason": null,
+          "posted_at": null,
+          "minutes": null,
+          "time": null,
+          "known_from": null
+        }
+      ],
+      "read_at": "2027-01-12T11:00:41Z",
+      "age_seconds": 73,
+      "late": false,
+      "next_due": "2027-01-12T11:08:00Z",
+      "not_known": [
+        "no_report means no list we read named the school. It does not mean the school is open.",
+        "We do not know holidays or breaks."
+      ],
+      "calls": {
+        "cost": 1,
+        "used": 1,
+        "left": 99,
+        "starts_over": "2027-02-01T00:00:00Z"
+      },
+      "credit": "Closings from Snowlight, https://snowlightmap.com",
+      "link": "https://snowlightmap.com/?school=269999000001"
+    }
+  },
+  "one school of its own": {
+    "ask": "/open/v1/closings?school=Z9999901&day=today",
+    "status": 200,
+    "answer": {
+      "school": {
+        "id": "Z9999901",
+        "name": "Saint Somewhere Academy",
+        "city": "Pine Hollow",
+        "state": "MI",
+        "district": null
+      },
+      "days": [
+        {
+          "day": "2027-01-12",
+          "which": "today",
+          "status": "delayed",
+          "reason": null,
+          "posted_at": "2027-01-12T10:20:00Z",
+          "minutes": 120,
+          "time": "10:30",
+          "known_from": null
+        }
+      ],
+      "read_at": "2027-01-12T11:00:41Z",
+      "age_seconds": 73,
+      "late": false,
+      "next_due": "2027-01-12T11:08:00Z",
+      "not_known": [
+        "no_report means no list we read named the school. It does not mean the school is open.",
+        "We do not know holidays or breaks."
+      ],
+      "calls": {
+        "cost": 1,
+        "used": 2,
+        "left": 98,
+        "starts_over": "2027-02-01T00:00:00Z"
+      },
+      "credit": "Closings from Snowlight, https://snowlightmap.com",
+      "link": "https://snowlightmap.com/?school=Z9999901"
+    }
+  },
+  "one district": {
+    "ask": "/open/v1/closings?district=2699990&day=today",
+    "status": 200,
+    "answer": {
+      "district": {
+        "id": "2699990",
+        "name": "Pine Hollow Area Schools",
+        "state": "MI",
+        "schools": 12
+      },
+      "days": [
+        {
+          "day": "2027-01-12",
+          "which": "today",
+          "status": "closed",
+          "reason": "winter_storm",
+          "posted_at": "2027-01-12T10:14:00Z",
+          "minutes": null,
+          "time": null,
+          "known_from": null,
+          "counts": {
+            "closed": 11,
+            "delayed": 0,
+            "remote": 0,
+            "early_dismissal": 0,
+            "no_report": 1
+          },
+          "schools": [
+            {
+              "id": "269999000001",
+              "name": "Pine Hollow Elementary",
+              "status": "closed"
+            },
+            {
+              "id": "269999000002",
+              "name": "Pine Hollow Middle School",
+              "status": "closed"
+            },
+            {
+              "id": "269999000003",
+              "name": "Pine Hollow High School",
+              "status": "closed"
+            },
+            {
+              "id": "269999000004",
+              "name": "Creekside A Elementary",
+              "status": "closed"
+            },
+            {
+              "id": "269999000005",
+              "name": "Creekside B Elementary",
+              "status": "closed"
+            },
+            {
+              "id": "269999000006",
+              "name": "Creekside C Elementary",
+              "status": "closed"
+            },
+            {
+              "id": "269999000007",
+              "name": "Creekside D Elementary",
+              "status": "closed"
+            },
+            {
+              "id": "269999000008",
+              "name": "Creekside E Elementary",
+              "status": "closed"
+            },
+            {
+              "id": "269999000009",
+              "name": "Creekside F Elementary",
+              "status": "closed"
+            },
+            {
+              "id": "269999000010",
+              "name": "Creekside G Elementary",
+              "status": "closed"
+            },
+            {
+              "id": "269999000011",
+              "name": "Creekside H Elementary",
+              "status": "closed"
+            }
+          ]
+        }
+      ],
+      "read_at": "2027-01-12T11:00:41Z",
+      "age_seconds": 73,
+      "late": false,
+      "next_due": "2027-01-12T11:08:00Z",
+      "not_known": [
+        "no_report means no list we read named the district or that school. It does not mean the school is open.",
+        "We do not know holidays or breaks."
+      ],
+      "calls": {
+        "cost": 1,
+        "used": 3,
+        "left": 97,
+        "starts_over": "2027-02-01T00:00:00Z"
+      },
+      "credit": "Closings from Snowlight, https://snowlightmap.com",
+      "link": "https://snowlightmap.com/?district=2699990"
+    }
+  },
+  "one state": {
+    "ask": "/open/v1/closings?state=mi",
+    "status": 200,
+    "answer": {
+      "state": "MI",
+      "days": [
+        {
+          "day": "2027-01-12",
+          "which": "today",
+          "known_from": null,
+          "totals": {
+            "closed": 11,
+            "delayed": 1,
+            "remote": 0,
+            "early_dismissal": 0
+          },
+          "districts": [
+            {
+              "id": "2699990",
+              "name": "Pine Hollow Area Schools",
+              "schools": 12,
+              "status": "closed",
+              "closed": 11,
+              "delayed": 0,
+              "remote": 0,
+              "early_dismissal": 0,
+              "reason": "winter_storm",
+              "posted_at": "2027-01-12T10:14:00Z",
+              "minutes": null,
+              "time": null
+            }
+          ],
+          "schools": [
+            {
+              "id": "Z9999901",
+              "name": "Saint Somewhere Academy",
+              "city": "Pine Hollow",
+              "status": "delayed",
+              "reason": null,
+              "posted_at": "2027-01-12T10:20:00Z",
+              "minutes": 120,
+              "time": "10:30"
+            }
+          ]
+        },
+        {
+          "day": "2027-01-13",
+          "which": "next_school_day",
+          "known_from": null,
+          "totals": {
+            "closed": 0,
+            "delayed": 0,
+            "remote": 0,
+            "early_dismissal": 0
+          },
+          "districts": [],
+          "schools": []
+        }
+      ],
+      "read_at": "2027-01-12T11:00:41Z",
+      "age_seconds": 73,
+      "late": false,
+      "next_due": "2027-01-12T11:08:00Z",
+      "not_known": [
+        "Anyone not listed here has no report. It does not mean the school is open.",
+        "We do not know holidays or breaks."
+      ],
+      "calls": {
+        "cost": 1,
+        "used": 4,
+        "left": 96,
+        "starts_over": "2027-02-01T00:00:00Z"
+      },
+      "credit": "Closings from Snowlight, https://snowlightmap.com",
+      "link": "https://snowlightmap.com/schools/mi/"
+    }
+  },
+  "a day nobody can know yet": {
+    "ask": "/open/v1/closings?school=269999000001&day=next_school_day",
+    "status": 200,
+    "answer": {
+      "school": {
+        "id": "269999000001",
+        "name": "Pine Hollow Elementary",
+        "city": "Pine Hollow",
+        "state": "MI",
+        "district": {
+          "id": "2699990",
+          "name": "Pine Hollow Area Schools"
+        }
+      },
+      "days": [
+        {
+          "day": "2027-01-18",
+          "which": "next_school_day",
+          "status": "too_early",
+          "reason": null,
+          "posted_at": null,
+          "minutes": null,
+          "time": null,
+          "known_from": "2027-01-17"
+        }
+      ],
+      "read_at": "2027-01-15T17:00:41Z",
+      "age_seconds": 73,
+      "late": false,
+      "next_due": "2027-01-15T17:08:00Z",
+      "not_known": [
+        "no_report means no list we read named the school. It does not mean the school is open.",
+        "We do not know holidays or breaks.",
+        "Nobody can know 2027-01-18 yet. Ask again on 2027-01-17."
+      ],
+      "calls": {
+        "cost": 1,
+        "used": 5,
+        "left": 95,
+        "starts_over": "2027-02-01T00:00:00Z"
+      },
+      "credit": "Closings from Snowlight, https://snowlightmap.com",
+      "link": "https://snowlightmap.com/?school=269999000001"
+    }
+  },
+  "find an id": {
+    "ask": "/open/v1/find?name=pine+hollow&state=mi",
+    "status": 200,
+    "answer": {
+      "districts": [
+        {
+          "id": "2699990",
+          "name": "Pine Hollow Area Schools"
+        },
+        {
+          "id": "2699993",
+          "name": "The Pine Hollow Lakes Schools"
+        },
+        {
+          "id": "2699992",
+          "name": "Upper Pine Hollow Schools"
+        },
+        {
+          "id": "2699994",
+          "name": "North Pine Hollow Schools"
+        },
+        {
+          "id": "2699995",
+          "name": "East Pine Hollow Schools"
+        }
+      ],
+      "schools": [
+        {
+          "id": "269999000001",
+          "name": "Pine Hollow Elementary",
+          "city": "Pine Hollow",
+          "grades": "K-5"
+        },
+        {
+          "id": "269999000002",
+          "name": "Pine Hollow Middle School",
+          "city": "Pine Hollow",
+          "grades": "6-8"
+        },
+        {
+          "id": "269999000003",
+          "name": "Pine Hollow High School",
+          "city": "Pine Hollow",
+          "grades": "9-12"
+        },
+        {
+          "id": "Z9999902",
+          "name": "Pine Hollow Montessori",
+          "city": "Pine Hollow",
+          "grades": "K-8"
+        }
+      ],
+      "more": true,
+      "calls": {
+        "cost": 0,
+        "used": 5,
+        "left": 95,
+        "starts_over": "2027-02-01T00:00:00Z"
+      },
+      "finds": {
+        "used": 1,
+        "left": 49,
+        "starts_over": "2027-01-13T00:00:00Z"
+      }
+    }
+  },
+  "my calls": {
+    "ask": "/open/v1/usage",
+    "status": 200,
+    "answer": {
+      "plan": "free",
+      "calls": {
+        "limit": 100,
+        "used": 5,
+        "left": 95,
+        "starts_over": "2027-02-01T00:00:00Z"
+      },
+      "a_minute": 10,
+      "finds": {
+        "limit": 50,
+        "used": 1,
+        "left": 49,
+        "starts_over": "2027-01-13T00:00:00Z"
+      }
+    }
+  },
+  "no_such_path": {
+    "ask": "/open/v1/schools",
+    "status": 404,
+    "answer": {
+      "error": "no_such_path",
+      "message": "There is nothing at this address. Try /open/v1/closings, /open/v1/find or /open/v1/usage.",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "only_get": {
+    "ask": "POST /open/v1/closings?state=mi",
+    "status": 405,
+    "answer": {
+      "error": "only_get",
+      "message": "Only GET works here.",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "key_in_address": {
+    "ask": "/open/v1/closings?state=mi&key=abc",
+    "status": 400,
+    "answer": {
+      "error": "key_in_address",
+      "message": "Put the key in the header Authorization: Bearer <key>. Addresses end up in logs, so replace this key on the page.",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "no_key": {
+    "ask": "/open/v1/closings?state=mi",
+    "status": 401,
+    "answer": {
+      "error": "no_key",
+      "message": "Send your key in the header Authorization: Bearer <key>. You get one at https://snowlightmap.com/developers/.",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "wrong_key": {
+    "ask": "/open/v1/closings?state=mi",
+    "status": 401,
+    "answer": {
+      "error": "wrong_key",
+      "message": "We do not know this key. Copy it again, or make a new one.",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "bad_question": {
+    "ask": "/open/v1/closings?schol=269999000001",
+    "status": 400,
+    "answer": {
+      "error": "bad_question",
+      "message": "We do not know schol. Did you mean school?",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "not_covered": {
+    "ask": "/open/v1/closings?state=ak",
+    "status": 400,
+    "answer": {
+      "error": "not_covered",
+      "message": "We read the 48 states and Washington, DC.",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "bad_day": {
+    "ask": "/open/v1/closings?state=mi&day=2027-01-16",
+    "status": 400,
+    "answer": {
+      "error": "bad_day",
+      "message": "Ask for today (2027-01-12) or next_school_day (2027-01-13).",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "not_in_plan": {
+    "ask": "/open/v1/chance?state=mi",
+    "status": 403,
+    "answer": {
+      "error": "not_in_plan",
+      "message": "The chance of no school is not in your plan.",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "no_such_school": {
+    "ask": "/open/v1/closings?school=269999000999",
+    "status": 404,
+    "answer": {
+      "error": "no_such_school",
+      "message": "No school has this id. Look for it with /open/v1/find. This call was counted.",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "no_such_district": {
+    "ask": "/open/v1/closings?district=2699998",
+    "status": 404,
+    "answer": {
+      "error": "no_such_district",
+      "message": "No district has this id. Look for it with /open/v1/find. This call was counted.",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "key_stopped": {
+    "ask": "/open/v1/closings?state=mi",
+    "status": 403,
+    "answer": {
+      "error": "key_stopped",
+      "message": "We stopped this key. Write to us if you do not know why.",
+      "help": "https://snowlightmap.com/developers/"
+    }
+  },
+  "too_fast": {
+    "ask": "/open/v1/closings?state=mi",
+    "status": 429,
+    "answer": {
+      "error": "too_fast",
+      "message": "At most 10 calls a minute. Wait and ask again.",
+      "help": "https://snowlightmap.com/developers/",
+      "retry_after": 6
+    }
+  },
+  "month_used_up": {
+    "ask": "/open/v1/closings?state=mi",
+    "status": 429,
+    "answer": {
+      "error": "month_used_up",
+      "message": "You used your 100 calls. They start over on 2027-02-01 at 00:00 UTC.",
+      "help": "https://snowlightmap.com/developers/",
+      "retry_after": 1688286
+    }
+  },
+  "finds_used_up": {
+    "ask": "/open/v1/find?name=pine&state=mi",
+    "status": 429,
+    "answer": {
+      "error": "finds_used_up",
+      "message": "You looked for 50 ids today. That starts over at 00:00 UTC. Save the ids you find.",
+      "help": "https://snowlightmap.com/developers/",
+      "retry_after": 46686
+    }
+  },
+  "all_used_today": {
+    "ask": "/open/v1/closings?state=mi",
+    "status": 429,
+    "answer": {
+      "error": "all_used_today",
+      "message": "All keys together used up today's calls. That starts over at 00:00 UTC. This one was not counted.",
+      "help": "https://snowlightmap.com/developers/",
+      "retry_after": 46686
+    }
+  },
+  "too_many_today": {
+    "ask": "/open/v1/closings?state=mi&fresh=now",
+    "status": 503,
+    "answer": {
+      "error": "too_many_today",
+      "message": "So many schools are closed that we can't list a whole state at once. Ask by district or by school.",
+      "help": "https://snowlightmap.com/developers/",
+      "retry_after": 900
+    }
+  },
+  "updating": {
+    "ask": "/open/v1/closings?state=mi&fresh=now",
+    "status": 503,
+    "answer": {
+      "error": "updating",
+      "message": "We are changing our list of schools. Try again in 10 minutes.",
+      "help": "https://snowlightmap.com/developers/",
+      "retry_after": 600
+    }
+  },
+  "no_fresh_data": {
+    "ask": "/open/v1/closings?state=mi&fresh=now",
+    "status": 503,
+    "answer": {
+      "error": "no_fresh_data",
+      "message": "Our last reading is too old to trust. Try again later.",
+      "help": "https://snowlightmap.com/developers/",
+      "retry_after": 600
+    }
+  },
+  "try_again": {
+    "ask": "/open/v1/closings?state=mi&fresh=now",
+    "status": 503,
+    "answer": {
+      "error": "try_again",
+      "message": "We could not answer. This call was not counted. Try again in a minute.",
+      "help": "https://snowlightmap.com/developers/",
+      "retry_after": 60
+    }
+  }
+}

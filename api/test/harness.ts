@@ -53,6 +53,9 @@ async function applyMigration(db: D1Database, file: string): Promise<void> {
 /** The real routes with a test's own time, and D1's own count of the rows of each request. */
 const CLOCKED = `
 import worker, { daily, handle } from './src/index';
+import { pause } from './src/open/slow';
+let waited = 0;
+pause.wait = (ms) => ((waited += ms), Promise.resolve());
 function counted(db, tally, slow) {
   const add = (r) => {
     tally.read += r.meta.rows_read;
@@ -84,12 +87,14 @@ export default {
     const tally = { read: 0, written: 0, calls: 0 };
     const seen = { ...env, DB: counted(env.DB, tally, Number(request.headers.get('X-Test-Slow') ?? 0)) };
     let answer;
+    waited = 0;
     if (new URL(request.url).pathname === '/test/daily') {
       await daily(seen, now);
       answer = new Response(null, { status: 200 });
     } else answer = await handle(request, seen, now);
     answer.headers.set('X-Test-Rows', tally.read + ',' + tally.written);
     answer.headers.set('X-Test-Calls', String(tally.calls));
+    answer.headers.set('X-Test-Waited', String(waited));
     return answer;
   },
   scheduled: worker.scheduled,
@@ -104,7 +109,9 @@ export async function startApi(
     /**
      * The Worker takes its time from each request's X-Test-Now (Unix ms) instead of its clock, and
      * answers with the rows D1 says it read and wrote (X-Test-Rows) and its statements (X-Test-Calls). X-Test-Slow
-     * holds a request's single writes back that many ms, so that another one gets in between.
+     * holds a request's single writes back that many ms, so that another one gets in between. A
+     * refusal of the API's that would wait (src/open/slow.ts) answers at once, and says how long
+     * in X-Test-Waited: right for one request at a time.
      */
     clock?: boolean;
   } = {},
