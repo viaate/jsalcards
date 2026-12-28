@@ -464,7 +464,7 @@ successor, so one run follows the other all day (about 5 a day), like `predict.y
 
   GitHub's API alone, however slow, blanks nothing while the site has a copy from after the
   deploy. A check asks it three questions at most (which deploy is newest, its statuses, then
-  its run or its artifacts), each once, with 5 tries of 60 s and 10 s between them: 5 minutes 40
+  its run or its artifacts), and one or two more when the site has no `edition.json`, each once, with 5 tries of 60 s and 10 s between them: 5 minutes 40
   s for a question whose every try is slow. For a new deploy the artifacts' downloads follow,
   whose links are on that API too; they have their own time (above). One of the first two left
   unanswered ends the check, and so does the run of a deploy in progress, which is taken to be
