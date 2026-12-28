@@ -46,9 +46,16 @@ pull the panel, on the open Duo; afterwards the arrow must still come and go.
    README's list of open points, so that nobody takes those points for proven.
 6. Then the install: as soon as 1 to 4 are done and the phone can be reached, no need to wait for January 2. Tell the main chat when it is on, with the day and time it stops opening.
 
-**05:15Z Dec 28: the change below (no plain dots far out) is being built in the main chat, so don't build it twice.** It comes as a new commit on `side/onescreen`, made from 869c712cd. When it is there, a line
-here says its number: merge it into side/mac-app, then do the last two points below (tests, pictures, install, report). Until then: nothing to do but look at this file every 15 minutes, also after an install,
-from now on for good, since the main chat can't send you messages.
+**06:10Z Dec 28: the change below (no plain dots far out) is ready. `side/onescreen` is now e8680942882c6fa666db31252d5d3b32eed933c1, three commits on 869c712cd. This is the next job:**
+1. Fetch it and merge it into side/mac-app. If Styles/dark.json or light.json conflicts, take either side and run `node ios/tools/export-style.mjs`; then `--check`, `node ios/tools/check-ios.mjs` and the core tests.
+2. `MapDots`, `points.dots` and MapNames' `dotsFrom`, `dotsTo`, `dotsPlaces` are gone: where your code still names them, use `points.places`. A tour page that waits for the dots over the whole
+   country waits for the note "every school's dot is on the map" and the idle after it, not for a dot one can see.
+3. Build the app and tools/pixels.swift (this code was never compiled on a Mac), then the map tour. `light-map-dots` and `dark-map-dots` must show bare land over the whole country, `<look>-myschool-dots` every dot of a town.
+4. Look at it with the real schools, light and dark: from the whole country in to zoom 10, slowly. Nothing at zoom 5 and further out, then a soft rise, no jump at 9 to 9.5. New York and Chicago at zoom 6 to 7 must be an even
+   gray, no white middle: the dots are whole ones in a gray now, so that a crowd is no brighter than one (row 7 in export-style.mjs says why).
+5. The whole UI run on the final commit, then the pictures (closed Duo: the whole country, one state, a city), then the install. Tell the main chat the commit, and the day and time it stops opening.
+
+Look at this file every 15 minutes, also after an install, from now on for good, since the main chat can't send you messages.
 
 **04:55Z Dec 28: 243e96ff was opened on the phone and is liked. One change is asked for, please do it next and install it: far out the plain dots must go, as on the site.**
 - What is wrong: over the whole country the map is full of white specks (every school with nothing posted). On the site the country shows only the schools that have something posted. The dots at every
