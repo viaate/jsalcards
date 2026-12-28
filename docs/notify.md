@@ -172,7 +172,7 @@ notifications, or moves them, without asking.
   with no list in them `the live files were blanked, or are from a run that reads no list`),
   again only when the cause changes, and
   `; the closings are known again` once they are. The reader writes the closings file every 5
-  minutes: at none of the 1,397 times the chance file went up from Dec 6 to 27, 2026 was it
+  minutes: at none of the 1,397 times the chance file went up from Dec 6 to 26, 2026 was it
   over 20 minutes old, and at 2 of them the live files were blanked (18 blanks in those days,
   each filled again within 10 minutes). A
   notification problem only warns; it never darkens a pass. Only the step that
