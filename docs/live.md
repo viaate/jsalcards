@@ -2324,12 +2324,12 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   still opens the day, and the day's own file is asked for again beside a request that has stalled
   (`web/src/app/asked-again.ts`). With nothing more of the code for 30 s, then with nothing more of
   the file for 30 s, the live map shows as it is and the address loses the day, as for a day that
-  cannot be shown. So it does once the fourth try for one of the code's files fails outright (about
-  7 s), once the server no longer has one of them, and once the code itself fails to load a second
-  time with all of them in (about 1 s), as the browser may keep it failed. An answer after that
-  changes nothing on the screen, and the page does not load again for it (`DAY_WAIT_MS` and
-  `DAY_TRIES` in `web/src/app/boot.ts`). Those 30 s start again with each piece of a script or of the
-  day's file, and as the code's style sheet is asked for, once its scripts are in; of the sheet
+  cannot be shown. So it does once a try for one of the code's files, from the fourth on, fails
+  outright (about 7 s; a style sheet the server no longer has among them), once the server no longer
+  has one of its scripts, and once the code itself fails to load a second time with all of them in
+  (about 1 s), as the browser may keep it failed. An answer after that changes nothing on the screen,
+  and the page does not load again for it (`DAY_WAIT_MS` and `DAY_TRIES` in `web/src/app/boot.ts`).
+  Those 30 s start again with each piece of a script or of the day's file, and as the code's style sheet is asked for, once its scripts are in; of the sheet
   itself only its coming whole is heard. A piece an earlier request for the file brought already
   counts once more, for the requests beside the first, which start over, and no more than that: a
   file whose every answer stops at the same place is given up. They start again too on a page that
@@ -2343,13 +2343,12 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   and About (`web/src/app/menu.ts`) is waited for until nothing more of it has come for 10 s, and so
   is each file it reads, asked for again beside a request that has stalled: the menu then opens
   without what did not come (`MENU_WAIT_MS`; on a page that slept past them, those 10 s start again
-  as it wakes). Code that did not come, or a file that got no answer or
-  a server's error, is asked for again each time the menu opens, and what it brings shows from the
-  opening after that. The line over the key that names the day the map shows
+  as it wakes). Code that did not come, or a file that got no answer or a server's error, is asked
+  for again each time the menu opens, and what it brings shows from the opening after that. The line over the key that names the day the map shows
   (`web/src/ui/map-day-host.ts`) is tried for as long as there is a day to name, and the page does
-  not load again for it. Two late parts are imported plainly, as the page is whole without them, and
-  a request for either that gets no answer is not asked for again: the later days' rings with their
-  line in the key (`web/src/ui/later-host.ts`), and the location a `?near` link asks the browser for
+  not load again for it. Two late parts of the map are imported plainly, as it is whole without
+  them, and a request for either that gets no answer is not asked for again: the later days' rings
+  with their line in the key (`web/src/ui/later-host.ts`), and the location a `?near` link asks the browser for
   (`web/src/app/near-link.ts`), where the map stays on the country and its location button does the
   same. After a request that failed, the later days' code is imported again the next time the map
   lights the closings, which brings it where the browser asks again for a module that failed

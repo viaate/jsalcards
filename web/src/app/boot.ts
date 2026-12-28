@@ -125,9 +125,9 @@ export type { AreaHint, AreaSchoolView, AreaView } from './area';
  */
 const DAY_WAIT_MS = 30_000;
 /**
- * How many tries for a file of that code may fail outright before live shows: four, the last 7 s
- * after the first. A file that keeps failing (blocked by a filter, say) seldom comes later. With
- * every file in, the import has two (late-code.ts `lost`).
+ * From which try on one for a file of that code that fails outright has live show: the fourth, 7 s
+ * after the first where each fails at once. A file that keeps failing (blocked by a filter, say)
+ * seldom comes later. With every file in, the import has two (late-code.ts `lost`).
  */
 const DAY_TRIES = 4;
 
@@ -137,7 +137,7 @@ const DAY_TRIES = 4;
  */
 const MENU_WAIT_MS = 10_000;
 
-/** After how many of its tries in a row fail outright the menu shows without its parts. */
+/** From which try on one for them that fails outright has the menu show without its parts. */
 const MENU_TRIES = 3;
 
 export interface BootOptions {
