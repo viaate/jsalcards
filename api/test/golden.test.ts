@@ -61,7 +61,9 @@ function steady() {
   };
   const clean = (value: unknown, field = ''): unknown => {
     if (Array.isArray(value))
-      return field === 'free' ? [87, 640, 1311] : value.map((v) => clean(v));
+      return field === 'free'
+        ? ['Wintry Eagle', 'Lucky Penguin', 'Helpful Mitten']
+        : value.map((v) => clean(v));
     if (typeof value === 'object' && value !== null)
       return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clean(v, k)]));
     if (field === 'ref') return held(refs, REFS, value as string);
@@ -131,36 +133,55 @@ describe('the examples the app’s tests read', () => {
       string,
     ];
     const zone = 'America/New_York';
+    const ROBIN = 'Happy Robin';
     const get = `${F}?day=${DAY}`;
     const counts = { streak: 6, right: 41, told: 60, flakes: 1240 };
     const pick = (side: string, more = counts) => ({ day: DAY, side, ...more });
 
-    const { code } = await ask('make', 'POST', F, { key: a, send: { zone, name: 523, color: 2 } });
-    await ask('make_bad', 'POST', F, { key: a, send: { zone: 'Nowhere', name: 523, color: 2 } });
+    const { code } = await ask('make', 'POST', F, {
+      key: a,
+      send: { zone, name: ROBIN, color: 2 },
+    });
+    await ask('make_name_length', 'POST', F, { key: b, send: { zone, name: 'J.', color: 2 } });
+    await ask('make_bad', 'POST', F, { key: a, send: { zone: 'Nowhere', name: ROBIN, color: 2 } });
     await ask('no_key', 'GET', get);
     await ask('no_group', 'GET', get, { key: b });
     await ask('join_no_code', 'POST', `${F}/join`, {
       key: b,
-      send: { code: WRONG, name: 7, color: 5 },
+      send: { code: WRONG, name: 'Frosty Eagle', color: 5 },
+    });
+    await ask('join_name_chars', 'POST', `${F}/join`, {
+      key: b,
+      send: { code, name: 'Zoë \u{1f98a}', color: 5 },
+    });
+    // A reserved word, refused as a bad one is.
+    await ask('join_name_blocked', 'POST', `${F}/join`, {
+      key: b,
+      send: { code, name: 'Snowlight Staff', color: 5 },
     });
     await ask('join_name_taken', 'POST', `${F}/join`, {
       key: b,
-      send: { code, name: 523, color: 5 },
+      send: { code, name: ROBIN, color: 5 },
     });
-    await ask('join_bad', 'POST', `${F}/join`, { key: b, send: { code, name: 1600, color: 5 } });
+    await ask('join_bad', 'POST', `${F}/join`, { key: b, send: { code, name: 7, color: 5 } });
     const joined = await ask('join', 'POST', `${F}/join`, {
       key: b,
-      send: { code, name: 7, color: 5 },
+      send: { code, name: '  Zoë   B. ', color: 5 },
       at: NOW + 1000,
     });
     await ask(null, 'POST', `${F}/join`, {
       key: c,
-      send: { code, name: 1204, color: 0 },
+      send: { code, name: 'Wise Cardinal', color: 0 },
       at: NOW + 2000,
     });
-    await ask('make_in_group', 'POST', F, { key: a, send: { zone, name: 523, color: 2 } });
+    await ask('make_in_group', 'POST', F, { key: a, send: { zone, name: ROBIN, color: 2 } });
 
     await ask('nobody_picked', 'GET', get, { key: a });
+    await ask('name_bad', 'PUT', `${F}/name`, { key: b, send: { name: 7 } });
+    await ask('name_blocked', 'PUT', `${F}/name`, { key: b, send: { name: 'Snowlight Staff' } });
+    await ask('name_taken', 'PUT', `${F}/name`, { key: b, send: { name: 'happy_robin' } });
+    await ask('name_no_group', 'PUT', `${F}/name`, { key: d, send: { name: 'Zoë' } });
+    await ask('name', 'PUT', `${F}/name`, { key: b, send: { name: 'Zoë O’Neil' } });
     await ask('look_pick_first', 'POST', `${F}/look`, { key: a, send: { day: DAY } });
     await ask(null, 'PUT', `${F}/me`, {
       key: b,
@@ -188,18 +209,26 @@ describe('the examples the app’s tests read', () => {
     assert.notEqual(second, third);
     await ask('join_removed', 'POST', `${F}/join`, {
       key: b,
-      send: { code: third, name: 7, color: 5 },
+      send: { code: third, name: 'Zoë', color: 5 },
     });
     for (let n = 0; n < 8; n++)
       await ask(null, 'POST', `${F}/join`, {
         key: keyOf(20 + n),
-        send: { code: third, name: 100 + n, color: 1 },
+        send: { code: third, name: `Penguin ${'ABCDEFGH'[n]}`, color: 1 },
         at: NOW + 3000 + n,
       });
     await ask('ten_people', 'GET', get, { key: a });
+    const own = "UPDATE rate_limits SET count = 10 WHERE bucket LIKE 'friend-name:%'";
+    await ask(null, 'PUT', `${F}/name`, { key: a, send: { name: 'Robin' } });
+    await api.sql(own);
+    await ask('name_slow_down', 'PUT', `${F}/name`, {
+      key: a,
+      send: { name: 'Robin H' },
+      at: NOW + 60_000,
+    });
     await ask('join_full', 'POST', `${F}/join`, {
       key: d,
-      send: { code: third, name: 9, color: 1 },
+      send: { code: third, name: 'Sam', color: 1 },
     });
     await ask('leave', 'DELETE', `${F}/me`, { key: a });
     await ask('leave_again', 'DELETE', `${F}/me`, { key: a });
@@ -210,17 +239,17 @@ describe('the examples the app’s tests read', () => {
         token: d,
         origin: null,
         ip,
-        body: { code: WRONG, name: 1, color: 1 },
+        body: { code: WRONG, name: 'Sam', color: 1 },
         headers: { 'X-Test-Now': String(NOW) },
       });
     await ask('join_slow_down', 'POST', `${F}/join`, {
       key: d,
       ip,
       at: NOW + 60_000,
-      send: { code: WRONG, name: 1, color: 1 },
+      send: { code: WRONG, name: 'Sam', color: 1 },
     });
     await api.sql("UPDATE counters SET value = 3000 WHERE name = 'friends'");
-    await ask('full_house', 'POST', F, { key: d, send: { zone, name: 1, color: 1 } });
+    await ask('full_house', 'POST', F, { key: d, send: { zone, name: 'Sam', color: 1 } });
     compare('friends-golden.json', examples);
   });
 

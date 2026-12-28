@@ -98,9 +98,10 @@ describe("the pages' numbers for the app's alerts and friends", () => {
       ...['night_before', 'night_time', 'quiet_from', 'quiet_to', 'card', 'start_token', 'sent'],
       ...['created_on', 'seen_on', 'failures', 'failing_since'],
     ]);
+    // name_key is the name once more, as two of them are compared.
     expect(columns('api/migrations/0008_friends.sql', 'friend_members')).toEqual([
-      ...['key_hash', 'group_id', 'ref', 'name', 'color', 'day', 'side', 'looked', 'streak'],
-      ...['right_picks', 'told_picks', 'flakes', 'seen_on', 'joined_at'],
+      ...['key_hash', 'group_id', 'ref', 'name', 'name_key', 'color', 'day', 'side', 'looked'],
+      ...['streak', 'right_picks', 'told_picks', 'flakes', 'seen_on', 'joined_at'],
     ]);
     expect(columns('api/migrations/0008_friends.sql', 'friend_groups')).toEqual([
       ...['id', 'code_hash', 'code_until', 'zone', 'keeper', 'made_on'],

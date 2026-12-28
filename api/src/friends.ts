@@ -3,9 +3,12 @@
  * friends): the evening before a school day each picks closed or open.
  *
  * A phone makes its own key (32 random bytes) and the server keeps only its SHA-256. A person is
- * a made-up name (a number in friend-names.json), a color and a short ref; a school is never sent
- * or kept. The server's clock in the group's zone decides everything: a pick is taken for
- * tomorrow from 3:30 PM to 9 PM there.
+ * a name, a color and a short ref; a school is never sent or kept. The server's clock in the
+ * group's zone decides everything: a pick is taken for tomorrow from 3:30 PM to 9 PM there.
+ *
+ * People type the name the others see, or keep the made-up one the phone offers (two words of
+ * friend-names.json). Which names may stand there is decided here, by the site's own word list with the
+ * admin's words (usernames/check.ts, shownName). A refused name is in no row, log or answer.
  *
  * One rule guards the picks, in one place (groupFor): another person's side leaves the server
  * only once the asker looked, or from 9 PM. No other answer here carries one.
@@ -14,8 +17,16 @@
 import { requireAdmin, DAY_MS, bucket, countSomeToday, slowDown, tokenHash } from './auth';
 import { audit } from './account';
 import { addDays, calendarDate, endOfDay, localClock } from './days';
+import lists from './friend-names.json';
 import { HttpError, clientIp, clientOf, json, readBody, type Env } from './http';
-import { checkUsername } from './usernames/check';
+import { extraTerms } from './names';
+import {
+  checkUsername,
+  shownName,
+  shownNameBlocked,
+  type ExtraTerms,
+  type ShownName,
+} from './usernames/check';
 import { b64url, randomBytes, utcDay } from './util';
 import * as v from './validate';
 
@@ -23,7 +34,6 @@ const HOUR_MS = 60 * 60 * 1000;
 export const GROUP_SIZE = 10;
 /** People in all groups together. */
 export const MAX_PEOPLE = 3000;
-export const NAMES = 1600;
 export const COLORS = 8;
 /** Picks are taken from 3:30 PM to 9 PM, in minutes since the zone's midnight. */
 export const PICKS_FROM = 15 * 60 + 30;
@@ -38,8 +48,16 @@ export const GROUPS_PER_HOUR = 20;
 export const JOINS_PER_HOUR = 60;
 export const WRONG_CODES = 20;
 const WRONG_WINDOW = 15 * 60 * 1000;
-/** New invite codes one person may ask for in a day. */
+/**
+ * Names the list refused or somebody in the group has, from one address in 15 minutes: nobody can feel out the
+ * list or make it be read all day, and a school behind one address can still join.
+ */
+export const REFUSED_NAMES = 30;
+/** New invite codes, and changes of their name, one person may ask for in a day. */
 export const CODES_PER_DAY = 20;
+export const NAMES_PER_DAY = 10;
+/** The most made-up names one request looks at for an answer. */
+export const MADE_UP_TRIES = 20;
 /**
  * Changes of picks and counts from one address in a UTC day, counted one in eight, so about 2,400.
  * Each writes a row, and the rows of a day are the whole site's: without this one phone could use
@@ -78,7 +96,8 @@ interface GroupRow {
 interface MemberRow {
   key_hash: string;
   ref: string;
-  name: number;
+  name: string;
+  name_key: string;
   color: number;
   day: string | null;
   side: string | null;
@@ -188,7 +207,7 @@ async function keyHashOf(request: Request): Promise<string> {
 async function seatOf(env: Env, keyHash: string): Promise<Seat | null> {
   const { results } = await env.DB.prepare(
     `SELECT g.id AS g_id, g.zone AS g_zone, g.keeper AS g_keeper,
-            m.key_hash, m.ref, m.name, m.color, m.day, m.side, m.looked, m.streak,
+            m.key_hash, m.ref, m.name, m.name_key, m.color, m.day, m.side, m.looked, m.streak,
             m.right_picks, m.told_picks, m.flakes, m.seen_on, m.joined_at
        FROM friend_members me
        JOIN friend_groups g ON g.id = me.group_id
@@ -215,15 +234,96 @@ function whole(value: unknown, max: number): number | null {
     : null;
 }
 
+/** The body's name in its form (the list is asked later, goodName); `code` where it is no text. */
+function nameIn(body: Record<string, unknown>, code: string): ShownName {
+  if (typeof body.name !== 'string') throw new HttpError(400, code);
+  const shown = shownName(body.name);
+  if (typeof shown === 'string') throw new HttpError(400, shown);
+  return shown;
+}
+
 function nameAndColor(
   body: Record<string, unknown>,
   code: string,
-): { name: number; color: number } {
-  const name = whole(body.name, NAMES - 1);
+): { shown: ShownName; color: number } {
   const color = whole(body.color, COLORS - 1);
-  if (name === null || color === null) throw new HttpError(400, code);
-  return { name, color };
+  if (color === null) throw new HttpError(400, code);
+  return { shown: nameIn(body, code), color };
 }
+
+/** A 429 for an address that has had its `limit` of something in the window, before any work for it. */
+async function stopOver(
+  env: Env,
+  name: string,
+  limit: number,
+  windowMs: number,
+  now: number,
+): Promise<void> {
+  const over = await env.DB.prepare(
+    'SELECT window_start FROM rate_limits WHERE bucket = ?1 AND count >= ?2 AND window_start > ?3',
+  )
+    .bind(name, limit, now - windowMs)
+    .first<{ window_start: number }>();
+  if (over !== null)
+    throw new HttpError(429, 'slow_down', {
+      retry_after: Math.max(1, Math.ceil((over.window_start + windowMs - now) / 1000)),
+    });
+}
+
+/** What a name is judged with: the admin's words, and where one that is refused is counted. */
+interface Judge {
+  readonly extra: ExtraTerms;
+  readonly refused: string;
+}
+
+/** Refuses a name the list does not let through, and counts it. */
+async function goodName(env: Env, request: Request, shown: ShownName, now: number): Promise<Judge> {
+  const refused = await bucket('friend-refused', clientOf(clientIp(request)));
+  await stopOver(env, refused, REFUSED_NAMES, WRONG_WINDOW, now);
+  const extra = await extraTerms(env);
+  if (!shownNameBlocked(shown, extra)) return { extra, refused };
+  await slowDown(env, refused, REFUSED_NAMES, WRONG_WINDOW, now);
+  throw new HttpError(400, 'name_blocked');
+}
+
+/** Up to `count` made-up names nobody in the group has and the list lets through, each by chance. */
+async function freeNames(
+  env: Env,
+  group: string,
+  extra: ExtraTerms,
+  count: number,
+): Promise<ShownName[]> {
+  const { results } = await env.DB.prepare(
+    'SELECT name_key FROM friend_members WHERE group_id = ?1',
+  )
+    .bind(group)
+    .all<{ name_key: string }>();
+  const taken = new Set(results.map((m) => m.name_key));
+  const free: ShownName[] = [];
+  // Bounded: the admin's words could refuse nearly all of them.
+  for (let tries = 0; tries < MADE_UP_TRIES && free.length < count; tries++) {
+    const [one = 0, two = 0] = randomBytes(2);
+    const shown = shownName(
+      `${lists.first[one % lists.first.length]} ${lists.second[two % lists.second.length]}`,
+    );
+    if (typeof shown === 'string' || taken.has(shown.key) || shownNameBlocked(shown, extra))
+      continue;
+    taken.add(shown.key);
+    free.push(shown);
+  }
+  return free;
+}
+
+/** That somebody in the group has the name, with three that are free; counted as a refused one is. */
+async function nameTaken(env: Env, group: string, judge: Judge, now: number): Promise<HttpError> {
+  await slowDown(env, judge.refused, REFUSED_NAMES, WRONG_WINDOW, now);
+  const free = await freeNames(env, group, judge.extra, 3);
+  return new HttpError(409, 'name_taken', { free: free.map((shown) => shown.name) });
+}
+
+/** What a person's own limits are counted under: gone with them. */
+const ownBuckets = (keyHash: string): Promise<string[]> =>
+  Promise.all(['friend-code', 'friend-name'].map((kind) => bucket(kind, keyHash)));
 
 /** A fresh code for a group in `zone`: the letters, their hash, and when it ends. */
 async function codeFor(
@@ -269,8 +369,8 @@ async function takeOut(env: Env, group: string, who: MemberRow): Promise<D1Prepa
       `DELETE FROM friend_groups
         WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM friend_members WHERE group_id = ?1)`,
     ).bind(group),
-    env.DB.prepare('DELETE FROM rate_limits WHERE bucket = ?1').bind(
-      await bucket('friend-code', who.key_hash),
+    env.DB.prepare('DELETE FROM rate_limits WHERE bucket IN (?1, ?2)').bind(
+      ...(await ownBuckets(who.key_hash)),
     ),
   ];
 }
@@ -284,9 +384,11 @@ export async function makeGroup(env: Env, request: Request, now: number): Promis
   const body = await readBody(request);
   const zone = v.oneOf(ZONES, body.zone);
   if (zone === null) throw new HttpError(400, 'bad_group');
-  const { name, color } = nameAndColor(body, 'bad_group');
+  const { shown, color } = nameAndColor(body, 'bad_group');
   const keyHash = await keyHashOf(request);
   const from = await bucket('friend-new', clientOf(clientIp(request)));
+  await stopOver(env, from, GROUPS_PER_HOUR, HOUR_MS, now);
+  await goodName(env, request, shown, now);
   await slowDown(env, from, GROUPS_PER_HOUR, HOUR_MS, now);
   const held = await seatOf(env, keyHash);
   if (held !== null) {
@@ -303,9 +405,9 @@ export async function makeGroup(env: Env, request: Request, now: number): Promis
         WHERE ${ROOM_FOR_ALL} AND NOT EXISTS (SELECT 1 FROM friend_members WHERE key_hash = ?7)`,
     ).bind(id, hash, ends, zone, ref, localClock(now, zone).date, keyHash),
     env.DB.prepare(
-      `INSERT INTO friend_members (key_hash, group_id, ref, name, color, seen_on, joined_at)
-       SELECT ?1, id, ?3, ?4, ?5, ?6, ?7 FROM friend_groups WHERE id = ?2`,
-    ).bind(keyHash, id, ref, name, color, utcDay(now), now),
+      `INSERT INTO friend_members (key_hash, group_id, ref, name, name_key, color, seen_on, joined_at)
+       SELECT ?1, id, ?3, ?4, ?5, ?6, ?7, ?8 FROM friend_groups WHERE id = ?2`,
+    ).bind(keyHash, id, ref, shown.name, shown.key, color, utcDay(now), now),
     countSeat(env, keyHash, ref),
   ]);
   if ((written[0]!.meta.changes ?? 0) === 0) {
@@ -317,60 +419,38 @@ export async function makeGroup(env: Env, request: Request, now: number): Promis
   return json(201, { code, until, group: groupFor(seat, dayNow(zone, now), now) });
 }
 
-/** Three names nobody in the group has. */
-async function freeNames(env: Env, group: string): Promise<number[]> {
-  const { results } = await env.DB.prepare('SELECT name FROM friend_members WHERE group_id = ?1')
-    .bind(group)
-    .all<{ name: number }>();
-  const taken = new Set(results.map((m) => m.name));
-  const free: number[] = [];
-  while (free.length < 3) {
-    const [high = 0, low = 0] = randomBytes(2);
-    const name = (high * 256 + low) % NAMES;
-    if (taken.has(name)) continue;
-    taken.add(name);
-    free.push(name);
-  }
-  return free;
-}
-
 /**
  * POST /v1/friends/join: takes a seat with an invite code. The seat is one statement that checks
- * everything as it writes, so ten people joining at once are ten and never eleven. Only wrong
- * codes are counted; past the limit a right one is refused too, and nothing refused is written.
+ * everything as it writes, so ten people joining at once are ten and never eleven. Of the codes only
+ * wrong ones are counted; past the limit a right one is refused too, and nothing refused is written.
+ * The name is judged last, so that nobody is asked for another one for a group they can't come into.
  */
 export async function join(env: Env, request: Request, now: number): Promise<Response> {
   requireOn(env);
   const body = await readBody(request);
-  const { name, color } = nameAndColor(body, 'bad_join');
+  const { shown, color } = nameAndColor(body, 'bad_join');
   const keyHash = await keyHashOf(request);
   const code = typeof body.code === 'string' ? body.code.toUpperCase() : '';
   if (!CODE.test(code)) throw new HttpError(404, 'no_code');
   const client = clientOf(clientIp(request));
   const wrong = await bucket('friend-wrong', client);
-  const over = await env.DB.prepare(
-    'SELECT window_start FROM rate_limits WHERE bucket = ?1 AND count >= ?2 AND window_start > ?3',
-  )
-    .bind(wrong, WRONG_CODES, now - WRONG_WINDOW)
-    .first<{ window_start: number }>();
-  if (over !== null)
-    throw new HttpError(429, 'slow_down', {
-      retry_after: Math.max(1, Math.ceil((over.window_start + WRONG_WINDOW - now) / 1000)),
-    });
+  await stopOver(env, wrong, WRONG_CODES, WRONG_WINDOW, now);
   const hash = await tokenHash(code);
   const ref = newRef();
+  const joins = await bucket('friend-join', client);
+  let judge: Judge | null = null;
   // The second time only says why the seat could not be taken.
   for (let tries = 0; tries < 2; tries++) {
     const found = await env.DB.prepare(
       `SELECT g.id,
               (SELECT COUNT(*) FROM friend_members WHERE group_id = g.id) AS people,
-              EXISTS (SELECT 1 FROM friend_members WHERE group_id = g.id AND name = ?4) AS named,
+              EXISTS (SELECT 1 FROM friend_members WHERE group_id = g.id AND name_key = ?4) AS named,
               EXISTS (SELECT 1 FROM friend_bars WHERE group_id = g.id AND key_hash = ?3) AS barred,
               (SELECT group_id FROM friend_members WHERE key_hash = ?3) AS mine,
               (SELECT value FROM counters WHERE name = 'friends') AS total
          FROM friend_groups g WHERE g.code_hash = ?1 AND g.code_until > ?2`,
     )
-      .bind(hash, now, keyHash, name)
+      .bind(hash, now, keyHash, shown.key)
       .first<{
         id: string;
         people: number;
@@ -390,21 +470,24 @@ export async function join(env: Env, request: Request, now: number): Promise<Res
     }
     if (found.mine !== null) throw new HttpError(409, 'in_group');
     if (found.people >= GROUP_SIZE) throw new HttpError(409, 'full');
-    if (found.named !== 0)
-      throw new HttpError(409, 'name_taken', { free: await freeNames(env, found.id) });
+    if (judge === null) {
+      await stopOver(env, joins, JOINS_PER_HOUR, HOUR_MS, now);
+      judge = await goodName(env, request, shown, now);
+    }
+    if (found.named !== 0) throw await nameTaken(env, found.id, judge, now);
     if ((found.total ?? 0) >= MAX_PEOPLE) throw new HttpError(503, 'full_house');
     if (tries > 0) break;
-    await slowDown(env, await bucket('friend-join', client), JOINS_PER_HOUR, HOUR_MS, now);
+    await slowDown(env, joins, JOINS_PER_HOUR, HOUR_MS, now);
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO friend_members (key_hash, group_id, ref, name, color, seen_on, joined_at)
-         SELECT ?1, g.id, ?2, ?3, ?4, ?5, ?6 FROM friend_groups g
+        `INSERT INTO friend_members (key_hash, group_id, ref, name, name_key, color, seen_on, joined_at)
+         SELECT ?1, g.id, ?2, ?3, ?8, ?4, ?5, ?6 FROM friend_groups g
           WHERE g.code_hash = ?7 AND g.code_until > ?6
             AND (SELECT COUNT(*) FROM friend_members WHERE group_id = g.id) < ${GROUP_SIZE}
             AND NOT EXISTS (SELECT 1 FROM friend_bars WHERE group_id = g.id AND key_hash = ?1)
             AND ${ROOM_FOR_ALL}
          ON CONFLICT DO NOTHING`,
-      ).bind(keyHash, ref, name, color, utcDay(now), now, hash),
+      ).bind(keyHash, ref, shown.name, color, utcDay(now), now, hash, shown.key),
       countSeat(env, keyHash, ref),
     ]);
   }
@@ -498,6 +581,40 @@ export async function putPick(env: Env, request: Request, now: number): Promise<
 }
 
 /**
+ * PUT /v1/friends/name {name}: another name for the person. The one they have already is no change,
+ * so it may be sent again (its answer never reached the phone). Only a change that is made counts.
+ */
+export async function putName(env: Env, request: Request, now: number): Promise<Response> {
+  requireOn(env);
+  const shown = nameIn(await readBody(request), 'bad_name');
+  const seat = await requireSeat(env, request);
+  const { me, group, all } = seat;
+  if (shown.name === me.name) return answer(seat, now);
+  const own = await bucket('friend-name', me.key_hash);
+  await stopOver(env, own, NAMES_PER_DAY, DAY_MS, now);
+  const judge = await goodName(env, request, shown, now);
+  if (all.some((m) => m !== me && m.name_key === shown.key))
+    throw await nameTaken(env, group.id, judge, now);
+  const from = await bucket('friend-changes', clientOf(clientIp(request)));
+  await countSomeToday(env, from, CHANGES_FROM_ONE, now);
+  await slowDown(env, own, NAMES_PER_DAY, DAY_MS, now);
+  const next: MemberRow = { ...me, name: shown.name, name_key: shown.key, seen_on: utcDay(now) };
+  // As the group is when this is written: another one may have taken the name since it was read.
+  const written = await env.DB.prepare(
+    `UPDATE friend_members SET name = ?3, name_key = ?4, seen_on = ?5
+      WHERE key_hash = ?1 AND group_id = ?2
+        AND NOT EXISTS (SELECT 1 FROM friend_members WHERE group_id = ?2 AND name_key = ?4 AND key_hash != ?1)`,
+  )
+    .bind(me.key_hash, group.id, next.name, next.name_key, next.seen_on)
+    .run();
+  if ((written.meta.changes ?? 0) === 0) {
+    if ((await seatOf(env, me.key_hash)) === null) throw new HttpError(404, 'no_group');
+    throw await nameTaken(env, group.id, judge, now);
+  }
+  return answer({ group, me: next, all: all.map((m) => (m === me ? next : m)) }, now);
+}
+
+/**
  * POST /v1/friends/look {day}: shows the others' picks for a day the person has picked for, and
  * from then on their own pick for it stays. The look is written before the group is read.
  */
@@ -570,6 +687,60 @@ export async function removeMember(
   return answer({ group, me, all: seat.all.filter((m) => m !== who) }, now);
 }
 
+/** The seat of the person a report names by their ref. */
+async function reported(env: Env, ref: string): Promise<Seat> {
+  if (!REF.test(ref)) throw new HttpError(404, 'no_member');
+  const { results } = await env.DB.prepare('SELECT key_hash FROM friend_members WHERE ref = ?1')
+    .bind(ref)
+    .all<{ key_hash: string }>();
+  // A ref is one person's in a group, and almost surely in all; if not, nobody is guessed at.
+  if (results.length > 1) throw new HttpError(409, 'two_match');
+  const seat = results.length === 0 ? null : await seatOf(env, results[0]!.key_hash);
+  if (seat === null) throw new HttpError(404, 'no_member');
+  return seat;
+}
+
+/** GET /v1/admin/friends/<ref>: who a report is about, by name, with the others' names beside it. No picks. */
+export async function adminLook(
+  env: Env,
+  request: Request,
+  now: number,
+  ref: string,
+): Promise<Response> {
+  await requireAdmin(env, request, now);
+  const { me, all } = await reported(env, ref);
+  const named = (m: MemberRow): Record<string, unknown> => ({ ref: m.ref, name: m.name });
+  return json(200, { person: named(me), others: all.filter((m) => m !== me).map(named) });
+}
+
+/**
+ * PUT /v1/admin/friends/<ref>/name: a made-up name in place of one that should not stand there. The
+ * person keeps their place, and can't change it again for a day. In the audit log by the ref alone.
+ */
+export async function adminRename(
+  env: Env,
+  request: Request,
+  now: number,
+  ref: string,
+): Promise<Response> {
+  const { user: admin } = await requireAdmin(env, request, now);
+  const { group, me } = await reported(env, ref);
+  const [shown] = await freeNames(env, group.id, await extraTerms(env), 1);
+  if (shown === undefined) throw new HttpError(409, 'no_name');
+  const [written] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE OR IGNORE friend_members SET name = ?3, name_key = ?4 WHERE key_hash = ?1 AND group_id = ?2`,
+    ).bind(me.key_hash, group.id, shown.name, shown.key),
+    env.DB.prepare(
+      `INSERT INTO rate_limits (bucket, count, window_start) VALUES (?1, ?2, ?3)
+       ON CONFLICT (bucket) DO UPDATE SET count = excluded.count, window_start = excluded.window_start`,
+    ).bind(await bucket('friend-name', me.key_hash), NAMES_PER_DAY, now),
+  ]);
+  if ((written!.meta.changes ?? 0) === 0) throw new HttpError(404, 'no_member');
+  await audit(env, now, admin, 'rename_friend', ref);
+  return json(200, { ok: true, name: shown.name });
+}
+
 /**
  * DELETE /v1/admin/friends/<ref>: what the admin does with a report. Removes that person as a
  * keeper would, or with {"group": true} their whole group. In the audit log by the ref alone.
@@ -582,17 +753,9 @@ export async function adminDelete(
 ): Promise<Response> {
   const { user: admin } = await requireAdmin(env, request, now);
   const body = request.headers.get('Content-Type') === null ? {} : await readBody(request);
-  if (!REF.test(ref)) throw new HttpError(404, 'no_member');
-  const { results } = await env.DB.prepare('SELECT key_hash FROM friend_members WHERE ref = ?1')
-    .bind(ref)
-    .all<{ key_hash: string }>();
-  // A ref is one person's in a group, and almost surely in all; if not, nobody is guessed at.
-  if (results.length > 1) throw new HttpError(409, 'two_match');
-  const seat = results.length === 0 ? null : await seatOf(env, results[0]!.key_hash);
-  if (seat === null) throw new HttpError(404, 'no_member');
-  const { group, me, all } = seat;
+  const { group, me, all } = await reported(env, ref);
   if (body.group === true) {
-    const buckets = await Promise.all(all.map((m) => bucket('friend-code', m.key_hash)));
+    const buckets = (await Promise.all(all.map((m) => ownBuckets(m.key_hash)))).flat();
     await env.DB.batch([
       env.DB.prepare(
         `UPDATE counters SET value = MAX(value - (SELECT COUNT(*) FROM friend_members WHERE group_id = ?1), 0)

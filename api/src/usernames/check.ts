@@ -45,6 +45,10 @@
  * same readings and the same stretched rule (staaaff, supportt, moddd), except
  * for the few real words that collide (mood, teem).
  *
+ * A name typed for a group of friends to see (shownName, shownNameBlocked; src/friends.ts) has a
+ * form of its own (2-20 of letters, with accents too, digits, spaces and a few marks) and goes
+ * through the same lists and readings, its spaces and marks read as underscores.
+ *
  * CPU budget (the free Workers plan gives 10 ms per request): the file's lists
  * compile into an Aho-Corasick automaton and a trie over letter runs once per
  * isolate, and the Worker does that at startup (prepareBlocklist in
@@ -1230,6 +1234,78 @@ export function checkUsername(name: string, options: CheckOptions = {}): Verdict
     return { problem: 'username_reserved' };
   const term = blockedIn(seen, hits, layers);
   return term === null ? null : { problem: 'username_blocked', term };
+}
+
+/** What is wrong with a name typed for a group of friends to see (src/friends.ts). */
+export type ShownProblem = 'name_length' | 'name_chars' | 'name_blocked';
+
+export interface ShownName {
+  /** As it is kept and shown. */
+  readonly name: string;
+  /** The same in small letters without accents, its spaces and marks where they were. */
+  readonly plain: string;
+  /** What two names are compared by: usernameSkeleton, where a 2 (no letter's look-alike) stays a 2. */
+  readonly key: string;
+}
+
+export const MIN_SHOWN = 2;
+export const MAX_SHOWN = 20;
+export const MAX_SHOWN_DIGITS = 4;
+/** More than this is no name, and is not looked at. */
+const MAX_TYPED = 100;
+
+/** Letters that Unicode does not take apart into a plain one and an accent. */
+const STROKED: Readonly<Record<string, string>> = { ø: 'o', ł: 'l', đ: 'd', ð: 'd', ı: 'i' };
+
+/** A web address: a dot and a common ending, "dot" said for it, or www or com as a part of its own. */
+const ADDRESS =
+  /(?:\.| dot )(?:app|be|biz|ca|cc|co|edu|ee|gg|gov|info|io|link|live|ly|me|net|org|shop|site|store|to|tv|uk|us|xyz)\b|\b(?:www|com)\b/;
+/** "Add me on ...": a service people are found on, a name on snap, or "add me" and its kin, each as whole parts. */
+const CONTACT =
+  /(?:^|_)(?:discord|facebook|hmu|ig|insta|instagram|kik|snapchat|telegram|tiktok|whatsapp|on_snap|snap_[^_]+|(?:add|dm|follow|message|msg|snap|text)_me)(?:_|$)/;
+
+/**
+ * A name typed for a group of friends to see, tidied, or what is wrong with its form. Letters (with
+ * accents too), digits, and between them a space or one of - ' . _ (the curly ' an iPhone types is
+ * a straight one); at least 2 letters and at most 4 digits. Only a letter that is one of a-z with
+ * its accent off counts, since the lists can read no other.
+ */
+export function shownName(typed: string): ShownName | ShownProblem {
+  if (typed.length > MAX_TYPED) return 'name_length';
+  const name = typed
+    .normalize('NFC')
+    .replace(/[\u2018\u2019\u02bb\u02bc]/g, "'")
+    .replace(/[ \t\r\n\u00a0]+/g, ' ')
+    .replace(/^[-'._ ]+|[-'._ ]+$/g, '');
+  if (name === '') return 'name_length';
+  let plain = '';
+  for (const c of name) {
+    const small = c.toLowerCase();
+    plain += STROKED[small] ?? small.normalize('NFD').replace(/[\u0300-\u036f]+/g, '');
+  }
+  if (plain.length !== name.length || !/^[a-z0-9]+(?:(?: ?[-'._] ?| )[a-z0-9]+)*$/.test(plain))
+    return 'name_chars';
+  if (name.length < MIN_SHOWN || name.length > MAX_SHOWN) return 'name_length';
+  if (plain.replace(/[^a-z]/g, '').length < 2 || plain.replace(/\D/g, '').length > MAX_SHOWN_DIGITS)
+    return 'name_chars';
+  return { name, plain, key: plain.split('2').map(usernameSkeleton).join('2') };
+}
+
+/**
+ * Whether a shown name is refused: a listed or reserved word in any reading a username gets (a space
+ * or a mark is the part break an underscore is there, so a word split over parts is read joined
+ * too), a web address, or a way to be written to. The two rules about accounts are not asked here:
+ * the admin's login name, which is a common first name, and player_<number>.
+ */
+export function shownNameBlocked(shown: ShownName, extra: ExtraTerms = {}): boolean {
+  if (ADDRESS.test(shown.plain.replace(/[-'_ ]+/g, ' '))) return true;
+  const text = shown.plain.replace(/[-'._ ]+/g, '_');
+  if (CONTACT.test(text)) return true;
+  const lists = file();
+  const seen = see(text);
+  const layers: Layer[] = [{ lists: lists.lists }, { lists: compiledExtra(extra) }];
+  const hits = hitsIn(seen, layers);
+  return reservedIn(seen, hits, lists, null) || blockedIn(seen, hits, layers) !== null;
 }
 
 /**

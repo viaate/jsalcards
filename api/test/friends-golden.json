@@ -4,7 +4,7 @@
     "path": "/v1/friends",
     "send": {
       "zone": "America/New_York",
-      "name": 523,
+      "name": "Happy Robin",
       "color": 2
     },
     "status": 201,
@@ -20,7 +20,7 @@
         "picked": 0,
         "me": {
           "ref": "q7x2kd",
-          "name": 523,
+          "name": "Happy Robin",
           "color": 2,
           "picked": false,
           "side": null,
@@ -34,12 +34,25 @@
       }
     }
   },
+  "make_name_length": {
+    "method": "POST",
+    "path": "/v1/friends",
+    "send": {
+      "zone": "America/New_York",
+      "name": "J.",
+      "color": 2
+    },
+    "status": 400,
+    "answer": {
+      "error": "name_length"
+    }
+  },
   "make_bad": {
     "method": "POST",
     "path": "/v1/friends",
     "send": {
       "zone": "Nowhere",
-      "name": 523,
+      "name": "Happy Robin",
       "color": 2
     },
     "status": 400,
@@ -70,7 +83,7 @@
     "path": "/v1/friends/join",
     "send": {
       "code": "222222222222",
-      "name": 7,
+      "name": "Frosty Eagle",
       "color": 5
     },
     "status": 404,
@@ -78,21 +91,47 @@
       "error": "no_code"
     }
   },
+  "join_name_chars": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "K7QM2XWD9FTR",
+      "name": "Zoë 🦊",
+      "color": 5
+    },
+    "status": 400,
+    "answer": {
+      "error": "name_chars"
+    }
+  },
+  "join_name_blocked": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "K7QM2XWD9FTR",
+      "name": "Snowlight Staff",
+      "color": 5
+    },
+    "status": 400,
+    "answer": {
+      "error": "name_blocked"
+    }
+  },
   "join_name_taken": {
     "method": "POST",
     "path": "/v1/friends/join",
     "send": {
       "code": "K7QM2XWD9FTR",
-      "name": 523,
+      "name": "Happy Robin",
       "color": 5
     },
     "status": 409,
     "answer": {
       "error": "name_taken",
       "free": [
-        87,
-        640,
-        1311
+        "Wintry Eagle",
+        "Lucky Penguin",
+        "Helpful Mitten"
       ]
     }
   },
@@ -101,7 +140,7 @@
     "path": "/v1/friends/join",
     "send": {
       "code": "K7QM2XWD9FTR",
-      "name": 1600,
+      "name": 7,
       "color": 5
     },
     "status": 400,
@@ -114,7 +153,7 @@
     "path": "/v1/friends/join",
     "send": {
       "code": "K7QM2XWD9FTR",
-      "name": 7,
+      "name": "  Zoë   B. ",
       "color": 5
     },
     "status": 200,
@@ -128,7 +167,7 @@
         "picked": 0,
         "me": {
           "ref": "m4tb9w",
-          "name": 7,
+          "name": "Zoë B",
           "color": 5,
           "picked": false,
           "side": null,
@@ -141,7 +180,7 @@
         "others": [
           {
             "ref": "q7x2kd",
-            "name": 523,
+            "name": "Happy Robin",
             "color": 2,
             "picked": false,
             "side": null,
@@ -160,7 +199,7 @@
     "path": "/v1/friends",
     "send": {
       "zone": "America/New_York",
-      "name": 523,
+      "name": "Happy Robin",
       "color": 2
     },
     "status": 409,
@@ -183,7 +222,7 @@
         "picked": 0,
         "me": {
           "ref": "q7x2kd",
-          "name": 523,
+          "name": "Happy Robin",
           "color": 2,
           "picked": false,
           "side": null,
@@ -196,7 +235,7 @@
         "others": [
           {
             "ref": "m4tb9w",
-            "name": 7,
+            "name": "Zoë B",
             "color": 5,
             "picked": false,
             "side": null,
@@ -208,7 +247,112 @@
           },
           {
             "ref": "h8rn3c",
-            "name": 1204,
+            "name": "Wise Cardinal",
+            "color": 0,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "name_bad": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": 7
+    },
+    "status": 400,
+    "answer": {
+      "error": "bad_name"
+    }
+  },
+  "name_blocked": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": "Snowlight Staff"
+    },
+    "status": 400,
+    "answer": {
+      "error": "name_blocked"
+    }
+  },
+  "name_taken": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": "happy_robin"
+    },
+    "status": 409,
+    "answer": {
+      "error": "name_taken",
+      "free": [
+        "Wintry Eagle",
+        "Lucky Penguin",
+        "Helpful Mitten"
+      ]
+    }
+  },
+  "name_no_group": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": "Zoë"
+    },
+    "status": 404,
+    "answer": {
+      "error": "no_group"
+    }
+  },
+  "name": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": "Zoë O’Neil"
+    },
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": false,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": false,
+        "picked": 0,
+        "me": {
+          "ref": "m4tb9w",
+          "name": "Zoë O'Neil",
+          "color": 5,
+          "picked": false,
+          "side": null,
+          "streak": null,
+          "right": null,
+          "told": null,
+          "flakes": null,
+          "fresh": false
+        },
+        "others": [
+          {
+            "ref": "q7x2kd",
+            "name": "Happy Robin",
+            "color": 2,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "h8rn3c",
+            "name": "Wise Cardinal",
             "color": 0,
             "picked": false,
             "side": null,
@@ -248,7 +392,7 @@
         "picked": 1,
         "me": {
           "ref": "q7x2kd",
-          "name": 523,
+          "name": "Happy Robin",
           "color": 2,
           "picked": false,
           "side": null,
@@ -261,7 +405,7 @@
         "others": [
           {
             "ref": "m4tb9w",
-            "name": 7,
+            "name": "Zoë O'Neil",
             "color": 5,
             "picked": true,
             "side": null,
@@ -273,7 +417,7 @@
           },
           {
             "ref": "h8rn3c",
-            "name": 1204,
+            "name": "Wise Cardinal",
             "color": 0,
             "picked": false,
             "side": null,
@@ -309,7 +453,7 @@
         "picked": 2,
         "me": {
           "ref": "q7x2kd",
-          "name": 523,
+          "name": "Happy Robin",
           "color": 2,
           "picked": true,
           "side": "closed",
@@ -322,7 +466,7 @@
         "others": [
           {
             "ref": "m4tb9w",
-            "name": 7,
+            "name": "Zoë O'Neil",
             "color": 5,
             "picked": true,
             "side": null,
@@ -334,7 +478,7 @@
           },
           {
             "ref": "h8rn3c",
-            "name": 1204,
+            "name": "Wise Cardinal",
             "color": 0,
             "picked": false,
             "side": null,
@@ -363,7 +507,7 @@
         "picked": 2,
         "me": {
           "ref": "q7x2kd",
-          "name": 523,
+          "name": "Happy Robin",
           "color": 2,
           "picked": true,
           "side": "closed",
@@ -376,7 +520,7 @@
         "others": [
           {
             "ref": "m4tb9w",
-            "name": 7,
+            "name": "Zoë O'Neil",
             "color": 5,
             "picked": true,
             "side": null,
@@ -388,7 +532,7 @@
           },
           {
             "ref": "h8rn3c",
-            "name": 1204,
+            "name": "Wise Cardinal",
             "color": 0,
             "picked": false,
             "side": null,
@@ -419,7 +563,7 @@
         "picked": 2,
         "me": {
           "ref": "q7x2kd",
-          "name": 523,
+          "name": "Happy Robin",
           "color": 2,
           "picked": true,
           "side": "closed",
@@ -432,7 +576,7 @@
         "others": [
           {
             "ref": "m4tb9w",
-            "name": 7,
+            "name": "Zoë O'Neil",
             "color": 5,
             "picked": true,
             "side": "open",
@@ -444,7 +588,7 @@
           },
           {
             "ref": "h8rn3c",
-            "name": 1204,
+            "name": "Wise Cardinal",
             "color": 0,
             "picked": false,
             "side": null,
@@ -494,7 +638,7 @@
         "picked": 2,
         "me": {
           "ref": "q7x2kd",
-          "name": 523,
+          "name": "Happy Robin",
           "color": 2,
           "picked": true,
           "side": "closed",
@@ -507,7 +651,7 @@
         "others": [
           {
             "ref": "m4tb9w",
-            "name": 7,
+            "name": "Zoë O'Neil",
             "color": 5,
             "picked": true,
             "side": "open",
@@ -519,7 +663,7 @@
           },
           {
             "ref": "h8rn3c",
-            "name": 1204,
+            "name": "Wise Cardinal",
             "color": 0,
             "picked": false,
             "side": null,
@@ -568,7 +712,7 @@
         "picked": 2,
         "me": {
           "ref": "h8rn3c",
-          "name": 1204,
+          "name": "Wise Cardinal",
           "color": 0,
           "picked": false,
           "side": null,
@@ -581,7 +725,7 @@
         "others": [
           {
             "ref": "q7x2kd",
-            "name": 523,
+            "name": "Happy Robin",
             "color": 2,
             "picked": true,
             "side": "closed",
@@ -593,7 +737,7 @@
           },
           {
             "ref": "m4tb9w",
-            "name": 7,
+            "name": "Zoë O'Neil",
             "color": 5,
             "picked": true,
             "side": "open",
@@ -638,7 +782,7 @@
         "picked": 0,
         "me": {
           "ref": "h8rn3c",
-          "name": 1204,
+          "name": "Wise Cardinal",
           "color": 0,
           "picked": false,
           "side": null,
@@ -651,7 +795,7 @@
         "others": [
           {
             "ref": "q7x2kd",
-            "name": 523,
+            "name": "Happy Robin",
             "color": 2,
             "picked": false,
             "side": null,
@@ -663,7 +807,7 @@
           },
           {
             "ref": "m4tb9w",
-            "name": 7,
+            "name": "Zoë O'Neil",
             "color": 5,
             "picked": false,
             "side": null,
@@ -711,7 +855,7 @@
         "picked": 1,
         "me": {
           "ref": "q7x2kd",
-          "name": 523,
+          "name": "Happy Robin",
           "color": 2,
           "picked": true,
           "side": "closed",
@@ -724,7 +868,7 @@
         "others": [
           {
             "ref": "h8rn3c",
-            "name": 1204,
+            "name": "Wise Cardinal",
             "color": 0,
             "picked": false,
             "side": null,
@@ -752,7 +896,7 @@
     "path": "/v1/friends/join",
     "send": {
       "code": "X9DR5JKW2MSF",
-      "name": 7,
+      "name": "Zoë",
       "color": 5
     },
     "status": 403,
@@ -775,7 +919,7 @@
         "picked": 1,
         "me": {
           "ref": "q7x2kd",
-          "name": 523,
+          "name": "Happy Robin",
           "color": 2,
           "picked": true,
           "side": "closed",
@@ -788,7 +932,7 @@
         "others": [
           {
             "ref": "h8rn3c",
-            "name": 1204,
+            "name": "Wise Cardinal",
             "color": 0,
             "picked": false,
             "side": null,
@@ -800,7 +944,7 @@
           },
           {
             "ref": "v5dj6p",
-            "name": 100,
+            "name": "Penguin A",
             "color": 1,
             "picked": false,
             "side": null,
@@ -812,7 +956,7 @@
           },
           {
             "ref": "z2gk7s",
-            "name": 101,
+            "name": "Penguin B",
             "color": 1,
             "picked": false,
             "side": null,
@@ -824,7 +968,7 @@
           },
           {
             "ref": "w9fc4x",
-            "name": 102,
+            "name": "Penguin C",
             "color": 1,
             "picked": false,
             "side": null,
@@ -836,7 +980,7 @@
           },
           {
             "ref": "b3sp8t",
-            "name": 103,
+            "name": "Penguin D",
             "color": 1,
             "picked": false,
             "side": null,
@@ -848,7 +992,7 @@
           },
           {
             "ref": "n6vh2r",
-            "name": 104,
+            "name": "Penguin E",
             "color": 1,
             "picked": false,
             "side": null,
@@ -860,7 +1004,7 @@
           },
           {
             "ref": "k5wz9m",
-            "name": 105,
+            "name": "Penguin F",
             "color": 1,
             "picked": false,
             "side": null,
@@ -872,7 +1016,7 @@
           },
           {
             "ref": "t7cq3g",
-            "name": 106,
+            "name": "Penguin G",
             "color": 1,
             "picked": false,
             "side": null,
@@ -884,7 +1028,7 @@
           },
           {
             "ref": "d4xj8b",
-            "name": 107,
+            "name": "Penguin H",
             "color": 1,
             "picked": false,
             "side": null,
@@ -898,12 +1042,24 @@
       }
     }
   },
+  "name_slow_down": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": "Robin H"
+    },
+    "status": 429,
+    "answer": {
+      "error": "slow_down",
+      "retry_after": 86340
+    }
+  },
   "join_full": {
     "method": "POST",
     "path": "/v1/friends/join",
     "send": {
       "code": "X9DR5JKW2MSF",
-      "name": 9,
+      "name": "Sam",
       "color": 1
     },
     "status": 409,
@@ -932,7 +1088,7 @@
     "path": "/v1/friends/join",
     "send": {
       "code": "222222222222",
-      "name": 1,
+      "name": "Sam",
       "color": 1
     },
     "status": 429,
@@ -946,7 +1102,7 @@
     "path": "/v1/friends",
     "send": {
       "zone": "America/New_York",
-      "name": 1,
+      "name": "Sam",
       "color": 1
     },
     "status": 503,
