@@ -43,6 +43,16 @@ export async function isKey(text: string): Promise<boolean> {
   return KEY.test(text) && (await checkOf(text.slice(0, -CHECK))) === text.slice(-CHECK);
 }
 
+/** Marks that turn the text after them around, and what a name needs to be seen at all. */
+const TURNS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+const SHOWS = /[\p{L}\p{N}\p{P}\p{S}]/u;
+
+/** A key's name as its owner's page and the admin's list can show it beside other text, or null. */
+function nameIn(value: unknown): string | null {
+  const name = plain(value, 1, 40);
+  return name !== null && SHOWS.test(name) && !TURNS.test(name) ? name : null;
+}
+
 interface AccountRow {
   plan: string;
   month: string;
@@ -89,26 +99,51 @@ export async function listKeys(env: Env, request: Request, now: number): Promise
   });
 }
 
+/** The changes of keys a day had, and whether it has room for one more, in SQL. */
+const CHANGES = (day: string): string =>
+  `COALESCE((SELECT changes FROM open_days WHERE day = ${day}), 0)`;
+const ROOM = (day: string): string => `${CHANGES(day)} < ${CHANGES_A_DAY}`;
+
 interface Standing {
-  /** Whether the account has its row, and so its place. */
-  has_place: number;
-  places: number;
+  /** The places taken, told only when the account has none and would need one. */
+  places: number | null;
   keys: number;
   stopped: number;
   changes: number;
 }
 
+/** How long "every place is taken" is believed before the places are counted again. */
+const FULL_MS = 60_000;
+let fullAt = -Infinity;
+
+/**
+ * Counting the places reads a row for each of them, and a refused try is free to repeat: a program
+ * in a loop could read the database's 5 million rows of a day. So they are counted only for an
+ * account that needs one, and once a minute while there is none.
+ */
 async function standing(env: Env, userId: string, now: number): Promise<Standing> {
+  const full = Math.abs(now - fullAt) < FULL_MS;
   const row = await env.DB.prepare(
-    `SELECT EXISTS (SELECT 1 FROM open_accounts WHERE user_id = ?1) AS has_place,
-            (SELECT COUNT(*) FROM open_accounts) AS places,
-            (SELECT COUNT(*) FROM open_keys WHERE user_id = ?1) AS keys,
-            (SELECT COUNT(*) FROM open_keys WHERE user_id = ?1 AND stopped = 1) AS stopped,
-            COALESCE((SELECT changes FROM open_days WHERE day = ?2), 0) AS changes`,
+    `SELECT keys, stopped, changes,
+            CASE WHEN changes >= ${CHANGES_A_DAY} OR EXISTS (SELECT 1 FROM open_accounts WHERE user_id = ?1) THEN NULL
+                 WHEN ?3 THEN ${MAX_ACCOUNTS}
+                 ELSE (SELECT COUNT(*) FROM open_accounts) END AS places
+       FROM (SELECT (SELECT COUNT(*) FROM open_keys WHERE user_id = ?1) AS keys,
+                    (SELECT COUNT(*) FROM open_keys WHERE user_id = ?1 AND stopped = 1) AS stopped,
+                    ${CHANGES('?2')} AS changes)`,
   )
-    .bind(userId, utcDay(now))
+    .bind(userId, utcDay(now), full ? 1 : 0)
     .first<Standing>();
+  if (!full && (row!.places ?? 0) >= MAX_ACCOUNTS) fullAt = now;
   return row!;
+}
+
+/** Refuses a change when all accounts together had the day's. */
+async function roomToday(env: Env, now: number): Promise<void> {
+  const row = await env.DB.prepare(`SELECT ${CHANGES('?1')} AS changes`)
+    .bind(utcDay(now))
+    .first<{ changes: number }>();
+  if (row!.changes >= CHANGES_A_DAY) throw tooManyChanges(now);
 }
 
 const tomorrow = (now: number): number => 86_400 - Math.floor((now % 86_400_000) / 1000);
@@ -119,7 +154,7 @@ const tooManyChanges = (now: number): HttpError =>
 function noNewKey(at: Standing, now: number): HttpError | null {
   if (at.stopped > 0) return new HttpError(403, 'key_stopped');
   if (at.keys >= MAX_KEYS) return new HttpError(409, 'two_keys');
-  if (at.has_place === 0 && at.places >= MAX_ACCOUNTS) return new HttpError(503, 'full');
+  if ((at.places ?? 0) >= MAX_ACCOUNTS) return new HttpError(503, 'full');
   return at.changes >= CHANGES_A_DAY ? tooManyChanges(now) : null;
 }
 
@@ -136,15 +171,11 @@ function countChange(env: Env, hash: string, now: number): D1PreparedStatement {
   ).bind(utcDay(now), hash);
 }
 
-/** Whether today still has room for a change, as a condition on `?day`. */
-const ROOM = (day: string): string =>
-  `COALESCE((SELECT changes FROM open_days WHERE day = ${day}), 0) < ${CHANGES_A_DAY}`;
-
 /** POST /open/v1/keys { name, terms }: a new key, in this one answer and never again. */
 export async function makeKey(env: Env, request: Request, now: number): Promise<Response> {
   const { user } = await requireSession(env, request, now);
   const body = await readBody(request);
-  const name = plain(body.name, 1, 40);
+  const name = nameIn(body.name);
   if (name === null) throw new HttpError(400, 'bad_name');
   if (body.terms !== TERMS) throw new HttpError(400, 'terms');
   const no = noNewKey(await standing(env, user.id, now), now);
@@ -158,8 +189,9 @@ export async function makeKey(env: Env, request: Request, now: number): Promise<
     // The account may have been deleted, or turned off, since its session was read.
     env.DB.prepare(
       `INSERT INTO open_accounts (user_id, terms, month, day, made_at) SELECT ?1, ?2, ?3, ?4, ?5
-        WHERE (SELECT COUNT(*) FROM open_accounts) < ${MAX_ACCOUNTS}
+        WHERE NOT EXISTS (SELECT 1 FROM open_accounts WHERE user_id = ?1)
           AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND disabled = 0) AND ${ROOM('?4')}
+          AND (SELECT COUNT(*) FROM open_accounts) < ${MAX_ACCOUNTS}
        ON CONFLICT (user_id) DO NOTHING`,
     ).bind(user.id, TERMS, monthOf(now), today, now),
     env.DB.prepare(
@@ -170,10 +202,16 @@ export async function makeKey(env: Env, request: Request, now: number): Promise<
           AND NOT EXISTS (SELECT 1 FROM open_keys WHERE user_id = ?2 AND stopped = 1)
           AND ${ROOM('?6')}`,
     ).bind(hash, user.id, name, hint, now, today),
+    // The calls of a deleted key stay in the account's month, but they are not this one's.
+    env.DB.prepare(
+      `UPDATE open_accounts SET used_1 = IIF(k.slot = 1, 0, used_1), used_2 = IIF(k.slot = 2, 0, used_2)
+         FROM (SELECT user_id, slot FROM open_keys WHERE key_hash = ?1) AS k
+        WHERE open_accounts.user_id = k.user_id AND IIF(k.slot = 1, used_1, used_2) > 0`,
+    ).bind(hash),
     countChange(env, hash, now),
     env.DB.prepare('SELECT slot FROM open_keys WHERE key_hash = ?1').bind(hash),
   ]);
-  const made = written[3]!.results[0] as { slot: number } | undefined;
+  const made = written[4]!.results[0] as { slot: number } | undefined;
   if (made === undefined) {
     await requireSession(env, request, now);
     throw noNewKey(await standing(env, user.id, now), now) ?? new HttpError(503, 'try_again');
@@ -205,11 +243,11 @@ export async function renameKey(
   slot: string,
 ): Promise<Response> {
   const { user } = await requireSession(env, request, now);
-  const name = plain((await readBody(request)).name, 1, 40);
+  const name = nameIn((await readBody(request)).name);
   if (name === null) throw new HttpError(400, 'bad_name');
   const row = await ownKey(env, user.id, slot);
   if (row.name === name) return json(200, { ok: true });
-  if ((await standing(env, user.id, now)).changes >= CHANGES_A_DAY) throw tooManyChanges(now);
+  await roomToday(env, now);
   await countOwn(env, user.id, now);
   const today = utcDay(now);
   const [renamed] = await env.DB.batch([
@@ -239,7 +277,7 @@ export async function replaceKey(
   const { user } = await requireSession(env, request, now);
   const row = await ownKey(env, user.id, slot);
   refuseStopped(row);
-  if ((await standing(env, user.id, now)).changes >= CHANGES_A_DAY) throw tooManyChanges(now);
+  await roomToday(env, now);
   await countOwn(env, user.id, now);
   const key = await newKey();
   const hash = await tokenHash(key);
@@ -286,15 +324,19 @@ async function whyNot(env: Env, userId: string, slot: string): Promise<HttpError
 }
 
 /**
- * The daily run's part: days gone by, accounts unused for a year with their keys, and accounts
- * whose keys were deleted, once their month is over and there is no count left to get around.
+ * The daily run's part: days gone by, accounts unused for a year with their keys (a key made since
+ * then keeps them), and accounts whose keys were deleted, once their month is over and there is no
+ * count left to get around.
  */
 export function sweepOpen(env: Env, now: number): D1PreparedStatement[] {
   const month = monthOf(now);
   const yearAgo = `${Number(month.slice(0, 4)) - 1}${month.slice(4)}`;
   return [
     env.DB.prepare('DELETE FROM open_days WHERE day < ?1').bind(utcDay(now - 62 * 86_400_000)),
-    env.DB.prepare('DELETE FROM open_accounts WHERE month < ?1').bind(yearAgo),
+    env.DB.prepare(
+      `DELETE FROM open_accounts WHERE month < ?1
+          AND NOT EXISTS (SELECT 1 FROM open_keys k WHERE k.user_id = open_accounts.user_id AND k.made_at >= ?2)`,
+    ).bind(yearAgo, Date.parse(`${yearAgo}-01T00:00:00Z`)),
     env.DB.prepare(
       `DELETE FROM open_accounts WHERE month < ?1
           AND NOT EXISTS (SELECT 1 FROM open_keys k WHERE k.user_id = open_accounts.user_id)`,

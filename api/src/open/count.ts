@@ -106,18 +106,22 @@ export function stoppedError(held: Held): OpenError | null {
     : null;
 }
 
+/** More than a minute's calls, until the next clock minute. */
+export function tooFast(most: number, now: number): OpenError {
+  return new OpenError(
+    'too_fast',
+    `At most ${most} calls a minute. Wait and ask again.`,
+    (Math.floor(now / MINUTE) + 1) * MINUTE,
+  );
+}
+
 /** Why `held` can't ask this now, or null when it can. */
 export function refusal(held: Held, ask: Ask, price: number, now: number): OpenError | null {
   const stopped = stoppedError(held);
   if (stopped !== null) return stopped;
   const plan = planOf(held.plan);
   const { used, finds, inMinute } = usedNow(held, now);
-  if (inMinute >= plan.a_minute)
-    return new OpenError(
-      'too_fast',
-      `At most ${plan.a_minute} calls a minute. Wait and ask again.`,
-      (Math.floor(now / MINUTE) + 1) * MINUTE,
-    );
+  if (inMinute >= plan.a_minute) return tooFast(plan.a_minute, now);
   if (ask === 'question' && used + price > plan.calls) {
     const next = monthEnds(now);
     return new OpenError(

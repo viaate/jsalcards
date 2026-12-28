@@ -109,7 +109,7 @@ export const TERMS = 1;
 /*
  * For all keys together. The free database writes 100,000 rows a day for the whole site, and a big
  * storm day needs up to 93,000 of them (docs/notify.md). A question or a find writes 2 rows and a
- * change of a key at most 5, so these come to 4,500.
+ * change of a key at most 6, so these come to 4,600.
  */
 export const ASKS_A_DAY = 1_500;
 export const FINDS_A_DAY = 500;

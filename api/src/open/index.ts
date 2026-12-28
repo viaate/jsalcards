@@ -29,6 +29,7 @@ import {
   lookUp,
   refusal,
   stoppedError,
+  tooFast,
   unknownKey,
   usedNow,
   type Ask,
@@ -38,7 +39,7 @@ import { OpenError, PAGE, errorAnswer, openJson, tryAgain } from './errors';
 import { LEAST, MOST, find } from './find';
 import { PREFIX, deleteKey, isKey, listKeys, makeKey, renameKey, replaceKey } from './keys';
 import { PRICES, planOf } from './plans';
-import { keep, kept, pause, waitFor } from './slow';
+import { keep, kept, mayLook, pause, waitFor } from './slow';
 import { Reader, readDistrict, readSchool, readState } from './source';
 import { STATES, isOutside, stateOf, zoneOf } from './zones';
 import { plainName } from '../search';
@@ -110,10 +111,18 @@ export async function openApi(request: Request, env: Env, now: number): Promise<
   }
 }
 
-/** Where a parameter's name was probably meant to be another: at most two letters are off. */
+/** The parameter that was probably meant, at most two letters off, or else the ones there are. */
 function meant(name: string, known: readonly string[]): string {
-  const near = known.find((each) => distance(name.toLowerCase(), each) <= 2);
-  return near === undefined ? '' : ` Did you mean ${near}?`;
+  const small = name.toLowerCase();
+  const near = known
+    // Of two that are as near, the one with the same first letter: "date" is day, not state.
+    .map((each) => ({ each, off: distance(small, each) - (each[0] === small[0] ? 0.5 : 0) }))
+    .filter(({ off }) => off <= 2 && off < small.length - 1)
+    .sort((a, b) => a.off - b.off)[0];
+  if (near !== undefined) return ` Did you mean ${near.each}?`;
+  return known.length === 0
+    ? ' This address takes no parameters.'
+    : ` This address takes ${known.slice(0, -1).join(', ')} and ${known.at(-1)!}.`;
 }
 
 function distance(a: string, b: string): number {
@@ -362,11 +371,21 @@ class Call {
     });
   }
 
-  /** What the account used. Free, and nothing is written. */
+  /**
+   * What the account used. Free, and nothing is written: so the calls of a minute are counted in
+   * memory, or a program that asks this in a loop would never be made to wait (slow.ts).
+   */
   private async usage(hash: string): Promise<Response> {
     parametersOf(this.url, []);
+    const again = kept(`usage ${hash}`, this.now);
+    if (again !== null) throw again;
     const held = await this.holder(hash, null, 0);
     const plan = planOf(held.plan);
+    if (!mayLook(hash, plan.a_minute, this.now)) {
+      const no = tooFast(plan.a_minute, this.now);
+      keep(`usage ${hash}`, no, this.now);
+      throw no;
+    }
     const { used, finds } = usedNow(held, this.now);
     return openJson(200, {
       plan: held.plan,
