@@ -153,6 +153,8 @@ const TOUR_WORDS = [
   'light-callit-friends-make.txt',
   'light-callit-friends-ready.txt',
   'light-callit-friends-join.txt',
+  'light-callit-friends-refused.txt',
+  'light-settings-rename.txt',
   'light-search-saved.txt',
   'light-search.txt',
   // Dark pictures and their light ones, whose words are the same.

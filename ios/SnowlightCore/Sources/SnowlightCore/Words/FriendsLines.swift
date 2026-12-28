@@ -40,19 +40,30 @@ public struct FriendSaid: Equatable, Sendable {
 }
 
 enum FriendsLines {
-    /// "Frosty Penguin", by which everybody else knows a person.
+    /// "Zoë B", by which everybody else knows a person.
     static func name(_ name: FriendName) -> ShownText {
-        return ShownText(FriendNames.whole(name))
+        return ShownText(name.text)
     }
 
-    /// A person's own name for a friend, else the made-up one.
+    /// The name in the field, as it is once its spaces are in order; nil with nothing in it.
+    static func name(_ face: FriendFace) -> ShownText? {
+        return face.name.isEmpty ? nil : ShownText(face.name)
+    }
+
+    /// A person's own name for a friend, else the friend's.
     static func name(_ friend: Friend, own: String?) -> ShownText {
         return own.map { ShownText($0) } ?? name(friend.name)
     }
 
     /// The letter a person has on the map and beside their row: a name's first.
     static func letter(_ name: ShownText) -> ShownText {
-        return ShownText(String(name.drawnString.prefix(1)).uppercased())
+        return ShownText(String(String(name.drawnString.prefix(1)).uppercased().prefix(1)))
+    }
+
+    /// The one of the name in the field: its first letter or number, and with none the one of the name it was given.
+    static func letter(_ face: FriendFace) -> ShownText {
+        let first = face.name.first { $0.unicodeScalars.first.map(SearchText.isLetterOrDigit) ?? false }
+        return letter(first.map { ShownText(String($0)) } ?? name(face.given))
     }
 
     /// "2"
@@ -81,7 +92,7 @@ enum FriendsLines {
         return school.map { joined([AppWords.friendsGroupCalls, AppWords.space, $0, AppWords.callItStop]) } ?? AppWords.friendsAnotherSchool
     }
 
-    /// "Your friends see you as Frosty Penguin."
+    /// "Your friends see you as Zoë B."
     static func seenAs(_ name: FriendName) -> ShownText {
         return joined([AppWords.friendsKnowYouAs, AppWords.space, self.name(name), AppWords.callItStop])
     }
@@ -109,7 +120,13 @@ enum FriendsLines {
             return AppWords.friendsFull
         case .fullHouse:
             return AppWords.friendsFullHouse
-        case .taken:
+        case .nameLength:
+            return AppWords.friendsNameLength
+        case .nameChars:
+            return AppWords.friendsNameLetters
+        case .nameBlocked:
+            return AppWords.friendsNameBlocked
+        case .nameTaken:
             return AppWords.friendsNameTaken
         case .inGroup:
             return AppWords.friendsInAGroup

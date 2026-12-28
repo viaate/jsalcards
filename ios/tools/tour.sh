@@ -957,10 +957,10 @@ callit picked chosen how rules used
 callit_largest chosen
 callit_largest how
 # The friends of a made-up group on it (Tour/TourFriends.swift), the chance at 88%, when no flakes can go on: before a pick,
-# before the others' picks are looked at, looked at in both looks and at the largest text, a group of ten, and the three
-# sheets: a group is made, its link, and an invitation. The same after 9 PM stands with the closed picks below.
+# before the others' picks are looked at, looked at in both looks and at the largest text, a group of ten, and the
+# sheets: a group is made, its link, an invitation, and the same with a name that somebody in the group has. The same after 9 PM stands with the closed picks below.
 shoot light light-callit-friends-unpicked callit diff -tour.callit unpicked -tour.friends before
-for state in before looked ten make ready join; do
+for state in before looked ten make ready join refused; do
   shoot light "light-callit-friends-$state" callit diff -tour.callit sure -tour.friends "$state"
 done
 shoot dark dark-callit-friends-looked callit diff -tour.callit sure -tour.friends looked
@@ -993,6 +993,8 @@ shoot light light-settings-dark-then-system settings diff -tour.appearance dark 
 # Settings with schools saved (R36d): the first two schools of a made-up name, kept in a store of
 # the tour's own (-tour.schools two, Tour/TourSchools.swift), the first the home school.
 shoot light light-settings-saved settings diff -tour.schools two
+# Settings of somebody in a group of friends, with the sheet over it that changes their name (Tour/TourFriends.swift).
+shoot light light-settings-rename settings diff -tour.friends rename
 # The negative sample of the pixel step's "no Outside screen row" run on an iPhone: the row
 # forced on for this one picture (tour.row shown, debug only). That run must find the row
 # here, so a picture known to be wrong is shown to fail it; its words are those of the

@@ -257,6 +257,8 @@ enum AppWords {
     static let callItWorksPoints = ShownText("Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.")
     /// Approved: lead, Dec 25 2026 (lane callit2), the sixth: the flame's number, "Streak 4" to VoiceOver.
     static let callItWorksStreak = ShownText("The flame is your streak of right picks in a row. Skip a day and it stays.")
+    /// Approved: the owner, Dec 28 2026: the last of all rules.
+    static let callItWorksApple = ShownText("Apple has no part in this game.")
 
     // My School: the pieces of its day line, district line and season card (M1 4.2a). Each
     // is in the owner-approved draft-3 picture, or is the punctuation between its words, and
@@ -642,15 +644,17 @@ enum AppWords {
     /// Pending: before anything is sent: one line, and behind its "?" all of it.
     static let friendsSeeShort = ShownText("Friends see your pick, streak and flakes.")
     static let friendsMore = ShownText("What friends see")
-    static let friendsSee = ShownText("Your friends will see your pick, your streak and your flakes. We keep them on our server under a made-up name, until you leave or the school year ends.")
+    static let friendsSee = ShownText("Your friends will see your name, your pick, your streak and your flakes. We keep them on our server until you leave or the school year ends.")
     /// Pending: the same, before a group is made.
     static let friendsSchoolStays = ShownText("We don’t keep your school with it. The link you send does name it. Up to ten people can be in a group.")
     /// Pending: the same, before one is joined.
     static let friendsSchoolNotKept = ShownText("We don’t keep your school with it.")
-    /// Pending: over the made-up name.
-    static let friendsYourName = ShownText("Made-up name")
-    /// Pending: the button beside it.
+    /// Pending: over the field a person types their name in.
+    static let friendsYourName = ShownText("Your name")
+    /// Pending: the button beside it, for a made-up one.
     static let friendsPickAnother = ShownText("Pick another")
+    /// Pending: the line under it.
+    static let friendsNickname = ShownText("Use a nickname, not your full name.")
     /// Pending: the button.
     static let friendsMake = ShownText("Make a group")
     /// Pending: once the group is there: the title, and the line under it.
@@ -678,8 +682,10 @@ enum AppWords {
     static let friendsNoPick = ShownText("No pick yet")
     /// Pending: the person's own row.
     static let friendsYou = ShownText("You")
-    /// Pending: in Settings, before the made-up name.
+    /// Pending: in Settings, before the person's name.
     static let friendsKnowYouAs = ShownText("Your friends see you as")
+    /// Pending: the button under it, and the title of its sheet.
+    static let friendsChangeName = ShownText("Change name")
     /// Pending: the button, here and in Settings.
     static let friendsLeave = ShownText("Leave the group")
     /// Pending: before a person leaves.
@@ -706,7 +712,7 @@ enum AppWords {
     static let friendsRemove = ShownText("Remove from group")
     /// Pending: before somebody is taken out.
     static let friendsRemoves = ShownText("They can’t come back. Your link stops working.")
-    /// Pending: the button under a name of one's own.
+    /// Pending: the button under a name.
     static let friendsSave = ShownText("Save")
     /// Pending: no app for mail on this phone, before the address.
     static let friendsNoMail = ShownText("Write to us at")
@@ -722,8 +728,11 @@ enum AppWords {
     static let friendsFull = ShownText("This group has ten people already.")
     /// Pending: no room for more.
     static let friendsFullHouse = ShownText("Friends is full right now.")
-    /// Pending: the name went to somebody else.
-    static let friendsNameTaken = ShownText("That name was taken. Here’s another one.")
+    /// Pending: a name the server turned down: somebody has it; it is not one to have, and no reason; its length; its signs.
+    static let friendsNameTaken = ShownText("Somebody has that name.")
+    static let friendsNameBlocked = ShownText("Try another name.")
+    static let friendsNameLength = ShownText("2 to 20 letters.")
+    static let friendsNameLetters = ShownText("Use letters and up to 4 numbers.")
     /// Pending: an invitation of a group one was taken out of.
     static let friendsRemoved = ShownText("You can’t join this group again.")
     /// Pending: too many tries.

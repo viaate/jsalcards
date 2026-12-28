@@ -44,6 +44,7 @@ let calls: [ServerCall?] = [
     ServerCall.friendsJoin(body, key: friend),
     ServerCall.friends(on: day, key: friend),
     ServerCall.friendsMe(body, key: friend),
+    ServerCall.friendsName(body, key: friend),
     ServerCall.friendsLook(body, key: friend),
     ServerCall.friendsCode(key: friend),
     ServerCall.friendsRemove("k7qm2x", key: friend),

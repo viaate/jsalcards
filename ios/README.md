@@ -114,7 +114,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    turned alerts on or joined friends; and the map engine, which reads the map's tiles.**
    (`core.network`, `tests.network`, `view.network`; the engine's part is at this rule's end.)
    The one that sends is `Net/ServerFetcher.swift`. It takes a `ServerCall` and nothing else, and only
-   `Files/ServerAddress.swift` of SnowlightCore makes one: eleven calls below one root, each with a method, a path, bytes for a body
+   `Files/ServerAddress.swift` of SnowlightCore makes one: twelve calls below one root, each with a method, a path, bytes for a body
    and a key of the server's own form (`core.server`, `net.server`; both files are held piece by piece, as they are written). Only
    the kit's `Alerts/` and `Friends/` may name it (`net.caller`) or read a key (`phone.keys`), and a launch
    of the picture tour sends nothing.
@@ -577,7 +577,7 @@ left and the top:
 | `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7), and `light-myschool-delayed-next` (a delay with a forecast and all the cards; its tab points printed only) | 50%, 75% (3% where a card lies there); the four tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed-next` the box x 5% to 35%, y 57% to 60%, some point at least 60 from `sheet`: the forecast under the day; on `-delayed`, `-delayed-next`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
 | `<look>-callit-<state>` (R36) | 5%, 23%; 43%, 17%; 50%, 34%; the four tab points at 94%; and what the state draws: the tiles at 6%, 53% and 93%, 53%; the amounts at 10%, 63% and 42%, 63%; the button at 10%, 70% (`-chosen`) or 10%, 68% (`-on`); the card over the question at 93%, 48% (`-won`, `-told`, `-detail`, `-back`, `-asks`); 3%, 86% (`-waits`, `-break`); on `-how` and `-rules` 5%, 75% alone | as on `-chance`, the closed marker's dot on `-waits` and `-won`; the bar over the `sheet`, since this page ends at its top edge; the picked tile's and the button's `solid`, the other tile's, the amounts' and the cards' `fill`, a tenth of `closed` on `-won`, and `sheet` inside the ring of the amount chosen and on what the "?" opens, each within 8. `-first-ax5`: the first two points alone |
 | `light-callit-friends-{unpicked,before,looked,ten,told}`, `dark-callit-friends-looked` | the same first points and tab points; the tiles at 6%, 53% and, on `-before`, 93%, 53%; on `-unpicked` both at 68%, under Monday's card at 93%, 48% | as above: the picked tile's `solid`; after a look or 9 PM the other tile is drawn paler and not read |
-| `light-callit-friends-{make,ready,join}` | 4%, 75% | the sheet's own `page`, within 8 |
+| `light-callit-friends-{make,ready,join,refused}`, `light-settings-rename` | 4%, 75% | the sheet's own `page`, within 8 |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` but `-myschool-pick-first` and `-myschool-why` (their own rows) | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
@@ -2429,6 +2429,8 @@ All rules has every fact of the game, and the record after them:
 > Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
 >
 > The flame is your streak of right picks in a row. Skip a day and it stays.
+>
+> Apple has no part in this game.
 
 The tests hold each line to the game: every number in them, the side each status of the map is, and the streak over a week without a pick and over the winter
 break; and that "no cash value" is one tap away on every state.
@@ -2516,16 +2518,23 @@ window, a finger high and over no other. None opens the share sheet, whose parts
 A group of two to ten people who call the same school, with no account. It is made by "Play with friends" and joined by a link, by nobody
 else: no contacts, no search, no strangers. `State/FriendsBook.swift` holds what the phone knows of the group, what it may ask of the
 server (docs/accounts.md, `/v1/friends`) and what each answer means; `Screens/FriendsModel.swift` is what is drawn, `Words/FriendsLines.swift` its lines,
-`Words/FriendNames.swift` the server's list of made-up names. In the kit `Friends/FriendsStore.swift` sends, one call after another, and keeps the
-book; `FriendsPart.swift` is the part of the Call it page, `FriendsSheets.swift` the sheets, `FriendsSection.swift` "Leave the group" in
-Settings, and `JoinPlace.swift` answers an invitation wherever the app stands.
+`State/FriendFace.swift` the field a person types their name in, `Words/FriendNames.swift` the server's list of made-up names. In the kit `Friends/FriendsStore.swift`
+sends, one call after another, and keeps the book; `FriendsPart.swift` is the part of the Call it page, `FriendsSheets.swift` the sheets,
+`NameField.swift` the field on them, `FriendsSection.swift` "Change name" and "Leave the group" in Settings, and `JoinPlace.swift` answers an invitation wherever the app stands.
 
 - *What is seen.* Under the tiles a row for each friend: the letter, the name, the pick and the streak, and no sentence. One short line stands
   there only where a pick did not get to the friends. A friend's flakes are on their held row; VoiceOver reads the place and the flakes with
   the row. The sheet that makes a group and the one that joins it say in one line what friends see, and all of it behind the "?" (`FriendsMore`).
 - *What is sent.* Without a group, nothing. In one: the pick for the group's school alone, the streak, the right picks of the school year and
-  of how many, and the flakes, under a made-up name and a color; never the school, which stands in the link and stays on the phones. A name a
-  person gives a friend stays on their phone too.
+  of how many, and the flakes, under the name the person goes by and a color; never the school, which stands in the link and stays on the phones. A
+  name a person gives a friend stays on their phone too, and stands over the friend's own.
+- *The name.* A person types it. The field starts with a made-up one, chosen whole as the keyboard comes up, so the first key takes its place, and "Pick
+  another" puts the next one in. Letter and button follow each key; the color is the person's, by chance, and stays. The field takes twenty letters
+  and one line: a letter too many is not taken, of a longer text put in the start stays, and an empty field has the name again that it was given. Nothing more is judged on the phone.
+- *A name the server turns down.* The server holds each to the list of words the site's usernames are held to, and says of which kind the no is: "2 to 20
+  letters.", "Use letters and up to 4 numbers.", "Try another name." or "Somebody has that name." The line stands under the field until the next key, and what was typed stays.
+  For a made-up name nobody touched the next one is asked for by itself, three times at most (`FriendFace.next`). In Settings "Change name" opens
+  the same field with the name the person has; the server takes ten changes a day.
 - *A look.* A person picks first. "See their picks" then shows what the others picked, and that person's side stays for the day ("Your pick is locked"; `looked`,
   `State/CallIt.swift`): the phone locks it only once the server has the look, so without a network nothing is lost and nothing is seen.
   Who does not look can change until 9 PM at the school, when everybody's picks show.
@@ -2542,8 +2551,9 @@ Settings, and `JoinPlace.swift` answers an invitation wherever the app stands.
 - *A report* is a mail the person sends, with the friend's code at the server; where no app writes mail a small window says what to write.
 
 **Pictures.** `-tour.friends <state>` with a state of `-tour.callit` (`Tour/TourFriends.swift`, whose stand-in answers for the server):
-`light-callit-friends-{unpicked,before,looked,ten,told}`, `-looked` in the dark look and at the largest text size too, and the three sheets,
-`-make`, `-ready` and `-join`. `TourWordsTests` holds their words. Three UI tests make a group and leave it, look at the others' picks, and name a friend.
+`light-callit-friends-{unpicked,before,looked,ten,told}`, `-looked` in the dark look and at the largest text size too, and the sheets,
+`-make`, `-ready`, `-join` and `-refused`, an invitation with a name somebody has; and `light-settings-rename`, the sheet of "Change name". `TourWordsTests` holds their
+words. Four UI tests make a group under a typed name and leave it, change the name in Settings, look at the others' picks, and name a friend.
 
 ## To the App Store
 
@@ -2987,7 +2997,7 @@ app with alerts (`FriendsStore.isThere`), the one with the right to ask iOS for 
 an invitation that opens it says "Friends isn't open right now.".
 
 **What is seen without a server.** `tools/server-check.sh` builds `Net/ServerFetcher.swift` as it is but for one line, which moves
-each call to a server on the same machine, and holds all eleven calls to their method, path, headers and body, and
+each call to a server on the same machine, and holds all twelve calls to their method, path, headers and body, and
 what the app makes of a refusal, a redirect (not followed), a page of another's, too long an answer and none. `iOS core` runs it on every push.
 
 **The form of the app with alerts.** `project-alerts.yml` is `project-widget.yml` whole, and adds the rights in

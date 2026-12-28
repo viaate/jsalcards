@@ -4,7 +4,7 @@ import XCTest
 
 /// Friends in Call it, against the server's own examples (Fixtures/friends/golden.json, a copy of api/test/friends-golden.json):
 /// what the phone sends is what the server takes there, and what it answers there is what the phone makes a group of. The
-/// examples are for Tuesday, January 12, 2027 in New York; every person in them has a made-up name.
+/// examples are for Tuesday, January 12, 2027 in New York; every person in them is made up, and so is every name they typed.
 final class FriendsBookTests: XCTestCase {
     private let key = Data(String(repeating: "k", count: 43).utf8)
     private let school = "130000000001"
@@ -35,6 +35,13 @@ final class FriendsBookTests: XCTestCase {
         )
     }
 
+    /// A person who typed a name over the made-up one.
+    private func typed(_ name: String, color: Int) throws -> FriendFace {
+        var face = FriendFace(name: try XCTUnwrap(FriendName(number: 0)), color: color)
+        face.field.typed = name
+        return face
+    }
+
     private func made() throws -> FriendsBook {
         return try XCTUnwrap(FriendsBook.made(answer("make"), for: game(), at: 1_000))
     }
@@ -57,8 +64,11 @@ final class FriendsBookTests: XCTestCase {
     func testWhatIsSentIsWhatTheServerTakes() throws {
         let face = FriendFace(name: try XCTUnwrap(FriendName(number: 523)), color: 2)
         try check(FriendsBook.making(game(), as: face, key: key), is: "make")
+        try check(FriendsBook.making(game(), as: typed("J.", color: 2), key: key), is: "make_name_length")
         let link = try XCTUnwrap(JoinLink(opened: "snowlight:" + "//join/K7QM2XWD9FTR.130000000001"))
-        try check(FriendsBook.joining(link, as: FriendFace(name: try XCTUnwrap(FriendName(number: 7)), color: 5), key: key), is: "join")
+        try check(FriendsBook.joining(link, as: typed("  Zoë   B. ", color: 5), key: key), is: "join")
+        try check(FriendsBook.joining(link, as: typed("Zoë 🦊", color: 5), key: key), is: "join_name_chars")
+        try check(FriendsBook.renaming(typed("Zoë O’Neil", color: 5), key: key), is: "name")
         let book = try made()
         try check(book.reading(game(), key: key), is: "nobody_picked")
         try check(book.telling(game(), key: key), is: "pick")
@@ -120,9 +130,11 @@ final class FriendsBookTests: XCTestCase {
     }
 
     func testEachRefusalIsRead() throws {
-        let free = try XCTUnwrap(FriendName(number: 87))
+        let free = try XCTUnwrap(FriendName("Wintry Eagle"))
         let said: [(String, FriendsProblem)] = [
-            ("join_no_code", .noCode), ("join_name_taken", .taken(free)), ("make_in_group", .inGroup), ("look_pick_first", .pickFirst), ("pick_looked", .looked),
+            ("join_no_code", .noCode), ("join_name_taken", .nameTaken(free)), ("make_name_length", .nameLength), ("join_name_chars", .nameChars),
+            ("join_name_blocked", .nameBlocked), ("name_taken", .nameTaken(free)), ("name_blocked", .nameBlocked), ("name_no_group", .gone),
+            ("name_slow_down", .slowDown(86_340_000)), ("name_bad", .notNow), ("make_in_group", .inGroup), ("look_pick_first", .pickFirst), ("pick_looked", .looked),
             ("pick_closed_now", .closedNow), ("join_removed", .removed), ("join_full", .full), ("leave_again", .gone), ("join_slow_down", .slowDown(840_000)),
             ("full_house", .fullHouse), ("make_bad", .notNow),
         ]
@@ -131,6 +143,39 @@ final class FriendsBookTests: XCTestCase {
         }
         XCTAssertEqual(FriendsProblem(Data(#"{"error":"not_found"}"#.utf8)), .notNow, "friends are switched off, and the group is not gone")
         XCTAssertEqual(FriendsProblem(Data("<html></html>".utf8)), .noAnswer)
+        XCTAssertEqual(FriendsProblem(Data(#"{"error":"name_taken","free":[]}"#.utf8)), .nameTaken(nil))
+        XCTAssertEqual(FriendsProblem(Data(#"{"error":"name_taken","free":[7,"","Lucky Penguin"]}"#.utf8)), .nameTaken(FriendName("Lucky Penguin")))
+    }
+
+    /// A name asked for is the person's once the server says so, as the server wrote it.
+    func testAnotherNameIsTheServersAnswer() throws {
+        let link = try XCTUnwrap(JoinLink(opened: "snowlight:" + "//join/K7QM2XWD9FTR.130000000001"))
+        let book = try XCTUnwrap(FriendsBook.joined(answer("join"), by: link, at: at("2027-01-12T00:00:00Z")))
+        let face = try XCTUnwrap(FriendFace(of: book))
+        XCTAssertEqual(face.field.typed, "Zoë B")
+        XCTAssertEqual(face.color, 5)
+        XCTAssertFalse(face.isUntouched, "the name is theirs, and not a made-up one to go on from")
+        XCTAssertTrue(book.hasName(face), "nothing is asked for the name they have")
+        XCTAssertTrue(try book.hasName(typed(" Zoe\u{308}  B. ", color: 5)), "nor for the same with more spaces")
+        XCTAssertFalse(try book.hasName(typed("zoë b", color: 5)), "small letters are another way to write it")
+        let named = try book.hearing(answer("name"), at: 9)
+        XCTAssertEqual(named.seenAs?.drawnString, "Your friends see you as Zoë O'Neil.")
+        XCTAssertEqual(named.group?.others.first, book.group?.others.first)
+        XCTAssertEqual(named.inviteCode(at: try at("2027-01-12T04:00:00Z")), "K7QM2XWD9FTR", "the group and its link are the same")
+        XCTAssertNil(FriendFace(of: FriendsBook()))
+        XCTAssertFalse(FriendsBook().hasName(face))
+    }
+
+    /// A name that is no line of a name's length is no answer of the server's: nothing of it is drawn.
+    func testANameIsALineOfTwentyLetters() throws {
+        for name in ["Zoë B", "Goalie 31", "WWWWWWWWWWWWWWWWWWWW", "7"] {
+            XCTAssertEqual(FriendName(name)?.text, name)
+        }
+        for name in ["", "WWWWWWWWWWWWWWWWWWWWW", "Zoë\nB", "Zoë\u{202E}B", "Zoë\u{200D}B", "\u{7}"] {
+            XCTAssertNil(FriendName(name), name)
+        }
+        let long = String(decoding: try answer("join"), as: UTF8.self).replacingOccurrences(of: "Zoë B", with: "Zoë B and all of the others")
+        XCTAssertEqual(try made().hearing(Data(long.utf8), at: 9), try made())
     }
 
     /// An answer of the day before says who is there and nothing of today's picks.
@@ -162,6 +207,7 @@ final class FriendsBookTests: XCTestCase {
         XCTAssertNil(try kept.telling(game(), key: key), "what was sent is kept too")
         XCTAssertEqual(kept.ownName(of: friend), kept.ownName(of: friend))
         XCTAssertFalse(try String(decoding: XCTUnwrap(book.telling(game(streak: 9), key: key)?.body), as: UTF8.self).contains("Best"), "a name of one's own is never sent")
+        XCTAssertEqual(kept.group?.others.map { $0.name.text }, book.group?.others.map { $0.name.text })
         XCTAssertNil(try made().naming(friend, SearchQuery()).names["m4tb9w"])
         XCTAssertNil(try book.hearing(answer("remove"), at: 9).names["m4tb9w"], "gone with the friend")
         XCTAssertNil(FriendsBook().stored())

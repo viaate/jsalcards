@@ -46,7 +46,10 @@ final class TourWordsTests: XCTestCase {
         "sure make": ["light-callit-friends-make.txt"],
         "sure ready": ["light-callit-friends-ready.txt"],
         "sure join": ["light-callit-friends-join.txt"],
+        "sure refused": ["light-callit-friends-refused.txt"],
     ]
+    /// Settings with the sheet over it that changes the person's name in their group.
+    private static let rename = ["light-settings-rename.txt"]
     private static let slow = ["light-myschool-slow.txt"]
     private static let cantReach = ["light-myschool-cant-reach.txt", "dark-myschool-cant-reach.txt"]
     private static let cut = ["light-myschool-cant-reach-named.txt"]
@@ -261,6 +264,17 @@ final class TourWordsTests: XCTestCase {
         }
     }
 
+    /// Settings with the group of `-tour.friends rename`, as Tour/Tour.swift writes it: the page, the section of the group and
+    /// the sheet over them.
+    func testTheNameInSettings() throws {
+        let book = try XCTUnwrap(FriendsBook.decode(try FixtureFile.data("tour/tour-friends-before.json")))
+        let asks = FriendsAsks()
+        let section = [asks.title, try XCTUnwrap(book.seenAs), asks.changeName, asks.leave]
+        let clock = InstallClock(now: 0, zone: Data(), hours24: false)
+        let page = ShellModel(appearance: .system).screen(.settings)
+        try hold(Self.rename, to: page, SettingsFoot(end: nil, clock: clock, reminder: .none), section, FriendsForm(changing: try XCTUnwrap(FriendFace(of: book)), problem: nil))
+    }
+
     /// What each of those pictures is there to show.
     func testWhatCallItsPicturesShow() throws {
         let tiles = ["Closed or open Tuesday?", "Closed", "64%", "Open", "36%"]
@@ -317,7 +331,7 @@ final class TourWordsTests: XCTestCase {
     private func shown(_ state: String, friends: String?) throws -> [ShownText] {
         let (alone, at) = try game(state)
         var group = FriendsBook()
-        if let name = friends, !["make", "join"].contains(name) {
+        if let name = friends, !["make", "join", "refused"].contains(name) {
             let file = try FixtureFile.data("tour/tour-friends-\(name == "ready" ? "before" : name).json")
             group = try XCTUnwrap(FriendsBook.decode(file), name)
         }
@@ -326,16 +340,22 @@ final class TourWordsTests: XCTestCase {
         let page = callItModel(book, at).choosing(state == "chosen" ? 100 : nil)
         let own = FriendsGame(book, at)
         let model = friendsModel(group, own, ChosenSchools(), FriendsNow(now: at.now))
-        let face = FriendFace(name: try XCTUnwrap(FriendName(number: 497)), color: 2)
+        var face = FriendFace(name: try XCTUnwrap(FriendName(number: 497)), color: 2)
         var said = model.map { shownTexts(in: $0) } ?? []
         switch friends {
         case "make":
             said = shownTexts(in: FriendsForm(making: face, problem: nil))
         case "ready":
             said = shownTexts(in: try XCTUnwrap(FriendsReady(group, at: at.now)))
-        case "join":
+        case "join", "refused":
             let link = try XCTUnwrap(JoinLink(opened: "snowlight:" + "//join/K7QM2XWD9FTR.000000000002"))
-            said = shownTexts(in: FriendsForm(joining: link, at.shownRecord, isLost: false, isIn: false, as: face, ChosenSchools(), problem: nil))
+            let isRefused = friends == "refused"
+            if isRefused {
+                face.field.typed = "Goalie 31"
+            }
+            said = shownTexts(in: FriendsForm(
+                joining: link, at.shownRecord, isLost: false, isIn: false, as: face, ChosenSchools(), problem: isRefused ? .nameTaken(nil) : nil
+            ))
         default:
             break
         }
@@ -461,7 +481,7 @@ final class TourWordsTests: XCTestCase {
         let found = try XCTUnwrap(FileManager.default.enumerator(atPath: folder.path)).compactMap { $0 as? String }
         let known = Self.first + Self.town + Self.openTown + Self.late + Self.after + Self.why + Self.cold + Self.slow + Self.cantReach
             + Self.cut + Self.search + Self.searchSaved + Self.chances + Self.opens + Self.opensChance + Self.cardFiles
-            + Self.searchNow + Self.now.values.flatMap { $0 } + Self.callIt.values.flatMap { $0 } + Self.friends.values.flatMap { $0 }
+            + Self.searchNow + Self.now.values.flatMap { $0 } + Self.callIt.values.flatMap { $0 } + Self.friends.values.flatMap { $0 } + Self.rename
         // The rest are a dark file and its light one, held to each other, and the maps with nothing on them.
         let files = found.filter { $0.hasSuffix(".txt") }
         XCTAssertEqual(known.filter { !files.contains($0) }, [])

@@ -14,8 +14,9 @@
 //   - With Monday's card still there, the card with the flakes stands lower than drawn: an amount chosen, its button is
 //     seen whole over the tab bar.
 //   - The tab with no school picked: its button opens Pick.
-//   - Friends, on the tour's made-up groups (Tour/TourFriends.swift): a group is made and left again; their picks are seen, and
-//     the person's own stays from then on; a held row has a name of one's own and takes a friend out.
+//   - Friends, on the tour's made-up groups (Tour/TourFriends.swift): a group is made, with a name typed once the first one was
+//     turned down, and left again; the name is changed in Settings; their picks are seen, and the person's own stays from then
+//     on; a held row has a name of one's own and takes a friend out.
 //   - Every button of the page at the largest text size: inside the window, a finger high, over none of the others.
 //
 // On the way they read where "Send to a friend" stands: beside the question once a pick is made, and on a card until its
@@ -247,7 +248,7 @@ final class CallItTapTests: XCTestCase {
         app.terminate()
     }
 
-    /// "Play with friends", what is sent, a group made, and "Leave the group": the row is back.
+    /// "Play with friends", what is sent, a name typed, a group made, and "Leave the group": the row is back.
     @MainActor
     func testAGroupIsMadeAndLeft() throws {
         let app = CallItTapTests.start("sure", ["-age13", "yes"])
@@ -262,12 +263,27 @@ final class CallItTapTests: XCTestCase {
         XCTAssertTrue(make.exists, "no sheet came up")
         XCTAssertEqual(CallItTapTests.starting("Friends see your pick, streak and flakes.", in: app).count, 1, "what is sent is said first")
         app.buttons["What friends see"].tap()
-        let whole = CallItTapTests.starting("Your friends will see your pick, your streak and your flakes.", in: app)
+        let whole = CallItTapTests.starting("Your friends will see your name, your pick, your streak and your flakes.", in: app)
         CallItTapTests.wait { whole.count > 0 }
         XCTAssertGreaterThan(whole.count, 0, "all of it is one tap away")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
         CallItTapTests.wait { make.isHittable && whole.count == 0 }
+        // The made-up name is chosen whole at the first tap, so what is typed takes its place.
         app.buttons["Pick another"].tap()
+        let name = CallItTapTests.nameField(in: app)
+        name.tap()
+        name.typeText("Goalie 31")
+        CallItTapTests.wait { name.value as? String == "Goalie 31" }
+        XCTAssertEqual(name.value as? String, "Goalie 31", "in place of the made-up name")
+        make.tap()
+        CallItTapTests.wait { CallItTapTests.says("Somebody has that name.", in: app) }
+        XCTAssertTrue(CallItTapTests.says("Somebody has that name.", in: app), "why it was not taken")
+        XCTAssertEqual(name.value as? String, "Goalie 31", "and what was typed is still there")
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "7")
+        XCTAssertFalse(CallItTapTests.says("Somebody has that name.", in: app), "gone with the first key")
+        name.typeText("\n")
+        XCTAssertEqual(name.value as? String, "Goalie 7", "Done is no part of a name")
+        CallItTapTests.wait { make.isHittable }
         make.tap()
 
         let done = app.buttons["Done"]
@@ -295,6 +311,37 @@ final class CallItTapTests: XCTestCase {
         app.terminate()
     }
 
+    /// "Change name" in Settings: another name on a sheet of its own, and Settings says it.
+    @MainActor
+    func testTheNameIsChangedInSettings() throws {
+        let app = CallItTapTests.start("sure", ["-tour.friends", "before"])
+        let settings = app.buttons["Settings"].firstMatch
+        CallItTapTests.wait { settings.exists }
+        settings.tap()
+        let change = app.buttons["Change name"].firstMatch
+        CallItTapTests.wait { change.exists }
+        XCTAssertEqual(CallItTapTests.starting("Your friends see you as Merry Badger.", in: app).count, 1)
+        CallItTapTests.bring(change, in: app)
+        change.tap()
+
+        let name = CallItTapTests.nameField(in: app)
+        let save = app.buttons["Save"]
+        CallItTapTests.wait { name.exists && save.isHittable }
+        XCTAssertEqual(name.value as? String, "Merry Badger")
+        XCTAssertTrue(save.isEnabled)
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Merry Badger".count) + "Z")
+        XCTAssertFalse(save.isEnabled, "one letter is no name")
+        name.typeText("oë B")
+        CallItTapTests.wait { save.isEnabled }
+        save.tap()
+        let now = CallItTapTests.starting("Your friends see you as Zoë B.", in: app)
+        CallItTapTests.wait { !save.exists && now.count == 1 }
+        print("ui-read\tcallit friends\tnamed anew \(now.count)")
+        XCTAssertFalse(save.exists, "the sheet goes")
+        XCTAssertEqual(now.count, 1, "and the group knows the person by it")
+        app.terminate()
+    }
+
     /// "See their picks": what each picked is there, and the person's own tile can't be left any more.
     @MainActor
     func testTheirPicksAreSeenAndYoursStays() throws {
@@ -303,14 +350,14 @@ final class CallItTapTests: XCTestCase {
         CallItTapTests.wait { see.exists }
         XCTAssertTrue(see.exists, "the button is not on the screen")
         XCTAssertTrue(CallItTapTests.tile("Open", in: app).exists, "until then the pick can change")
-        XCTAssertEqual(CallItTapTests.starting("1. Snowy Llama. Picked. ", in: app).count, 1, "that they picked, and not what")
+        XCTAssertEqual(CallItTapTests.starting("1. Zoë B. Picked. ", in: app).count, 1, "that they picked, and not what")
 
         CallItTapTests.bring(see, in: app)
         see.tap()
         CallItTapTests.wait { !see.exists }
         XCTAssertFalse(see.exists, "looked at once")
-        XCTAssertEqual(CallItTapTests.starting("1. Snowy Llama. Picked Closed. ", in: app).count, 1)
-        XCTAssertEqual(CallItTapTests.starting("3. Lucky Owl. Picked Open. ", in: app).count, 1)
+        XCTAssertEqual(CallItTapTests.starting("1. Zoë B. Picked Closed. ", in: app).count, 1)
+        XCTAssertEqual(CallItTapTests.starting("3. Goalie 31. Picked Open. ", in: app).count, 1)
         XCTAssertGreaterThan(CallItTapTests.starting("Your pick is locked", in: app).count, 0)
         let canChange = CallItTapTests.tile("Open", in: app).exists
         print("ui-read\tcallit friends\tlooked, the other tile is a button \(canChange)")
@@ -322,11 +369,11 @@ final class CallItTapTests: XCTestCase {
     @MainActor
     func testAFriendsRowIsHeld() throws {
         let app = CallItTapTests.start("sure", ["-tour.friends", "looked"])
-        let owl = CallItTapTests.starting("3. Lucky Owl", in: app).firstMatch
-        CallItTapTests.wait { owl.exists }
-        XCTAssertTrue(owl.exists, "the friend's row is not on the screen")
-        CallItTapTests.bring(owl, in: app)
-        owl.press(forDuration: 1.5)
+        let goalie = CallItTapTests.starting("3. Goalie 31", in: app).firstMatch
+        CallItTapTests.wait { goalie.exists }
+        XCTAssertTrue(goalie.exists, "the friend's row is not on the screen")
+        CallItTapTests.bring(goalie, in: app)
+        goalie.press(forDuration: 1.5)
         let rename = app.buttons["Name only you see"]
         CallItTapTests.wait { rename.exists && rename.isHittable }
         XCTAssertTrue(rename.exists && app.buttons["Report"].exists && app.buttons["Remove from group"].exists, "the row's three are not there")
@@ -394,6 +441,14 @@ final class CallItTapTests: XCTestCase {
     @MainActor
     private static func sends(in app: XCUIApplication) -> XCUIElementQuery {
         app.buttons.matching(NSPredicate(format: "label == %@", "Send to a friend"))
+    }
+
+    /// The field with the person's name on a friends sheet. One that can be of two lines is a text view to a UI test.
+    @MainActor
+    private static func nameField(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: XCUIElement.ElementType.any)
+            .matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)", "Your name", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue))
+            .firstMatch
     }
 
     /// What on the screen has a label that starts so.

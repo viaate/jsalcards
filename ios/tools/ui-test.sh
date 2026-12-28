@@ -256,9 +256,9 @@ fi
 xcrun simctl bootstatus "$UDID" -b
 echo "[$SECONDS s] the simulator is up"
 
-if [ "$GROUP" = map ]; then
+if [ "$GROUP" = map ] || [ "$GROUP" = taps ]; then
   # A new phone shows a page on typing by sliding over its first keyboard, with a Continue of its
-  # own; SchoolsTapTests types, so the page is marked as seen.
+  # own; SchoolsTapTests and CallItTapTests type, so the page is marked as seen.
   xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true \
     || echo "::warning::The keyboard's first page could not be marked as seen."
 fi
