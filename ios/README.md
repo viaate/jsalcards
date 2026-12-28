@@ -3592,6 +3592,7 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 | `Screens/MapLive.swift`, `Words/MapWords.swift`, `State/MapBands.swift` | what the live files put on the map (`mapLive(_:)`): the lit schools status by status, the key's counts, the pill's words, the chosen school's place and light, and the next instant any of it changes; the map's words; every length |
 | `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, makes the two maps, and counts the schools around the home school |
 | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
+| `State/LightCrowd.swift` | how many lights stand near each light, by which the styles draw it out from zoom 6 |
 | `Map/SchoolDots.swift` | every school's dot from zoom 5 in, from the places the app holds |
 | `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
 | `Screens/MapZoomed.swift` | where the pins of the schools found stand over the country behind a panel once a tap has zoomed it in |
@@ -3695,12 +3696,30 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   map, where it runs on under the system's side controls to the window's foot, and on the open Duo,
   where it fills the window.
 - No work over the schools is done on the main thread, which is handed the finished model; and the
-  lights are four shapes, one a status, never an object a school. On Linux, a made-up directory
+  lights are a few dozen shapes, one for each status and each number of lights near, never an object a school. On Linux, a made-up directory
   of 100,000 schools with 20,000 of them listed takes the sorting and counting well under a second
   (`MapLiveTests`).
 - The engine reads the style it is made with before its view is handed back, so before it has a
   delegate to tell (MapLibre 7.1.0, `setStyleJSON:` and `Style::Impl::loadJSON`). A host therefore
   fills the lights and the marker itself once the view is made, and again at each later style.
+
+**One light alone is as easy to find as on the site, and a storm is still a field of lights.** Over the whole country the
+site draws a lone closed school as a soft glow some 5 points wide. The app's was a point half as wide there, with a fifth of
+its light: hard to find once no other dot was on the map. A glow as wide for every light would have made a storm one blot, since
+the engine lays circles over each other where the site adds light up and then tones it down.
+
+- *What a light is drawn by*, out from zoom 6: how many others stand near it, `near`, from 0 for one alone to 20, 2 more each time
+  there are twice as many. `State/LightCrowd.swift` counts them on a net of 1,024 squares across the world, some 30 kilometers
+  each, over all statuses and chances together, where the map's model is made and so off the main thread. `MapLive.drawn` holds the
+  lights in groups of one color and one `near`, and the map takes each group as one shape.
+- *How*: `export-style.mjs`, row 6, `FAR`. A lone light is a wide soft glow, and its point only comes up from zoom 4; the more stand
+  near, the narrower each one's glow and the weaker, so that all together leave between two fifths and nine tenths of their color
+  over the ground, and the state lines stay in sight. From zoom 6 in every size and strength is what it was, whatever stands near;
+  from 5 to 6 the lights go over from the one to the other.
+- *By day* the site shows next to nothing of a lone light until zoom 5. There the app has the night's width, and as
+  much ink as the night has light.
+- *What stays*: the points' radius, so what a tap finds and the ring round a tapped school (`State/MapMarks.swift`), and the own
+  school's marker. No circle is drawn that was not drawn before.
 
 **Every school is a dot** from about a whole state in, on every map of the app, under the lights and the school's marker;
 over the whole country none is, as on the site. There only the schools with something posted are on the map, over the land
@@ -3786,7 +3805,7 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
   each school's own dot from zoom 9 on, so a school with nothing posted opens too,
   with its chance. A tap could mean the schools whose mark is under the finger, else all in reach;
   where that is one, it opens. It is worked out from the places the lights are drawn
-  from, as on the site, and not asked of the map engine: the lights are four shapes that know no
+  from, as on the site, and not asked of the map engine: the lights are shapes that know no
   school. `export-style.mjs --check` holds the marks' sizes here to the drawn ones.
 - *Where it could mean several, none opens* (lead ruling R38), and the map zooms in toward them, as the
   site does (`tapAction`, `drillView`): their middle goes to the middle of the free part of the map,

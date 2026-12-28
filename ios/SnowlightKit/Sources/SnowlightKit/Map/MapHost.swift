@@ -45,8 +45,8 @@
 // school's point when the next page shows one (at once where the person asked for less motion).
 //
 // What the live files put on it (SnowlightCore's MapLive) goes into two sources the style
-// holds empty: one point collection a status, so that a storm's tens of thousands of schools
-// are four shapes and not as many objects, and the chosen school's point. They are filled as
+// holds empty: one point collection for the lights drawn alike, so that a storm's tens of thousands of schools
+// are a few dozen shapes and not as many objects, and the chosen school's point. They are filled as
 // soon as the view is made, since the engine loads the style it is made with before it returns,
 // when it has no delegate to tell; and again whenever another style has loaded, with two empty
 // sources: a look switch, or the school archive's address. Every other school is a dot under them, from a source made
@@ -1094,7 +1094,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
 
     /// What the live files put on the map, from now on.
     func show(_ next: MapLive) {
-        let lights = next.lights != live.lights || next.chances != live.chances
+        let lights = next.drawn != live.drawn
         let school = next.school != live.school
         live = next
         if lights {
@@ -1223,48 +1223,25 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         move(map, to: camera, animated: mayFly)
     }
 
-    /// The closings file's code of a status (the style's colors are written by it).
-    private static func code(_ status: StatusKey?) -> Int {
-        switch status {
-        case .some(.closed):
-            return 0
-        case .some(.delayed):
-            return 1
-        case .some(.remote):
-            return 2
-        case .some(.earlyDismissal):
-            return 3
-        case .none:
-            return -1
-        }
-    }
-
     /// The source of a name in the style now loaded.
     private func liveSource(_ name: String) -> MLNShapeSource? {
         map?.style?.source(withIdentifier: name) as? MLNShapeSource
     }
 
-    /// The lights: one point collection a status, in the order they are drawn.
+    /// The lights: one point collection for each group drawn alike, in the order they are drawn.
     private func fillLights() {
         guard let source = liveSource(MapNames.lights) else {
             return
         }
-        var shapes: [MLNShape & MLNFeature] = []
-        for group in live.chances {
-            shapes.append(MapHostWatch.lights(at: group.places, code: group.code))
-        }
-        for group in live.lights {
-            shapes.append(MapHostWatch.lights(at: group.places, code: MapHostWatch.code(group.status)))
-        }
-        source.shape = MLNShapeCollectionFeature(shapes: shapes)
+        source.shape = MLNShapeCollectionFeature(shapes: live.drawn.map { MapHostWatch.lights($0) })
     }
 
-    private static func lights(at places: [MapPlace], code: Int) -> MLNPointCollectionFeature {
-        let spots: [CLLocationCoordinate2D] = places.map { place in
+    private static func lights(_ group: MapLive.Drawn) -> MLNPointCollectionFeature {
+        let spots: [CLLocationCoordinate2D] = group.places.map { place in
             CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
         }
         let shape: MLNPointCollectionFeature = MLNPointCollectionFeature(coordinates: spots, count: UInt(spots.count))
-        shape.attributes = [MapNames.light: NSNumber(value: code)]
+        shape.attributes = [MapNames.light: NSNumber(value: group.light), MapNames.near: NSNumber(value: group.near)]
         return shape
     }
 
@@ -1311,7 +1288,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         if let school = live.school {
             let point = MLNPointFeature()
             point.coordinate = CLLocationCoordinate2D(latitude: school.place.lat, longitude: school.place.lon)
-            point.attributes = [MapNames.light: NSNumber(value: MapHostWatch.code(school.status))]
+            point.attributes = [MapNames.light: NSNumber(value: school.status?.light ?? -1)]
             shapes.append(point)
         }
         source.shape = MLNShapeCollectionFeature(shapes: shapes)

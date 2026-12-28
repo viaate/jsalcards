@@ -88,6 +88,10 @@ final class MapChanceTests: XCTestCase {
         XCTAssertEqual(made.chances.map { $0.schools }, [[3], [2], [0]])
         XCTAssertEqual(made.lights.map { $0.schools }, [[1]])
         XCTAssertEqual(made.lights.map { $0.status }, [.closed])
+        // The chances are drawn under the lights, and each counts the others near, lights and chances alike.
+        XCTAssertEqual(made.drawn.map { $0.light }, [4, 5, 6, 0])
+        XCTAssertEqual(made.drawn.flatMap { $0.places }, made.chances.flatMap { $0.places } + made.lights.flatMap { $0.places })
+        XCTAssertTrue(made.drawn.allSatisfy { $0.near > 0 }, "\(made.drawn.map { $0.near })")
         XCTAssertEqual(made.key.items.map { $0.name.drawnString + " " + ($0.count?.drawnString ?? "") }, ["Closed 1"])
         // What is posted for today is not tomorrow's.
         let today: Object = ["day": "2027-01-12", "gaps": [1], "statuses": [0], "announced": [5], "reasons": [0], "shifts": [Any](), "clocks": [Any](), "manual": [Any](), "details": [Any]()]
