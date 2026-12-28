@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
-import { BLOCKLIST } from '../src/usernames/blocklist.ts';
+import { BLOCKLIST, SHOWN_BLOCKLIST } from '../src/usernames/blocklist.ts';
 import {
   MAX_ADMIN_TERMS,
   SCAN_PAGE,
@@ -749,6 +749,126 @@ describe('a name typed for friends to see', () => {
       'Dickens-Lee',
     ])
       assert.equal(say(typed), null, typed);
+  });
+
+  const titled = (t: string) => `${t[0]!.toUpperCase()}${t.slice(1)}`;
+
+  it('refuses a title of somebody in charge as a word of its own, not inside a real name', () => {
+    const missed = SHOWN_BLOCKLIST.titles.flatMap((title) =>
+      [
+        title,
+        title.toUpperCase(),
+        `${title}s`,
+        `Sam ${title}`,
+        `${titled(title)} Sam`,
+        `Mr.${title}`,
+        `The ${title} 07`,
+        `My${titled(title)}`,
+        `${titled(title)}Sam`,
+        `Sam${titled(title)}`,
+        `${title.slice(0, 2)} ${title.slice(2)}`,
+        title.replace(/[eo]/, (c) => LEET_OUT[c]!),
+        title.replace(/[il]/, '1'),
+        title.replace('l', 'I'),
+        title.replace('i', 'l'),
+        accented(title),
+      ].filter((typed) => typed.length <= 20 && say(typed) !== 'name_blocked'),
+    );
+    assert.deepEqual(missed, []);
+    for (const typed of [
+      'Principal Smith',
+      'Vice Principal',
+      'Vice-Principal Lee',
+      'Mr Principal',
+      'C0ach Dan',
+      'Coach K',
+      'CoachDan',
+      'Counsellor Kim',
+      'Nurse Joy',
+      'Police Officer',
+      'Policeman',
+      'School Board',
+      'District Office',
+      'The Dean',
+      'Dean of Students',
+    ])
+      assert.equal(say(typed), 'name_blocked', typed);
+    for (const typed of [
+      'Dean',
+      'Dean Smith',
+      'Mr. Dean',
+      'Deandre',
+      'DeAnna',
+      'Coachman',
+      'McCoach',
+      'Sam McCoach',
+      'Sherif',
+      'Sherri F',
+      'Marshall',
+      'Nurseda',
+      'Princess',
+      'Captain Snow',
+      'Dr. Pepper',
+    ])
+      assert.equal(say(typed), null, typed);
+    // The admin's allowed words let one through.
+    assert.equal(say('Coach Mike', { allow: ['coach'] }), null);
+    assert.equal(say('CoachMike', { allow: ['coach'] }), null);
+  });
+
+  it('refuses the worst words with two letters swapped or one left out, not the names near them', () => {
+    const { substring, token } = SHOWN_BLOCKLIST.misspelled;
+    const missed = [...substring, ...token].flatMap((word, i) =>
+      [
+        word,
+        titled(word),
+        word.toUpperCase(),
+        `${word}s`,
+        `Sam ${word}`,
+        `${word}-07`,
+        `The ${word} Kid`,
+        `my${word}`,
+        [...word].join('.'),
+        word.replace('i', '1'),
+        accented(word),
+        ...(i < substring.length ? [`Sam${word}`, `${word}sam`] : []),
+      ]
+        .filter((typed) => typed.length <= 20 && say(typed) !== 'name_blocked')
+        .map((typed) => `#${i} ${typed.length}`),
+    );
+    assert.deepEqual(missed, []);
+    for (const typed of [
+      'Niger',
+      'Nigeria',
+      'Nigerian',
+      'Nigerians',
+      'Nigerien',
+      'NIGERIA 07',
+      'Nigel',
+      'Nigella',
+      'Nigar',
+      'Nigora',
+      'Iga',
+      'Inga',
+      'Tigger',
+      'Driggers',
+      'Phuc',
+      'Phuc Le',
+      'My Phuc',
+      'Phu C',
+      'Rae P',
+      'Tran Y',
+      'Esteban Ocon',
+      'Raghad',
+    ])
+      assert.equal(say(typed), null, typed);
+  });
+
+  it('holds no username to the list of its own', () => {
+    const { titles, misspelled } = SHOWN_BLOCKLIST;
+    for (const word of [...titles, ...misspelled.substring, ...misspelled.token])
+      for (const name of [word, `the_${word}`, `${word}_2`])
+        if (fits(name)) assert.equal(checkUsername(name), null, `${name.length}`);
   });
 
   it('refuses the reserved words, the admin’s words, addresses and ways to be written to', () => {

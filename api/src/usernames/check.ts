@@ -48,7 +48,8 @@
  * A name typed for a group of friends to see (shownName, shownNameBlocked; src/friends.ts) has a
  * form of its own (2-20 of letters, with accents too, digits, spaces and a few marks) and goes
  * through the same lists and readings, its spaces and marks read as underscores, and through a few
- * more (shownReadings, vowelLeftOut) for what capitals and marks can hide.
+ * more (shownReadings, vowelLeftOut) for what capitals and marks can hide. A list of its own
+ * (SHOWN_BLOCKLIST), which no username is held to, adds titles and misspelled slurs.
  *
  * CPU budget (the free Workers plan gives 10 ms per request): the file's lists
  * compile into an Aho-Corasick automaton and a trie over letter runs once per
@@ -64,7 +65,7 @@
  * (usernames.test.ts measures them, cold and with the most admin terms).
  */
 
-import { BLOCKLIST } from './blocklist.ts';
+import { BLOCKLIST, SHOWN_BLOCKLIST } from './blocklist.ts';
 
 export const MIN_USERNAME = 3;
 export const MAX_USERNAME = 20;
@@ -1137,6 +1138,8 @@ function see(text: string): Seen {
 interface Layer {
   readonly lists: Compiled;
   readonly allowOnly?: boolean;
+  /** Its tokens are not looked for where ph is read as f (Phu C. is no word with an f). */
+  readonly phAsTyped?: boolean;
 }
 
 /** The substring and allowlist matches in each reading of the name, from every layer. */
@@ -1200,8 +1203,8 @@ function blockedIn(seen: Seen, hits: readonly Hit[][], layers: readonly Layer[])
   };
   for (const reading of seen.readings) {
     if (reading.reservedOnly) continue;
-    for (const { lists, allowOnly } of layers) {
-      if (allowOnly === true) continue;
+    for (const { lists, allowOnly, phAsTyped } of layers) {
+      if (allowOnly === true || (phAsTyped === true && reading.leadOnly)) continue;
       const hit = tokenMatch(reading, lists.token, BAD, (u, f, l) => allowed(u, f, l, reading));
       if (hit !== null) return hit;
     }
@@ -1344,9 +1347,14 @@ function withoutVowel(term: string): string[] {
   return vowels > 0 && rest !== term && rest.length >= (vowels === 1 ? 3 : 4) ? [rest] : [];
 }
 
-/** The file's words once more, for a shown name: the whole-token ones with an s or z after them, and those with a vowel left out. */
+/**
+ * What only a shown name is held to: the file's whole-token words once more with an s or z after them, SHOWN_BLOCKLIST,
+ * and the file's words with a vowel left out.
+ */
 interface ShownLists {
   readonly plurals: Compiled;
+  readonly titles: Compiled;
+  readonly misspelled: Compiled;
   readonly bare: ReadonlySet<string>;
   /** The start of a part that is one of `bare` and all consonants. */
   readonly bareStart: RegExp;
@@ -1361,11 +1369,20 @@ function forShown(): ShownLists {
   const long = token.filter((term) => term.length > 4);
   const bare = [...substring, ...long].flatMap(withoutVowel);
   const consonants = bare.filter((word) => !/[aeiouy]/.test(word));
+  const { titles, misspelled, allow } = SHOWN_BLOCKLIST;
+  const withS = (words: readonly string[]): string[] => words.flatMap((w) => [w, `${w}s`]);
   shownLists = {
     plurals: compileLists({
       substring: [],
       token: token.flatMap((term) => [`${term}s`, `${term}z`]),
       allow: [],
+    }),
+    titles: compileLists({ substring: [], token: withS(titles), allow }),
+    misspelled: compileLists({
+      substring: misspelled.substring,
+      token: withS(misspelled.token),
+      allow,
+      noReverse: misspelled.substring,
     }),
     bare: new Set(bare),
     bareStart: new RegExp(`^(?:${consonants.join('|')})`),
@@ -1394,9 +1411,21 @@ function vowelLeftOut(reading: string, allowed: readonly string[]): boolean {
 }
 
 /**
+ * A shown name in small letters with a break before each capital that starts a word of its own: CoachDan is Coach Dan.
+ * One after two letters or fewer does not (McCoach is a last name).
+ */
+function atCapitals({ name, plain }: ShownName): string {
+  const capital = (c: string): boolean => c !== c.toLowerCase();
+  return plain.replace(/(?<=[a-z0-9]{3})(?=[a-z])/g, (_, at: number) =>
+    capital(name[at]!) && !capital(name[at - 1]!) ? '_' : '',
+  );
+}
+
+/**
  * Whether a shown name is refused: a listed or reserved word in any reading a username gets (a space
  * or a mark is the part break an underscore is there, so a word split over parts is read joined
- * too) or a shown name gets besides (shownReadings), a web address, or a way to be written to. The two
+ * too) or a shown name gets besides (shownReadings), a title or a misspelled slur of the list only
+ * shown names are held to (SHOWN_BLOCKLIST), a web address, or a way to be written to. The two
  * rules about accounts are not asked here: the admin's login name, which is a common first name, and
  * player_<number>.
  */
@@ -1409,10 +1438,20 @@ export function shownNameBlocked(shown: ShownName, extra: ExtraTerms = {}): bool
   )
     return true;
   const lists = file();
+  const { plurals, titles, misspelled } = forShown();
+  const admins = compiledExtra(extra);
+  const apart = atCapitals(shown);
+  if (apart !== shown.plain) {
+    const seen = see(apart.replace(/[-'._ ]+/g, '_'));
+    const layers = [{ lists: titles }, { lists: admins, allowOnly: true }];
+    if (blockedIn(seen, hitsIn(seen, layers), layers) !== null) return true;
+  }
   const layers: Layer[] = [
     { lists: lists.lists },
-    { lists: forShown().plurals },
-    { lists: compiledExtra(extra) },
+    { lists: plurals },
+    { lists: titles },
+    { lists: misspelled, phAsTyped: true },
+    { lists: admins },
   ];
   return shownReadings(shown).some((reading) => {
     if (vowelLeftOut(reading, extra.allow ?? [])) return true;
