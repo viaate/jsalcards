@@ -553,8 +553,8 @@ left and the top:
 | `light-myschool-open-others` (the same rows in that room) | the points above; the boxes from x 3% to 25% at y 49% to 50%, 51% to 52% and 54% to 55% | as above; the heading and the two names, at least 60 from `mapBg` |
 | `<look>-myschool-now-*` (the `map` job: what is outside now) | 3%, 60%; the boxes of `outsideNowPoints` in `tools/pixels.swift` | `sheet` within 8; the degrees, what stands under them, the day's snow, the bus hour's row, the sentence under it where the rows are open (`-now-why-rows`), and the bus before 7 AM: each at least 60 from `sheet` |
 | `<look>-map-now-saved`, `<look>-search-now-saved` | `-map-saved`'s and `-search-saved`'s | the same |
-| `<look>-map-dots` (the `map` job: every school a dot, a quiet day) | the box from 32%, 46% to 37%, 48%; 91%, 52% | inside Colorado, some dot at least 60 from the map; the Atlantic, the map's ground within 8 |
-| `<look>-myschool-dots` (the `map` job: the same around the school) | `<look>-myschool-nothing`'s points but 5%, 23%; the boxes from 54%, 21% to 56%, 23% and from 20%, 14% to 23%, 17%; 62%, 20% | as there; a school around in each box, its dot at least 100 from `mapBg`; the ground beside them within 12 |
+| `<look>-map-dots` (the `map` job: a quiet day of the whole country, with every school there is and none a dot) | the boxes from 28%, 46% to 38%, 49% and from 42%, 54% to 51%, 57%; 91%, 52%; the boxes of points 174 to 182, 518 to 526 and 154 to 162, 416 to 424 | inside Colorado and inside Texas, where 637 and 1,296 of the made-up schools are, the land (`#eef0f2` / `#000000`) within 2 all over; the Atlantic, the map's ground within 8; the nation's outline and a state's line, each at least 24 from the land |
+| `<look>-myschool-dots` (the `map` job: the same day around the school, every school a dot) | `<look>-myschool-nothing`'s points but 5%, 23%; the boxes from 54%, 21% to 56%, 23% and from 20%, 14% to 23%, 17%; 62%, 20% | as there; a school around in each box, its dot at least 100 from `mapBg`; the ground beside them within 12 |
 | `dark-map-archive` (the `map` job: the archive read over the network, `tools/archive.sh`) | 50%, 49%; 62%, 49% | a dot of the archive, `#f5f5f5` within 8; the ground beside it, `#000000` exact |
 | `light-map-card` (the `map` job: a tapped school's card) | 9%, 85%; across y 45% from x 61% to 63% | the card's first button, `solid`, within 8, so the two stand side by side; the ring round the school's light, in ink, at least 150 from the map |
 | `<look>-map-saved` (the `map` job: the saved schools' days, R39) | 97%, 86%; 50%, 54%; across x 5% to 50% at y 63%, 70%, 77% and 85%; the boxes from 5%, 64% and 71% to 7%, 2% lower; the box from 16%, 91% to 24%, 92%; down x 70% from 25% to 28% | `sheet` within 8, over the tab bar; the grabber within 16; each row's name and "Add a school", and the first two's status shapes, at least 60 from `sheet`; the tab bar's glass within 14 of `sheet` all over, so no row shows through it; the lights over the sheet at least 60 from `mapBg` |
@@ -3592,7 +3592,7 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
 | `Screens/MapLive.swift`, `Words/MapWords.swift`, `State/MapBands.swift` | what the live files put on the map (`mapLive(_:)`): the lit schools status by status, the key's counts, the pill's words, the chosen school's place and light, and the next instant any of it changes; the map's words; every length |
 | `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, makes the two maps, and counts the schools around the home school |
 | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
-| `Map/SchoolDots.swift`, `State/MapDots.swift` | every school's dot at every zoom, from the places the app holds; and which near places are one dot, far out |
+| `Map/SchoolDots.swift` | every school's dot from zoom 5 in, from the places the app holds |
 | `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
 | `Screens/MapZoomed.swift` | where the pins of the schools found stand over the country behind a panel once a tap has zoomed it in |
 | `State/MapMoved.swift`, `Map/MapPad.swift` | the map behind a panel once a hand has moved it: how far the map has carried the school's marker, the camera kept for another window, and the round button back; and the piece of a phone's page through which that map hears the fingers |
@@ -3702,32 +3702,34 @@ Call it's. It draws approved draft 3's map (`d3t/map-full-light.html`).
   delegate to tell (MapLibre 7.1.0, `setStyleJSON:` and `Style::Impl::loadJSON`). A host therefore
   fills the lights and the marker itself once the view is made, and again at each later style.
 
-**Every school is a dot** at every zoom, on every map of the app, under the lights and the school's marker. Of the
-whole country the dots are faint specks, and the country is drawn by its schools; closer up each grows and brightens, and
-from zoom 9 on it is the site's own. So the map of a quiet day is full of schools, and what is closed today outshines them.
+**Every school is a dot** from about a whole state in, on every map of the app, under the lights and the school's marker;
+over the whole country none is, as on the site. There only the schools with something posted are on the map, over the land
+and its borders. On the way in the dots come up out of nothing from zoom 5, each grows and brightens, and what is closed
+today outshines them.
 
-- *Two sources draw them.* The app's own, from the places it holds (`points.bin`, `Map/SchoolDots.swift`), at every zoom;
+- *Two sources draw them.* The app's own, from the places it holds (`points.bin`, `Map/SchoolDots.swift`), from zoom 5 in;
   and the school archive's, with the site's ring and light, from zoom 9, which the archive starts at. The archive's come in
-  between zoom 9 and 9.5 over the app's, on one curve of size, so no eye sees the change, and with no archive the dots are
-  still there.
-- *How big and how bright* is in the two styles (`school-dust`; `export-style.mjs`, row 7): the site's curve (`dots.ts`) from
-  zoom 9 in, and the app's own further out, taken by eye on the map with every school there is: 0.49 points and about 0.28
-  strong over the whole country. The site's fade to nothing on the way out to zoom 5; the app's do not. Where schools stand
-  close their strengths add up, so far out the color is a gray, which is as bright as a city gets. The country's border and its
-  states' are at 0.6 there.
+  between zoom 9 and 9.5 over the app's, on one curve of size, so no eye sees the change (a dot is 0.72 strong at zoom 9, 0.93
+  at 9.25 and whole at 9.5), and with no archive the dots are still there.
+- *How big, how bright and from where in* is the site's own rule, whole (`web/src/map/basemap/dots.ts`), and the app has no
+  number of its own: `export-style.mjs`, row 7, takes both curves, the first zoom and the color from the site's code into
+  the two styles (`school-dust`). A dot is 0 strong at zoom 5, 0.26 at 6, 0.38 at 7, 0.52 at 8, 0.72 at 9 and 1 from 9.5.
+- *Where dots lie one on the other* the site keeps the brighter; this engine adds them up. So from zoom 5 to 8 the middle of
+  a big city is brighter in the app than on the site, and by day a dot alone is a little darker. At the edge of a dot the
+  site is softer, so a dot alone is a little smaller in the app.
 - *Where schools share a place* there is one dot (`SchoolPoints.places`): 118,211 schools stood at 109,861 places in Dec 2026.
-- *Far out near places are one dot* (`State/MapDots.swift`): until zoom 5, places in one square a quarter to half a point
-  wide on the screen, as strong as all their dots one on the other. The country looks the same (at most 5% less bright), is
-  drawn with 40,000 dots and not 110,000, and the fullest tile of the engine's holds 31,000. That is needed: with a dot for
-  every place whole states were empty (Ohio, Wisconsin, Washington and more), since of a tile with 50,000 dots the engine drew
-  the first 33,000 (on a Mac's simulator; no phone was asked). `SchoolDotsTests` holds a country as full as the real one to it.
-- *What it costs*, measured on a Mac's simulator (Dec 27, 2026, a virtual M1, Release build, the site's 118,211 schools): the
+- *How many the engine can draw*: of a tile with 50,000 dots it drew the first 33,000, and whole states were empty (on a Mac's
+  simulator; no phone was asked). The fullest tile at zoom 5, where the dots begin, holds 19,416 of the real places, and one
+  at zoom 4 would hold 40,014. No tile further out is drawn, so none is too full. `SchoolDotsTests` holds a country as full as
+  the real one to it.
+- *What it costs*, measured on a Mac's simulator (Dec 27, 2026, a virtual M1, Release build, the site's 118,211 schools,
+  with dots over the whole country too, so with more to draw than now): the
   source is made off the main thread in 80 to 120 ms, up to 0.6 s while the app starts; the main thread puts it on the map in
   under 1 ms, and the dots are drawn within 16 ms. It takes 5 MB more memory, about 20 MB once the country was moved about. The
   country moved no slower than with no dots. Once after an install the engine builds its program for these circles, which held
   the main thread for 50 to 90 ms there. One feature for each school took 200 ms and some 65 MB. No iPhone was measured.
-- *A light covers its school's dot*: the lights are drawn over the dots. What a tap means is unchanged: the lights at every
-  zoom, a school's own dot from zoom 9.
+- *A light covers its school's dot*: the lights are drawn over the dots. A tap means a light at every zoom, and a
+  school's own dot from zoom 9.
 
 **The archive is read by pieces.** Until Dec 27, 2026 no phone had ever drawn a dot of it. The engine asks for a piece of
 the file, `Range: bytes=0-126` first; the phone's own session adds that the answer may come zipped (`Accept-Encoding`); and the
@@ -3774,7 +3776,7 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
 
 - *Which school*, as the site finds it (`web/src/map/school-taps.ts`): a mark is in reach within 16
   points of its edge, the site's own reach for a finger. The marks are the lights, at every zoom, and
-  each school's own dot from zoom 9 on, where it is drawn, so a school with nothing posted opens too,
+  each school's own dot from zoom 9 on, so a school with nothing posted opens too,
   with its chance. A tap could mean the schools whose mark is under the finger, else all in reach;
   where that is one, it opens. It is worked out from the places the lights are drawn
   from, as on the site, and not asked of the map engine: the lights are four shapes that know no
@@ -3787,7 +3789,8 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
   the nearest: the nearest edge, then the one drawn on top, then the nearest middle. An open card
   closes as the map zooms. The golden family `map-tap` holds 480 taps, on three windows and at ten
   zooms, to the site's own code, given the marks as big as the app draws them. The site's dots are
-  marks from zoom 5 on, the app's from zoom 9: further out a finger covers more of them than can be told apart. The site's
+  marks from about zoom 7.9 on, where they are half strong, the app's from zoom 9: further out a finger covers more of them than can be told apart.
+  Where no dot is drawn, over the whole country, a tap on a school with nothing posted does nothing on either. The site's
   schools' names, which are marks there too, are not drawn in the app.
 - *How the map gets there*: as it goes anywhere, in one short flight, or at once for a person who asked
   for less motion. On the Map tab that is the person's own move: no later file takes it back, and the
@@ -3849,9 +3852,9 @@ callout and the panel then are; and after the drag it taps a light where it is o
 fifth test in `MapTapTests` taps the ground over the panel where there is no live map, then the card of the schools around: each
 opens the Map tab.
 
-The dots have five pictures on the `map` job. `<look>-map-dots` is a quiet day of the whole country and `<look>-myschool-dots`
-the same day around the school, each with 30,120 made-up schools (`-tour.dots shown`; `tools/make-tour-schools.mjs`); the storm of
-`<look>-map-lights` stands over them too. `dark-map-archive` is the one picture with a request in it: its map reads a school archive
+The dots have five pictures on the `map` job. `<look>-map-dots` is a quiet day of the whole country, where no dot may be, and `<look>-myschool-dots`
+the same day around the school, where every one is, each with 30,120 made-up schools (`-tour.dots shown`; `tools/make-tour-schools.mjs`); the
+storm of `<look>-map-lights` is taken with them too. `dark-map-archive` is the one picture with a request in it: its map reads a school archive
 from a server on the same Mac (`tools/archive-server.mjs`) that answers as the real host does, with a piece of the zipped
 file to whoever takes that, and it must draw at least 20 of the archive's own dots (`tools/archive.sh`). It is taken of a copy
 of the debug app that may read plain http from its own Mac; the app that is built may not. The made-up archive and schools
@@ -4375,7 +4378,7 @@ Slices B and C, the days and the words, are in `Days/`, `Words/` and `State/`:
 | `Screens/MapLive.swift` (R36) | `lightAndSee`, `countStatuses` (`data/closings.ts`), `shownDays` (`data/map-day.ts`), when a file is shown and the zones it names (`planFor`, `data/live.ts`) | `MapLiveTests` |
 | `Screens/SeasonStrip.swift` | the app's own: the strip of days under the season card's counts | `SeasonStripTests` |
 | `Screens/Nearby.swift` | the app's own: the map's lights within 10 miles of the page's school | `NearbyTests` |
-| `Screens/MapTap.swift` (R37, R38) | `tapAction`, `schoolsInReach`, `meantSchool`, `drillView` for a finger (`map/school-taps.ts`), less the dust and the names | `MapTapTests` |
+| `Screens/MapTap.swift` (R37, R38) | `tapAction`, `schoolsInReach`, `meantSchool`, `drillView` for a finger (`map/school-taps.ts`), less the dust (the dots further out than zoom 9) and the names | `MapTapTests` |
 | `Words/MapWords.swift` (R36) | `mapDays` and its clocks' words (`copy-format.ts`), the credit (`basemap/openfreemap.ts`, `basemap/attribution.ts`) | `MapLiveTests` |
 | `State/SchoolID.swift` | `isSchoolId`, `parseSchoolId` (`state/ids.ts`), JavaScript's `trim()` by hand | `SchoolIDTests` |
 | `State/SavedSchools.swift` | the app's own: the ids, at most five, each once, the first home | `SavedSchoolsTests` |

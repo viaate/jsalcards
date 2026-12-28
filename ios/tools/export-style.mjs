@@ -112,8 +112,6 @@ const STREET_TILES = `"tiles":["${TILES}{z}/{x}/{y}"]`;
 const TOKENS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'Tokens.swift');
 /** What a tap on the map is judged by: the sizes of the marks as they are drawn (Screens/MapTap.swift). */
 const MAP_MARKS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'MapMarks.swift');
-/** Which schools' dots are one dot, further out (row 7). */
-const MAP_DOTS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'MapDots.swift');
 /** The archive of no school the style names until the site's list of files gives the real one: the tour's own. */
 const NO_SCHOOLS = 'no-schools.pmtiles';
 const TOUR_NO_SCHOOLS = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'tour', 'tiles', 'tour-map-schools.pmtiles');
@@ -455,26 +453,6 @@ function sizeAt(value, zoom) {
   return stops[stops.length - 1];
 }
 
-/**
- * Row 7's dots further out than the archive's, by zoom: the app draws the whole country by its schools, where the
- * site's fade away and are gone at zoom 5. Found by eye on a phone's window, with every school there is. The sizes are
- * the site's own from zoom 6; the strengths meet its curve at zoom 9, since on the way out from there the site's go
- * down to nothing. Where schools stand close their strengths add up, so far out the color is held at a gray: a
- * crowded city ends at that gray and never at white. The country's own lines are quieter under them until zoom 5.5.
- */
-const FAR_DOTS = {
-  radius: [[2, 0.48], [3, 0.52], [4, 0.56], [5, 0.62]],
-  opacity: {
-    dark: [[2, 0.27], [3, 0.3], [4, 0.34], [5, 0.38], [6, 0.42], [7, 0.47], [8, 0.56]],
-    light: [[2, 0.34], [3, 0.36], [4, 0.39], [5, 0.42], [6, 0.45], [7, 0.49], [8, 0.57]],
-  },
-  color: { dark: [[2, '#c8c8c8'], [5, '#dcdcdc']], light: [[2, '#7d858f'], [5, '#646c76']] },
-  colorWhole: 7,
-  /** From here in every place's dot is its own: MapDots.merged ends one zoom step before, to which row 7 holds it. */
-  alone: 5,
-  lines: [3, 0.6],
-};
-
 /** Holds a table of SnowlightCore's State/MapMarks.swift to a mark's radius and ring as drawn, from the first zoom it is drawn at. */
 function heldMarks(name, radius, ring) {
   const found = new RegExp(`static let ${name}: \\[\\(zoom: Double, radius: Double\\)\\] = \\[(.*)\\]`).exec(readFileSync(MAP_MARKS_SWIFT, 'utf8'));
@@ -647,53 +625,32 @@ const REPLACE = {
     heldMarks('dot', layerOf(style, 'school-dots', row.row).paint['circle-radius'], 0);
   },
   /**
-   * Row 7: every school's dot from the app's own list of their places, which the app puts in (Map/SchoolDots.swift):
-   * one circle layer from the national view in, right under the archive's own dots, which the site's tiles hold from
-   * zoom 9. One curve for both, the site's (dots.ts) from there in and FAR_DOTS further out. The site keeps the brighter
-   * of a dot drawn twice; this engine adds the two up, so the archive's come in from nothing at the site's own first zoom
-   * to whole where the site's are whole, and no dot jumps as its tile comes.
-   *
-   * Further out than FAR_DOTS.alone a dot may stand for several schools' places that lie too near each other to be told
-   * apart (SnowlightCore's State/MapDots.swift says which, and for which of the engine's whole zoom steps): it is as strong
-   * as that many dots one on the other, 1 - (1 - strength) ^ places. A strength that differs from dot to dot is worked out
-   * by this engine at whole zooms and goes straight between them, so its curve has its stops there: the site's last, at
-   * 9.5, stands at 10, by when the archive's dots have long covered these.
+   * Row 7: the dust, every school's dot from the app's own list of their places, which the app puts in
+   * (Map/SchoolDots.swift): one circle layer right under the archive's own dots, which the site's tiles hold from zoom 9.
+   * How big and how bright a dot is, its color, and from which zoom there is any are the site's (dots.ts; css.ts,
+   * --map-dust), whole: none at SCHOOL_DUST_FROM and further out, where only the schools lit today are on the map. The
+   * site keeps the brighter of a dot drawn twice; this engine adds the two up, so the archive's come in from nothing at the
+   * site's own first zoom to whole where the site's are whole, and no dot jumps as its tile comes.
    */
-  7(style, row, site, geo, appearance) {
-    const { SCHOOL_DOT_RADIUS, SCHOOL_DOT_OPACITY, SCHOOL_DOTS_FROM, dotAt } = site['map/basemap/dots.ts'];
-    const [below, dots, ...lines] = row.layers.map((id) => layerOf(style, id, row.row));
+  7(style, row, site, geo, appearance, token) {
+    const { SCHOOL_DOT_RADIUS, SCHOOL_DOT_OPACITY, SCHOOL_DOTS_FROM, SCHOOL_DUST_FROM, dotAt } = site['map/basemap/dots.ts'];
+    const [below, dots] = row.layers.map((id) => layerOf(style, id, row.row));
     const [source] = row.newSources;
-    const joined = (far, site) => [...far, ...site.filter(([zoom]) => zoom > far.at(-1)[0])];
-    const curves = {
-      radius: joined(FAR_DOTS.radius, SCHOOL_DOT_RADIUS),
-      opacity: joined(FAR_DOTS.opacity[appearance], SCHOOL_DOT_OPACITY),
-    };
-    for (const [name, stops] of Object.entries(curves)) {
-      if (stops.some(([zoom, value], i) => i > 0 && (zoom <= stops[i - 1][0] || value < stops[i - 1][1]))) throw new Stop(EXIT_DIFFERS, `row 7: the dots' ${name} goes back on its way in: ${JSON.stringify(stops)}`);
-    }
-    const merged = /static let merged = 1\.\.\.([0-9]+)$/m.exec(readFileSync(MAP_DOTS_SWIFT, 'utf8'));
-    if (Number(merged?.[1]) + 1 !== FAR_DOTS.alone) throw new Stop(EXIT_DIFFERS, `row 7: MapDots.swift joins dots up to zoom step ${merged?.[1]}, and the strengths are for dots alone from ${FAR_DOTS.alone}`);
-    const opacity = curves.opacity.map(([zoom, value]) => [Math.ceil(zoom), zoom > FAR_DOTS.alone ? value : ['-', 1, ['^', Number((1 - value).toFixed(4)), ['get', 'places']]]]);
-    if (opacity.some(([zoom], i) => i > 0 && zoom <= opacity[i - 1][0])) throw new Stop(EXIT_DIFFERS, `row 7: two of the dots' strengths stand at one whole zoom: ${JSON.stringify(opacity)}`);
+    if (dotAt(SCHOOL_DOT_OPACITY, SCHOOL_DUST_FROM) !== 0) throw new Stop(EXIT_DIFFERS, `row 7: the site's dots are not at nothing where they begin, at zoom ${SCHOOL_DUST_FROM}: they would come all at once`);
     const last = Object.keys(style.sources).at(-1);
     addSourceAfter(style, last, source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     style.layers.splice(style.layers.indexOf(below), 0, {
       id: row.newLayers[0],
       type: 'circle',
       source,
-      filter: ['all', ['<=', ['get', 'from'], ['zoom']], ['>=', ['get', 'to'], ['zoom']]],
+      minzoom: SCHOOL_DUST_FROM,
       paint: {
-        'circle-radius': byZoom(...curves.radius.flat()),
-        'circle-color': byZoom(...FAR_DOTS.color[appearance].flat(), FAR_DOTS.colorWhole, dots.paint['circle-color']),
-        'circle-opacity': byZoom(...opacity.flat(1)),
+        'circle-radius': byZoom(...SCHOOL_DOT_RADIUS.flat()),
+        'circle-color': token('--map-dust', dots.paint['circle-color']),
+        'circle-opacity': byZoom(...SCHOOL_DOT_OPACITY.flat()),
         'circle-pitch-alignment': 'map',
       },
     });
-    for (const line of lines) {
-      const value = line.paint['line-opacity'];
-      if (!sameJson(value, byZoom(5.5, 1, 6, 0))) throw new Stop(EXIT_DIFFERS, `row 7: '${line.id}' does not go as the app's quieter one starts from: ${JSON.stringify(value)}`);
-      value.splice(3, 0, ...FAR_DOTS.lines);
-    }
     for (const key of ['circle-opacity', 'circle-stroke-opacity']) {
       const value = dots.paint[key];
       if (value[3] !== dots.minzoom || value[4] !== dotAt(SCHOOL_DOT_OPACITY, dots.minzoom) || value[5] !== SCHOOL_DOTS_FROM || value[6] !== 1) throw new Stop(EXIT_DIFFERS, `row 7: '${dots.id}' does not start with the site's own curve in its ${key}: ${JSON.stringify(value)}`);
@@ -1215,7 +1172,7 @@ async function makeAll(specTarball) {
     for (const name of APPLIED) {
       const row = corrections.replacements.find((one) => one.row === name);
       if (row === undefined) throw new Stop(EXIT_DIFFERS, `style-native.json has no replacement row ${name}`);
-      REPLACE[name](native, row, site, geo, appearance.file === 'dark.json' ? 'dark' : 'light');
+      REPLACE[name](native, row, site, geo, appearance.file === 'dark.json' ? 'dark' : 'light', token);
     }
     const text = JSON.stringify(native);
     if (text.includes(STAND_IN)) problems.push(`${appearance.file}: a stand-in of style-hooks.mjs reached the style`);

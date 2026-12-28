@@ -1,13 +1,14 @@
-// Every school there is, a dot each, at every zoom: from the whole country, which is drawn by its schools, to the
-// street. The places are the app's own (SnowlightCore's SchoolPoints, the site's points.bin); which of them are one dot
-// far out is SnowlightCore's too (State/MapDots.swift); how big and how bright a dot is at each zoom is in the styles, one
-// layer right under the archive's dots (ios/tools/export-style.mjs, row 7).
+// Every school there is, a dot each, from about a whole state in to the street; further out, and so over the whole country,
+// there is none, as on the site. The places are the app's own (SnowlightCore's SchoolPoints, the site's points.bin); from
+// which zoom there are dots, how big and how bright is the site's rule (web/src/map/basemap/dots.ts), which the styles
+// hold: one layer right under the archive's dots (ios/tools/export-style.mjs, row 7).
 //
-// The engine takes the places as one source with one shape for all the dots drawn alike, some ninety shapes and not a
-// hundred thousand, and sorts them into its tiles as the source is made: most of the work, and none of it on the main
-// thread. The style has an empty source of the same name; the full one is put in its place in one turn of the main
-// thread, so nothing is ever drawn half (Map/MapHost.swift). It is made again for each view and each time a style is
-// loaded, since a source belongs to one style.
+// The engine takes the places as one source with one shape for all of them and not a hundred thousand, and sorts them
+// into its tiles as the source is made: most of the work, and none of it on the main thread. Of one tile it draws about
+// the first 33,000 dots. The fullest at zoom 5, where the layer begins, has 19,416 (SchoolDotsTests holds that to a country
+// of as many schools), and none further out is drawn. The style has an empty source of the same name; the full one is put
+// in its place in one turn of the main thread, so nothing is ever drawn half (Map/MapHost.swift). It is made again for
+// each view and each time a style is loaded, since a source belongs to one style.
 
 import CoreLocation
 import Foundation
@@ -21,24 +22,16 @@ enum SchoolDots {
 
     /// The source with every school in it. Off the main thread, whoever asks.
     nonisolated static func source(of points: SchoolPoints) async -> MLNShapeSource {
-        let shapes: [MLNShape & MLNFeature] = points.dots.map { alike in
-            let spots: [CLLocationCoordinate2D] = alike.dots.map { dot in
-                CLLocationCoordinate2D(latitude: dot.lat, longitude: dot.lon)
-            }
-            let shape: MLNPointCollectionFeature = MLNPointCollectionFeature(coordinates: spots, count: UInt(spots.count))
-            shape.attributes = [
-                MapNames.dotsFrom: NSNumber(value: alike.from),
-                MapNames.dotsTo: NSNumber(value: alike.to),
-                MapNames.dotsPlaces: NSNumber(value: alike.places),
-            ]
-            return shape
+        let spots: [CLLocationCoordinate2D] = points.places.map { place in
+            CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
         }
+        let shape: MLNPointCollectionFeature = MLNPointCollectionFeature(coordinates: spots, count: UInt(spots.count))
         // A dot is drawn whole by the tile its middle is in, so no tile needs its neighbors' edges.
         let options: [MLNShapeSourceOption: Any] = [
             MLNShapeSourceOption.maximumZoomLevel: NSNumber(value: SchoolDots.closest),
             MLNShapeSourceOption.buffer: NSNumber(value: 0),
         ]
-        return MLNShapeSource(identifier: MapNames.everySchool, shape: MLNShapeCollectionFeature(shapes: shapes), options: options)
+        return MLNShapeSource(identifier: MapNames.everySchool, shape: MLNShapeCollectionFeature(shapes: [shape]), options: options)
     }
 
     /// Puts that source where the style's empty one is, under the layer that draws it. On the main thread, in one turn.

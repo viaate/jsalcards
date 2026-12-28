@@ -490,7 +490,8 @@ if [ "$TOUR_SET" = map ]; then
   check_facts dark-map-state
   # The live map (R36), in both looks: the lights of a made-up storm of 291 schools, the key with
   # its counts, the day pill, the two buttons and the chosen school's marker, from the fixture
-  # tour-map-lights (Tour/TourMap.swift), with no request; over the dots of every other school (-tour.dots).
+  # tour-map-lights (Tour/TourMap.swift), with no request; with every other school on the map too
+  # (-tour.dots), of which none is a dot so far out.
   shoot light light-map-lights map diff -tour.camera national -tour.lights storm -tour.dots shown
   check_facts light-map-lights
   shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm -tour.dots shown
@@ -549,9 +550,9 @@ if [ "$TOUR_SET" = map ]; then
     shoot "$mode" "$mode-map-quiet" map diff -tour.camera national -tour.lights quiet
     check_facts "$mode-map-quiet"
   done
-  # Every school is a dot at every zoom (Map/SchoolDots.swift): a quiet day, the country drawn by its schools alone, and
-  # the town round the school, both from a made-up country's 30,000 (-tour.dots). Each held to the words of the same
-  # screen with none.
+  # Every school is a dot from zoom 5 in, and none over the whole country (Map/SchoolDots.swift): a quiet day of the
+  # country, which must show no dot, and of the town round the school, which must show them all, both with a made-up
+  # country's 30,000 (-tour.dots). Each held to the words of the same screen with none.
   for mode in light dark; do
     WORDS_OF=$mode-map-quiet
     shoot "$mode" "$mode-map-dots" map diff -tour.camera national -tour.lights quiet -tour.dots shown

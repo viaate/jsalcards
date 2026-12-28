@@ -42,7 +42,7 @@ public enum MapMarks {
         return last.radius
     }
 
-    /// Whether the dots are drawn at a zoom.
+    /// Whether a tap can mean a dot at a zoom.
     static func drawsDots(at zoom: Double) -> Bool {
         return zoom >= (dot.first?.zoom ?? Double.infinity)
     }

@@ -45,11 +45,6 @@ enum MapNames {
     /// Every school's dot (row 7): the source and its layer, both of this name, and the layer right over it.
     static let everySchool = "school-dust"
     static let overEverySchool = "school-light"
-    /// What its points say of themselves: the first and the last whole zoom step they are drawn in, and how many places each
-    /// stands for (SnowlightCore's MapDots).
-    static let dotsFrom = "from"
-    static let dotsTo = "to"
-    static let dotsPlaces = "places"
     /// The property of a point of either that says its light: the closings file's code, 0 to 3,
     /// or another number for none.
     static let light = "light"

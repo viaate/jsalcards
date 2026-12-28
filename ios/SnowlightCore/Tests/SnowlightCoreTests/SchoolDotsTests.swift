@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 @testable import SnowlightCore
 
-/// The dot every school has on the map at every zoom (the kit's Map/SchoolDots.swift): the places it is made of, and
-/// the made-up country of the tour's pictures of them.
+/// The dot every school has on the map from about a whole state in (the kit's Map/SchoolDots.swift): the places it is made
+/// of, how many of them one of the engine's tiles holds, and the made-up country of the tour's pictures of them.
 final class SchoolDotsTests: XCTestCase {
     private func points(_ places: [(Int32, Int32)]) -> SchoolPoints {
         return SchoolPoints(directory: DirectoryStamp(generatedOn: "2027-01-10", schools: places.count, districts: 0),
@@ -39,66 +39,19 @@ final class SchoolDotsTests: XCTestCase {
         XCTAssertEqual(at, places.count, "every dot is a school's own place, in the directory's order")
     }
 
-    /// Dots drawn at one zoom step, each with how many places it stands for.
-    private func drawn(_ dots: [MapDots], at step: Int) -> [(place: MapPlace, places: Int)] {
-        return dots.filter { $0.from <= step && step <= $0.to }.flatMap { alike in alike.dots.map { (place: $0, places: alike.places) } }
-    }
-
-    /// The square of the map a place is in, of so many across the world.
-    private func square(_ place: MapPlace, across: Int) -> [Int] {
-        return [Int(mercatorXFromLng(place.lon) * Double(across)), Int(mercatorYFromLat(place.lat) * Double(across))]
-    }
-
-    /// Two schools on one street and a third a few streets off: one dot far out, as strong as three; then two; then three.
-    /// The school far from them all has its own at every zoom, at its very place.
-    func testNearSchoolsAreOneDotFarOut() throws {
-        let held = points([(-93_265_000, 44_977_800), (-93_264_900, 44_977_800), (-93_262_000, 44_977_800), (-78_878_000, 42_886_000)])
-        let places = held.places
-        let dots = held.dots
-        XCTAssertEqual(dots.filter { $0.places == 1 && $0.from == 0 }.map { $0.dots }, [[places[3]]])
-        for step in 0...3 {
-            let far = drawn(dots, at: step)
-            XCTAssertEqual(far.map { $0.places }.sorted(), [1, 3])
-            let middle = try XCTUnwrap(far.first { $0.places == 3 }).place
-            XCTAssertEqual(middle.lon, -93.263_966_666, accuracy: 0.000_001)
-            XCTAssertEqual(middle.lat, 44.977_8, accuracy: 0.000_001)
+    /// How many places the fullest of the engine's tiles holds at a zoom: it is as wide as the world over 2 to the zoom.
+    private func fullest(_ places: [MapPlace], at zoom: Int) -> Int {
+        let across = Double(1 << zoom)
+        var tiles: [[Int]: Int] = [:]
+        for place in places {
+            tiles[[Int(mercatorXFromLng(place.lon) * across), Int(mercatorYFromLat(place.lat) * across)], default: 0] += 1
         }
-        XCTAssertEqual(drawn(dots, at: 4).map { $0.places }.sorted(), [1, 1, 2])
-        for step in 5...22 {
-            let close = drawn(dots, at: step)
-            XCTAssertEqual(Set(close.map { $0.place }), Set(places))
-            XCTAssertEqual(close.map { $0.places }, [1, 1, 1, 1])
-        }
-        XCTAssertEqual(points([]).dots, [])
-    }
-
-    /// Of a whole country: at each zoom step there is one dot for each quarter point of the screen that has a school, in it,
-    /// and it stands for every place there; from zoom 5 in, a dot for every place.
-    func testEveryZoomHasEverySchool() throws {
-        let places = try madeUp().places
-        let dots = try madeUp().dots
-        for step in 0...4 {
-            let across = 1 << (max(step, 1) + 11)
-            var there: [[Int]: Int] = [:]
-            for place in places {
-                there[square(place, across: across), default: 0] += 1
-            }
-            var said: [[Int]: Int] = [:]
-            for dot in drawn(dots, at: step) {
-                XCTAssertNil(said.updateValue(dot.places, forKey: square(dot.place, across: across)), "two dots where one is enough")
-            }
-            XCTAssertEqual(said, there.mapValues { min($0, 12) })
-        }
-        for step in 5...22 {
-            let close = drawn(dots, at: step)
-            XCTAssertEqual(close.count, places.count)
-            XCTAssertTrue(close.allSatisfy { $0.places == 1 })
-        }
-        XCTAssertEqual(Set(drawn(dots, at: 5).map { $0.place }), Set(places))
+        return tiles.values.max() ?? 0
     }
 
     /// As many schools as the real country's, as near each other as those: the engine left out the last of a tile's dots
-    /// where one tile held 50,000 (a Mac's simulator, Dec 2026), and drew every one of 40,000.
+    /// where one tile held 50,000 (a Mac's simulator, Dec 2026), and drew every one of 40,000. The dots begin at zoom 5
+    /// (the styles' school-dust), so no tile further out is drawn, and no tile from there in is too full.
     func testNoTileIsTooFull() throws {
         let country = try madeUp()
         var many: [(Int32, Int32)] = []
@@ -109,16 +62,20 @@ final class SchoolDotsTests: XCTestCase {
                 many.append((place.0 + Int32(reach * cos(turn)), place.1 + Int32(reach * sin(turn))))
             }
         }
-        let dots = points(many).dots
-        for step in 0...8 {
-            var tiles: [[Int]: Int] = [:]
-            for dot in drawn(dots, at: step) {
-                tiles[square(dot.place, across: 1 << step), default: 0] += 1
-            }
-            XCTAssertLessThan(try XCTUnwrap(tiles.values.max()), 35_000, "zoom \(step)")
+        let places = points(many).places
+        XCTAssertGreaterThan(places.count, 110_000)
+        for zoom in 5...10 {
+            XCTAssertLessThan(fullest(places, at: zoom), 25_000, "zoom \(zoom)")
         }
-        XCTAssertLessThan(drawn(dots, at: 2).count, 60_000)
-        XCTAssertLessThan(dots.count, 150, "few shapes, whatever the country")
+        XCTAssertGreaterThan(fullest(places, at: 4), 33_000, "one zoom further out they could not all be drawn")
+    }
+
+    /// The picture of the whole country on a quiet day proves that no school is a dot there only if there are schools
+    /// where it looks (ios/tools/pixels.swift): inside Colorado and inside Texas, clear of every line of the map.
+    func testTheToursCountryHasSchoolsWhereNoDotMayBe() throws {
+        let places = try madeUp().places
+        XCTAssertGreaterThan(places.filter { abs($0.lon + 105.6) < 2.9 && abs($0.lat - 39.2) < 1.4 }.count, 500)
+        XCTAssertGreaterThan(places.filter { abs($0.lon + 97.8) < 2.5 && abs($0.lat - 31.0) < 1.5 }.count, 1000)
     }
 
     /// The bytes of a made-up country: the corners of its box, and one place to the number.

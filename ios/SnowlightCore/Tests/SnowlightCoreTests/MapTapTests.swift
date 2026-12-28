@@ -249,7 +249,19 @@ final class MapTapTests: XCTestCase {
         XCTAssertNotNil(zoomed(both.tap(at: middle, zoom: 12, among: nil, on: phone)))
     }
 
-    /// A school's dot opens it too, from the zoom the dots are drawn at.
+    /// Over the whole country a school with nothing posted has no dot, and a tap there does nothing, as on the site. One
+    /// with something posted answers at every zoom.
+    func testAPlainSchoolAnswersNoTapFarOut() {
+        let held = points([middle])
+        let dark = live([])
+        let lit = live([(.delayed, [(0, middle)])])
+        for zoom in [2.0, 2.2911058, 2.7, 4, 5, 6, 8.9] {
+            XCTAssertNil(dark.opened(at: middle, zoom: zoom, among: held), "zoom \(zoom)")
+            XCTAssertEqual(lit.opened(at: middle, zoom: zoom, among: held)?.index, 0, "zoom \(zoom)")
+        }
+    }
+
+    /// A school's dot opens it too, from zoom 9 on.
     func testADotIsReachedWhereItIsDrawn() {
         let zoom = 13.0
         let dot = place(from: middle, dx: 30, dy: 0, zoom: zoom)
@@ -257,7 +269,7 @@ final class MapTapTests: XCTestCase {
         let dark = live([])
         XCTAssertEqual(dark.opened(at: dot, zoom: zoom, among: held)?.index, 1)
         XCTAssertEqual(dark.opened(at: dot, zoom: 9, among: held)?.index, 1)
-        XCTAssertNil(dark.opened(at: dot, zoom: 8.9, among: held), "no dot is drawn there")
+        XCTAssertNil(dark.opened(at: dot, zoom: 8.9, among: held), "no tap means the small faint one there")
         XCTAssertNil(dark.opened(at: dot, zoom: zoom, among: nil), "nor before the places are had")
         let map = live([(.closed, [(0, middle)])])
         // Between the two, with neither under the finger: both could be meant.
