@@ -97,7 +97,7 @@ import UIKit
     private static func turn(_ number: Int) async {
         let start = now()
         let go = folder.appendingPathComponent(String(number) + ".go").path
-        while now() - start < 90, !FileManager.default.fileExists(atPath: go) {
+        while now() - start < 900, !FileManager.default.fileExists(atPath: go) {
             await pause(0.05)
         }
     }

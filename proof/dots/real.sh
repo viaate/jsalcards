@@ -46,7 +46,7 @@ snap() {  # snap <file>: until two in a row are the same
   rm -f "$1.next"
 }
 sights() {  # sights <dark|light> <list>
-  local look=$1 list=$2 dir n=0 i limit name entry pid
+  local look=$1 list=$2 dir n=0 i limit name entry pid film
   xcrun simctl ui "$UDID" appearance "$look"
   dir="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents/sights"
   rm -rf "$dir"
@@ -66,7 +66,9 @@ sights() {  # sights <dark|light> <list>
     fi
     name=$(head -1 "$dir/$n.txt")
     if [ "$name" = film ]; then
-      xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT_DIR/film/$look.mov" > "$OUT_DIR/film/$look.log" 2>&1 &
+      film=""; if [[ "$entry" == *before* ]]; then film="-before"; fi
+      rm -f "$dir/film-done.txt"
+      xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT_DIR/film/$look$film.mov" > "$OUT_DIR/film/$look$film.log" 2>&1 &
       pid=$!
       sleep 4
       touch "$dir/$n.go"
@@ -74,8 +76,8 @@ sights() {  # sights <dark|light> <list>
       while [ ! -f "$dir/film-done.txt" ] && [ $i -lt 480 ]; do sleep 0.25; i=$((i + 1)); done
       sleep 1
       kill -INT $pid; wait $pid
-      cp "$dir/film-done.txt" "$OUT_DIR/film/$look.txt" 2>/dev/null || say "the film's way was not told ($look)"
-      say "filmed $look: $(ls -l "$OUT_DIR/film/$look.mov" 2>/dev/null | awk '{print $5}') bytes"
+      cp "$dir/film-done.txt" "$OUT_DIR/film/$look$film.txt" 2>/dev/null || say "the film's way was not told ($look$film)"
+      say "filmed $look$film: $(ls -l "$OUT_DIR/film/$look$film.mov" 2>/dev/null | awk '{print $5}') bytes"
     else
       snap "$OUT_DIR/real/$look/$name.png"
       without_notice "$OUT_DIR/real/$look/$name.png" "$name" xcrun simctl io "$UDID" screenshot --type=png "$OUT_DIR/real/$look/$name.png"
@@ -88,5 +90,7 @@ sights() {  # sights <dark|light> <list>
   cp "$dir"/pace-*.txt "$OUT_DIR/film/" 2>/dev/null
   say "$look: $n sights"
 }
-sights dark "${LONE}${STORM}${FINE}film:40:storm/${PACE}"
-sights light "${LONE}${STORM}${FINE}"
+# The first sight of each look is only there to wait for: a phone that has just changed its look is slow with its first picture.
+WARM="first:39.0,-98.0,2.291106:none+bare/"
+sights dark "${WARM}${LONE}${STORM}${FINE}film:40:storm/film:40:storm+before/${PACE}"
+sights light "${WARM}${LONE}${STORM}${FINE}"
