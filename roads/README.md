@@ -48,6 +48,8 @@ python3 collect.py check                                       # does every sour
 - A word the program doesn't know gets no value. It is kept and marked "words not known".
 - A road that disappears from a list is "no longer listed", never clear.
 - `show` calls a report too old after 36 hours by its own time (24 in Kansas). The history still has it.
+- When we could not read a source for two rounds, all its roads read "no report".
+- When a feed goes on answering but nobody fills it any more, its roads read "no report" after 3 hours. The table then says "the feed stands still".
 - A weather station looks at one spot, so snow there is "partly covered" and never more.
 - A plow that passed is not a road condition. It has no value.
 - **Never write that a road or a drive is "safe".** No source says that.
@@ -60,8 +62,8 @@ Read on December 28, 2026. `python3 collect.py sources` prints the same with the
 
 | Name | What | Every | Licence | Credit line |
 | --- | --- | --- | --- | --- |
-| `midwest` | Highways of Missouri, Kansas, Nebraska, Illinois, Minnesota and South Dakota, in one feed by Iowa's road department | 10 min | [CC BY 4.0](https://www.arcgis.com/home/item.html?id=c8475c490fd24aee8bdbbe5b2c0392c4) | Winter road conditions: Iowa DOT and the road departments of MO, KS, NE, IL, MN, SD |
-| `lees-summit` | Lee's Summit, Missouri: streets as they get plowed. Empty until it snows | 60 min, 15 in a storm | [public record](https://cityofls.net/city-of-lees-summit/privacy-policy) | Plow reports: City of Lee's Summit, Missouri |
+| `midwest` | Highways of Missouri, Kansas, Nebraska, Illinois, Minnesota and South Dakota, in one feed by Iowa's road department | 10 min | [CC BY 4.0](https://www.arcgis.com/home/item.html?id=c8475c490fd24aee8bdbbe5b2c0392c4) | Winter road conditions: Iowa DOT and the road departments of MO, KS, NE, IL, MN, SD, CC BY 4.0, put on our own scale |
+| `lees-summit` | Lee's Summit, Missouri: streets as they get plowed. Empty until it snows | 60 min, 15 in a storm | [public record, open for copying](https://cityofls.net/city-of-lees-summit/privacy-policy). Nothing on passing it on, so `export` leaves it out | Plow reports: City of Lee's Summit, Missouri |
 | `kansas-pavement` | Sensors in Kansas roads. Silent since August 27, 2026 | 7 days, 20 min once they are back | [public domain](https://mesonet.agron.iastate.edu/disclaimer.php) | Kansas road weather stations: KDOT, by way of the Iowa Environmental Mesonet |
 | `kcmo-snow-calls`, `kcmo-snow-calls-2007` | Kansas City, Missouri: how many people called about snow on a street, per day and council district. No addresses. A week behind, so only for looking back | 7 days; once | [public domain](https://data.kcmo.org/d/d4px-6rwg) | Calls about snow on streets: City of Kansas City, Missouri, open data |
 | `iowa` | Iowa's highways | 60 min, 30 in a storm | [public domain](https://mesonet.agron.iastate.edu/disclaimer.php) | Iowa road conditions: Iowa DOT, by way of the Iowa Environmental Mesonet |
@@ -76,7 +78,7 @@ Read on December 28, 2026. `python3 collect.py sources` prints the same with the
 | `modot`, `modot-table` | Missouri's own files are open and fresher, but no terms were found. Ask MoDOT whether a public website may use them with credit. |
 | `midwest-nd-wi` | North Dakota and Wisconsin ask for a written yes first. |
 | `olathe` | The city's terms allow our own use, but no handing on for profit. The host refuses `robots.txt`. |
-| `oklahoma` | No terms found. The host refuses `robots.txt`. |
+| `oklahoma` | No terms found. |
 | `maryland`, `pennsylvania` | Open and answering, but no terms found. |
 
 A source marked for our own use only is left out of `export` unless you add `--own-use`.
@@ -84,14 +86,22 @@ A source marked for our own use only is left out of `export` unless you add `--o
 ### What to know about the values
 
 - **Kansas** reports only when there is something to say. Value 0 there is "no report". Three roads said "Road Closed" with the value 0, so the words are read too.
-- **Only Nebraska, Kansas, Minnesota and Oregon tell when a report was made.** For Missouri, South Dakota and Illinois the feed carries the minute it was put together. That is no age, so it is dropped, and `show` says "not given".
+- **Only Nebraska, Kansas, Oregon and New Mexico tell when a report was made.** For Missouri, South Dakota and Illinois the feed carries the minute it was put together. That is no age, so it is dropped, and `show` says "not given". In Minnesota a program renews the time of nearly every road every ten minutes. It is kept to notice when that stops, but `show` says "not given" there too.
+- **An age in `show` can be too high,** by up to 6 hours for a clear road and 1 hour for the others. When a road says the same again with a newer time, that is stored in steps. It is never too low.
+- **Missouri's "clear" can be many hours old.** On December 28 at 11:30 AM Central, most reports in MoDOT's own table were from 11:12 PM the evening before. Our feed does not say so.
+- **Iowa's "clear" means that nobody has said anything else since.** On December 28 the middle report was four days old. The file has no times. If Iowa State's archive lost touch with the road department, nothing in the file would show it. The file also leaves out "icy bridges": roads with that remark say "seasonal".
 - **Missouri:** 39 road pieces in the feed no longer exist and say "clear" for ever. They are left out.
-- **The host of `midwest`** (ArcGIS Online) answers 403 when asked for `robots.txt`. The feed is on because Iowa's road department publishes it for others to use, under a named licence.
-- **New England's** clock is UTC though its label says otherwise. Most stations in Maine are offline.
+- **Kansas in the feed:** the row's own mark says it was last filled on December 23. It moves only while Kansas has something to say, so it can't warn us when the line to Kansas breaks.
+- **The host of `midwest`** (ArcGIS Online) answers 403 "Invalid URL" when asked for `robots.txt`. It says the same for every address that does not exist, so it looks like "no such file". The feed is on because Iowa's road department publishes it for others to use, under a named licence.
+- **New England's** clock is UTC though its label says otherwise. The label is never used: it would make five hours old look new. Should they repair the clock, all stations read "no report" and the log says why. Most stations in Maine are offline.
+- **Oregon** allows the use of what is on its page. For programs it offers a cleaner feed with a free key.
+- **Using New England's data means accepting its terms,** and Iowa's road department asks its users to stand in for harm that comes from their use. Whoever runs this should have read both pages.
 
 ## Manners
 
-One request at a time, at least 1.2 seconds apart for each host, with the name `snowlight-pipeline/1.0`. A 401, 403 or 451 is a no: the source is asked again after a day, then two, four and seven. A source that is down is asked again after two minutes, then ever less often. An empty answer is not believed. One with less than half of the roads is believed only after it has stayed that way for a day.
+One request at a time, at least 1.2 seconds apart for each host, with the name `snowlight-pipeline/1.0`. A 401, 403 or 451 is a no: the source is asked again after a day, then two, four and seven. A source that is down is asked again after two minutes, then ever less often. An empty answer or one that was cut off is not believed. One with less than half of the roads is believed only after it has stayed that way for a day.
+
+When the disk is full, nothing is stored and nothing is half stored. It tries again after a minute, then ever less often, up to an hour. The missing time shows as a gap.
 
 No camera pictures are read or kept.
 
