@@ -255,12 +255,7 @@ final class SchoolsTapTests: XCTestCase {
         expect(first, State.tappable, "the first is still listed")
         XCTAssertFalse(first.isSelected, "and is home no more")
 
-        first.swipeLeft()
-        // The system's own button. A swipe that ran the whole way across removes with no tap.
-        let delete = button("Delete", in: app)
-        if delete.waitForExistence(timeout: 10) {
-            delete.tap()
-        }
+        uncover(first, in: app).tap()
         expect(first, State.gone, "a swipe and Delete remove it")
         expect(saying("2 of 5", in: app), State.there, "two schools are saved now")
         expect(second, State.chosen, "the home school")
@@ -317,11 +312,7 @@ final class SchoolsTapTests: XCTestCase {
 
         press("Settings", in: app)
         expect(lost, State.tappable, "back in Settings")
-        lost.swipeLeft()
-        let delete = button("Delete", in: app)
-        if delete.waitForExistence(timeout: 10) {
-            delete.tap()
-        }
+        uncover(lost, in: app).tap()
         expect(lost, State.gone, "a swipe and Delete take it off")
         press("My School", in: app)
         expect(line, State.gone, "and My School needs no word about it")
@@ -557,6 +548,17 @@ extension SchoolsTapTests {
         let one = button(tab, in: app)
         expect(one, State.tappable, "the tab \(tab) can be tapped")
         one.tap()
+    }
+
+    /// The Delete button of a row, once a finger has drawn the row aside. Not `swipeLeft`, a flick of a tenth of a second,
+    /// which once left the row where it was on a busy simulator. This finger is slow and rests at the end.
+    @MainActor
+    private func uncover(_ row: XCUIElement, in app: XCUIApplication) -> XCUIElement {
+        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -120, dy: 0)), withVelocity: XCUIGestureVelocity.slow, thenHoldForDuration: 0.3)
+        let delete = button("Delete", in: app)
+        expect(delete, State.tappable, "the row drawn aside has its Delete button")
+        return delete
     }
 
     /// Taps a field and types into it.
