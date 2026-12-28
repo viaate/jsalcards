@@ -22,6 +22,8 @@
  *   pipeline publishes neither yet.
  *
  * Runs once, under the desktop project; tests set their own viewports.
+ * The street tiles are the tests' own (streets.ts), so none of this needs the
+ * network but the test of the later days' rings, which reads real towns' names.
  * WebGL here is SwiftShader, whose frames are slow, and a page's first flight
  * into streets holds the page for seconds (FIRST_FLIGHT_MS). A test that
  * waits on the map or on a timer waits in real time, with the date fixed
@@ -42,7 +44,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { devices, expect, test } from '@playwright/test';
+import { devices, expect } from '@playwright/test';
 import type { Browser, BrowserContext, Locator, Page, Route } from '@playwright/test';
 import sharp from 'sharp';
 import { build, preview } from 'vite';
@@ -61,6 +63,7 @@ import { OPEN_SETTLE_ZOOM } from '../src/map/basemap/flight';
 import { COPIED_MS } from '../src/ui/share';
 
 import { smallFields } from './fields';
+import { test } from './streets';
 import { fontsReady } from './waits';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
@@ -9681,8 +9684,11 @@ test.describe('with data staged', () => {
 
   test('closings for later days show as quiet rings up close, never further out, yielding to every label, with their key line and panel lines', async ({
     browser,
+    streets,
   }) => {
     test.setTimeout(420_000);
+    // The names the rings give way to are the real map's, Olathe's among them.
+    await streets.fromOutside();
     // SYNTHETIC: every district and the private school on Kansas City's clock, as above.
     const zoned = JSON.parse(syntheticPredictions()) as {
       days: string[];

@@ -78,6 +78,29 @@ not take the site down or hold it back: push the fix.
 - GitHub runs at most 20 jobs at once for us, and the live jobs share them. Make a slow test
   cheaper before adding a job.
 
+## Browser tests and the network
+
+The map's streets come from an outside server, tiles.openfreemap.org, and now and then it turns a
+machine away for some minutes. A test about something else must not fail for that:
+
+- A spec whose map comes near a street (zoom 7 and closer) takes `test` from `web/e2e/streets.ts`,
+  not from `@playwright/test`. Each page it opens then gets the tests' own street tiles, and the
+  outside server is asked nothing. `web/e2e/streets.spec.ts` checks that the site draws them.
+- These tests ask the real server, so they need the network: `city-zoom.spec.ts` and
+  `us-only.spec.ts`, whole; the later days' rings in `app.spec.ts` and the tags among the place
+  names in `flights.spec.ts`, which read real towns' names; and pictures taken for someone to look
+  at (`SNOWLIGHT_..._SHOTS`). A new one calls `await streets.fromOutside()` before its page goes
+  anywhere.
+- When one of these fails with "This test asks the outside street-tile server (...), which turned
+  this machine away", run it again later. If nothing else is wrong in its report, the site is not at
+  fault.
+- `real-data.spec.ts` and `flight-heals.spec.ts` are about real flights into the streets, and need
+  the real server too. They are skipped where the pipeline's outputs are not staged.
+- `accounts.spec.ts`, `pwa.spec.ts` and `school-pages.spec.ts` ask the real server, and pass when it
+  turns the machine away.
+- While the tests' own tiles are on, Playwright keeps the browser's HTTP cache off. A test that
+  counts on that cache (an answer of 304) first calls `streets.stopAnswering(page)`.
+
 ## Tests that hold on a slow machine
 
 A test that fails only because its machine was busy holds up a fix. So:

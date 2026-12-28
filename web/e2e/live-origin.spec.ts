@@ -40,7 +40,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { devices, expect, test } from '@playwright/test';
+import { devices, expect } from '@playwright/test';
 import type { Browser, BrowserContextOptions, Locator, Page, Request } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
@@ -52,6 +52,7 @@ import { format } from '../src/copy-format';
 import { seasonFormat } from '../src/copy-season';
 import { Detail } from '../src/types/generated';
 import { partFrom } from './predictions-part';
+import { test } from './streets';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';
@@ -1255,6 +1256,7 @@ for (const [device, options] of DEVICES) {
 
     test('an ingest that stops while the page is open turns Live into Updated after 20 minutes, and keeps the lights and the panel', async ({
       browser,
+      streets,
     }) => {
       const { live } = theSite();
       const { context, page, problems, requests } = await visit(browser, options, {
@@ -1264,6 +1266,8 @@ for (const [device, options] of DEVICES) {
       await expect.poll(() => lit(page), SETTLE).toBe(2);
       await expect(updated).toHaveText(format.liveAt(AT_42, ZONE), SETTLE);
       await expect(statusLines(page).first()).toContainText(CLOSED_TODAY, SETTLE);
+      // The 304s below are the HTTP cache's doing.
+      await streets.stopAnswering(page);
       // The host keeps answering the same 6:42 file, minute after minute, past 7:02.
       // The page's reads of the file on their way, and any given up, from here on.
       const pending = new Set<Request>();

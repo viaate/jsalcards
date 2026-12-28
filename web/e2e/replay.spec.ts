@@ -35,7 +35,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { devices, expect, test } from '@playwright/test';
+import { devices, expect } from '@playwright/test';
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from '@playwright/test';
 import { build } from 'vite';
 
@@ -43,6 +43,7 @@ import { copy } from '../src/copy';
 import { format } from '../src/copy-format';
 import { hashedPath } from '../src/data/paths';
 import { CACHE_NAMES } from '../src/pwa/config';
+import { test } from './streets';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';
