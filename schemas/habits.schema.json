@@ -1,0 +1,175 @@
+{
+  "$comment": "Generated from pipeline/snowlight/schemas by `uv run python -m snowlight.schemas`. Do not edit.",
+  "$defs": {
+    "DistrictHabit": {
+      "maxItems": 9,
+      "minItems": 9,
+      "prefixItems": [
+        {
+          "pattern": "^[0-9]{7}$",
+          "title": "id",
+          "type": "string"
+        },
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "title": "tier",
+          "type": "integer"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "days"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "none"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "home"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "near"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "storms"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "winters"
+        },
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "all",
+          "type": "integer"
+        }
+      ],
+      "type": "array"
+    },
+    "HabitDays": {
+      "maximum": 9999,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "HabitStamp": {
+      "pattern": "^[0-9a-f]{12}$",
+      "type": "string"
+    },
+    "LocalDate": {
+      "description": "A calendar day in the school's own time zone: YYYY-MM-DD.",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "type": "string"
+    },
+    "SchemaVersion": {
+      "const": 1,
+      "description": "The file format's version. A reader refuses a file with any other.",
+      "type": "integer"
+    },
+    "SchoolHabit": {
+      "maxItems": 9,
+      "minItems": 9,
+      "prefixItems": [
+        {
+          "pattern": "^[0-9A-Z]{8}$",
+          "title": "id",
+          "type": "string"
+        },
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "title": "tier",
+          "type": "integer"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "days"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "none"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "home"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "near"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "storms"
+        },
+        {
+          "$ref": "#/$defs/HabitDays",
+          "title": "winters"
+        },
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "all",
+          "type": "integer"
+        }
+      ],
+      "type": "array"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "predictions/habits/<k>.json (see the module docstring).",
+  "properties": {
+    "districts": {
+      "items": {
+        "$ref": "#/$defs/DistrictHabit"
+      },
+      "type": "array"
+    },
+    "made_on": {
+      "$ref": "#/$defs/LocalDate"
+    },
+    "part": {
+      "description": "Which file this is.",
+      "exclusiveMaximum": 127,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "parts": {
+      "const": 127,
+      "type": "integer"
+    },
+    "rule": {
+      "description": "The version of the rule the tiers are by.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "schema_version": {
+      "$ref": "#/$defs/SchemaVersion"
+    },
+    "schools": {
+      "items": {
+        "$ref": "#/$defs/SchoolHabit"
+      },
+      "type": "array"
+    },
+    "stamp": {
+      "$ref": "#/$defs/HabitStamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "part",
+    "parts",
+    "stamp",
+    "rule",
+    "made_on",
+    "districts",
+    "schools"
+  ],
+  "title": "HabitFile",
+  "type": "object",
+  "x-snowlight-path": "predictions/habits/{id}.json"
+}

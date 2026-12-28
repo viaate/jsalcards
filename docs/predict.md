@@ -14,8 +14,9 @@ winter storm warning or advisory for the area.
 
 ## What is built, and what the rest waits for
 
-As of Dec 25, 2026. One row for each part that is built, or whose test is written, and that does not
-move a chance yet or can still be taken back. The counts come from the public files under
+As of Dec 25, 2026, and the rows on each district's own history and a state's own level as of Dec 27.
+One row for each part that is built, or whose test is written, and that does not move a chance yet or
+can still be taken back. The counts come from the public files under
 `https://viaate.github.io/snowlight-live/v1/` on Dec 24, 2026 (`competitor/trial/switch.json`,
 `competitor/trial/fits.json`, `competitor/scoreboard.json`, `predictions/switch.json`,
 `predictions/read-audit.json`, `predictions/learn.json`), for school days through Dec 23, 2026, and
@@ -31,6 +32,8 @@ they go on changing there. The table only sums up: the section named in a row ho
 | The class levels' own learning ("The storm-class levels", the ramp; "The read labels") | on, with no weight yet | Alert mornings whose lists were shown to be read whole. An advisory has its full weight at 300 rows (0), 8 storms (0) and 15 market-days (0), a warning and a cold day at 100 rows and 8 storms each (0). 4,935 advisory and 1,272 snow warning district-days went by, 470 and 102 of them on a list we cover, and none passed the reading rule. That rule stays as strict as it is | itself, at the start of every predict run | none set: the first storm morning read whole |
 | The check of the levels of Dec 22 ("The levels of Dec 22", "Going back") | on: the levels serve, and the check can send them back | School days from Jan 4, 2027: 3 storms, 30 closed and 100 open alert district-days (none yet, no such day has come) | the line `competitor: levels:` says stay or go back, on the fair choice of districts (the lead's ruling of Dec 25, 2026). The registered rows stand beside it with their own verdict, and a warning line says so where the two differ. The lead makes the commit to go back | Mon Jan 11, 2027, then each Monday; the last time Apr 1, 2027, or the 30th date with a closing if that is sooner |
 | Each district's own part ("Each district's own part in shadow") | shadow | Districts labeled on alert mornings, from the same reading as the class levels (0 rows, so no district has a part), then its gates (each-school P7y, P7) | the lead, after the gates | none set |
+| Each district's own history ("Each district's own history") | off: the file and the strengths are in place and no chance reads them. One line turns it on and off (`own_part.serve`) | Nothing to go on at half and quarter strength. To go to whole strength: 10 storms of this winter with a moved district, or 5 in one state (none yet) | the lead; a strength only by the rules in its section | Feb 1 and Mar 15, 2027, the only two days a strength may change |
+| A state's own level, for the first alert day of a storm ("A state's own level") | off. One line turns it on and off (`own_part.state_level`) | Nothing for Ohio's advisories and for North Dakota's advisories and warnings, whose check says better. Every other state and class: a check that says so | the lead | none set |
 | The older learner ("The model learns on its own") | on, nothing swapped in yet | 100 storm district-days to hold out (32, all of Dec 14 to 17), on 3 storm days in 2 states and at most half the live days, then no worse there than the model served now | its own check, in every predict run | none set |
 | Wind alerts ("The G-W1 wind screen") | off, recorded only | 300 windy rows (27), on 30 dates (6), with 5 dates each in 3 regions (0); counted Nov 29, 2026 | the screen; a rule is written only if it passes | June 2027 |
 | Closings with no alert ("The no-alert read before 4 PM") | on: such a day has followed the forecast from its first file since Dec 21 | Nothing. The test of the hours before 4 PM no longer decides, it is worked out once as a report | nobody | Apr 1, 2027, or the 30th date with a closing if that is sooner |
@@ -573,7 +576,9 @@ Missouri's own record in place of the class's level, with no standing and no reg
   or across it. A district whose class changed keeps its previous chance, and the next file
   compares as before. A pass reads this from the last public file only (a class has moved
   when some district's class base points differ between the two files), so a refit too small
-  to move any district's whole point is not seen. If the forecast read fails on that first
+  to move any district's whole point is not seen. With each district's own history on, only a
+  district without a number of its own tells of its class (`serve._class_moves`): a new storm
+  moves the starts of some districts, and then only those say no previous chance. If the forecast read fails on that first
   pass, an adjusted day shows its bare class level for that one pass, with no previous
   chance, and the next pass that reads the forecast shows the forecast's chance again. One
   thing this does not hold back: a refit can carry a chance across a person's 30, 50 or 70%
@@ -2396,6 +2401,14 @@ Said plainly:
   12% of the time, and A now says 20% on average, over the truth by 8 points (it was under it by 4);
   the change in Brier there is nil and the log loss is a little worse. The advisory level rests on
   Missouri's record and the December storms; Ohio agrees with both levels, and was not in the test.
+- **Rhode Island's rows hold the pandemic winter** (found Dec 26, 2026, on a second reading of the
+  same files; the test was not scored again). The state's list of days at home begins in the fall of
+  2021, so a storm day taught at home in 2020-21 stands in the counts above as a day with school: at
+  least 93 of the 202 open warning days and most likely 117 of the 1,048 advisory days are from that
+  winter. Without it about 80% of its warning days closed, not 67.1%, and 13% to 14% of its advisory
+  days, not 11.7%. Its "ten winters" are eight: one sheet is a copy of another, and one winter is
+  the pandemic. What the rows were for stands: a warning start of 57% was still under the truth
+  there, and an advisory start of 25% still over it.
 - Ohio's and Missouri's days with no record count as open, so their closed shares are floors.
 
 **What it does not fix.** It raises a class's level and hardly ranks the days inside it. On the
@@ -2441,7 +2454,8 @@ advisory districts backwards, before and after (0.36 and 0.38).
 - **More open warning days read 50% or more**, which is where the "high chance" push starts unless
   a person moved it: 152 of Rhode Island's 202 open warning days (2 before), 169 of 255 in
   Missouri's record. Of the warning days said at 50% or more, 70% closed in Rhode Island, 82% in
-  Missouri and 79% in Ohio.
+  Missouri and 79% in Ohio. Rhode Island's two numbers lean on the pandemic winter (above): at least
+  93 of the 202 days were most likely days at home, so they make this look worse than it is.
 - **Private schools take their class's new level with no forecast behind it**, as they took the old
   one: 25% on an advisory day and 57% on a warning day at a usual county, whatever the forecast has.
 - **88 districts are held at 6 closings a winter** with no live label (none before): the most
@@ -2453,7 +2467,7 @@ advisory districts backwards, before and after (0.36 and 0.38).
   level to about 29%.
 - **The second day of the file and the outlook** (in shadow) take the same levels. Nothing here
   tested the second day.
-- **The shadow parts start from it too.** Each district's own part is fitted from the frozen
+- **The shadow parts start from it too.** Each district's own part in shadow is fitted from the frozen
   chance, which is higher on alert days from here on, so its rows before and after are not alike.
   `lines.exposure_of` keeps 10% and 45%: they belong to that part's own registered rule.
 
@@ -2803,6 +2817,297 @@ count with other code gave all 314 numbers again. A change in Brier score below 
 
 Neither change may be scored again on these days.
 
+## Each district's own history (Dec 26, 2026: built, switched off)
+
+**What it is.** On the very same mornings some districts have no school more often than the
+districts around them, and some less often. From a state's own school records one number is worked
+out for each district, and it moves the district's chance a little on snow and ice alert days: up
+where it has no school more often than its neighbors, down where it has less often. The district's
+state as a whole stays where it was. **It is off** (`own_part.serve: 0.0`): the file and the
+strengths are in place, no chance reads them, and every public byte is what it was without it.
+
+The code is `pipeline/snowlight/predict/own_part.py` (the file, the bounds, the balance),
+`own_winter.py` (this winter's storms) and the hook in `serve.py` (`_with_parts`, `served_from`).
+The numbers are made outside this repository from the states' records; no dated day, no name and no
+outcome is in it.
+
+### From the number to the chance
+
+`theta` is how much more readily a district has no school than the districts within 25 miles on the
+same morning, in log odds; `n` is the number of storms it rests on.
+
+    t   = min(theta, 2n/(n+4))                    where theta is 0 or more
+        = max(theta, -min(1.5n/(n+4), 1))         under 0, where the filing guard holds
+        = the same, but never under its start     under 0, no guard, a closing of its own on file
+    new = 1 / (1 + exp(-(log odds of the chance + kappa x strength x t + a)))
+
+`kappa` is 0.30 on an advisory day and 0.15 on a storm, ice storm, blizzard or lake effect snow
+warning day. `a` is one number for each state and kind of day: it is worked out **after** the
+strengths, so that the average chance of the state's ordinary districts that have a part is what
+it was. At full strength a 25% chance becomes 38% at the most and 20% at the least, before `a`.
+`a` never turns a district against its own number: a district with more days without school than
+its neighbors is never lowered by it, nor one with fewer raised. Where it would be, its chance
+stays, and `a` is worked out with that in it. So where the page says that a district's past storms raise or lower its chance, they do. By edition 1 that is 24 districts of Ohio, a point each.
+
+Why so little of the number is used: the evening before, nobody knows yet how hard the storm will
+hit. Over all the storms that could come, a habit moves the average chance by about a quarter of
+itself. Added whole it made the chance worse, in both states it was developed on.
+
+| Who or when | What it gets |
+|---|---|
+| A district with no storm on file, or in a state with no record | nothing, to the bit, and no `a` either, until a storm of this winter is in (below) |
+| A district whose number is under 0 and that never filed a closing for the weather | nothing: a closing nobody filed looks just like a school that stayed open |
+| The filing guard | it filed a day without school in at least half of its winters; it did not read as open on 2 mornings or more, and over a tenth of them, when 9 in 10 of its neighbors had none; and it had at least 1 day fewer than its neighbors on the mornings that could go either way |
+| A charter district with rows of its own | half (its record was never part of the proof), and lowered only with the guard |
+| The morning after the district itself had no school | the raise only, never lowered |
+| Days with no snow or ice alert, cold days, tropical days, days off, days said open | nothing, byte for byte |
+| Private schools | nothing: no record names them |
+| A day that serves the trial's C | nothing in its chance: C never has the part. The day's start has it, and C's own step takes it back. The late start under C is A's, so that can move by a point |
+| Missouri's days off that its record does not count | nothing |
+| West Virginia and New Mexico (ids from 54 and 35) | nothing: their records are kept for a test, and one row of theirs in the file refuses the whole file |
+| North Dakota and Illinois, on days that start from the class level | 0.33 and 0.60 of the strength: they close far less often than the class level says, so the same move would be too many points |
+
+A raise never lifts a district over 6 closings a winter (`district_max`) nor an advisory day over
+its own warning day: it stops short of both. A district whose part would take the forecast out of
+its days has none on them: the forecast says more. A floor stays a floor. The strength of warning
+days is never more than the same direction's on advisory days.
+
+On a school day Missouri's record does not count (Jan 18, 2027 is one), its districts start from the
+class level as in the other states, but without the part, and the page has no row on it. The other
+states keep theirs that day.
+
+**This winter's days** come in every night once the switch is on, from the labels of
+`predictions/learn.json`, for the mornings from Jan 4, 2027 on. Only proven days count (half of the
+schools or more had no school; or the list was read whole that morning and named almost none of
+them), a storm counts only when it is over, and a part moves at most half a unit a night, about 3
+points of a 25% chance. A district outside the states with records can get its first part that way.
+
+**Checked again after the parts are in**, every time the model is built: the national limits, the
+forecast's own check, and each state's average chance, which may not move by more than a tenth of a
+point (before the chances are rounded to whole points: in a small state the rounding can add as much
+again). If one fails, or the file is missing, cut off or not the pinned one, **no part is served in
+that pass** and the log says so in one line that starts with `OWN PART OFF`. The rest of the pass is
+what it is without the part.
+
+### What must not see it
+
+- **The trial's C** is worked out from the A at the earlier levels, which is built without the part.
+- **The frozen record** keeps `prb`, the chance without the part, on every row the part moved. The
+  shadow parts, the scores of the parts and every fit read `prb` where it is there. If they read
+  `pr`, the next fit would take the part out again.
+- **"Up from"**: a day whose start moved with the part (switched on or off, another strength, a new
+  storm of this winter) does not say it was another chance before, in that one file. A day whose
+  start stayed goes on saying it, in the same class too. A record's day (Missouri's, or a state's own
+  level's) that the forecast moves needs one thing more: the last file has to show that the advisory
+  and the warning level both held, on a day of a district with no number. Without that it says
+  nothing in that one file.
+- **The fair board** starts anew after `own_part.a_changed` (docs/competitor.md), the last day before
+  the chances changed: when the part comes on, and again when it is taken back.
+
+What the part adds to each district's day, in points, stands in the standing file (`history`), and the
+page says it in a row of its own ("The why, step by step", below). `latest.json` keeps its form.
+
+### The files
+
+`pipeline/data/records/own/own-ed<n>.csv.gz`, one line for each district, pinned by the SHA-256 of
+its uncompressed bytes (`own_part.sha256`). Its columns:
+`leaid, state, m, v, n_s, line, flags, tier, days, none, home, near, storms, winters, all`. `m` and
+`v` are the number and its variance, `line` where the number starts (a district more built up than
+its neighbors a little under 0), `flags` the sum of 1 (the guard holds), 2 (it filed a closing of
+its own) and 4 (a charter district). The last eight are the ready made rows of "How easily a school
+closes", below. A new file is a new edition.
+
+Edition 1 has 2,684 districts: 979 in Ohio, 846 in Illinois, 558 in Missouri, 165 in North Dakota, 72
+in South Carolina and 64 in Rhode Island. 375 of them are charter districts, and 1,440 have a ready
+made row. It holds no day, no name and no district of West Virginia or New Mexico. Beside it
+`own-levels-ed1.csv` (`own_part.levels_sha256`) has the counts of days by state for "A state's own
+level", below. `test_own_part.py` and `test_habits.py` look at every line of both.
+
+### How it is proven
+
+One script, fixed and hashed before any state was scored (SHA-256 `7d099636...`), scores a state
+once. It learns each winter from the winters before it, and asks only about districts beside each
+other: whether the state as a whole reads too high or too low does not enter. Its answer is the
+**best multiple**: how many times the move that would be served would have been best. 1 is just
+right; under 0.5 the move does harm. The range is 95%, by whole storms.
+
+Three answers get a verdict and a strength of their own: raised on advisory days, lowered on advisory
+days, and warning days.
+
+| Verdict | When | Strength |
+|---|---|---|
+| good | the whole range is 0.5 or more | 1.0 |
+| real, size not sure | the range is over 0 and the best is 0.5 or more | 0.5 |
+| weak | anything else | the best multiple itself, held to between 0.10 and 0.25 |
+| wrong way | the whole range is under 0 | 0 there, and said openly |
+
+The verdict of Ohio (winters from 2021-22 on), Illinois, North Dakota and Rhode Island **together**
+serves every state with a record. A state whose own range lies whole under 0.5 takes its own weak
+strength. Missouri and Ohio's winters to 2019-20 are where the rule was made, so they prove nothing.
+
+**Opened state, unseen question.** Other questions had been asked of Ohio, Illinois, North Dakota and
+Rhode Island before, so they are not fresh states; this question had never been asked of them. Only
+South Carolina is fresh. It is a check of the direction and can't pass or fail the part alone.
+
+**The answers.** Each state was scored once, on Dec 26, 2026. In each field: the best multiple, its
+95% range and the verdict. All of it is by state or together, never by district.
+
+| State | Storms, districts | Raised, advisory days | Lowered, advisory days | Warning days | Of two districts within 25 miles, one closed: the one with the higher part |
+|---|---|---|---|---|---|
+| Ohio, 2021-22 on | 36, 665 | 0.63 (0.36 to 0.90), real, size not sure | 0.57 (0.32 to 0.83), real, size not sure | 0.65 (-0.16 to 1.83), weak | 61.8% of 20,532 pairs |
+| Illinois | 64, 846 | 1.41 (0.95 to 1.87), good | 1.48 (0.92 to 2.04), good | 1.12 (0.57 to 1.68), good | 61.5% of 34,741 |
+| North Dakota | 98, 165 | 2.33 (0.96 to 3.70), good | 1.75 (0.54 to 2.96), good | 2.42 (1.47 to 3.38), good | 59.3% of 1,802 |
+| Rhode Island | 30, 42 | 0.61 (-1.03 to 2.29), weak | -0.08 (-2.83 to 2.67), weak | -0.21 (-0.92 to 0.50), weak | 51.8% of 1,025 |
+| South Carolina (fresh, not in the line below) | 8, 69 | too few days to tell | too few days to tell | 3.99 (-4.90 to 12.88), weak | 52.4% of 42 |
+| **The first four together** | 139, 134 and 75 storms with a moved district | **1.15 (0.46 to 1.84), real, size not sure** | **1.07 (0.33 to 1.81), real, size not sure** | **0.96 (-0.06 to 1.98), weak** | |
+| **The strength** | | **0.5** | **0.5, and 0.25 where the check below is not passed** | **0.25** | |
+
+- **The order of the districts was right more often than not in each of Illinois' 8 winters** (56% to
+  67% of the pairs; 50% is a coin). In Rhode Island and South Carolina it is hardly better than a coin.
+- **Rhode Island and South Carolina prove nothing by themselves.** They have few districts and few
+  storms; their districts get the strengths of the first four together. South Carolina points the
+  right way with all its days in one (1.19, but from -1.07 to 3.44).
+- Each verdict is read with the days starting from the state's own level, where a move has its right
+  size. The class level is too high for North Dakota and Illinois, so the same move is too many points
+  there; that is why their strength is cut on those days (above).
+- **Read from the class levels, both advisory answers together would be "good"** (raised 0.81, from
+  0.62 to 1.01; lowered 0.74, from 0.54 to 0.94), and the strength 1.0. The plan had named the other
+  reading as the one that counts, so this one changes nothing.
+- **Side runs, set before the score, that can change nothing.** Illinois with its winters without any
+  closing on file read as "had school" and not as unknown: 1.45, 1.29 and 1.92, good three times,
+  64.3% of 64,364 pairs. Rhode Island's and South Carolina's say what their rows say: weak, or too few.
+- No state's whole range lies under 0.5, so no state has a strength of its own. The nearest is Rhode
+  Island's on warning days, which ends at 0.503; under 0.5 its strength there would be 0.10.
+
+**Lowering needs one more check**, because a district that forgets to file closings looks strict in
+the score as well: of 20 or more closings posted elsewhere in the lowered districts, at most 15% may
+be missing from the state's file. Where that has not passed, lowering runs at half, 0.25.
+
+| State | Posted closings in lowered districts | Missing from the state's file | Passed |
+|---|---|---|---|
+| Ohio | 32 | 5, 16% | no, by one day |
+| Illinois | 27 | 6, 22% | no |
+| North Dakota, Rhode Island, South Carolina | no such lists, or too few | | no |
+| Missouri | | | yes, by a second record: the state's yearly count of school hours lost, where its strict districts lost 4 to 8 hours less than the ones near them |
+
+None of the eleven was on file as a day with school: those days are unknown there.
+
+**What the strengths come to.** An advisory day of 25% becomes at most 31% in Missouri and Ohio, 29% in
+Illinois and 27% in North Dakota, and at least 22% in Missouri and 24% in the others. By edition 1
+2,567 districts have a part and 1,452 of them move by a point or more on some kind of day. The largest
+moves of a day's level are 6 points up and 4 down. A state's average stays where it was: 0.000 before
+the rounding, and as shown North Dakota's is the furthest off, by 0.105.
+
+**The running checks** are on Feb 1 and Mar 15, 2027, and on no other day. The same script reads the
+proven days from Jan 4, 2027 on, against the chances without the part (`prb`). The rules were written on
+Dec 27, 2026, before any of those days:
+
+- **All states, to 1.0**, each of the three answers alone. Both must hold: the new days alone have 10
+  storms or more with a moved district, a best multiple of 0.5 or more and a 95% range over 0; and the
+  new storms put together with the first four states' above have their whole 97.5% range at 0.5 or more
+  (97.5% because there are two more looks).
+- **One state, to 1.0**, only where its own answer above is "good" (Illinois and North Dakota): its own new
+  days have 5 such storms or more, 0.5 or more and a 95% range over 0. The cut on days that start from
+  the class level stays.
+- **Lowering over half** needs the check of the posted closings passed on the days from Jan 4 on too.
+- **Down:** a whole 95% range of the new days under 0 takes that answer to its weak strength (0.10 to 0.25).
+- With fewer than 5 storms nothing changes either way. Whatever else is seen is written down and
+  changes nothing.
+
+### Switching it on, and the way back
+
+1. **Done:** the files are in `pipeline/data/records/own/`, their hashes in `own_part.sha256` and
+   `own_part.levels_sha256`, the strengths in `up`, `down` and `warnings` (a state's own number under
+   `states`). With `serve: 0.0` nothing moves. A hash is of the text, not of the packed file. A wrong
+   one would only show as a warning in the log, so a test reads every file the config pins
+   (`test_own_part.py`).
+2. `serve: 1.0` and `a_changed` (the day before the first day served with it) switch it on. The first
+   chance of a school day is kept for good at 8:07 PM the evening before, on each time zone's clock, so
+   the new run has to be going by then: for Mon Jan 4, 2027 the last push is at 00:50Z that day, and
+   only with a forced hand-over. Is it later, `a_changed` moves a day with it, in the same commit.
+3. **Look at the public file**, since a run that is still going gives no log:
+   `predictions/standing/<stamp>.json`, the stamp in `latest.json`. Its field `history` has one row
+   for each district that moves, in points. No row: the pass took the part out itself, because a
+   state's average moved by more than a tenth of a point or a file is not the pinned one. Go back then,
+   or when a row says more than 8 points up or 5 down, and look why: at these strengths edition 1 gives
+   6 and 4. The pass's log says the same once the run is over: how many districts have a part, how many
+   move, the largest moves each way and every state's balance, or `OWN PART OFF` and why. These are
+   moves of a day's level. A chance that follows the snow in the forecast can move a little further: in
+   a made-up storm the shown chances moved by 7 points up and 3 down at the most.
+
+**The way back is to revert the commit that switched it on.** The words that say it is on (the How
+page, `social/facts.md`, this section, the test of the switch) are in that commit, so `serve: 0.0` alone
+leaves them untrue and the tests red. Where more was switched on after it, the newest goes first: a
+state's own level, then the part, then the rows of "How easily a school closes". A revert empties
+`a_changed`, or puts back an older day: where a school day was served with the part, set it to the last
+such day in the same push, or the fair board counts those days as today's. The next predict run serves
+the chances without it, at the latest after about five and a half hours, or in about 8 minutes with a
+forced hand-over; the files may stay.
+
+### A state's own level (a second switch, off)
+
+Every state starts an alert day from the same class level (25% on an advisory day, 57% on a warning
+day, less or more by how many such days a district gets). By their own records some states close far
+more or far less often than that. `own_part.state_level` says for which days a state's districts
+start from the state's own share instead, by class and by kind of day:
+
+    state_level: {oh: {advisory: [first]}, nd: {advisory: [first], warning: [first]}}
+
+It is **empty**: every state but Missouri starts from the class levels. `first` is a day the district
+had school before, `later` one right after a day without. A warning day here is a storm, ice storm,
+blizzard or lake effect snow warning day alike.
+
+    share' = min(share / (1 - missing), 1.2 x share)
+    level  = the class level moved N/(N+4) of the way to share', in log odds
+
+`missing` is the share of closings the state's file is known to lack, `N` the state's storms of that
+kind. With fewer than 5 storms the class level stays; later days with fewer than 5 take the share of
+all days (the file's line `all`). The shares stand in `own-levels-ed<n>.csv`, pinned by
+`own_part.levels_sha256`; the code is `state_levels.py`.
+
+- **Only the days that are switched on change** (`serve._of_level`). They are served from a second
+  model with the state's level in it, whose usual snow is solved again, so the forecast moves such a
+  day as it moves any. Every other day of the same districts, and every other state, stays byte for
+  byte, and so do C and Missouri's record.
+- **The same checks hold**: the national limits, at most 6 closings a winter, the forecast's check. If
+  one fails, no state's own level is served in that pass and the log says so (`STATE LEVEL OFF`).
+  An advisory day never starts over the district's own storm warning day.
+- **The forecast can always move the day.** Where the state's level comes so near the district's
+  warning day that no usual snow fits it, the day would show the same chance for an inch of snow as
+  for a foot. There the level goes back toward the class level, a point at a time, until one fits.
+  In Ohio that is 209 of 1,007 districts: 74 start at 47%, the others at 38% to 43%. The log says how
+  many.
+- **With each district's own history on**, the districts of such a day start from the state's level at
+  whole strength; the smaller strength of North Dakota and Illinois is for the days that start from
+  the class level.
+- **The why** names the state's own records as the day's start (`state_record`, as Missouri's). The
+  page says how the state's days compare with most states', never a count ("The why, step by step").
+- **It is never called proven.** The states' shares were looked at before this rule was written. A class
+  of days may be switched on, and its first days only, where a check of each winter by the winters
+  before it says the state's share is better than the class level. The table has the change in Brier
+  score x1000 (under 0 is better) and its 95% range. Later days stay off everywhere.
+
+  | State, class | All its days | First days | May be switched on |
+  |---|---|---|---|
+  | North Dakota, advisory | -32.5 (-43.1 to -21.2) | -33.8 (-44.1 to -22.8) | yes |
+  | North Dakota, warning | -11.7 (-26.6 to +2.5) | -19.0 (-35.3 to -2.6) | yes |
+  | Ohio, advisory | -42.1 (-84.0 to -0.2) | -32.4 (-72.3 to +7.4) | yes: better on all days together, on first days alone it only leans that way |
+  | Ohio, warning | -11.1 (-75.2 to +84.4) | -31.4 (-103.1 to +57.8) | no, can't tell |
+  | Illinois, advisory | -8.2 (-17.4 to +2.3) | -6.3 (-12.8 to +0.2) | no, can't tell |
+  | Illinois, warning | -8.3 (-115.4 to +113.2) | -7.4 (-124.7 to +123.6) | no, can't tell |
+  | Rhode Island, South Carolina | | | no, can't tell in either class |
+- **What it would do**: Ohio's first advisory days from 25% to 48% (47% on average, with the districts
+  above), North Dakota's from 24% to 8% and its first warning days from 50% to 48%, on average.
+- A day in the evening file that turns from a first to a later day goes back to the class level and the
+  floor of the day after. In Ohio that is lower than the first day's.
+- The night-before outlook, which is off, does not read it.
+
+- **"Up from"**: when such a day's alert becomes another one (an advisory a storm warning, or the
+  other way), it says what its chance was, as everywhere else. Only a level switched on or off says
+  nothing in that one file. Missouri's record says nothing in both cases.
+
+The way back is to revert the commit that switched the state on, before the part's own (above).
+
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 
 **Since Nov 4, 2026 no timing serves** (predict-next TIMING-AUTO, the owner's ruling: no timing
@@ -3018,7 +3323,7 @@ which a refit can leave out.
 The school panel explains each chance for middle schoolers and parents (WHY-PLAIN, owner Nov 19,
 replacing WHY-TRANSPARENT's step folds). It never changes a chance: every number it shows is a
 published field. Top to bottom: the chance and its day; one plain reason (the headline); the
-late-start line; "Why N%"; the habit box; at most four rows that add up to the chance; the
+late-start line; "Why N%"; at most four rows that add up to the chance; the
 total line ("= 22%", "Add these up and you get 22%.") with 2 or more rows; the link to the page
 "How Snowlight guesses" (`?how`, web/src/copy-how.ts); then the evening's timeline and the night
 chart, so the chart never pushes the why down. The words are web/src/copy-chance.ts
@@ -3102,36 +3407,12 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   look at the day after a day off for winter weather. No winter alert was out on those days.
   School was off again on more than 3 in 10 of them." (where a late alert is named: "No winter
   alert was out before school on those days.")
-* **The habit box**, titled "{district}'s past storm warning days", reads the standing
-  file's `record` for the kind of day the chance is counted over: the day's class, or on an
-  ordinary day the class of the base's alert or weather (storm warnings where it names none).
-  **A closings-only record (the lists) is never judged** (records-mo MO-4): its open days are
-  mostly unseen (1,027 closed of 1,071 storm warning days), so the box says what the lists show,
-  the days first: "Past closing lists show 5 of these days. {district} closed on 3 of them. Those
-  lists show mostly days off." (one day: "closed that day" or "did not close that day"; else
-  "closed on none of them", "closed on both of them" of two, "closed on all 5"). The last
-  sentence is why the count looks high, so it is left out where the district closed on none of
-  them; the box never says that days are missing or too few. A district with a **complete
-  record** (the standing file's `record_full`, from a state's calendar file: Missouri, below)
-  shows it in place of the lists: its days as marks with their key
-  ("Closed 5", "Remote 2", "School 6"), then "No school on 7 of 13." (no school is closed or at
-  home; a short day counts as school), and from 5 days on the verdict, "It tends to close
-  easily." or "It tends to hold out.", with "Districts near it had no school on about 5 of those
-  11 days." Its verdict tests its no-school days against `p = same100 / (100 x days)`, the
-  same-day no-school share of the districts near it (its NWS forecast office area, LR-5), by a
-  one-sided exact binomial at 1 in 20 over 5 days or more, and "It tends to hold out." needs 2
-  days with school (`HABIT_MIN_SCHOOL`: on storm warning days nearly every district near it has
-  no school, so one day read as school held, which may be a closing the file does not hold, would
-  give the verdict alone). With no verdict the box says only a gap of a day or more ("That is a
-  bit fewer than districts near it, about 4 of 10."), never "about like most". Under 5 days it
-  says the districts near it on those same days. With no record of the kind there is no box. It
-  ends with whether the days shown are in the chance: "These past days do not change today's
-  22%." (or "Tuesday's 22%"), the same on a storm day (the own part is in shadow), on a pooled day
-  or a state's record and on an ordinary day, whose chance is counted over other days than storm
-  warning days. Only a chance made from the district's own past days of the kind (`alert`, or
-  `similar_days` naming a weather) does not end so: its start row says it already, and beside a
-  complete record the box ends "Today's 40% starts from its days in our past closing lists." A
-  school page's "Past winters" (docs/school-pages.md) shows the same box with no ending.
+* **A place's past days are in the why only where they are in the chance.** The why holds only what
+  the chance is made of. How often a district had no school in past storms stands right after the
+  day's answer, in a block of its own ("How easily a school closes", below); a school page's "Past
+  winters" (docs/school-pages.md) shows the plain counts of the standing file's `record` and
+  `record_full`. Where the district's own history moves the day, that is a row of the why ("Each
+  district's own history", under the steps' two files below).
 * **The rows**: the start (`levels.now`, and `prior` where it moved); the place (standing,
   region and held parts summed, with "also" or "But" by the region part's sign against the
   standing part's, and "So the chance goes down/up" by the row's sum); the forecast. At `held`
@@ -3150,9 +3431,9 @@ chart, so the chart never pushes the why down. The words are web/src/copy-chance
   where the chart or the timeline already gives its numbers, it names itself without them.
 * **The fallback**: with no standing file, a stamp or directory mismatch, or rows that would not
   add, the start row is the published base ("For {district}, days like that start at 31%."), the
-  forecast rows follow without the usual snow, and there is no habit box.
-  Where neither adds to the chance, the panel shows no why. The standing file is read on any day
-  with a why, so ordinary days get their habit box too.
+  forecast rows follow without the usual snow.
+  Where neither adds to the chance, the panel shows no why. The standing file is read only where
+  today or tomorrow is a storm-class day, or an alert day of a state's own record: no other why uses it.
 * **Shares at the ends**: a published 1% base is a record under 1 in 20 with no school
   (`almost_share`), so the row says "Fewer than 1 in 20 of them had no school." (99%: "More than
   19 in 20").
@@ -3213,8 +3494,69 @@ rule (no school at half the eligible schools closed or remote for the weather or
 given; else a late start at half delayed; school only when a whole morning list shows at most 1
 in 10 lit; any other day left out). The lists were kept mostly on storm mornings, so the note's
 fold gives the sums across all districts (`record_sum`) and never calls a count how often a
-district closes. Nothing served weighs a district's own record by itself yet (P6a is a shadow),
-and the note says so first.
+district closes. Nothing served weighs a district's own record by itself while "Each district's own
+history" (above) is off, and the note says so first.
+
+**Each district's own history** (`history`, off while that switch is off): one row for every district
+whose part moves a day by a point or more, `[district, advisory, advisory the day after, storm
+warning, storm warning the day after, another warning, another warning the day after, advisory start,
+warning start]`. The first six are in the points the pass publishes, before the forecast. They are
+already in the day's base, so a page takes them out of the "place" step and gives them a row of their
+own. The chance on the morning after a day the district itself had no school is never lowered, so
+those columns are never under 0. The last two are where the district's class days start without its
+own history. A day of a state's own record says which of the six it has, by its alert and its
+`after`; a `class` day does not say whether it comes right after a day without school, nor whether
+its state's record leaves it out, so there the page takes the start from the base. With no part there
+is no `history` at all, and the file is byte for byte what it was. The guard below checks each row
+against the starts the pass serves.
+
+What the panel says of it (`pastPoints` and the functions after it in `web/src/app/steps.ts`; the
+words are `build.history...` and `headline.history` in `web/src/copy-chance.ts`), all of it only
+where the file has a row for the district, so the page follows the data with the switch on or off:
+
+- **Its row** stands right after how often the alerts come here: "What Maple Street Schools did
+  before", with the points. What it says under that depends on the block of "How easily a school closes"
+  (below) on the same panel, so that no page says one thing and its opposite, nor one thing twice:
+
+  | The panel | The row says |
+  |---|---|
+  | The block, and its counts bear out the way the chance moved | nothing more: the block said it |
+  | The block says "about as much" (tier 3), or the other way | "Storm by storm, that still lowers this chance a bit." |
+  | No block | "Next to districts nearby, storm by storm, that lowers this chance." |
+  | No block because of the day (a flood next door), and its counts are known and bear it out | "No school on 6 of 8 storm days. Nearby: about 3 of the same 8." |
+
+  The block's counts are totals; the number behind the points is worked out storm by storm, and also
+  counts mornings with no alert. So by edition 1 a third of the districts that move are in tier 3, and
+  for some of them the totals lean the other way. A storm of this winter can also take a number past
+  its tier, which only a new edition changes. "Bear out" is that section's rule for a difference that shows.
+- **No row** for a move under a point, on a cold or tropical day, for a private school or for a
+  district without a part.
+- **The headline** names it only where it moved the chance by 3 points or more, more than every other
+  row after the start, and the counts bear it out: "Maple Street Schools had no school more often than
+  districts near it. So the chance goes up." Everywhere else the day keeps the headline it has without
+  it, or, on a day that starts from the class level or a state's own level, "A winter advisory is out for
+  Tuesday. The parts below add up to this chance."
+- **On the day after a day off its points can be too many.** Such a day starts no lower than the floor of
+  the day after (by its forecast high), with or without the part. Where that floor would have held it
+  anyway, the row still shows the part's points and the start is that much lower, so the sum is right
+  but the chance would be the same without it. The standing file has one row for all of a district's days
+  and the floor goes with each day's forecast, so the file can't say it. By edition 1 that is up to 27
+  districts for a kind of day.
+- **A class day whose base is none of the row's own starts** has no steps at all: the start is said as
+  published ("The fallback", above). A wrong split is never shown.
+- **Until the standing file is read**, an alert day of a state's own record says only where it starts.
+  How much of it is the district's own is not known then, so the page does not say it as a share of
+  the state's days.
+
+**An alert day of another state's own level** (`state_record` with a state other than Missouri; off
+while `own_part.state_level` is empty): "In Ohio, days like this close more schools than in most
+states. So the chance starts at 48%.", or "fewer", or "about as many", by its start without the
+district's own history against the class's level in the standing file (`levels.<class>.now`). Such a
+level leans toward the class level, so it is no share of days, and the page never counts with it:
+"about 27 in 100 of them had no school" is Missouri's alone. The page keeps the two apart from the
+moment it reads the file (`state_level` in `web/src/data/forecast-detail.ts`). An ice storm or blizzard
+warning day held up by the state's advisory days says so: "In Ohio, winter advisory days close more
+schools than in most states. They start at 48%, so this day does too."
 
 The guard (`standing.guard`): before a pass names a stamp it recomputes every deployed
 district's and private row's start from the file's own `alpha`, `tau`, `nodes`,
@@ -3259,6 +3601,113 @@ The page reads the stamp's file through the live roots as it reads `latest.json`
 (`web/src/data/standing.ts`; the second root's proxy allows `predictions/standing/<stamp>.json`),
 starts the read as soon as a predictions file names it with a storm-class day in it, before any
 panel opens, and tries a failed read once more a minute on.
+
+## How easily a school closes
+
+`predictions/habits/<k>.json` says how easily each district closes beside the districts around it,
+in one of five tiers, for the "How cooked are you" part of a school's page. **It is off**
+(`serve.habits: false`): no file is made, `predictions/latest.json` names none, and every public
+file is what it was without it, byte for byte. **No chance reads it**, on or off. The files are made
+by `pipeline/snowlight/predict/habit_files.py`, their shape is
+`pipeline/snowlight/schemas/habits.py`.
+
+**The rows come ready made.** The tier and the counts of each district stand in the last eight columns
+of the pinned file of "Each district's own history" (above), made with the same number the chance
+reads, so the page and the chance never tell two stories. A pass counts, fits and remembers nothing: a
+tier changes only with a new edition of that file. The switch needs `own_part.sha256`, and works with
+the part itself on or off (`own_part.serve`). The way back is to revert the commit that switched it on,
+after the newer ones ("Switching it on, and the way back", above).
+
+**Counted inside the same storms**, so more snow never reads as an easier school:
+
+- **Around here**: the ordinary districts within 25 miles, middle of a district's schools to middle;
+  with fewer than 8 there, within 35 miles, then 50. A charter district is never compared with.
+- **Days**: school days with a snow or ice alert by 9 PM the evening before (extreme cold alone is
+  not counted) and a known outcome, on which at least 5 of those districts had the same kind of
+  alert and a known outcome. "Had no school" is closed or taught at home; a late start or a short
+  day is a day with school.
+- **A storm** is a district's days on school days in a row. A day is a toss-up when 20% to 80% of
+  the districts around it had no school.
+- **The number** (`theta`) also counts mornings without an alert on which a tenth or more of the
+  districts around it had no school. Those are not in the counts a row shows.
+
+| Tier | Its days with no school against the average around it | Sure | Also |
+|---|---|---|---|
+| 1 | fewer by 2 days or 30% of its toss-up days, and at most two thirds of the average | 95% | among the lowest tenth around it; the filing guard |
+| 2 | fewer by 1 day or 15% of its toss-up days | 80% | the filing guard |
+| 3 | a smaller gap than that, either way | not 95% to one side | |
+| 4 | more by 1 day or 15% of its toss-up days | 80% | |
+| 5 | more by 2 days or 30% of its toss-up days | 95% | among the highest tenth around it |
+
+Every tier needs 6 storms, 2 of them with a toss-up day. **Anything else has no row**, and with no
+row the page says nothing: a gap that luck could explain is never called "like the rest".
+
+- **The two counts in the sentence must bear the tier out** (the lead's ruling, Dec 26, 2026). A
+  difference *shows* from 2 days that are 5% of the storm days or 15% of the nearby number. It is
+  *big* from 3 days that are 10% or 30%. Tiers 1 and 5 need a big one, else they are 2 and 4; tiers 2
+  and 4 need one that shows, and "like the rest" one that does not, else there is no row. **The six
+  numbers rule in one place**: `SHOWS` and `BIG` in `pipeline/snowlight/schemas/habits.py`, where
+  `borne_out` looks at the two counts of every row again and refuses one they do not bear out. The
+  maker of the file of rows and the site's reader hold the same six. `test_habits.py` and the site's
+  `habit.test.ts` are held to one list of rows and to the answer for every tier and every two counts
+  of up to 80 storm days (`tests/predict/golden/habit_rows.json`).
+- **The filing guard**: a closing nobody filed looks exactly like a strict school. So tiers 1 and 2
+  need the same guard that lets a chance go down ("Each district's own history", above). One line in
+  the file that breaks this and none of it is used.
+- **A charter district** (every school of it is a charter school) is never tier 1 or 2. Its row says
+  it was judged from all its schools; a regular district's row does not speak of its charter schools.
+- **West Virginia and New Mexico have no row**, and neither does any **private school**: the states'
+  records don't name them. One district of those two states in the file and none of it is used; the
+  schema refuses one as well.
+
+**The files.** `k` is the district's id modulo 127, a private school's id read in base 36 modulo 127,
+as for the parts. All 127 are there, the empty ones too. A row is `[id, tier, days, none, home, near,
+storms, winters, all]`: the days compared, those with no school, those taught at home among them, the
+days the districts around it had no school on average on the same days (rounded), the storms, the
+winters, and 1 for a charter district. No place in a list, no own part and no sureness is in it. The
+stamp is a hash of every row and the rule's version. The predictions file and its parts name it in
+`habits`; the files go up in the same commit, and only when the host's are of another stamp. Any
+failure is one warning and no stamp, never a pass that does not publish.
+
+### On the page
+
+After the day's answer, a school's panel and a district's panel can say one of five phrases about
+the district, with the count it rests on and a picture to send to a friend. (A private school with a
+row of its own would be told about the school itself. No file has such a row today.) The phrases and
+every other word are in `web/src/copy-habit.ts` and nowhere else. The tier comes ready-made: the page
+works out nothing, and gives no rank and no number for it.
+`web/src/data/habit.ts` reads the row; its number of the file is held equal to `data/open-address.ts`
+by a test. The six numbers of the two counts are in `web/src/data/past.ts`, which the why reads too.
+
+The page says "had no school", never "closed": a day of school at home counts. A row that is not
+of this form, or that the pipeline would refuse (two counts that do not bear its tier out, a charter
+district called strict, a district of the two states with no row), is not shown.
+
+**The switch.** `predictions/latest.json` names the files by a `habits` stamp. Without it no panel asks
+for one and nothing of the block is on the page. The block's code comes with the first panel that has
+a place for it, and the picture's with the press on "Show a friend"; the first script holds neither.
+
+**A late block stands below the why.** The block's place is right under the chance. Where its row is not
+in a second after the chance is drawn, it comes in below the why instead, for as long as the panel shows
+that place, so it never pushes down what someone is reading (`web/src/ui/habit-place.svelte.ts`). The why
+itself takes the counts in when they come: the text of its row, and at times the headline, changes then.
+
+**When it says nothing.** A place without a row gets no block and no word on why. Neither is there one:
+
+* on a past day of the map, and while the panel is loading;
+* where a line on the panel (today, tomorrow or a later day) names a flood, a hurricane, severe
+  storms, heat, an outage or a cause the page has no words for: only snow, ice, cold and no reason
+  at all leave it there;
+* where the chances name such weather for the place, or a hurricane or tropical storm watch;
+* where a school of the place's own district or of one next to it is listed today or tomorrow for a
+  flood, a hurricane or severe storms. No file the page reads carries a flood alert, so this
+  is how the page knows of one. Until it is known whose such a school is, the block waits.
+
+`web/src/app/school.ts` `habitFits` is the rule, for both panels.
+
+**The picture** (`web/src/ui/habit-card.ts`) is drawn on the device: a post and a story, with the
+place's name, the phrase, the five marks and the count. The link beside it is the place's own,
+`?school=<id>` or `?district=<id>`.
 
 ## The usual call time (predict-next CALL-TIME: off)
 
@@ -6260,8 +6709,12 @@ frozen this pass`) while the pass publishes as before. It is never a reason for 
   a solved district (then the shared usual would not be the shadow arm's), or where the model's
   settings are not the served arm's; the freeze's line says which (`bt on 6,410 rows`, `bt none
   (even factors differ by arm)`). Rows frozen before it read as before, with no `switch` and
-  empty `variants`. A district with no chance in the file still has a line
-  (`s` 0 and why), so coverage is measurable. The keys are listed in `frozen.ROW_KEYS`. The
+  empty `variants`. Where a district's own history is in the day ("Each district's own history"),
+  `pr` is the chance as served, with it, and `prb` the chance without it; a row it did not move has
+  no `prb`. Every fit and score that learns from these rows reads `prb` where it is there. A row
+  whose day starts from its state's own level has no shadow variant. A district with no chance in
+  the file still has a line (`s` 0 and why), so coverage is measurable. The keys are listed in
+  `frozen.ROW_KEYS`. The
   adjustment's read and terms are written only where the file applied the adjustment: not
   under a file cut to no reasons by the size budget, nor with the reasons' terms on. A file
   the outlook made (`PREDICT_OUTLOOK=on`) says so in its headers (`maker`), and its rows hold
@@ -6375,7 +6828,8 @@ unchanged. It is in shadow until a later piece passes its gates
 N(0, `s_own`^2) with a half-normal(0.5) hyperprior, `s_own` and every `|own|` at most 1.5,
 fit by penalized likelihood (Laplace) on the live labeled rows of advisory and warning days,
 with the anchor's own row likelihood: each row sits at the prior-neutral log odds of its frozen
-chance at the 20:07 scoring freeze plus its part plus its market-day's effect (N(0, `tau`^2),
+chance at the 20:07 scoring freeze (`prb`, the chance without the district's own history, where
+the row has one) plus its part plus its market-day's effect (N(0, `tau`^2),
 integrated on the 20-point rule); `no_school` is a closing, `delayed` an open, and `unnamed`
 counts only as `1 - s (p + (1 - p) q)`, never as a certain open: `s` is the sensitivity of the
 row's best list (each list's Beta posterior from its tier's prior and its own co-listing
@@ -7168,7 +7622,7 @@ line, every public file and the frozen day are the same with them as without
 (`test_new_york_past_rows_change_no_shadow_line`,
 `test_ny_past_rows_in_the_kept_record_change_no_served_or_published_byte`).
 
-### Missouri's school calendars (records-mo, edition 1: the habit box only, no chance moves)
+### Missouri's school calendars (records-mo, edition 1: past days only, no chance moves)
 
 **What it is.** Missouri's Department of Elementary and Secondary Education sent, in answer to a
 public records request (2026-11-19), one workbook (`mo-dese-calendar-2026-11-18`, received, no
@@ -7239,9 +7693,9 @@ years with no weather row, 494 MLK Days,
 445 spring break, 378 Good Friday or Easter Monday, 263 Veterans Day, 248 Mondays or Fridays of
 few lost days, 220 four-day-week weekdays, 138 break edges, 109 Presidents' Days.
 
-**Which days the box counts**: school days with a winter alert out by 9 PM the evening before,
+**Which days the record counts**: school days with a winter alert out by 9 PM the evening before,
 without an advisory day right after a day off. In the January 2025 storm week most KC no-school
-days were days after the storm with no alert the evening before, so they are not in the box; a
+days were days after the storm with no alert the evening before, so they are not in the record; a
 "day after a storm" habit is a later piece.
 
 **The complete records** (`snowlight/predict/habit_record.py`, `mo-record-ed1.csv`, built with
@@ -7259,8 +7713,9 @@ easily: no school on 8 of 11 when the districts near it had none on about 2 in 5
 about like most) and 46 with 5 or more storm warning days. At `same100` every verdict equals the
 verdict at the exact share (0 of 1,522 differ). The standing file carries them as `record_full`
 (`[unit, no school, home, short, days, same100, winters]`; about 51 KB raw and 9 KB gzip for
-Missouri), read by the habit box only: no pass reads them for a chance and the published chance
-does not change (LR-9; the own record's KC gain stays in shadow, MO-6).
+Missouri), read by the school pages' "Past winters" only (docs/school-pages.md), which gives the
+counts and no verdict: no pass reads them for a chance and the published chance does not change
+(LR-9; the own record's KC gain stays in shadow, MO-6).
 
 ### The day after a winter closing, by the forecast high (Dec 25, 2026: served, as ruled that day)
 
@@ -8033,7 +8488,8 @@ chance with no words. Ice storm and blizzard warning days keep the class levels,
 record's advisory level for the same day (below); lake effect snow and tropical days, every
 private school (Missouri's too) and every other state keep the class levels. A day that
 moves onto the record from its class's level, or off it to the class's, makes no new previous
-chance (the level-moved rule's way); a class whose level moved elsewhere is still told from the
+chance (the level-moved rule's way), also where its alert became another one (an advisory an ice
+storm warning); a class whose level moved elsewhere is still told from the
 districts not on the record, and from a Missouri district's days off the record.
 
 - **The class order inside Missouri** (PHYS-R3-S1: an advisory day is never over a warning day

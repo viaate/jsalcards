@@ -23,7 +23,7 @@ import hashlib
 import json
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Final
 
@@ -58,6 +58,7 @@ from snowlight.schemas.standing import (
     FLAG_POOL_REGION,
     PRIVATE_CAPPED,
     PRIVATE_TROPICAL,
+    HistoryRow,
     PrivateStanding,
     StandingFile,
     StandingHeld,
@@ -146,6 +147,10 @@ class Built:
     a shown usual snow whose zone weighs even snow off 1.0 (:func:`even_factor`, spec r5 2b),
     a private school's region part outside the advisory class (the private rows hold only that
     one)."""
+    starts: npt.NDArray[np.int64] | None = None
+    """With the districts' own histories in (:func:`with_history`): the whole points per deployed
+    district an advisory day and an ice, blizzard or lake snow warning day start from; -1 where a
+    state's record gives it."""
 
 
 def _whole(grid: Grid, p: Floats) -> npt.NDArray[np.int64]:
@@ -436,6 +441,24 @@ def build(inputs: Inputs, directory: DirectoryStamp, generated: datetime) -> Bui
     )
 
 
+type Moves = tuple[int, int, int, int, int, int, int]
+"""A district and what its own history adds to its six kinds of day (:data:`HistoryRow`)."""
+
+
+def with_history(built: Built, rows: Sequence[Moves], starts: npt.NDArray[np.int64]) -> Built:
+    """``built`` with what each district's own history adds to its days
+    (:mod:`snowlight.predict.own_part`) and the class starts they are added to, and so its own
+    stamp; as it is where that is nothing. ``starts``: :attr:`Built.starts`."""
+    levels = built.served[:, [CLASSES.index(klass) for klass in SNOW_CLASSES]]
+    moved: tuple[HistoryRow, ...] = tuple(
+        (*row, int(levels[row[0], 0]), int(levels[row[0], 1])) for row in rows if any(row[1:])
+    )
+    if not moved:
+        return built
+    body = StandingFile.model_validate({**dict(built.file), "history": moved})
+    return replace(built, file=body.model_copy(update={"stamp": stamp_of(body)}), starts=starts)
+
+
 def _full_rows(inputs: Inputs) -> StandingRecordFull:
     """Each deployed district's complete record rows, by class, in directory order."""
     rows: dict[str, list[tuple[int, int, int, int, int, int, int]]] = {k: [] for k in CLASSES}
@@ -471,12 +494,12 @@ def full_records() -> Mapping[str, Mapping[str, FullRow]]:
 
 def full_records_read(warn: Callable[[str], None]) -> Mapping[str, Mapping[str, FullRow]]:
     """:func:`full_records`, or none when a file is missing, off its pin or does not read: that
-    is warned, the standing file then carries no ``record_full`` (every habit box keeps the
+    is warned, the standing file then carries no ``record_full`` (a school page keeps the
     lists' words) and nothing else in the pass changes, so a bad record file never stops it."""
     try:
         return full_records()
     except (ValueError, OSError) as error:  # StateRecordError and FullRecordError are ValueErrors
-        warn(f"the complete records were not read, so no habit box shows one: {error}")
+        warn(f"the complete records were not read, so no page shows one: {error}")
         return {}
 
 
@@ -579,6 +602,26 @@ def _level_of(alpha: float, tau: float, nodes: int, offset: float) -> float:
     return float(sigmoid(alpha + offset + np.sqrt(2.0) * tau * z) @ w)
 
 
+def _history_problems(built: Built) -> list[str]:
+    """Each district's ``history`` on top of its served class level must give what its day starts
+    from (:attr:`Built.starts`), and its own class starts must be those served."""
+    history = {row[0]: row for row in built.file.history}
+    if built.starts is None:
+        return ["a history with nothing to check it against"] if history else []
+    problems: list[str] = []
+    for i, starts in enumerate(built.starts.tolist()):
+        served = [int(built.served[i, CLASSES.index(klass)]) for klass in SNOW_CLASSES]
+        row = history.get(i, (i, 0, 0, 0, 0, 0, 0, *served))
+        if list(row[7:]) != served:
+            problems.append(f"district {i}: its history is on another start")
+        for klass, start, level, points in zip(
+            SNOW_CLASSES, starts, served, (row[1], row[5]), strict=True
+        ):
+            if start >= 0 and level + points != start:
+                problems.append(f"district {i} {klass}: its history does not add up")
+    return problems
+
+
 def guard(  # noqa: PLR0913, PLR0917 - the file, what it is checked against, the budgets
     built: Built,
     beta: float,
@@ -634,6 +677,7 @@ def guard(  # noqa: PLR0913, PLR0917 - the file, what it is checked against, the
                 built.private_served[s, j]
             ):
                 problems.append(f"private school {s} {CLASSES[j]}: its steps do not add up")
+    problems.extend(_history_problems(built))
     for table, sums, who in (
         (found.record, found.record_sum, "districts"),
         (private.record, private.record_sum, "private schools"),

@@ -535,6 +535,14 @@ Missouri's record of the day after only as far as ``model.day_after_lent`` lends
 (``borrowed``)."""
 
 
+type AlertRecordState = Literal["MO", "IL", "ND", "OH", "RI", "SC"]
+"""A state whose districts start an alert day from its own school records: Missouri's
+(``config/predict.yaml`` ``model.alert_levels``), or one whose own level is switched on
+(``own_part.state_level``, off as committed). Another state's level is its share leaned toward the
+storm class's level where its records hold few storms, so its ``points`` are no count of its days:
+words that say "about N in 100" are Missouri's alone."""
+
+
 type RecordWeather = Literal["advisory", "cold"]
 """The weathers a state's record names its alert days by (``config/predict.yaml``
 ``model.alert_levels``): advisory and cold days mix alert codes."""
@@ -559,8 +567,11 @@ class StateRecordBase(CompactModel):
 
     kind: Literal["state_record"]
     points: Percent
-    state: RecordState = Field(
-        description="The state whose own school records the days are (MO: Missouri's)."
+    state: AlertRecordState = Field(
+        description=(
+            "The state whose own school records the days are (MO: Missouri's). Another state than"
+            " Missouri names its own alert days only, never the day after or a floor from it."
+        )
     )
     alert: AlertKind | None = Field(
         default=None,
@@ -574,7 +585,8 @@ class StateRecordBase(CompactModel):
         description=(
             "The weather of the days counted, for a class whose alerts mix codes: advisory, cold;"
             " with the day_after floor, the weather of the day itself (lake_snow and tropical"
-            " too), whose day starts no lower than the days counted."
+            " too), whose day starts no lower than the days counted. In another state than"
+            " Missouri lake_snow too, its storm warning days being counted as one."
         ),
     )
     after: bool = Field(
@@ -605,6 +617,8 @@ class StateRecordBase(CompactModel):
         named = self.alert is not None or self.weather is not None
         if self.alert is not None and self.weather is not None:
             raise ValueError("a state record names its days by alert or by weather, not both")
+        if self.state != "MO" and (not named or self.floor == "day_after" or self.borrowed):
+            raise ValueError("only Missouri's records count the day after a closing")
         if self.after and not named:
             raise ValueError("only an alert day of a state record is after a closing")
         if self.borrowed and named and self.floor != "day_after":
@@ -617,7 +631,8 @@ class StateRecordBase(CompactModel):
             or (self.alert is not None and self.alert not in _WARNING_ALERTS)
         ):
             raise ValueError("only an alert class day after a winter closing takes its floor")
-        if self.floor != "day_after" and self.weather not in (None, *_RECORD_WEATHERS):
+        own = _RECORD_WEATHERS if self.state == "MO" else _RECORD_WEATHERS | {"lake_snow"}
+        if self.floor != "day_after" and self.weather not in (None, *own):
             raise ValueError("a state record's own alert days are advisory or cold days")
         return self
 
@@ -1718,6 +1733,14 @@ class PredictionsFile(CompactModel):
         description=(
             "The stamp of the standing file (predictions/standing/<stamp>.json) whose numbers "
             "the storm-class days' steps are made of; absent: none, so no panel shows them."
+        ),
+    )
+    habits: Annotated[str, Field(pattern=r"^[0-9a-f]{12}$")] | None = Field(
+        default=None,
+        description=(
+            "The stamp of the habit files (predictions/habits/<k>.json, k from 0 to 126): how "
+            "easily each district closes beside the districts around it; absent: there are none, "
+            "so no page asks for one."
         ),
     )
     forecast_check: Annotated[

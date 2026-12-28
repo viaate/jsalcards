@@ -17,6 +17,7 @@ export const PUBLISHED_PATHS = {
   flightsReplay: 'flights/replays/{id}.json',
   flightsRoutes: 'flights/routes/{id}.json',
   flightsTrackRecord: 'flights/track-record.json',
+  habits: 'predictions/habits/{id}.json',
   liveDay: 'live/days/{id}.json',
   liveDays: 'live/days/index.json',
   liveSeason: 'live/season.json',
@@ -46,6 +47,7 @@ export interface PublishedDocuments {
   readonly flightsReplay: FlightsReplay;
   readonly flightsRoutes: FlightsRoutes;
   readonly flightsTrackRecord: FlightsTrackRecord;
+  readonly habits: HabitFile;
   readonly liveDay: DayTimeline;
   readonly liveDays: DayIndex;
   readonly liveSeason: SeasonFile;
@@ -1362,6 +1364,63 @@ export interface FlightsTargetTest {
   readonly fallback_bands: readonly FlightsWhy[];
 }
 
+// habits -------------------------------------------------------------------------
+
+/** predictions/habits/<k>.json (see the module docstring). */
+export interface HabitFile {
+  readonly schema_version: SchemaVersion;
+  /** Which file this is. */
+  readonly part: number;
+  readonly parts: 127;
+  readonly stamp: HabitStamp;
+  /** The version of the rule the tiers are by. */
+  readonly rule: number;
+  readonly made_on: LocalDate;
+  readonly districts: readonly DistrictHabit[];
+  readonly schools: readonly SchoolHabit[];
+}
+
+/**
+ * @minItems 9
+ * @maxItems 9
+ */
+export type DistrictHabit = readonly [
+  id: string,
+  tier: number,
+  days: HabitDays,
+  none: HabitDays,
+  home: HabitDays,
+  near: HabitDays,
+  storms: HabitDays,
+  winters: HabitDays,
+  all: number,
+];
+
+/**
+ * @minimum 0
+ * @maximum 9999
+ */
+export type HabitDays = number;
+
+/** @pattern ^[0-9a-f]{12}$ */
+export type HabitStamp = string;
+
+/**
+ * @minItems 9
+ * @maxItems 9
+ */
+export type SchoolHabit = readonly [
+  id: string,
+  tier: number,
+  days: HabitDays,
+  none: HabitDays,
+  home: HabitDays,
+  near: HabitDays,
+  storms: HabitDays,
+  winters: HabitDays,
+  all: number,
+];
+
 // live-day -----------------------------------------------------------------------
 
 /**
@@ -1547,6 +1606,12 @@ export interface PredictionsFile {
   /** With fc 5: the plausibility clauses the forecast broke. */
   readonly forecast_check?: readonly PlausibilityClause[];
   /**
+   * The stamp of the habit files (predictions/habits/<k>.json, k from 0 to 126): how easily each
+   * district closes beside the districts around it; absent: there are none, so no page asks for
+   * one.
+   */
+  readonly habits?: string | null;
+  /**
    * The NBM cycle (its hour) every night chart of the file is from; given with any night, and at
    * most 150 minutes before generated_at.
    */
@@ -1629,6 +1694,8 @@ export type AlertKind =
   | 'ice_storm_warning'
   | 'blizzard_warning'
   | 'extreme_cold_warning';
+
+export type AlertRecordState = 'MO' | 'IL' | 'ND' | 'OH' | 'RI' | 'SC';
 
 /** Where the chance starts, before any reason. */
 export type Base =
@@ -2260,8 +2327,11 @@ export type StateCode = string;
 export interface StateRecordBase {
   readonly kind: 'state_record';
   readonly points: Percent;
-  /** The state whose own school records the days are (MO: Missouri's). */
-  readonly state: RecordState;
+  /**
+   * The state whose own school records the days are (MO: Missouri's). Another state than Missouri
+   * names its own alert days only, never the day after or a floor from it.
+   */
+  readonly state: AlertRecordState;
   /** The days counted are alert days right after a day the district had no school. */
   readonly after?: boolean;
   /**
@@ -2284,7 +2354,8 @@ export interface StateRecordBase {
   /**
    * The weather of the days counted, for a class whose alerts mix codes: advisory, cold; with the
    * day_after floor, the weather of the day itself (lake_snow and tropical too), whose day starts
-   * no lower than the days counted.
+   * no lower than the days counted. In another state than Missouri lake_snow too, its storm warning
+   * days being counted as one.
    */
   readonly weather?: CountedWeather | null;
 }
@@ -2589,6 +2660,7 @@ export interface StandingFile {
   readonly record_sum: StandingSums;
   readonly private: PrivateStanding;
   readonly held_clauses?: readonly Clause[];
+  readonly history?: readonly HistoryRow[];
   readonly record_full?: StandingRecordFull;
 }
 
@@ -2638,6 +2710,22 @@ export type HeldRow = readonly [
   national: StandingPoints,
   rounding: StandingPoints,
   acted: number,
+];
+
+/**
+ * @minItems 9
+ * @maxItems 9
+ */
+export type HistoryRow = readonly [
+  unit: StandingIndex,
+  advisory: StandingPoints,
+  advisory_after: number,
+  storm_warning: StandingPoints,
+  storm_warning_after: number,
+  other_warning: StandingPoints,
+  other_warning_after: number,
+  advisory_start: number,
+  warning_start: number,
 ];
 
 /**

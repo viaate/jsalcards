@@ -211,8 +211,8 @@ export interface ChartView {
 }
 
 /**
- * The why in plain words (WHY-PLAIN, app/steps.ts): the headline reason, "Why 22%", the habit
- * box, the rows that add up to the chance and the total line.
+ * The why in plain words (WHY-PLAIN, app/steps.ts): the headline reason, "Why 22%", the rows
+ * that add up to the chance and the total line.
  */
 export type WhyView = PlainWhyView;
 
@@ -273,7 +273,8 @@ export interface ChanceInput {
   /**
    * The standing file the predictions file names, once read, and whose steps (the school's
    * district, or the private school itself): a storm-class day then shows its steps
-   * (WHY-TRANSPARENT). Null or absent: today's why.
+   * (WHY-TRANSPARENT). Null: not read, so nothing is said that only it could prove. Absent: today's
+   * why.
    */
   readonly steps?: StepsSource | null;
   /** Whether the moved line ("Up from 15% yesterday") is left out where this view shows, as a
@@ -1439,15 +1440,6 @@ function reasonInput(
 /** Each state's name by its two capitals (the test step names the district's state). */
 const STATE_NAME: ReadonlyMap<string, string> = new Map(STATES);
 
-/** Whether a day is today on the school's clock (the why says "today’s" only then). */
-function isToday(day: LocalDate, now: Date, timeZone: string): boolean {
-  try {
-    return format.localDay(now, timeZone) === day;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * How the chance adds up, or null. Null unless the base and every reason's
  * points add up to the headline exactly and every reason can be said. The
@@ -1466,7 +1458,7 @@ export function whyView(input: {
   readonly said?: Said;
   /** The district's state ("KS"), for an outlook's share across its districts. */
   readonly state?: string | null;
-  /** The standing file and whose it is (WHY-PLAIN): the habit box and the full rows. */
+  /** The standing file and whose it is (WHY-PLAIN): a storm day's full rows. */
   readonly steps?: StepsSource | null;
   /** The way the moved line shown above the why says (movedView), or null where none shows. */
   readonly moved?: MovedView['direction'] | null;
@@ -1506,9 +1498,9 @@ export function whyView(input: {
     state,
     zones,
     source: input.steps ?? null,
+    unread: input.steps === null,
     lines,
     helps,
-    today: isToday(day, now, zones.school),
     now,
     seven: atLocalHour(day, OUTLOOK_BUS_HOUR, zones.school),
     moved: input.moved ?? null,

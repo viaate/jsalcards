@@ -120,6 +120,17 @@
       ],
       "type": "string"
     },
+    "AlertRecordState": {
+      "enum": [
+        "MO",
+        "IL",
+        "ND",
+        "OH",
+        "RI",
+        "SC"
+      ],
+      "type": "string"
+    },
     "Base": {
       "description": "Where the chance starts, before any reason.",
       "discriminator": {
@@ -1580,8 +1591,8 @@
           "$ref": "#/$defs/Percent"
         },
         "state": {
-          "$ref": "#/$defs/RecordState",
-          "description": "The state whose own school records the days are (MO: Missouri's)."
+          "$ref": "#/$defs/AlertRecordState",
+          "description": "The state whose own school records the days are (MO: Missouri's). Another state than Missouri names its own alert days only, never the day after or a floor from it."
         },
         "weather": {
           "anyOf": [
@@ -1592,7 +1603,7 @@
               "type": "null"
             }
           ],
-          "description": "The weather of the days counted, for a class whose alerts mix codes: advisory, cold; with the day_after floor, the weather of the day itself (lake_snow and tropical too), whose day starts no lower than the days counted."
+          "description": "The weather of the days counted, for a class whose alerts mix codes: advisory, cold; with the day_after floor, the weather of the day itself (lake_snow and tropical too), whose day starts no lower than the days counted. In another state than Missouri lake_snow too, its storm warning days being counted as one."
         }
       },
       "required": [
@@ -1939,6 +1950,18 @@
     },
     "generated_at": {
       "$ref": "#/$defs/UtcInstant"
+    },
+    "habits": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{12}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The stamp of the habit files (predictions/habits/<k>.json, k from 0 to 126): how easily each district closes beside the districts around it; absent: there are none, so no page asks for one."
     },
     "night_at": {
       "anyOf": [
