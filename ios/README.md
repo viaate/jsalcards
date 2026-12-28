@@ -2520,7 +2520,7 @@ else: no contacts, no search, no strangers. `State/FriendsBook.swift` holds what
 server (docs/accounts.md, `/v1/friends`) and what each answer means; `Screens/FriendsModel.swift` is what is drawn, `Words/FriendsLines.swift` its lines,
 `State/FriendFace.swift` the field a person types their name in, `Words/FriendNames.swift` the server's list of made-up names. In the kit `Friends/FriendsStore.swift`
 sends, one call after another, and keeps the book; `FriendsPart.swift` is the part of the Call it page, `FriendsSheets.swift` the sheets,
-`NameField.swift` the field on them, `FriendsSection.swift` "Change name" and "Leave the group" in Settings, and `JoinPlace.swift` answers an invitation wherever the app stands.
+`NameField.swift` the field on them (iOS's own text view, which asks before each key: SwiftUI's puts a name right a moment later, and quick keys got lost), `FriendsSection.swift` "Change name" and "Leave the group" in Settings, and `JoinPlace.swift` answers an invitation wherever the app stands.
 
 - *What is seen.* Under the tiles a row for each friend: the letter, the name, the pick and the streak, and no sentence. One short line stands
   there only where a pick did not get to the friends. A friend's flakes are on their held row; VoiceOver reads the place and the flakes with

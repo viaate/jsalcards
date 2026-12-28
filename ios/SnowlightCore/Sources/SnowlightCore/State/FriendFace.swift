@@ -118,44 +118,63 @@ public struct FriendFace: Equatable, Sendable {
     }
 }
 
+/// What becomes of a key, or of a text put in, in the field of a name.
+public enum NameKey: Equatable, Sendable {
+    /// iOS's own field writes it, as it is.
+    case taken
+    /// There is no room for it.
+    case refused
+    /// The keyboard's Done, which a field that can be of two lines gets as a line's end.
+    case done
+    /// As much of it as there is room for, on one line: the field with it, and where in its text it ends.
+    case part(SearchQuery, end: Int)
+}
+
 extension SearchQuery {
-    /// The field of a name after a change: one line, of twenty letters at most. A letter too many is not taken, and of a longer
-    /// text that was put in the start stays.
-    public func asName(after old: SearchQuery) -> SearchQuery {
-        guard !isDone(after: old) else {
-            return old
-        }
-        var name = self
-        if typed.unicodeScalars.contains(where: isLineEnd) {
-            name.typed = String(String.UnicodeScalarView(typed.unicodeScalars.map { isLineEnd($0) ? " " : $0 }))
-        }
-        guard nameLength(name.typed) > FriendName.most else {
-            return name
-        }
-        guard name.typed.count > old.typed.count + 1 else {
-            return old
-        }
-        var start = String()
-        var room = FriendName.most
-        for letter in name.typed.drop(while: { $0 == " " }) {
-            room -= nameLength(String(letter))
-            guard room >= 0 else {
-                break
-            }
-            start.append(letter)
-        }
-        name.typed = start
-        return name
+    /// What a text, in units of UTF-16, does in the place of some of the field's, as iOS counts them. A name is one line of
+    /// twenty letters at most: a letter too many is not taken, and of a longer text that is put in the start stays.
+    public func key(_ units: [UInt16], at place: Range<Int>) -> NameKey {
+        return key(String(decoding: units, as: UTF16.self), at: place)
     }
 
-    /// Whether the change was the keyboard's Done, which a field that can be of two lines takes for a line's end.
-    public func isDone(after old: SearchQuery) -> Bool {
-        guard let end = typed.unicodeScalars.firstIndex(where: isLineEnd) else {
-            return false
+    func key(_ letters: String, at place: Range<Int>) -> NameKey {
+        let units = typed.utf16
+        guard place.upperBound <= units.count, let before = String(units.prefix(place.lowerBound)), let after = String(units.dropFirst(place.upperBound)) else {
+            return NameKey.taken
         }
-        let before = String(typed.unicodeScalars[..<end])
-        let after = String(typed.unicodeScalars[typed.unicodeScalars.index(after: end)...])
-        return before.count + after.count <= old.typed.count && old.typed.hasPrefix(before) && old.typed.hasSuffix(after)
+        guard letters.isEmpty || !letters.unicodeScalars.allSatisfy(isLineEnd) else {
+            return NameKey.done
+        }
+        let line = String(String.UnicodeScalarView(letters.unicodeScalars.map { isLineEnd($0) ? " " : $0 }))
+        if line == letters, letters.isEmpty || nameLength(before + letters + after) <= FriendName.most {
+            return NameKey.taken
+        }
+        var part = String()
+        for letter in before.isEmpty ? line.drop(while: { $0 == " " }) : line[...] {
+            guard nameLength(before + part + String(letter) + after) <= FriendName.most else {
+                break
+            }
+            part.append(letter)
+        }
+        guard !part.isEmpty else {
+            return NameKey.refused
+        }
+        var field = self
+        field.typed = before + part + after
+        return NameKey.part(field, end: before.utf16.count + part.utf16.count)
+    }
+
+    /// The same for what is in the field already, should something come into it past the keys.
+    public var asName: SearchQuery {
+        let empty = SearchQuery()
+        switch empty.key(typed, at: 0..<0) {
+        case .taken:
+            return self
+        case .part(let field, _):
+            return field
+        case .refused, .done:
+            return empty
+        }
     }
 }
 

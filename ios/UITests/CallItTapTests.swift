@@ -329,7 +329,10 @@ final class CallItTapTests: XCTestCase {
         CallItTapTests.wait { name.exists && save.isHittable }
         XCTAssertEqual(name.value as? String, "Merry Badger")
         XCTAssertTrue(save.isEnabled)
-        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Merry Badger".count) + "Z")
+        // As fast as keys can come: none of these is lost, and none goes in past the twentieth.
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Merry Badger".count) + "Captain Snow of the North")
+        XCTAssertEqual(name.value as? String, "Captain Snow of the ", "twenty letters, however fast they come")
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "Z")
         XCTAssertFalse(save.isEnabled, "one letter is no name")
         name.typeText("oë B")
         CallItTapTests.wait { save.isEnabled }

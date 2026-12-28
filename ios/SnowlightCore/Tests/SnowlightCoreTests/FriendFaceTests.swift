@@ -11,9 +11,18 @@ final class FriendFaceTests: XCTestCase {
         return query
     }
 
-    /// What is in the field after a change from one text to another.
-    private func after(_ now: String, _ old: String) -> String {
-        return field(now).asName(after: field(old)).typed
+    /// What is in the field once `letters` came, at its end or in the place of `chosen`.
+    private func after(_ letters: String, in old: String, over chosen: Range<Int>? = nil) -> String {
+        let place = chosen ?? old.utf16.count..<old.utf16.count
+        switch field(old).key(letters, at: place) {
+        case .taken:
+            let units = Array(old.utf16)
+            return String(decoding: Array(units[..<place.lowerBound]) + Array(letters.utf16) + Array(units[place.upperBound...]), as: UTF16.self)
+        case .part(let now, _):
+            return now.typed
+        case .refused, .done:
+            return old
+        }
     }
 
     private func made(_ number: Int = 0) throws -> FriendFace {
@@ -25,41 +34,60 @@ final class FriendFaceTests: XCTestCase {
     func testKeysAreTakenUpToTwentyLetters() {
         var typed = ""
         for key in "Captain Snow of the North" {
-            typed = after(typed + String(key), typed)
+            typed = after(String(key), in: typed)
         }
         XCTAssertEqual(typed, "Captain Snow of the ", "a letter too many is not taken")
-        XCTAssertEqual(after("Captain Snow of the North", "Captain Snow of the "), "Captain Snow of the ")
-        XCTAssertEqual(after("Captain XSnow of the ", "Captain Snow of the "), "Captain Snow of the ", "in the middle too, and nothing falls off the end")
-        XCTAssertEqual(after("Captain Snow of the", "Captain Snow of the "), "Captain Snow of the")
-        XCTAssertEqual(after("", "C"), "")
-        XCTAssertEqual(after(" ", ""), " ")
+        XCTAssertEqual(field(typed).key("N", at: 20..<20), NameKey.refused)
+        XCTAssertEqual(field(typed).key("X", at: 8..<8), NameKey.refused, "in the middle too, and nothing falls off the end")
+        XCTAssertEqual(field(typed).key("X", at: 8..<9), NameKey.taken, "but in another letter's place")
+        XCTAssertEqual(field(typed).key("", at: 19..<20), NameKey.taken, "a letter can always go")
+        XCTAssertEqual(field("C").key("", at: 0..<1), NameKey.taken)
+        XCTAssertEqual(field("").key("", at: 0..<0), NameKey.taken)
+        XCTAssertEqual(field("").key(" ", at: 0..<0), NameKey.taken)
+        XCTAssertEqual(field("Frosty Penguin").key("Z", at: 0..<14), NameKey.taken, "the first key in a chosen name's place")
+        XCTAssertEqual(field(String(repeating: "a", count: 40)).key("", at: 39..<40), NameKey.taken)
+        XCTAssertEqual(field("Zoë").key(Array("B".utf16), at: 3..<3), NameKey.taken)
+        XCTAssertEqual(field("Zoë").key("B", at: 2..<9), NameKey.taken, "a place that is not in the field is iOS's own matter")
     }
 
     func testOfALongTextTheStartStays() {
-        XCTAssertEqual(after(String(repeating: "Snow day ", count: 60), "Frosty Penguin"), "Snow day Snow day Sn")
-        XCTAssertEqual(after(String(repeating: "a", count: 500), ""), String(repeating: "a", count: 20))
-        XCTAssertEqual(after("   " + String(repeating: "b", count: 500), ""), String(repeating: "b", count: 20))
-        XCTAssertEqual(after("Zoë\nand\tthe others from down the road", ""), "Zoë and\tthe others f")
+        let long = String(repeating: "Snow day ", count: 60)
+        XCTAssertEqual(after(long, in: "Frosty Penguin", over: 0..<14), "Snow day Snow day Sn")
+        XCTAssertEqual(field("Merry Badger").key(long, at: 6..<12), NameKey.part(field("Merry Snow day Snow "), end: 20))
+        XCTAssertEqual(field("Merry Badger").key(long, at: 0..<5), NameKey.part(field("Snow day Snow Badger"), end: 13), "what stood after it stays")
+        XCTAssertEqual(after(long, in: "Captain Snow of the "), "Captain Snow of the ")
+        XCTAssertEqual(after(String(repeating: "a", count: 500), in: ""), String(repeating: "a", count: 20))
+        XCTAssertEqual(after("   " + String(repeating: "b", count: 500), in: ""), String(repeating: "b", count: 20))
+        XCTAssertEqual(after("Zoë\nand\tthe others from down the road", in: ""), "Zoë and\tthe others f")
         // A letter of two parts is taken whole or not at all.
-        XCTAssertEqual(after(String(repeating: "a", count: 19) + "\u{1F98A}\u{1F98A}", ""), String(repeating: "a", count: 19))
-        XCTAssertEqual(after(String(repeating: "\u{1F98A}", count: 500), "").count, 10)
-        XCTAssertEqual(after(String(repeating: "e\u{308}", count: 25), "").count, 20, "an accent of its own is no letter more")
-        XCTAssertEqual(after("\u{1F98A}", ""), "\u{1F98A}", "the server says of an emoji what is wrong with it")
+        XCTAssertEqual(after("\u{1F98A}\u{1F98A}", in: String(repeating: "a", count: 19)), String(repeating: "a", count: 19))
+        XCTAssertEqual(after("\u{1F98A}\u{1F98A}", in: String(repeating: "a", count: 17)), String(repeating: "a", count: 17) + "\u{1F98A}")
+        XCTAssertEqual(after(String(repeating: "\u{1F98A}", count: 500), in: "").count, 10)
+        XCTAssertEqual(after(String(repeating: "e\u{308}", count: 25), in: "").count, 20, "an accent of its own is no letter more")
+        XCTAssertEqual(field("").key("\u{1F98A}", at: 0..<0), NameKey.taken, "the server says of an emoji what is wrong with it")
+        XCTAssertEqual(field("\u{1F98A}B").key("Z", at: 1..<2), NameKey.taken, "half a letter is iOS's own matter")
     }
 
     /// The keyboard's Done comes as a line's end in a field that can be of two lines.
     func testDoneIsNoLetter() {
-        for (now, old) in [("Zoë\n", "Zoë"), ("Zo\në", "Zoë"), ("\nZoë", "Zoë"), ("\n", ""), ("\n", "Zoë"), ("Z\n", "Zoë"), ("W\u{2028}", "W")] {
-            XCTAssertTrue(field(now).isDone(after: field(old)), now)
-            XCTAssertEqual(after(now, old), old, "nothing is lost with it, a chosen word neither")
-            XCTAssertFalse(field(old).isDone(after: field(now)), "a field that has its text back is no Done")
+        for end in ["\n", "\r", "\r\n", "\u{2028}"] {
+            XCTAssertEqual(field("Zoë").key(end, at: 3..<3), NameKey.done)
+            XCTAssertEqual(field("Zoë").key(end, at: 0..<3), NameKey.done, "nothing is lost with it, a chosen word neither")
+            XCTAssertEqual(field("").key(end, at: 0..<0), NameKey.done)
         }
-        for (now, old) in [("Zoë", "Zo"), ("Zoë\nBell", ""), ("Zoë\nBell", "Zoë"), ("Goalie\n31", "Zoë B")] {
-            XCTAssertFalse(field(now).isDone(after: field(old)), now)
+        XCTAssertEqual(field("").key("Zoë\nBell", at: 0..<0), NameKey.part(field("Zoë Bell"), end: 8), "a text of two lines is one")
+        XCTAssertEqual(after("\nBell\n", in: "Zoë"), "Zoë Bell ")
+        XCTAssertEqual(tidyName(after("Zoë\r\nBell", in: "")), "Zoë Bell")
+    }
+
+    /// What came into the field past the keys is held to the same.
+    func testWhatIsInTheFieldIsHeldToTheSame() {
+        for name in ["", " ", "Zoë B", "Captain Snow of the "] {
+            XCTAssertEqual(field(name).asName, field(name))
         }
-        XCTAssertEqual(after("Zoë\nBell", ""), "Zoë Bell", "a text of two lines is one")
-        XCTAssertEqual(after("Zoë\r\nBell", ""), "Zoë  Bell")
-        XCTAssertEqual(tidyName(after("Zoë\r\nBell", "")), "Zoë Bell")
+        XCTAssertEqual(field("Captain Snow of the North").asName.typed, "Captain Snow of the ")
+        XCTAssertEqual(field("Zoë\nBell").asName.typed, "Zoë Bell")
+        XCTAssertEqual(field("\n\n").asName.typed, "")
     }
 
     /// The spaces and marks are put in order as the server does it, against its own examples.

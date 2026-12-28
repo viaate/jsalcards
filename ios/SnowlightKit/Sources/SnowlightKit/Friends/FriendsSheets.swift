@@ -245,7 +245,7 @@ struct FriendsFormView: View {
     let go: () -> Void
     let notNow: () -> Void
 
-    @FocusState private var isTyping: Bool
+    @State private var isTyping = false
 
     var body: some View {
         ShownLabel(form.title)
@@ -307,16 +307,16 @@ struct FriendsFormView: View {
             .disabled(isBusy)
     }
 
-    /// What is typed. Why the last name was not taken goes with the first key; the keyboard's Done is none.
+    /// What is typed. Why the last name was not taken goes with the first key.
     private var field: Binding<SearchQuery> {
         Binding {
             face.field
         } set: { now in
-            let old = face.field
-            face.field = now
-            if now != old, !now.isDone(after: old), !old.isDone(after: now) {
-                problem = nil
+            guard now != face.field else {
+                return
             }
+            face.field = now
+            problem = nil
         }
     }
 
@@ -342,10 +342,7 @@ struct FriendsFormView: View {
                         .typeStyle(.sub)
                         .foregroundStyle(Color.token(.ink2))
                         .accessibilityHidden(true)
-                    NameField(form: form, query: field, isUntouched: face.isUntouched, isTyping: isTyping) {
-                        isTyping = false
-                    }
-                    .focused($isTyping)
+                    NameField(form: form, query: field, isUntouched: face.isUntouched, isTyping: $isTyping)
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
