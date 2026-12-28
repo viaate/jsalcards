@@ -270,7 +270,7 @@ files' own, as before.
 
 IndexNow (https://www.indexnow.org/documentation) lets a site tell Bing and the other engines that
 take it which addresses changed, instead of waiting for their next visit. Google does not take it.
-It is off: turn it on by `"on": true` in `web/indexnow.json`, and off again the same way. The key
+It is on: turn it off by `"on": false` in `web/indexnow.json`, and on again the same way. The key
 beside it is no secret: `web/public/<key>.txt` serves it, which is how an engine knows the sender
 has the site; a new key needs both changed.
 
@@ -278,7 +278,9 @@ While it is on, the build picks the addresses that changed since the last one
 (`tools/indexnow.ts`): what a status changed first, then the highest chances, at most 10,000 a UTC
 day and at most 3,000 of them for anything but a status, so the evening every chance turns to a
 new day leaves room for a storm's closings. The pick and the day's count are kept with the record
-above before anything is sent; with no record of today, today counts as used. After the deploy,
+above before anything is sent; with no record of today, today counts as used. So the first build
+after the switch is turned on sends nothing, and sending starts with the first build of the next UTC
+day, with only what changed since the build before it. After the deploy,
 `scripts/indexnow.mjs` sends that pick in one request, only from this repository's default branch,
 and says in the run's notices how many it sent and what the answer was. It never tries twice and
 never fails a deploy. A run started again by hand (attempt 2 and up) sends nothing: it could send
