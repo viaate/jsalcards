@@ -4671,7 +4671,7 @@ ${aliases}
     // (src/copy-how.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
     // and Flights trips' (src/copy-trips.ts), the school pages' and /?near's (src/copy-pages.ts),
     // the owner's post page's (src/copy-post.ts), and the front page's links'
-    // (src/copy-front-links.ts), and the page /about/'s (src/copy-about.ts).
+    // (src/copy-front-links.ts).
     expect(scanned.strings).toBe(
       strings.length +
         copyLeaves(chanceCopy).length +
@@ -4687,6 +4687,7 @@ ${aliases}
         copyLeaves(laterCopy).length +
         copyLeaves(postCopy).length +
         copyLeaves(frontLinksCopy).length +
+        // The page /about/'s (src/copy-about.ts).
         copyLeaves(aboutCopy).length +
         copyLeaves(legalCopy).length +
         copyLeaves(legalLinksCopy).length +
