@@ -4,9 +4,13 @@
  * and its name, and nothing is asked of the outside server, by the page, by
  * the map's workers or by the service worker. If the app one day asks another
  * address, or refuses these tiles, it shows here first, by name.
+ *
+ * And the page while the outside server turns everyone away, played here: the
+ * map shows all the rest of what it has, and says once that the streets are
+ * missing.
  */
-import { expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import { devices, expect } from '@playwright/test';
+import type { BrowserContext, Page, Route } from '@playwright/test';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
@@ -56,6 +60,19 @@ async function streetDrawn(page: Page): Promise<void> {
   );
 }
 
+/** The page's problems, its console's and its own errors, as they come. */
+function watch(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('console', (message) => {
+    const text = message.text();
+    if (message.type() !== 'error' && message.type() !== 'warning') return;
+    if (GPU_DRIVER_NOISE.test(text) || text === BLOCKED_WORKER) return;
+    problems.push(`console.${message.type()}: ${text}`);
+  });
+  page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
+  return problems;
+}
+
 for (const serviceWorkers of ['block', 'allow'] as const) {
   test.describe(`with the service worker ${serviceWorkers === 'allow' ? 'on' : 'off'}`, () => {
     test.use({ serviceWorkers });
@@ -64,14 +81,7 @@ for (const serviceWorkers of ['block', 'allow'] as const) {
       context,
       page,
     }) => {
-      const problems: string[] = [];
-      page.on('console', (message) => {
-        const text = message.text();
-        if (message.type() !== 'error' && message.type() !== 'warning') return;
-        if (GPU_DRIVER_NOISE.test(text) || text === BLOCKED_WORKER) return;
-        problems.push(`console.${message.type()}: ${text}`);
-      });
-      page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
+      const problems = watch(page);
       /** What was asked of the streets' server, by the page and by its service worker. */
       const asked = { page: new Set<string>(), worker: new Set<string>() };
       context.on('request', (request) => {
@@ -108,3 +118,79 @@ for (const serviceWorkers of ['block', 'allow'] as const) {
     });
   });
 }
+
+test.describe('while the outside server turns everyone away', () => {
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== 'desktop', 'Sets its own viewports; runs once.');
+  });
+
+  /** Fails every request to the streets' server, as the browser does an answer it may not read. */
+  const turnAway = (context: BrowserContext): Promise<void> =>
+    context.route(`${STREETS_HOST}**`, (route) => route.abort('failed'));
+  /** The browser's own line for each of them, and the page's one word about it. */
+  const FAILED_REQUEST = 'console.error: Failed to load resource: net::ERR_FAILED';
+  const SAID_ONCE = 'console.warning: Snowlight: street tiles unavailable for now Failed to fetch';
+  const still = (page: Page): Promise<boolean> =>
+    page.evaluate(() => document.querySelector('svg.still') !== null);
+
+  test('a link into the streets shows its map with the names of its states and the credits', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+    await turnAway(context);
+    const page = await context.newPage();
+    const problems = watch(page);
+    // Kansas City, on the state line, from the street tiles' zoom on.
+    await page.goto('/?at=39.1,-94.58,10');
+    await expect.poll(() => still(page), { timeout: 60_000 }).toBe(false);
+    // Nobody has touched the map.
+    await expect(page.locator('.maplibregl-ctrl-attrib')).toHaveCount(1, { timeout: 30_000 });
+    await expect
+      .poll(
+        () =>
+          page.evaluate((layer) => {
+            const map = window.snowlightMap;
+            if (map?.getLayer(layer) === undefined) return [];
+            return map
+              .queryRenderedFeatures({ layers: [layer] })
+              .map((feature) => String((feature.properties as { name?: unknown }).name))
+              .sort();
+          }, BASEMAP_IDS.usStateAreaLabel),
+        { timeout: 30_000 },
+      )
+      .toEqual(['Kansas', 'Missouri']);
+    expect(problems.filter((problem) => problem !== FAILED_REQUEST)).toEqual([SAID_ONCE]);
+    await context.close();
+  });
+
+  test('a link into the streets shows its map when its address is read only after the map was made', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      serviceWorkers: 'block',
+    });
+    await turnAway(context);
+    const page = await context.newPage();
+    // The code that reads the address, late as on a slow connection: the map is made for the
+    // whole country, and sent to the link's place under its still.
+    const held: Route[] = [];
+    let late = false;
+    await page.route(/\/assets\/url-store-[\w-]+\.js(?:\?|$)/, async (route) => {
+      if (late) await route.continue();
+      else held.push(route);
+    });
+    await page.goto('/?at=42.33,-83.05,12');
+    await page.waitForFunction(
+      () => performance.getEntriesByName('snowlight:map-created').length > 0,
+      null,
+      { timeout: 60_000 },
+    );
+    expect(held.length).toBeGreaterThan(0);
+    late = true;
+    await Promise.all(held.map((route) => route.continue()));
+    await expect.poll(() => still(page), { timeout: 60_000 }).toBe(false);
+    expect(await page.evaluate(() => window.snowlightMap?.getZoom())).toBeCloseTo(12, 3);
+    await context.close();
+  });
+});
