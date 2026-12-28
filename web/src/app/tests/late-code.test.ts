@@ -885,6 +885,86 @@ describe('codeInTime', () => {
     stop.abort();
   });
 
+  /**
+   * An answer whose status comes after `at` ms and then `pieces` of its body, `every` ms apart: all
+   * of it, unless it `stops` there.
+   */
+  function coming(
+    at: number,
+    every: number,
+    pieces: number,
+    stops: 'stops' | '' = '',
+  ): Promise<Response> {
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            for (let i = 1; i <= pieces; i++)
+              setTimeout(() => {
+                controller.enqueue(new Uint8Array([1]));
+                if (i === pieces && stops === '') controller.close();
+              }, i * every);
+          },
+        });
+        resolve(new Response(body));
+      }, at);
+    });
+  }
+
+  it('ends a wait for files whose every answer stops where the one before it did', async () => {
+    vi.stubGlobal(
+      'fetch',
+      // Asked for again every 32 s in the end: one or the other starts to answer every 28 s at most.
+      vi.fn((url: string) => coming(url === A ? 0 : 4_000, 0, 0, 'stops')),
+    );
+    const stop = new AbortController();
+    const code = codeInTime([A, B], () => Promise.resolve('code'), {
+      signal: stop.signal,
+      ms: 30_000,
+      most: 4,
+    });
+    const came = outcome(code.wait());
+    // The first asked beside the one that stopped (at 3 s, answered at 7 s) counts once more.
+    await vi.advanceTimersByTimeAsync(36_900);
+    expect(came()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(came()).toBeNull();
+    stop.abort();
+  });
+
+  it.each([
+    [
+      'that came past the browser’s cache comes into it slowly, from its start',
+      71_000,
+      [() => coming(0, 1, 20, 'stops'), () => coming(0, 1, 45), () => coming(0, 1_500, 45)],
+    ],
+    [
+      'that came past the browser’s cache after one that stopped further on starts to come into it',
+      47_000,
+      [
+        silent,
+        () => coming(0, 1, 5, 'stops'),
+        () => coming(5_000, 5_000, 1),
+        () => coming(29_000, 1, 1),
+      ],
+    ],
+    [
+      'starts over slowly beside a request that stopped short of its end',
+      87_000,
+      [() => coming(0, 1_000, 37, 'stops'), () => coming(0, 1_000, 45), () => coming(0, 1, 1)],
+    ],
+  ] as const)('goes on with a wait while a file %s', async (_, whole, answers) => {
+    const { code, fetches, stop } = late(
+      () => answers[fetches.mock.calls.length - 1]?.() ?? silent(),
+    );
+    const came = outcome(code.wait());
+    await vi.advanceTimersByTimeAsync(whole - 1_000);
+    expect(came()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(came()).toBe('code');
+    stop.abort();
+  });
+
   it('gives the style sheets their own time, once the files are in', async () => {
     let sheet = document.createElement('link');
     const load = vi.fn(() => {

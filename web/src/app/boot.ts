@@ -121,7 +121,7 @@ export type { AreaHint, AreaSchoolView, AreaView } from './area';
  * each piece of its code's scripts, as its style sheet is asked for (after them) and once that is
  * in, with each piece of its own file, and as a page that slept past its end wakes; there is no
  * limit on the whole. A request that has stalled is asked for again after 3 s, 7 s, 13 s and 23 s
- * meanwhile.
+ * meanwhile, and what one that starts over brings again counts once (late-code.ts downloads).
  */
 const DAY_WAIT_MS = 30_000;
 /**

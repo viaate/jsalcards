@@ -13,7 +13,9 @@ import { TRY_TIMES, tries } from './tries';
  * (app/tries.ts) beside the first, which may still answer, never more than two at a time, and the
  * first to come whole calls the other off. One still coming is waited for, not asked again, so a
  * slow link downloads the file once. A request that fails with no other going ends it, as do
- * `wait` ms with nothing more of any and the page awake: the fetch fails.
+ * `wait` ms with nothing more of it and the page awake: the fetch fails. More of it is its status,
+ * and each piece past the most of it any request before brought, the first and those asked beside
+ * it counted apart: answers that keep stopping are not waited for for good.
  */
 export function askedAgain(
   wait: number,
@@ -23,6 +25,8 @@ export function askedAgain(
   return async (input, init) => {
     const going = new Set<{ readonly stop: AbortController; heard: number }>();
     let heard = clock();
+    /** The most of it the first request, and one asked beside it, has brought. */
+    const furthest = [-1, -1];
     const attempts = tries(async (count) => {
       // One is still coming: its own try brings it.
       if ([...going].some((request) => clock() - request.heard < TRY_TIMES.deadline))
@@ -48,8 +52,13 @@ export function askedAgain(
         const pieces: Uint8Array[] = [];
         let size = 0;
         const reader = response.body?.getReader();
+        const kind = Math.min(count, 1);
         for (;;) {
-          heard = request.heard = clock();
+          request.heard = clock();
+          if (size > (furthest[kind] ?? -1)) {
+            furthest[kind] = size;
+            heard = request.heard;
+          }
           const piece = await reader?.read();
           if (piece === undefined || piece.done) break;
           pieces.push(piece.value);

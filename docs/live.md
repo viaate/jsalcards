@@ -2330,10 +2330,13 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   changes nothing on the screen, and the page does not load again for it (`DAY_WAIT_MS` and
   `DAY_TRIES` in `web/src/app/boot.ts`). Those 30 s start again with each piece of a script or of the
   day's file, and as the code's style sheet is asked for, once its scripts are in; of the sheet
-  itself only its coming whole is heard. They start again too on a page that slept past their end (a
-  locked phone, a closed lid), as it wakes: what came meanwhile is still to be heard. There is no
-  limit on the whole: a day whose files each take 20 s opens after a minute, and one that never stops
-  coming is waited for. The wordmark, and Back out of the day, end the wait at once.
+  itself only its coming whole is heard. A piece an earlier request for the file brought already
+  counts once more, for the requests beside the first, which start over, and no more than that: a
+  file whose every answer stops at the same place is given up. They start again too on a page that
+  slept past their end (a locked phone, a closed lid), as it wakes: what came meanwhile is still to
+  be heard. There is no limit on the whole: a day whose files each take 20 s opens after a minute,
+  and one that never stops coming is waited for. The wordmark, and Back out of the day, end the wait
+  at once.
   The menu's code (`web/src/ui/menu-host.ts`) loads the same way once its button is pressed, a slow
   answer to its first request still counting, and is tried for until it comes: the menu opens once
   it is in, however often the button was pressed meanwhile. What the menu shows beside its controls

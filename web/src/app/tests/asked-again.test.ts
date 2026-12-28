@@ -118,6 +118,51 @@ describe('askedAgain', () => {
     expect(made).toHaveLength(asked);
   });
 
+  it('fails once every answer stops where the ones before it did', async () => {
+    const { made, read, outcome } = wire();
+    const came = outcome(read(FILE));
+    let answered = 0;
+    for (let ms = 0; ms < 42_000; ms += 1_000) {
+      // Each request's status as it asks, and a piece of its body 5 s later; then nothing. The
+      // last are 32 s apart: a wait each of those pieces started again would never end.
+      for (; answered < made.length; answered++) {
+        const each = made[answered];
+        each?.answer();
+        setTimeout(() => {
+          if (each?.init?.signal?.aborted === false) each.push('1');
+        }, 5_000);
+      }
+      expect(came()).toBe('waiting');
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    // 30 s after a request beside the first (asked at 7 s) brought that piece too: no later one
+    // brings more.
+    expect(came()).toBe('failed');
+  });
+
+  it('waits for a request that starts the file over slowly, beside one that stopped short of its end', async () => {
+    const { made, read, outcome } = wire();
+    const came = outcome(read(FILE));
+    /** One piece of the body a second. */
+    const pieces = async (request: number, count: number): Promise<void> => {
+      for (let i = 0; i < count; i++) {
+        await vi.advanceTimersByTimeAsync(1_000);
+        made[request]?.push('1');
+      }
+    };
+    made[0]?.answer();
+    await pieces(0, 36);
+    // Asked for again at 41 s.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(made).toHaveLength(2);
+    made[1]?.answer();
+    await pieces(1, 45);
+    expect(came()).toBe('waiting');
+    made[1]?.end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(came()).toEqual([200, '1'.repeat(45)]);
+  });
+
   it('gives a page that slept past the end of its wait that time again, for what came meanwhile', async () => {
     let slept = 0;
     const clock = performance.now.bind(performance);

@@ -146,7 +146,10 @@ interface Download {
  * the file calls the other off. Those beside it leave the browser's cache alone (`no-store`): one
  * that asks past it (`reload`) has the browser throw out what the first is still writing there, and
  * its answer would come for nothing.
- * `heard` hears each piece of a file as it comes, by whichever request; an error is none.
+ * `heard` hears more of a file come: its status, and each piece past the most of it any request
+ * before brought, those into the cache and those beside them counted apart. One that starts over
+ * brings nothing more until then, so answers that keep stopping are not heard for good. An error is
+ * none.
  */
 export function downloads(
   fetchImpl: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
@@ -159,6 +162,8 @@ export function downloads(
   const going = new Map<string, Download>();
   /** With `patient`, each file's request left going beside the one in `going`. */
   const slow = new Map<string, Download>();
+  /** The most of each file one request into the cache, and one beside it, has brought. */
+  const furthest = new Map<string, [number, number]>();
   /**
    * What `download` brings. With `patient`, one called off for another has not failed: that other,
    * or a later try, has the file.
@@ -194,7 +199,11 @@ export function downloads(
         each.get(url)?.stop.abort();
         each.delete(url);
       }
-      return kept ? undefined : brought(ask(url, 'reload'));
+      if (kept) return undefined;
+      // A file come whole is more of it, and what that one asks for counts from its start.
+      furthest.delete(url);
+      heard();
+      return brought(ask(url, 'reload'));
     });
     return Promise.race([gone, first]);
   };
@@ -212,10 +221,17 @@ export function downloads(
           }
           if (response.status === 404 || response.status === 410) throw new Gone(url);
           const reader = response.body?.getReader();
-          for (;;) {
-            heard();
+          const most = furthest.get(url) ?? [-1, -1];
+          furthest.set(url, most);
+          const kind = cache === 'no-store' ? 1 : 0;
+          for (let size = 0; ;) {
+            if (size > most[kind]) {
+              most[kind] = size;
+              heard();
+            }
             const piece = await reader?.read();
             if (piece === undefined || piece.done) return;
+            size += piece.value.length;
             download.heard = clock();
           }
         })
@@ -269,9 +285,9 @@ export interface LateCodeOptions {
   /** Whether a slow answer to a first request still counts, the later ones beside it (downloads). */
   readonly patient?: boolean;
   /**
-   * Hears each time more of the module has come: a piece of one of its files, all of them (its
-   * style sheets are asked for then, for the first time), or a style sheet, which is heard only
-   * once it is in.
+   * Hears each time more of the module has come: a piece of one of its files that no request
+   * before brought (downloads), all of them (its style sheets are asked for then, for the first
+   * time), or a style sheet, which is heard only once it is in.
    */
   readonly heard?: () => void;
   /**
