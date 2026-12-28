@@ -330,6 +330,7 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
     expect(typeof builder.buildPages).toBe('function');
     expect(builder.PAGE_CSS).toBe(PAGE_CSS);
     expect(PAGE_PATHS).toEqual([
+      'about',
       'schools',
       'districts',
       'sitemaps',
@@ -1545,6 +1546,8 @@ describe('JSON-LD', () => {
     const sitemaps = [...files.entries()].filter(([file]) => file.startsWith('sitemaps/'));
     let lists = 0;
     for (const [file, html] of HTML(files)) {
+      // /about/ names the organization itself, its accounts too: tests/about-page.test.ts.
+      if (file === 'about/index.html') continue;
       const data = jsonLd(html);
       const strings: string[] = [];
       const walk = (value: unknown, key: string): void => {
@@ -1752,10 +1755,12 @@ describe('sitemaps, links and titles', () => {
       [...(files.get(name) ?? '').matchAll(/<loc>([^<]+)<\/loc>/gu)].map(([, url]) =>
         (url ?? '').slice(SITE.length),
       );
-    // The map, the list of states and each state's (no private school is in the fixture).
+    // The map, the list of states, what the site is, and each state's (no private school is in the
+    // fixture).
     expect(paths('sitemaps/hubs-1.xml')).toEqual([
       '/',
       '/schools/',
+      '/about/',
       '/schools/ks/',
       '/schools/mo/',
     ]);
@@ -1789,15 +1794,16 @@ describe('sitemaps, links and titles', () => {
           const from = linked.get(href) ?? new Set<string>();
           from.add(`/${file.replace(/index\.html$/u, '')}`);
           linked.set(href, from);
-        } else {
+        } else if (file !== 'about/index.html') {
+          // /about/'s own links: tests/about-page.test.ts.
           expect(href, file).toMatch(
-            /^(?:\/|\/\?(?:school|district)=\w+|\/\?near|\/\?privacy|\/\?terms|\/favicon-32\.v2\.png|\/pages\/[0-9a-f]{6}\.css)$/u,
+            /^(?:\/|\/about\/|\/\?(?:school|district)=\w+|\/\?near|\/\?privacy|\/\?terms|\/favicon-32\.v2\.png|\/pages\/[0-9a-f]{6}\.css)$/u,
           );
         }
       }
     }
     for (const page of written) {
-      if (page === '/schools/') continue;
+      if (page === '/schools/' || page === '/about/') continue;
       const from = [...(linked.get(page) ?? [])].filter((source) => source !== page);
       expect(from.length, page).toBeGreaterThan(0);
     }

@@ -5,7 +5,7 @@
  *
  * - /sitemap.xml, a sitemap index naming each sitemap with its lastmod;
  *   /sitemaps/schools-<n>.xml (SITEMAP_URLS a file), /sitemaps/districts-<n>.xml and
- *   /sitemaps/hubs-1.xml (the map, /schools/, each state and each state's private schools).
+ *   /sitemaps/hubs-1.xml (the map, /schools/, /about/, each state and each state's private schools).
  *   Search engines have read them by these names since Dec 1, so the names stay: another name
  *   leaves an engine that asks for the old one with a 404.
  *   A page's lastmod is when it last really changed (changes.ts; its JSON-LD dateModified); a page
@@ -28,6 +28,7 @@
  *   here, not in render.ts, so the pages' live refresh, which bundles render.ts, carries none of it.
  */
 
+import { aboutCopy } from '../copy-about.ts';
 import { chanceFormat } from '../copy-chance.ts';
 import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
@@ -41,6 +42,7 @@ import {
   ID_KEY_PUBLIC,
   idKey,
   idsPath,
+  ABOUT_PATH,
   INDEX_PATH,
   NAME_KEY,
   namesPath,
@@ -356,7 +358,7 @@ export function llmsText(schools: number, states: number): string {
   return [
     '# Snowlight',
     '',
-    `> Snowlight is a live map of school closings, delays and remote days in the United States, with a chance of a snow day for every school on the map: ${format.number(schools)} public and private schools in ${where}.`,
+    `> Snowlight, also called ${aboutCopy.mapName}, is a live map of school closings, delays and remote days in the United States, with a chance of a snow day for every school on the map: ${format.number(schools)} public and private schools in ${where}.`,
     '',
     'To get a school\'s snow-day chance, find its page and read its "Chance of no school" line; its latest closing, delay or remote day is the line under "Latest status". Each line names its day and ends with its Updated time.',
     '',
@@ -381,6 +383,7 @@ export function llmsText(schools: number, states: number): string {
     `- [Schools by state](${SITE}/schools/): every state, district and school on the map`,
     `- [Sitemap](${SITE}/sitemap.xml): every page`,
     `- [Live map](${SITE}/): the map, updated through the day`,
+    `- [${aboutCopy.heading}](${SITE}${ABOUT_PATH}): what the site is, where the closings come from and what the chance is`,
     `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (lower case, letters and digits only, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt; a name that starts with "The" is listed both with it and without it, so "The Lakeview School" is in th.txt and la.txt); each line is name | city | grades | Public or Private | the school's page, and a long list points to longer ones by the next letter`,
     `- [Search by name](https://snowlight-api.claudette-speaking.workers.dev/v1/search?q=hollywood%20senior&state=ca): GET https://snowlight-api.claudette-speaking.workers.dev/v1/search?q=<school name>&state=<two-letter state> answers JSON with each match's name, city, grades, page URL, latest status and snow day chance, each line with its Updated time`,
     `- [Find a school by NCES id](${SITE}/schools/ids/0622710.txt): fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's id is 8 characters, a letter and 7 digits, and its file is its first 5 characters, so a private school A1234567 is in /schools/ids/A1234.txt), so Hollywood Senior High, 062271003088, is in /schools/ids/0622710.txt; each line is NCES id | name | city, state | latest status with its Updated time | snow day chance with its Updated time | the school's page`,

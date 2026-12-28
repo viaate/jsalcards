@@ -10,6 +10,7 @@
  * - one per district, with its past winters, listing every school of it; one per state, listing
  *   every district (and the public schools outside one), with its private schools on a list of
  *   their own; /schools/, listing every state: so every school page is linked from another page;
+ * - /about/, which says what the site is (about.ts);
  * - one plain-text list of names per state and the first two letters of a name
  *   (/schools/<st>/names/<ab>.txt, site-files.ts nameLists), so a tool finds a school's page by
  *   its name;
@@ -36,6 +37,7 @@ import { casedName, displayName } from '../text/names.ts';
 import { stateOfId } from '../text/school-names.ts';
 import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
+import { aboutKey, aboutPage } from './about.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
 import { PageChanges, shortKey } from './changes.ts';
@@ -65,7 +67,14 @@ import type {
   SchoolEntry,
   StateEntry,
 } from './render.ts';
-import { districtPath, INDEX_PATH, privatePath, schoolPath, statePath } from './slug.ts';
+import {
+  ABOUT_PATH,
+  districtPath,
+  INDEX_PATH,
+  privatePath,
+  schoolPath,
+  statePath,
+} from './slug.ts';
 import {
   idLists,
   llmsText,
@@ -662,6 +671,13 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     })
     .sort(byName);
 
+  const counts = { schools: schools.length, states: states.length };
+  const aboutModified = changes.see('about', ABOUT_PATH, {
+    status: null,
+    chance: null,
+    facts: aboutKey(counts),
+  });
+
   raw.keep?.(changes.file(), changes.changed);
 
   const writeSchool = (school: SchoolEntry): void => {
@@ -693,7 +709,9 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const hubs: SitemapPage[] = [
     { path: '/', modified: null },
     { path: INDEX_PATH, modified: null },
+    { path: ABOUT_PATH, modified: aboutModified },
   ];
+  write(fileOf(ABOUT_PATH), aboutPage(counts, aboutModified, css));
   write(fileOf(INDEX_PATH), indexPage(states, schools.length, css));
   let privateLists = 0;
   for (const state of states) {

@@ -1,8 +1,8 @@
 # School pages
 
 On the open site, every deploy also writes one plain HTML page for each school on the map, each
-district, each state and each state's private schools, with the sitemaps, `robots.txt` and
-`/llms.txt`, so search engines and AI tools can read and index each school on its own.
+district, each state and each state's private schools, with `/about/`, the sitemaps, `robots.txt`
+and `/llms.txt`, so search engines and AI tools can read and index each school on its own.
 
 ## What is built
 
@@ -15,11 +15,12 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it |
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
+| `/about/` | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
-| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map and the lists), the names search engines have read since Dec 1 |
+| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists and `/about/`), the names search engines have read since Dec 1 |
 | `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
-| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, the name lists and id files, and the credit request |
+| `/llms.txt` | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, the name lists and id files, and the credit request |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -201,12 +202,20 @@ while its page said it was closed for a power outage. So the open site now has:
   (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
   (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest
   private one 112,661 B. With them the site is 695,337,557 B in 166,537 files, under Pages' 1 GB.
-- **The way in for a person.** The front page's HTML holds two links (`index.html` `#links`, words
-  in `src/copy-front-links.ts`): `/schools/` and `/?how`. The menu shows those same elements as
-  its last rows. A person who opens a school's or a district's page goes on into the map. The
+- **The way in for a person.** The front page's HTML holds three links (`index.html` `#links`, words
+  in `src/copy-front-links.ts`): `/schools/`, `/?how` and `/about/`. The menu shows those same
+  elements as its last rows. A person who opens a school's or a district's page goes on into the map. The
   lists (`/schools/`, a state's, its private schools) keep everyone, wherever they came from: they
   say what is closed across a state, which the map says of no one place, and hold the button to
   `/?near`. Crawlers stay on every page (`CRAWLERS`).
+- **`/about/`** (`src/pages/about.ts`, words in `src/copy-about.ts`) says what Snowlight is, for a
+  person and for a search engine or an AI tool asked what "Snowlight Map" is. The build fills in the
+  count of schools; the hours the lists are read are held to `pipeline/snowlight/live/cadence.py`
+  by `web/tests/about-page.test.ts`. Its JSON-LD names the organization, with "Snowlight Map" as its
+  other name and our accounts on Instagram, TikTok and X as `sameAs`; the front page's `WebSite`
+  block gives that other name too. The menu's last row and the footer of each list (`/schools/`, a
+  state's, its private schools') lead to it. The 136,000 school and district pages do not, for the
+  bytes. It loads no script.
 - **One address per place** (`src/app/page-link.ts`). The map's own addresses all serve the same
   `index.html`, which names no canonical address. Once the app's services start, the page has
   exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,
@@ -242,7 +251,8 @@ first found the page saying something new:
   change, on the Sunday, and a winter break has none until its last day
   (`web/tests/pages-wait.test.ts`);
 - the school's or the district's own facts, by a new directory or a new standing file (its past
-  winters).
+  winters);
+- for `/about/`, its words or its count of schools.
 
 Each build keeps what it saw of every page in `web/.pages/seen.json` (5.4 MB for the 136,438
 pages of Dec 27; about 0.5 s of the build), and the next reads it. `preview.yml` carries it from
@@ -401,8 +411,8 @@ Nothing is written, and `robots.txt` stays `User-agent: *` / `Allow: /`, while t
 locked: the waitlist on (`VITE_WAITLIST_KIT_FORM`), the code screen in `web/index.html`
 (`lock-form`), a base path other than `/`, or a build without data. No page, name list, id file
 or `404.html` then (a missing address gets GitHub's own 404 page). The preview's check after the
-build fails a locked build that wrote any of them, and an open one with no `404.html` or whose
-school pages do not number the directory's schools.
+build fails a locked build that wrote any of them, and an open one with no `404.html` or
+`/about/`, or whose school pages do not number the directory's schools.
 
 ## Checking a page
 

@@ -2,6 +2,7 @@
  * The school pages' addresses (tools/school-pages.ts), each under the site's root and ending in
  * "/", as GitHub Pages serves a folder's index.html:
  *
+ *   /about/                            what the site is
  *   /schools/                          the list of states
  *   /schools/<st>/                     a state: its districts, and a link to its private schools
  *   /schools/<st>/private/             a state's private schools
@@ -46,6 +47,9 @@ function stateFolder(state: string): string {
 
 /** "/schools/". */
 export const INDEX_PATH = '/schools/';
+
+/** The page that says what the site is (about.ts). */
+export const ABOUT_PATH = '/about/';
 
 /** "/schools/ca/". */
 export function statePath(state: string): string {

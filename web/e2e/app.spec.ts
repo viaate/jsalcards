@@ -593,10 +593,15 @@ test.describe('with no data shipped', () => {
       await expect(menu.locator('.value:not(:empty)')).toHaveCount(0);
       expect(await menu.textContent()).not.toMatch(/not enough|no data/iu);
       await expectMenuGrid(menu, viewport.width >= 720 ? 40 : 44, where);
-      // Last, the page's own two links (index.html), in rows like About's.
+      // Last, the page's own links (index.html), in rows like About's.
       const links = menu.locator('#links a');
-      await expect(links).toHaveText([frontLinksCopy.schools, frontLinksCopy.how]);
+      await expect(links).toHaveText([
+        frontLinksCopy.schools,
+        frontLinksCopy.how,
+        frontLinksCopy.about,
+      ]);
       await expect(links.first()).toHaveAttribute('href', '/schools/');
+      await expect(links.last()).toHaveAttribute('href', '/about/');
       const about = await menu.getByRole('button', { name: copy.nav.about }).boundingBox();
       if (about === null) throw new Error('no box');
       for (const [n, link] of (await links.all()).entries()) {
@@ -656,7 +661,9 @@ test.describe('with no data shipped', () => {
       await button.click();
       await expect(menu).toBeVisible();
       await expect(menu.locator('h2')).toHaveText([copy.menu.today, copy.menu.kinds]);
-      await page.mouse.click(viewport.width - 60, viewport.height - 150);
+      // On the map, clear of the menu: on a phone it ends about 140 px from the foot of the screen.
+      const below = panel.y + panel.height + 16;
+      await page.mouse.click(viewport.width - 60, Math.max(viewport.height - 150, below));
       await expect(menu).toHaveCount(0);
 
       await page.waitForTimeout(500);

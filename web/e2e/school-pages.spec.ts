@@ -32,6 +32,7 @@ import { build, preview } from 'vite';
 import type { Plugin, PreviewServer } from 'vite';
 
 import { copy } from '../src/copy';
+import { aboutCopy } from '../src/copy-about';
 import { frontLinksCopy } from '../src/copy-front-links';
 import { nearCopy, pagesCopy } from '../src/copy-pages';
 import { chanceFormat } from '../src/copy-chance';
@@ -358,6 +359,38 @@ test.describe('the open site', () => {
     );
   });
 
+  test('the menu leads to /about/, which says what the site is with no script and fits a small phone', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      viewport: { width: 320, height: 568 },
+    });
+    const page = await context.newPage();
+    await page.goto(`${site}/`);
+    await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
+    const row = page.locator('aside.menu').getByRole('link', { name: frontLinksCopy.about });
+    await expect(row).toHaveAttribute('href', '/about/');
+    await row.click();
+    await expect(page).toHaveURL(`${site}/about/`);
+    await expect(page.locator('h1')).toHaveText(aboutCopy.heading);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await context.close();
+
+    const plain = await browser.newContext({ javaScriptEnabled: false });
+    const still = await plain.newPage();
+    await still.goto(`${site}/schools/`);
+    await still.locator('footer').getByRole('link', { name: copy.nav.about, exact: true }).click();
+    await expect(still).toHaveURL(`${site}/about/`);
+    await expect(still.locator('main')).toContainText(aboutCopy.what);
+    for (const line of [...aboutCopy.closings.lines, ...aboutCopy.chance.lines]) {
+      await expect(still.locator('main')).toContainText(line);
+    }
+    await still.locator('main').getByRole('link', { name: pagesCopy.schoolsByState }).click();
+    await expect(still).toHaveURL(`${site}/schools/`);
+    await plain.close();
+  });
+
   test("a school's guessed address: the 404 page says how to find it, and with a script opens the school in the map", async ({
     browser,
     request,
@@ -546,6 +579,7 @@ test('the locked site serves no school page, list, sitemap, llms.txt or 404 page
   request,
 }) => {
   for (const address of [
+    '/about/',
     '/schools/',
     EAST,
     '/sitemap.xml',

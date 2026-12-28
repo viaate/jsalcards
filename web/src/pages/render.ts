@@ -19,7 +19,7 @@ import type { Block } from './lines.ts';
 import { answeredDays, byCounty, countSays, firstPosted, LIST_WHOLE } from './posted.ts';
 import { postLine, rowSays, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, FirstPosted, PostedDays, Said, StatePosts, UnitPosts } from './posted.ts';
-import { INDEX_PATH, SITE } from './slug.ts';
+import { ABOUT_PATH, INDEX_PATH, SITE } from './slug.ts';
 import { tight } from './tight.ts';
 
 /** The iPhone app's golden check (ios/tools/gen-golden.mjs) takes the site's address from here. */
@@ -303,7 +303,7 @@ export const CRAWLERS =
   '/bot|crawl|spider|slurp|google|bing|gpt|claude|anthropic|perplexity|duckduck|yandex|baidu|meta-external/i';
 
 /** A whole page. `css` is the shared style sheet's address. */
-function page(frame: Frame, css: string): string {
+export function page(frame: Frame, css: string): string {
   const url = escapeHtml(`${SITE}${frame.path}`);
   const title = escapeHtml(frame.title);
   const crumbs = [
@@ -339,9 +339,11 @@ function page(frame: Frame, css: string): string {
           : `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
         `<main${frame.app === undefined ? ' class="list"' : ''}${frame.live?.attributes ?? ''}>${frame.body}</main>`,
         // The style sheet sets a list's footer apart; a school's and a district's page has dots.
+        // A list's leads to /about/ too; the 136,000 other pages leave it out, for the bytes.
         `<footer>${[
           link(INDEX_PATH, pagesCopy.schoolsByState),
           link('/', pagesCopy.liveMap),
+          ...(frame.app === undefined ? [link(ABOUT_PATH, copy.nav.about)] : []),
           link('/?privacy', pagesCopy.privacy),
           link('/?terms', pagesCopy.terms),
         ].join(frame.app === undefined ? ' ' : DOT)}</footer>`,
@@ -779,7 +781,7 @@ function smallLine(...parts: readonly (string | null)[]): string | null {
 }
 
 /** A row that opens a page: its name, a small line under it, and what stands at its right. */
-function row(path: string, name: string, small: string | null, right: string): string {
+export function row(path: string, name: string, small: string | null, right: string): string {
   return `<li><a href="${escapeHtml(path)}">${nameMarkup(name, small, right)}</a></li>`;
 }
 
@@ -787,7 +789,7 @@ function row(path: string, name: string, small: string | null, right: string): s
  * Rows in a list; "go" gives each the arrow of a row that opens another page. Safari takes a list
  * without bullets for no list, unless its role says so.
  */
-function rowList(rows: readonly string[], go: boolean): string {
+export function rowList(rows: readonly string[], go: boolean): string {
   return `<ul class="${go ? 'rows go' : 'rows'}" role="list">${rows.join('')}</ul>`;
 }
 
@@ -1094,7 +1096,7 @@ details details{margin-left:16px}
 summary:focus-visible{outline:0}
 .rows a:focus-visible,summary:focus-visible>span{outline:2px solid #fff;outline-offset:-2px}
 footer{margin-top:32px;padding-top:4px;border-top:1px solid #333;font-size:14px;color:#bbb}
-.list+footer{display:flex;flex-wrap:wrap;gap:0 clamp(8px,12vw - 30px,24px)}
+.list+footer{display:flex;flex-wrap:wrap;gap:0 clamp(8px,25vw - 84px,24px)}
 .list+footer a{color:#bbb;text-decoration:none}
 @media(hover:hover){.rows a:hover,summary>span:hover{background:#111}nav a:hover,footer a:hover{color:#fff}}
 `;

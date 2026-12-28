@@ -4,6 +4,7 @@
  * build reads this file (vite.config.ts), so the map's first script ships none of them. The same
  * rules hold here as in src/copy.ts, and `npm run lint:copy` reads this file as the site's copy.
  */
+import { aboutCopy } from './copy-about.ts';
 import { legalLinksCopy } from './copy-legal-links.ts';
 import { pagesCopy } from './copy-pages.ts';
 
@@ -12,4 +13,8 @@ export const frontLinksCopy = Object.freeze({
   schools: pagesCopy.schoolsByState,
   /** To /?how, the page that says where the chance comes from (copy-how.ts). */
   how: legalLinksCopy.how,
+  /** To /about/, the page that says what the site is (copy-about.ts). */
+  about: aboutCopy.heading,
+  /** The site's other name, for a search engine alone (index.html's WebSite block). */
+  mapName: aboutCopy.mapName,
 });

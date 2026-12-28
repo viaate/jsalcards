@@ -41,14 +41,16 @@ describe('renderHtmlCopy', () => {
     ).toEqual([
       ['/schools/', 'Schools by state'],
       ['/?how', 'How Snowlight guesses'],
+      ['/about/', 'What is Snowlight Map?'],
     ]);
-    // The site's name, for a search engine (schema.org WebSite), and nothing else of it.
+    // The site's name and its other one, for a search engine (schema.org WebSite), and nothing else.
     const ld =
       /<script type="application\/ld\+json">([\s\S]*?)<\/script>/u.exec(rendered)?.[1] ?? '';
     expect(JSON.parse(ld)).toEqual({
       '@context': 'https://schema.org',
       '@type': 'WebSite',
       name: copy.appName,
+      alternateName: 'Snowlight Map',
       url: 'https://snowlightmap.com/',
     });
   });

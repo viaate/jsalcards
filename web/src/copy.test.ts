@@ -25,6 +25,7 @@ import { themesCopy } from './copy-themes';
 import { shareCopy } from './copy-share';
 import { getCopy } from './copy-get';
 import { postCopy } from './copy-post';
+import { aboutCopy } from './copy-about';
 import { frontLinksCopy } from './copy-front-links';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
@@ -320,6 +321,10 @@ describe('house style rules', () => {
     expect(problems('In Safari, tap Share, then Add to Home Screen')).toEqual([]);
     expect(problems('Then tap Add to Home')).toContain('Title Case "Add"');
     expect(problems('Tap Shared')).toContain('Title Case "Shared"');
+    // What people call the site besides its name, whole: a map by another name is still a map.
+    expect(problems('It is also called Snowlight Map.')).toEqual([]);
+    expect(problems('Open the live Map')).toContain('Title Case "Map"');
+    expect(problems('Ask Snowlight Maps')).toContain('Title Case "Maps"');
   });
 
   it('keeps the capital of a proper noun that owns something, and only of a proper noun', () => {
@@ -4666,7 +4671,7 @@ ${aliases}
     // (src/copy-how.ts), and the mode switch's (src/copy-modes.ts), Flights mode's (src/copy-flights.ts)
     // and Flights trips' (src/copy-trips.ts), the school pages' and /?near's (src/copy-pages.ts),
     // the owner's post page's (src/copy-post.ts), and the front page's links'
-    // (src/copy-front-links.ts).
+    // (src/copy-front-links.ts), and the page /about/'s (src/copy-about.ts).
     expect(scanned.strings).toBe(
       strings.length +
         copyLeaves(chanceCopy).length +
@@ -4682,6 +4687,7 @@ ${aliases}
         copyLeaves(laterCopy).length +
         copyLeaves(postCopy).length +
         copyLeaves(frontLinksCopy).length +
+        copyLeaves(aboutCopy).length +
         copyLeaves(legalCopy).length +
         copyLeaves(legalLinksCopy).length +
         copyLeaves(howCopy).length +
