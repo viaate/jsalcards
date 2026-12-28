@@ -65,7 +65,7 @@ export const appPrivacyCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     section('If you play with friends', [
       'Call it is the game in the app. If you play it alone, nothing about it is sent to us. If you make a group or join one, our server keeps these for you:',
       [
-        'The name your group sees, and a color',
+        'The name you type or pick, and a color',
         'Your newest pick, and if you have looked at the others’ picks',
         'Your streak, your flakes, and how many of your picks were right',
         'The day you joined, and the last day the app checked in',
@@ -75,7 +75,7 @@ export const appPrivacyCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'The others in your group, 9 at most, see your name, your color, your streak, your flakes and how many picks were right. They can see your pick once they have made their own, or from 9 PM.',
       'Of the group we keep its time zone, the day it was made and, for about a week, a scrambled form of its invite code.',
       'We never get your school from this game. But the link you send to a friend says which school it is, so send it only to people you know. Our invite page reads that link on your friend’s device and does not send it to us.',
-      'Leave the group in the app, and we delete your part at once. If you do not, we delete it 60 days after the app last checked in, and every group ends on June 30.',
+      'Leave the group in the app, and we delete your name and the rest at once. If you do not, we delete it all 60 days after the app last checked in, and every group ends on June 30.',
       'Deleting the app does not take you out of a group at once. Leave the group first. If the app is already gone, ask the friend who made the group to remove you.',
       'If somebody is removed, we keep a scrambled code until the group ends, so that person cannot come back in. If we are the ones who remove somebody or change a name, we also note when, with a short code and no name.',
     ]),

@@ -108,7 +108,7 @@ const privacy: LegalDocument = {
               ],
               [
                 'You play Call it with friends in the iPhone app',
-                'The name your group sees and a color, your newest pick, your streak, your flakes, how many picks were right and the last day the app checked in. Not your school, and no account',
+                'The name you type or pick and a color, your newest pick, your streak, your flakes, how many picks were right and the last day the app checked in. Not your school, and no account',
                 'To show your group how everyone is doing',
               ],
               [
