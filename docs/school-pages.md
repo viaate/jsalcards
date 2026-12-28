@@ -20,7 +20,7 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 | `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists and `/about/`), the names search engines have read since Dec 1 |
 | `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
-| `/llms.txt` | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, the name lists and id files, and the credit request |
+| `/llms.txt` | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -35,12 +35,13 @@ Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.
 the directory gives it). Under the page's build time a person reads "The live map may be newer
 than this page."; how an AI tool asks for a new copy (`?t=`) is in `/llms.txt` alone
 (`LLMS_FRESH`). No page carries a credit, source or license line: the credit request is in
-`/llms.txt` alone (the owner's ruling of Nov 30).
+`/llms.txt` alone (the owner's ruling of Nov 30). `/about/` alone says where the closings and the
+chance come from, in general words and naming no list's owner: that question is what it is for.
 A school's page opens with its build time and that line; both are marked `data-nosnippet`, so a
 search engine's result never quotes them.
 
 While no school day is ahead in the predictions file (from a Friday's 7:30 AM until Sunday's first
-pass, on a holiday, in a break), there is no chance to say yet, and the page says when the next one
+pass, on some holidays, in a break), there is no chance to say yet, and the page says when the next one
 shows, as the school's and the district's panel do: "Monday’s chance of no school shows up here on
 Sunday.", or in the winter break "Most schools are on winter break. Snow day chances are back
 Sunday, Jan 3." The words are the panel's own (`app/chance.ts` `waitsForNextDay` and `waitLine`,
@@ -210,7 +211,7 @@ while its page said it was closed for a power outage. So the open site now has:
   `/?near`. Crawlers stay on every page (`CRAWLERS`).
 - **`/about/`** (`src/pages/about.ts`, words in `src/copy-about.ts`) says what Snowlight is, for a
   person and for a search engine or an AI tool asked what "Snowlight Map" is. The build fills in the
-  count of schools; the hours the lists are read are held to `pipeline/snowlight/live/cadence.py`
+  count of schools; the hours the closings are read are held to `pipeline/snowlight/live/cadence.py`
   by `web/tests/about-page.test.ts`. Its JSON-LD names the organization, with "Snowlight Map" as its
   other name and our accounts on Instagram, TikTok and X as `sameAs`; the front page's `WebSite`
   block gives that other name too. The menu's last row and the footer of each list (`/schools/`, a

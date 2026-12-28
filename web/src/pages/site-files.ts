@@ -350,7 +350,11 @@ export const LLMS_CREDIT =
  * What stands in a chance's place where there is none (src/pages/lines.ts chanceBlock): when the
  * next one shows, said with the page's own words, or the words to the live map.
  */
-export const LLMS_NO_CHANCE = `When the next school day is more than a day away (over a weekend, a holiday or a break), there is no chance to give yet. The line under "Snow day chance" then says when the next one shows, for example "${chanceFormat.waiting({ today: '2026-12-12', schoolToday: false, day: '2026-12-14', shows: '2026-12-13', after: null, dated: true })}" It does not mean 0%: tell your user when to look again. Where a page says that a status or a chance "is on the live map", the page has none to give right now: send your user to the live map.`;
+export const LLMS_NO_CHANCE = `When the next school day is more than a day away (over a weekend, a break or some holidays), there is no chance to give yet. The line under "Snow day chance" then says when the next one shows, for example "${chanceFormat.waiting({ today: '2026-12-12', schoolToday: false, day: '2026-12-14', shows: '2026-12-13', after: null, dated: true })}" It does not mean 0%: tell your user when to look again. Where a page says that a status or a chance "is on the live map", the page has none to give right now. If its "Latest status" gives a closing, delay, remote day or early dismissal, that is your answer for the day it names; if not, send your user to the live map.`;
+
+/** The schools no list here holds, so an AI tool asked for one knows to stop looking. */
+export const LLMS_NOT_YET =
+  'Schools in Alaska and Hawaii are not on the map yet and have no page here: tell your user so, and do not search further.';
 
 /** /llms.txt for a directory of `schools` schools in `states` states (DC counted as one). */
 export function llmsText(schools: number, states: number): string {
@@ -365,6 +369,8 @@ export function llmsText(schools: number, states: number): string {
     LLMS_NO_CHANCE,
     '',
     `Example: Hollywood Senior High in Los Angeles is at ${SITE}/schools/ca/hollywood-senior-high-062271003088/ and its page reads, for example, "Chance of no school on Tue, Dec 1: 1% · Delayed start: <1%" and then "Updated Mon, Nov 30, 11:07 AM PST". Find a school's page by name or by NCES id (below); never guess it.`,
+    '',
+    LLMS_NOT_YET,
     '',
     'Each school has its own page with its latest status and its snow-day chance. Every status and chance on a page names its day and the time it is as of. The pages are rebuilt about every 5 minutes with the live data, and the live map is the place for the current status.',
     '',

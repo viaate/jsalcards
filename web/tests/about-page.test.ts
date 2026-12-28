@@ -76,8 +76,25 @@ describe('the words of /about/', () => {
     expect(cadence).toContain('BOOSTED: Final = timedelta(minutes=5)');
     expect(cadence).toContain('CALM_FLOOR: Final = timedelta(minutes=30)');
     const said = aboutCopy.closings.lines.join(' ');
-    expect(said).toContain('every 5 minutes from 4 to 9 AM and from 6 to 11 PM');
+    // Each source is read by the clock where it is (cadence.py in_window).
+    expect(cadence).toContain('local = now.astimezone(ZoneInfo(zone)).time()');
+    expect(said).toContain('every 5 minutes from 4 to 9 AM and from 6 to 11 PM local time.');
     expect(said).toContain('about every 30 minutes');
+  });
+
+  it('says only what is true of the whole site, its hand-set statuses and its Flights part included', () => {
+    const said = lines.join(' ');
+    // The admin sets a status by hand (docs/live.md, "Manual statuses"); a visitor cannot.
+    expect(said).toContain('Visitors can’t send in closings, so Snowlight is not crowdsourced.');
+    expect(said).not.toMatch(/nobody/iu);
+    // The map's Flights shows airports in both states: it is their schools that are missing.
+    const { airports } = JSON.parse(read('web/public/flights/airports.json')) as {
+      airports: unknown;
+    };
+    const known = JSON.stringify(airports);
+    for (const code of ['HNL', 'ANC']) expect(known).toContain(`"${code}"`);
+    expect(said).toContain('Schools in Alaska and Hawaii are not on the map yet.');
+    expect(said.match(/Alaska/gu)).toHaveLength(1);
   });
 
   it('names the accounts the posts go out from (docs/social.md, social/zernio/accounts.mjs)', () => {

@@ -32,6 +32,7 @@ import {
   LLMS_CREDIT,
   LLMS_FRESH,
   LLMS_NO_CHANCE,
+  LLMS_NOT_YET,
   LLMS_NO_GUESS,
   LLMS_TELL,
   LOCKED_ROBOTS,
@@ -1418,7 +1419,12 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     // What a page says where it has no chance to give, in the page's own words.
     expect(llms).toContain(`\n${LLMS_NO_CHANCE}\n`);
     expect(LLMS_NO_CHANCE).toBe(
-      'When the next school day is more than a day away (over a weekend, a holiday or a break), there is no chance to give yet. The line under "Snow day chance" then says when the next one shows, for example "Monday’s chance of no school shows up here on Sunday." It does not mean 0%: tell your user when to look again. Where a page says that a status or a chance "is on the live map", the page has none to give right now: send your user to the live map.',
+      'When the next school day is more than a day away (over a weekend, a break or some holidays), there is no chance to give yet. The line under "Snow day chance" then says when the next one shows, for example "Monday’s chance of no school shows up here on Sunday." It does not mean 0%: tell your user when to look again. Where a page says that a status or a chance "is on the live map", the page has none to give right now. If its "Latest status" gives a closing, delay, remote day or early dismissal, that is your answer for the day it names; if not, send your user to the live map.',
+    );
+    // A school no list holds: an answer, not a search without end.
+    expect(llms).toContain(`\n${LLMS_NOT_YET}\n`);
+    expect(LLMS_NOT_YET).toBe(
+      'Schools in Alaska and Hawaii are not on the map yet and have no page here: tell your user so, and do not search further.',
     );
     expect(llms).toContain('a name that starts with "The" is listed both with it and without it');
     expect(LLMS_NO_GUESS).toBe(

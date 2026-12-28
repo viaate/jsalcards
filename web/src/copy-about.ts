@@ -3,7 +3,9 @@
  * and for a search engine or an AI tool asked what "Snowlight Map" is. Only the build reads this
  * file (the page itself, the lists' footers and the front page's link to it), so no script the site
  * ships carries it. The same rules hold here as in src/copy.ts, and `npm run lint:copy` reads this
- * file as the site's copy (scripts/check-copy.mjs COPY_MODULES).
+ * file as the site's copy (scripts/check-copy.mjs COPY_MODULES), with one exception, which is what
+ * this page is for: it says where the closings and the chance come from, in general words and
+ * naming no list's owner. None of the school pages says it (docs/school-pages.md).
  *
  * Every sentence is a fact of the code (tests/about-page.test.ts names where each number is from):
  * what is read and how often, docs/live.md; what the chance is made from, docs/predict.md and the
@@ -37,17 +39,17 @@ export const aboutCopy = /* @__PURE__ */ deepFreeze({
   closings: {
     heading: 'Where the closings come from',
     lines: [
-      'Television stations, school systems and states post lists of closings. Snowlight reads those lists and shows the closings on the map.',
-      'Nobody sends in reports, so Snowlight is not crowdsourced.',
-      'Snowlight checks most lists every 5 minutes from 4 to 9 AM and from 6 to 11 PM. It checks that often all day where a weather alert could close schools. At other times it checks about every 30 minutes.',
-      'Some closings can be missing. Not every school is on a list that Snowlight can read.',
+      'TV stations, school systems and states post closings on their websites. Snowlight reads those sites and shows the closings on the map.',
+      'Visitors can’t send in closings, so Snowlight is not crowdsourced.',
+      'Snowlight checks most sites every 5 minutes from 4 to 9 AM and from 6 to 11 PM local time. It checks that often all day where a weather alert could close schools. At other times it checks about every 30 minutes.',
+      'Some closings can be missing. Not every school posts its closings where Snowlight can read them.',
     ],
   },
   chance: {
     heading: 'What the snow day chance is',
     lines: [
-      'The chance is Snowlight’s guess that a school has no school that day. A 30% chance means about 3 in 10 days like it have no school.',
-      'It is made from winter weather alerts and the National Weather Service forecast. It also uses what schools did on days like it in past winters.',
+      'The chance is Snowlight’s guess of how likely it is that a school has no school that day. A 30% chance means about 3 in 10 days like that have no school.',
+      'It is made from winter weather alerts and the National Weather Service forecast. It also uses what schools did on days like that in past winters.',
       'A guess is not your school’s word, so always check with your school.',
       'On weekends, holidays and breaks there is often no chance yet. Your school’s page then says when the next one shows.',
     ],
@@ -56,7 +58,7 @@ export const aboutCopy = /* @__PURE__ */ deepFreeze({
     heading: 'How to find your school',
     lines: [
       'On the live map, type your school, city or ZIP code. Or pick your state from the list.',
-      'Alaska and Hawaii are not on the map yet.',
+      'Schools in Alaska and Hawaii are not on the map yet.',
     ],
   },
   accounts: { heading: 'Our accounts' },
