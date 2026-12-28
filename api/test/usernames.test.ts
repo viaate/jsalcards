@@ -678,6 +678,79 @@ describe('a name typed for friends to see', () => {
     assert.deepEqual(missed, []);
   });
 
+  it('refuses a listed word in the letters only a shown name can have, or with others put for them', () => {
+    const terms = [...BLOCKLIST.substring, ...BLOCKLIST.token].filter((t) => t.length <= 18);
+    const whole = new Set<string>(BLOCKLIST.token);
+    const between = (what: string) => new RegExp(`(?<=[^aeiouy])${what}(?=[^aeiouy])`);
+    const tricks: Record<string, (t: string) => string> = {
+      'a capital I for an l': (t) => t.replace('l', 'I'),
+      'capital Is for all of them': (t) => t.replaceAll('l', 'I'),
+      // A word that has a z, v or x of its own is not read with that one for another letter.
+      'z for s': (t) => (t.includes('z') ? t : t.replaceAll('s', 'z')),
+      'v for u': (t) => (/[vz]/.test(t) ? t : t.replace(between('u'), 'v')),
+      'vv for w': (t) => t.replaceAll('w', 'vv'),
+      'qq for gg': (t) => t.replaceAll('gg', 'qq'),
+      '6 for b': (t) => (t.includes('z') ? t : t.replace('b', '6')),
+      'cc for ck': (t) => t.replace(/(?<=[aeiou])ck$/, 'cc'),
+      // (assess is a word of its own)
+      'an s after a whole word': (t) => (whole.has(t) && !t.endsWith('es') ? `${t}s` : t),
+      'a z after it': (t) => (whole.has(t) ? `${t}z` : t),
+    };
+    const missed = Object.entries(tricks).flatMap(([trick, turn]) =>
+      terms.flatMap((term, i) => {
+        const typed = turn(term);
+        return typed !== term && say(`Sam ${typed}`.slice(-20)) === null ? [`${trick} #${i}`] : [];
+      }),
+    );
+    assert.deepEqual(missed, []);
+  });
+
+  it('refuses a listed word with its vowel left out, or a mark, a space, an x or a 2 in its place', () => {
+    const missed: string[] = [];
+    let words = 0;
+    BLOCKLIST.substring.forEach((term, i) => {
+      const parts = /^([^aeiouxy]+)[aeiou]([^aeioux]+)$/.exec(term);
+      if (parts === null || term.length < 4) return;
+      words++;
+      const [, a, b] = parts;
+      for (const hole of ['', '.', '-', "'", '_', ' ', 'x', '2'])
+        for (const typed of [`${a}${hole}${b}`, `Sam ${a}${hole}${b}`, `${a}${hole}${b} 07`])
+          if (say(typed) === null) missed.push(`#${i} with "${hole}"`);
+      // The admin's allowed words let one through, for initials that read so (a longer one may start with another).
+      if (term.length === 4 && say(`${a}${b}`, { allow: [`${a}${b}`] }) !== null)
+        missed.push(`#${i} allowed`);
+    });
+    assert.ok(words > 25, `${words}`);
+    assert.deepEqual(missed, []);
+    // Initials and names that only look like it.
+    for (const typed of [
+      'J.P.',
+      'T.J. Smith',
+      'D.Chen',
+      'B.Styles',
+      'N.Desai',
+      'H-Kerr',
+      'MJ',
+      'DC Kid',
+      'BTS Fan',
+      'DVD',
+    ])
+      assert.equal(say(typed), null, typed);
+    for (const typed of [
+      'Ian',
+      'Isla',
+      'ANAIS',
+      'Liz',
+      'Ezra',
+      'Vivian',
+      'Izzy',
+      'Rocco',
+      'Lil Zach',
+      'Dickens-Lee',
+    ])
+      assert.equal(say(typed), null, typed);
+  });
+
   it('refuses the reserved words, the admin’s words, addresses and ways to be written to', () => {
     // One letter is too short, and a word of the list can be all digits.
     for (const word of BLOCKLIST.reserved) assert.notEqual(say(word), null, word);
@@ -706,6 +779,20 @@ describe('a name typed for friends to see', () => {
       'snap sam07',
       'ig sam',
       'Discord Sam',
+      'snow. net',
+      'snow .org',
+      'snowdotcom',
+      'snow.c0m',
+      'snow.club',
+      'sam at gmail',
+      'https snow',
+      'AddMe Sam',
+      'textme',
+      'InstaSam07',
+      '1nsta sam',
+      'mysnapchat',
+      'Tik Tok Sam',
+      'hit me up',
     ])
       assert.equal(say(typed), 'name_blocked', typed);
     for (const typed of [
@@ -721,6 +808,15 @@ describe('a name typed for friends to see', () => {
       'Kiki',
       'Big Sam',
       'Igor',
+      'J.Page',
+      'J. Ly',
+      'T.Le',
+      'Constance',
+      'Winstar',
+      'WWWWW WWWWW',
+      'Dotty',
+      'Me Me',
+      'Sam 16',
     ])
       assert.equal(say(typed), null, typed);
   });
@@ -738,6 +834,24 @@ describe('a name typed for friends to see', () => {
     for (const typed of ['Zoë C', 'Zoë', 'Zoe B 2', 'Bee Zo'])
       assert.notEqual(nameOf(typed).key, key, typed);
     assert.notEqual(nameOf('Sam 2').key, nameOf('Sam 22').key);
+    // An l looks like an i, and a 1 like both, but one more of them is another name.
+    for (const [one, two] of [
+      ['Will', 'WiIl'],
+      ['Will', 'Wi11'],
+      ['Mila', 'Mi1a'],
+      ['Mia', 'M1a'],
+      ['Ella', 'E1la'],
+    ] as const)
+      assert.equal(nameOf(one).key, nameOf(two).key, `${one} ${two}`);
+    for (const [one, two] of [
+      ['Mia', 'Mila'],
+      ['Kyle', 'Kylie'],
+      ['Elle', 'Ellie'],
+      ['Al', 'Ali'],
+      ['Ian', 'Lilian'],
+      ['Lee', 'Lillie'],
+    ] as const)
+      assert.notEqual(nameOf(one).key, nameOf(two).key, `${one} ${two}`);
     assert.notEqual(nameOf('Sam 2').key, nameOf('Sam').key);
   });
 });
@@ -921,6 +1035,8 @@ describe('speed', () => {
       let digits = 0;
       return n.replace(/\d/g, (d) => (++digits > 4 ? 'l' : d)).replaceAll('_', ' ');
     })
+    // And with a capital I and a z, which are read once more each.
+    .flatMap((n) => [n, n.replace(/[li]/, 'I').replace(/s|a/, 'z').replaceAll(' ', '-')])
     .filter((n) => typeof shownName(n) !== 'string');
 
   it('checks a name typed for friends as fast, and a fresh isolate’s first one with all its made-up names under 5 ms', () => {

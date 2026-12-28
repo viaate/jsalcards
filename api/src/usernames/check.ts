@@ -47,7 +47,8 @@
  *
  * A name typed for a group of friends to see (shownName, shownNameBlocked; src/friends.ts) has a
  * form of its own (2-20 of letters, with accents too, digits, spaces and a few marks) and goes
- * through the same lists and readings, its spaces and marks read as underscores.
+ * through the same lists and readings, its spaces and marks read as underscores, and through a few
+ * more (shownReadings, vowelLeftOut) for what capitals and marks can hide.
  *
  * CPU budget (the free Workers plan gives 10 ms per request): the file's lists
  * compile into an Aho-Corasick automaton and a trie over letter runs once per
@@ -1042,6 +1043,7 @@ function warmUp(): void {
     if (round % 6 === 0)
       extra = { substring: terms(), token: terms(), allow: terms(), raw: ['1312'] };
     for (const name of WARM_UP) checkUsername(name, { adminName: 'warm_up', extra });
+    shownNameBlocked(shownName('Zoë Ili-Ann 07') as ShownName, extra);
   }
   extraByKey.clear();
 }
@@ -1244,7 +1246,7 @@ export interface ShownName {
   readonly name: string;
   /** The same in small letters without accents, its spaces and marks where they were. */
   readonly plain: string;
-  /** What two names are compared by: usernameSkeleton, where a 2 (no letter's look-alike) stays a 2. */
+  /** What two names are compared by (sameAs). */
   readonly key: string;
 }
 
@@ -1257,12 +1259,22 @@ const MAX_TYPED = 100;
 /** Letters that Unicode does not take apart into a plain one and an accent. */
 const STROKED: Readonly<Record<string, string>> = { ø: 'o', ł: 'l', đ: 'd', ð: 'd', ı: 'i' };
 
-/** A web address: a dot and a common ending, "dot" said for it, or www or com as a part of its own. */
-const ADDRESS =
-  /(?:\.| dot )(?:app|be|biz|ca|cc|co|edu|ee|gg|gov|info|io|link|live|ly|me|net|org|shop|site|store|to|tv|uk|us|xyz)\b|\b(?:www|com)\b/;
-/** "Add me on ...": a service people are found on, a name on snap, or "add me" and its kin, each as whole parts. */
+/**
+ * A web or email address (the marks but the dot read as spaces): a dot and a common ending ("J.Page" and "J. Ly" are
+ * people), "dot" said for it, or one of the words only an address has.
+ */
+const ENDINGS =
+  'ai|app|be|bio|biz|ca|cc|chat|club|co|edu|ee|fun|games?|gg|gov|info|io|link|live|lol|ly|me|net|online|org|page|shop|site|store|to|top|tv|uk|us|vip|win|world|xyz';
+const ADDRESS = new RegExp(
+  `(?:[a-z0-9]{2}\\.| dot )(?:${ENDINGS})\\b|\\bt\\.me\\b|(?:\\. ?|dot ?)(?:gg|io|net|org|tv|xyz)\\b` +
+    '|(?:\\b|dot)c[o0]m\\b|\\bwww(?!w)|\\bhttps?\\b|gmail|hotmail|icloud',
+);
+/**
+ * "Add me on ...": a chat app, "add me" and its kin as whole parts or in one word at a part's start, or a name on snap.
+ * The digits beside letters are read as letters for it too.
+ */
 const CONTACT =
-  /(?:^|_)(?:discord|facebook|hmu|ig|insta|instagram|kik|snapchat|telegram|tiktok|whatsapp|on_snap|snap_[^_]+|(?:add|dm|follow|message|msg|snap|text)_me)(?:_|$)/;
+  /discord|facebook|instagram|insta(?:_|$)|(?:^|_)insta(?![ln])|snapchat|telegram|tik_?tok|whats_?app|(?:^|_)(?:addme|dmme|followme|textme|(?:hit_me_up|hmu|ig|kik|on_snap|snap_[^_]+|(?:add|dm|follow|message|msg|pm|snap|text|txt)_?me)(?:_|$))/;
 
 /**
  * A name typed for a group of friends to see, tidied, or what is wrong with its form. Letters (with
@@ -1288,24 +1300,126 @@ export function shownName(typed: string): ShownName | ShownProblem {
   if (name.length < MIN_SHOWN || name.length > MAX_SHOWN) return 'name_length';
   if (plain.replace(/[^a-z]/g, '').length < 2 || plain.replace(/\D/g, '').length > MAX_SHOWN_DIGITS)
     return 'name_chars';
-  return { name, plain, key: plain.split('2').map(usernameSkeleton).join('2') };
+  return { name, plain, key: sameAs(plain) };
+}
+
+/**
+ * What two shown names are compared by: usernameSkeleton's rule, but a 2, which looks like no letter, stays a 2, and
+ * an l or 1 beside an i is a letter of its own, since Mia and Mila, or Kyle and Kylie, are two people.
+ */
+function sameAs(plain: string): string {
+  const letters = [...plain].map((c) => (c === '1' ? c : (LEET[c] ?? c))).join('');
+  const alone = letters.replace(/[^a-z12]/g, '').replace(/1*l1*/g, 'l');
+  return alone.replace(/([^2])\1+/g, '$1').replace(/[l1]/g, 'i');
+}
+
+/** Letters between two consonants, where a vowel should stand (shxt) or a v stands for a u. */
+const X_OR_2 = /(?<=[b-df-hj-np-tvwxz])[x2](?=[b-df-hj-np-tvwxz])/g;
+const V_FOR_U = /(?<=[b-df-hj-np-tvwxz])v(?=[b-df-hj-np-tvwxz])/g;
+/** A mark inside a word (sh.t), but not one of initials (J.P.). */
+const MARK_INSIDE = /(?<=[a-z]{2})[-'._](?=[a-z])|(?<=[a-z])[-'._](?=[a-z]{2})/g;
+
+/**
+ * A shown name (small letters) as the lists read it, in every way the eye takes it: as typed; with a capital I as
+ * the l it looks like beside small letters (a username has no capitals); and then with the letters people
+ * put for others: z for s, v for u, vv for w, qq for gg, 6 for b, and cc for ck at the end.
+ */
+function shownReadings({ name, plain }: ShownName): string[] {
+  const small = /[a-z]/.test(name);
+  const asL = [...plain].map((c, i) => (small && name[i] === 'I' ? 'l' : c)).join('');
+  const meant = asL
+    .replace(/vv/g, 'w')
+    .replace(V_FOR_U, 'u')
+    .replace(/z/g, 's')
+    .replace(/qq/g, 'gg')
+    .replace(/6(?=[a-z])|(?<=[a-z])6/g, 'b')
+    .replace(/(?<=[aeiou])cc(?![a-z])/g, 'ck');
+  return [...new Set([plain, asL, meant])];
+}
+
+/** A word of the list with a vowel left out: its only one, or the first of several when 4 letters or more stay. */
+function withoutVowel(term: string): string[] {
+  const vowels = term.replace(/[^aeiou]/g, '').length;
+  const rest = term.replace(/^([^aeiou]+)[aeiou]+(?=.)/, '$1');
+  return vowels > 0 && rest !== term && rest.length >= (vowels === 1 ? 3 : 4) ? [rest] : [];
+}
+
+/** The file's words once more, for a shown name: the whole-token ones with an s or z after them, and those with a vowel left out. */
+interface ShownLists {
+  readonly plurals: Compiled;
+  readonly bare: ReadonlySet<string>;
+  /** The start of a part that is one of `bare` and all consonants. */
+  readonly bareStart: RegExp;
+}
+
+let shownLists: ShownLists | null = null;
+
+/** Compiled once, by the Worker at startup (prepareBlocklist). */
+function forShown(): ShownLists {
+  if (shownLists !== null) return shownLists;
+  const { substring, token } = BLOCKLIST;
+  const long = token.filter((term) => term.length > 4);
+  const bare = [...substring, ...long].flatMap(withoutVowel);
+  const consonants = bare.filter((word) => !/[aeiouy]/.test(word));
+  shownLists = {
+    plurals: compileLists({
+      substring: [],
+      token: token.flatMap((term) => [`${term}s`, `${term}z`]),
+      allow: [],
+    }),
+    bare: new Set(bare),
+    bareStart: new RegExp(`^(?:${consonants.join('|')})`),
+  };
+  return shownLists;
+}
+
+/**
+ * A listed word without its vowel, also with a mark, an x or a 2 in the vowel's place: as a part of the name or a
+ * few parts together, and at the start of a longer one when it is all consonants (D.Chen is no such word). An
+ * allowed word lets through what it is the whole of.
+ */
+function vowelLeftOut(reading: string, allowed: readonly string[]): boolean {
+  const { bare, bareStart } = forShown();
+  const parts = reading
+    .replace(X_OR_2, '')
+    .replace(MARK_INSIDE, '')
+    .split(/[-'._ ]+/);
+  return parts.some((part, i) => {
+    let joined = '';
+    return (
+      (bareStart.test(part) && !allowed.includes(part)) ||
+      parts.slice(i).some((next) => bare.has((joined += next)) && !allowed.includes(joined))
+    );
+  });
 }
 
 /**
  * Whether a shown name is refused: a listed or reserved word in any reading a username gets (a space
  * or a mark is the part break an underscore is there, so a word split over parts is read joined
- * too), a web address, or a way to be written to. The two rules about accounts are not asked here:
- * the admin's login name, which is a common first name, and player_<number>.
+ * too) or a shown name gets besides (shownReadings), a web address, or a way to be written to. The two
+ * rules about accounts are not asked here: the admin's login name, which is a common first name, and
+ * player_<number>.
  */
 export function shownNameBlocked(shown: ShownName, extra: ExtraTerms = {}): boolean {
   if (ADDRESS.test(shown.plain.replace(/[-'_ ]+/g, ' '))) return true;
   const text = shown.plain.replace(/[-'._ ]+/g, '_');
-  if (CONTACT.test(text)) return true;
+  if (
+    CONTACT.test(text) ||
+    CONTACT.test(text.replace(/(?<=[a-z])\d|\d(?=[a-z])/g, (d) => LEET[d] ?? d))
+  )
+    return true;
   const lists = file();
-  const seen = see(text);
-  const layers: Layer[] = [{ lists: lists.lists }, { lists: compiledExtra(extra) }];
-  const hits = hitsIn(seen, layers);
-  return reservedIn(seen, hits, lists, null) || blockedIn(seen, hits, layers) !== null;
+  const layers: Layer[] = [
+    { lists: lists.lists },
+    { lists: forShown().plurals },
+    { lists: compiledExtra(extra) },
+  ];
+  return shownReadings(shown).some((reading) => {
+    if (vowelLeftOut(reading, extra.allow ?? [])) return true;
+    const seen = see(reading.replace(/[-'._ ]+/g, '_'));
+    const hits = hitsIn(seen, layers);
+    return reservedIn(seen, hits, lists, null) || blockedIn(seen, hits, layers) !== null;
+  });
 }
 
 /**
