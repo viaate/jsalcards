@@ -46,6 +46,17 @@ pull the panel, on the open Duo; afterwards the arrow must still come and go.
    README's list of open points, so that nobody takes those points for proven.
 6. Then the install: as soon as 1 to 4 are done and the phone can be reached, no need to wait for January 2. Tell the main chat when it is on, with the day and time it stops opening.
 
+**03:15Z: I looked at all 20 pictures. The screen is right. Five small things, please before the install, in one commit (then the UI run you do anyway):**
+1. **The own school's marker is too big far out.** Over the whole country its disc and glow cover a whole state of closings. From zoom 9 down to zoom 5 let it shrink smoothly: dot 16 to 9 pt,
+   white ring 3 to 2 pt, the light look's disc and the dark look's glow to nothing at zoom 5 (a small shadow or a thin dark edge may stay so that it is found). Near by nothing changes.
+2. **The name over the marker leaves far out too,** on the open Duo and the iPad as well: gone below zoom 6.5, faded over half a zoom. The card or the row says the name. It comes back on the way in.
+3. **The credit is one line at rest too,** wherever it fits (the closed Duo and the 18 Pro both have the room, since no arrow stands there at rest). Its ground a bit denser, so that no town's name shows
+   through its letters (closed Duo at rest: "Synthetic Town" ran through it). This changes PLAN.md line 154.
+4. **"Pick your school" doesn't look like something to tap.** Give the row the chevron "Why 41%" and "Map" have, at the right edge, same color. The whole row stays the button.
+5. **Pictures "Saved schools" and "No school picked" lack the gray dots** because those tour pages start without them. Start them with the dots, so that the owner doesn't think they are missing, and
+   replace the changed pictures on the page.
+Measure 1 and 2 with the marker's test you have (marker on its school at every zoom on the way out and in), and look at the country in both looks.
+
 **Try first on the phone after the install:** a slow drag, a throw and a pinch of My School's map, and of the whole country. The pinch was the slowest thing in the simulator
 (18 to 34 ms a frame) and could not be judged there.
 Nobody can wake you from the main chat, so don't end your turn to wait for anything here. When a step is built, send the main chat a message with the commit, what was tested and what was not;
