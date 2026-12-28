@@ -1692,6 +1692,11 @@ describe('the page How Snowlight guesses', () => {
     expect(said).toContain(
       'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. How often storms come does not change these. A district’s habit does, but not on a cold warning day. On a day with an advisory there, the forecast can still change the chance.',
     );
+    // The two states with starts of their own (pipeline config own_part.state_level): how often
+    // the alerts come moves none of them.
+    expect(said).toContain(
+      'Ohio and North Dakota start some days from their own lists too. In Ohio, days with a winter advisory start higher. In North Dakota, days with a winter advisory or a storm warning start lower. How often storms come does not change these.',
+    );
     // So the first sentence of the section does not speak for every state.
     expect(said[0]).toContain(
       'In most states, every district starts at the same chance for the same kind of day.',
