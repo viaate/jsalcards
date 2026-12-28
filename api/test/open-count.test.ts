@@ -252,7 +252,12 @@ describe('the day’s limit for all keys together', () => {
     const r = await ask(people[0]!, SCHOOL, at + 2 * MINUTE);
     assert.deepEqual([r.status, r.body.error, r.rows[1]], [429, 'all_used_today', 0]);
     assert.equal(r.body.retry_after, 12 * 3600 - 120);
-    assert.match(r.body.message, /This one was not counted\.$/);
+    const said = 'That starts over at 00:00 UTC. This one was not counted.';
+    assert.equal(r.body.message, `All keys together used up today's calls. ${said}`);
+    // The searches have a sum of their own, and their own word for it.
+    const last = people.find((_, n) => finds[n]!.status !== 200)!;
+    const find = await ask(last, FIND, at + 2 * MINUTE);
+    assert.equal(find.body.message, `All keys together used up today's searches. ${said}`);
     assert.equal((await ask(people[0]!, SCHOOL, '2027-01-12T00:00:00Z')).status, 200);
   });
 });
@@ -326,7 +331,7 @@ describe('what is counted', () => {
     assert.equal(direct.refusal(await held(), 'question', 1, now), null);
   });
 
-  it('is not counted when the key went away while the answer was made', async () => {
+  it('is not counted, and not given, when the key went away while the answer was made', async () => {
     const now = ms('2027-01-14T13:00:00Z');
     const day = async () => (await dayOf('2027-01-14')).asks as number;
     for (const [sql, code] of [
@@ -340,12 +345,17 @@ describe('what is counted', () => {
       const hash = createHash('sha256').update(who.key).digest('base64url');
       const held = (await direct.lookUp(env, hash, now))!;
       const before = await day();
+      // The same key in a plan without a limit, where nothing is counted.
+      const free = { ...held, has: { ...held.has, calls: null, finds_a_day: null } };
+      const none = await direct.count(env, free, hash, 'question', 1, now);
+      assert.deepEqual(none, { used: 0, finds: 0 });
       await api.sql(sql, who.userId);
-      await assert.rejects(
-        () => direct.count(env, held, hash, 'question', 1, now),
-        (error: OpenError) => error.code === code,
-        sql,
-      );
+      for (const which of [held, free])
+        await assert.rejects(
+          () => direct.count(env, which, hash, 'question', 1, now),
+          (error: OpenError) => error.code === code,
+          sql,
+        );
       assert.equal((await rowOf(who))?.used ?? 0, 0, sql);
       assert.equal(await day(), before, sql);
     }

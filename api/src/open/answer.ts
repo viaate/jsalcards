@@ -6,7 +6,7 @@
  * both in the directory's order: nothing is searched, and only the names an answer shows are cut
  * out of their columns.
  *
- * "No report" is never "open": a school no list named is `no_report`, a day our lists can't know
+ * "No report" is never "open": a school no list named is `no_report`, a day we can't say anything of
  * yet is `too_early`, and `not_known` says so in words.
  */
 
@@ -197,7 +197,7 @@ export function readAtOf(file: ClosingsFile): number {
   return at;
 }
 
-/** When it was read, how old that is, when the next reading is due, and what nobody knows. */
+/** When it was read, how old that is, when the next reading is due, and what we do not know. */
 function footer(asked: Asked, noReport: string, link: string) {
   const readAt = readAtOf(asked.file);
   const age = Math.max(0, Math.floor((asked.now - readAt) / 1000));
@@ -213,7 +213,7 @@ function footer(asked: Asked, noReport: string, link: string) {
     not_known: [
       noReport,
       'We do not know holidays or breaks.',
-      ...early.map(([day, from]) => `Nobody can know ${day} yet. Ask again on ${from}.`),
+      ...early.map(([day, from]) => `We do not know ${day} yet. Ask again on ${from}.`),
     ],
     credit: CREDIT,
     link,

@@ -172,7 +172,7 @@ describe('one school', () => {
     assert.doesNotMatch(JSON.stringify(none.days), /open/);
   });
 
-  it('of a day that nobody can know yet says from when', () => {
+  it('of a day that is too early says from when', () => {
     // Friday noon: Monday's closings start to be read on Sunday.
     const friday = Date.parse('2027-01-15T12:00:00-05:00');
     const at = (read: string, now = friday) =>
@@ -190,7 +190,7 @@ describe('one school', () => {
     });
     assert.equal(
       answer.not_known.at(-1),
-      'Nobody can know 2027-01-18 yet. Ask again on 2027-01-17.',
+      'We do not know 2027-01-18 yet. Ask again on 2027-01-17.',
     );
     const sunday = Date.parse('2027-01-17T12:00:00-05:00');
     assert.equal(at('2027-01-17T16:58:41Z', sunday).days[1]!.status, 'no_report');
@@ -281,7 +281,7 @@ describe('one district', () => {
     assert.equal(day.counts!.no_report, 10);
   });
 
-  it('of a day that nobody can know yet counts nothing', () => {
+  it('of a day that is too early counts nothing', () => {
     const now = Date.parse('2027-01-15T12:00:00-05:00');
     const read = '2027-01-15T16:58:41Z';
     const { days } = a.districtAnswer(districtOf(PINE), asked({}, { now, read }));
@@ -360,7 +360,7 @@ describe('one state', () => {
     }
   });
 
-  it('of a day that nobody can know yet has no totals', () => {
+  it('of a day that is too early has no totals', () => {
     const { days } = answerOf('MI', [], {
       now: Date.parse('2027-01-15T12:00:00-05:00'),
       read: '2027-01-15T16:58:41Z',

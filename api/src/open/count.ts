@@ -156,7 +156,7 @@ export function refusal(held: Held, ask: Ask, price: number, now: number): OpenE
   if ((ask === 'question' ? held.asks_today : held.finds_today) >= CEILING[ask])
     return new OpenError(
       'all_used_today',
-      "All keys together used up today's calls. That starts over at 00:00 UTC. This one was not counted.",
+      `All keys together used up today's ${ask === 'question' ? 'calls' : 'searches'}. That starts over at 00:00 UTC. This one was not counted.`,
       dayEnds(now),
     );
   return null;
@@ -207,7 +207,7 @@ const COUNT_DAY = {
  * Counts one call of `price`, whose answer is ready, and gives the counts after it. Throws the
  * reason when another call took the last place since `held` was read, or the key was stopped or
  * deleted: then nothing was counted and the answer must not go out. Where there is no limit it
- * asks no database.
+ * only looks whether the key still holds, and writes nothing.
  */
 export async function count(
   env: Env,
@@ -218,7 +218,12 @@ export async function count(
   now: number,
 ): Promise<{ used: number; finds: number }> {
   const { calls, finds_a_day, a_minute } = held.has;
-  if (calls === null || finds_a_day === null) return { used: 0, finds: 0 };
+  if (calls === null || finds_a_day === null) {
+    const still = await lookUp(env, hash, now);
+    const no = still === null ? unknownKey() : stoppedError(still);
+    if (no !== null) throw no;
+    return { used: 0, finds: 0 };
+  }
   const month = monthOf(now);
   const today = utcDay(now);
   const mark = b64url(randomBytes(12));

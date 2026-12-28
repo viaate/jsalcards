@@ -208,7 +208,7 @@ describe('the answers', () => {
       ['one district', 'closings?district=2699990&day=today'],
       ['one state', 'closings?state=mi'],
       [
-        'a day nobody can know yet',
+        'a day that is too early',
         `closings?school=${PINE[0]}&day=next_school_day`,
         '2027-01-15T17:01:54Z',
       ],

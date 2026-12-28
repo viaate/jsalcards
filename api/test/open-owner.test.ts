@@ -52,6 +52,9 @@ describe('the owner’s plan', () => {
     for (const question of EVERY) {
       const r = await ask(owner, question, at);
       assert.deepEqual([r.status, r.rows[1]], [200, 0], question);
+      // Its key is looked at before the answer and after it.
+      const most = question === 'usage' ? 4 : 8;
+      assert.ok(r.rows[0]! <= most, `${question} read ${r.rows[0]} rows`);
       const { limit, ...calls } = r.body.calls;
       if (question === 'usage') {
         assert.deepEqual([r.body.plan, r.body.a_minute, limit], ['owner', 600, null]);

@@ -1,6 +1,7 @@
 /**
  * Snowlight accounts API (Cloudflare Worker, D1). Routes are all under /v1, but for the API for
- * other people's programs, which is under /open/v1 and off (src/open/, docs/open-api.md).
+ * other people's programs, which is under /open/v1 and has a switch of its own, OPEN_API in
+ * wrangler.toml (src/open/, docs/open-api.md).
  *
  * CPU budget: the free plan allows 10 ms of CPU per request. Every route here
  * is a few D1 queries and at most a couple of SHA-256s over short inputs; the

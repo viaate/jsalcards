@@ -18,7 +18,8 @@ curl -H "Authorization: Bearer <your key>" "<root>/open/v1/closings?school=26999
 ```
 
 In the PowerShell that comes with Windows, write `curl.exe` for `curl`. Pine Hollow and every other
-school in this file is made up. An answer:
+school in this file is made up, and a question for an id that nobody has is counted: put in a real one,
+which `find` below gives you. An answer:
 
 ```json
 {
@@ -87,8 +88,9 @@ Send exactly one of `school`, `district` and `state`. The ids are the ones in ou
 (`?school=...`), and `find` below gives them. They are the numbers of the federal school directory.
 
 "Today" is the date in the zone where most of the school's state lives. In a state with two time
-zones a few schools so get their new day an hour early or late. `next_school_day` is the next Monday
-to Friday.
+zones a few schools so get their new day an hour early or late, and in that hour around midnight a day
+of theirs can say `no_report` where `too_early` would be right. `next_school_day` is the next Monday to
+Friday.
 
 **A district** adds, to each day, `counts` (`closed`, `delayed`, `remote`, `early_dismissal`,
 `no_report`) and `schools`: every school that has a report, with its `id`, `name` and `status`. The
@@ -102,7 +104,13 @@ districts have schools in two states: each state's answer counts only its own.
 
 `name` (3 letters or more) and `state`. Up to 5 districts whose name has it anywhere and up to 8
 schools whose name starts with it; `more` is true when there are others. It never says whether
-anyone is closed. An id stays the same all school year, so find it once and save it.
+anyone is closed. For a school, type how its name starts: `hollow` does not find Pine Hollow
+Elementary, and `more` does not say so. A find is no call, but it counts toward the ten a minute.
+
+An id stays the same all school year, so find it once, save it and go by it. A name can be written in
+two ways: a few hundred schools with a name like "Community High School" have their district's name in
+front in `find` and in a state's answer, as on the site, and not in the answer about one school or
+district.
 
 ### `GET /open/v1/usage`: free, 10 a minute
 
@@ -111,9 +119,9 @@ Your plan, and the calls and finds used and left.
 ### `GET /open/v1/chance`
 
 `not_in_plan`, for everyone but the project's owner ("The owner's plan"). A program that wants one
-school's chance does not need it: the site's public search (`GET /v1/search`, docs/school-pages.md)
-answers a school's name and state with the closing line and the chance line of the school's page, and
-takes no key.
+school's chance does not need it: the site's public search answers a school's name and state with the
+closing line and the chance line of the school's page, and takes no key. Its address is not `<root>`:
+it stands in <https://snowlightmap.com/llms.txt>, under "Search by name".
 
 ## What the words mean
 
@@ -122,13 +130,14 @@ takes no key.
 | `closed`, `delayed`, `remote`, `early_dismissal` | what a list we read said. For a district: what more than half of its schools have, with no school saying another thing |
 | `some_schools` | a district where only some schools have a report, or they differ: read `counts` |
 | `no_report` | no list we read named it. **It does not mean open** |
-| `too_early` | nobody can know this day yet: ask again on `known_from`. On a Friday this is Monday |
+| `too_early` | we can't say anything about this day yet: ask again on `known_from`. On a Friday or Saturday it is so for Monday, and `known_from` is Sunday |
 
 - `reason` is `winter_storm`, `ice`, `extreme_cold`, `flooding`, `hurricane`, `severe_storms`,
   `heat`, `power_outage` or null. New ones can come: treat a word you do not know as null.
 - `minutes` is how much later school starts, or how much earlier it ends. `time` is that time at the
   school, `"10:30"`. Many lists give one of the two, or neither.
-- `posted_at` is when we first saw it.
+- `posted_at` is when it was posted: the time the list itself gives, or when we saw it come up on the
+  list. It is null when we know neither.
 - For a district, `reason`, `minutes` and `time` are there only when all its reports agree.
 
 **There is no status "open".** We read lists of closings. A school that is on none of them may be
@@ -150,14 +159,14 @@ time; at other hours a list is opened every half hour.
 
 ## Calls
 
-The free plan has 100 calls a month, 10 a minute and 50 finds a day, for both keys together. Months,
-days and minutes are in UTC. Every answer says what it cost and what is left.
+The free plan has 100 calls a month, 10 calls and finds a minute, and 50 finds a day, for both keys
+together. Months, days and minutes are in UTC. Every answer says what it cost and what is left.
 
 **Counted:** an answer, and a 404 for an id that no school or district has. **Not counted:** every
 other error, `find`, `usage`.
 
-There is also a limit for all keys together, `all_used_today`: on a day when everybody asks at once,
-the site itself comes first.
+There is also a limit for all keys together, 1,000 calls and 300 finds a day, `all_used_today`: on a
+day when everybody asks at once, the site itself comes first.
 
 100 calls go a long way when they are asked well: ask at `next_due` and not every minute, ask only on
 evenings and mornings with snow around, ask for a district and not for each of its schools, and keep
@@ -188,7 +197,7 @@ every 429 and 503, also as the header `Retry-After`.
 | 429 | `too_fast` | Wait until the next minute |
 | 429 | `month_used_up` | Wait until the first of next month |
 | 429 | `finds_used_up` | Wait until tomorrow, and save the ids you find |
-| 429 | `all_used_today` | All keys together used the day's calls: tomorrow |
+| 429 | `all_used_today` | All keys together used the day's calls, or its finds: tomorrow |
 | 503 | `too_many_today` | The storm is too big for this question: ask by district or by school |
 | 503 | `updating` | Our list of schools is changing: ten minutes |
 | 503 | `no_fresh_data` | Our last reading is too old to trust |
@@ -251,8 +260,9 @@ world in `open-world.ts`.
 ## The page for developers
 
 `/developers/` on the site says what one can ask, shows an answer of each kind, the limits and the
-rules, and has "Your keys" for whoever is logged in on the map in the same browser. It has no log in
-of its own. The admin also sees "Everyone's use" there, with a button that stops a key.
+rules, and has "Your keys" for whoever is logged in on the map in the same browser. It has no log in of
+its own. A key just made stands in the first call too, as long as it is shown. The admin also sees "Your
+own keys" there, and "Everyone's use" with a button that stops a key.
 
 | File in `web/` | |
 |---|---|
@@ -283,8 +293,10 @@ even the word `owner`.
 
 - **No limit** a month or a day. It takes nothing from what all others have together, and works when
   that is used up. Nothing it asks is written to the database, so nobody can tell how much it asks.
-- **One brake:** 600 calls a minute for both keys together, counted in memory, against a program gone
-  wild. A refused question waits longer each time, as everybody's does.
+- **One brake:** 600 calls a minute for both keys together, against a program gone wild. It is counted
+  in memory, so each running copy of the Worker lets 600 through. A refused question waits longer each
+  time, as everybody's does; an answered one never waits. **What it does not stop:** a program that asks
+  without a pause can use up the day's requests of the whole Cloudflare account ("The day's limits").
 - **The same questions as every key**, and the chance. No key opens a route of the account, the keys
   or the admin's pages: those take a session.
 - In its answers `calls` is `{ "cost": 0, "used": null, "left": null, "starts_over": null }`, `finds`
@@ -292,8 +304,10 @@ even the word `owner`.
 - **To make the key:** log in on the map as the admin, open <https://snowlightmap.com/developers/>, name
   a key and press "Make a key". It is shown once. It needs no free place and none of the day's
   changes; ten changes a day are the most here too.
-- **To take it away:** delete it there. A new admin password does not stop it. "Stop" on that page is
-  for other accounts.
+- **To take it away:** delete or replace it there; not even an answer that is being made goes out after
+  that. A new admin password does not stop it. "Stop" on that page is for other accounts. If the key
+  leaks, nothing here shows it but the Worker's own number of requests. The page says all this to the
+  admin, under "Your own keys", with the two questions about the chance.
 
 ### The chance
 
@@ -379,7 +393,8 @@ server whose clock is a moment behind cannot bring the old month back.
 | | Rows read | Rows written |
 |---|---|---|
 | A question, a find, a 404 for an unknown id | 10 | 2 |
-| `usage`, and everything the owner's keys ask | 4 | 0 |
+| `usage` | 4 | 0 |
+| What the owner's keys ask: the key is looked at before the answer and after it | 8 | 0 |
 | A key with a mistake in it, a wrong question | 0 | 0 |
 | The same refusal again within a minute | 0 | 0 |
 | An account's first key | 15, and 2 for each account that has keys | 6 |
@@ -396,15 +411,26 @@ alert goes out until midnight UTC. So all keys together, the owner's left out, h
 300 finds and 50 changes a day: 2,000 + 600 + at most 300 rows. That is 2,900, and the most we have
 reckoned for everything else on a storm day is 93,000, more than today's 49,000 (docs/notify.md).
 
+**Few accounts can use up everybody's day.** Ten of them at ten calls a minute take the 1,000 questions
+in ten minutes, six take the 300 finds in five, and five take the 50 changes; then everybody else waits
+until midnight UTC, and nobody can make a first key. The site itself and the owner's key go on. "Everyone's
+use" on `/developers/` shows who it was: stop their keys.
+
 Requests are 100,000 a day for the whole Cloudflare account, refused ones too, and one through
-`api.snowlightmap.com` can count twice (docs/open-door.md). One program in a loop could use them up in
-hours. That is what the waits are for: the first three refusals are answered at
-once, then each waits 2, 4, 8, 16 and 20 seconds, which leaves such a loop about 4,300 requests a
-day. Ten minutes without a refusal start it over; a good answer in between does not. `usage` is never
-counted in the database, so its ten a minute are counted in memory and then refused like the others.
-Waiting takes no computing time. A key's refusals are
-its own; without a good key they are counted by network. The list is in one running copy of the Worker
-alone and holds 1,000 callers: a brake, not a wall.
+`api.snowlightmap.com` can count twice (docs/open-door.md). When they are gone nobody can log in, and the
+API and everything else on the Worker stand still until midnight UTC. One program in a loop could use
+them up in hours. That is what the waits are for: the first three refusals are answered at once, then each
+waits 2, 4, 8, 16 and 20 seconds, which leaves such a loop about 4,300 requests a day. Ten minutes
+without a refusal start it over; a good answer in between does not. `usage` is never counted in the
+database, so its ten a minute are counted in memory, by each running copy of the Worker, and then refused
+like the others. Waiting takes no computing time. A key's refusals are its own; without a good key they
+are counted by network. The list is in one running copy of the Worker alone and holds 1,000 callers: a
+brake, not a wall.
+
+**The waits do not hold the owner's key,** because its answers are good ones. At 600 a minute it uses up
+the 100,000 in 167 minutes, in about 83 if each question counts twice, and sooner on two copies at once.
+Even one question a second is 86,400 a day. So a program of the owner's asks at `next_due` or once a
+minute, which is 1,440 a day, and not in a loop without a pause.
 
 If one program does harm, stop its key. If many do, switch the API off.
 
@@ -469,11 +495,13 @@ closings only, on the free server plan.
 2. `OPEN_API = "on"`, push to the live branch. The Worker and the site deploy apart, so a whole state
    and `find` can answer `try_again` for some minutes, not counted. The database's tables come with the
    Worker's deploy.
-3. **Look at it.** Open `/developers/`: its step in the deploy (`preview.yml`) does not stop the site
-   when it fails, it only leaves the page out. Make a key. Ask for one school, one district, one state
-   and one name. Then ask six times with a made-up key: from the fourth on, each answer comes later than
-   the one before, while a phone on mobile data is still answered at once. If the phone has to wait too,
-   the door does not pass on whose network asks (docs/open-door.md).
+3. **Look at it,** once both deploys are through. Open `/developers/`: its step in the site's deploy
+   (`preview.yml`) does not stop the site when it fails, it only leaves the page and the state files
+   out. Make a key. Ask for one school, one district, one state and one name; the last two only work
+   with the site's new files, so look at them after the site's deploy and not only after the Worker's.
+   Then ask six times with a made-up key: from the fourth on, each answer comes later than the one
+   before, while a phone on mobile data is still answered at once. If the phone has to wait too, the
+   door does not pass on whose network asks (docs/open-door.md).
 4. **In the first storm,** look at three things in Cloudflare's own pages: the Worker's CPU time (over
    10 ms means California is too big: lower `STATE_BYTES`), its requests of the day (100,000), and the
    database's written rows (100,000). And at the day's sums under "Everyone's use" on `/developers/`.
@@ -482,7 +510,8 @@ closings only, on the free server plan.
 
 **To stop everything:** `OPEN_API = "off"`, push. The Worker stops answering a few minutes later, and
 `/developers/`, its line on `/about/` and its place in the sitemap go with the site's next deploy, which
-the same push starts. Keys and counts stay.
+the same push starts. Keys and counts stay, and so do the lines about keys in the terms and the privacy
+policy: they hold for what is still kept. If the API is off for good, take those out too.
 
 **If a station, or a company behind lists, asks us not to hand its closings out,** do one of these two
 the same day:
