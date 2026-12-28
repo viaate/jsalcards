@@ -39,6 +39,7 @@ import { plainPath } from '../src/data/paths.ts';
 import { checkedLiveFallback, checkedLiveRoot } from '../src/pwa/config.ts';
 import type { DirectoryStamp } from '../src/types/generated/index.ts';
 import { listDataFiles, stampOf } from './data-files.ts';
+import { openApiOn } from './developers-page.ts';
 import type { PagesJob, PagesReply } from './school-pages-writer.ts';
 
 /** What decides whether the site is open, and so whether the pages are built. */
@@ -199,6 +200,8 @@ export interface SchoolPagesOptions {
   readonly indexFile?: string;
   /** The most bytes the whole site may hold (tools/school-pages-writer.ts SITE_BYTES_MOST). */
   readonly mostBytes?: number;
+  /** Whether /about/ and the sitemap name the page for developers; default: when the API is on. */
+  readonly developers?: boolean;
 }
 
 /** The Vite plugin, placed after dataFiles and schoolNames. */
@@ -233,6 +236,7 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
           staged,
           liveDir: options.liveDir ?? path.join(options.root, '.live'),
           builtAt: new Date().toISOString(),
+          developers: options.developers ?? openApiOn(),
           outDir,
           seenDir: options.seenDir ?? path.join(options.root, '.pages'),
           ...(options.mostBytes === undefined ? {} : { mostBytes: options.mostBytes }),

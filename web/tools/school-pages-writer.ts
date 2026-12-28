@@ -43,6 +43,7 @@ export interface PagesInputs {
   readonly builtAt: Date;
   readonly css: string;
   readonly live?: string;
+  readonly developers?: boolean;
   readonly seen?: unknown;
   readonly keep?: (seen: object, changed: readonly Changed[]) => void;
   readonly over?: () => boolean;
@@ -70,6 +71,8 @@ export interface PagesJob {
   readonly builtAt: string;
   /** The live refresh's address, in a build that names a live root (the build writes it). */
   readonly live?: string;
+  /** Whether the page for developers is built after this, so /about/ and the sitemap name it; default no. */
+  readonly developers?: boolean;
   /** The build's folder, which the pages are written into. */
   readonly outDir: string;
   /** The folder of what the last build saw of every page (SEEN_FILE), outside the site. */
@@ -233,6 +236,7 @@ async function writePages(job: PagesJob): Promise<object> {
   const inputs: PagesInputs = {
     ...read,
     ...(job.live === undefined ? {} : { live: job.live }),
+    developers: job.developers === true,
     seen: liveJson(job.seenDir, SEEN_FILE),
     keep: (seen, changed) => {
       mkdirSync(job.seenDir, { recursive: true });

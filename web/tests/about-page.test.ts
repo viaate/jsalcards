@@ -11,6 +11,8 @@ import { describe, expect, it } from 'vitest';
 import { measure } from '../src/app/tests/plain-reading';
 import { copy } from '../src/copy';
 import { aboutCopy, aboutFormat } from '../src/copy-about';
+import { developersCopy } from '../src/copy-developers';
+import { developersKeysCopy } from '../src/copy-developers-keys';
 import { frontLinksCopy } from '../src/copy-front-links';
 import { buildPages } from '../src/pages/build';
 import type { PagesSummary, RawInputs } from '../src/pages/build';
@@ -192,6 +194,33 @@ describe('the page /about/ (src/pages/about.ts)', () => {
       'schools/mo/index.html',
     ]);
     expect(files.get('llms.txt')).toContain(`](${SITE}/about/)`);
+  });
+
+  it('names the page for developers, and so does the sitemap, only once that page is built', () => {
+    const off = build();
+    const on = build({ developers: true });
+    const other = [...on.files].filter(([name, text]) => off.files.get(name) !== text);
+    expect(other.map(([name]) => name).sort()).toEqual([PAGE, 'sitemaps/hubs-1.xml']);
+    expect([...off.files].filter(([, text]) => text.includes('/developers/'))).toEqual([]);
+    const doc = parse(html(on.files));
+    const link = doc.querySelector('main a[href="/developers/"]');
+    expect(link?.textContent).toContain(developersKeysCopy.make);
+    expect([...doc.querySelectorAll('h2')].at(-1)?.textContent).toBe(developersCopy.title);
+    const { grade, longest } = measure(developersCopy.intro, READ_AS_ONE);
+    expect([grade === null || grade <= 8.5, longest <= 20]).toEqual([true, true]);
+    expect(on.files.get('sitemaps/hubs-1.xml')).toContain(
+      `<url><loc>${SITE}/about/</loc></url>\n<url><loc>${SITE}/developers/</loc></url>`,
+    );
+    // A link that appears is a change of the page.
+    let kept: ChangesFile | null = null;
+    build({
+      keep: (file) => {
+        kept = file;
+      },
+    });
+    const later = { seen: kept, builtAt: new Date('2026-12-29T12:00:00Z') };
+    expect(html(build(later).files)).not.toContain('dateModified');
+    expect(html(build({ ...later, developers: true }).files)).toContain('dateModified');
   });
 
   it('gives the lists’ fourth link its space on the lists, so no school’s page changes for it', () => {

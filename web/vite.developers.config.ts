@@ -10,8 +10,8 @@ import { htmlCopy, pageCopy } from './tools/html-copy.ts';
 /**
  * The page for people whose own program asks the Snowlight API (developers.html, docs/open-api.md),
  * built on its own into dist/ after the site's build (vite.config.ts), which it leaves as it is: the
- * map shares no script with it, nothing on the site links to it, and the service worker never keeps
- * it. With it come the files the API answers a whole state from (tools/state-files.ts).
+ * map shares no script with it, only /about/ and the sitemap name it (src/pages/about.ts), and the
+ * service worker never keeps it. With it come the files the API answers a whole state from (tools/state-files.ts).
  *
  * While the API is switched off (api/wrangler.toml OPEN_API) this build writes nothing at all: dist/
  * stays byte for byte what it was, and /developers/ is an address with nothing at it. `--mode show`

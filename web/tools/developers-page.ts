@@ -15,7 +15,7 @@ export const DEVELOPERS_FILE = 'developers/index.html';
 
 /**
  * The API's address as the page prints it. Never the Worker's own, which would bind us to it
- * (docs/open-api.md, "Before it is switched on", 1).
+ * (docs/open-door.md).
  */
 export const OPEN_ROOT = 'https://api.snowlightmap.com/open/v1';
 

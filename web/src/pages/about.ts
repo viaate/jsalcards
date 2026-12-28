@@ -2,12 +2,15 @@
  * /about/, the plain page that says what Snowlight is (its words: copy-about.ts), in the frame of
  * the lists (render.ts): for a person who wonders, and for a search engine or an AI tool asked what
  * "Snowlight Map" is. Its JSON-LD names the site as an organization, with its other name and its own
- * accounts. It loads no script.
+ * accounts. It loads no script. Once the page for developers is there, it is the one page that links
+ * to it (docs/open-api.md).
  *
  * It is apart from render.ts, which the school pages' live refresh bundles: that carries none of it.
  */
 
 import { aboutCopy, aboutFormat } from '../copy-about.ts';
+import { developersCopy } from '../copy-developers.ts';
+import { developersKeysCopy } from '../copy-developers-keys.ts';
 import { copy } from '../copy.ts';
 import { legalLinksCopy } from '../copy-legal-links.ts';
 import { pagesCopy } from '../copy-pages.ts';
@@ -31,14 +34,33 @@ export interface AboutCounts {
   readonly states: number;
 }
 
+/** The page for people whose own program asks us, a build of its own (vite.developers.config.ts). */
+export const DEVELOPERS_PATH = '/developers/';
+/** What this page says of it, once it is there (tools/developers-page.ts openApiOn). */
+const DEVELOPERS = [developersCopy.title, developersCopy.intro, developersKeysCopy.make] as const;
+
 /** What of the page counts as a change of it (changes.ts): every word on it, its count too. */
-export function aboutKey({ schools, states }: AboutCounts): string {
-  return shortKey([aboutCopy, aboutFormat.schools(schools, states), ACCOUNTS]);
+export function aboutKey({ schools, states }: AboutCounts, developers: boolean): string {
+  return shortKey([
+    aboutCopy,
+    aboutFormat.schools(schools, states),
+    ACCOUNTS,
+    ...(developers ? DEVELOPERS : []),
+  ]);
 }
 
-/** The page; `modified` is when it last really changed (changes.ts), or null where unknown. */
-export function aboutPage(counts: AboutCounts, modified: Date | null, css: string): string {
+/**
+ * The page; `modified` is when it last really changed (changes.ts), or null where unknown.
+ * `developers` is whether the page for developers is there to link to.
+ */
+export function aboutPage(
+  counts: AboutCounts,
+  modified: Date | null,
+  css: string,
+  developers: boolean,
+): string {
   const { closings, chance, find, accounts } = aboutCopy;
+  const [title, intro, make] = DEVELOPERS;
   const words = (lines: readonly string[]): string =>
     lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('');
   const heading = (text: string): string => `<h2>${escapeHtml(text)}</h2>`;
@@ -94,6 +116,9 @@ export function aboutPage(counts: AboutCounts, modified: Date | null, css: strin
           ACCOUNTS.map(({ service, name, url }) => row(url, service, name, '')),
           true,
         ),
+        ...(developers
+          ? [heading(title), words([intro]), rowList([row(DEVELOPERS_PATH, make, null, '')], true)]
+          : []),
       ].join(''),
     },
     css,

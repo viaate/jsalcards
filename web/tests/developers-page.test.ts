@@ -150,15 +150,16 @@ describe('the page for developers (developers.html, vite.developers.config.ts)',
     expect(page).toContain(`${String(PLANS.free.a_minute)} calls a minute`);
   });
 
-  it('is linked from nowhere, and in no list of pages', () => {
+  it('is linked from /about/ and the sitemap alone, and only while the API is on', () => {
+    // The map and the front page have no bytes to spare for it.
     for (const file of ['index.html', 'privacy.html', 'public/robots.txt'])
       expect(read(file)).not.toContain('/developers');
-    for (const file of [
-      'tools/school-pages.ts',
-      'src/copy-legal-links.ts',
-      'src/ui/MenuPanel.svelte',
-    ])
+    for (const file of ['src/copy-legal-links.ts', 'src/ui/MenuPanel.svelte'])
       expect(read(file)).not.toContain('developers');
+    // tests/about-page.test.ts holds what the two say with it and without it.
+    expect(read('tools/school-pages.ts')).toContain(
+      'developers: options.developers ?? openApiOn(),',
+    );
   });
 
   it('is built by the deploy after the site, and can’t stop it', () => {
