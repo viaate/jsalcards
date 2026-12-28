@@ -168,13 +168,13 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
   ],
   sections: [
     section('Days with a storm alert', [
-      'Each kind of alert day has its own start. In most states, every district starts at the same chance for the same kind of day. The school’s page shows it.',
+      'Each kind of alert day has its own start. In most states, every district starts at the same chance for the same kind of day. Then we move it for how often storms come and for the district’s habit. The school’s page shows each part.',
       'We first set these starts from past school closing lists. Most of those lists were kept on storm mornings, so they made days off look too common. We fixed that. The start for a cold warning day still comes from them.',
       'This winter we raised two of the starts. The one for a winter advisory day went from 10% to 25%. The one for a storm warning day went from 45% to 57%.',
       'We did this because Missouri sent us its list of school days lost to weather. It covers all school days, not only storm mornings. On both kinds of day, schools there were off far more often than our old starts said.',
       'Ohio’s list backs both changes. Rhode Island’s list backs only the one for storm warning days. Only about 12% of its winter advisory days had no school.',
       'This winter’s storms can still move these starts. If they do, the school’s page says so.',
-      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. How often storms come does not change these. On a day with an advisory there, the forecast can still change the chance.',
+      'Missouri is different. Its own list sets the start for each day with a winter advisory there. It does the same for a winter storm warning or a cold warning. How often storms come does not change these. A district’s habit does, but not on a cold warning day. On a day with an advisory there, the forecast can still change the chance.',
     ]),
     section('How often storms come', [
       'Places that get lots of storm alerts start lower. Places that get few start higher. A place used to storms closes less for each one.',
@@ -220,17 +220,17 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'When school is on during a storm alert, some schools start late. For each kind of alert, we set how often that happens. The school’s page shows the chance of a late start.',
     ]),
     section('How we count past days', [
-      'We look at past closing lists to see what each district did on storm days. This winter’s days are not in them yet. Most past lists were kept on storm mornings, so they show mostly days off.',
+      'We look at past closing lists to see what each district did on storm days. From January 4 on, this winter’s storms join them once they are over. Most past lists were kept on storm mornings, so they show mostly days off.',
       'For no school and late starts, we count only closings for the weather or with no reason given. A day counts as no school when at least half of its main schools were closed or remote. It counts as a late start when at least half of them started late. It counts as school when at most 1 in 10 of them were closed, remote, late or let out early. Here any reason counts. Other days are left out.',
       'For schools in Missouri, the state sends us each school day lost to weather. A school day with an alert that is not on that list counts as open. We count a day when a winter alert was out by 9 at night. A make-up day counts as a day with school. A winter advisory day right after a day off is left out.',
       'For Missouri, no school means the school was closed or had school at home. There, a short day counts as a day with school.',
     ]),
     section('A district’s habit', [
-      'When we know enough storms at a school, we compare its district with districts nearby on the same storm days. We count the days with no school, and days with school at home count too. The numbers are the whole district’s, or a private school’s own. They tell about past storms and are not a promise about the next one.',
+      'We look at each past storm and how a district did next to districts nearby. One that closes more easily can start higher. One that closes less easily can start lower, but not on the day right after a day with no school. The more storms we know, the more it counts. Days with school at home count as no school. Private schools have no district, so this does not move their chance.',
     ]),
     section('Days with no storm alert', [
       'On days with no winter warning or advisory, the chance comes from past days like this.',
-      'The National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. For that limit, we leave out any state’s own list. We also use the starts from before we raised them this winter.',
+      'The National Weather Service forecast can raise the chance. It takes half an inch of snow or more, or any ice. Snow counts in steps that start at half an inch, 2, 4, 6 and 9 inches. Each bigger step raises it more. With a tenth of an inch of ice or more, we count the ice in place of the snow. More ice raises it more. Before the test step, a forecast raise never goes above a winter advisory day’s chance with the same forecast. For that limit, we leave out any state’s own list and the district’s habit. We also use the starts from before we raised them this winter.',
       'On these days, we count a past closing only when the list says it was for snow, ice or cold. Few lists say why, so the chance stays low.',
       `The next school day after school was off for a storm is different. Missouri sent us its list of school days lost to weather in five past school years. From that list, we know how often schools stayed closed the next school day. ${NEXT_DAY}`,
       ...(DAYS_OFF_ON ? [daysOffCopy.line] : []),
