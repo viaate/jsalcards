@@ -12,6 +12,7 @@ describe('askedAgain', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   /** A fetch whose answers the test gives by hand, a piece of the body at a time. */
@@ -115,6 +116,32 @@ describe('askedAgain', () => {
     const asked = made.length;
     await vi.advanceTimersByTimeAsync(120_000);
     expect(made).toHaveLength(asked);
+  });
+
+  it('gives a page that slept past the end of its wait that time again, for what came meanwhile', async () => {
+    let slept = 0;
+    const clock = performance.now.bind(performance);
+    vi.stubGlobal('performance', { now: () => clock() + slept });
+    const { made, read, outcome } = wire();
+    const came = outcome(read(FILE));
+    await vi.advanceTimersByTimeAsync(1_000);
+    // Its timers stop with it: each one due meanwhile runs as it wakes, before the answer is heard.
+    slept += 40_000;
+    await vi.advanceTimersByTimeAsync(WAIT - 1_000);
+    expect(came()).toBe('waiting');
+    made[0]?.answer();
+    made[0]?.push('1');
+    made[0]?.end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(came()).toEqual([200, '1']);
+
+    // With nothing come meanwhile it ends in that time.
+    const ended = outcome(read(FILE));
+    slept += 40_000;
+    await vi.advanceTimersByTimeAsync(WAIT * 2 - 100);
+    expect(ended()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(ended()).toBe('failed');
   });
 
   it.each(['fails', 'is answered with a server’s error'] as const)(

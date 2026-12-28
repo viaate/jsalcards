@@ -119,8 +119,9 @@ export type { AreaHint, AreaSchoolView, AreaView } from './area';
  * How long a past day may hold the live map dark, or a press on one wait, with nothing more of it
  * coming: 30 s, so files that take 20 s each to answer still open it. The time starts again with
  * each piece of its code's scripts, as its style sheet is asked for (after them) and once that is
- * in, and with each piece of its own file; there is no limit on the whole. A request that has
- * stalled is asked for again after 3 s, 7 s, 13 s and 23 s meanwhile.
+ * in, with each piece of its own file, and as a page that slept past its end wakes; there is no
+ * limit on the whole. A request that has stalled is asked for again after 3 s, 7 s, 13 s and 23 s
+ * meanwhile.
  */
 const DAY_WAIT_MS = 30_000;
 /**

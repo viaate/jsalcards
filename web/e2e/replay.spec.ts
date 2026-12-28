@@ -1218,6 +1218,25 @@ test('a link to a past day opens it when a file it needs comes in pieces for lon
   );
 });
 
+test('a link to a past day opens it on a page that slept past the end of its wait as a file it needs came', async ({
+  browser,
+}) => {
+  await onePageEach(
+    browser,
+    () => ({ after: 5_000 }),
+    async (part, page, fault, frames) => {
+      await page.clock.install({ time: NOW });
+      await page.goto(`?replay=${DAY}`);
+      await expect.poll(() => fault.asked, { message: part }).toBeGreaterThan(0);
+      // A locked phone, a closed lid: the page's clock goes on without it, and each timer due
+      // meanwhile runs as it wakes, before the answer is heard.
+      await page.clock.fastForward(40_000);
+      await expectDayOn(part, page, 45_000);
+      expectNoWrongDay(part, await frames(), 'day');
+    },
+  );
+});
+
 test('a link to a past day whose files never answer gives the live map back, the address without the day, and stays live', async ({
   browser,
 }) => {

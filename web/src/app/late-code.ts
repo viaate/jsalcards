@@ -409,8 +409,9 @@ export function lateCode<T>(
 /** A module the page holds something back for, but not for as long as it is open (codeInTime). */
 export interface CodeInTime<T> {
   /**
-   * The module; null once nothing more of it has come for `ms`, or it is lost, or `end` ends it.
-   * There is no limit on the whole: one that keeps coming is waited for, however slowly.
+   * The module; null once nothing more of it has come for `ms` with the page awake, or it is lost,
+   * or `end` ends it. There is no limit on the whole: one that keeps coming is waited for, however
+   * slowly.
    */
   wait(): Promise<T | null>;
   /** The module, asked for with nothing held back for it: tried for once while no wait goes on. */
@@ -461,7 +462,13 @@ export function codeInTime<T>(
           },
           heard: () => {
             clearTimeout(timer);
-            timer = setTimeout(each.end, ms);
+            const due = performance.now() + ms;
+            timer = setTimeout(() => {
+              // Long past its time: the page slept (a locked phone, a closed lid), and this runs
+              // before what came meanwhile is heard. The time starts again.
+              if (performance.now() - due > TRY_TIMES.deadline) each.heard();
+              else each.end();
+            }, ms);
           },
         };
         each.heard();

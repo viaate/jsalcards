@@ -2330,15 +2330,17 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
   changes nothing on the screen, and the page does not load again for it (`DAY_WAIT_MS` and
   `DAY_TRIES` in `web/src/app/boot.ts`). Those 30 s start again with each piece of a script or of the
   day's file, and as the code's style sheet is asked for, once its scripts are in; of the sheet
-  itself only its coming whole is heard. There is no limit on the whole: a day whose files each take
-  20 s opens after a minute, and one that never stops coming is waited for. The wordmark, and Back
-  out of the day, end the wait at once.
+  itself only its coming whole is heard. They start again too on a page that slept past their end (a
+  locked phone, a closed lid), as it wakes: what came meanwhile is still to be heard. There is no
+  limit on the whole: a day whose files each take 20 s opens after a minute, and one that never stops
+  coming is waited for. The wordmark, and Back out of the day, end the wait at once.
   The menu's code (`web/src/ui/menu-host.ts`) loads the same way once its button is pressed, a slow
   answer to its first request still counting, and is tried for until it comes: the menu opens once
   it is in, however often the button was pressed meanwhile. What the menu shows beside its controls
   and About (`web/src/app/menu.ts`) is waited for until nothing more of it has come for 10 s, and so
   is each file it reads, asked for again beside a request that has stalled: the menu then opens
-  without what did not come (`MENU_WAIT_MS`). Code that did not come, or a file that got no answer or
+  without what did not come (`MENU_WAIT_MS`; on a page that slept past them, those 10 s start again
+  as it wakes). Code that did not come, or a file that got no answer or
   a server's error, is asked for again each time the menu opens, and what it brings shows from the
   opening after that. The line over the key that names the day the map shows
   (`web/src/ui/map-day-host.ts`) is tried for as long as there is a day to name, and the page does

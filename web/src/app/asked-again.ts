@@ -13,7 +13,7 @@ import { TRY_TIMES, tries } from './tries';
  * (app/tries.ts) beside the first, which may still answer, never more than two at a time, and the
  * first to come whole calls the other off. One still coming is waited for, not asked again, so a
  * slow link downloads the file once. A request that fails with no other going ends it, as do
- * `wait` ms with nothing more of any: the fetch fails.
+ * `wait` ms with nothing more of any and the page awake: the fetch fails.
  */
 export function askedAgain(
   wait: number,
@@ -73,6 +73,9 @@ export function askedAgain(
     let timer: ReturnType<typeof setTimeout> | undefined;
     const silent = new Promise<null>((resolve) => {
       const check = (): void => {
+        // Long past its time: the page slept (a locked phone, a closed lid), and this runs before
+        // what came meanwhile is heard. The time starts again.
+        if (clock() - heard - wait > TRY_TIMES.deadline) heard = clock();
         const left = heard + wait - clock();
         if (left <= 0) resolve(null);
         else timer = setTimeout(check, left);

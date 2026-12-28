@@ -922,6 +922,42 @@ describe('codeInTime', () => {
     stop.abort();
   });
 
+  it('gives a page that slept past the end of a wait’s time that time again, for what came meanwhile', async () => {
+    const answers: ((response: Response) => void)[] = [];
+    const { code, stop } = late(() => new Promise((resolve) => answers.push(resolve)));
+    let slept = 0;
+    const clock = performance.now.bind(performance);
+    vi.stubGlobal('performance', { now: () => clock() + slept });
+    const came = outcome(code.wait());
+    await vi.advanceTimersByTimeAsync(1_000);
+    // Its timers stop with it: each one due meanwhile runs as it wakes, before an answer is heard.
+    slept += 40_000;
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(came()).toBe('waiting');
+    // And again, as often as it sleeps.
+    slept += 600_000;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(came()).toBe('waiting');
+    answers[0]?.(new Response('x'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(came()).toBe('code');
+    stop.abort();
+  });
+
+  it('ends a wait in its time once the page is awake, with nothing come while it slept', async () => {
+    const { code, stop } = late(silent);
+    let slept = 0;
+    const clock = performance.now.bind(performance);
+    vi.stubGlobal('performance', { now: () => clock() + slept });
+    const came = outcome(code.wait());
+    slept += 40_000;
+    await vi.advanceTimersByTimeAsync(59_900);
+    expect(came()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(came()).toBeNull();
+    stop.abort();
+  });
+
   it('takes an error for no answer: with the first request silent, a wait ends in its time', async () => {
     const { code, fetches, stop } = late(() =>
       fetches.mock.calls.length === 1
