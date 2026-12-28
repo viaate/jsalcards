@@ -113,7 +113,8 @@ public struct MapLive: Equatable, Sendable {
     public struct Drawn: Equatable, Sendable {
         /// What the styles color them by: a status's code in the closings file, or a chance's (`Chances.code`).
         public let light: Int
-        /// How many others stand near each, which the styles size them by from far out (State/LightCrowd.swift).
+        /// How many others stand near each, chances among chances and lights among lights, which the styles size them by from far
+        /// out (State/LightCrowd.swift).
         public let near: Int
         public let places: [MapPlace]
     }
@@ -188,19 +189,21 @@ public struct MapLive: Equatable, Sendable {
     func lighting(_ next: [Lights]) -> MapLive {
         var made = self
         made.lights = next
-        let lists = made.chances.map { (light: $0.code, places: $0.places) } + next.map { (light: $0.status.light, places: $0.places) }
-        guard !lists.isEmpty else {
-            made.drawn = []
-            return made
-        }
-        made.drawn = zip(lists, LightCrowd.near(lists.map { $0.places })).flatMap { list, near -> [Drawn] in
+        // Each counted by itself: one school that has posted for tomorrow is not lost among the chances round it.
+        made.drawn = MapLive.crowds(made.chances.map { ($0.code, $0.places) }) + MapLive.crowds(next.map { ($0.status.light, $0.places) })
+        return made
+    }
+
+    /// The lists as the map draws them, each split by how many of all their lights stand near.
+    private static func crowds(_ lists: [(light: Int, places: [MapPlace])]) -> [Drawn] {
+        guard !lists.isEmpty else { return [] }
+        return zip(lists, LightCrowd.near(lists.map { $0.places })).flatMap { list, near -> [Drawn] in
             var groups = [[MapPlace]](repeating: [], count: LightCrowd.most + 1)
             for (place, crowd) in zip(list.places, near) {
                 groups[crowd].append(place)
             }
             return groups.enumerated().filter { !$0.element.isEmpty }.map { Drawn(light: list.light, near: $0.offset, places: $0.element) }
         }
-        return made
     }
 
     /// The map with no live file yet: no light, no pill, the key's names alone.
