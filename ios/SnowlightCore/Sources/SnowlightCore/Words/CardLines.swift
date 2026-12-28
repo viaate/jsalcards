@@ -41,7 +41,8 @@ enum CardLines {
 
     /// What is true of a day, for somebody with no more than these words: "41% chance of no school Tue"; the site's own
     /// form for a status of a dated day, "Delayed start Tue, Jan 12", which holds no hour a start could be read from; and
-    /// "No closing on file · Tue, Jan 12", also where a chance is still to come. For VoiceOver the days are in full.
+    /// "No closing on file · Tue, Jan 12", also where a chance is still to come. For VoiceOver the days are in full, and a chance has
+    /// its date too: who hears it does not see the one on the picture.
     static func said(_ kind: CardWord.Kind, on day: String, isSpoken: Bool = false) -> ShownText {
         let date = [isSpoken ? try? AppFormat.dayLine(day) : try? SiteFormat.day(day)].compactMap { $0 }
         func after(_ words: ShownText, _ last: [ShownText]) -> ShownText {
@@ -52,7 +53,7 @@ enum CardLines {
             guard let number = try? SiteFormat.chanceNumber(value), let weekday = try? SiteFormat.weekday(day) else {
                 return AppWords.noClosingOnFile
             }
-            return after(chance(number, AppWords.percent, SiteWords.chanceNoSchool), [isSpoken ? weekday : short(weekday: weekday)])
+            return after(chance(number, AppWords.percent, SiteWords.chanceNoSchool), isSpoken ? date : [short(weekday: weekday)])
         case .posted(let row):
             return after(SiteWords.statusLine(row.status).on, date)
         case .nothing, .waiting:

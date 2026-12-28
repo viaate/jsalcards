@@ -1,6 +1,6 @@
 // The picture that goes with a live update, for a phone without the app: the snow hill (Hill/HillDrawing.swift) with the school, the
-// day, what was so and when beside the snowflake, and one button in the snow. The button is drawn and is none: a tap anywhere on a
-// message is Messages' own, and it does what the button says (ios/README.md, "On a phone without the app").
+// day, what was so and when beside the snowflake, and one button in the snow. The button is drawn and is none: what a tap on a message
+// does is up to Messages (ios/README.md, "On a phone without the app").
 //
 // Where everything stands is SnowlightCore's to say (State/SentPlan.swift), and every word (Screens/SentCard.swift); how broad a
 // word is, is asked of the font here. It is drawn once, as a picture, at the standard text size, and moves nothing.

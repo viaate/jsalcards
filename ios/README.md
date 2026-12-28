@@ -3212,16 +3212,18 @@ a name so long that the status or its time would be cut off there stands after t
 
 - **The time** is when the file that says it was made, on the school's clock: "as of 5:49 AM" on the day itself, with its weekday of any other,
   the date alone from six days on. No hour a late start begins at stands there, and no "tomorrow": the picture could not take them back.
-- **The shape.** Messages draws the picture 280 points wide and lets the whole bubble be 293 high, words and all; what is over is cut off
-  above and below (measured in the simulator's Messages, iOS 26.5 and 27.2). Four lines of words leave 204, so the picture is 280 by 184,
-  and larger text on the phone cuts only sky and snow, up to the largest of the usual sizes. At the accessibility sizes the
-  words nearly fill the bubble and the picture is a strip over them. The picture before was 240 by 284 and lost the snowflake's top and
-  the date. Messages lays the app's icon on the top left corner, so the name begins beside it; the picture has the icon too, a little
-  smaller, for a phone that lays none there.
+- **The shape.** Messages draws the picture 280 points wide and lets the whole bubble be 293 high, words and all; what is over is cut
+  off above and below (measured in the simulator's Messages, iOS 26.5 and 27.2, on an iPhone of the usual size and on no other). Four
+  lines of words leave 204, so the picture is 280 by 184, and larger text on the phone cuts only sky and snow, up to the largest of the
+  usual sizes; there a name of two lines takes the button. At the accessibility sizes the words nearly fill the bubble and the picture
+  is a strip over them. Apple's page says that Messages cuts 6 points off at each side; it cut none there, and no word or button stands
+  so near. The picture before was 240 by 284 and lost the snowflake's top and the date. Messages lays the app's icon on the top left
+  corner, so the name begins beside it; the picture has the icon too, a little smaller, for a phone that lays none there.
 - **The button is drawn, not real.** A tap anywhere on a message is Messages' own. By Apple's account an iPhone without the app shows
-  the app's name under the message, which leads to its page in the App Store, and a Mac opens the message's address, the site's page of
-  the school with the day's news. An older iPhone or a phone that gets the text as MMS has the picture and that address as two messages.
-  Before the app is in the App Store there is nothing to lead to.
+  the app's name under the message, and a tap on that name leads to the app in the App Store; no page of Apple's says that a tap on the
+  picture does too, and it was not seen. On a Mac a click opens the message's address, the site's page of the school with the day's news.
+  Systems older than iOS 10 get the picture and that address as two messages. Of a text that goes out as SMS Apple says only that this
+  layout supports it, and of an Android nothing. Before the app is in the App Store there is nothing for a tap to lead to.
 
 **Where the button is.** Only in the form with the extension in it, on a phone that can send messages, for a school whose
 day is told (`Text/ThisApp.swift` looks for `SnowlightCard.appex` inside the app). In the form without it there is no

@@ -381,7 +381,7 @@ final class LiveCardTests: XCTestCase {
         XCTAssertEqual(plain(text.line), "Maple Street School: 41% chance of no school Tue as of Mon 5:02 PM")
         XCTAssertEqual(plain(text.offer), "Get Snowlight for updates")
         XCTAssertEqual(plain(text.summary), "Maple Street School: 41% chance of no school Tue as of Mon 5:02 PM.")
-        XCTAssertEqual(plain(text.spoken), "Snowlight. Maple Street School. 41% chance of no school Tuesday as of Monday 5:02 PM. Get Snowlight for updates.")
+        XCTAssertEqual(plain(text.spoken), "Snowlight. Maple Street School. 41% chance of no school Tuesday, January 12 as of Monday 5:02 PM. Get Snowlight for updates.")
         // The picture has its time and the number once.
         XCTAssertEqual(says(text.picture), ["Maple Street School", "Tue, Jan 12", "41", "%", "Chance of no school", "as of Mon 5:02 PM", "Tap to see it live"])
         // The page draws none of it.
