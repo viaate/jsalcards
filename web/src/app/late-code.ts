@@ -140,11 +140,12 @@ interface Download {
  * called off, so no stalled request is left holding a connection, and asked for again, past the
  * browser's cache, as lateFiles' own get asks. A server's error, or a wait it asks for, is no
  * answer (data/files.ts noAnswer): the try fails, and the next asks again. So does a file the
- * server says it does not have (Gone), for which only a new page helps. With `patient`, a file's
- * first request that has gone quiet is not called off but left going beside the later ones, never
- * more than two at a time, and the first of them to bring the file calls the other off. Those
- * beside it leave the browser's cache alone (`no-store`): one that asks past it (`reload`) has the
- * browser throw out what the first is still writing there, and its answer would come for nothing.
+ * server says it does not have (Gone), for which only a new page helps, whatever else is still
+ * going for it. With `patient`, a file's first request that has gone quiet is not called off but
+ * left going beside the later ones, never more than two at a time, and the first of them to bring
+ * the file calls the other off. Those beside it leave the browser's cache alone (`no-store`): one
+ * that asks past it (`reload`) has the browser throw out what the first is still writing there, and
+ * its answer would come for nothing.
  * `heard` hears each piece of a file as it comes, by whichever request; an error is none.
  */
 export function downloads(
@@ -173,20 +174,29 @@ export function downloads(
   const either = (url: string, download: Download): Promise<unknown> => {
     const other = slow.get(url);
     if (other === undefined || other === download) return brought(download);
-    return Promise.any([brought(other).then(() => true), brought(download).then(() => false)]).then(
-      (kept) => {
-        // The one beside it came past the cache: the server answers now, so the file is asked for
-        // once more, into the cache, where the import finds it. Every try that waited for it hears
-        // it come: the first asks, and the others wait for what that one asked for.
-        const asked = kept ? undefined : going.get(url);
-        if (asked !== undefined) return brought(asked);
-        for (const each of [slow, going]) {
-          each.get(url)?.stop.abort();
-          each.delete(url);
-        }
-        return kept ? undefined : brought(ask(url, 'reload'));
-      },
-    );
+    // The server no longer has the file: the other, silent maybe, is not waited for.
+    const gone = new Promise<never>((_resolve, reject) => {
+      for (const { done } of [other, download])
+        done.catch((error: unknown) => {
+          if (error instanceof Gone) reject(error);
+        });
+    });
+    const first = Promise.any([
+      brought(other).then(() => true),
+      brought(download).then(() => false),
+    ]).then((kept) => {
+      // The one beside it came past the cache: the server answers now, so the file is asked for
+      // once more, into the cache, where the import finds it. Every try that waited for it hears
+      // it come: the first asks, and the others wait for what that one asked for.
+      const asked = kept ? undefined : going.get(url);
+      if (asked !== undefined) return brought(asked);
+      for (const each of [slow, going]) {
+        each.get(url)?.stop.abort();
+        each.delete(url);
+      }
+      return kept ? undefined : brought(ask(url, 'reload'));
+    });
+    return Promise.race([gone, first]);
   };
   const ask = (url: string, cache?: RequestCache): Download => {
     const stop = new AbortController();

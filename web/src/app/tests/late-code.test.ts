@@ -277,6 +277,33 @@ describe('downloads', () => {
       made[0]?.fail();
       await expect(second).rejects.toThrow();
     });
+
+    it.each([0, 1])(
+      'fails a try at once when the server says to one of the two that it no longer has the file, the other silent (%i)',
+      async (which) => {
+        const answers: (() => void)[] = [];
+        const get = downloads(
+          () =>
+            new Promise<Response>((resolve) => {
+              answers.push(() => {
+                resolve(new Response('', { status: 404 }));
+              });
+            }),
+          undefined,
+          undefined,
+          true,
+        );
+        const first = get(A, 0);
+        first.catch(() => undefined);
+        await vi.advanceTimersByTimeAsync(3_000);
+        const second = get(A, 1);
+        second.catch(() => undefined);
+        expect(await settled(second)).toBe(false);
+        answers[which]?.();
+        expect(await settled(second)).toBe(true);
+        await expect(second).rejects.toThrow(A);
+      },
+    );
   });
 
   it('fails a try the server answers with an error or a wait it asks for, or with a 404', async () => {
@@ -305,6 +332,30 @@ describe('lateCode', () => {
       stop.abort();
     },
   );
+
+  it('is lost as soon as the server says so, though the first request for the file is still silent', async () => {
+    let requests = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        requests++ === 0
+          ? new Promise<Response>(() => undefined)
+          : Promise.resolve(new Response('', { status: 404 })),
+      ),
+    );
+    const lost = vi.fn();
+    const stop = new AbortController();
+    const load = vi.fn(() => Promise.resolve(null));
+    void lateCode([A], load, { lost, patient: true, signal: stop.signal })();
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(lost).not.toHaveBeenCalled();
+    // Asked for again after 3 s.
+    await vi.advanceTimersByTimeAsync(100);
+    expect(requests).toBe(2);
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(load).not.toHaveBeenCalled();
+    stop.abort();
+  });
 
   it('imports the module only once its files have come, and once for every call', async () => {
     const steps: string[] = [];
