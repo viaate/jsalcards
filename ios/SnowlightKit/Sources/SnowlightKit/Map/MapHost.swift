@@ -1180,6 +1180,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             #if DEBUG
             if self?.isPictured == true {
                 Tour.noteMapDots()
+                TourSights.dotsArePut(on: self?.map)
             }
             #endif
         }
@@ -1397,6 +1398,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         #if DEBUG
         if isPictured {
             Tour.noteMapIdle()
+            MainActor.assumeIsolated {
+                TourSights.idle()
+            }
         }
         #endif
         guard !hasRested else {
