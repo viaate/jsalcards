@@ -99,8 +99,9 @@ machine away for some minutes. A test about something else must not fail for tha
   the real server too. They are skipped where the pipeline's outputs are not staged.
 - `accounts.spec.ts`, `pwa.spec.ts` and `school-pages.spec.ts` ask the real server, and pass when it
   turns the machine away.
-- While the tests' own tiles are on, Playwright keeps the browser's HTTP cache off. A test that
-  counts on that cache (an answer of 304) first calls `streets.stopAnswering(page)`.
+- The tests' own tiles are answered by the browser itself, not by a route of Playwright's: a route
+  turns the browser's own cache off, and then no test sees a page that shows an old file out of that
+  cache. `live-origin.spec.ts` looks for one, so it takes no route of any kind.
 
 ## Tests that hold on a slow machine
 

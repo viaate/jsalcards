@@ -82,11 +82,11 @@ for (const serviceWorkers of ['block', 'allow'] as const) {
       page,
     }) => {
       const problems = watch(page);
-      /** What was asked of the streets' server, by the page and by its service worker. */
-      const asked = { page: new Set<string>(), worker: new Set<string>() };
-      context.on('request', (request) => {
-        if (!request.url().startsWith(STREETS_HOST)) return;
-        asked[request.serviceWorker() === null ? 'page' : 'worker'].add(request.url());
+      /** What the page got from the streets' server: itself, and through its service worker. */
+      const got = { itself: new Set<string>(), byWorker: new Set<string>() };
+      context.on('response', (response) => {
+        if (!response.url().startsWith(STREETS_HOST)) return;
+        got[response.fromServiceWorker() ? 'byWorker' : 'itself'].add(response.url());
       });
 
       const [[, [lon, lat]]] = PLACES;
@@ -97,7 +97,7 @@ for (const serviceWorkers of ['block', 'allow'] as const) {
         await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
           timeout: 60_000,
         });
-        asked.worker.clear();
+        got.byWorker.clear();
       }
       for (const [name, center] of PLACES.slice(1)) {
         await page.evaluate((to) => window.snowlightMap?.jumpTo({ center: [...to] }), center);
@@ -106,12 +106,12 @@ for (const serviceWorkers of ['block', 'allow'] as const) {
 
       // The real server's list names a dated set of its own, and tiles of that set would follow.
       const own = `${STREETS_HOST}planet/tests/`;
-      const all = [...asked.page, ...asked.worker];
+      const all = [...got.itself, ...got.byWorker];
       expect(all.filter((url) => url.startsWith(own)).length).toBeGreaterThan(0);
       expect(all.filter((url) => !url.startsWith(own) && url !== `${STREETS_HOST}planet`)).toEqual(
         [],
       );
-      const byWorker = [...asked.worker].filter((url) => url.startsWith(own)).length;
+      const byWorker = [...got.byWorker].filter((url) => url.startsWith(own)).length;
       if (serviceWorkers === 'allow') expect(byWorker).toBeGreaterThan(0);
       else expect(byWorker).toBe(0);
       expect(problems).toEqual([]);

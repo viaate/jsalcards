@@ -6,9 +6,15 @@
  * ZIP code all pass zoom 7 on their way. That server is not ours: for a few
  * minutes it can turn one machine away, and then a test about a panel fails
  * for a server it says nothing of. So the specs that only pass through zoom 7
- * take `test` from here: in each browser context they open, the server's
- * address is answered on this machine, and nothing goes out to it. (A request
- * on its way as its page closes can still get out: nothing waits for it.)
+ * take `test` from here: while a test runs, the server's address is answered
+ * on this machine for the whole browser, its pages, their workers and the
+ * service worker alike, and nothing goes out to it.
+ *
+ * It is answered by the browser itself (its Fetch domain, asked for this one
+ * address), not by a route of Playwright's: a route turns off the browser's
+ * own cache, and a page that shows an old file out of that cache would pass
+ * (live-origin.spec.ts looks for one). Nothing else of a test's browser
+ * changes.
  *
  * The app is told nothing and nothing it says is left out: it asks the real
  * address, reads the answer as it reads the real one, cuts it, draws it, and
@@ -24,22 +30,13 @@
  * them, with its service worker and without it.
  */
 import { test as base } from '@playwright/test';
-import type { Browser, BrowserContext, Page, Route } from '@playwright/test';
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { Browser, BrowserContext, CDPSession } from '@playwright/test';
 
-import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { EXTENT, LINE, encodeGeometry } from '../src/map/basemap/mask/mvt';
 import { Writer } from '../src/map/basemap/mask/protobuf';
 
-declare global {
-  interface Window {
-    snowlightMap?: MapLibreMap;
-  }
-}
-
 /** The outside server the map's streets come from. */
 export const STREETS_HOST = 'https://tiles.openfreemap.org/';
-const EVERY_ADDRESS = `${STREETS_HOST}**`;
 
 /** The one name in the tests' own tiles, a street's. */
 export const OWN_STREET = 'Test Road';
@@ -111,31 +108,31 @@ const TILE = Buffer.from(
     .finish(),
 );
 
-/** What the real server says of every answer: any site may read it. */
-const ANY_SITE = { 'access-control-allow-origin': '*' };
-
-async function answer(route: Route): Promise<void> {
-  const url = route.request().url();
-  const { pathname } = new URL(url);
-  let given: Parameters<Route['fulfill']>[0];
-  if (pathname === '/planet') {
-    given = { status: 200, headers: ANY_SITE, contentType: 'application/json', body: TILE_JSON };
-  } else if (url.startsWith(OWN_SET) && /\/\d+\/\d+\/\d+\.pbf$/.test(pathname)) {
-    const contentType = 'application/vnd.mapbox-vector-tile';
-    given = { status: 200, headers: ANY_SITE, contentType, body: TILE };
-  } else {
-    given = { status: 404, headers: ANY_SITE, body: '' };
-  }
-  // A test may close its page while a tile is on the way.
-  await route.fulfill(given).catch(() => undefined);
+/** An answer to a request, as the browser takes it. */
+interface Answer {
+  readonly responseCode: number;
+  readonly responseHeaders: { name: string; value: string }[];
+  /** In base64. */
+  readonly body: string;
 }
 
-/**
- * Lets context.route() answer a service worker's requests too, as Playwright does in Chromium
- * only with this flag, read as each worker starts (live-fallback.spec.ts). Once a worker has the
- * page it asks for the page's tiles itself.
- */
-const WORKER_ROUTES = 'PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS';
+function answerTo(url: string): Answer {
+  const { pathname } = new URL(url);
+  const given = (responseCode: number, contentType: string, body: Buffer): Answer => ({
+    responseCode,
+    responseHeaders: [
+      { name: 'content-type', value: contentType },
+      // What the real server says of every answer: any site may read it.
+      { name: 'access-control-allow-origin', value: '*' },
+    ],
+    body: body.toString('base64'),
+  });
+  if (pathname === '/planet') return given(200, 'application/json', Buffer.from(TILE_JSON));
+  if (url.startsWith(OWN_SET) && /\/\d+\/\d+\/\d+\.pbf$/.test(pathname)) {
+    return given(200, 'application/vnd.mapbox-vector-tile', TILE);
+  }
+  return given(404, 'text/plain', Buffer.from('no such tile'));
+}
 
 /**
  * Whether this run takes pictures for someone to look at (SNOWLIGHT_NIGHT_SHOTS and the like,
@@ -148,11 +145,32 @@ const PICTURES = Object.entries(process.env).some(
 /** Where this test's streets come from. */
 class Streets {
   private outside = PICTURES;
+  private session: CDPSession | null = null;
   private readonly contexts: BrowserContext[] = [];
   /** The real server's refusals: each request that failed or was answered with an error. */
   readonly refusals: string[] = [];
   /** Tiles the test itself fails on their way: not refusals of the server. */
   readonly failedHere = new Set<string>();
+
+  /** From here on the browser answers the streets' address itself. */
+  async answer(browser: Browser): Promise<void> {
+    if (this.outside) return;
+    const session = await browser.newBrowserCDPSession();
+    this.session = session;
+    session.on('Fetch.requestPaused', ({ requestId, request }) => {
+      // Its page may close while a tile is on the way.
+      session
+        .send('Fetch.fulfillRequest', { requestId, ...answerTo(request.url) })
+        .catch(() => undefined);
+    });
+    await session.send('Fetch.enable', { patterns: [{ urlPattern: `${STREETS_HOST}*` }] });
+  }
+
+  /** The browser as it was, or gone with its test. */
+  async stop(): Promise<void> {
+    await this.session?.detach().catch(() => undefined);
+    this.session = null;
+  }
 
   /**
    * This test is about the real streets: call it before a page of it goes anywhere. It then
@@ -161,39 +179,14 @@ class Streets {
   async fromOutside(): Promise<void> {
     if (this.outside) return;
     this.outside = true;
-    for (const context of this.contexts) {
-      await context.unroute(EVERY_ADDRESS);
-      this.listen(context);
-    }
+    await this.stop();
+    for (const context of this.contexts) this.listen(context);
   }
 
-  /**
-   * Answers nothing more for `page` and its context, once its map is at rest with its streets in.
-   * While anything is answered here, Playwright keeps the browser's own HTTP cache off: a test
-   * that counts on that cache calls this first, and moves the map no more.
-   */
-  async stopAnswering(page: Page): Promise<void> {
-    await page.waitForFunction(
-      (road) => {
-        const map = window.snowlightMap;
-        if (map?.getLayer(road) === undefined) return false;
-        return !map.isMoving() && map.loaded() && map.areTilesLoaded();
-      },
-      BASEMAP_IDS.ofmRoad,
-      { timeout: 60_000 },
-    );
-    if (!this.outside) await page.context().unroute(EVERY_ADDRESS);
-  }
-
-  /** Sets a context just opened to its streets. */
-  async open(context: BrowserContext): Promise<void> {
+  /** A context just opened. */
+  open(context: BrowserContext): void {
     this.contexts.push(context);
-    if (this.outside) {
-      this.listen(context);
-      return;
-    }
-    process.env[WORKER_ROUTES] = '1';
-    await context.route(EVERY_ADDRESS, answer);
+    if (this.outside) this.listen(context);
   }
 
   /** Notes the real server's refusals in a context that asks it. */
@@ -213,23 +206,22 @@ class Streets {
   }
 }
 
-/** Playwright's `test`, each context it opens with street tiles of the tests' own. */
+/** Playwright's `test`, with street tiles of the tests' own in every page it opens. */
 export const test = base.extend<{ streets: Streets }>({
   streets: [
     async ({ browser }, use, testInfo) => {
       const streets = new Streets();
       const newContext: Browser['newContext'] = browser.newContext.bind(browser);
-      const workerRoutes = process.env[WORKER_ROUTES];
       // The `context` and `page` of a test, and browser.newPage(), open theirs through it too.
       browser.newContext = async (options) => {
         const context = await newContext(options);
-        await streets.open(context);
+        streets.open(context);
         return context;
       };
+      await streets.answer(browser);
       await use(streets);
+      await streets.stop();
       Reflect.deleteProperty(browser, 'newContext');
-      if (workerRoutes === undefined) Reflect.deleteProperty(process.env, WORKER_ROUTES);
-      else process.env[WORKER_ROUTES] = workerRoutes;
       const [first] = streets.refusals;
       if (testInfo.status !== testInfo.expectedStatus && first !== undefined) {
         throw new Error(
