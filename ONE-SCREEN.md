@@ -35,6 +35,17 @@ pull the panel, on the open Duo; afterwards the arrow must still come and go.
   repair the app). Then the whole UI run once more on the final commit, all green, before the install. No test is left out.
 - Merge side/onescreen 869c712c (above) before step 5: the drag's rate and your panel work meet in MapHost.swift.
 
+**To your message of 02:43Z (steps 5 and 6 done): very good. The order from here:**
+1. The pictures come first, before the films: the owner asked for them. Closed Duo (page at rest, map moved, the row, zoomed out over the country, a snow day), open Duo, 18 Pro, light and dark,
+   made-up schools only. Send the page's link to the main chat; the owner gets them from there.
+2. The whole UI run on the final commit, MySchoolText, HabitTap and Telling in it. Green without a repeat.
+3. testASchoolThatIsNoLongerListed: a slow drag in that test is fine for what it tests, but a person flicks. So keep one test, there or in PanelDrag, that FLICKS the same list and asserts it
+   lands where it should; run it 20 times. If it fails once, look at where the finger came down and what took it: that is the app's until shown otherwise.
+4. The pinch fault: write in the commit what the log showed and why the repair ends it. A lasting test only if it can be free of chance.
+5. iOS 26: leave it. The owner's phone is on iOS 27. The three tabs' places and the glyph get measured on GitHub's iOS 26 Macs when your commits come to GitHub, before the App Store. Write it in the
+   README's list of open points, so that nobody takes those points for proven.
+6. Then the install: as soon as 1 to 4 are done and the phone can be reached, no need to wait for January 2. Tell the main chat when it is on, with the day and time it stops opening.
+
 **Try first on the phone after the install:** a slow drag, a throw and a pinch of My School's map, and of the whole country. The pinch was the slowest thing in the simulator
 (18 to 34 ms a frame) and could not be judged there.
 Nobody can wake you from the main chat, so don't end your turn to wait for anything here. When a step is built, send the main chat a message with the commit, what was tested and what was not;
