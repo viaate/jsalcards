@@ -74,7 +74,8 @@
 //
 // The display link of the engine asks for the display's full rate: 120 frames a second, where the app's Info.plist lets an
 // iPhone have them (CADisableMinimumFrameDurationOnPhone). It never stops, also with nothing to draw, so a map at rest asks
-// for 60, as before that key, and the display is not kept at 120 for a picture that stands still (`pace`).
+// for 60, as before that key, and the display is not kept at 120 for a picture that stands still (`pace`). A map is at rest
+// where the engine says that a move is over. That it is idle it says after a frame that a finger draws too, all through a drag.
 //
 // A tap that could mean several schools zooms the map in toward them (`zoomIn`; lead ruling R38), by
 // the same flight as every other of the app's, or at once where the person asked for less motion. On the
@@ -119,9 +120,6 @@ final class MapHost {
     private var holder: UIView?
     /// Hears the taps on the map view, once it is made.
     private var taps: MapTaps?
-    /// All that hears a finger on the map: the engine's drag, pinch and taps, and that tap. Kept, since the
-    /// view that has them now may go with its page.
-    private var ears: [UIGestureRecognizer] = []
     /// Called with what the map shows under a tap, its zoom, and the model of its window; set before
     /// the view is made.
     var tapped: ((MapPlace, Double, MapModel) -> Void)?
@@ -202,7 +200,7 @@ final class MapHost {
             }
         )
         self.taps = taps
-        ears = map.gestureRecognizers ?? []
+        watch.ears = map.gestureRecognizers ?? []
         // Its style is loaded already (MLNMapView's setStyleJSON: reads it before it returns),
         // before there was a delegate to hear it.
         watch.fill()
@@ -396,7 +394,7 @@ final class MapHost {
             return
         }
         let under: UIView = pad ?? map
-        for ear in ears where ear.view !== under {
+        for ear in watch.ears where ear.view !== under {
             under.addGestureRecognizer(ear)
         }
     }
@@ -618,6 +616,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     weak var map: SnowlightMapView?
     /// The one element over it, which VoiceOver finds.
     weak var element: UIView?
+    /// All that hears a finger on the map: the engine's drag, pinch and taps, and the app's own tap. Kept, since the
+    /// view that has them now may go with its page.
+    var ears: [UIGestureRecognizer] = []
     /// What the pages draw at the school, as long as they have it.
     private let riders = NSHashTable<MapRider>.weakObjects()
     /// Whether the engine's frames wait for them.
@@ -805,9 +806,23 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         return view
     }
 
-    /// The engine's own pace: the display's full one while the map moves, 60 frames a second at rest.
+    /// The engine's own pace: the display's full one from a move's first word to its last, 60 frames a second at rest.
     private func pace(_ map: MLNMapView, moves: Bool) {
-        map.preferredFramesPerSecond = moves ? MLNMapViewPreferredFramesPerSecond.maximum : MLNMapViewPreferredFramesPerSecond(rawValue: 60)
+        let wanted = moves ? MLNMapViewPreferredFramesPerSecond.maximum : MLNMapViewPreferredFramesPerSecond(rawValue: 60)
+        guard wanted != map.preferredFramesPerSecond else {
+            return
+        }
+        map.preferredFramesPerSecond = wanted
+        #if DEBUG
+        Tour.noteMapPace()
+        #endif
+    }
+
+    /// Whether a finger drags or pinches the map now.
+    private var isHeld: Bool {
+        MainActor.assumeIsolated {
+            ears.contains { ear in ear.state == UIGestureRecognizer.State.began || ear.state == UIGestureRecognizer.State.changed }
+        }
     }
 
     /// Behind a panel, says where the marker is on a map that a hand has moved, where the camera now rests.
@@ -1342,6 +1357,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// it. And when a gesture ends: the nearest allowed camera, if the map is not at it. A flight behind a panel that
     /// a touch has stopped leaves the map where it is, away from the school, with the button back.
     func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+        pace(mapView, moves: false)
         let byHand: Bool = MapHostWatch.byHand(reason)
         if byHand || !reason.contains(MLNCameraChangeReason.transitionCancelled) {
             flight = nil
@@ -1374,7 +1390,10 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// The map has all it needs and draws no more. The first time, it draws once again a second later: its last frame can
     /// get lost on the way to a busy screen, and a map at rest would stay half drawn until a finger moves it.
     func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
-        pace(mapView, moves: false)
+        // The end of a move has said it already, but the engine tells of none where the map was taken from a finger (`letHand`).
+        if !isHeld {
+            pace(mapView, moves: false)
+        }
         #if DEBUG
         if isPictured {
             Tour.noteMapIdle()
