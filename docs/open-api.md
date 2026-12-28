@@ -1,0 +1,376 @@
+# The Snowlight API
+
+Other people's programs can ask Snowlight whether a school, a district or a whole state is closed,
+delayed, remote or dismissing early. Part one is for people who build things with it. Part two,
+"For us", is for whoever runs it.
+
+**It is switched off.** `OPEN_API` in `api/wrangler.toml` says `"off"`, and while it does, every
+address below answers as one that never existed.
+
+`<root>` below is the API's address, as the page for developers gives it.
+
+## Start
+
+1. Log in on snowlightmap.com, open the page for developers and make a key. You see it once: save
+   it. An account can have two keys, and they share their calls.
+2. Send it with every question, in a header and never in the address:
+
+```
+curl -H "Authorization: Bearer <your key>" "<root>/open/v1/closings?school=269999000001"
+```
+
+Pine Hollow and every other school in this file is made up. An answer:
+
+```json
+{
+  "school": {
+    "id": "269999000001",
+    "name": "Pine Hollow Elementary",
+    "city": "Pine Hollow",
+    "state": "MI",
+    "district": { "id": "2699990", "name": "Pine Hollow Area Schools" }
+  },
+  "days": [
+    {
+      "day": "2027-01-12",
+      "which": "today",
+      "status": "closed",
+      "reason": "winter_storm",
+      "posted_at": "2027-01-12T10:14:00Z",
+      "minutes": null,
+      "time": null,
+      "known_from": null
+    },
+    {
+      "day": "2027-01-13",
+      "which": "next_school_day",
+      "status": "no_report",
+      "reason": null,
+      "posted_at": null,
+      "minutes": null,
+      "time": null,
+      "known_from": null
+    }
+  ],
+  "read_at": "2027-01-12T11:00:41Z",
+  "age_seconds": 73,
+  "late": false,
+  "next_due": "2027-01-12T11:08:00Z",
+  "not_known": [
+    "no_report means no list we read named the school. It does not mean the school is open.",
+    "We do not know holidays or breaks."
+  ],
+  "calls": { "cost": 1, "used": 1, "left": 99, "starts_over": "2027-02-01T00:00:00Z" },
+  "credit": "Closings from Snowlight, https://snowlightmap.com",
+  "link": "https://snowlightmap.com/?school=269999000001"
+}
+```
+
+One answer of every kind and one error of every code, as the tests get them from the real routes, are
+in `api/test/open-golden.json`.
+
+## Questions
+
+All are `GET`, all answer in JSON, and a web page on any site may ask them. A key in a web page can
+be read by everyone who opens it, so ask from your own server where you can.
+
+### `GET /open/v1/closings`: 1 call
+
+| Parameter | What it takes |
+|---|---|
+| `school` | 12 digits, or 8 letters and digits for a private school |
+| `district` | 7 digits |
+| `state` | two letters: the 48 states and `dc`, not Alaska, Hawaii or the territories |
+| `day` | leave it out for both days, or `today`, `next_school_day`, or one of those two as a date |
+| `fresh` | `now`: look for a newer reading before answering |
+
+Send exactly one of `school`, `district` and `state`. The ids are the ones in our own links
+(`?school=...`), and `find` below gives them. They are the numbers of the federal school directory.
+
+"Today" is the date at the school. For a state or a district with two time zones it is the date in
+the zone where most of the state lives. `next_school_day` is the next Monday to Friday.
+
+**A district** adds, to each day, `counts` (`closed`, `delayed`, `remote`, `early_dismissal`,
+`no_report`) and `schools`: every school that has a report, with its `id`, `name` and `status`. The
+others are only counted.
+
+**A state** has, for each day, `totals`, `districts` (every district with at least one report, with
+its counts) and `schools` (schools without a district). Whoever is not listed has no report. A few
+districts have schools in two states: each state's answer counts only its own.
+
+### `GET /open/v1/find`: free, 50 a day
+
+`name` (3 letters or more) and `state`. Up to 5 districts whose name has it anywhere and up to 8
+schools whose name starts with it; `more` is true when there are others. It never says whether
+anyone is closed. An id stays the same all school year, so find it once and save it.
+
+### `GET /open/v1/usage`: free
+
+Your plan, and the calls and finds used and left.
+
+### `GET /open/v1/chance`
+
+Not there yet: it answers `not_in_plan`, whoever asks.
+
+## What the words mean
+
+| `status` | |
+|---|---|
+| `closed`, `delayed`, `remote`, `early_dismissal` | what a list we read said. For a district: what more than half of its schools have, with no school saying another thing |
+| `some_schools` | a district where only some schools have a report, or they differ: read `counts` |
+| `no_report` | no list we read named it. **It does not mean open** |
+| `too_early` | nobody can know this day yet: ask again on `known_from`. On a Friday this is Monday |
+
+- `reason` is `winter_storm`, `ice`, `extreme_cold`, `flooding`, `hurricane`, `severe_storms`,
+  `heat`, `power_outage` or null. New ones can come: treat a word you do not know as null.
+- `minutes` is how much later school starts, or how much earlier it ends. `time` is that time at the
+  school, `"10:30"`. Many lists give one of the two, or neither.
+- `posted_at` is when we first saw it.
+- For a district, `reason`, `minutes` and `time` are there only when all its reports agree.
+
+**There is no status "open".** We read lists of closings. A school that is on none of them may be
+open, on a holiday, or closed on a list we do not read. If your program shows "open" for
+`no_report`, it will be wrong on somebody's snow day. Do not use this for anything where a wrong
+answer could hurt someone, and always link to the school's own page.
+
+## How new an answer is
+
+We go through the lists every five minutes, and a reading is on our host about a minute later. From 6
+to 11 PM and 4 to 9 AM at the place, and while a weather alert is out there, every list is opened each
+time; at other hours a list is opened every half hour.
+
+- `read_at` is when we last read, `age_seconds` how long ago that was, `next_due` when it pays to
+  ask again.
+- An ordinary answer can come from a copy up to a minute old. `fresh=now` looks for a newer reading
+  first. It costs the same, and it never makes us read a list more often.
+- `late` is true when the reading is over 15 minutes old. Over three hours we give no answer.
+
+## Calls
+
+The free plan has 100 calls a month, 10 a minute and 50 finds a day, for both keys together. Months,
+days and minutes are in UTC. Every answer says what it cost and what is left.
+
+**Counted:** an answer, and a 404 for an id that no school or district has. **Not counted:** every
+other error, `find`, `usage`.
+
+There is also a limit for all keys together, `all_used_today`: on a day when everybody asks at once,
+the site itself comes first.
+
+100 calls go a long way when they are asked well: ask at `next_due` and not every minute, ask only on
+evenings and mornings with snow around, ask for a district and not for each of its schools, and keep
+what you got.
+
+## Errors
+
+```json
+{ "error": "too_fast", "message": "At most 10 calls a minute. Wait and ask again.", "help": "https://snowlightmap.com/developers/", "retry_after": 6 }
+```
+
+Go by `error`: these words never change, the sentences may. `retry_after`, in seconds, comes with
+every 429 and 503, also as the header `Retry-After`.
+
+| Status | `error` | What to do |
+|---|---|---|
+| 400 | `bad_question` | The message says what is wrong with the address |
+| 400 | `not_covered` | Alaska, Hawaii or a territory: we do not read lists there |
+| 400 | `bad_day` | Only today and the next school day can be asked; the message names both dates |
+| 400 | `key_in_address` | Move the key to the header, and replace it: addresses end up in logs |
+| 401 | `no_key` | Send the header |
+| 401 | `wrong_key` | Copy the key again, or make a new one |
+| 403 | `key_stopped` | We stopped it: write to us |
+| 403 | `not_in_plan` | Your plan does not have this |
+| 404 | `no_such_path` | Look at the address |
+| 404 | `no_such_school`, `no_such_district` | Look for the id with `find`. This one was counted |
+| 405 | `only_get` | Use GET |
+| 429 | `too_fast` | Wait until the next minute |
+| 429 | `month_used_up` | Wait until the first of next month |
+| 429 | `finds_used_up` | Wait until tomorrow, and save the ids you find |
+| 429 | `all_used_today` | All keys together used the day's calls: tomorrow |
+| 503 | `too_many_today` | The storm is too big for this question: ask by district or by school |
+| 503 | `updating` | Our list of schools is changing: ten minutes |
+| 503 | `no_fresh_data` | Our last reading is too old to trust |
+| 503 | `try_again` | It did not work on our side: a minute |
+
+A program that is refused again and again waits for each answer, up to 20 seconds. So stop at the
+first 401 or 403, and after a 429 or 503 wait for `retry_after`.
+
+## The rules
+
+- You are 13 or older.
+- Show "Snowlight" with a link to snowlightmap.com where you show our data. `credit` and `link` in
+  each answer are made for that.
+- Do not sell the data or pass on whole lists of it.
+- Your key is yours: do not share it or put it into public code.
+
+## What stays the same in version 1
+
+Fields may be added, and so may `reason` words. A field that is there does not go away, change its
+name or change its type, and the `status` and `error` words stay. Anything else becomes `/open/v2/`.
+
+---
+
+# For us
+
+## The switch
+
+`OPEN_API` in `api/wrangler.toml`. Only `"on"` is on; a push of that file to the live branch deploys
+it, which takes a few minutes. Turning it off the same way is the emergency stop: keys and counts
+stay in the database and work again when it is on. It is read once per request, at the top of
+`handle()` in `api/src/index.ts`. While it is off:
+
+- every address under `/open/` answers what an unknown one does, byte for byte, and asks no database
+  (a test compares them for each route, method and origin);
+- the daily sweep still runs, and deleting an account still takes its keys and counts with it.
+
+## Where things are
+
+| File in `api/src/open/` | |
+|---|---|
+| `index.ts` | which paths there are, the order of the checks, the waits |
+| `plans.ts` | every number: plans, prices, the day's limits, the largest file |
+| `keys.ts` | making, naming, replacing and deleting keys; the daily sweep |
+| `count.ts` | looking a key up, and counting |
+| `source.ts` | fetching, memory, both files of one directory |
+| `answer.ts`, `zones.ts` | the answers, worked out without fetching anything |
+| `find.ts` | ids by name |
+| `slow.ts` | the waits |
+| `admin.ts` | what the admin sees, and stopping a key |
+| `errors.ts` | every error |
+
+`0009_open.sql` adds three tables: `open_accounts` (one row for each account with a key),
+`open_keys` and `open_days` (the sums of a day). Tests: `api/test/open*.test.ts`, with a made-up
+world in `open-world.ts`.
+
+## Keys
+
+`snow_` and 32 characters. The last six are worked out from the others, so a mistyped key is refused
+without the database. The database has only its SHA-256, its name and its last four characters. The
+key itself is in one answer, once, and in no log.
+
+These routes take a session of the site, not a key, and only from our own pages:
+
+| | |
+|---|---|
+| `GET /open/v1/keys` | the account's keys, and its calls and finds |
+| `POST /open/v1/keys` `{ name, terms: 1 }` | a new key; 409 `two_keys`, 503 `full`, 400 `terms` |
+| `PUT /open/v1/keys/<1 or 2>` `{ name }` | another name |
+| `POST /open/v1/keys/<1 or 2>/replace` | a new key in its place; the old one stops at once, the count stays |
+| `DELETE /open/v1/keys/<1 or 2>` | gone at once |
+
+An account can make 10 such changes a day and all accounts together 100; deleting is never held back.
+At most 300 accounts have keys (`MAX_ACCOUNTS`). A key the admin stopped cannot be replaced or
+deleted, and no new one can be made beside it, or stopping it would mean nothing. Deleting the
+account works.
+
+The daily sweep drops days older than two months, accounts whose keys are unused for a year, and
+accounts without a key once their month is over (before that, making a new key would give 100 new
+calls).
+
+## Counting
+
+An answer is made first and counted after. If the count does not go through, the answer does not go
+out. One `UPDATE` holds every condition: the month's calls, the minute, the day's sum, the key not
+stopped, the account not disabled. It leaves a random mark, and the day's sum goes up only if that
+mark is there. So calls at the same moment cannot pass a limit together. At the turn of a month a
+server whose clock is a moment behind cannot bring the old month back.
+
+| | Rows read | Rows written |
+|---|---|---|
+| A question, a find, a 404 for an unknown id | 10 | 2 |
+| `usage` | 4 | 0 |
+| A key with a mistake in it, a wrong question | 0 | 0 |
+| The same refusal again within a minute | 0 | 0 |
+| A new key, a replaced one | 21, 15 | 4 |
+| Another name, a deleted key | 15, 3 | 3, 1 |
+
+## The day's limits
+
+The database writes 100,000 rows a day for the whole site, and a big storm day needs up to 93,000 of
+them (docs/notify.md). When they are gone nobody can log in and no alert goes out until midnight UTC.
+So all keys together have 1,500 questions, 500 finds and 100 changes a day: 3,000 + 1,000 + at most
+500 rows, 4.5% of the day.
+
+Requests are 100,000 a day for the whole Cloudflare account, refused ones too. One program in a loop
+could use them up in hours. That is what the waits are for: the first three refusals in a row are
+answered at once, then each waits 2, 4, 8, 16 and 20 seconds, which leaves such a loop about 4,300
+requests a day. Ten quiet minutes start it over. Waiting takes no computing time. A key's refusals are
+its own; without a good key they are counted by network. The list is in one running copy of the Worker
+alone and holds 1,000 callers: a brake, not a wall.
+
+If one program does harm, stop its key. If many do, switch the API off.
+
+## Where the answers come from
+
+Only from our own two hosts. No question ever makes us visit a list.
+
+- `live/closings.json` on the live host, kept for 60 seconds, then asked for with its `ETag`.
+- `data/files.json` on the site, kept for 5 minutes: it names the directory of the site as it is now.
+- The names: `data/schools/open/...` for one school or district (the site has these already) and
+  `data/schools/states/1/<version>/<state>.json` for a whole state and for `find`. **The build has to
+  write the state files** (`writeStateFiles` in `web/tools/state-files.ts`, called with the same
+  directory and version as the `open` files). Without them a question about a state, and `find`,
+  answer `try_again`; schools and districts work.
+
+A row of `closings.json` is a place in the directory and nothing else. So the names and the closings
+must be of one directory, or a closing would get another school's name. If they differ, both are read
+once more, and if they still differ the answer is `updating`.
+
+Each file has 4 seconds and a whole answer 8. A file that does not come or does not read is
+`try_again`, never an old copy told as new. The log then says which file it was, and never what was
+asked or by whom.
+
+## How big a storm can be
+
+The free plan gives a request 10 ms of computing. Measured on Dec 28, 2026 in the Workers' own
+runtime (workerd), on one of our machines: the first call of a fresh copy, which is the slowest, and
+the next call. Middle of nine runs, without the runtime's own millisecond.
+
+| `closings.json` | Question | First | Next |
+|---|---|---|---|
+| 26,860 bytes, the peak of Dec 15, 2026 | Michigan, 47 KB of answer | 6.4 ms | 2.4 ms |
+| | one school or district | 5.0 to 5.4 ms | 1.2 to 1.4 ms |
+| | find, in Kansas, Texas, California | 4.1, 5.1, 6.4 ms | 1.2 to 1.9 ms |
+| 80,843 bytes, made up | Michigan, Texas, California | 6.9, 8.1, 10.2 ms | 2.4 to 4.2 ms |
+| 97,851 bytes, made up | Michigan, Texas, California | 7.6, 9.9, 12.7 ms | 2.6 to 4.2 ms |
+| 194,431 bytes, made up | one school, the largest district | 7.0, 8.3 ms | 1.5, 2.4 ms |
+
+So a whole state is answered up to 81,920 bytes (`STATE_BYTES`), three times the biggest day so far,
+and one school or district up to 196,608 (`ONE_BYTES`). Above that the answer is `too_many_today`,
+not counted. California passes 10 ms just below the limit, but no winter storm closes schools all over
+it. Cloudflare's machines are not ours: look at its own CPU numbers after the first storm.
+
+## The admin
+
+`GET /open/v1/admin/use` (the admin's session): today's sums against the limits, 31 days of them, and
+the accounts with keys, the most calls first, with each key's name and last four characters. Never
+what was asked. `POST /open/v1/admin/keys/<user id>/<1 or 2>/stop` and `/start` work from the key's
+next call, and are in the admin log.
+
+## Before it is switched on
+
+In this order. None of it is done.
+
+1. **An address that lasts.** The Worker's own address must not be printed anywhere: it would bind us
+   to it. `api.snowlightmap.com` works the way `status.` does: a small Pages project whose one function
+   hands every request under `/open/` to the Worker, and one CNAME record.
+2. **The bigger server plan**, or a clear yes to the risk above. It lifts the 10 ms, the requests and
+   the rows at once.
+3. **The page for developers and the state files** are on the site, and the terms and the privacy page
+   have their lines about the API.
+4. **Whether each kind of list may be given out this way** is settled. Showing closings on a map and
+   giving them out are two things. A kind that may not go out has its switch in `plans.ts`, and that
+   switch only works once the published rows say which kind they are (`ROWS_HAVE_KINDS`).
+5. Migration 0009 runs with the deploy by itself.
+6. `docs/notify.md`, "Free plan use": add the API's 4,500 rows. The 1,500 accounts that just fit there
+   do not fit beside it.
+7. `OPEN_API = "on"`, push. Make a key; ask for one school, one district, one state and one name; look
+   at the rows in Cloudflare.
+8. In the first storm, look at CPU, requests and the day's sums.
+
+## A paid plan, later
+
+Nothing about one shows anywhere, and there is no code for payments. `plans.ts` has two more plans,
+both off and without a price. A test keeps them from being switched on before the rows say their kind
+of list. For a real one: point 4 above for each kind, the bigger server plan and then higher day
+limits, a way to pay with everything around it, terms for buyers, and the chance of no school
+(`CHANCE_READY`), which has a price of 5 calls in `plans.ts` and no route behind it.

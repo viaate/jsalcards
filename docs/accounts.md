@@ -411,6 +411,8 @@ app's tests read copies. After a change that is meant, write them again with
 - `.github/workflows/api.yml` deploys it. `preview.yml` finds the API root (the
   `SNOWLIGHT_API_ROOT` repository variable overrides it) and builds the site
   with it; without one the site has no account controls.
+- `api/src/open/` is the API for other people's programs (docs/open-api.md), switched off:
+  `OPEN_API` in `api/wrangler.toml`. An account can have two keys for it. They go with the account.
 - `GET /v1/overrides` is the public list of active manual statuses (no notes,
   no names). `live-ingest.yml` reads it and publishes them into
   `live/closings.json`, so the map shows them within about 10 minutes.

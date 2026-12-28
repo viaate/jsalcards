@@ -329,6 +329,17 @@ describe('the answers', () => {
     }
   });
 
+  it('are the ones docs/open-api.md shows, with every error in its table', () => {
+    const docs = readFileSync(new URL('../../docs/open-api.md', import.meta.url), 'utf8');
+    const example = /An answer:\n\n```json\n(.*?)```/s.exec(docs)![1]!;
+    assert.deepEqual(JSON.parse(example), golden()['one school']!.answer);
+    const rows = [...docs.matchAll(/^\| ([45]\d\d) \|([^|]*)\|/gm)].flatMap(([, status, codes]) =>
+      [...codes!.matchAll(/`(\w+)`/g)].map(([, code]) => [code, Number(status)]),
+    );
+    const errors = Object.entries(golden()).filter(([, { status }]) => status !== 200);
+    assert.deepEqual(rows.sort(), errors.map(([code, { status }]) => [code, status]).sort());
+  });
+
   it('never say open where nobody reported, and never who did', () => {
     const text = JSON.stringify(
       Object.values(made).map(({ answer }) => ({ ...answer, help: undefined, message: undefined })),
