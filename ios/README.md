@@ -3600,6 +3600,7 @@ or leaves early today, in both looks: a strip of it over the school's page, and 
 | `Screens/MapLive.swift`, `Words/MapWords.swift`, `State/MapBands.swift` | what the live files put on the map (`mapLive(_:)`): the lit schools status by status, the key's counts, the pill's words, the chosen school's place and light, and the next instant any of it changes; the map's words; every length |
 | `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, makes the one map, says what it shows, and counts the schools around the home school |
 | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
+| `State/LightCrowd.swift` | how many lights stand near each light, by which the styles draw it out from zoom 6 |
 | `Map/SchoolDots.swift` | every school's dot from zoom 5 in, from the places the app holds |
 | `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
 | `Screens/MapZoomed.swift` | where the pins of the schools found stand over the country behind a panel once a tap has zoomed it in |
@@ -3708,12 +3709,56 @@ or leaves early today, in both looks: a strip of it over the school's page, and 
   map, where it runs on under the system's side controls to the window's foot, and on the open Duo,
   where it fills the window.
 - No work over the schools is done on the main thread, which is handed the finished model; and the
-  lights are four shapes, one a status, never an object a school. On Linux, a made-up directory
+  lights are a few dozen shapes, one for each status and each number of lights near, never an object a school. On Linux, a made-up directory
   of 100,000 schools with 20,000 of them listed takes the sorting and counting well under a second
   (`MapLiveTests`).
 - The engine reads the style it is made with before its view is handed back, so before it has a
   delegate to tell (MapLibre 7.1.0, `setStyleJSON:` and `Style::Impl::loadJSON`). A host therefore
   fills the lights and the marker itself once the view is made, and again at each later style.
+
+**One light alone is as easy to find as on the site, and a storm is still a field of lights.** Over the whole country the
+site draws a lone closed school as a soft glow some 5 points wide. The app's was a point half as wide there, with a fifth of
+its light: hard to find once no other dot was on the map. A glow as wide for every light would have made a storm one blot, since
+the engine lays circles over each other where the site adds light up and then tones it down.
+
+- *What a light is drawn by*, out from zoom 6: how many others stand near it, `near`, from 0 for one alone to 24, 2 more each time
+  there are twice as many. `State/LightCrowd.swift` counts them on a net of 512 squares across the world, some 60 kilometers
+  each, where the map's model is made and so off the main thread. `MapLive.drawn` holds the lights in groups of one color and one
+  `near`, and the map takes each group as one shape.
+- *Counted apart*: what is posted among what is posted, all statuses together, and tomorrow's chances among the chances. Counted with
+  the chances round it, a school that had posted for tomorrow was drawn as faint as one of thousands, and could not be seen.
+- *A town or a city closed alone* is no storm. With squares half as wide the two had the same numbers, and a town of 80 closed schools
+  was drawn smaller than one school alone.
+- *How*: `export-style.mjs`, row 6, `FAR`. A lone light is a wide soft glow, and its point only comes up from zoom 4; the more stand
+  near, the narrower each one's glow and the weaker, so that all together leave between two fifths and nine tenths of their color
+  over the ground, and the state lines stay in sight. A point too weak for a screen's 256 steps of a color is left out: hundreds of
+  them on one spot came out in another color. From zoom 6 in every size and strength is what it was, whatever stands near;
+  from 5 to 6 the lights go over from the one to the other. Halfway a size and a strength that both hang on `near` make a third
+  more light than the site has, so there the glow is softer (`FAR.halfway`).
+- *By day* the site shows next to nothing of a lone light until zoom 5. There the app has the night's width, and as
+  much ink as the night has light.
+- *What stays*: the points' radius, so what a tap finds and the ring round a tapped school (`State/MapMarks.swift`), and the own
+  school's marker. No circle is drawn that was not drawn before.
+- *Measured* on a Mac's simulator with made-up lights, beside the site's (Dec 28, 2026). A lone closed school by night, how wide it
+  is in points and how strong in its middle, of 255: at zoom 2.3 it was 2.5 and 148 and is 5.2 and 103, the site's 5.4 and 98; at
+  zoom 4 it was 4.3 and 202 and is 16.3 and 104, the site's 16.7 and 98; at zoom 5.5 it was 6.9 and 236 and is 10.6 and 178, the
+  site's 10.5 and 176. By night all four statuses are within 15 percent of the site's width, middle and light from zoom 2.3 to
+  5.5. In a storm of 6,251 lights by night the state lines stand out about as much as on the site or more: at zoom 2.3 by 66 to
+  85, the site's by 43 to 60, where they had been down to 17. The crowds of that storm took 40 to 50 milliseconds to count, those
+  of a region of 23,379 chances 100 to 150, off the main thread and in a debug build. No phone was asked. These were taken before the
+  lights were counted apart and on the wider squares.
+- *Measured since*, in the engine built on Linux (the same release, 7.1.0) beside the site's own page, by night, and not yet on a Mac:
+  a lone light has 0.93 to 1.16 of the site's light and 0.90 to 1.04 of its width from zoom 2.3 to 5.5, and about four fifths of its
+  light at zoom 2, as far out as the map goes. A town of 80 closed schools at zoom 2.3 is 7.8 points wide, where it was 4.1 and the
+  site's is 9.8; a city of 740 is 6.1, and the site's 21.9. In the storm the state lines stand out by 43 to 49, the site's by 38 to 43.
+- *One thing the engine does*: as the map passes a whole zoom, for one frame it can draw the lights of the old tile and of the new
+  ones over each other, and they are brighter for that frame (`update_renderables.hpp`: the old one stays until all the new
+  ones are there, and circles are not cut at a tile's edge). One of two filmed zooms showed it, at zoom 5. `synchronousUpdate` on
+  the source ends it, and makes the frame at each whole zoom up to twice as long on the main thread: left out.
+- *How many it can draw*: on a Mac the engine drew the first 33,000 or so circles of a tile and no more (see the dots below).
+  Tomorrow's chances over ten states are fewer. Over some fifteen a made-up field had 44,217 in one tile with the whole country in
+  sight; the engine on Linux drew them all, and no Mac was asked. If a Mac leaves some out, they are the last ones: what is posted,
+  and the highest chances.
 
 **Every school is a dot** from about a whole state in, on every map of the app, under the lights and the school's marker;
 over the whole country none is, as on the site. There only the schools with something posted are on the map, over the land
@@ -3825,7 +3870,7 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
   each school's own dot from zoom 9 on, so a school with nothing posted opens too,
   with its chance. A tap could mean the schools whose mark is under the finger, else all in reach;
   where that is one, it opens. It is worked out from the places the lights are drawn
-  from, as on the site, and not asked of the map engine: the lights are four shapes that know no
+  from, as on the site, and not asked of the map engine: the lights are shapes that know no
   school. `export-style.mjs --check` holds the marks' sizes here to the drawn ones.
 - *Where it could mean several, none opens* (lead ruling R38), and the map zooms in toward them, as the
   site does (`tapAction`, `drillView`): their middle goes to the middle of the free part of the map,

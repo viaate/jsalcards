@@ -63,6 +63,8 @@ public struct MapLive: Equatable, Sendable {
     /// The schools with a chance of no school tomorrow, on the map that shows those (Screens/MapChance.swift); drawn
     /// under the lights.
     public var chances: [Chances] = []
+    /// The chances and the lights as the map draws them: each group of one color and one crowd, in the order drawn.
+    public internal(set) var drawn: [Drawn] = []
     /// The day pill; nil while there is nothing true to say in it.
     public private(set) var pill: Pill?
     /// The key under the map.
@@ -105,6 +107,16 @@ public struct MapLive: Equatable, Sendable {
         public let places: [MapPlace]
         /// Each one's position in the directory, in the order of `places`.
         let schools: [Int]
+    }
+
+    /// Lights that are drawn alike.
+    public struct Drawn: Equatable, Sendable {
+        /// What the styles color them by: a status's code in the closings file, or a chance's (`Chances.code`).
+        public let light: Int
+        /// How many others stand near each, chances among chances and lights among lights, which the styles size them by from far
+        /// out (State/LightCrowd.swift).
+        public let near: Int
+        public let places: [MapPlace]
     }
 
     /// The day pill: "Tuesday, January 12 · Live 6:55 AM".
@@ -182,7 +194,21 @@ public struct MapLive: Equatable, Sendable {
     func lighting(_ next: [Lights]) -> MapLive {
         var made = self
         made.lights = next
+        // Each counted by itself: one school that has posted for tomorrow is not lost among the chances round it.
+        made.drawn = MapLive.crowds(made.chances.map { ($0.code, $0.places) }) + MapLive.crowds(next.map { ($0.status.light, $0.places) })
         return made
+    }
+
+    /// The lists as the map draws them, each split by how many of all their lights stand near.
+    private static func crowds(_ lists: [(light: Int, places: [MapPlace])]) -> [Drawn] {
+        guard !lists.isEmpty else { return [] }
+        return zip(lists, LightCrowd.near(lists.map { $0.places })).flatMap { list, near -> [Drawn] in
+            var groups = [[MapPlace]](repeating: [], count: LightCrowd.most + 1)
+            for (place, crowd) in zip(list.places, near) {
+                groups[crowd].append(place)
+            }
+            return groups.enumerated().filter { !$0.element.isEmpty }.map { Drawn(light: list.light, near: $0.offset, places: $0.element) }
+        }
     }
 
     /// The map with no live file yet: no light, no pill, the key's names alone.
@@ -331,6 +357,22 @@ func mapZones(_ told: ToldZones, unzoned: Bool) -> (all: [String?], named: [Stri
     }
 }
 
+extension StatusKey {
+    /// The closings file's code of a status (the styles' colors are written by it).
+    public var light: Int {
+        switch self {
+        case .closed:
+            return ClosingStatus.closed.rawValue
+        case .delayed:
+            return ClosingStatus.delayed.rawValue
+        case .remote:
+            return ClosingStatus.remote.rawValue
+        case .earlyDismissal:
+            return ClosingStatus.earlyDismissal.rawValue
+        }
+    }
+}
+
 /// A light's status, as a view may know it.
 func lightKey(_ status: ClosingStatus) -> StatusKey {
     switch status {
@@ -466,5 +508,6 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if points != nil, pill?.live == true, groups.isEmpty {
         key.none = AppWords.noClosingsNow
     }
-    return MapLive(lights: groups, pill: linePill(pill, isDark: groups.isEmpty, input: input), key: key, school: school, directory: input.points?.directory, nextChange: next, waits: lights && points == nil)
+    let map = MapLive(lights: [], pill: linePill(pill, isDark: groups.isEmpty, input: input), key: key, school: school, directory: input.points?.directory, nextChange: next, waits: lights && points == nil)
+    return map.lighting(groups)
 }

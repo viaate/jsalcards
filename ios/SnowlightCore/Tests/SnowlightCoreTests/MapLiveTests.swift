@@ -130,6 +130,14 @@ final class MapLiveTests: XCTestCase {
         XCTAssertEqual(shown.lights.map { $0.status }, [.earlyDismissal, .remote, .delayed, .closed], "closed is drawn last, over the others")
         XCTAssertEqual(shown.lights.map { $0.places.count }, [2, 3, 3, 3])
         XCTAssertEqual(shown.lights.last?.places.first, MapPlace(lat: 41, lon: -74))
+        // What is drawn: the same lights in the same order, each status by how many lights stand near.
+        XCTAssertEqual(shown.drawn.map { $0.light }.reduce(into: [Int]()) { if $0.last != $1 { $0.append($1) } }, [3, 2, 1, 0])
+        for group in shown.lights {
+            let drawn = shown.drawn.filter { $0.light == group.status.light }
+            XCTAssertEqual(drawn.map { $0.near }, Array(Set(drawn.map { $0.near })).sorted())
+            XCTAssertEqual(Set(drawn.flatMap { $0.places }), Set(group.places))
+            XCTAssertEqual(drawn.map { $0.places.count }.reduce(0, +), group.places.count)
+        }
         let pill = try XCTUnwrap(shown.pill)
         XCTAssertTrue(pill.live)
         XCTAssertEqual(pill.day?.drawnString, "Tuesday, January 12")
@@ -147,11 +155,13 @@ final class MapLiveTests: XCTestCase {
     func testAStatusWithNoneIsQuietAndNoLightGivesNoCount() throws {
         let one = try model("one", now: morning)
         XCTAssertEqual(one.lights.map { $0.status }, [.closed])
+        XCTAssertEqual(one.drawn, [MapLive.Drawn(light: 0, near: 0, places: one.lights[0].places)])
         XCTAssertEqual(one.key.items.map { $0.count?.drawnString }, ["1", "0", "0", "0"])
         XCTAssertEqual(one.key.items.map { $0.quiet }, [false, true, true, true])
         for file in ["quiet", "later"] {
             let shown = try model(file, now: morning)
             XCTAssertEqual(shown.lights, [])
+            XCTAssertEqual(shown.drawn, [])
             XCTAssertEqual(shown.key.items.map { $0.count }, [nil, nil, nil, nil])
             XCTAssertEqual(shown.key.items.map { $0.quiet }, [false, false, false, false])
             // The file is shown with nothing to light: its day and its time stand.

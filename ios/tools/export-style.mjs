@@ -112,6 +112,7 @@ const STREET_TILES = `"tiles":["${TILES}{z}/{x}/{y}"]`;
 const TOKENS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'Tokens.swift');
 /** What a tap on the map is judged by: the sizes of the marks as they are drawn (Screens/MapTap.swift). */
 const MAP_MARKS_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'MapMarks.swift');
+const LIGHT_CROWD_SWIFT = join(REPO, 'ios', 'SnowlightCore', 'Sources', 'SnowlightCore', 'State', 'LightCrowd.swift');
 /** The archive of no school the style names until the site's list of files gives the real one: the tour's own. */
 const NO_SCHOOLS = 'no-schools.pmtiles';
 const TOUR_NO_SCHOOLS = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'tour', 'tiles', 'tour-map-schools.pmtiles');
@@ -410,8 +411,8 @@ function tokenColor(name, appearance) {
  * white ring, in a halo of the same color 7 points wider at 0.2 (`.sdot.closed`, :254), and
  * at night a glow with no ring; the chosen school's a 16 point one in a 3 point ring and a halo
  * 10 points wider (`.mk.closed .core`, :230-237), or in ink where nothing lights it. The draft
- * draws one town; farther out each is smaller, so that a storm over many states is a field of
- * lights and not one blot. circle-radius holds the fill alone: the ring is drawn outside it.
+ * draws one town; farther out each is smaller. circle-radius holds the fill alone: the ring is
+ * drawn outside it. Out from zoom 6 a light's glow, and how strong both circles are, are FAR's.
  */
 const byZoom = (...stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
 const LIGHT_SIZES = {
@@ -432,6 +433,120 @@ const RING_SIZES = { radius: byZoom(2, 6, 6, 9, 12, 13, 16, 15), width: byZoom(2
  * (SnowlightCore's ChanceStep, codes 4 to 6), then the color of no light.
  */
 const byLight = (appearance, none) => ['match', ['get', 'light'], ...['closed', 'delayed', 'remote', 'early', 'chanceLo', 'chance', 'chanceInk'].flatMap((name, code) => [code, tokenColor(name, appearance)]), none];
+
+/**
+ * Row 6, out from zoom 6: the lights as the site's look there (web/src/map/glow/curves.ts), where one alone is a soft glow
+ * some 5 points wide over the whole country and 17 at zoom 4, and thousands are one field of light. Light adds up on the site
+ * and is then toned down; here circles are laid over each other, and glows as wide as one alone needs would make a storm one
+ * blot. So each light is drawn by how many stand near it (`near`, SnowlightCore's State/LightCrowd.swift: 0 for one alone, 2
+ * more each time there are twice as many): `shown` is how much of its color all the glows together leave over the ground where
+ * the lights stand so close, of which each gives its share, and `slim` how wide its glow is against that of one alone.
+ * Over the glows each light has its point, `alone` strong for one alone, at most `point`, and where they lie close no stronger
+ * than makes `points` of them (a depth, as -ln(1 - opacity)). A town closed alone keeps the wide glow, up to some 90 schools: only a
+ * storm fills the squares the crowd is counted over. Whole zooms, since the engine works a size that hangs on the light
+ * itself out at whole zooms, and goes straight between them. From zoom 6 in the lights are LIGHT_SIZES', whatever stands near.
+ *
+ * One alone was measured against the site's in the dark look (Dec 28, 2026). By day the site shows next to nothing of one, so by day
+ * the app gives it the night's width and as much ink as the night has light.
+ */
+const FAR = {
+  near: [0, 8, 13, 16, 20, 24],
+  points: 0.5,
+  /** A point weaker than this is left out: a screen has 256 steps of a color, and hundreds of fainter ones on one spot come out in another color. */
+  faint: 0.03,
+  zooms: {
+    2: { glow: 4.1, alone: 0, point: 0.25 },
+    3: { glow: 7.5, alone: 0, point: 0.3 },
+    4: { glow: 15, alone: 0, point: 0.35 },
+    5: { glow: 18.5, alone: 0.13, point: 0.4, slim: [1, 1, 0.9, 0.65, 0.4, 0.25], shown: { light: [0.5, 0.44, 0.46, 0.52, 0.7, 0.82], dark: [0.44, 0.4, 0.45, 0.5, 0.7, 0.82] } },
+  },
+  slim: [1, 1, 0.85, 0.55, 0.28, 0.15],
+  shown: { light: [0.48, 0.52, 0.6, 0.62, 0.78, 0.86], dark: [0.41, 0.5, 0.6, 0.62, 0.78, 0.86] },
+  /**
+   * The glow's softness (circle-blur) halfway in to zoom 6, from 1 at zoom 5. A size halfway between two zooms and a strength
+   * halfway make more light than the site has there; a softer glow of the same size has less of it at its edge.
+   */
+  halfway: { light: 0.8, dark: 1.25 },
+  /** An early dismissal's green is darker in the app than on the site: by night its light is this much stronger. */
+  early: { light: 1, dark: 1.2 },
+};
+/**
+ * The net LightCrowd counts on, in squares across the world, the highest number it gives, and on how many of its squares the
+ * lights stand that make a light's number.
+ */
+const CROWD = { across: 512, most: 24 };
+const CROWD_SQUARES = 3.3;
+/** The light of a circle that eases from its middle to its edge, as the engine draws a blur of 1: that of so many squares of its radius. */
+const SOFT = 0.942;
+
+/** A light far out, at a whole zoom and in a crowd: its glow's radius, its glow's strength and its point's. */
+function farLight(zoom, near, appearance) {
+  const far = { ...FAR, ...FAR.zooms[zoom] };
+  const at = (values) => sizeAt(['interpolate', ['linear'], ['get', 'near'], ...FAR.near.flatMap((stop, i) => [stop, values[i]])], near);
+  const lights = 2 ** (near / 2);
+  const room = CROWD_SQUARES * ((512 * 2 ** zoom) / CROWD.across) ** 2;
+  const glow = far.glow * at(far.slim);
+  const glows = 1 + ((lights - 1) * SOFT * glow ** 2) / room;
+  const points = (lights * Math.PI * sizeAt(LIGHT_SIZES[appearance].core, zoom) ** 2) / room;
+  const share = 1 - Math.exp(-far.points / points);
+  const point = share < far.faint ? 0 : Math.min(far.point, share);
+  return { glow, strength: 1 - (1 - at(far.shown[appearance])) ** (1 / glows), point: far.alone + (point - far.alone) * Math.min(1, near / 8) };
+}
+
+/** LIGHT_SIZES with FAR's lights in it: from zoom 6 in, to the last digit, what it was. */
+function lightSizes(appearance) {
+  const sizes = LIGHT_SIZES[appearance];
+  const nears = Array.from({ length: CROWD.most + 1 }, (_, i) => i);
+  const zooms = Object.keys(FAR.zooms).map(Number);
+  const farOut = (value, part, digits, more = (size) => size) => {
+    const byCrowd = (zoom) => ['interpolate', ['linear'], ['get', 'near'], ...nears.flatMap((near) => [near, Number(farLight(zoom, near, appearance)[part].toFixed(digits))])];
+    const from6 = value.slice(3).flatMap((stop, i, stops) => (i % 2 === 0 && stop > 6 ? [stop, stops[i + 1]] : []));
+    return byZoom(...zooms.flatMap((zoom) => [zoom, more(byCrowd(zoom))]), 6, sizeAt(value, 6), ...from6);
+  };
+  const early = FAR.early[appearance];
+  const strength = (size) => (early === 1 ? size : ['*', ['match', ['get', 'light'], 3, early, 1], size]);
+  return {
+    ...sizes,
+    halo: farOut(sizes.halo, 'glow', 2),
+    haloOpacity: farOut(sizes.haloOpacity, 'strength', 3, strength),
+    // A glow has no edge far out, by day neither.
+    haloBlur: byZoom(5, 1, 5.5, FAR.halfway[appearance], 6, sizes.haloBlur),
+    dotOpacity: farOut(sizes.dotOpacity, 'point', 3, strength),
+  };
+}
+
+/** Holds the two numbers of LightCrowd.swift to CROWD. */
+function heldCrowd() {
+  const text = readFileSync(LIGHT_CROWD_SWIFT, 'utf8');
+  for (const [name, value] of Object.entries(CROWD)) {
+    if (!text.includes(`static let ${name} = ${String(value)}\n`)) throw new Stop(EXIT_DIFFERS, `row 6: ${repoPath(LIGHT_CROWD_SWIFT)}'s '${name}' is not ${String(value)}`);
+  }
+}
+
+/** The light of one closed school alone on the site by night, by zoom, in points of its whole color, measured Dec 28, 2026. */
+const SITE_ALONE = { 2: 7.6, 3: 22.7, 4: 84.4, 5: 150.2 };
+
+/**
+ * Holds FAR to what it is for: one alone has the site's light, a town closed alone, of up to some 90 schools, a glow about as wide,
+ * and a storm's lights are narrow and leave some of the ground in sight, so that they are a field of lights and no blot.
+ */
+function heldFar(appearance) {
+  for (const [zoom, site] of Object.entries(SITE_ALONE)) {
+    const { shown } = { ...FAR, ...FAR.zooms[zoom] };
+    if (Math.max(...shown[appearance]) > 0.9) throw new Stop(EXIT_DIFFERS, `row 6: at zoom ${zoom} lights close together hide more than nine tenths of the ground in ${appearance}`);
+    const one = farLight(Number(zoom), 0, appearance);
+    const light = SOFT * one.strength * one.glow ** 2 + one.point * Math.PI * sizeAt(LIGHT_SIZES[appearance].core, Number(zoom)) ** 2;
+    if (light < site * 0.85 || light > site * (appearance === 'dark' ? 1.15 : 1.4)) throw new Stop(EXIT_DIFFERS, `row 6: one light alone at zoom ${zoom} has ${light.toFixed(1)} points of light in ${appearance}, and the site's has ${String(site)}`);
+    for (let near = 1; near <= 13; near += 1) {
+      const { glow } = farLight(Number(zoom), near, appearance);
+      if (glow < one.glow * 0.8) throw new Stop(EXIT_DIFFERS, `row 6: at zoom ${zoom} a town whose lights have ${String(near)} near is drawn ${(glow / one.glow).toFixed(2)} times as wide as one light alone`);
+    }
+    for (let near = 20; near <= CROWD.most; near += 1) {
+      const { glow } = farLight(Number(zoom), near, appearance);
+      if (glow > one.glow * 0.45) throw new Stop(EXIT_DIFFERS, `row 6: at zoom ${zoom} a storm's lights, with ${String(near)} near, are drawn ${(glow / one.glow).toFixed(2)} times as wide as one light alone`);
+    }
+  }
+}
 
 /** Two circle layers, the halo under the dot, over one source of points that each say their light. */
 function lightLayers(ids, source, sizes, appearance, none, ring) {
@@ -656,7 +771,7 @@ const REPLACE = {
     const [halo, dot, chosenHalo, chosenDot, tappedRing] = row.newLayers;
     const ring = '#ffffff';
     const at = style.layers.findIndex((layer) => layer.id === slot);
-    style.layers.splice(at + 1, 0, ...lightLayers([halo, dot], row.newSources[0], LIGHT_SIZES[appearance], appearance, tokenColor('closed', appearance), ring));
+    style.layers.splice(at + 1, 0, ...lightLayers([halo, dot], row.newSources[0], lightSizes(appearance), appearance, tokenColor('closed', appearance), ring));
     const ink = tokenColor('ink', appearance);
     style.layers.push(...lightLayers([chosenHalo, chosenDot], row.newSources[1], CHOSEN_SIZES[appearance], appearance, ink, appearance === 'dark' ? ['match', ['get', 'light'], [0, 1, 2, 3], ring, '#000000'] : ring));
     style.layers.push({
@@ -667,6 +782,8 @@ const REPLACE = {
     });
     // What a tap is judged by (SnowlightCore's MapMarks) is what is drawn: the pale look's lights and
     // marker with their rings, and the site's own dots.
+    heldCrowd();
+    heldFar(appearance);
     heldMarks('light', LIGHT_SIZES.light.core, LIGHT_SIZES.light.ring);
     heldMarks('chosen', CHOSEN_SIZES.light.core, CHOSEN_SIZES.light.ring);
     heldMarks('dot', layerOf(style, 'school-dots', row.row).paint['circle-radius'], 0);
