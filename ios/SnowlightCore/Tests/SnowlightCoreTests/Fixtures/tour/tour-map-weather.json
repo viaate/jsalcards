@@ -1,0 +1,15 @@
+{
+  "weather_now": {
+    "at": "2027-01-12T11:55:00Z",
+    "directory": {
+      "districts": 0,
+      "generated_on": "2027-01-10",
+      "schools": 430
+    },
+    "generated_at": "2027-01-12T11:55:00Z",
+    "schema_version": 1,
+    "snow": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "snow_at": "2027-01-12T11:55:00Z",
+    "temp": "eXt3fHh9eX56dv93fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHx9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eX56dnt3fHh9eQ=="
+  }
+}

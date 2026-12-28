@@ -1,0 +1,189 @@
+{
+  "now": "2027-01-16T15:12:00Z",
+  "school": 1,
+  "school_zone": "America/New_York",
+  "viewer_zone": "America/New_York",
+  "record": {
+    "row": [
+      "000000000002",
+      "Synthetic Middle School B",
+      0,
+      0,
+      "0000001",
+      "Synthetic District One",
+      null,
+      null,
+      "GA",
+      null,
+      null,
+      "06",
+      "08",
+      null,
+      null,
+      []
+    ],
+    "shown": "Synthetic Middle School B",
+    "district_shown": "Synthetic District One"
+  },
+  "closings": {
+    "schema_version": 1,
+    "generated_at": "2027-01-16T15:07:00Z",
+    "directory": {
+      "generated_on": "2026-09-24",
+      "schools": 6,
+      "districts": 2
+    },
+    "days": []
+  },
+  "season": {
+    "closed": [
+      2,
+      0,
+      1
+    ],
+    "content_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "delayed": [
+      1,
+      0,
+      0
+    ],
+    "directory": {
+      "districts": 2,
+      "generated_on": "2026-09-24",
+      "schools": 6
+    },
+    "early_dismissal": [
+      0,
+      1,
+      0
+    ],
+    "gaps": [
+      1,
+      0,
+      2
+    ],
+    "remote": [
+      0,
+      0,
+      1
+    ],
+    "schema_version": 1,
+    "season": "2026-2027",
+    "since": "2026-10-27",
+    "through": "2027-01-15"
+  },
+  "predictions": {
+    "schema_version": 1,
+    "generated_at": "2027-01-16T15:00:00Z",
+    "directory": {
+      "generated_on": "2026-09-24",
+      "schools": 6,
+      "districts": 2
+    },
+    "days": [
+      "2027-01-16",
+      "2027-01-17"
+    ],
+    "districts": [
+      {
+        "district": 0,
+        "time_zone": "America/New_York",
+        "neighbors": [
+          1
+        ],
+        "days": [
+          {
+            "state": "no_threat"
+          },
+          {
+            "state": "no_threat"
+          }
+        ]
+      },
+      {
+        "district": 1,
+        "time_zone": "America/Chicago",
+        "neighbors": [
+          0
+        ],
+        "days": [
+          {
+            "state": "no_threat"
+          },
+          {
+            "state": "no_threat"
+          }
+        ]
+      }
+    ],
+    "schools": [
+      {
+        "school": 4,
+        "zone": 0,
+        "neighbors": [
+          0,
+          1
+        ],
+        "days": [
+          0,
+          1
+        ]
+      },
+      {
+        "school": 5,
+        "zone": 0,
+        "days": [
+          2,
+          1
+        ]
+      }
+    ],
+    "outlooks": [
+      {
+        "state": "forecast",
+        "p_no_school": 0.01,
+        "p_delay": 0,
+        "reasons": [
+          0
+        ],
+        "why": {
+          "base": {
+            "kind": "pooled",
+            "scope": "nearby",
+            "points": 38,
+            "alert": "winter_storm_warning",
+            "of": "private_schools"
+          },
+          "reasons": [
+            {
+              "kind": "said_open",
+              "points": -37
+            }
+          ]
+        }
+      },
+      {
+        "state": "forecast",
+        "p_no_school": 0.2,
+        "p_delay": 0.1,
+        "reasons": [
+          0
+        ],
+        "why": {
+          "base": {
+            "kind": "pooled",
+            "scope": "region",
+            "points": 20,
+            "of": "private_schools"
+          }
+        }
+      },
+      {
+        "state": "no_threat"
+      }
+    ],
+    "zones": [
+      "America/Chicago"
+    ]
+  }
+}

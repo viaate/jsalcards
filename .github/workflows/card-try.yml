@@ -1,0 +1,52 @@
+# A try, on one branch only (proof/card/run.sh). It ends well whatever it finds: what it found is in its log and its artifact.
+name: The text without the app
+on:
+  push:
+    branches: [side/card-try]
+permissions:
+  contents: read
+concurrency:
+  group: card-try
+  cancel-in-progress: false
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iOS 26
+            image: macos-26
+            system: "iOS 26."
+            phones: "iPhone 17 Pro"
+            xcode: /Applications/Xcode_26.6.app/Contents/Developer
+          - name: iOS 27
+            image: xcode-27
+            system: "iOS 27."
+            phones: "iPhone 17 Pro|iPhone 18 Pro"
+            xcode: ""
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 75
+    env:
+      SYSTEM: ${{ matrix.system }}
+      PHONES: ${{ matrix.phones }}
+      TESTS: testARulers testBTheStandIn testCWithoutTheApp
+      XCODEGEN_VERSION: "2.46.0"
+      XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+    steps:
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - continue-on-error: true
+        timeout-minutes: 65
+        run: |
+          if [ -d "${{ matrix.xcode }}" ]; then export DEVELOPER_DIR="${{ matrix.xcode }}"; fi
+          bash proof/card/run.sh || true
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: card-${{ matrix.image }}
+          path: out
+          retention-days: 7

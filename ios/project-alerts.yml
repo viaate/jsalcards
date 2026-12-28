@@ -1,0 +1,22 @@
+# The whole app for the App Store: project-widget.yml's (the app with its widgets and its live card in Messages), and on top
+# of it what alerts need: Apple's leave to get alerts and to ask iOS for an age range (App/Push.entitlements), and the storm
+# card on the Lock Screen. XcodeGen makes
+# ios/SnowlightWithAlerts.xcodeproj of it.
+#
+# A free Apple account cannot sign any of this, so tools/phone.sh builds project-widget.yml and never this file. That app
+# does not say of itself that it may have a storm card (SnowlightKit's Text/ThisApp.swift), shows no switch for alerts and asks for nothing.
+include:
+  - project-widget.yml
+name: SnowlightWithAlerts
+targets:
+  Snowlight:
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: App/Push.entitlements
+        INFOPLIST_KEY_NSSupportsLiveActivities: "YES"
+      configs:
+        # Which of Apple's two services hands the alerts over: the one for builds from Xcode, or everybody's.
+        Debug:
+          SNOWLIGHT_PUSH: development
+        Release:
+          SNOWLIGHT_PUSH: production

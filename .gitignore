@@ -1,0 +1,60 @@
+# Dependencies
+node_modules/
+# A node_modules symlink (a worktree sharing another checkout's) is a file, not a directory.
+node_modules
+.venv
+
+# Build output
+dist/
+web/dist-waitlist/
+web/dist-waitlist-chrome/
+web/dist-accounts/
+web/dist-get/
+web/dist-theme/
+web/dist-flights/
+*.egg-info/
+*.tsbuildinfo
+
+# Test, coverage and tool caches
+coverage/
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+__pycache__/
+*.py[cod]
+.vite/
+.eslintcache
+.cache/
+web/test-results/
+# Pipeline outputs staged for a build (tools/data-files.ts); never committed
+web/public/data/
+# The live files the school pages are built with (web/scripts/fetch-live.mjs); never committed
+web/.live/
+# What the last build saw of each page, for its lastmod (web/src/pages/changes.ts); never committed
+web/.pages/
+web/playwright-report/
+web/blob-report/
+
+# Benchmark and performance raw output
+web/bench/out/
+web/perf/raw/
+
+# Environment files (keep checked-in examples)
+.env
+.env.*
+!.env.example
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+pipeline/.cache/
+pipeline/out/
+
+# The videos web/video/make.ts makes, their frames and the files it keeps
+web/video/out/

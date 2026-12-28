@@ -1,0 +1,114 @@
+#!/bin/bash
+# Build the app for the simulator, unsigned: no certificate, no account, no secret.
+# The raw log is kept, and its tail is printed when the build fails. There is no -sdk
+# next to the destination: with -sdk, package plug-ins added later build for the wrong
+# platform.
+#
+# Two builds of the same scheme: Debug, which the picture tour runs, then Release, which
+# nothing runs. The Release build is there so that what a release holds is compiled on
+# every push: the tour (Tour/) is wholly inside #if DEBUG, so a view that named a tour
+# symbol outside it would build in Debug and first fail on the day of a signed build. And
+# the release app must hold no trace of the tour: its launch keys are looked for in it.
+#
+# The Debug build resolves the packages, the map engine's binary package among them (M3
+# 2.1), once for the job into the derived data that every build here shares; the pin check
+# below then holds the resolved commit and the checksum.
+#
+# BUILD_SET=debug (the map job, M3): the Debug build alone, which the map's pictures run; no
+# Release build, no Release check and no iPhone build, which the app job makes on the same
+# push. Unset: every build, as above.
+set -euo pipefail
+BUILD_SET=${BUILD_SET:-}
+case "$BUILD_SET" in
+  ''|debug) ;;
+  *) echo "::error::BUILD_SET must be unset or debug, not '$BUILD_SET'."; exit 1 ;;
+esac
+# The map engine's pin (M3 2.1): pin_check, PIN_COMMIT and PIN_CHECKSUM, shared with the
+# other scripts that resolve the packages (tools/pin.sh says why).
+# shellcheck source-path=SCRIPTDIR source=pin.sh
+. "$(dirname "$0")/pin.sh"
+# no_tour: what no release may hold, shared with tools/store.sh.
+# shellcheck source-path=SCRIPTDIR source=release-check.sh
+. "$(dirname "$0")/release-check.sh"
+
+LOG="$RUNNER_TEMP/xcodebuild.log"
+PRETTY=cat
+if command -v xcbeautify >/dev/null 2>&1; then PRETTY=xcbeautify; fi
+if ! xcodebuild build \
+  -project ios/Snowlight.xcodeproj -scheme Snowlight -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath "$RUNNER_TEMP/dd" \
+  CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
+  2>&1 | tee "$LOG" | "$PRETTY"; then
+  echo "::error::The build failed. The last 80 lines of the raw log follow."
+  tail -80 "$LOG"
+  exit 1
+fi
+echo "[$SECONDS s] the Debug build is done (with this job's one resolve of the packages)"
+pin_check "$RUNNER_TEMP/dd/SourcePackages"
+APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Snowlight.app"
+if [ ! -d "$APP" ]; then
+  echo "::error::The build passed but left no app at $APP."
+  ls -R "$RUNNER_TEMP/dd/Build/Products" | head -60 || true
+  exit 1
+fi
+# What was built, for whoever reads the log: its size and the settings file Xcode made.
+du -sh "$APP" || true
+plutil -p "$APP/Info.plist" || true
+# Without it an iPhone that can show 120 frames a second gives the map 60.
+if [ "$(plutil -extract CADisableMinimumFrameDurationOnPhone raw "$APP/Info.plist" 2>/dev/null || true)" != true ]; then
+  echo "::error::The app's Info.plist does not let the map draw 120 frames a second (CADisableMinimumFrameDurationOnPhone)."
+  exit 1
+fi
+# On the iOS 27 leg the app must be built with the iOS 27.1 SDK or newer: only an app built
+# with it is given the whole of the iPhone Duo's screens.
+if [ "${SIM_OS_PREFIX:-}" = "iOS 27." ]; then
+  SDK=$(plutil -extract DTPlatformVersion raw "$APP/Info.plist" 2>/dev/null || true)
+  MAJOR=${SDK%%.*}
+  MINOR=0
+  case "$SDK" in *.*) MINOR=${SDK#*.}; MINOR=${MINOR%%.*} ;; esac
+  case "$MAJOR:$MINOR" in
+    :*|*:|*[!0-9:]*) echo "::error::The app's SDK could not be read (DTPlatformVersion '$SDK')."; exit 1 ;;
+  esac
+  if [ "$MAJOR" -lt 27 ] || { [ "$MAJOR" -eq 27 ] && [ "$MINOR" -lt 1 ]; }; then
+    echo "::error::The app was built with the iOS $SDK SDK; the iPhone Duo needs 27.1 or newer."
+    exit 1
+  fi
+  echo "The app was built with the iOS $SDK SDK ($(plutil -extract DTSDKName raw "$APP/Info.plist" 2>/dev/null || true))."
+fi
+if [ "$BUILD_SET" = debug ]; then
+  echo "BUILD_SET=debug: the Debug build alone; no Release build, no Release check, no iPhone build."
+  exit 0
+fi
+
+RLOG="$RUNNER_TEMP/xcodebuild-release.log"
+if ! xcodebuild build \
+  -project ios/Snowlight.xcodeproj -scheme Snowlight -configuration Release \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath "$RUNNER_TEMP/dd" \
+  CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
+  2>&1 | tee "$RLOG" | "$PRETTY"; then
+  echo "::error::The Release build failed. The last 80 lines of its raw log follow."
+  tail -80 "$RLOG"
+  exit 1
+fi
+echo "[$SECONDS s] the Release build is done"
+RAPP="$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/Snowlight.app"
+if [ ! -d "$RAPP" ]; then
+  echo "::error::The Release build passed but left no app at $RAPP."
+  ls -R "$RUNNER_TEMP/dd/Build/Products" | head -60 || true
+  exit 1
+fi
+du -sh "$RAPP" || true
+# No trace of the picture tour in it (tools/release-check.sh).
+no_tour "$RAPP" "$APP"
+
+# On the macos-26 job: the app once more as the App Store gets it, for an iPhone rather than the
+# simulator, but unsigned (no certificate, no team, no profile), with every check its upload makes
+# before it signs (tools/store.sh). So a fault there shows on every push, not on the day of an upload;
+# and the code only a real phone runs is compiled on every push: Shell/ThisPhone.swift reads the
+# phone's model with sysctlbyname on a phone and the simulator's environment on the simulator, so
+# without this build the phone's branch would never be compiled. Nothing runs it.
+if [ "${SIM_OS_PREFIX:-}" = "iOS 26." ]; then
+  bash "$(dirname "$0")/store.sh" archive
+fi

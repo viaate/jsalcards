@@ -1,0 +1,79 @@
+# The app's part in Messages alone, in a small app of its own, so that a Mac builds it in a few minutes.
+include:
+  - project-card.yml
+name: SnowlightProof
+options:
+  bundleIdPrefix: com.snowlightmap
+  developmentLanguage: en
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_TESTABILITY: "YES"
+packages:
+  SnowlightCore:
+    path: SnowlightCore
+targets:
+  Snowlight:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../proof/card/Host.swift
+      - path: ../proof/card/Ruler.swift
+      - path: ../proof/card/Made.swift
+      - path: Card/Pictures.swift
+      - path: App/Assets.xcassets
+      - path: SnowlightKit/Sources/SnowlightKit/Glyphs.xcassets
+      - path: SnowlightKit/Sources/SnowlightKit/Hill/HillDrawing.swift
+      - path: SnowlightKit/Sources/SnowlightKit/MySchool/StatusLook.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Shell/Names.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Shell/Shown.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Text/CardMessage.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Text/LiveCardView.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Tokens/Colors.swift
+    dependencies:
+      - package: SnowlightCore
+    configFiles:
+      Debug: App.xcconfig
+      Release: App.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SNOWLIGHT_APP_ID)
+        PRODUCT_NAME: Snowlight
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: Card/Opens.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Snowlight
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        TARGETED_DEVICE_FAMILY: "1"
+  SnowlightCard:
+    sources:
+      - path: ../proof/card/SendFromChat.swift
+      - path: ../proof/card/Ruler.swift
+      - path: ../proof/card/Made.swift
+      - path: SnowlightKit/Sources/SnowlightKit/Text/CardMessage.swift
+  CardProof:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ../proof/card/CardProof.swift
+    dependencies:
+      - target: Snowlight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app.cardproof
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: ../proof/card/Test.plist
+        TEST_TARGET_NAME: Snowlight
+schemes:
+  Proof:
+    build:
+      targets:
+        Snowlight: all
+        CardProof: [test]
+    test:
+      targets:
+        - CardProof
