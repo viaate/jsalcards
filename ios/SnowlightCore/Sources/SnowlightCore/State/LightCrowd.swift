@@ -10,11 +10,12 @@ import Foundation
 // add up to one, and a light's number does not hang on where in its square it stands.
 
 enum LightCrowd {
-    /// The net's squares across the world, and down it: some 30 kilometers wide over the country. Lights in the same
-    /// square or the next count, about as far as the glow of one alone reaches while it is as wide as its place on the map.
-    static let across = 1024
-    /// The highest number: that of 1,024 lights and more.
-    static let most = 20
+    /// The net's squares across the world, and down it: some 60 kilometers wide over the country. Lights in the same
+    /// square or the next count. A closed city alone does not fill them, and a storm does: with squares half as wide the two
+    /// had the same numbers, and the city was drawn as thin as the storm's lights, smaller than one school alone.
+    static let across = 512
+    /// The highest number: that of 4,096 lights and more.
+    static let most = 24
 
     /// Each light's number, list by list: 0 for one with no other near, and 2 more each time there are twice as many.
     static func near(_ lists: [[MapPlace]]) -> [[Int]] {
