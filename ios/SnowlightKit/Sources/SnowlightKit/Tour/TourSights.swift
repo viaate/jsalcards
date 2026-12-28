@@ -2,7 +2,9 @@
 //
 //     -tour.sights <list>         without -tour.name, so the launch is an ordinary one that reads the site: entries with "/"
 //                                 between them, each <name>:<latitude>,<longitude>,<zoom>, or <name>:home for the camera the map
-//                                 opens at; ":bare" after either hides the plain dots; and film:<seconds>, a slow way from
+//                                 opens at; ":bare" after either hides the plain dots, ":lit" puts nine made-up lights round
+//                                 New York in the place of the real ones and says so on the screen (they stay, so these go
+//                                 last); and film:<seconds>, a slow way from
 //                                 that camera down to New York at zoom 10
 //
 // The first waits until every school's dot is on the map and the map is idle. Each then says that it is ready in
@@ -124,7 +126,10 @@ import UIKit
                 await film(number, seconds: Double(parts[1]) ?? 30, on: map, from: home, zoom: homeZoom)
                 continue
             }
-            let isBare = parts.count > 2
+            let isBare = parts.count > 2 && parts[2] == "bare"
+            if parts.count > 2, parts[2] == "lit" {
+                putMadeUpLights(on: map)
+            }
             for name in [MapNames.everySchool, "school-dots", "school-light"] {
                 if let one = layer(map, name), one.isVisible == isBare {
                     one.isVisible = !isBare
@@ -150,6 +155,43 @@ import UIKit
             await turn(number)
         }
         Tour.note("the sights are done")
+    }
+
+    /// Nine places nobody chose for a school: four closed, three delayed, one remote and one early, some in the crowd and
+    /// some out of it.
+    private static let madeUp: [(code: Int, places: [(Double, Double)])] = [
+        (code: 0, places: [(40.745, -73.955), (40.660, -73.950), (40.950, -74.250), (40.550, -74.450)]),
+        (code: 1, places: [(40.830, -73.900), (40.780, -73.350), (41.150, -73.750)]),
+        (code: 2, places: [(40.700, -74.150)]),
+        (code: 3, places: [(40.350, -74.150)]),
+    ]
+    private static var note: UILabel?
+
+    private static func putMadeUpLights(on map: MLNMapView) {
+        guard let source = map.style?.source(withIdentifier: MapNames.lights) as? MLNShapeSource else {
+            Tour.note("no source for the made-up lights")
+            return
+        }
+        var shapes: [MLNShape & MLNFeature] = []
+        for group in madeUp {
+            let spots: [CLLocationCoordinate2D] = group.places.map { place in
+                CLLocationCoordinate2D(latitude: place.0, longitude: place.1)
+            }
+            let shape: MLNPointCollectionFeature = MLNPointCollectionFeature(coordinates: spots, count: UInt(spots.count))
+            shape.attributes = [MapNames.light: NSNumber(value: group.code)]
+            shapes.append(shape)
+        }
+        source.shape = MLNShapeCollectionFeature(shapes: shapes)
+        if note == nil {
+            let label = UILabel(frame: CGRect(x: 16, y: 190, width: 250, height: 26))
+            label.font = UIFont.systemFont(ofSize: 15, weight: UIFont.Weight.semibold)
+            label.textColor = UIColor.white
+            label.backgroundColor = UIColor.black
+            label.textAlignment = NSTextAlignment.center
+            label.text = "TEST LIGHTS, NOT REAL"
+            map.superview?.addSubview(label)
+            note = label
+        }
     }
 
     private static func film(_ number: Int, seconds: Double, on map: MLNMapView, from home: CLLocationCoordinate2D, zoom: Double) async {

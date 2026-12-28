@@ -15,6 +15,8 @@ FINE=$(
     printf 'fine-%s:%s/' "$z" "$NY,$z"
   done
 )
+# Last of all, and marked on the picture: made-up lights over the plain dots.
+LIT=$(for z in 5.5 6 7 8 9 9.5 10; do printf 'lit-%s:%s:lit/' "$z" "$NY,$z"; done)
 snap() {  # snap <file>: until two in a row are the same
   local again=0
   xcrun simctl io "$UDID" screenshot --type=png "$1" > /dev/null 2>&1
@@ -70,8 +72,8 @@ sights() {  # sights <dark|light> <list>
   grep -E "every school's dot is on the map|the dots' layer" "$LOGS/real-$look.err" | tee -a "$OUT_DIR/said.txt"
   say "$look: $n sights"
 }
-sights dark "${MAIN}film:36/${FINE}"
-sights light "${MAIN}${FINE}"
+sights dark "${MAIN}film:36/${FINE}${LIT}"
+sights light "${MAIN}film:36/${FINE}${LIT}"
 if command -v ffmpeg > /dev/null 2>&1; then
   ffmpeg -v error -y -i "$OUT_DIR/film/dark.mov" -vf "fps=1/3" "$OUT_DIR/film/dark-%02d.png" && say "the film is cut into $(ls "$OUT_DIR/film" | grep -c png) pictures"
 else
