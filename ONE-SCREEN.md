@@ -1,5 +1,12 @@
 # My School and the map become one screen (Dec 27, changed 22:45Z)
 
+**18:30Z Dec 28: one build, nothing goes on a phone. Branch `side/text-card`, commit 655a447b8a2e596efae9929601aced5ca29a8539.**
+- It is your b80787f7 plus two things: a lone light far out, and a new picture for the text a phone without the app gets. The form of the app with the card in it has not been built whole with this yet.
+- In a worktree of its own, build `ios/project-widget.yml` (Release, no signing, no phone), as tools/phone.sh would before it installs. tools/phone.sh leaves the card out when that form fails, so a failure must be
+  seen here and not on a phone.
+- Tell the main chat in one line: it builds, or the error's own words. If the repair is plain (a file missing from a target, a private init), make it on top of that commit and send the patch's text.
+- Don't merge it yet: the lights are being drawn anew, and one commit with both comes on `side/onescreen` for the next install on both phones.
+
 **18:05Z Dec 28: a small second job for this Mac: it collects winter road reports. It is approved. The app always goes first; do this at your next quiet moment, today if you can.**
 - It is on GitHub as branch `side/roads`, folder `roads/` (its README says what it is). It is a plain Python program that asks public road pages every 10 minutes and keeps the answers. It installs nothing,
   changes no setting, needs no password, and lives in `~/snowlight/.cache/roads`, which Git ignores. Don't merge that branch into yours.
