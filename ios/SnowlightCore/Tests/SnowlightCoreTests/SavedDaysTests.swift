@@ -150,7 +150,7 @@ final class SavedDaysTests: XCTestCase {
     /// The live card's words of such a day, and of a text to somebody else; and the widget's rule is the same one.
     func testTheWidgetAndTheTextSayTheSameOfAWeekend() throws {
         XCTAssertEqual(CardLines.said(.nothing, on: "2027-01-16").drawnString, "No school \u{00B7} Sat, Jan 16")
-        XCTAssertEqual(CardLines.said(.nothing, on: "2027-01-15").drawnString, "No closing or delay on file \u{00B7} Fri, Jan 15")
+        XCTAssertEqual(CardLines.said(.nothing, on: "2027-01-15").drawnString, "No closing on file \u{00B7} Fri, Jan 15")
         for (day, line) in [("2027-01-16", "No school today"), ("2026-12-26", "No school today"), ("2026-12-28", "Most schools off Mon"), ("2026-11-26", "Most schools off Thu")] {
             let off = try XCTUnwrap(GlanceLines.off(day: day, which: .today, next: nextChance(day), school: HomeSchool(id: "999999000001"), name: nil))
             XCTAssertEqual(off.lines.first.first?.drawnString, line)

@@ -1,4 +1,4 @@
-# A try, on one branch only (proof/card/run.sh). It ends well whatever it finds: what it found is in its log and its artifact.
+# A try, on one branch only (proof/card/run.sh; this time proof/card/whole.sh alone, the build of the whole app). It ends well whatever it finds: what it found is in its log and its artifact.
 name: The text without the app
 on:
   push:
@@ -26,7 +26,7 @@ jobs:
             xcode: ""
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 75
+    timeout-minutes: 50
     env:
       SYSTEM: ${{ matrix.system }}
       PHONES: ${{ matrix.phones }}
@@ -39,10 +39,10 @@ jobs:
         with:
           persist-credentials: false
       - continue-on-error: true
-        timeout-minutes: 65
+        timeout-minutes: 45
         run: |
           if [ -d "${{ matrix.xcode }}" ]; then export DEVELOPER_DIR="${{ matrix.xcode }}"; fi
-          bash proof/card/run.sh || true
+          bash proof/card/whole.sh || true
       - if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v7

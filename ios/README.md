@@ -3206,16 +3206,17 @@ way begins anew at what is true when it comes back.
 changes. So it says when it was so, close to the word, and that a tap shows it live. The picture (`Text/SentCardView.swift`,
 `State/SentPlan.swift`, `Screens/SentCard.swift`) is the medium widget's: the big word in the sky beside the snowflake, "Tue, Jan 12"
 over it and "as of Mon 9:20 PM" under it, and in the snow one button, "Tap to see it live". Under the picture stand "Maple Street
-School: Delayed start Tue, Jan 12 as of Mon 9:20 PM" and "Get Snowlight for live updates". A phone may show these lines and not the
-picture, so the first says all of it by itself, and the list of chats says the same; a name so long that the
-status would be cut off there stands after it.
+School: Delayed start Tue, Jan 12 as of Mon 9:20 PM" and "Get Snowlight for updates". A phone may show these lines and not the
+picture, as Messages does of somebody it does not know, so the first says all of it by itself, and the list of chats says the same;
+a name so long that the status or its time would be cut off there stands after them.
 
-- **The time** is when the closings were made, on the school's clock: "as of 5:49 AM" on the day itself, with its weekday of any other,
+- **The time** is when the file that says it was made, on the school's clock: "as of 5:49 AM" on the day itself, with its weekday of any other,
   the date alone from six days on. No hour a late start begins at stands there, and no "tomorrow": the picture could not take them back.
 - **The shape.** Messages draws the picture 280 points wide and lets the whole bubble be 293 high, words and all; what is over is cut off
-  above and below (measured in the simulator's Messages, iOS 26.5 and 27.2). Four lines of words leave 204, so the picture is 280 by 200,
-  and larger text on the phone that got it cuts only sky and snow. The one before was 240 by 284 and lost the snowflake's top and
-  the date. Messages lays the app's icon on the top left corner, so the name begins beside it; the picture has the icon too, a hair
+  above and below (measured in the simulator's Messages, iOS 26.5 and 27.2). Four lines of words leave 204, so the picture is 280 by 184,
+  and larger text on the phone cuts only sky and snow, up to the largest of the usual sizes. At the accessibility sizes the
+  words nearly fill the bubble and the picture is a strip over them. The picture before was 240 by 284 and lost the snowflake's top and
+  the date. Messages lays the app's icon on the top left corner, so the name begins beside it; the picture has the icon too, a little
   smaller, for a phone that lays none there.
 - **The button is drawn, not real.** A tap anywhere on a message is Messages' own. By Apple's account an iPhone without the app shows
   the app's name under the message, which leads to its page in the App Store, and a Mac opens the message's address, the site's page of
@@ -3249,7 +3250,7 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 | `Hill/HillDrawing.swift` | the snow hill itself, one drawing for the widget and the card |
 | `Text/LiveCardView.swift` | the card, 240 points broad and 262 high, the same in a light and a dark chat. It keeps one height through all it says and gets higher with the phone's text; from the accessibility sizes on, what is one line in the snow stands in two. Messages keeps the height a bubble once had: where the text was made larger since, the card takes the largest size it has room for there (`CardPlan`) |
 | `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
-| `Text/SentCardView.swift` | the picture for a phone without the app, 280 by 200 points |
+| `Text/SentCardView.swift` | the picture for a phone without the app, 280 by 184 points |
 | `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads of each school with a card, the drawings |
 | `Card/Opens.plist` | the app's own address, for the tap; and the one key of `App/Info.plist`, whose place it takes |
 
@@ -3274,7 +3275,13 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 - **The app taken off the phone.** The same chat, opened after Snowlight was deleted, shows the last picture Messages kept
   of each bubble, still, with "Get Snowlight" under the one that was received.
 
-Not seen in any run of these words: the message on a phone that never had the app, and the button's own sheet, since the
+- **The message for a phone without the app** (iOS 26.5 and 27.2, every status, a school name of two lines, dark, six text sizes). In the
+  chat of the one who sent it the picture stands whole over its lines, with nothing cut off up to the largest usual text size; there the
+  drawn icon's tip shows over Messages' own, and for a name of two lines, whose words then take five, the button is cut. The simulator
+  gives the phone that got it no picture: it calls the sender unknown and shows the lines alone, with the app's icon, and after the app is
+  deleted without it. A tap there did nothing, and no "Get Snowlight" link stood under these.
+
+Not seen in any run of these words: the picture on a phone that got it, what a tap does there, and the button's own sheet, since the
 simulator cannot send a message from an app. Only two iPhones can show whether iOS hands a bubble its message there:
 developers have written to Apple that live layouts stay empty on real iPhones since iOS 17. The build for the App Store has
 the card all the same, so that TestFlight can show it on two. Until they have shown it, a build for review is sent with
