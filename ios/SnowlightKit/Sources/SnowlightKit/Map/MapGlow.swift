@@ -133,29 +133,6 @@ final class MapGlow {
     /// The programs made last, for every map of the app.
     private static var kept: GlowWorks?
 
-    #if DEBUG
-    /// The try's own: the circles after all, as on a phone that refuses the light, or the light again.
-    func tried(circles: Bool) {
-        guard circles != isCircles, circles || painter?.works != nil else {
-            return
-        }
-        stand = circles ? Stand.circles : Stand.light
-        choose()
-    }
-
-    /// The try's own: which of the two is drawn, and whether that is settled.
-    var triedStand: String {
-        switch stand {
-        case .making(let isLong):
-            return isLong ? "circles until the programs are made" : "nothing yet"
-        case .light:
-            return "light"
-        case .circles:
-            return "circles"
-        }
-    }
-    #endif
-
     /// Compiles the programs, off the main thread.
     private func make(for surface: GlowSurface) {
         guard let painter = painter else {
@@ -199,18 +176,8 @@ final class MapGlow {
             guard let numbers = MapResources.styleText(at: MapNames.glowNumbers), let programs = MapResources.styleText(at: MapNames.glowPrograms) else {
                 return nil
             }
-            var text = numbers + programs
-            #if DEBUG
-            if UserDefaults.standard.bool(forKey: "tour.refuse") {
-                text += "this is no program"
-            }
-            let start = ProcessInfo.processInfo.systemUptime
-            defer {
-                Tour.note(String(format: "the light's programs took %.0f ms", (ProcessInfo.processInfo.systemUptime - start) * 1000))
-            }
-            #endif
             do {
-                return try GlowWorks.made(device, for: surface, text: text)
+                return try GlowWorks.made(device, for: surface, text: numbers + programs)
             } catch {
                 #if DEBUG
                 Tour.noteNoLight(error)
@@ -298,12 +265,6 @@ final class MapGlow {
             return
         }
         bare = lit
-        #if DEBUG
-        let start = ProcessInfo.processInfo.systemUptime
-        defer {
-            Tour.note(String(format: "the soft light is left out under %d schools: %.1f ms", lit.count, (ProcessInfo.processInfo.systemUptime - start) * 1000))
-        }
-        #endif
         let isLit = NSComparisonPredicate(
             leftExpression: NSExpression.featureIdentifierVariable, rightExpression: NSExpression(forConstantValue: Array(lit)), modifier: .direct, type: .in, options: []
         )
