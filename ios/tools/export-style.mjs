@@ -453,6 +453,20 @@ function sizeAt(value, zoom) {
   return stops[stops.length - 1];
 }
 
+/** Row 7: how far in from their first zoom the dots are whole, in zooms. */
+const DUST_WHOLE_AFTER = 0.25;
+
+/** What `color`, that strong, gives on `ground`: both as #rrggbb, or it stops. */
+function mixed(ground, color, strength, where) {
+  const parts = (value) => {
+    const found = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
+    if (found === null) throw new Stop(EXIT_DIFFERS, `${where}: a color that is not #rrggbb: ${JSON.stringify(value)}`);
+    return found.slice(1).map((part) => parseInt(part, 16));
+  };
+  const under = parts(ground);
+  return `#${parts(color).map((part, at) => Math.round(under[at] + (part - under[at]) * strength).toString(16).padStart(2, '0')).join('')}`;
+}
+
 /** Holds a table of SnowlightCore's State/MapMarks.swift to a mark's radius and ring as drawn, from the first zoom it is drawn at. */
 function heldMarks(name, radius, ring) {
   const found = new RegExp(`static let ${name}: \\[\\(zoom: Double, radius: Double\\)\\] = \\[(.*)\\]`).exec(readFileSync(MAP_MARKS_SWIFT, 'utf8'));
@@ -628,8 +642,12 @@ const REPLACE = {
    * Row 7: the dust, every school's dot from the app's own list of their places, which the app puts in
    * (Map/SchoolDots.swift): one circle layer right under the archive's own dots, which the site's tiles hold from zoom 9.
    * How big and how bright a dot is, its color, and from which zoom there is any are the site's (dots.ts; css.ts,
-   * --map-dust), whole: none at SCHOOL_DUST_FROM and further out, where only the schools lit today are on the map. The
-   * site keeps the brighter of a dot drawn twice; this engine adds the two up, so the archive's come in from nothing at the
+   * --map-dust), whole: none at SCHOOL_DUST_FROM and further out, where only the schools lit today are on the map.
+   *
+   * Where dots lie on each other the site keeps the strongest, and this engine would add them up: a city's middle came
+   * out white. So a dot is not a see-through one in the dust's color but a whole one in the color that gives on the
+   * land, and any number of them is no stronger than one. Only right after its first zoom is it see-through, while its
+   * color is still the land's: over water nothing comes all at once. The archive's own dots come in from nothing at the
    * site's own first zoom to whole where the site's are whole, and no dot jumps as its tile comes.
    */
   7(style, row, site, geo, appearance, token) {
@@ -639,6 +657,9 @@ const REPLACE = {
     if (dotAt(SCHOOL_DOT_OPACITY, SCHOOL_DUST_FROM) !== 0) throw new Stop(EXIT_DIFFERS, `row 7: the site's dots are not at nothing where they begin, at zoom ${SCHOOL_DUST_FROM}: they would come all at once`);
     // A tile further out than zoom 5 is fuller than the engine draws (SchoolDotsTests, testNoTileIsTooFull): whole states would be empty.
     if (SCHOOL_DUST_FROM < 5) throw new Stop(EXIT_DIFFERS, `row 7: the site's dots begin at zoom ${SCHOOL_DUST_FROM}, where one of the engine's tiles holds more of them than it draws`);
+    const dust = token('--map-dust', dots.paint['circle-color']);
+    const land = layerOf(style, 'us-land', row.row).paint['fill-color'];
+    const onLand = (color, strength) => mixed(land, color, strength, 'row 7');
     const last = Object.keys(style.sources).at(-1);
     addSourceAfter(style, last, source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     style.layers.splice(style.layers.indexOf(below), 0, {
@@ -648,8 +669,8 @@ const REPLACE = {
       minzoom: SCHOOL_DUST_FROM,
       paint: {
         'circle-radius': byZoom(...SCHOOL_DOT_RADIUS.flat()),
-        'circle-color': token('--map-dust', dots.paint['circle-color']),
-        'circle-opacity': byZoom(...SCHOOL_DOT_OPACITY.flat()),
+        'circle-color': byZoom(...SCHOOL_DOT_OPACITY.flatMap(([zoom, strength]) => [zoom, onLand(dust, strength)])),
+        'circle-opacity': byZoom(SCHOOL_DUST_FROM, 0, SCHOOL_DUST_FROM + DUST_WHOLE_AFTER, 1),
         'circle-pitch-alignment': 'map',
       },
     });

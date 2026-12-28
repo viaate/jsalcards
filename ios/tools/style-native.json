@@ -96,7 +96,7 @@
       "row": "7",
       "piece": "the dust, every school's dot from points.bin, drawn by the same custom layer from zoom 5 to 10 (dots.ts)",
       "why": "the same",
-      "replacement": "one circle layer from zoom 5 in, right under the archive's own, over the source school-dust, which the app puts its own in the place of (Map/SchoolDots.swift); the site's own curves of size and strength (dots.ts), its color and its first zoom, so nothing at zoom 5 and further out; and the archive's dots come in from nothing between zoom 9 and 9.5, since this engine adds up what the site's layer takes the brighter of",
+      "replacement": "one circle layer from zoom 5 in, right under the archive's own, over the source school-dust, which the app puts its own in the place of (Map/SchoolDots.swift); the site's own curves of size and strength (dots.ts), its color and its first zoom, so nothing at zoom 5 and further out; whole dots in the color their strength gives on the land, since this engine adds up what the site's layer takes the brighter of; and for the same reason the archive's dots come in from nothing between zoom 9 and 9.5",
       "proof": "the check (every piece read); SchoolDotsTests; the pictures light-map-dots and dark-map-dots (no dot over the whole country), light-myschool-dots and dark-myschool-dots (every dot of a town)",
       "part": 2,
       "layers": ["school-light", "school-dots"],

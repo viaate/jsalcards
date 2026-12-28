@@ -3714,9 +3714,11 @@ today outshines them.
 - *How big, how bright and from where in* is the site's own rule, whole (`web/src/map/basemap/dots.ts`), and the app has no
   number of its own: `export-style.mjs`, row 7, takes both curves, the first zoom and the color from the site's code into
   the two styles (`school-dust`). A dot is 0 strong at zoom 5, 0.26 at 6, 0.38 at 7, 0.52 at 8, 0.72 at 9 and 1 from 9.5.
-- *Where dots lie one on the other* the site keeps the brighter; this engine adds them up. So from zoom 5 to 8 the middle of
-  a big city is brighter in the app than on the site, and by day a dot alone is a little darker. At the edge of a dot the
-  site is softer, so a dot alone is a little smaller in the app.
+- *Where dots lie one on the other* the site keeps the brighter, and this engine would add them up: the middle of a big city
+  came out four times as bright as on the site. So a dot is whole and in the color its strength gives on the land
+  (`#404040` at zoom 6 at night), where the site's is see-through: a crowd of them is as bright as one, and no brighter.
+  Only from zoom 5 to 5.25 it is see-through too, so nothing comes all at once over water. By day a dot alone is a
+  little darker than the site's; at its edge the site's is softer, so it is a little smaller in the app.
 - *Where schools share a place* there is one dot (`SchoolPoints.places`): 118,211 schools stood at 109,861 places in Dec 2026.
 - *How many the engine can draw*: of a tile with 50,000 dots it drew the first 33,000, and whole states were empty (on a Mac's
   simulator; no phone was asked). The fullest tile at zoom 5, where the dots begin, holds 19,416 of the real places, and one
