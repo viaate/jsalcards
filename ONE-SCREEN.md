@@ -46,6 +46,10 @@ pull the panel, on the open Duo; afterwards the arrow must still come and go.
    README's list of open points, so that nobody takes those points for proven.
 6. Then the install: as soon as 1 to 4 are done and the phone can be reached, no need to wait for January 2. Tell the main chat when it is on, with the day and time it stops opening.
 
+**05:15Z Dec 28: the change below (no plain dots far out) is being built in the main chat, so don't build it twice.** It comes as a new commit on `side/onescreen`, made from 869c712cd. When it is there, a line
+here says its number: merge it into side/mac-app, then do the last two points below (tests, pictures, install, report). Until then: nothing to do but look at this file every 15 minutes, also after an install,
+from now on for good, since the main chat can't send you messages.
+
 **04:55Z Dec 28: 243e96ff was opened on the phone and is liked. One change is asked for, please do it next and install it: far out the plain dots must go, as on the site.**
 - What is wrong: over the whole country the map is full of white specks (every school with nothing posted). On the site the country shows only the schools that have something posted. The dots at every
   zoom were the main chat's idea, not the owner's; take them back.
