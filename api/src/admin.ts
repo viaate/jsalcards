@@ -82,11 +82,11 @@ export async function users(env: Env, request: Request, now: number): Promise<Re
 }
 
 /** How the admin log names an account: its username and join number then, never its email. */
-function who(row: Pick<UserRow, 'username' | 'join_number'>): Record<string, unknown> {
+export function who(row: Pick<UserRow, 'username' | 'join_number'>): Record<string, unknown> {
   return { username: row.username, join_number: row.join_number };
 }
 
-async function targetUser(env: Env, id: string): Promise<UserRow> {
+export async function targetUser(env: Env, id: string): Promise<UserRow> {
   if (!/^[0-9a-f]{32}$/.test(id)) throw new HttpError(404, 'not_found');
   const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(id).first<UserRow>();
   if (row === null) throw new HttpError(404, 'not_found');

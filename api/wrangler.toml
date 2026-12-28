@@ -17,6 +17,8 @@ ALLOWED_ORIGINS = "https://snowlightmap.com,https://www.snowlightmap.com"
 # iPhone alerts and friends in Call it (docs/accounts.md, Phones and friends). Only "on" is on.
 PHONES = "off"
 FRIENDS = "off"
+# The API for other people's programs (docs/open-api.md). Only "on" is on.
+OPEN_API = "off"
 
 [[d1_databases]]
 binding = "DB"

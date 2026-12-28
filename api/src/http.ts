@@ -18,6 +18,8 @@ export interface Env {
   PHONES?: string;
   /** "on": groups of friends (src/friends.ts). Anything else: those routes answer 404. */
   FRIENDS?: string;
+  /** "on": the Snowlight API (src/open/). Anything else: its paths answer as unknown ones do. */
+  OPEN_API?: string;
   /** "1": the demo-only Find my flights in Gmail button shows (flights spec D19). */
   GMAIL_READ_DEMO?: string;
   /**
