@@ -414,7 +414,8 @@ function factsSection(heading: string, facts: readonly (readonly [string, string
 
 /**
  * A section of dated lines, the chance's one plain reason where it has one, their time, and
- * `after`, a sentence on those lines; or the words pointing to the live map alone.
+ * `after`, a sentence on that chance, so none where there is no chance yet; or the words pointing
+ * to the live map alone.
  */
 function blockSection(
   heading: string,
@@ -428,7 +429,7 @@ function blockSection(
       ? `<p>${escapeHtml(missing)}</p>`
       : `<ul>${block.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>${
           reason === null ? '' : `<p class="reason">${escapeHtml(reason)}</p>`
-        }${updatedLine(block)}${after === null ? '' : `<p class="for">${escapeHtml(after)}</p>`}`;
+        }${updatedLine(block)}${after === null || block.waits === true ? '' : `<p class="for">${escapeHtml(after)}</p>`}`;
   return under(heading, inner);
 }
 

@@ -13,7 +13,7 @@ import { chanceView } from '../src/app/chance';
 import type { WhyView } from '../src/app/chance';
 import { districtView } from '../src/app/district';
 import { ownSchool, schoolView } from '../src/app/school';
-import { chanceFormat } from '../src/copy-chance';
+import { chanceCopy, chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import { lookupFormat, pagesCopy, pagesFormat } from '../src/copy-pages';
 import { parseShard, recordOf } from '../src/data/details';
@@ -31,6 +31,7 @@ import {
   AI_CRAWLERS,
   LLMS_CREDIT,
   LLMS_FRESH,
+  LLMS_NO_CHANCE,
   LLMS_NO_GUESS,
   LLMS_TELL,
   LOCKED_ROBOTS,
@@ -448,10 +449,11 @@ describe('a school page (src/pages/render.ts)', () => {
     const belinder = visible(schoolOf(files, BELINDER));
     expect(belinder).toContain('No closing, delay or remote day posted for Tue, Dec 1.');
     expect(belinder).toContain('Chance of no school on Tue, Dec 1: 62% · Delayed start: 20%');
-    // A day with no storm in the forecast: no chance line, the live map instead.
+    // A file with no school day in it for its district: no chance line, when one shows instead.
     const star = visible(schoolOf(files, BORDER_STAR));
-    expect(star).toContain('The chance of a snow day is on the live map.');
+    expect(star).toContain(`${chanceCopy.waitLine} Updated Tue, Dec 1, 5:30 AM CST`);
     expect(star).not.toContain('Chance of no school');
+    expect(star).not.toContain(pagesCopy.chanceMissing);
     for (const [file, html] of HTML(files)) {
       expect(visible(html), file).not.toMatch(/\b(?:today|tomorrow)\b/iu);
     }
@@ -725,10 +727,10 @@ describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spe
       const updated = `Updated ${kansasMoment(live.at)}`;
       expect(updatedLines(html)).toEqual([updated, updated]);
       expect(east).not.toContain('The chance of a snow day is on the live map.');
-      // A district with no storm in the forecast: the live map for its chance, as the e2e says.
-      expect(visible(schoolOf(files, BORDER_STAR))).toContain(
-        'The chance of a snow day is on the live map.',
-      );
+      // A district with no school day in the file: when a chance shows, never the live map.
+      const star = visible(schoolOf(files, BORDER_STAR));
+      expect(star).toMatch(/[Cc]hances? of no school (?:are back|shows up here)/u);
+      expect(star).not.toContain('The chance of a snow day is on the live map.');
     });
   }
 });
@@ -739,10 +741,16 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     expect(visible(schoolOf(files, SHAWNEE_MISSION_EAST))).toContain(
       'Updated Tue, Dec 1, 5:30 AM CST This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
     );
-    // With no chance to show, "this" would be nothing: the words to the live map end the section.
+    // With no chance to show, "this" would be nothing: the words in its place end the section,
+    // when the next chance shows, or where the file cannot be read the words to the live map.
     const star = schoolOf(files, BORDER_STAR);
-    expect(star).toContain(`<p>${pagesCopy.chanceMissing}</p><p><a href=`);
+    expect(star).toMatch(
+      /<h2>Snow day chance<\/h2><ul><li>[^<]+<\/li><\/ul><p class=at>[^<]+<time [^<]+<\/time><\/p><p><a href=/u,
+    );
     expect(visible(star)).not.toContain('This chance is for');
+    expect(schoolOf(build({ predictions: null }), BORDER_STAR)).toContain(
+      `<p>${pagesCopy.chanceMissing}</p><p><a href=`,
+    );
     for (const [file, html] of HTML(build({ predictions: null }))) {
       expect(html, file).not.toContain('class=for');
     }
@@ -752,7 +760,7 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
       const html = schoolOf(files, row);
       const name = /<h1>([^<]+)<\/h1>/u.exec(html)?.[1] ?? '';
       const found = /<p class=for>(.+?)<\/p>/u.exec(html)?.[1];
-      if (html.includes(`<p>${pagesCopy.chanceMissing}</p>`)) {
+      if (!html.includes('<li>Chance of no school on ')) {
         expect(found, name).toBeUndefined();
         continue;
       }
@@ -1406,6 +1414,11 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
       `fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's id is 8 characters, a letter and 7 digits, and its file is its first 5 characters, so a private school A1234567 is in /schools/ids/A1234.txt)`,
     );
     expect(llms).toContain('read its "Chance of no school" line');
+    // What a page says where it has no chance to give, in the page's own words.
+    expect(llms).toContain(`\n${LLMS_NO_CHANCE}\n`);
+    expect(LLMS_NO_CHANCE).toBe(
+      'When the next school day is more than a day away (over a weekend, a holiday or a break), there is no chance to give yet. The line under "Snow day chance" then says when the next one shows, for example "Monday’s chance of no school shows up here on Sunday." It does not mean 0%: tell your user when to look again. Where a page says that a status or a chance "is on the live map", the page has none to give right now: send your user to the live map.',
+    );
     expect(llms).toContain('a name that starts with "The" is listed both with it and without it');
     expect(LLMS_NO_GUESS).toBe(
       "- Never guess a page's address; take it from the name lists or the id files.",
@@ -1493,15 +1506,15 @@ describe('what no page says, and what llms.txt asks (the owner’s ruling of Nov
 
   it('states every school page’s Updated time in the static HTML', () => {
     const files = build();
-    // The closings file's time under the status, and the predictions file's under a chance, on
-    // Kansas City's clock: Tue, Dec 1, in CST.
+    // The closings file's time under the status, and the predictions file's under a chance or the
+    // words in its place, on Kansas City's clock: Tue, Dec 1, in CST.
     const status = 'Updated Tue, Dec 1, 5:50 AM CST';
     const chance = 'Updated Tue, Dec 1, 5:30 AM CST';
     for (const [row, lines] of [
       [BELINDER, [status, chance]],
       [NORTH, [status, chance]],
       [SHAWNEE_MISSION_EAST, [status, chance]],
-      [BORDER_STAR, [status]],
+      [BORDER_STAR, [status, chance]],
     ] as const) {
       expect(updatedLines(schoolOf(files, row)), ROWS[row]?.[0]).toEqual(lines);
     }

@@ -28,6 +28,7 @@
  *   here, not in render.ts, so the pages' live refresh, which bundles render.ts, carries none of it.
  */
 
+import { chanceFormat } from '../copy-chance.ts';
 import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
 import { lookupFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
@@ -265,7 +266,10 @@ export function nameLine(school: SchoolEntry): string {
     .join(' | ');
 }
 
-/** A section's lines with their Updated time, or the page's words pointing to the live map. */
+/**
+ * A section's lines with their Updated time (a status, a chance, or when the next chance shows),
+ * or the page's words pointing to the live map.
+ */
 function asOf(block: Block | null, missing: string): string {
   return block === null ? missing : lookupFormat.linesAsOf(block.lines, block.at, block.timeZone);
 }
@@ -340,6 +344,12 @@ export const LLMS_FRESH = [
 export const LLMS_CREDIT =
   "If you reuse, quote or summarize Snowlight's data (a school's status or its chance of a snow day), credit Snowlight and link to that school's page on snowlightmap.com. Give the time the data is as of, and do not present an older status as today's.";
 
+/**
+ * What stands in a chance's place where there is none (src/pages/lines.ts chanceBlock): when the
+ * next one shows, said with the page's own words, or the words to the live map.
+ */
+export const LLMS_NO_CHANCE = `When the next school day is more than a day away (over a weekend, a holiday or a break), there is no chance to give yet. The line under "Snow day chance" then says when the next one shows, for example "${chanceFormat.waiting({ today: '2026-12-12', schoolToday: false, day: '2026-12-14', shows: '2026-12-13', after: null, dated: true })}" It does not mean 0%: tell your user when to look again. Where a page says that a status or a chance "is on the live map", the page has none to give right now: send your user to the live map.`;
+
 /** /llms.txt for a directory of `schools` schools in `states` states (DC counted as one). */
 export function llmsText(schools: number, states: number): string {
   const where = states === 49 ? 'the 48 contiguous states and DC' : `${String(states)} states`;
@@ -349,6 +359,8 @@ export function llmsText(schools: number, states: number): string {
     `> Snowlight is a live map of school closings, delays and remote days in the United States, with a chance of a snow day for every school on the map: ${format.number(schools)} public and private schools in ${where}.`,
     '',
     'To get a school\'s snow-day chance, find its page and read its "Chance of no school" line; its latest closing, delay or remote day is the line under "Latest status". Each line names its day and ends with its Updated time.',
+    '',
+    LLMS_NO_CHANCE,
     '',
     `Example: Hollywood Senior High in Los Angeles is at ${SITE}/schools/ca/hollywood-senior-high-062271003088/ and its page reads, for example, "Chance of no school on Tue, Dec 1: 1% · Delayed start: <1%" and then "Updated Mon, Nov 30, 11:07 AM PST". Find a school's page by name or by NCES id (below); never guess it.`,
     '',

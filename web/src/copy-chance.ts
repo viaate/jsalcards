@@ -614,6 +614,8 @@ export interface WaitInput {
   readonly shows: string;
   /** The long break before that day, or null on a weekend or at Thanksgiving. */
   readonly after: 'winter' | 'summer' | null;
+  /** Whether the day it first shows is named even on that day, for words read later: a page's. */
+  readonly dated?: boolean;
 }
 
 /**
@@ -621,11 +623,11 @@ export interface WaitInput {
  * chance of no school shows up here on Sunday." In a long break the reason comes first, of most
  * schools and never of this one, whose calendar the site does not hold: "Most schools are on
  * winter break. Snow day chances are back Sunday, Jan 3." On the last school day before one, no
- * school is said to be off yet. After the midnight before it shows, "later today". Never "no
- * chance", which reads as a chance of 0%.
+ * school is said to be off yet. After the midnight before it shows, "later today", but for words
+ * that are read later (`dated`). Never "no chance", which reads as a chance of 0%.
  */
-function waiting({ today, schoolToday, day, shows, after }: WaitInput): string {
-  const later = shows === today;
+function waiting({ today, schoolToday, day, shows, after, dated }: WaitInput): string {
+  const later = shows === today && dated !== true;
   if (after === null) {
     const when = later ? 'later today' : `on ${weekday(shows)}`;
     return `${weekday(day)}’s chance of no school shows up here ${when}.`;

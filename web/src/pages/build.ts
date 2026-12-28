@@ -121,7 +121,9 @@ export interface PagesSummary {
   readonly privateLists: number;
   readonly sitemaps: number;
   readonly withStatus: number;
+  /** Those with a chance, and those that say when the next one shows in its place. */
   readonly withChance: number;
+  readonly withWait: number;
   readonly withReason: number;
   readonly withPast: number;
   /** The pages that changed since the last build, and those with a known time (changes.ts). */
@@ -529,7 +531,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       near: districtNear.get(index) ?? [],
       ...placesOf(members.get(index) ?? []),
       status: districtBlock(posts),
-      chance: chanceBlock(context, null, index, null, null, posts?.settled ?? null),
+      chance: chanceBlock(context, null, index, null, null, posts),
       past: districtPast(index, districtUnit(ref, alike).name),
     };
   });
@@ -748,7 +750,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     privateLists,
     sitemaps: sitemaps.length,
     withStatus: schools.filter((school) => school.status !== null).length,
-    withChance: schools.filter((school) => school.chance !== null).length,
+    withChance: schools.filter(({ chance }) => chance !== null && chance.waits !== true).length,
+    withWait: schools.filter(({ chance }) => chance?.waits === true).length,
     withReason: schools.filter((school) => (school.chance?.reason ?? null) !== null).length,
     withPast: schools.filter((school) => school.past !== null).length,
     changed: changes.changed.length,

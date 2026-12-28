@@ -223,11 +223,12 @@ test.describe('the open site', () => {
     await expect(
       page.getByRole('link', { name: 'Open Shawnee Mission East High on the live map' }),
     ).toHaveAttribute('href', '/?school=201164001574');
-    // A school in a district with no storm in the forecast: the live map for its chance.
+    // A school in a district with no school day in the file: when a chance shows, whatever the day.
     await page.goto(`${site}${STAR}`);
     await expect(page.locator('main')).toContainText(
-      'The chance of a snow day is on the live map.',
+      /[Cc]hances? of no school (?:are back|shows up here)|Snow day chances are back/u,
     );
+    await expect(page.locator('main')).not.toContainText(pagesCopy.chanceMissing);
     await expect(page.locator('p.for')).toHaveCount(0);
     await expect(page.locator('main')).toContainText(`No closing, delay or remote day posted for`);
     await context.close();

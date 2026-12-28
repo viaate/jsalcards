@@ -626,9 +626,10 @@ export function waitsForNextDay(
  * shows, and for which day, by the calendar the chances are made by. Where the file and that
  * calendar differ on tomorrow (a day off in the file alone), no day is named. Of several
  * outlooks (an area's schools), the one whose day is the earliest speaks: past midnight in the
- * east alone, "on Sunday" is true for them all and "later today" is not.
+ * east alone, "on Sunday" is true for them all and "later today" is not. `dated` names the day it
+ * shows even on that day, for words read later than `now`: the school pages' (pages/lines.ts).
  */
-export function waitLine(outlooks: Outlook | readonly Outlook[], now: Date): string {
+export function waitLine(outlooks: Outlook | readonly Outlook[], now: Date, dated = false): string {
   let first: { readonly today: LocalDate; readonly outlook: NonNullable<Outlook> } | null = null;
   for (const outlook of [outlooks].flat() as readonly Outlook[]) {
     if (outlook === null) continue;
@@ -644,7 +645,7 @@ export function waitLine(outlooks: Outlook | readonly Outlook[], now: Date): str
   const { today, outlook } = first;
   const next = nextChance(today);
   if (outlook.tomorrow?.state === 'no_threat' && next.shows === today) return chanceCopy.waitLine;
-  return chanceFormat.waiting({ today, schoolToday: isSchoolDay(today), ...next });
+  return chanceFormat.waiting({ today, schoolToday: isSchoolDay(today), ...next, dated });
 }
 
 /** Which way the chance moved since the run before, in whole percent, and in words. */

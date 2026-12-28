@@ -19,7 +19,7 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map and the lists), the names search engines have read since Dec 1 |
 | `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
-| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), the name lists and id files, and the credit request |
+| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, the name lists and id files, and the credit request |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -37,6 +37,17 @@ than this page."; how an AI tool asks for a new copy (`?t=`) is in `/llms.txt` a
 `/llms.txt` alone (the owner's ruling of Nov 30).
 A school's page opens with its build time and that line; both are marked `data-nosnippet`, so a
 search engine's result never quotes them.
+
+While no school day is ahead in the predictions file (from a Friday's 7:30 AM until Sunday's first
+pass, on a holiday, in a break), there is no chance to say yet, and the page says when the next one
+shows, as the school's and the district's panel do: "Monday’s chance of no school shows up here on
+Sunday.", or in the winter break "Most schools are on winter break. Snow day chances are back
+Sunday, Jan 3." The words are the panel's own (`app/chance.ts` `waitsForNextDay` and `waitLine`,
+`copy-chance.ts` `chanceFormat.waiting`), said at the file's own time and with its `Updated` time
+under them, with one difference: in the hours after midnight before that first pass, a panel says
+"later today", and a page, which is read later, names the day (`dated`). Where a panel gives no such
+line, because something is posted for the school or for a school of the district, the page points to
+the live map.
 
 Under the map link, a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the
@@ -183,9 +194,10 @@ while its page said it was closed for a power outage. So the open site now has:
   district's 783 with few files. Each line is `NCES id | name | city, state | latest status ·
   Updated time | snow day chance · Updated time | page`: the very blocks the school's page shows
   (`lines.ts` `statusBlock` and `chanceBlock`, worked out once in `build.ts`), with the same
-  `Updated` times, a status of several lines joined by `; `, and where the page points to the
-  live map, its same words. They are rebuilt with every deploy, as the pages are, and are in no
-  sitemap. The open build of Dec 1 (directory of Oct 14, live files of that hour): 18,951 files
+  `Updated` times, a status of several lines joined by `; `, and where the page has no chance to
+  give, its same words: when the next one shows, or that it is on the live map. The search
+  (`api/src/search.ts`) answers with both as they are. They are rebuilt with every deploy, as the
+  pages are, and are in no sitemap. The open build of Dec 1 (directory of Oct 14, live files of that hour): 18,951 files
   (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
   (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest
   private one 112,661 B. With them the site is 695,337,557 B in 166,537 files, under Pages' 1 GB.
@@ -224,7 +236,11 @@ first found the page saying something new:
 - a closing, delay, remote day or early dismissal posted, changed or taken down, or over: for the
   school's page, its district's and its state's list (and the private schools'), but not for a page
   that names it only under "Near here";
-- a chance for another day. The number alone moves with every forecast and is no change;
+- a chance for another day. The number alone moves with every forecast and is no change, and nor
+  are the words in a chance's place (when the next one shows, or that it is on the live map): they
+  leave the record as it was (`lines.ts` `Block.key`), so from a Friday's chance to Monday's is one
+  change, on the Sunday, and a winter break has none until its last day
+  (`web/tests/pages-wait.test.ts`);
 - the school's or the district's own facts, by a new directory or a new standing file (its past
   winters).
 
@@ -320,9 +336,10 @@ its lines, its time and, under a chance, the sentence on which school it is for 
 name, grades and address on the page, and gone with the chance), but not the chance's plain
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
-of it). A line that cannot be said then (a file more than 90 minutes old) gives way to the
-words pointing to the live map, as at the build. The `<main>` of a school page carries `data-live`
-(the school's and its district's positions in the directory) for it. District pages carry no script.
+of it). Where the newer file has no school day ahead, the section says when the next chance shows,
+as the build does, and without that sentence. A line that cannot be said then (a file more than 90
+minutes old) gives way to the words pointing to the live map, as at the build. The `<main>` of a
+school page carries `data-live` (the school's and its district's positions in the directory) for it. District pages carry no script.
 Each refresh asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed
 chances file is about 673 kB gzipped, as the map's own read of it.
 
