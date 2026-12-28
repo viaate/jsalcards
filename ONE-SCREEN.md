@@ -46,6 +46,9 @@ pull the panel, on the open Duo; afterwards the arrow must still come and go.
    README's list of open points, so that nobody takes those points for proven.
 6. Then the install: as soon as 1 to 4 are done and the phone can be reached, no need to wait for January 2. Tell the main chat when it is on, with the day and time it stops opening.
 
+**03:20Z: the look of the one screen is approved by the owner.** Build no second look and wait for no further word: the five small things below, points 2 to 5 of the order, the whole UI run on the
+final commit, then the install. Send me the commit and the day and time it stops opening.
+
 **03:15Z: I looked at all 20 pictures. The screen is right. Five small things, please before the install, in one commit (then the UI run you do anyway):**
 1. **The own school's marker is too big far out.** Over the whole country its disc and glow cover a whole state of closings. From zoom 9 down to zoom 5 let it shrink smoothly: dot 16 to 9 pt,
    white ring 3 to 2 pt, the light look's disc and the dark look's glow to nothing at zoom 5 (a small shadow or a thin dark edge may stay so that it is found). Near by nothing changes.
