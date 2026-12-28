@@ -7,8 +7,6 @@
  *
  * Every number comes from the API's own table (api/src/open/plans.ts). The names of parameters and
  * fields, the addresses and the answers are no words: the build puts them in (tools/developers-page.ts).
- *
- * PENDING OWNER: the words. The page is built only once the API is switched on.
  */
 
 import { ASKS_A_DAY, PLANS } from '../../api/src/open/plans.ts';
@@ -99,7 +97,7 @@ export const developersCopy = /* @__PURE__ */ deepFreeze({
 
   same: {
     heading: 'What stays the same',
-    body: 'In version 1 we add new fields, but never rename or remove one. If version 1 ends, we say so here 12 months before.',
+    body: 'In version 1 we add new fields, but never rename or remove one. If version 1 ends, we say so here first.',
   },
 
   map: pagesCopy.liveMap,

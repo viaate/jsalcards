@@ -220,12 +220,12 @@ export const LEGAL_NAMES = [
  * letter there; any other string there that does is still a problem.
  */
 export const LEGAL_LOWERCASE = new Set([
-  'runs our accounts service and its database.',
+  'runs our accounts service and its database, and answers the programs that ask us.',
   'hosts the website and runs the jobs that send alerts.',
   'serves the zoomed-in street map.',
   'break the law or other people’s rights using Snowlight;',
   'try to get into accounts or systems that aren’t yours;',
-  'overload, attack or disrupt the site or its services, including with automated sign-ups or calls;',
+  'overload, attack or disrupt the site or its services, including with automated sign-ups, or with more calls than a key allows;',
   'pretend to be a school, a district or another person.',
 ]);
 
