@@ -459,6 +459,11 @@ const FAR = {
   },
   slim: [1, 0.9, 0.65, 0.45, 0.3, 0.18],
   shown: { light: [0.48, 0.48, 0.52, 0.64, 0.8, 0.86], dark: [0.41, 0.45, 0.5, 0.64, 0.8, 0.86] },
+  /**
+   * The glow's softness (circle-blur) halfway in to zoom 6, from 1 at zoom 5. A size halfway between two zooms and a strength
+   * halfway make more light than the site has there; a softer glow of the same size has less of it at its edge.
+   */
+  halfway: { light: 0.8, dark: 1.25 },
   /** An early dismissal's green is darker in the app than on the site: by night its light is this much stronger. */
   early: { light: 1, dark: 1.2 },
 };
@@ -501,7 +506,7 @@ function lightSizes(appearance) {
     halo: farOut(sizes.halo, 'glow', 2),
     haloOpacity: farOut(sizes.haloOpacity, 'strength', 3, strength),
     // A glow has no edge far out, by day neither.
-    haloBlur: sizes.haloBlur === 1 ? 1 : byZoom(5, 1, 6, sizes.haloBlur),
+    haloBlur: byZoom(5, 1, 5.5, FAR.halfway[appearance], 6, sizes.haloBlur),
     dotOpacity: farOut(sizes.dotOpacity, 'point', 3, strength),
   };
 }

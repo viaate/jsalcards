@@ -3715,7 +3715,8 @@ the engine lays circles over each other where the site adds light up and then to
 - *How*: `export-style.mjs`, row 6, `FAR`. A lone light is a wide soft glow, and its point only comes up from zoom 4; the more stand
   near, the narrower each one's glow and the weaker, so that all together leave between two fifths and nine tenths of their color
   over the ground, and the state lines stay in sight. From zoom 6 in every size and strength is what it was, whatever stands near;
-  from 5 to 6 the lights go over from the one to the other.
+  from 5 to 6 the lights go over from the one to the other. Halfway a size and a strength that both hang on `near` make a third
+  more light than the site has, so there the glow is softer (`FAR.halfway`).
 - *By day* the site shows next to nothing of a lone light until zoom 5. There the app has the night's width, and as
   much ink as the night has light.
 - *What stays*: the points' radius, so what a tap finds and the ring round a tapped school (`State/MapMarks.swift`), and the own
