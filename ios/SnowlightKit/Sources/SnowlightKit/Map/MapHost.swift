@@ -216,6 +216,7 @@ final class MapHost {
         watch.ears = map.gestureRecognizers ?? []
         // Its style is loaded already (MLNMapView's setStyleJSON: reads it before it returns),
         // before there was a delegate to hear it.
+        watch.glow.begin()
         watch.fill()
         watch.tie()
         holder.addSubview(map)
@@ -327,6 +328,12 @@ final class MapHost {
     @MainActor
     func keepStill(_ still: Bool) {
         watch.isStill = still
+    }
+
+    /// Gives back what only the next frame needs.
+    @MainActor
+    func rest() {
+        watch.glow.rest()
     }
 
     /// Where the school chosen is, until its record says so (MapFeed.expect).
@@ -646,7 +653,13 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// kept with it since it was picked.
     private var schoolAt: MapPlace?
     /// Whether the person asked for less motion.
-    var isStill = false
+    var isStill = false {
+        didSet {
+            glow.isStill = isStill
+        }
+    }
+    /// What draws the lights.
+    let glow = MapGlow()
     /// When the camera last moved, by a hand, a glide after one or the app, on the clock that only
     /// moves forward; nil until it has.
     private(set) var movedAt: Int64?
@@ -1163,7 +1176,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         let school = next.school != live.school
         live = next
         if lights {
-            fillLights()
+            glow.show(next)
         }
         // A school's place moved by its record: what is drawn there goes to it, once the map has gone too.
         defer {
@@ -1190,7 +1203,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
 
     /// Fills the live sources of the style now loaded, and the ring's.
     func fill() {
-        fillLights()
+        if let style = map?.style {
+            glow.dress(style, look: mapLook(for: appearance, pairing: Pairing.standard))
+        }
         fillRing()
         unseen = []
         drawRoads()
@@ -1266,23 +1281,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// The source of a name in the style now loaded.
     private func liveSource(_ name: String) -> MLNShapeSource? {
         map?.style?.source(withIdentifier: name) as? MLNShapeSource
-    }
-
-    /// The lights: one point collection for each group drawn alike, in the order they are drawn.
-    private func fillLights() {
-        guard let source = liveSource(MapNames.lights) else {
-            return
-        }
-        source.shape = MLNShapeCollectionFeature(shapes: live.drawn.map { MapHostWatch.lights($0) })
-    }
-
-    private static func lights(_ group: MapLive.Drawn) -> MLNPointCollectionFeature {
-        let spots: [CLLocationCoordinate2D] = group.places.map { place in
-            CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
-        }
-        let shape: MLNPointCollectionFeature = MLNPointCollectionFeature(coordinates: spots, count: UInt(spots.count))
-        shape.attributes = [MapNames.light: NSNumber(value: group.light), MapNames.near: NSNumber(value: group.near)]
-        return shape
     }
 
     // The roads ----------------------------------------------------------------------------

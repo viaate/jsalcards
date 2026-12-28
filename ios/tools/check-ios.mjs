@@ -69,8 +69,9 @@
 //       outside the tour's network guard; and, from M3 step 3a2: a literal of the map's
 //       names file (Map/MapNames.swift) that is not a source, layer or image of the
 //       committed styles or a property one of their layers reads, a placeholder
-//       export-style.mjs writes, or the path of a file committed under Map/Styles/ or
-//       Map/Fonts/ (map.names), or one of the site's own six addresses, each written once and
+//       export-style.mjs writes, the path of a file committed under Map/Styles/, Map/Fonts/ or
+//       Map/Glow/, or a program the shaders' text there holds (map.names), or one of the site's own
+//       six addresses, each written once and
 //       read beside the site's files (map.address); the bundle, a URL or a file read as text in
 //       any kit file but Map/MapResources.swift, and there in one form only (map.resources);
 //       the engine's network settings named in any kit file but Map/MapEngine.swift, and there
@@ -282,7 +283,10 @@ const MAP_NAMES = `${MAP_DIR}MapNames.swift`;
 /** (g) The committed styles whose source, layer and image names map.names allows. */
 const MAP_STYLE_FILES = [`${MAP_DIR}Styles/dark.json`, `${MAP_DIR}Styles/light.json`];
 /** (g) The folders below Map/ whose committed files map.names allows by path. */
-const MAP_FILE_FOLDERS = [`${MAP_DIR}Styles/`, `${MAP_DIR}Fonts/`];
+const MAP_FILE_FOLDERS = [`${MAP_DIR}Styles/`, `${MAP_DIR}Fonts/`, `${MAP_DIR}Glow/`];
+/** (g) The light's shaders, whose programs map.names allows: each written `vertex` or `fragment`, its type and its name. */
+const MAP_PROGRAMS = `${MAP_DIR}Glow/glow.msl`;
+const PROGRAM_NAME = /^(?:vertex|fragment) [A-Za-z0-9]+ (glow_[a-z_]+)\(/gm;
 /** (g) The style export, whose placeholders map.names allows: each written `const NAME = 'snowlight-...:/';`. */
 const EXPORT_STYLE = 'ios/tools/export-style.mjs';
 const PLACEHOLDER_CONST = /^const [A-Z_]+ = '(snowlight-[a-z-]+:\/)';/gm;
@@ -2235,7 +2239,7 @@ function checkTree(files, banned) {
           if (literal.interpolated) {
             hit('map.names', path, literal.line, `"${literal.value}" puts a value in: the map's names are written whole`);
           } else if (!mapAllowed.has(literal.value)) {
-            hit('map.names', path, literal.line, `"${literal.value}" is not a source, layer or image of ${MAP_STYLE_FILES.join(' or ')}, a placeholder of ${EXPORT_STYLE}, or the path below Map/ of a file committed under Map/Styles/ or Map/Fonts/`);
+            hit('map.names', path, literal.line, `"${literal.value}" is not a source, layer or image of ${MAP_STYLE_FILES.join(' or ')}, a placeholder of ${EXPORT_STYLE}, a program of ${MAP_PROGRAMS}, or the path below Map/ of a file committed under ${MAP_FILE_FOLDERS.map((folder) => folder.slice(MAP_DIR.length)).join(', ')}`);
           }
           continue;
         }
@@ -3267,8 +3271,9 @@ function checkMapAddresses(files, hit) {
 /**
  * (g) What a literal of Map/MapNames.swift may be (rule map.names, M3 2.4): a source id, a
  * layer id or an image name of the committed dark.json or light.json; a placeholder that
- * export-style.mjs writes into them (`const NAME = 'snowlight-...:/';`); or the path, below
- * Map/, of a file committed under Map/Styles/ or Map/Fonts/.
+ * export-style.mjs writes into them (`const NAME = 'snowlight-...:/';`); a program of the
+ * light's shaders (Map/Glow/glow.msl); or the path, below Map/, of a file committed under
+ * Map/Styles/, Map/Fonts/ or Map/Glow/.
  * @param {Map<string, string | null>} files
  * @returns {Set<string>}
  */
@@ -3295,6 +3300,10 @@ function mapNamesAllowed(files) {
   const exporter = files.get(EXPORT_STYLE);
   if (typeof exporter === 'string') {
     for (const found of exporter.matchAll(PLACEHOLDER_CONST)) allowed.add(found[1]);
+  }
+  const programs = files.get(MAP_PROGRAMS);
+  if (typeof programs === 'string') {
+    for (const found of programs.matchAll(PROGRAM_NAME)) allowed.add(found[1]);
   }
   for (const path of files.keys()) {
     if (MAP_FILE_FOLDERS.some((folder) => path.startsWith(folder))) allowed.add(path.slice(MAP_DIR.length));
@@ -4620,7 +4629,8 @@ const CLEAN = new Map([
   // committed style's path), the committed styles and the export they are checked against;
   // the one file that names the bundle and a URL and reads a style as text, in its one form;
   // the map host made inside #if DEBUG only, in the root view and in its own file.
-  [MAP_NAMES, `enum MapNames {\n    static let resource = "snowlight-resource:/"\n    static let schools = "schools"\n    static let ground = "background"\n    static let space = "snowlight-school-space"\n    static let darkStyle = "Styles/dark.json"\n    static let kind = "kind"\n${MAP_ADDRESSES.map((one, at) => `    static let address${at} = "${one.literal}"`).join('\n')}\n}\n`],
+  [MAP_NAMES, `enum MapNames {\n    static let resource = "snowlight-resource:/"\n    static let schools = "schools"\n    static let ground = "background"\n    static let space = "snowlight-school-space"\n    static let darkStyle = "Styles/dark.json"\n    static let kind = "kind"\n    static let programs = "Glow/glow.msl"\n    static let whole = "glow_whole_vertex"\n${MAP_ADDRESSES.map((one, at) => `    static let address${at} = "${one.literal}"`).join('\n')}\n}\n`],
+  [MAP_PROGRAMS, 'struct Whole {\n    float4 at [[position]];\n};\n\nvertex Whole glow_whole_vertex(uint id [[vertex_id]]) {\n    return Whole{float4(0.0)};\n}\n'],
   [`${MAP_DIR}Styles/dark.json`, '{"version":8,"sources":{"schools":{"type":"vector"}},"layers":[{"id":"background","type":"background","filter":["==",["get","kind"],"x"]},{"id":"school-space","type":"symbol","source":"schools","layout":{"icon-image":"snowlight-school-space"}}]}\n'],
   [`${MAP_DIR}Styles/light.json`, '{"version":8,"sources":{"schools":{"type":"vector"}},"layers":[{"id":"background","type":"background"}]}\n'],
   [EXPORT_STYLE, "const RESOURCE = 'snowlight-resource:/';\nconst TILES = 'snowlight-tiles:/';\n"],
@@ -5095,7 +5105,8 @@ SAMPLES.push(
   { name: 'a literal in MapNames.swift that is in neither style', rules: ['map.names'], files: [[MAP_NAMES, mapNames('static let glow = "school-glow"')]] },
   { name: 'an interpolated literal in MapNames.swift', rules: ['map.names'], files: [[MAP_NAMES, mapNames('static func style(_ look: String) -> String {', '    "Styles/\\(look).json"', '}')]] },
   { name: '"Styles/dusk.json" in MapNames.swift: no committed file has that path', rules: ['map.names'], files: [[MAP_NAMES, mapNames('static let duskStyle = "Styles/dusk.json"')]] },
-  { name: '"MapHost.swift" in MapNames.swift: a committed file, but not under Map/Styles/ or Map/Fonts/', rules: ['map.names'], files: [[MAP_NAMES, mapNames('static let host = "MapHost.swift"')], [MAP_HOST_FILE, '#if DEBUG\nstruct MapHost {\n}\n#endif\n']] },
+  { name: '"MapHost.swift" in MapNames.swift: a committed file, but not under Map/Styles/, Map/Fonts/ or Map/Glow/', rules: ['map.names'], files: [[MAP_NAMES, mapNames('static let host = "MapHost.swift"')], [MAP_HOST_FILE, '#if DEBUG\nstruct MapHost {\n}\n#endif\n']] },
+  { name: '"glow_dusk_fragment" in MapNames.swift: no program of the shaders has that name', rules: ['map.names'], files: [[MAP_NAMES, mapNames('static let dusk = "glow_dusk_fragment"')]] },
   { name: 'Bundle.module in Map/MapStyles.swift', rules: ['map.resources', 'view.device'], files: [[MAP_STYLES_FILE, 'import Foundation\nenum MapStyles {\n    static let folder = Bundle.module.resourceURL\n}\n']] },
   { name: 'FileManager.default in Map/MapResources.swift', rules: ['map.resources', 'view.device'], files: [[MAP_RESOURCES, 'import Foundation\nenum MapResources {\n    static let files = FileManager.default\n}\n']] },
   { name: 'String(contentsOf: url, encoding: .utf8) in Map/MapStyles.swift (the one form, in the wrong file)', rules: ['map.resources', 'words.system'], files: [[MAP_STYLES_FILE, 'import Foundation\nenum MapStyles {\n    static func text(_ url: URL) -> String? {\n        try? String(contentsOf: url, encoding: .utf8)\n    }\n}\n']] },

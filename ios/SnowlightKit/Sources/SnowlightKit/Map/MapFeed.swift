@@ -194,6 +194,11 @@ final class MapFeed: ObservableObject {
         pictures.see(saved.compactMap { records.run.record(of: $0) }, of: saved, points: points, scale: dots, online: online)
     }
 
+    /// The app is not seen any more: what its maps have only for drawing is given back.
+    func rest() {
+        panel?.rest()
+    }
+
     /// The scene is active or not; and on a screen with neither a school nor the country's map, as
     /// Pick on every phone but the open Duo, not.
     func front(_ now: Bool) {

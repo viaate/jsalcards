@@ -1206,6 +1206,8 @@ enum Tour {
     private static var mapIdleAt: TimeInterval?
     /// Whether every school's dot is on the map, on a launch that has them (-tour.dots).
     private static var mapDotsPut = Tour.dots == nil
+    /// Whether the map's lights are drawn yet: not while their programs are being made.
+    private static var mapLightsPut = false
     private static var mapWritten = false
     private static var mapWindow: CGSize?
     private static var mapInsets: EdgeInsets?
@@ -1318,6 +1320,18 @@ enum Tour {
         note("every school's dot is on the map")
     }
 
+    /// What the map draws its lights with (Map/MapGlow.swift).
+    static func noteMapLights(circles: Bool, light: Bool) {
+        mapLightsPut = circles || light
+        mapIdleAt = nil
+        note("the map's lights are " + (light ? "light" : circles ? "circles" : "not drawn yet"))
+    }
+
+    /// What the phone's graphics said against one of the light's programs. Told from a thread of its own.
+    static func noteNoLight(_ why: Error) {
+        note("the graphics refuse a program of the light: " + String(describing: why))
+    }
+
     /// Kansas's own state-name point, which the "state" camera puts at the middle of the area
     /// between the window's insets (M3 2.3): the site's (namedStates, state-names.ts:141,
     /// probe-cut.out), as the export writes it into Map/Styles/us-state-names.json (feature 13).
@@ -1363,7 +1377,7 @@ enum Tour {
     /// True when the camera the launch asks for is set: the host's, and the tour's own if the
     /// launch names one; and every school's dot is on the map, where it has them.
     private static var cameraReady: Bool {
-        mapCameraSet && mapDotsPut && (TourPlan.ofThisLaunch?.camera?.zoom == nil || tourCameraSet != nil)
+        mapCameraSet && mapDotsPut && mapLightsPut && (TourPlan.ofThisLaunch?.camera?.zoom == nil || tourCameraSet != nil)
             && (TourPlan.ofThisLaunch?.standsAtList != true || mapSheetTop != nil)
     }
 

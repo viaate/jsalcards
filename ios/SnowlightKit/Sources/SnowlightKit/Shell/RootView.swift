@@ -553,6 +553,7 @@ public struct RootView: View {
     private func noteFront() {
         if scenePhase == ScenePhase.background {
             schools.forgetTakenOff()
+            maps.rest()
         }
         if scenePhase == ScenePhase.active {
             install.look()

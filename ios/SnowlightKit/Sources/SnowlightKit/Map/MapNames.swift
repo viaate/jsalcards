@@ -6,7 +6,8 @@
 //     or the name of a property one of their layers reads;
 //   - a placeholder that ios/tools/export-style.mjs writes into the styles, for a place only
 //     the running app knows: the kit's resource folder, the street tiles, the school archive;
-//   - the path, below Map/, of a file committed under Map/Styles/ or Map/Fonts/;
+//   - the path, below Map/, of a file committed under Map/Styles/, Map/Fonts/ or Map/Glow/;
+//   - one of the programs that the shaders' text there holds;
 //
 // and, of addresses, to the site's own six (rule map.address): the street tiles' as the site
 // asks for them (web/src/map/basemap/openfreemap.ts TILEJSON_URL), in the one line of the
@@ -37,8 +38,28 @@ enum MapNames {
     static let streetTiles = "\"tiles\":[\"snowlight-tiles:/{z}/{x}/{y}\"]"
     static let streetAddress = "\"url\":\"https://tiles.openfreemap.org/planet\""
 
-    /// The lights' source, which the app fills (row 6).
+    /// The lights' source, which the app fills for the circles (row 6), and the layer of their light.
     static let lights = "lights"
+    /// The circles that show them where the phone's graphics cannot draw their light (Map/MapGlow.swift), in the order they lie
+    /// in, both of that source.
+    static let circles = ["lights-halo", "lights-dot"]
+    /// The light's programs (Map/GlowPainter.swift), below Map/: the site's numbers, and the text that reads them.
+    static let glowNumbers = "Glow/numbers.msl"
+    static let glowPrograms = "Glow/glow.msl"
+    static let glowLightVertex = "glow_light_vertex"
+    static let glowLight = "glow_light_fragment"
+    static let glowWhole = "glow_whole_vertex"
+    static let glowHalve = "glow_halve_fragment"
+    static let glowAdd = "glow_add_fragment"
+    static let glowBlur = "glow_blur_fragment"
+    static let glowNight = "glow_night_fragment"
+    static let glowDay = "glow_day_fragment"
+    static let glowDayEverywhere = "glow_day_everywhere_fragment"
+    static let glowMarkVertex = "glow_mark_vertex"
+    static let glowLoneVertex = "glow_lone_vertex"
+    static let glowMark = "glow_mark_fragment"
+    static let glowCoverVertex = "glow_cover_vertex"
+    static let glowCover = "glow_cover_fragment"
     /// The source of the ring round the school whose card is open, which the app fills too.
     static let tappedSchool = "tapped-school"
     /// Every school's dot (row 7): the source and its layer, both of this name, and the layer right over it.
