@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MAX_KEYS, TERMS as API_TERMS } from '../../../../api/src/open/plans';
+import { MAX_KEYS, OWNER, TERMS as API_TERMS } from '../../../../api/src/open/plans';
 import { TOKEN_KEY } from '../../account/session';
 import {
   developersKeysCopy as words,
   developersKeysFormat as format,
 } from '../../copy-developers-keys';
 import { CallError, callWith, SESSION_KEY, sessionToken, type Call } from '../call';
+import { developersUseCopy } from '../../copy-developers-use';
 import { MOST_KEYS, showKeys, TERMS, type OwnKeys } from '../keys';
 
 const ROOT = 'https://api.snowlight.test';
@@ -27,10 +28,17 @@ const asked = vi.fn<typeof fetch>();
 let box: HTMLElement;
 let said: HTMLElement;
 let sessions: (Call | null)[];
+let shown: string | null;
 let stop = (): void => undefined;
 
 function show(root: string | null = ROOT): void {
-  stop = showKeys({ box, said, root, terms: '/?terms', loggedIn: (call) => sessions.push(call) });
+  stop = showKeys({
+    ...{ box, said, root, terms: '/?terms' },
+    showing: (key) => {
+      shown = key;
+    },
+    loggedIn: (call) => sessions.push(call),
+  });
 }
 const logIn = (token: string | null): void => {
   if (token === null) localStorage.removeItem(SESSION_KEY);
@@ -49,6 +57,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', asked);
   asked.mockReset();
   sessions = [];
+  shown = null;
   box = document.createElement('div');
   box.innerHTML = '<p>Log in first</p>';
   said = document.createElement('p');
@@ -65,6 +74,7 @@ describe('what the page shares with the map and the API', () => {
     expect(SESSION_KEY).toBe(TOKEN_KEY);
     expect(MOST_KEYS).toBe(MAX_KEYS);
     expect(TERMS).toBe(API_TERMS);
+    expect(developersUseCopy.pace).toContain(`${String(OWNER.a_minute)} calls a minute`);
     expect(words.stopped).toContain('hello@snowlightmap.com');
   });
 });
@@ -195,6 +205,37 @@ describe('the keys on the page', () => {
     });
     expect(box.textContent).not.toContain('Front desk');
     expect(said.textContent).toBe('');
+  });
+});
+
+describe('a new key', () => {
+  it('is told to the first call while it is shown, and to nobody after that', async () => {
+    const made = { slot: 1, name: 'My board', hint: 'k4x2', made_at: '2027-01-04T15:00:00Z' };
+    const make = async (): Promise<void> => {
+      asked.mockResolvedValueOnce(answer(own(null)));
+      look();
+      await vi.waitFor(() => {
+        expect(box.textContent).toContain(words.make);
+      });
+      const field = box.querySelector('input');
+      if (field !== null) field.value = 'My board';
+      asked.mockResolvedValueOnce(answer({ key: 'snow_x', ...made }, 201));
+      press(words.make);
+      await vi.waitFor(() => {
+        expect(shown).toBe('snow_x');
+      });
+    };
+    show();
+    logIn(ANN);
+    await make();
+    press(words.saved);
+    expect(shown).toBeNull();
+    // Whoever logs out leaves none behind.
+    logIn(BEN);
+    await make();
+    logIn(null);
+    look();
+    expect(shown).toBeNull();
   });
 });
 

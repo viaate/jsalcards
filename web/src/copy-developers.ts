@@ -9,7 +9,7 @@
  * fields, the addresses and the answers are no words: the build puts them in (tools/developers-page.ts).
  */
 
-import { ASKS_A_DAY, PLANS } from '../../api/src/open/plans.ts';
+import { ASKS_A_DAY, FINDS_A_DAY, PLANS } from '../../api/src/open/plans.ts';
 import { format } from './copy-format.ts';
 import { pagesCopy } from './copy-pages.ts';
 
@@ -44,6 +44,8 @@ export const developersCopy = /* @__PURE__ */ deepFreeze({
     heading: 'Your first call',
     /** Over the call to copy, where the key's place is marked. */
     lead: 'Put your key in the blue box, then run this. It asks about a whole state.',
+    /** Under it: PowerShell has another program by the name curl. */
+    windows: 'Windows: type curl.exe instead of curl.',
   },
 
   ask: {
@@ -53,6 +55,8 @@ export const developersCopy = /* @__PURE__ */ deepFreeze({
     district: 'One district',
     state: 'A whole state',
     find: 'Find an id',
+    /** Over its answer: api/src/open/find.ts. */
+    findMore: 'Type how the school’s name starts. For a district, any part of its name works.',
     /** Over what can stand after a question. */
     add: 'You can add',
     day: 'Only that day.',
@@ -63,10 +67,12 @@ export const developersCopy = /* @__PURE__ */ deepFreeze({
   /** What each word of an answer means; the word itself stands before it. */
   words: {
     heading: 'What the words mean',
-    listed: 'What a list we read said.',
-    some_schools: 'Only some schools of the district are on a list, or they differ.',
+    /** For a district: api/src/open/answer.ts Reports.word. */
+    listed:
+      'What a list we read said. For a district: more than half of its schools, and no school says anything else.',
+    some_schools: 'Half or fewer of the district’s schools have a report, or the reports differ.',
     no_report: 'No list we read named the school. It doesn’t mean the school is open.',
-    too_early: 'Nobody can know yet. Monday’s closings start to show on Sunday.',
+    too_early: 'We can’t say yet. Monday’s closings start to show on Sunday.',
     read_at:
       'When we last finished reading. We go around every 5 minutes. In the middle of the day and at night, a single list can be half an hour older.',
     next_due: 'When it makes sense to ask again.',
@@ -78,13 +84,15 @@ export const developersCopy = /* @__PURE__ */ deepFreeze({
     month: `${format.number(calls)} calls a month`,
     monthMore: 'One question is one call. They start over on the 1st.',
     minute: `${format.number(a_minute)} calls a minute`,
+    minuteMore: 'Searches count here too.',
     finds: `${format.number(finds_a_day)} searches for an id a day`,
     findsMore: 'They cost no calls.',
-    everyone: `${format.number(ASKS_A_DAY)} calls a day for everyone together`,
+    everyone: `${format.number(ASKS_A_DAY)} calls and ${format.number(FINDS_A_DAY)} searches a day for everyone together`,
     everyoneMore: 'If they run out, ask again tomorrow.',
     ours: 'If we can’t answer, the call is not counted.',
-    /** The daily sweep, api/src/open/keys.ts sweepOpen. */
-    unused: 'A key nobody uses for a year is deleted.',
+    oursMore: 'An id that nobody has does count.',
+    /** The daily sweep, api/src/open/keys.ts sweepOpen: by account, whichever key was used. */
+    unused: 'If you use none of your keys for a year, we delete them.',
   },
 
   rules: {

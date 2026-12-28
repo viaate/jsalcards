@@ -1,7 +1,8 @@
 /**
- * "Everyone's use" on /developers/, for the admin alone (api/src/open/admin.ts): how much of today
- * is left for everyone, who has keys and what they used, and a way to stop a key. A chunk of its
- * own, loaded only once the server said that this is the admin.
+ * The admin's part of /developers/, for the admin alone: what their own keys can do beside
+ * everybody's, and "Everyone's use" (api/src/open/admin.ts): how much of today is left for everyone,
+ * who has keys and what they used, and a way to stop a key. A chunk of its own, loaded only once the
+ * server said that this is the admin.
  */
 
 import { developersUseCopy as words, developersUseFormat as format } from '../copy-developers-use';
@@ -9,6 +10,9 @@ import { developersKeysFormat } from '../copy-developers-keys';
 import type { Call } from './call';
 import { bar, button, make } from './dom';
 import type { OwnKey } from './keys';
+
+/** The questions only the admin's own keys may ask (api/src/open/index.ts), with ids of made-up places. */
+export const CHANCES = ['chance?school=269999000001', 'chance?district=2699990'] as const;
 
 interface Part {
   readonly used: number;
@@ -39,6 +43,21 @@ export async function showUse(box: HTMLElement, call: Call): Promise<void> {
   const said = make('p', 'said warn');
   said.setAttribute('role', 'status');
   const heading = make('h2', '', words.heading);
+  const own = [
+    make('h2', '', words.own),
+    make(
+      'ul',
+      'rows',
+      make(
+        'li',
+        '',
+        words.chance,
+        ...CHANCES.map((ask) => make('small', '', make('code', '', ask))),
+      ),
+      make('li', '', words.pace, make('small', '', words.paceMore)),
+      make('li', '', words.lost, make('small', '', words.lostMore)),
+    ),
+  ];
 
   const measure = (name: string, { used, limit }: Part): HTMLElement =>
     make(
@@ -99,6 +118,7 @@ export async function showUse(box: HTMLElement, call: Call): Promise<void> {
         return;
       }
       box.replaceChildren(
+        ...own,
         heading,
         make('p', 'lead', words.failed),
         button(words.again, 'button', () => {
@@ -131,6 +151,7 @@ export async function showUse(box: HTMLElement, call: Call): Promise<void> {
       ),
     );
     box.replaceChildren(
+      ...own,
       heading,
       make(
         'ul',

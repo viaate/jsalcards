@@ -26,6 +26,10 @@ copyCall.addEventListener('click', () => {
   });
 });
 
+/** The blue box in the first call: a key just made stands in it as long as it is shown. */
+const keyPlace = find('.call mark');
+const noKey = keyPlace.textContent;
+
 const use = find('#use');
 
 /** The admin's part, once the server says that this session is the admin's. */
@@ -41,6 +45,9 @@ showKeys({
   said: find('#said'),
   root: checkApiRoot(import.meta.env.VITE_API_ROOT, false),
   terms: `${import.meta.env.BASE_URL}?terms`,
+  showing: (key) => {
+    keyPlace.textContent = key ?? noKey;
+  },
   loggedIn: (call) => {
     if (call === asked) return;
     asked = call;

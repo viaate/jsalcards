@@ -565,6 +565,11 @@
         margin-top: 14px;
       }
 
+      /* The admin's part: two headings in one card. */
+      .rows + h2 {
+        margin-top: 32px;
+      }
+
       dt code {
         color: var(--text-1);
         font-size: 14px;
@@ -718,6 +723,7 @@
             %copy.developers.copy%
           </button>
         </div>
+        <p class="small after">%copy.developers.first.windows%</p>
       </section>
 
       <section>
@@ -752,6 +758,7 @@
             <summary>
               <span><strong>%copy.developers.ask.find%</strong><code data-fill="find"></code></span>
             </summary>
+            <p class="small">%copy.developers.ask.findMore%</p>
             <div class="code"><code data-fill="find-answer"></code></div>
           </details>
         </div>
@@ -807,12 +814,12 @@
         <h2>%copy.developers.limits.heading%</h2>
         <ul class="rows">
           <li>%copy.developers.limits.month%<small>%copy.developers.limits.monthMore%</small></li>
-          <li>%copy.developers.limits.minute%</li>
+          <li>%copy.developers.limits.minute%<small>%copy.developers.limits.minuteMore%</small></li>
           <li>%copy.developers.limits.finds%<small>%copy.developers.limits.findsMore%</small></li>
           <li>
             %copy.developers.limits.everyone%<small>%copy.developers.limits.everyoneMore%</small>
           </li>
-          <li>%copy.developers.limits.ours%</li>
+          <li>%copy.developers.limits.ours%<small>%copy.developers.limits.oursMore%</small></li>
           <li>%copy.developers.limits.unused%</li>
         </ul>
       </section>

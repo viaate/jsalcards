@@ -16,6 +16,7 @@ import { build } from 'vite';
 import { developersCopy } from '../src/copy-developers';
 import { developersKeysCopy as words } from '../src/copy-developers-keys';
 import { developersUseCopy as useWords } from '../src/copy-developers-use';
+import { CHANCES } from '../src/developers/use';
 import { openApiOn } from '../tools/developers-page';
 import { DEVELOPERS_API, FakeApi, SESSION } from './developers-api';
 
@@ -168,6 +169,7 @@ test('says all of it to someone who is not logged in, and asks nobody', async ({
   const find = page.locator('details').filter({ hasText: developersCopy.ask.find });
   await find.locator('summary').click();
   await expect(find.locator('.code')).toContainText('"Pine Hollow Area Schools"');
+  await expect(find).toContainText(developersCopy.ask.findMore);
   await expect(page.locator('#use')).toBeHidden();
   expect(api.asked).toEqual([]);
   await expect(page.locator('body')).not.toContainText('snowlight.test');
@@ -231,6 +233,11 @@ test('makes a key and shows it once', async ({ page, context, browserName }) => 
   await expect(button(keys, words.copied)).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(key);
   await expect(button(keys, words.copy)).toBeVisible();
+  // As long as it is shown the first call has it too, and runs as it is copied.
+  await page.locator('#copy-call').click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    `curl -H "Authorization: Bearer ${key}" "https://api.snowlightmap.com/open/v1/closings?state=mi"`,
+  );
 
   // It is kept nowhere, so looking again can't bring it back.
   const kept = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
@@ -247,8 +254,10 @@ test('puts a key away once it is saved', async ({ page }) => {
   await keys.getByLabel(words.name).fill('My website');
   await button(keys, words.make).click();
   await expect(page.locator('.fresh')).toBeVisible();
+  await expect(page.locator('.call mark')).toHaveText(/^snow_[a-z0-9]{32}$/u);
   await button(keys, words.saved).click();
   await expect(page.locator('.fresh')).toHaveCount(0);
+  await expect(page.locator('.call mark')).toHaveText('$SNOW_KEY');
   await expect(row(page, 'My website')).toBeVisible();
 });
 
@@ -353,7 +362,7 @@ test('shows everyone’s use to the admin alone', async ({ page }) => {
   api.role = 'admin';
   await page.reload();
   const use = page.locator('#use');
-  await expect(use.getByRole('heading')).toHaveText(useWords.heading);
+  await expect(use.getByRole('heading')).toHaveText([useWords.own, useWords.heading]);
   await expect(use).toContainText('420 of 1,000');
   await expect(use).toContainText('sledhill');
   await expect(use).toContainText('#0041');
@@ -378,6 +387,12 @@ test('tells the admin that their own account has no limit', async ({ page }) => 
   await expect(keys.locator('.month')).toHaveText(`${words.noLimit}${words.notCounted}`);
   await expect(row(page, 'My board')).not.toContainText('calls');
   await expect(row(page, 'My board')).toContainText(`Ends in ${api.keys[0]?.hint ?? ''}`);
+  // What it can do beside everybody's, and what to look out for, is said to the admin alone.
+  await expect(page.locator('#use')).toContainText(useWords.chance);
+  for (const ask of CHANCES)
+    await expect(page.locator('#use code', { hasText: ask })).toBeVisible();
+  await expect(page.locator('#use')).toContainText(useWords.paceMore);
+  await expect(page.locator('#use')).toContainText(useWords.lost);
   // In the list of everyone too, and no Stop there: it is deleted above.
   const own = page.locator('#use .people > li').filter({ hasText: 'snowfan' });
   await expect(own).toContainText(useWords.noLimit);
