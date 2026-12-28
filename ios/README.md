@@ -3717,6 +3717,8 @@ today outshines them.
   Up to zoom 9 the site's dot has a softer edge than this engine draws, up to a pixel further out. With the site's radius the
   app's dots gave two thirds of its light at zoom 6 and four fifths at 8 (on a Mac's simulator, Dec 28, 2026), so the script
   gives them the radius that makes the light the same: 0.93 points for 0.75 at zoom 6, 1.42 for 1.25 at 8, the site's own from 9.
+  By night the two are within a twentieth then, in a city's middle. By day the app's give a little more, 1.05 times at zoom 8
+  and 1.2 at 5.5, since the site's edge ends there where it would be lighter than the land; side by side it hardly shows.
 - *Where dots lie one on the other* the site keeps the brighter, and this engine would add them up: the middle of a big city
   came out four times as bright as on the site. So a dot is whole and in the color its strength gives on the land
   (`#404040` at zoom 6 at night), where the site's is see-through: a crowd of them is as bright as one, and no brighter.
