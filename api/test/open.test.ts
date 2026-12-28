@@ -375,14 +375,26 @@ describe('a question', () => {
         'closings?state=mi&date=today',
         400,
         'bad_question',
-        'We do not know date. Did you mean state?',
+        'We do not know date. Did you mean day?',
       ],
-      ['closings?state=mi&zip=48104', 400, 'bad_question', 'We do not know zip.'],
+      [
+        'closings?state=mi&zip=48104',
+        400,
+        'bad_question',
+        'We do not know zip. This address takes school, district, state, day and fresh.',
+      ],
+      // Too short to be a slip of anything.
+      [
+        'find?q=pine&state=mi',
+        400,
+        'bad_question',
+        'We do not know q. This address takes name and state.',
+      ],
       [
         'closings?state=mi&%3Cb%3E=1',
         400,
         'bad_question',
-        'We do not know one of the names in this address.',
+        'We do not know one of the names in this address. This address takes school, district, state, day and fresh.',
       ],
       ['closings?state=mi&state=oh', 400, 'bad_question', 'Send state once.'],
       [
@@ -425,7 +437,12 @@ describe('a question', () => {
         'bad_question',
         'Send a name of 3 letters or more and a state, for example name=pine+hollow&state=mi.',
       ],
-      ['usage?plan=free', 400, 'bad_question', 'We do not know plan.'],
+      [
+        'usage?plan=free',
+        400,
+        'bad_question',
+        'We do not know plan. This address takes no parameters.',
+      ],
       ...[
         'closings?state=hi',
         'closings?state=PR',
@@ -919,6 +936,34 @@ describe('refused again and again', () => {
     assert.deepEqual([r.body.error, r.body.retry_after], ['too_fast', 10]);
     // Kept for the ten seconds that are left of the minute, not for a whole one.
     assert.equal((await ask(who, 'closings?state=mi', at + 10_000)).status, 200);
+  });
+
+  it('comes to usage too, which no database counts: ten a minute for a key', async () => {
+    const at = ms('2027-02-10T16:00:10Z');
+    const who = await world.asker(at);
+    for (let n = 0; n < 10; n++) {
+      const r = await ask(who, 'usage', at + n);
+      assert.deepEqual([r.status, r.waited], [200, 0]);
+    }
+    const waits: number[] = [];
+    for (let n = 0; n < 6; n++) {
+      const r = await ask(who, 'usage', at + 100 + n);
+      const waited = r.waited / 1000;
+      // The minute's end is told from when the answer goes out.
+      assert.deepEqual(
+        [r.status, r.body.error, r.body.retry_after],
+        [429, 'too_fast', 50 - waited],
+      );
+      assert.equal(r.rows[0]! > 0, n === 0, `refusal ${n + 1}: ${r.rows[0]} rows read`);
+      waits.push(waited);
+    }
+    assert.deepEqual(waits, [0, 0, 0, 2, 4, 8]);
+    // It takes no call away, another key asks on, and the next minute starts anew.
+    assert.equal((await ask(who, 'closings?state=mi', at + 200)).status, 200);
+    const other = await world.asker(at);
+    assert.equal((await ask(other, 'usage', at + 200)).status, 200);
+    const next = await ask(who, 'usage', at + 50_000);
+    assert.deepEqual([next.status, next.body.calls.used], [200, 1]);
   });
 
   it('is remembered for a thousand callers at the most', async () => {

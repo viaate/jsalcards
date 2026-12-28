@@ -224,6 +224,9 @@ describe('an account’s keys', () => {
       [{ name: '', terms: 1 }, 'bad_name'],
       [{ name: 'x'.repeat(41), terms: 1 }, 'bad_name'],
       [{ name: '<b>', terms: 1 }, 'bad_name'],
+      // Nothing to see, or a mark that turns the words after it around in the admin's list.
+      [{ name: '\u200b\u200b', terms: 1 }, 'bad_name'],
+      [{ name: 'My \u202eboard', terms: 1 }, 'bad_name'],
       [{ name: 'My board' }, 'terms'],
       [{ name: 'My board', terms: 2 }, 'terms'],
     ] as const) {
@@ -309,9 +312,15 @@ describe('an account’s keys', () => {
     assert.equal((await usage(r.body.key)).body.error, 'wrong_key');
     assert.equal((await usage(second.key)).body.error, 'wrong_key');
     assert.equal((await world.own('DELETE', '/open/v1/keys/1', { token, at: NOON })).status, 404);
-    // Deleting and making one again gives no new calls either.
+    // Deleting and making one again gives no new calls either, and the new key is not said to have
+    // made the old one's.
     const again = (await make(token)).body;
     assert.equal((await usage(again.key)).body.calls.used, 1);
+    const anew = await world.own('GET', '/open/v1/keys', { token, at: NOON });
+    assert.deepEqual(
+      [anew.body.calls.used, anew.body.keys.map((k: any) => [k.slot, k.used])],
+      [1, [[1, 0]]],
+    );
     assert.equal((await api.sql('SELECT 1 FROM open_accounts WHERE user_id = ?', id)).length, 1);
   });
 
@@ -500,11 +509,33 @@ describe('an account’s keys', () => {
     const late = await account(at);
     const r = await make(late.token, at);
     assert.deepEqual([r.status, r.body.error, r.rows[1]], [503, 'full', 0]);
-    // An account with a place can still have its second key.
-    assert.equal((await make(holder.token, at)).status, 201);
+    // Counting the places reads them all. A try that is refused is free to repeat, so the next ones
+    // do not count again.
+    assert.ok(r.rows[0]! >= 300, `${r.rows[0]} rows read`);
+    const again = await make(late.token, at);
+    assert.deepEqual([again.status, again.body.error], [503, 'full']);
+    assert.ok(again.rows[0]! <= 12, `${again.rows[0]} rows read`);
+    // An account with a place can still have its second key, and no change of its own counts them.
+    const second = await make(holder.token, at);
+    assert.equal(second.status, 201);
+    const third = await make(holder.token, at);
+    assert.deepEqual([third.status, third.body.error], [409, 'two_keys']);
+    const other = await world.own('PUT', '/open/v1/keys/2', {
+      token: holder.token,
+      at,
+      body: { name: 'Gym' },
+    });
+    const replaced = await world.own('POST', '/open/v1/keys/2/replace', {
+      token: holder.token,
+      at,
+    });
+    assert.deepEqual([other.status, replaced.status], [200, 200]);
+    for (const [what, seen] of Object.entries({ second, third, other, replaced }))
+      assert.ok(seen.rows[0]! <= 30, `${what}: ${seen.rows[0]} rows read`);
     assert.equal((await usage(key, at)).status, 200);
+    // Within a minute of a place being free, there is one.
     await api.sql("DELETE FROM users WHERE id LIKE 'filler%'");
-    assert.equal((await make(late.token, at)).status, 201);
+    assert.equal((await make(late.token, ms(at) + 60_000)).status, 201);
   });
 });
 
@@ -645,8 +676,8 @@ describe('the daily run', () => {
       const api = await startApi({ OPEN_API }, { clock: true });
       try {
         const people = [];
-        for (let n = 0; n < 5; n++) people.push((await signupOn(api, 'sweep', 200 + n)).id);
-        const put = async (id: string, month: string, withKey: boolean) => {
+        for (let n = 0; n < 6; n++) people.push((await signupOn(api, 'sweep', 200 + n)).id);
+        const put = async (id: string, month: string, withKey: boolean, madeAt = 0) => {
           await api.sql(
             'INSERT INTO open_accounts (user_id, terms, month, day, made_at) VALUES (?, 1, ?, ?, 0)',
             id,
@@ -655,9 +686,10 @@ describe('the daily run', () => {
           );
           if (withKey)
             await api.sql(
-              "INSERT INTO open_keys (key_hash, user_id, slot, name, hint, made_at) VALUES (?, ?, 1, 'x', 'abcd', 0)",
+              "INSERT INTO open_keys (key_hash, user_id, slot, name, hint, made_at) VALUES (?, ?, 1, 'x', 'abcd', ?)",
               `hash${id}`,
               id,
+              madeAt,
             );
         };
         await put(people[0]!, '2026-01', true);
@@ -665,6 +697,8 @@ describe('the daily run', () => {
         await put(people[2]!, '2027-01', false);
         await put(people[3]!, '2027-02', false);
         await put(people[4]!, '2027-02', true);
+        // Its last call was long ago, but it made this key last week.
+        await put(people[5]!, '2026-01', true, ms('2027-02-04T12:00:00Z'));
         for (const day of ['2026-12-10', '2026-12-11', '2027-02-10'])
           await api.sql('INSERT INTO open_days (day, asks) VALUES (?, 1)', day);
         await api.call('GET', '/test/daily', {
@@ -673,10 +707,13 @@ describe('the daily run', () => {
         const left = await api.sql('SELECT user_id FROM open_accounts');
         assert.deepEqual(
           new Set(left.map((row) => row.user_id)),
-          new Set([people[1], people[3], people[4]]),
+          new Set([people[1], people[3], people[4], people[5]]),
         );
         const keys = await api.sql('SELECT user_id FROM open_keys');
-        assert.deepEqual(new Set(keys.map((k) => k.user_id)), new Set([people[1], people[4]]));
+        assert.deepEqual(
+          new Set(keys.map((k) => k.user_id)),
+          new Set([people[1], people[4], people[5]]),
+        );
         const days = await api.sql('SELECT day FROM open_days ORDER BY day');
         assert.deepEqual(
           days.map(({ day }) => day),

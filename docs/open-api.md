@@ -7,7 +7,8 @@ delayed, remote or dismissing early. Part one is for people who build things wit
 **It is switched off.** `OPEN_API` in `api/wrangler.toml` says `"off"`, and while it does, every
 address below answers as one that never existed.
 
-`<root>` below is the API's address, as the page for developers gives it.
+`<root>` below is `https://api.snowlightmap.com`, as the page for developers prints it. Nothing answers
+there yet (see "Before it is switched on").
 
 ## Start
 
@@ -19,7 +20,8 @@ address below answers as one that never existed.
 curl -H "Authorization: Bearer <your key>" "<root>/open/v1/closings?school=269999000001"
 ```
 
-Pine Hollow and every other school in this file is made up. An answer:
+In the PowerShell that comes with Windows, write `curl.exe` for `curl`. Pine Hollow and every other
+school in this file is made up. An answer:
 
 ```json
 {
@@ -87,8 +89,9 @@ be read by everyone who opens it, so ask from your own server where you can.
 Send exactly one of `school`, `district` and `state`. The ids are the ones in our own links
 (`?school=...`), and `find` below gives them. They are the numbers of the federal school directory.
 
-"Today" is the date at the school. For a state or a district with two time zones it is the date in
-the zone where most of the state lives. `next_school_day` is the next Monday to Friday.
+"Today" is the date in the zone where most of the school's state lives. In a state with two time
+zones a few schools so get their new day an hour early or late. `next_school_day` is the next Monday
+to Friday.
 
 **A district** adds, to each day, `counts` (`closed`, `delayed`, `remote`, `early_dismissal`,
 `no_report`) and `schools`: every school that has a report, with its `id`, `name` and `status`. The
@@ -104,7 +107,7 @@ districts have schools in two states: each state's answer counts only its own.
 schools whose name starts with it; `more` is true when there are others. It never says whether
 anyone is closed. An id stays the same all school year, so find it once and save it.
 
-### `GET /open/v1/usage`: free
+### `GET /open/v1/usage`: free, 10 a minute
 
 Your plan, and the calls and finds used and left.
 
@@ -140,7 +143,7 @@ to 11 PM and 4 to 9 AM at the place, and while a weather alert is out there, eve
 time; at other hours a list is opened every half hour.
 
 - `read_at` is when we last read, `age_seconds` how long ago that was, `next_due` when it pays to
-  ask again.
+  ask again. It is null when that moment is past already: then wait five minutes.
 - An ordinary answer can come from a copy up to a minute old. `fresh=now` looks for a newer reading
   first. It costs the same, and it never makes us read a list more often.
 - `late` is true when the reading is over 15 minutes old. Over three hours we give no answer.
@@ -171,7 +174,7 @@ every 429 and 503, also as the header `Retry-After`.
 
 | Status | `error` | What to do |
 |---|---|---|
-| 400 | `bad_question` | The message says what is wrong with the address |
+| 400 | `bad_question` | The message says what is wrong with the address, and what it takes |
 | 400 | `not_covered` | Alaska, Hawaii or a territory: we do not read lists there |
 | 400 | `bad_day` | Only today and the next school day can be asked; the message names both dates |
 | 400 | `key_in_address` | Move the key to the header, and replace it: addresses end up in logs |
@@ -290,9 +293,12 @@ At most 300 accounts have keys (`MAX_ACCOUNTS`). A key the admin stopped cannot 
 deleted, and no new one can be made beside it, or stopping it would mean nothing. Deleting the
 account works.
 
-The daily sweep drops days older than two months, accounts whose keys are unused for a year, and
-accounts without a key once their month is over (before that, making a new key would give 100 new
-calls).
+A name is 1 to 40 characters without `<`, `>` or marks that turn text around, and has something to see.
+
+The daily sweep drops days older than two months, accounts that asked nothing for a year and made no
+key in it, and accounts without a key once their month is over (before that, making a new key would
+give 100 new calls). The calls of a deleted key stay in the account's month, and a new key in its
+place starts at 0 of its own.
 
 ## Counting
 
@@ -308,20 +314,26 @@ server whose clock is a moment behind cannot bring the old month back.
 | `usage` | 4 | 0 |
 | A key with a mistake in it, a wrong question | 0 | 0 |
 | The same refusal again within a minute | 0 | 0 |
-| A new key, a replaced one | 21, 15 | 4 |
-| Another name, a deleted key | 15, 3 | 3, 1 |
+| An account's first key | 15, and 2 for each account that has keys | 6 |
+| Its second key, one in a deleted one's place | 25, 24 | 4, 5 |
+| A replaced key, another name, a deleted key | 9, 9, 3 | 4, 3, 1 |
+
+Refused tries at a new key cost no written row, so they can be repeated for nothing. That is why the
+accounts are counted only for one that has no key yet, and once a minute when every place is taken.
 
 ## The day's limits
 
 The database writes 100,000 rows a day for the whole site, and a big storm day needs up to 93,000 of
 them (docs/notify.md). When they are gone nobody can log in and no alert goes out until midnight UTC.
 So all keys together have 1,500 questions, 500 finds and 100 changes a day: 3,000 + 1,000 + at most
-500 rows, 4.5% of the day.
+600 rows, 4.6% of the day.
 
 Requests are 100,000 a day for the whole Cloudflare account, refused ones too. One program in a loop
-could use them up in hours. That is what the waits are for: the first three refusals in a row are
-answered at once, then each waits 2, 4, 8, 16 and 20 seconds, which leaves such a loop about 4,300
-requests a day. Ten quiet minutes start it over. Waiting takes no computing time. A key's refusals are
+could use them up in hours. That is what the waits are for: the first three refusals are answered at
+once, then each waits 2, 4, 8, 16 and 20 seconds, which leaves such a loop about 4,300 requests a
+day. Ten minutes without a refusal start it over; a good answer in between does not. `usage` is never
+counted in the database, so its ten a minute are counted in memory and then refused like the others.
+Waiting takes no computing time. A key's refusals are
 its own; without a good key they are counted by network. The list is in one running copy of the Worker
 alone and holds 1,000 callers: a brake, not a wall.
 
@@ -389,7 +401,7 @@ In this order. None of it is done.
    giving them out are two things. A kind that may not go out has its switch in `plans.ts`, and that
    switch only works once the published rows say which kind they are (`ROWS_HAVE_KINDS`).
 5. Migration 0009 runs with the deploy by itself.
-6. `docs/notify.md`, "Free plan use": add the API's 4,500 rows. The 1,500 accounts that just fit there
+6. `docs/notify.md`, "Free plan use": add the API's 4,600 rows. The 1,500 accounts that just fit there
    do not fit beside it.
 7. `OPEN_API = "on"`, push. The Worker and the site deploy apart, so a whole state and `find` can answer
    `try_again` for some minutes, not counted. Look at `/developers/`: its step in the deploy
