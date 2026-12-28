@@ -48,6 +48,8 @@ enum MapNames {
     /// The property of a point of either that says its light: the closings file's code, 0 to 3,
     /// or another number for none.
     static let light = "light"
+    /// The property of a light that says how many others stand near it (`MapLive.Drawn`).
+    static let near = "near"
 
     /// The street tiles' roads, from the widest to the smallest, and their names: what the menu's "Roads" is.
     static let roadLayers = [
