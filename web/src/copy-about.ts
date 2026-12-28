@@ -39,7 +39,7 @@ export const aboutCopy = /* @__PURE__ */ deepFreeze({
   closings: {
     heading: 'Where the closings come from',
     lines: [
-      'TV stations, school systems and states post closings on their websites. Snowlight reads those sites and shows the closings on the map.',
+      'News stations, school systems and states post closings on their websites. Snowlight reads those sites and shows the closings on the map.',
       'Visitors can’t send in closings, so Snowlight is not crowdsourced.',
       'Snowlight checks most sites every 5 minutes from 4 to 9 AM and from 6 to 11 PM local time. It checks that often all day where a weather alert could close schools. At other times it checks about every 30 minutes.',
       'Some closings can be missing. Not every school posts its closings where Snowlight can read them.',
@@ -48,7 +48,7 @@ export const aboutCopy = /* @__PURE__ */ deepFreeze({
   chance: {
     heading: 'What the snow day chance is',
     lines: [
-      'The chance is Snowlight’s guess of how likely it is that a school has no school that day. A 30% chance means about 3 in 10 days like that have no school.',
+      'The chance is Snowlight’s guess about whether a school will have no school that day. A 30% chance means about 3 in 10 days like that have no school.',
       'It is made from winter weather alerts and the National Weather Service forecast. It also uses what schools did on days like that in past winters.',
       'A guess is not your school’s word, so always check with your school.',
       'On weekends, holidays and breaks there is often no chance yet. Your school’s page then says when the next one shows.',
