@@ -159,16 +159,18 @@ notifications, or moves them, without asking.
   public `v1/live/closings.json` first, through GitHub's API in the commit the branch is at,
   and then, when no list has a school closed in it, `season.json` in that same commit, so an
   upload that lands between the two never pairs a file with the other publish's: a blank
-  (`live blank`, or one after a deploy, docs/live.md) leaves a closings file like a quiet
+  (`live blank`, or one after a deploy, docs/live.md), or a run whose state could not be
+  pulled and that publishes the admin's statuses alone, leaves a closings file like a quiet
   day's, and a `content_sha256` of null in the season file tells the two apart, until the
-  reader's next upload fills it again. A reader that lost all its state in that time fills it
-  once a day is over everywhere (docs/live.md, "The file"), so while no school closes the
-  chances can wait up to a day; the first school a list closes ends that. When they cannot say
-  which schools have a status, the pass reads no account, sends nothing and logs nothing as
-  sent; the log says why once
+  reader's next upload with the lists fills it again. A reader that lost all its state in that
+  time fills it once a day is over everywhere (docs/live.md, "The file"), so while no school
+  closes the chances can wait up to a day; the first school a list closes ends that. When they
+  cannot say which schools have a status, the pass reads no account, sends nothing and logs
+  nothing as sent; the log says why once
   (`::warning::notify chance: nothing is sent while the closings are not known: the closings
   file did not read (ReadTimeout)`, or `(HTTP 500, server)`, the status with GitHub's reason;
-  after a blank `the live files were blanked`), again only when the cause changes, and
+  with no list in them `the live files were blanked, or are from a run that reads no list`),
+  again only when the cause changes, and
   `; the closings are known again` once they are. The reader writes the closings file every 5
   minutes: at none of the 1,397 times the chance file went up from Dec 6 to 27, 2026 was it
   over 20 minutes old, and at 2 of them the live files were blanked (18 blanks in those days,

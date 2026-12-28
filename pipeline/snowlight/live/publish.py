@@ -278,6 +278,19 @@ def _read_closings(host: Publisher, prefix: str) -> ClosingsFile | None:
         return None
 
 
+def _emptied(host: Publisher, prefix: str) -> bool:
+    """Whether the host's season file says the live files hold no list's rows
+    (:func:`empty_season`). One that does not read says nothing, so it counts as so."""
+    data = host.read(f"{prefix}/{SEASON}")
+    if data is None:
+        return False
+    try:
+        return SeasonFile.from_json_bytes(data).content_sha256 is None
+    except (ValidationError, ValueError):
+        LOG.warning("%s/%s does not read; it is replaced", prefix, SEASON)
+        return True
+
+
 def _after_the_log(public: Sequence[Change], logged: Sequence[Change]) -> list[Change]:
     """The changes of a public timeline later than the log's last minute of that day (the
     timeline keeps whole minutes): what a run whose log this one never got published."""
@@ -330,16 +343,22 @@ def blank_files(
             }
         ).to_json_bytes()
     files[DAYS] = day_index({}, generated_at).to_json_bytes()
-    through = last_final_day(generated_at)
-    files[SEASON] = SeasonFile.encode(
+    files[SEASON] = empty_season(stamp, last_final_day(generated_at)).to_json_bytes()
+    return files
+
+
+def empty_season(stamp: DirectoryStamp, through: date) -> SeasonFile:
+    """The season file of live files that hold no list's rows (a blank, or the admin's statuses
+    published alone by a run that reads no list): no school and no content digest, which tells
+    such closings from a quiet day's (docs/notify.md)."""
+    return SeasonFile.encode(
         {},
         season=school_year(through),
         since=through,
         through=through,
         directory=stamp,
         content_sha256=None,
-    ).to_json_bytes()
-    return files
+    )
 
 
 def season_marks(
@@ -925,9 +944,10 @@ class LivePublisher:
     """The season ledger (``season.json`` in the state, :mod:`snowlight.live.season`): only a
     reader keeps it and publishes the season file."""
     _days: dict[str, DayRecord] = field(init=False, default_factory=dict)
-    _season: tuple[SeasonLedger, str | None] | None = field(init=False, default=None)
-    """The ledger and season file digest (``None``: no day it counts is over yet, so no file)
-    an upload commits once it is written."""
+    _season: tuple[SeasonLedger | None, str | None] | None = field(init=False, default=None)
+    """The ledger (``None``: an upload with no list's rows counts nothing) and season file
+    digest (``None``: no day the ledger counts is over yet, so no file) an upload commits once
+    it is written."""
     _ids: dict[int, str] | None = field(init=False, default=None)
     _seeded: bool = field(init=False, default=False)
 
@@ -1022,6 +1042,7 @@ class LivePublisher:
         started: datetime | None = None,
         always: bool = False,
         admin: AdminPart | None = None,
+        lists: bool = True,
     ) -> PassReport:
         """Run the gate on one pass's merge and publish when it passes. ``started`` is when
         the pass began (before its reads; ``now`` when not given): the heartbeat is measured
@@ -1030,7 +1051,10 @@ class LivePublisher:
         second look (:meth:`_spike`).
         ``admin``: the admin's statuses ``merged`` holds; when the gate refuses for health
         (G12b) or the spike hold (G12e) alone and they changed since the last upload, they are
-        published on the last published list rows (:meth:`_admin_only`)."""
+        published on the last published list rows (:meth:`_admin_only`).
+        ``lists``: false when no list was read and ``merged`` holds the admin's statuses alone
+        (an overrides-only run): the season file goes up empty, as after a blank, until an
+        upload with the lists."""
         generated_at = _whole(now)
         if edition.wants_blank:
             return self.edition_blank(edition, now=now)
@@ -1140,6 +1164,7 @@ class LivePublisher:
             counts=counts,
             admin=None if admin is None else admin.digest,
             before=before,
+            lists=lists,
         )
 
     def _spike(
@@ -1234,12 +1259,15 @@ class LivePublisher:
         list's age (the page says "Updated" as it would). A status set after that moment
         shows no "Posted" time (it cannot be dated after the file), and one for a day that is
         not yet tomorrow anywhere at that moment waits for the gate. Opens from the lists are
-        left out (they never light a school). Every other check of the gate still runs."""
+        left out (they never light a school). After a blank there are no list rows to keep, so
+        the season file a blank left empty stays so. Every other check of the gate still
+        runs."""
         # A hold that began on this pass goes on, whatever becomes of this upload.
         before = replace(before, spike=self.memory.spike, spike_at=self.memory.spike_at)
         generated_at = _whole(now) if last is None else last + timedelta(seconds=1)
         try:
             remote = self.read_back()
+            lists = not (self.reader and self.prefix and _emptied(self.host, self.prefix))
         except PublishError as error:
             if (refusal := rate_limited(error)) is not None:
                 return self.host_refused(refusal, now, before=before)
@@ -1331,6 +1359,7 @@ class LivePublisher:
             counts=counts,
             admin=admin.digest,
             before=before,
+            lists=lists,
         )
         if report.retry_at is not None:
             return report  # the host refused: nothing was written (the gate as it was)
@@ -1697,11 +1726,12 @@ class LivePublisher:
         counts: Mapping[str, int],
         admin: str | None = None,
         before: _GateMemory | None = None,
+        lists: bool = True,
     ) -> PassReport:
         changes = self.changes.diff(
             generated_at, shown, past=school_past(self.directory, generated_at)
         )
-        days = self._timelines(changes, generated_at=generated_at, stamp=stamp)
+        days = self._timelines(changes, generated_at=generated_at, stamp=stamp, lists=lists)
         ordered = {**files, **{path: days[path] for path in sorted(days) if path != DAYS}}
         if DAYS in days:
             ordered[DAYS] = days[DAYS]
@@ -1782,8 +1812,10 @@ class LivePublisher:
         ledger with no day over yet is kept too: it holds the day counting began."""
         if self._season is None:
             return
-        self.ledger, digest = self._season
-        self.ledger.save(self.state_dir / LEDGER)
+        ledger, digest = self._season
+        if ledger is not None:
+            self.ledger = ledger
+            ledger.save(self.state_dir / LEDGER)
         if digest is not None:
             self.memory.season = {**self.memory.season, prefix: digest}
         self._season = None
@@ -1828,7 +1860,12 @@ class LivePublisher:
         )
 
     def _timelines(
-        self, changes: Sequence[Change], *, generated_at: datetime, stamp: DirectoryStamp
+        self,
+        changes: Sequence[Change],
+        *,
+        generated_at: datetime,
+        stamp: DirectoryStamp,
+        lists: bool = True,
     ) -> dict[str, bytes]:
         """The day files to publish with this pass, plus the index: each day in progress
         with a status, and each day over whose final timeline is not yet published under
@@ -1837,7 +1874,8 @@ class LivePublisher:
 
         A reader also builds each final day its season ledger does not hold yet, and adds
         the season file (:mod:`snowlight.live.season`) when it differs from the one last
-        published under this prefix; the ledger is kept once the upload is written."""
+        published under this prefix; the ledger is kept once the upload is written. An upload
+        with no list's rows (``lists`` false) carries an empty one and counts nothing."""
         prefix = self.prefix or ""
         token = self._token(stamp)
         pending: dict[date, list[Change]] = {}
@@ -1893,18 +1931,32 @@ class LivePublisher:
             self._days[key] = DayRecord(token, len(made.gaps), final)
         files[DAYS] = day_index(entries, generated_at).to_json_bytes()
         if self.reader:
-            ledger = self.ledger.with_days(finals, through=through)
-            season = ledger.season(through=through, directory=self.directory, stamp=stamp)
-            self._season = (ledger, None)
+            ledger, season = (
+                self._counted(finals, through, stamp)
+                if lists
+                else (None, empty_season(stamp, through))
+            )
+            digest = None
             if season is not None:
-                if self._ids is None:
-                    self._ids = edition_ids(self.directory)
-                body = season_marks(season, ledger.days, self._ids).to_json_bytes()
+                body = season.to_json_bytes()
                 digest = hashlib.sha256(body).hexdigest()
                 if self.memory.season.get(prefix) != digest:
                     files[SEASON] = body
-                self._season = (ledger, digest)
+            self._season = (ledger, digest)
         return files
+
+    def _counted(
+        self, finals: Mapping[date, DayStatuses], through: date, stamp: DirectoryStamp
+    ) -> tuple[SeasonLedger, SeasonFile | None]:
+        """The ledger with ``finals`` put in, and its season file (``None``: no day it counts
+        is over yet)."""
+        ledger = self.ledger.with_days(finals, through=through)
+        season = ledger.season(through=through, directory=self.directory, stamp=stamp)
+        if season is None:
+            return ledger, None
+        if self._ids is None:
+            self._ids = edition_ids(self.directory)
+        return ledger, season_marks(season, ledger.days, self._ids)
 
 
 def _change_fields(line: Mapping[str, JSONValue]) -> dict[str, JSONValue]:

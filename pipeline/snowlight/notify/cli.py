@@ -367,6 +367,10 @@ class Kept:
     until: datetime
 
 
+EMPTIED = "the live files were blanked, or are from a run that reads no list"
+"""How the log says that the closings hold no list's rows (:func:`emptied`)."""
+
+
 @dataclass(slots=True)
 class ChanceNotifier:
     """Chance and night-before pushes after each predictions pass (``predict run``), from
@@ -378,7 +382,7 @@ class ChanceNotifier:
     client: httpx.Client
     closings: Callable[[], bytes | None]
     season: Callable[[], bytes | None]
-    """The season file beside it, which says whether both were blanked (:func:`emptied`): as
+    """The season file beside it, which says whether a list is in them (:func:`emptied`): as
     the publish left it that the last :attr:`closings` came from."""
     parse: Callable[[bytes], ClosingsFile] = ClosingsFile.from_json_bytes
     """How the closings bytes are read: strictly unless the chance job hands its own reader
@@ -400,14 +404,14 @@ class ChanceNotifier:
         return f"::warning::notify chance: nothing is sent while the closings are not known: {why}"
 
     def _emptied(self, shown: ClosingsFile) -> str | None:
-        """Why a closings file that reads still says nothing (``None``: it does): the live files
-        were blanked, or the season file, the one that tells, did not read. A school that a list
+        """Why a closings file that reads still says nothing (``None``: it does): no list is in
+        the live files, or the season file, the one that tells, did not read. A school that a list
         closed (no manual row) is in no blanked file, so then the season file is not asked: it
         can stay empty for a day after the reader filled the closings again (docs/live.md)."""
         if any(not row.manual for row in shown.closings()):
             return None
         try:
-            return "the live files were blanked" if emptied(self.season()) else None
+            return EMPTIED if emptied(self.season()) else None
         except Exception as error:
             return (
                 "the season file, which says whether the live files were blanked, "

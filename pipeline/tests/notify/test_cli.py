@@ -646,6 +646,7 @@ def another_edition(at: datetime) -> bytes:
     return json.dumps(value).encode()
 
 
+EMPTIED = "the live files were blanked, or are from a run that reads no list"
 SEASON_UNREAD = "the season file, which says whether the live files were blanked, did not read"
 UNKNOWN: dict[str, tuple[Host, str]] = {
     "no answer": (closings_only(no_answer), "the closings file did not read (ReadTimeout)"),
@@ -670,7 +671,7 @@ UNKNOWN: dict[str, tuple[Host, str]] = {
         closings_only(another_edition),
         "the closings file is for another directory",
     ),
-    "a blank": (Host(blanked), "the live files were blanked"),
+    "a blank": (Host(blanked), EMPTIED),
     "no answer for the season": (season_only(no_answer), f"{SEASON_UNREAD} (ReadTimeout)"),
     "half a season": (season_only(lambda: SEASON[:-40]), f"{SEASON_UNREAD} (JSONDecodeError)"),
     "a season without its digest": (season_only(lambda: b"{}"), f"{SEASON_UNREAD} (KeyError)"),
@@ -801,7 +802,7 @@ def test_a_school_a_list_closed_says_the_reader_filled_a_blank_again(
     )
     said = notifier(predictions, directory(), EVENING)
     if manual:
-        assert said.endswith("the live files were blanked")
+        assert said.endswith(EMPTIED)
         assert push.received == []
     else:
         assert said.startswith("notify chance: 1 due, 1 sent")

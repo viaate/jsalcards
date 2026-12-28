@@ -866,7 +866,8 @@ class Ingest:
     def overrides_pass(self, now: datetime, *, always: bool = False) -> PassReport:
         """A pass of an overrides-only run (the state could not be pulled): no list is read,
         and the admin's statuses are published alone, as a blank skips health and the spike
-        hold (the list rows go dark, never wrong). An API error refuses it."""
+        hold (the list rows go dark, never wrong), with the empty season file that says no list
+        is in them. An API error refuses it."""
         edition = self.check_edition(now)
         statuses: Sequence[AdminStatus] = ()
         if self.overrides is not None:
@@ -891,6 +892,7 @@ class Ingest:
                 alerted=_always,
                 started=now,
                 always=always,
+                lists=False,
             )
         except OSError as error:
             LOG.error("publish: %s", type(error).__name__)

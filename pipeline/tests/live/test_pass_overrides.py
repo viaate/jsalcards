@@ -6,6 +6,8 @@
   the last upload, publishes the last published list rows unchanged with the new statuses,
   under ``generated_at`` = the last published + 1 s (a status set after that has no
   "Posted" time); unchanged statuses wait for the gate;
+* a file that holds the admin's statuses alone (a run that reads no list; or one of them set
+  after a blank) says so in the season file beside it, as a blank does;
 * an API that cannot be read for longer than a blip no longer holds the lists back: from the
   third such pass in a row the statuses are its last good answer
   (:class:`~snowlight.live.cli.ReaderOverrides`), each inside its own expiry, and one the admin
@@ -35,10 +37,14 @@ from snowlight.live.ledger import Outcome
 from snowlight.live.merge import AdminStatus
 from snowlight.live.overrides import ApiRoot, OverridesError, fetch_live
 from snowlight.live.publish import ADMIN_ONLY, CLOSINGS, Exit, LivePublisher, Mode
+from snowlight.live.season import LEDGER, SEASON
+from snowlight.notify.sources import emptied
 from snowlight.schemas.live import ClosingsFile
 from snowlight.schemas.vocab import Status
 
 DAY = date(2026, 11, 17)
+NEXT_DAY = datetime(2026, 11, 18, 20, 0, tzinfo=UTC)
+"""When that day is over everywhere."""
 
 
 def _admin(rig: Rig, index: int, at: datetime, status: Status = Status.CLOSED) -> AdminStatus:
@@ -176,6 +182,90 @@ def test_the_admin_does_not_wait_for_the_health_gate_across_midnight(
     assert report.uploaded
     manual = [row for row in _file(host, "v1-shadow").closings() if row.manual]
     assert [(row.school, row.day.day) for row in manual] == [(0, day) for day in shown]
+
+
+# The admin's statuses alone -----------------------------------------------------------------
+
+
+def _emptied(host: Host) -> bool:
+    return emptied(host.read(f"v1-shadow/{SEASON}"))
+
+
+def _a_storm_over(rig: Rig, host: Host, tmp: Path, statuses: list[AdminStatus]) -> Ingest:
+    """A reader whose first day, a storm by the lists, is over: the season file counts it."""
+    ingest = _ingest(rig, host, tmp, Mode.SHADOW, lambda _now: list(statuses))
+    assert ingest.run_pass(rig.reads, MORNING).exit is Exit.OK
+    assert ingest.run_pass(_reads(rig, NEXT_DAY), NEXT_DAY).exit is Exit.OK
+    assert not _emptied(host)
+    return ingest
+
+
+def test_a_run_that_reads_no_list_says_so_in_the_season_file_until_the_lists_are_back(
+    tmp_path: Path,
+) -> None:
+    """Its state could not be pulled, so it publishes the admin's statuses alone. Its closings
+    are fresh and read like a quiet day's, and the season file beside them stayed as the lists
+    left it: every school that a list had closed was sent a chance."""
+    rig = make_rig()
+    host = Host(tmp_path / "host")
+    statuses: list[AdminStatus] = []
+    _a_storm_over(rig, host, tmp_path, statuses)
+    full = host.read(f"v1-shadow/{SEASON}")
+    later = NEXT_DAY + timedelta(minutes=10)
+    statuses.append(replace(_admin(rig, 3, NEXT_DAY), day=NEXT_DAY.date()))
+    cold = _ingest(rig, host, tmp_path / "cold", Mode.SHADOW, lambda _now: list(statuses))
+    assert cold.overrides_pass(later, always=True).exit is Exit.OK
+    assert [(row.school, row.manual) for row in _file(host, "v1-shadow").closings()] == [(3, True)]
+    assert _emptied(host)
+    # that run counts nothing: its state is never pushed, and must not look like a season
+    assert not (tmp_path / "cold" / "state-shadow" / LEDGER).exists()
+    # the same file goes up once, not with each of its passes
+    again = cold.overrides_pass(later + timedelta(minutes=5), always=True)
+    assert f"v1-shadow/{CLOSINGS}" in again.uploaded
+    assert f"v1-shadow/{SEASON}" not in again.uploaded
+    # the successor pulls the state of the run before: its first upload has the lists
+    back = later + timedelta(minutes=10)
+    successor = _ingest(rig, host, tmp_path, Mode.SHADOW, lambda _now: list(statuses))
+    assert successor.run_pass(_reads(rig, back), back).exit is Exit.OK
+    assert host.read(f"v1-shadow/{SEASON}") == full
+
+
+def test_the_admins_statuses_on_a_blanked_file_do_not_say_the_lists_are_back(
+    tmp_path: Path,
+) -> None:
+    """After a blank, the lists stay unhealthy and the admin sets a status: it goes up alone,
+    on no list row, and the season file stays the blank's until a pass with the lists."""
+    rig = make_rig()
+    host = Host(tmp_path / "host")
+    statuses: list[AdminStatus] = []
+    ingest = _a_storm_over(rig, host, tmp_path, statuses)
+    full = host.read(f"v1-shadow/{SEASON}")
+    ingest.publisher.blank(now=NEXT_DAY + timedelta(minutes=5), stamp=None)
+    assert _emptied(host)
+    later = NEXT_DAY + timedelta(minutes=10)
+    statuses.append(replace(_admin(rig, 3, NEXT_DAY), day=NEXT_DAY.date()))
+    report = ingest.run_pass(_reads(rig, later, Outcome.ERROR), later)
+    assert (report.refusals, bool(report.uploaded)) == (("health",), True)
+    assert [(row.school, row.manual) for row in _file(host, "v1-shadow").closings()] == [(3, True)]
+    assert _emptied(host)
+    back = later + timedelta(minutes=5)
+    assert ingest.run_pass(_reads(rig, back), back).exit is Exit.OK
+    assert host.read(f"v1-shadow/{SEASON}") == full
+
+
+def test_the_admins_statuses_on_the_lists_rows_leave_the_season_file_as_it_is(
+    tmp_path: Path,
+) -> None:
+    rig = make_rig()
+    host = Host(tmp_path / "host")
+    statuses: list[AdminStatus] = []
+    ingest = _a_storm_over(rig, host, tmp_path, statuses)
+    full = host.read(f"v1-shadow/{SEASON}")
+    later = NEXT_DAY + timedelta(minutes=10)
+    statuses.append(replace(_admin(rig, 3, NEXT_DAY), day=NEXT_DAY.date()))
+    report = ingest.run_pass(_reads(rig, later, Outcome.ERROR), later)
+    assert (report.refusals, bool(report.uploaded)) == (("health",), True)
+    assert host.read(f"v1-shadow/{SEASON}") == full
 
 
 # An API that cannot be read for long ---------------------------------------------------------

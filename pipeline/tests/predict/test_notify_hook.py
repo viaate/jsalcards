@@ -181,11 +181,11 @@ def test_the_loop_reads_the_closings_and_the_season_as_one_publish_left_them(
     said = notifier(predictions, notify_world.directory(), now)
     assert push.received == []
     if change in {"nothing", "a season from before"}:
-        assert said.endswith("the live files were blanked")
+        assert said.endswith(notify_world.EMPTIED)
     # The next pass reads them as they are by then.
     said = notifier(predictions, notify_world.directory(), now)
     assert push.received == []
     if change == "a refill":
         assert said.startswith("notify chance: 0 due")
     else:
-        assert said == "" or said.endswith("the live files were blanked")
+        assert said == "" or said.endswith(notify_world.EMPTIED)
