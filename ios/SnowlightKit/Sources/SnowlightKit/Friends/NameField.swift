@@ -23,6 +23,8 @@ struct NameField: View {
         TextField(text: $query.typed, prompt: form.given.words.text.foregroundStyle(Color.token(.ink4)), axis: Axis.vertical) {
             ShownLabel(form.yourName)
         }
+        // A field that can be of two lines gives VoiceOver its text and not the name above.
+        .accessibilityLabel(form.yourName.text)
         .typeStyle(.counts)
         .foregroundStyle(Color.token(.ink))
         .textInputAutocapitalization(TextInputAutocapitalization.words)
