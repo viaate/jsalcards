@@ -155,7 +155,7 @@ final class MapLiveTests: XCTestCase {
     func testAStatusWithNoneIsQuietAndNoLightGivesNoCount() throws {
         let one = try model("one", now: morning)
         XCTAssertEqual(one.lights.map { $0.status }, [.closed])
-        XCTAssertEqual(one.drawn, [MapLive.Drawn(light: 0, near: 0, places: one.lights[0].places)])
+        XCTAssertEqual(one.drawn, [MapLive.Drawn(light: 0, near: 0, places: one.lights[0].places, schools: one.lights[0].schools)])
         XCTAssertEqual(one.key.items.map { $0.count?.drawnString }, ["1", "0", "0", "0"])
         XCTAssertEqual(one.key.items.map { $0.quiet }, [false, true, true, true])
         for file in ["quiet", "later"] {

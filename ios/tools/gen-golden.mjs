@@ -782,6 +782,38 @@ function mapWindows() {
 }
 
 /**
+ * The map-glow family's zooms, from under the whole country's on a phone to past the last street zoom: on every stop of the
+ * site's curves and between them. Its windows, [width, height, pixels a point]: a phone, an open Duo, an iPad on its side, whose light is
+ * gathered on fewer pixels a point, and one with a single pixel a point. Its grays: the app's state lines' by night, and none told.
+ */
+const MAP_GLOW_ZOOMS = [1.9, 2.3, 3, 3.6, 4, 4.3, 4.5, 4.8, 5, 5.3, 5.5, 6, 6.5, 7, 8, 8.7, 9, 9.6, 10, 10.6, 10.9, 11, 13, 16.4];
+const MAP_GLOW_WINDOWS = [
+  [402, 874, 3],
+  [669, 951, 3],
+  [1376, 1032, 2],
+  [200, 100, 1],
+];
+const MAP_GLOW_GRAYS = [77 / 255, null];
+/** The lines of GlowLayer.ts beginFrame that say how big the picture is the light is gathered on, as map-glow restates them. */
+const GLOW_LAYER = 'web/src/map/glow/GlowLayer.ts';
+const GLOW_TARGET = `    const guarded = (cssW + 2 * GUARD_CSS_PX) * (cssH + 2 * GUARD_CSS_PX);
+    const targetPxPerCss = Math.min(
+      this.options.lightResolution ?? LIGHT_RESOLUTION_CAP,
+      deviceRatio,
+      // The 8-bit fallback runs on the weakest GPUs, where four times the fill costs the most.
+      res.float ? Infinity : 1,
+      // A target the GPU cannot allocate would leave the glow undrawn.
+      maxW / (cssW + 2 * GUARD_CSS_PX),
+      maxH / (cssH + 2 * GUARD_CSS_PX),
+      // Never under one per CSS pixel for the cap alone, as the glow was drawn before it.
+      Math.max(Math.min(1, deviceRatio), Math.sqrt(MAX_LIGHT_TARGET_PX / guarded)),
+    );`;
+const GLOW_SIZE = `    const w0 = Math.max(1, Math.min(maxW, Math.ceil((cssW + 2 * GUARD_CSS_PX) * targetPxPerCss)));
+    const h0 = Math.max(1, Math.min(maxH, Math.ceil((cssH + 2 * GUARD_CSS_PX) * targetPxPerCss)));`;
+const GLOW_GUARD = 'const GUARD_CSS_PX = 48;';
+const GLOW_LARGEST = 'const MAX_LIGHT_TARGET_PX = 3200 * 2000;';
+
+/**
  * The map-lights family's made-up directory: eleven schools, [longitude, latitude, district (-1
  * for none), kind], in millionths of a degree, at round places in each of the clocks the
  * country keeps: the East twice, Central twice, Mountain, Arizona, the West, Alaska and Hawaii
@@ -2233,6 +2265,90 @@ const FAMILIES = [
           cases.push(['near', index, lon, lat, view(home)]);
         }
       });
+      return cases;
+    },
+  },
+  {
+    // The light the lit schools are drawn as (map/glow/curves.ts, region.ts, pack.ts).
+    // ["frame", width, height, pixels a point, zoom, gray or null, answers]: one picture's; the pixels a point its light is
+    //   gathered on and that picture's size as GlowLayer.ts beginFrame has them (restated: its lines are held), then the style
+    //   by zoom, one light's shape, the steps of the bloom and the blend's blur, the grain's share and a lone light's peaks;
+    // ["box", matrix, bounds, scale, size, reach, box], ["halved", box, from, to, box], ["blurred", box, size, radius, across, down]:
+    //   where the blur runs; null where it cannot be told;
+    // ["pack", [[lon, lat, status]...], [[x, y, status]...]]: the lights in the order packed, each at its two halves' sum.
+    // Numbers are rounded to 12 digits: the engines' own exponentials may differ in the last ones.
+    family: 'map-glow',
+    minCases: 140,
+    maxBytes: 160_000,
+    modules: ['map/glow/curves.ts', 'map/glow/region.ts', 'map/glow/pack.ts', 'map/glow/mercator.ts'],
+    cases: (site) => {
+      const glow = site['map/glow/curves.ts'];
+      const { targetBox, levelBox, blurBoxes } = site['map/glow/region.ts'];
+      const { packPoints, STRIDE_FLOATS, OFFSET_STATUS, STRIDE_BYTES } = site['map/glow/pack.ts'];
+      const { mercatorXFromLng, mercatorYFromLat, worldSizePx } = site['map/glow/mercator.ts'];
+      restated(GLOW_LAYER, "the light's pixels a point", GLOW_TARGET);
+      restated(GLOW_LAYER, "the light picture's size", GLOW_SIZE);
+      restated(GLOW_LAYER, 'the room round it', GLOW_GUARD);
+      restated(GLOW_LAYER, 'its most pixels', GLOW_LARGEST);
+      const short = (value) => Number(value.toPrecision(12));
+      const list = (values) => values.map(short);
+      const cases = [];
+      for (const [width, height, ratio] of MAP_GLOW_WINDOWS) {
+        const [w, h] = [width + 96, height + 96];
+        const t = Math.min(glow.LIGHT_RESOLUTION_CAP, ratio, Math.max(Math.min(1, ratio), Math.sqrt((3200 * 2000) / (w * h))));
+        const size = [Math.max(1, Math.ceil(w * t)), Math.max(1, Math.ceil(h * t))];
+        for (const zoom of MAP_GLOW_ZOOMS) {
+          for (const gray of width === 402 ? MAP_GLOW_GRAYS : [MAP_GLOW_GRAYS[0]]) {
+            const style = glow.glowStyleAtZoom(zoom, gray ?? undefined, t);
+            const kernel = glow.kernelUniforms(style, t);
+            const plan = glow.bloomPlan(style, t, Math.min(...size));
+            const { blur } = plan;
+            cases.push(['frame', width, height, ratio, zoom, gray, {
+              target: [short(t), ...size, short((width * t) / size[0]), short((height * t) / size[1])],
+              style: list([style.sizeScale, style.coreSigmaPx, style.coreFocus, style.coreShare, style.denseShare, style.gain, style.haloRadiusPx, style.haloEnergy, style.blend, style.blendSigmaPx, style.floorGain, style.floorKnee, style.glyphOpacity, style.glyphRadiusPx]),
+              light: list([kernel.radius, kernel.coreFalloff, kernel.coreWeight, kernel.haloFalloff, kernel.haloWeight, kernel.hole]),
+              bloom: list(plan.weights),
+              blur: blur === null ? null : list([blur.level, blur.sigmaTexels, blur.radius, blur.weight, blur.floorGain, blur.floorKnee]),
+              dense: short(glow.denseShareAt(style, t)),
+              peaks: list([glow.fieldPeak(style), kernel.coreWeight * style.gain, glow.fieldReachPx(style) * t]),
+            }]);
+          }
+        }
+      }
+      // Where the blur runs: over a storm, one school, a camera that looks down a slope, and one that has a corner behind it.
+      const camera = (lon, lat, zoom, width, height, slope = 0) => {
+        const [x, y, world] = [mercatorXFromLng(lon), mercatorYFromLat(lat), worldSizePx(zoom)];
+        const [sx, sy] = [(2 * world) / width, (-2 * world) / height];
+        return list([sx, 0, 0, 0, 0, sy, 0, slope * world, 0, 0, 1, 0, -sx * x, -sy * y, 0, 1 - slope * world * y]);
+      };
+      const area = (west, south, east, north) => list([mercatorXFromLng(west), mercatorYFromLat(north), mercatorXFromLng(east), mercatorYFromLat(south)]);
+      const sizes = [[996, 1940], [498, 970], [249, 485], [125, 243]];
+      const shares = [0.8072, 0.901];
+      for (const [matrix, bounds, reach] of [
+        [camera(-90, 40, 4, 402, 874), area(-93, 38, -86, 43), 6],
+        [camera(-90, 40, 7, 402, 874), area(-93, 38, -86, 43), 9],
+        [camera(-90, 40, 6, 402, 874), area(-90.2, 40.1, -90.2, 40.1), 4.5],
+        [camera(-120, 47, 5, 402, 874), area(-93, 38, -86, 43), 4.5],
+        [camera(-90, 40, 4, 402, 874, 0.0004), area(-93, 38, -86, 43), 6],
+        [camera(-90, 40, 6, 402, 874, 0.02), area(-93, 38, -86, 43), 6],
+      ]) {
+        let box = targetBox(bounds, matrix, shares, sizes[0], reach);
+        cases.push(['box', matrix, bounds, shares, sizes[0], reach, box]);
+        for (let i = 1; i < sizes.length && box !== null; i++) {
+          const next = levelBox(box, sizes[i - 1], sizes[i]);
+          cases.push(['halved', box, sizes[i - 1], sizes[i], next]);
+          box = next;
+        }
+        if (box !== null) {
+          const both = blurBoxes(box, sizes[3], 7);
+          cases.push(['blurred', box, sizes[3], 7, both.across, both.down]);
+        }
+      }
+      // Every status in turn, two at one place, and the ends of the world.
+      const lights = [[-93.1, 44.9, 0], [-87.65, 41.85, 1], [-87.65, 41.85, 0], [-157.86, 21.31, 3], [-71.06, 42.36, 2], [-149.9, 61.2, 3], [-80.19, 25.76, 0], [-104.99, 39.74, 1], [180, 85, 2], [-180, -85, 2]];
+      const packed = packPoints({ lngLat: Float64Array.from(lights.flatMap(([lon, lat]) => [lon, lat])), status: Uint8Array.from(lights.map((light) => light[2])) }, { originMs: 0, nowMs: 0 });
+      const floats = new Float32Array(packed.bytes.buffer, packed.bytes.byteOffset, packed.count * STRIDE_FLOATS);
+      cases.push(['pack', lights, lights.map((_, i) => [short(floats[i * STRIDE_FLOATS] + floats[i * STRIDE_FLOATS + 2]), short(floats[i * STRIDE_FLOATS + 1] + floats[i * STRIDE_FLOATS + 3]), packed.bytes[i * STRIDE_BYTES + OFFSET_STATUS]])]);
       return cases;
     },
   },

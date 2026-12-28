@@ -1,5 +1,5 @@
 {"family": "pages", "min_cases": 3, "made_from": [
-{"path": "web/src/copy-app-privacy.ts", "sha256": "1eb38122110a2210d7b8839ed4c302378d61b753f023752242c22dc00e734c73"},
+{"path": "web/src/copy-app-privacy.ts", "sha256": "84f3671ca69b9f1ec1513650251201bf2a9414c6477455e309756239c95973b1"},
 {"path": "web/src/copy-how.ts", "sha256": "a193ffa1d0d045d61c48aedd670e792e635a72f9c2ef1cd13a688f544d206281"},
 {"path": "web/src/copy-support.ts", "sha256": "f615467cb8cfec92cab30c8c5faced72f7294b7a1b28a52c1058f198025fbd8a"}
 ], "cases": [

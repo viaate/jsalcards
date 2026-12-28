@@ -1,0 +1,24 @@
+// Made by ios/tools/export-glow.mjs from the site's own light (web/src/map/glow), and held to it by its --check.
+// Never edited by hand: glow.msl comes right after it.
+
+#include <metal_stdlib>
+using namespace metal;
+
+// Where a core starts to go to nothing, as a share of its light's radius, squared.
+constant float CORE_EDGE = 0.5625;
+// Light over the first feeds the bloom less and less, up to the second.
+constant float BLOOM_KNEE = 8.0;
+constant float BLOOM_LIMIT = 32.0;
+// How far past one light's own the floor rises.
+constant float FLOOR_ROOM = 1.25;
+// The pulse of a school that has just closed: seconds, and how much brighter and wider it gets.
+constant float PULSE_SECONDS = 1.6;
+constant float PULSE_GAIN = 1.1;
+constant float PULSE_GROW = 0.35;
+// How much the strongest status rules the color where several meet.
+constant float STATUS_DOMINANCE = 2.0;
+// How much bigger than a dot the diamond is; the soft edge round a mark, pixels.
+constant float DIAMOND_SCALE = 1.2;
+constant float MARK_EDGE = 1.5;
+// The weights of red, green and blue in a light's brightness.
+constant float3 LUMA = float3(0.2126, 0.7152, 0.0722);
