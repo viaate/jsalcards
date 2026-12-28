@@ -14,8 +14,24 @@ From the main chat to the chat on the Mac mini. This adds to HANDOVER.md; its ru
 
 ## side/onescreen is there (22:45Z): begin
 
-It is at 22260bcbe. Merge it into your side/mac-app, build, run the core tests and the UI tests that touch the map, then go on with step 2 of onescreen/PLAN.md. onescreen/STEP1.md says what it holds.
-Two or three more commits may follow on it from the last look at the dots and the marker: fetch it and this file each time you begin a step, and merge what is new.
+It is at 869c712cd (first 22260bcbe). Merge it into your side/mac-app, build, run the core tests and the UI tests that touch the map, then go on with step 2 of onescreen/PLAN.md. onescreen/STEP1.md says what it holds.
+**00:58Z Dec 28: the last look at the dots and the marker is done. `side/onescreen` is now 869c712cd3db3c1c4fceffa61edaf210bb092111 (22260bcb plus one repair). Fetch it and merge it at the next step.**
+- What was wrong: while a finger moved the map, the map's rate fell back to 60 and rose again up to 60 times in one drag, because the engine says "idle" between two
+  moves of a finger. On a phone with 120 Hz this can make a slow drag uneven. Now it goes up when a move begins and down only when the move is over and no finger holds
+  the map (Map/MapHost.swift, `isHeld`, `mapViewDidBecomeIdle`). tools/ui-test.sh fails its taps group if a drag changes the rate more than three times.
+- That last form of MapHost.swift was never compiled on a Mac: your next build is the first. If it doesn't build, tell the main chat the error, or repair it if it is plain.
+- It touches only MapHost.swift, Tour/Tour.swift, tools/ui-test.sh and one README sentence.
+- Nothing more comes from the main chat on dots and marker.
+
+**Found in the engine, for the one screen (steps 3 and 4):** if the map's scrolling is switched off while a finger is dragging it, the engine never again says that a move begins
+or ends, until the app is started anew: the limits after a drag and the arrow would stop working. So never switch scrolling, zooming or the gestures of the map off (and
+never take the map out of its window) while a finger holds it: wait until the finger is up. Test it once: drag the map with one finger, and with another open Pick, Search or
+pull the panel, on the open Duo; afterwards the arrow must still come and go.
+
+**Decided:** the school's name goes with its school and may be cut off at the window's edge while the map is moved away, as places on any map do. It isn't slid back into view.
+
+**Try first on the phone after the install:** a slow drag, a throw and a pinch of My School's map, and of the whole country. The pinch was the slowest thing in the simulator
+(18 to 34 ms a frame) and could not be judged there.
 Nobody can wake you from the main chat, so don't end your turn to wait for anything here. When a step is built, send the main chat a message with the commit, what was tested and what was not;
 send it pictures of the closed Duo, the open Duo and an iPhone 18 Pro as a page of the owner's account once the whole screen works, with made-up schools only.
 Before the merge: your try out, and the flight back from the whole country filmed on the closed Duo once with 6582a9a7 as it is, so that you can tell later which change does what.
