@@ -12,9 +12,13 @@
     <!-- waitlist:off:start -->
     <title>%copy.meta.title%</title>
     <meta name="description" content="%copy.meta.description%" />
-    <meta property="og:title" content="%copy.share.title%" />
+    <!--
+      What a phone shows when the link is texted. The picture before this one, share-card.v1.png,
+      stays in public/: messages already sent point at it (scripts/build-share-card.mjs).
+    -->
+    <meta property="og:title" content="%copy.links.previewTitle%" />
     <meta property="og:description" content="%copy.share.description%" />
-    <meta property="og:image" content="https://snowlightmap.com/share-card.v1.png" />
+    <meta property="og:image" content="https://snowlightmap.com/share-card.v2.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <!-- The site's name for a search engine: the title says what the page is for. -->
     <script type="application/ld+json">

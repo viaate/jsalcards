@@ -54,7 +54,12 @@ export const copy = deepFreeze({
     description,
   },
 
-  /** Share previews (Open Graph) and the share sheet. */
+  /**
+   * What a link's preview says under its title (Open Graph; the title is copy-front-links.ts's,
+   * which no script ships), and the panel's own words for copying a link. Nothing reads `title` and
+   * `imageAlt` any more. They stay until the pages' live refresh (pages/live.ts) changes for another
+   * reason: it carries this object, and all 136,000 school pages name it by its content.
+   */
   share: {
     title: 'Snowlight',
     description,

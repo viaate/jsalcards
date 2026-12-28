@@ -361,7 +361,8 @@ export const LIVE_TIMEOUT_SECONDS = 4;
 /**
  * Precached files, as globs in the build output. Scripts and styles are
  * content-hashed; only the Latin font subsets are taken, the rest load on
- * demand. The tab icons are in; source maps, the app icons under icons/,
+ * demand. The tab icons are in; source maps, the app icons under icons/, the
+ * picture of a link's preview (share-card.v2.png, which only other apps show),
  * robots.txt and data/ stay out.
  */
 export const PRECACHE_GLOBS: readonly string[] = Object.freeze([

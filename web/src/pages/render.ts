@@ -309,6 +309,13 @@ export const CRAWLERS =
  */
 export const LIST_GAP = '0 clamp(8px,25vw - 84px,24px)';
 
+/**
+ * The picture a phone shows with a link to the site (scripts/build-share-card.mjs), the front
+ * page's own (index.html). The one before it, share-card.v1.png, is still served: messages already
+ * sent point at it.
+ */
+export const PREVIEW_PICTURE = '/share-card.v2.png';
+
 /** A whole page. `css` is the shared style sheet's address. */
 export function page(frame: Frame, css: string): string {
   const url = escapeHtml(`${SITE}${frame.path}`);
@@ -330,6 +337,12 @@ export function page(frame: Frame, css: string): string {
     `<title>${title}</title>`,
     `<meta name=description content="${escapeHtml(frame.description)}">`,
     `<link rel=canonical href="${url}">`,
+    // What a phone shows when a list's link, or /about/'s, is texted. The 136,000 school and
+    // district pages go without, for the bytes. It is no change of a page (changes.ts), and the
+    // quotes stay: not every app that makes a preview reads a page as a browser does.
+    frame.app === undefined
+      ? `<meta property="og:title" content="${title}"><meta property="og:image" content="${SITE}${PREVIEW_PICTURE}"><meta name="twitter:card" content="summary_large_image">`
+      : '',
     '<link rel=icon href=/favicon-32.v2.png>',
     `<link rel=stylesheet href=${escapeHtml(css)}>`,
     frame.live === undefined ? '' : `<script src=${escapeHtml(frame.live.script)} defer></script>`,

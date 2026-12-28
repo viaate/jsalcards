@@ -219,6 +219,11 @@ while its page said it was closed for a power outage. So the open site now has:
   block gives that other name too. The menu's last row and the footer of each list (`/schools/`, a
   state's, its private schools') lead to it. The 136,000 school and district pages do not, for the
   bytes. It loads no script.
+- **The picture of a link.** `/about/` and the lists (`/schools/`, a state's, its private schools')
+  name the front page's picture (`og:image`, `PREVIEW_PICTURE` in `render.ts`; docs/live.md, "The
+  picture of a link") under their own title, so a phone shows it when their link is texted. The
+  136,000 school and district pages do not, for the bytes. It counts as no change of a page
+  (`changes.ts`), so no lastmod moved for it.
 - **One address per place** (`src/app/page-link.ts`). The map's own addresses all serve the same
   `index.html`, which names no canonical address. Once the app's services start, the page has
   exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,

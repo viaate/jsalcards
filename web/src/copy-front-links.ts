@@ -1,9 +1,12 @@
 /**
  * The words of the front page's own links, in the page as it is served (index.html's #links) and
- * shown as rows of the menu (ui/MenuPanel.svelte): each is named by the page it opens. Only the
- * build reads this file (vite.config.ts), so the map's first script ships none of them. The same
- * rules hold here as in src/copy.ts, and `npm run lint:copy` reads this file as the site's copy.
+ * shown as rows of the menu (ui/MenuPanel.svelte): each is named by the page it opens. With them,
+ * what the page says of itself to others alone: to a search engine, and to a phone that shows a
+ * preview of its link. Only the build reads this file (vite.config.ts), so the map's first script
+ * ships none of them. The same rules hold here as in src/copy.ts, and `npm run lint:copy` reads
+ * this file as the site's copy.
  */
+import { copy } from './copy.ts';
 import { aboutCopy } from './copy-about.ts';
 import { legalLinksCopy } from './copy-legal-links.ts';
 import { pagesCopy } from './copy-pages.ts';
@@ -17,4 +20,11 @@ export const frontLinksCopy = Object.freeze({
   about: aboutCopy.heading,
   /** The site's other name, for a search engine alone (index.html's WebSite block). */
   mapName: aboutCopy.mapName,
+  /**
+   * The title under the picture when somebody texts the site's link (index.html's og:title). It is
+   * the same on every day and for every school a link opens, so it says no chance and no closing.
+   */
+  previewTitle: `${copy.appName}: see if school is closed`,
+  /** The words in that picture (scripts/build-share-card.mjs; run it again after changing them). */
+  previewPicture: 'Snow day?',
 });

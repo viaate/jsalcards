@@ -2149,6 +2149,11 @@ test.describe('build outputs', () => {
     expect(gzipped(US_NAMES_FILE)).toBeLessThanOrEqual(12 * 1024);
   });
 
+  test("the picture of the site's link is the one its script draws", () => {
+    // Here, not in the unit tests: the script needs a browser (scripts/build-share-card.mjs).
+    execFileSync(process.execPath, ['scripts/build-share-card.mjs', '--check'], { cwd: WEB });
+  });
+
   test('the still and the WebGL map fit the same Web Mercator bounds', () => {
     // Recomputed here from the bounds MapLibre is given, with MapLibre's own projection.
     const x = (lng: number): number => (180 + lng) / 360;
