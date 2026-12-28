@@ -28,15 +28,17 @@ in the school's own time zone). Where the live files could not be read, are for 
 directory, are more than 90 minutes old, or the school has no time zone, the page says the status
 or the chance is on the live map instead. Under the chance is the one plain reason the school
 panel shows for it (`chanceView`'s why headline, from the same predictions file and the standing
-file it names, which `fetch-live.mjs` fetches too), and none where the panel shows none or its
-reason points at the panel's rows; then, only where there is a chance, one sentence on which
-school it is for, so nobody takes it for another of the same name: "This chance is for Shawnee
-Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208." (each part where
-the directory gives it). Under the page's build time a person reads "The live map may be newer
-than this page."; how an AI tool asks for a new copy (`?t=`) is in `/llms.txt` alone
-(`LLMS_FRESH`). No page carries a credit, source or license line: the credit request is in
-`/llms.txt` alone (the owner's ruling of Nov 30). `/about/` alone says where the closings and the
-chance come from, in general words and naming no list's owner: that question is what it is for.
+file it names, which `fetch-live.mjs` fetches too), and none where the panel shows none, where its
+reason points at the panel's rows, or where it is how often the district had no school before
+(`web/src/data/habit.ts`: no page's build reads those counts); then, only where there is a chance,
+one sentence on which school it is for, so nobody takes it for another of the same name: "This
+chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS
+66208." (each part where the directory gives it). Under the page's build time a person reads "The
+live map may be newer than this page."; how an AI tool asks for a new copy (`?t=`) is in
+`/llms.txt` alone (`LLMS_FRESH`). No page carries a credit, source or license line: the credit
+request is in `/llms.txt` alone (the owner's ruling of Nov 30). `/about/` alone says where the
+closings and the chance come from, in general words and naming no list's owner: that question is
+what it is for.
 A school's page opens with its build time and that line; both are marked `data-nosnippet`, so a
 search engine's result never quotes them.
 
