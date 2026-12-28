@@ -1062,13 +1062,14 @@ function partsOfDay(): [string, string][] {
 
 /**
  * One page for each part of a day, on a server that treats that part as `how` says; or for each of
- * `parts`, named, with the files it treats so.
+ * `parts`, named, with the files it treats so. `setNow` gives each its calendar, at NOW.
  */
 async function onePageEach(
   browser: Browser,
   how: Fault['how'],
   run: (part: string, page: Page, fault: Fault, frames: () => Promise<Frame[]>) => Promise<void>,
   parts: readonly (readonly [string, ...string[]])[] = partsOfDay(),
+  setNow: (page: Page) => Promise<void> = (page) => fixDate(page, NOW),
 ): Promise<void> {
   if (first === undefined) throw new Error('no build');
   const { dir } = first;
@@ -1086,7 +1087,7 @@ async function onePageEach(
         baseURL: own.url,
       });
       const page = await context.newPage();
-      await fixDate(page, NOW);
+      await setNow(page);
       await page.addInitScript((layerId: string) => {
         const frames: unknown[] = [];
         (window as unknown as { __frames: unknown[] }).__frames = frames;
@@ -1225,7 +1226,6 @@ test('a link to a past day opens it on a page that slept past the end of its wai
     browser,
     () => ({ after: 5_000 }),
     async (part, page, fault, frames) => {
-      await page.clock.install({ time: NOW });
       await page.goto(`?replay=${DAY}`);
       await expect.poll(() => fault.asked, { message: part }).toBeGreaterThan(0);
       // A locked phone, a closed lid: the page's clock goes on without it, and each timer due
@@ -1234,6 +1234,8 @@ test('a link to a past day opens it on a page that slept past the end of its wai
       await expectDayOn(part, page, 45_000);
       expectNoWrongDay(part, await frames(), 'day');
     },
+    partsOfDay(),
+    (page) => page.clock.install({ time: NOW }),
   );
 });
 
