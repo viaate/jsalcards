@@ -11,7 +11,7 @@ You can use Snowlight's map and snow-day chances without an account, and we coll
 | You stay logged in | A scrambled copy of a random login token, for 30 days after your last visit | So you don't log in every time |
 | You turn on alerts | Your browser's push address, your alert settings (which kinds, your chance threshold, your evening check time, quiet hours) and a log of alerts sent | To send the alerts you chose, and never the same one twice |
 | You play Call it | Your calls, your flakes and your streak, shown with your username | To run the game and its leaderboards |
-| You make a key for your own program | The key's name, a scrambled form of it, its last 4 characters, when you made it, how many calls you made this month and last month, and how many searches today. Not what you asked for | To let your program in and hold the limits |
+| You make a key for your own program | The key's name, a scrambled form of the key, its last 4 characters, when you made it, which terms you agreed to, the minute of your last call, how many calls you made this month and last month, and how many searches today. Not what you asked for | To let your program in and hold the limits |
 | You join the waitlist | Your email address only | To send you one email when Snowlight opens |
 
 Your username and join number are public. Your name and email are not.
@@ -34,7 +34,7 @@ Your browser keeps a few things on your device so the site remembers them: the s
 - **Kit** (kit.com) keeps the waitlist and sends its email.
 - **OpenFreeMap** serves the zoomed-in street map.
 
-Like any website, each of them sees the internet address your device connects from. We use that address only briefly, to stop repeated sign-in or sign-up attempts. We never sell your information or share it for anyone else's advertising.
+Like any website, each of them sees the internet address your device connects from. We use that address only briefly, to stop repeated sign-in or sign-up attempts and to slow down programs whose calls we keep refusing. We never sell your information or share it for anyone else's advertising.
 
 ## How long we keep it
 
@@ -45,7 +45,7 @@ We keep your account until you delete it. Deleting it, in Settings, removes your
 
 Your join number is never given to anyone else.
 
-We keep a key for your program until you delete it, or until nobody has used it for a year. When your last one is gone, the counts go once the month is over.
+We keep a key for your program until you delete it, or until you have used none of your keys for a year. When your last one is gone, the counts go once the month is over.
 
 ## Children
 

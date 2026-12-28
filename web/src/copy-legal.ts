@@ -99,7 +99,7 @@ const privacy: LegalDocument = {
               ],
               [
                 'You make a key for your own program',
-                'The key’s name, a scrambled form of it, its last 4 characters, when you made it, how many calls you made this month and last month, and how many searches today. Not what you asked for',
+                'The key’s name, a scrambled form of the key, its last 4 characters, when you made it, which terms you agreed to, the minute of your last call, how many calls you made this month and last month, and how many searches today. Not what you asked for',
                 'To let your program in and hold the limits',
               ],
               [
@@ -151,7 +151,7 @@ const privacy: LegalDocument = {
           ],
         },
         {
-          p: 'Like any website, each of them sees the internet address your device connects from. We use that address only briefly, to stop repeated sign-in or sign-up attempts. We never sell your information or share it for anyone else’s advertising.',
+          p: 'Like any website, each of them sees the internet address your device connects from. We use that address only briefly, to stop repeated sign-in or sign-up attempts and to slow down programs whose calls we keep refusing. We never sell your information or share it for anyone else’s advertising.',
         },
       ],
     },
@@ -173,7 +173,7 @@ const privacy: LegalDocument = {
         },
         { p: 'Your join number is never given to anyone else.' },
         {
-          p: 'We keep a key for your program until you delete it, or until nobody has used it for a year. When your last one is gone, the counts go once the month is over.',
+          p: 'We keep a key for your program until you delete it, or until you have used none of your keys for a year. When your last one is gone, the counts go once the month is over.',
         },
       ],
     },
