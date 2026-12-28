@@ -317,6 +317,17 @@ jobs:
           VITE_WAITLIST_CONFIRM: ${{ vars.WAITLIST_CONFIRM || 'off' }}
           VITE_WAITLIST_HEADLINE: ${{ vars.WAITLIST_HEADLINE }}
           VITE_WAITLIST_CONTACT: ${{ vars.WAITLIST_CONTACT }}
+      # Then the page for people whose own program asks the Snowlight API, /developers/, with the
+      # files the API answers a whole state from (web/vite.developers.config.ts, docs/open-api.md).
+      # While OPEN_API in api/wrangler.toml is not "on" it writes nothing. The map comes first: this
+      # page failing never holds back a deploy.
+      - if: steps.pages.outcome == 'success'
+        continue-on-error: true
+        working-directory: web
+        run: npx vite build --config vite.developers.config.ts --base="${BASE_PATH}/"
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          VITE_API_ROOT: ${{ steps.api.outputs.root }}
       # The build carries the staged directory, its edition, school tiles and search index, or it is not published.
       - if: steps.pages.outcome == 'success'
         working-directory: web

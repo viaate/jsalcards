@@ -52,20 +52,23 @@ export function htmlCopy(source: unknown): Plugin {
  * The tree pages fill their placeholders from: copy.ts's `copy`, with the
  * waitlist's words (src/copy-waitlist.ts) under `waitlist`, so a page writes
  * %copy.waitlist.headline%, the getsnowlight landing's (src/copy-get.ts)
- * under `get`, and the front page's own links' (src/copy-front-links.ts) under
- * `links`. Their words stay out of copy.ts, so the map's first script ships
- * none of them.
+ * under `get`, the front page's own links' (src/copy-front-links.ts) under
+ * `links`, and the page's for people whose program asks the API
+ * (src/copy-developers.ts) under `developers`. Their words stay out of copy.ts,
+ * so the map's first script ships none of them.
  */
 export function pageCopy(
   copy: object,
   waitlistCopy: object | undefined,
   getCopy?: object,
   frontLinksCopy?: object,
+  developersCopy?: object,
 ): object {
   const parts = Object.entries({
     waitlist: waitlistCopy,
     get: getCopy,
     links: frontLinksCopy,
+    developers: developersCopy,
   }).filter(([, words]) => words !== undefined);
   if (parts.length === 0) return copy;
   for (const [name] of parts) {

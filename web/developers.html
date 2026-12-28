@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Its own script and nobody else's, and one server to ask: the site's own (tools/developers-page.ts). -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self'; connect-src %developers.api%; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
+    <title>%copy.developers.title% · %copy.appName%</title>
+    <meta name="description" content="%copy.developers.description%" />
+    <link rel="canonical" href="https://snowlightmap.com/developers/" />
+    <link rel="icon" href="/favicon-32.v2.png" type="image/png" sizes="32x32" />
+    <!--
+      The page for people whose own program asks the Snowlight API (docs/open-api.md), at
+      /developers/ once the API is switched on (vite.developers.config.ts). Its words are in
+      src/copy-developers.ts. What is no word, a call, a parameter, a field and the answers, the
+      build puts into each data-fill (tools/developers-page.ts) from the API's own examples. All of
+      it reads without a script; src/developers/main.ts adds Copy and "Your keys".
+    -->
+    <style>
+      @font-face {
+        font-family: 'Geist Variable';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url('/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2')
+          format('woff2-variations');
+      }
+
+      @font-face {
+        font-family: 'Geist Mono Variable';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url('/node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2')
+          format('woff2-variations');
+      }
+
+      :root {
+        color-scheme: dark;
+        --bg: #000;
+        --surface-1: #0a0a0a;
+        --surface-2: #141414;
+        --border-1: #1f1f1f;
+        --border-2: #2e2e2e;
+        --text-1: #f5f5f5;
+        --text-2: #a3a3a3;
+        --closed: #7fd4ff;
+        --delayed: #ffc46b;
+        --destructive: #ff6961;
+        --mono: 'Geist Mono Variable', ui-monospace, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--bg);
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+
+      body {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: calc(env(safe-area-inset-top, 0px) + 20px) 20px
+          calc(env(safe-area-inset-bottom, 0px) + 40px);
+        color: var(--text-1);
+        font:
+          16px/1.6 'Geist Variable',
+          system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      dl,
+      dd {
+        margin: 0;
+        padding: 0;
+      }
+
+      ul {
+        list-style: none;
+      }
+
+      a {
+        color: inherit;
+        text-decoration-color: rgb(163 163 163 / 0.5);
+        text-underline-offset: 3px;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--text-1);
+        outline-offset: 2px;
+      }
+
+      .mark {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        text-decoration: none;
+      }
+
+      .mark svg {
+        width: 24px;
+        height: 24px;
+        fill: var(--text-1);
+      }
+
+      h1 {
+        margin-top: 36px;
+        font-size: 40px;
+        font-weight: 600;
+        line-height: 1.1;
+        letter-spacing: -0.035em;
+      }
+
+      .intro {
+        margin-top: 14px;
+        color: var(--text-2);
+        font-size: 18px;
+        line-height: 28px;
+        text-wrap: pretty;
+      }
+
+      section {
+        margin-top: 48px;
+      }
+
+      h2 {
+        font-size: 20px;
+        font-weight: 600;
+        line-height: 28px;
+        letter-spacing: -0.02em;
+      }
+
+      .lead {
+        margin-top: 4px;
+        color: var(--text-2);
+        text-wrap: pretty;
+      }
+
+      /* Code: a call to copy, and an answer. */
+      code {
+        font-family: var(--mono);
+        font-size: 0.875em;
+      }
+
+      .code {
+        margin-top: 16px;
+        padding: 16px;
+        border: 1px solid var(--border-1);
+        border-radius: 12px;
+        background: var(--surface-1);
+      }
+
+      .code code {
+        display: block;
+        font-size: 13px;
+        line-height: 21px;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      .call .copy {
+        margin-top: 14px;
+      }
+
+      /* Where the caller's own key goes. */
+      mark {
+        padding: 2px 5px;
+        border-radius: 5px;
+        background: rgb(127 212 255 / 0.16);
+        color: #c9ebff;
+      }
+
+      /* A line of an answer, set in by its depth and by two more where it runs on. */
+      .code span[class^='in'] {
+        display: block;
+        padding-left: calc(var(--in, 0) * 1ch + 2ch);
+        text-indent: -2ch;
+      }
+
+      .in1 {
+        --in: 2;
+      }
+
+      .in2 {
+        --in: 4;
+      }
+
+      .in3 {
+        --in: 6;
+      }
+
+      .in4 {
+        --in: 8;
+      }
+
+      .in5 {
+        --in: 10;
+      }
+
+      .code i {
+        color: var(--text-2);
+        font-style: normal;
+      }
+
+      .code b {
+        color: var(--closed);
+        font-weight: inherit;
+      }
+
+      .code b.delayed {
+        color: var(--delayed);
+      }
+
+      /* Buttons. */
+      button,
+      .button,
+      input {
+        font: inherit;
+      }
+
+      button {
+        -webkit-tap-highlight-color: transparent;
+        cursor: pointer;
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 0 20px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--text-1);
+        color: var(--bg);
+        font-size: 15px;
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+
+      .quiet {
+        min-height: 36px;
+        padding: 0 14px;
+        border: 1px solid var(--border-2);
+        border-radius: 10px;
+        background: var(--surface-2);
+        color: var(--text-1);
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      .danger {
+        color: var(--destructive);
+      }
+
+      button:disabled,
+      [aria-busy='true'] button {
+        cursor: default;
+        opacity: 0.5;
+      }
+
+      /* Your keys. */
+      .card {
+        margin-top: 32px;
+        padding: 20px;
+        border: 1px solid var(--border-1);
+        border-radius: 16px;
+        background: var(--surface-1);
+      }
+
+      #keys > .button {
+        margin-top: 16px;
+      }
+
+      .small {
+        color: var(--text-2);
+        font-size: 14px;
+        line-height: 21px;
+      }
+
+      .warn {
+        color: var(--delayed);
+        font-size: 14px;
+        line-height: 21px;
+      }
+
+      .said:not(:empty) {
+        margin-top: 12px;
+      }
+
+      .month {
+        margin-top: 12px;
+      }
+
+      .bar {
+        height: 4px;
+        margin: 10px 0 8px;
+        overflow: hidden;
+        border-radius: 2px;
+        background: var(--border-2);
+      }
+
+      .bar i {
+        display: block;
+        height: 100%;
+        border-radius: 2px;
+        background: var(--text-1);
+      }
+
+      .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border-1);
+      }
+
+      .key .about {
+        flex: 1 1 220px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .key .name {
+        font-weight: 600;
+      }
+
+      .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .ask {
+        flex: 1 1 100%;
+      }
+
+      .ask .acts {
+        margin-top: 12px;
+      }
+
+      .ask form {
+        margin-top: 0;
+      }
+
+      .field .quiet {
+        min-height: 44px;
+      }
+
+      .fresh {
+        margin-top: 16px;
+        padding: 16px;
+        border: 1px solid rgb(127 212 255 / 0.35);
+        border-radius: 12px;
+        background: rgb(127 212 255 / 0.06);
+      }
+
+      /* The key: one tap takes all of it. */
+      .fresh code {
+        display: block;
+        margin-top: 12px;
+        padding: 12px;
+        border: 1px solid var(--border-2);
+        border-radius: 10px;
+        background: var(--surface-2);
+        font-size: 14px;
+        line-height: 22px;
+        overflow-wrap: anywhere;
+        -webkit-user-select: all;
+        user-select: all;
+      }
+
+      .fresh .acts {
+        margin-top: 12px;
+      }
+
+      input {
+        min-width: 0;
+        height: 44px;
+        padding: 0 12px;
+        border: 1px solid var(--border-2);
+        border-radius: 10px;
+        background: var(--surface-2);
+        color: var(--text-1);
+        font-size: 16px;
+      }
+
+      input::placeholder {
+        color: #7a7a7a;
+      }
+
+      form {
+        margin-top: 16px;
+      }
+
+      .keys-made + form,
+      .month + form {
+        padding-top: 16px;
+        border-top: 1px solid var(--border-1);
+      }
+
+      label {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--text-2);
+        font-size: 14px;
+      }
+
+      .field {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .field input {
+        flex: 1 1 200px;
+      }
+
+      form .small {
+        margin-top: 12px;
+      }
+
+      .measure {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .days {
+        padding: 0 !important;
+      }
+
+      .days .measure {
+        padding-bottom: 8px;
+      }
+
+      /* One list with the rows over it, whose last line it goes on from. */
+      .people {
+        margin-top: 0;
+      }
+
+      .people > :first-child {
+        border-top: 0;
+      }
+
+      .people .key {
+        margin-top: 10px;
+        padding-top: 10px;
+      }
+
+      /* Rows, as on the site's lists. */
+      .rows {
+        margin-top: 12px;
+        border-bottom: 1px solid var(--border-1);
+      }
+
+      .rows > * {
+        border-top: 1px solid var(--border-1);
+      }
+
+      summary {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 56px;
+        padding: 10px 0;
+        list-style: none;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      summary::-webkit-details-marker {
+        display: none;
+      }
+
+      summary > span {
+        flex: 1;
+        min-width: 0;
+      }
+
+      summary strong {
+        display: block;
+        font-weight: 600;
+      }
+
+      summary code {
+        display: block;
+        color: var(--text-2);
+        font-size: 13px;
+        line-height: 20px;
+        overflow-wrap: anywhere;
+      }
+
+      summary::after {
+        content: '';
+        flex: none;
+        width: 8px;
+        height: 8px;
+        margin: -4px 4px 0 0;
+        border: solid #8e8e93;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+
+      details[open] > summary::after {
+        margin-top: 4px;
+        transform: rotate(-135deg);
+      }
+
+      details .code {
+        margin: 4px 0 20px;
+      }
+
+      .rows li,
+      .rows > div {
+        padding: 13px 0;
+      }
+
+      .rows small {
+        display: block;
+        color: var(--text-2);
+        font-size: 14px;
+        line-height: 21px;
+      }
+
+      h3 {
+        margin-top: 32px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      .after {
+        margin-top: 14px;
+      }
+
+      dt code {
+        color: var(--text-1);
+        font-size: 14px;
+      }
+
+      dt {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 12px;
+      }
+
+      dd {
+        color: var(--text-2);
+        text-wrap: pretty;
+      }
+
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 24px;
+        margin-top: 56px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border-1);
+        font-size: 14px;
+      }
+
+      footer a {
+        padding: 12px 0;
+        color: var(--text-2);
+        text-decoration: none;
+      }
+
+      @media (pointer: coarse) {
+        .quiet {
+          min-height: 44px;
+        }
+      }
+
+      @media (max-width: 479px) {
+        .field input {
+          flex-basis: 100%;
+        }
+      }
+
+      @media (hover: hover) {
+        .button:hover {
+          background: #fff;
+        }
+
+        .quiet:hover {
+          border-color: #444;
+        }
+
+        summary:hover strong,
+        footer a:hover {
+          color: #fff;
+        }
+      }
+
+      @media (min-width: 720px) {
+        body {
+          padding-top: calc(env(safe-area-inset-top, 0px) + 32px);
+        }
+
+        h1 {
+          margin-top: 48px;
+          font-size: 52px;
+        }
+
+        .card {
+          padding: 24px;
+        }
+
+        .call {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+        }
+
+        .call .copy {
+          margin-top: 0;
+        }
+
+        .rows > div {
+          display: grid;
+          grid-template-columns: 200px 1fr;
+          gap: 24px;
+        }
+
+        dt {
+          display: block;
+        }
+
+        dt code {
+          display: block;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mark" href="%BASE_URL%">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <!-- scripts/logo/mark.svg -->
+        <clipPath id="above"><path d="M0 0V19H0.5Q12 13 23.5 19H24V0Z" /></clipPath>
+        <g clip-path="url(#above)">
+          <g transform="translate(12 14.5)">
+            <path
+              d="M-1 0V-7.2L-4 -8.93V-11.33L-1 -9.6V-11.92L0 -12.5L1 -11.92V-9.6L4 -11.33V-8.93L1 -7.2V0Z"
+            />
+            <path
+              d="M-1.15 0V-7.2L-4 -8.85V-11.25L-1.15 -9.6V-11.84L0 -12.5L1.15 -11.84V-9.6L4 -11.25V-8.85L1.15 -7.2V0Z"
+              transform="rotate(60)"
+            />
+            <path
+              d="M-1.15 0V-7.2L-4 -8.85V-11.25L-1.15 -9.6V-11.84L0 -12.5L1.15 -11.84V-9.6L4 -11.25V-8.85L1.15 -7.2V0Z"
+              transform="rotate(-60)"
+            />
+            <path d="M-1.15 0V-3.96L0 -4.62L1.15 -3.96V0Z" transform="rotate(120)" />
+            <path d="M-1.15 0V-3.96L0 -4.62L1.15 -3.96V0Z" transform="rotate(-120)" />
+            <path d="M-1 0V-4.04L0 -4.62L1 -4.04V0Z" transform="rotate(180)" />
+          </g>
+        </g>
+        <path d="M0.5 21Q12 15 23.5 21Z" />
+      </svg>
+      %copy.appName%
+    </a>
+    <main>
+      <h1>%copy.developers.title%</h1>
+      <p class="intro">%copy.developers.intro%</p>
+
+      <section class="card" aria-labelledby="your-keys">
+        <h2 id="your-keys">%copy.developers.keys.heading%</h2>
+        <!-- What stands here is for who is not logged in; src/developers/keys.ts puts the keys in its place. -->
+        <div id="keys">
+          <p class="lead">%copy.developers.keys.out%</p>
+          <a class="button" href="%BASE_URL%" target="_blank" rel="noopener"
+            >%copy.developers.keys.open%</a
+          >
+        </div>
+        <p class="said warn" id="said" role="status"></p>
+        <noscript><p class="small said">%copy.developers.keys.noScript%</p></noscript>
+      </section>
+
+      <section>
+        <h2>%copy.developers.first.heading%</h2>
+        <p class="lead">%copy.developers.first.lead%</p>
+        <div class="code call">
+          <code data-fill="call"></code>
+          <button class="quiet copy" id="copy-call" type="button" hidden>
+            %copy.developers.copy%
+          </button>
+        </div>
+      </section>
+
+      <section>
+        <h2>%copy.developers.ask.heading%</h2>
+        <p class="lead">%copy.developers.ask.lead%</p>
+        <div class="rows">
+          <details open>
+            <summary>
+              <span
+                ><strong>%copy.developers.ask.school%</strong><code data-fill="school"></code
+              ></span>
+            </summary>
+            <div class="code"><code data-fill="school-answer"></code></div>
+          </details>
+          <details>
+            <summary>
+              <span
+                ><strong>%copy.developers.ask.district%</strong><code data-fill="district"></code
+              ></span>
+            </summary>
+            <div class="code"><code data-fill="district-answer"></code></div>
+          </details>
+          <details>
+            <summary>
+              <span
+                ><strong>%copy.developers.ask.state%</strong><code data-fill="state"></code
+              ></span>
+            </summary>
+            <div class="code"><code data-fill="state-answer"></code></div>
+          </details>
+          <details>
+            <summary>
+              <span><strong>%copy.developers.ask.find%</strong><code data-fill="find"></code></span>
+            </summary>
+            <div class="code"><code data-fill="find-answer"></code></div>
+          </details>
+        </div>
+        <h3>%copy.developers.ask.add%</h3>
+        <dl class="rows">
+          <div>
+            <dt><code data-fill="day-today"></code><code data-fill="day-next"></code></dt>
+            <dd>%copy.developers.ask.day%</dd>
+          </div>
+          <div>
+            <dt><code data-fill="fresh"></code></dt>
+            <dd>%copy.developers.ask.fresh%</dd>
+          </div>
+        </dl>
+        <p class="lead after">%copy.developers.ask.wrong%</p>
+      </section>
+
+      <section>
+        <h2>%copy.developers.words.heading%</h2>
+        <dl class="rows">
+          <div>
+            <dt>
+              <code data-fill="closed"></code><code data-fill="delayed"></code
+              ><code data-fill="remote"></code><code data-fill="early_dismissal"></code>
+            </dt>
+            <dd>%copy.developers.words.listed%</dd>
+          </div>
+          <div>
+            <dt><code data-fill="some_schools"></code></dt>
+            <dd>%copy.developers.words.some_schools%</dd>
+          </div>
+          <div>
+            <dt><code data-fill="no_report"></code></dt>
+            <dd>%copy.developers.words.no_report%</dd>
+          </div>
+          <div>
+            <dt><code data-fill="too_early"></code></dt>
+            <dd>%copy.developers.words.too_early%</dd>
+          </div>
+          <div>
+            <dt><code data-fill="read_at"></code></dt>
+            <dd>%copy.developers.words.read_at%</dd>
+          </div>
+          <div>
+            <dt><code data-fill="next_due"></code></dt>
+            <dd>%copy.developers.words.next_due%</dd>
+          </div>
+        </dl>
+        <p class="lead after">%copy.developers.words.holidays%</p>
+      </section>
+
+      <section>
+        <h2>%copy.developers.limits.heading%</h2>
+        <ul class="rows">
+          <li>%copy.developers.limits.month%<small>%copy.developers.limits.monthMore%</small></li>
+          <li>%copy.developers.limits.minute%</li>
+          <li>%copy.developers.limits.finds%<small>%copy.developers.limits.findsMore%</small></li>
+          <li>
+            %copy.developers.limits.everyone%<small>%copy.developers.limits.everyoneMore%</small>
+          </li>
+          <li>%copy.developers.limits.ours%</li>
+          <li>%copy.developers.limits.unused%</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 id="rules">%copy.developers.rules.heading%</h2>
+        <ul class="rows">
+          <li>%copy.developers.rules.name%</li>
+          <li>%copy.developers.rules.sell%</li>
+          <li>%copy.developers.rules.safety%</li>
+          <li>%copy.developers.rules.key%</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>%copy.developers.same.heading%</h2>
+        <p class="lead">%copy.developers.same.body%</p>
+      </section>
+
+      <!-- The admin alone (src/developers/use.ts). -->
+      <section class="card" id="use" hidden></section>
+    </main>
+    <footer>
+      <a href="%BASE_URL%">%copy.developers.map%</a>
+      <a href="%BASE_URL%?privacy">%copy.developers.privacy%</a>
+      <a href="%BASE_URL%?terms">%copy.developers.terms%</a>
+    </footer>
+    <script type="module" src="/src/developers/main.ts"></script>
+  </body>
+</html>
