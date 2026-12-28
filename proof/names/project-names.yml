@@ -1,0 +1,27 @@
+include:
+  - project.yml
+name: SnowlightNames
+targets:
+  NamesProof:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ../proof/names/NamesProof.swift
+    dependencies:
+      - target: Snowlight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app.namesproof
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: Snowlight
+schemes:
+  NamesProof:
+    build:
+      targets:
+        Snowlight: all
+        NamesProof: [test]
+        SnowlightUITests: [test]
+    test:
+      targets:
+        - NamesProof
+        - SnowlightUITests
