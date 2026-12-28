@@ -3708,13 +3708,18 @@ site draws a lone closed school as a soft glow some 5 points wide. The app's was
 its light: hard to find once no other dot was on the map. A glow as wide for every light would have made a storm one blot, since
 the engine lays circles over each other where the site adds light up and then tones it down.
 
-- *What a light is drawn by*, out from zoom 6: how many others stand near it, `near`, from 0 for one alone to 20, 2 more each time
-  there are twice as many. `State/LightCrowd.swift` counts them on a net of 1,024 squares across the world, some 30 kilometers
-  each, over all statuses and chances together, where the map's model is made and so off the main thread. `MapLive.drawn` holds the
-  lights in groups of one color and one `near`, and the map takes each group as one shape.
+- *What a light is drawn by*, out from zoom 6: how many others stand near it, `near`, from 0 for one alone to 24, 2 more each time
+  there are twice as many. `State/LightCrowd.swift` counts them on a net of 512 squares across the world, some 60 kilometers
+  each, where the map's model is made and so off the main thread. `MapLive.drawn` holds the lights in groups of one color and one
+  `near`, and the map takes each group as one shape.
+- *Counted apart*: what is posted among what is posted, all statuses together, and tomorrow's chances among the chances. Counted with
+  the chances round it, a school that had posted for tomorrow was drawn as faint as one of thousands, and could not be seen.
+- *A town or a city closed alone* is no storm. With squares half as wide the two had the same numbers, and a town of 80 closed schools
+  was drawn smaller than one school alone.
 - *How*: `export-style.mjs`, row 6, `FAR`. A lone light is a wide soft glow, and its point only comes up from zoom 4; the more stand
   near, the narrower each one's glow and the weaker, so that all together leave between two fifths and nine tenths of their color
-  over the ground, and the state lines stay in sight. From zoom 6 in every size and strength is what it was, whatever stands near;
+  over the ground, and the state lines stay in sight. A point too weak for a screen's 256 steps of a color is left out: hundreds of
+  them on one spot came out in another color. From zoom 6 in every size and strength is what it was, whatever stands near;
   from 5 to 6 the lights go over from the one to the other. Halfway a size and a strength that both hang on `near` make a third
   more light than the site has, so there the glow is softer (`FAR.halfway`).
 - *By day* the site shows next to nothing of a lone light until zoom 5. There the app has the night's width, and as
@@ -3727,10 +3732,20 @@ the engine lays circles over each other where the site adds light up and then to
   site's 10.5 and 176. By night all four statuses are within 15 percent of the site's width, middle and light from zoom 2.3 to
   5.5. In a storm of 6,251 lights by night the state lines stand out about as much as on the site or more: at zoom 2.3 by 66 to
   85, the site's by 43 to 60, where they had been down to 17. The crowds of that storm took 40 to 50 milliseconds to count, those
-  of a region of 23,379 chances 100 to 150, off the main thread and in a debug build. No phone was asked.
+  of a region of 23,379 chances 100 to 150, off the main thread and in a debug build. No phone was asked. These were taken before the
+  lights were counted apart and on the wider squares.
+- *Measured since*, in the engine built on Linux (the same release, 7.1.0) beside the site's own page, by night, and not yet on a Mac:
+  a lone light has 0.93 to 1.16 of the site's light and 0.90 to 1.04 of its width from zoom 2.3 to 5.5, and about four fifths of its
+  light at zoom 2, as far out as the map goes. A town of 80 closed schools at zoom 2.3 is 7.8 points wide, where it was 4.1 and the
+  site's is 9.8; a city of 740 is 6.1, and the site's 21.9. In the storm the state lines stand out by 43 to 49, the site's by 38 to 43.
 - *One thing the engine does*: as the map passes a whole zoom, for one frame it can draw the lights of the old tile and of the new
   ones over each other, and they are brighter for that frame (`update_renderables.hpp`: the old one stays until all the new
-  ones are there, and circles are not cut at a tile's edge). One of two filmed zooms showed it, at zoom 5.
+  ones are there, and circles are not cut at a tile's edge). One of two filmed zooms showed it, at zoom 5. `synchronousUpdate` on
+  the source ends it, and makes the frame at each whole zoom up to twice as long on the main thread: left out.
+- *How many it can draw*: on a Mac the engine drew the first 33,000 or so circles of a tile and no more (see the dots below).
+  Tomorrow's chances over ten states are fewer. Over some fifteen a made-up field had 44,217 in one tile with the whole country in
+  sight; the engine on Linux drew them all, and no Mac was asked. If a Mac leaves some out, they are the last ones: what is posted,
+  and the highest chances.
 
 **Every school is a dot** from about a whole state in, on every map of the app, under the lights and the school's marker;
 over the whole country none is, as on the site. There only the schools with something posted are on the map, over the land
