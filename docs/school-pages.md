@@ -335,7 +335,8 @@ back"); GitHub fires none for the watch's own runs, so they are not built twice.
 
 On the open site built with a live root (as deployed), each school page also names
 `/pages/<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
-roots and the directory's stamp; about 60 kB, 20 kB gzipped). The map's scripts are untouched,
+roots and the directory's stamp; about 62 kB, 21 kB gzipped, and `web/tests/pages-live-size.test.ts`
+keeps it there: of the panel's words it takes single ones alone). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
 cannot be reached), when the page is shown and then every 5 minutes while it is, and works the

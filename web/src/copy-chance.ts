@@ -36,6 +36,12 @@ function deepFreeze<T>(value: T): T {
 }
 
 /**
+ * chanceCopy.waitLine, on its own: a school page's small script (pages/live-entry.ts) says it, and
+ * `waiting` below, and would carry every word of this file with either of its objects.
+ */
+export const WAIT_LINE = 'The chance of no school shows up here the day before each school day.';
+
+/**
  * The section's fixed words. Its sentences, which carry live values, are the
  * functions of chanceFormat below.
  */
@@ -60,7 +66,7 @@ export const chanceCopy = /* @__PURE__ */ deepFreeze({
    * school day ahead yet (app/chance.ts waitsForNextDay) and its days are not the ones the
    * calendar gives, so no day can be named. chanceFormat.waiting says it with the day.
    */
-  waitLine: 'The chance of no school shows up here the day before each school day.',
+  waitLine: WAIT_LINE,
 });
 
 const NBSP = ' ';
@@ -626,7 +632,7 @@ export interface WaitInput {
  * school is said to be off yet. After the midnight before it shows, "later today", but for words
  * that are read later (`dated`). Never "no chance", which reads as a chance of 0%.
  */
-function waiting({ today, schoolToday, day, shows, after, dated }: WaitInput): string {
+export function waiting({ today, schoolToday, day, shows, after, dated }: WaitInput): string {
   const later = shows === today && dated !== true;
   if (after === null) {
     const when = later ? 'later today' : `on ${weekday(shows)}`;

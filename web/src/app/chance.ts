@@ -29,7 +29,7 @@
 import { STATUS_KEYS } from '../copy';
 import { format } from '../copy-format';
 import type { StatusKey } from '../copy';
-import { chanceCopy, chanceFormat, localHour } from '../copy-chance';
+import { WAIT_LINE, chanceCopy, chanceFormat, localHour, waiting } from '../copy-chance';
 import type { ReasonInput, RecordCount, Zones } from '../copy-chance';
 import { decodeDay } from '../data/closings';
 import { NO_DETAIL } from '../data/forecast-detail';
@@ -637,15 +637,15 @@ export function waitLine(outlooks: Outlook | readonly Outlook[], now: Date, date
     try {
       today = format.localDay(now, outlook.timeZone);
     } catch {
-      return chanceCopy.waitLine;
+      return WAIT_LINE;
     }
     if (first === null || today < first.today) first = { today, outlook };
   }
-  if (first === null) return chanceCopy.waitLine;
+  if (first === null) return WAIT_LINE;
   const { today, outlook } = first;
   const next = nextChance(today);
-  if (outlook.tomorrow?.state === 'no_threat' && next.shows === today) return chanceCopy.waitLine;
-  return chanceFormat.waiting({ today, schoolToday: isSchoolDay(today), ...next, dated });
+  if (outlook.tomorrow?.state === 'no_threat' && next.shows === today) return WAIT_LINE;
+  return waiting({ today, schoolToday: isSchoolDay(today), ...next, dated });
 }
 
 /** Which way the chance moved since the run before, in whole percent, and in words. */
