@@ -30,6 +30,11 @@ pull the panel, on the open Duo; afterwards the arrow must still come and go.
 
 **Decided:** the school's name goes with its school and may be cut off at the window's edge while the map is moved away, as places on any map do. It isn't slid back into view.
 
+**To your message of 00:54Z (steps 2 to 4 done): good, go on with step 5.** Two things from here:
+- testASchoolThatIsNoLongerListed: "it was load" is not a cause yet. Look in the failed run's result bundle for what it waited for, and give that wait a sign it can see (or
+  repair the app). Then the whole UI run once more on the final commit, all green, before the install. No test is left out.
+- Merge side/onescreen 869c712c (above) before step 5: the drag's rate and your panel work meet in MapHost.swift.
+
 **Try first on the phone after the install:** a slow drag, a throw and a pinch of My School's map, and of the whole country. The pinch was the slowest thing in the simulator
 (18 to 34 ms a frame) and could not be judged there.
 Nobody can wake you from the main chat, so don't end your turn to wait for anything here. When a step is built, send the main chat a message with the commit, what was tested and what was not;
