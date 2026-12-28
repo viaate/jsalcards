@@ -91,7 +91,7 @@ private struct NameText: UIViewRepresentable {
         if view.text != letters, view.markedTextRange == nil {
             view.text = letters
             if isUntouched, view.isFirstResponder {
-                view.choose()
+                view.mark(view.whole)
             }
         }
         view.isWanted = isTyping
@@ -128,6 +128,7 @@ private struct NameText: UIViewRepresentable {
             field.query = now
             view.text = field.letters
             view.selectedRange = NSRange(location: end, length: 0)
+            (view as? NameTextView)?.mark(view.selectedRange, again: true)
             return false
         }
     }
@@ -144,9 +145,11 @@ private struct NameText: UIViewRepresentable {
 
     func textViewDidBeginEditing(_ view: UITextView) {
         field.isTyping = true
-        if field.isUntouched {
-            (view as? NameTextView)?.choose()
+        guard let view = view as? NameTextView else {
+            return
         }
+        // A made-up name is chosen whole, and one that was typed goes on at its end.
+        view.mark(field.isUntouched ? view.whole : NSRange(location: view.whole.length, length: 0))
     }
 
     func textViewDidEndEditing(_ view: UITextView) {
@@ -188,13 +191,27 @@ private final class NameTextView: UITextView {
         }
     }
 
-    /// Chooses all that is in it, once iOS has put its mark where the finger was.
-    func choose() {
+    var whole: NSRange {
+        NSRange(location: 0, length: text.utf16.count)
+    }
+
+    /// Puts its mark at a place, or chooses what stands there, once iOS is through with a tap or a paste: at the end of each it
+    /// puts the mark where it thinks best, after a paste perhaps a moment later.
+    func mark(_ place: NSRange, again: Bool = false) {
+        let letters = text
         Task { @MainActor [weak self] in
-            guard let self else {
-                return
+            self?.put(place, in: letters)
+            if again {
+                try? await Task.sleep(for: .milliseconds(100))
+                self?.put(place, in: letters)
             }
-            self.selectedTextRange = self.textRange(from: self.beginningOfDocument, to: self.endOfDocument)
+        }
+    }
+
+    /// Unless another key came since.
+    private func put(_ place: NSRange, in letters: String?) {
+        if text == letters, selectedRange != place {
+            selectedRange = place
         }
     }
 }

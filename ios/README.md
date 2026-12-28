@@ -2529,8 +2529,9 @@ sends, one call after another, and keeps the book; `FriendsPart.swift` is the pa
   of how many, and the flakes, under the name the person goes by and a color; never the school, which stands in the link and stays on the phones. A
   name a person gives a friend stays on their phone too, and stands over the friend's own.
 - *The name.* A person types it. The field starts with a made-up one, chosen whole as the keyboard comes up, so the first key takes its place, and "Pick
-  another" puts the next one in. Letter and button follow each key; the color is the person's, by chance, and stays. The field takes twenty letters
-  and one line: a letter too many is not taken, of a longer text put in the start stays, and an empty field has the name again that it was given. Nothing more is judged on the phone.
+  another" puts the next one in; a name that was typed goes on at its end. Letter and button follow each key; the color is the person's, by chance, and
+  stays. The field takes twenty letters and one line: a letter too many is not taken, of a longer text put in the start stays, with the mark behind it,
+  and an empty field has the name again that it was given. Nothing more is judged on the phone.
 - *A name the server turns down.* The server holds each to the list of words the site's usernames are held to, and says of which kind the no is: "2 to 20
   letters.", "Use letters and up to 4 numbers.", "Try another name." or "Somebody has that name." The line stands under the field until the next key, and what was typed stays.
   For a made-up name nobody touched the next one is asked for by itself, three times at most (`FriendFace.next`). In Settings "Change name" opens
