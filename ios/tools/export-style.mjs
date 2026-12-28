@@ -456,6 +456,18 @@ function sizeAt(value, zoom) {
 /** Row 7: how far in from their first zoom the dots are whole, in zooms. */
 const DUST_WHOLE_AFTER = 0.25;
 
+/**
+ * Row 7: the radius that gives a dot of this engine as much light as the site's has. Both ease a dot's edge out over device
+ * pixels: this engine over the last one inside the radius, the site over that one and up to one more past it (dots.ts,
+ * SCHOOL_DOT_SOFTNESS). A dot of the site's own radius would be a third weaker here, far out, where it is some five pixels wide.
+ * An edge as wide as `wide` whose middle is `at` from the dot's gives the light of a disc of the area pi (at^2 + wide^2 / 20).
+ */
+function radiusOfAsMuchLight(radius, softness) {
+  const wide = 1 + softness;
+  const at = radius * PAGE_SCALE + softness - wide / 2;
+  return Number(((0.5 + Math.sqrt(at ** 2 + (wide ** 2 - 1) / 20)) / PAGE_SCALE).toFixed(2));
+}
+
 /** What `color`, that strong, gives on `ground`: both as #rrggbb, or it stops. */
 function mixed(ground, color, strength, where) {
   const parts = (value) => {
@@ -642,7 +654,8 @@ const REPLACE = {
    * Row 7: the dust, every school's dot from the app's own list of their places, which the app puts in
    * (Map/SchoolDots.swift): one circle layer right under the archive's own dots, which the site's tiles hold from zoom 9.
    * How big and how bright a dot is, its color, and from which zoom there is any are the site's (dots.ts; css.ts,
-   * --map-dust), whole: none at SCHOOL_DUST_FROM and further out, where only the schools lit today are on the map.
+   * --map-dust), whole: none at SCHOOL_DUST_FROM and further out, where only the schools lit today are on the map. Its
+   * radius is a little more than the site's where the site's edge is softer than this engine can draw it (up to zoom 9).
    *
    * Where dots lie on each other the site keeps the strongest, and this engine would add them up: a city's middle came
    * out white. So a dot is not a see-through one in the dust's color but a whole one in the color that gives on the
@@ -651,7 +664,7 @@ const REPLACE = {
    * site's own first zoom to whole where the site's are whole, and no dot jumps as its tile comes.
    */
   7(style, row, site, geo, appearance, token) {
-    const { SCHOOL_DOT_RADIUS, SCHOOL_DOT_OPACITY, SCHOOL_DOTS_FROM, SCHOOL_DUST_FROM, dotAt } = site['map/basemap/dots.ts'];
+    const { SCHOOL_DOT_RADIUS, SCHOOL_DOT_OPACITY, SCHOOL_DOT_SOFTNESS, SCHOOL_DOTS_FROM, SCHOOL_DUST_FROM, dotAt } = site['map/basemap/dots.ts'];
     const [below, dots] = row.layers.map((id) => layerOf(style, id, row.row));
     const [source] = row.newSources;
     if (dotAt(SCHOOL_DOT_OPACITY, SCHOOL_DUST_FROM) !== 0) throw new Stop(EXIT_DIFFERS, `row 7: the site's dots are not at nothing where they begin, at zoom ${SCHOOL_DUST_FROM}: they would come all at once`);
@@ -668,7 +681,7 @@ const REPLACE = {
       source,
       minzoom: SCHOOL_DUST_FROM,
       paint: {
-        'circle-radius': byZoom(...SCHOOL_DOT_RADIUS.flat()),
+        'circle-radius': byZoom(...SCHOOL_DOT_RADIUS.flatMap(([zoom, radius]) => [zoom, radiusOfAsMuchLight(radius, dotAt(SCHOOL_DOT_SOFTNESS, zoom))])),
         'circle-color': byZoom(...SCHOOL_DOT_OPACITY.flatMap(([zoom, strength]) => [zoom, onLand(dust, strength)])),
         'circle-opacity': byZoom(SCHOOL_DUST_FROM, 0, SCHOOL_DUST_FROM + DUST_WHOLE_AFTER, 1),
         'circle-pitch-alignment': 'map',
