@@ -1,0 +1,16 @@
+# The pipeline's rules, for the oldest Python this folder promises to run on.
+extend = "../pipeline/pyproject.toml"
+target-version = "py39"
+
+[lint]
+extend-ignore = [
+    "T20",     # a command line tool prints
+    "S310",    # net.py opens https addresses only, and refuses any other
+    "PLR2004", # hours, minutes and page sizes read better as numbers here
+]
+
+[lint.isort]
+known-first-party = ["road_reports"]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "S603", "PT009", "PT027"] # unittest, so that the tests need nothing installed
