@@ -378,17 +378,17 @@ final class LiveCardTests: XCTestCase {
         let text = try XCTUnwrap(model.text)
         XCTAssertEqual(text.link, try link())
         // It is read on Tuesday too, so a Monday's time says that it is a Monday's.
-        XCTAssertEqual(plain(text.line), "Maple Street School: 41% chance of no school Tuesday as of Mon 5:02 PM")
-        XCTAssertEqual(plain(text.offer), "Get Snowlight for live updates")
-        XCTAssertEqual(plain(text.summary), "Maple Street School: 41% chance of no school Tuesday as of Mon 5:02 PM.")
-        XCTAssertEqual(plain(text.spoken), "Snowlight. Maple Street School. 41% chance of no school Tuesday as of Monday 5:02 PM. Get Snowlight for live updates.")
+        XCTAssertEqual(plain(text.line), "Maple Street School: 41% chance of no school Tue as of Mon 5:02 PM")
+        XCTAssertEqual(plain(text.offer), "Get Snowlight for updates")
+        XCTAssertEqual(plain(text.summary), "Maple Street School: 41% chance of no school Tue as of Mon 5:02 PM.")
+        XCTAssertEqual(plain(text.spoken), "Snowlight. Maple Street School. 41% chance of no school Tuesday as of Monday 5:02 PM. Get Snowlight for updates.")
         // The picture has its time and the number once.
         XCTAssertEqual(says(text.picture), ["Maple Street School", "Tue, Jan 12", "41", "%", "Chance of no school", "as of Mon 5:02 PM", "Tap to see it live"])
         // The page draws none of it.
         XCTAssertFalse(shownTexts(in: model).contains(text.line))
         // On a phone in another zone the school's clock is named, for who gets it.
         let away = try XCTUnwrap(try page("2027-01-11T22:03:00Z", try closings("2027-01-11T22:02:00Z"), try evening(0.41), viewer: "America/Los_Angeles").text)
-        XCTAssertEqual(plain(away.line), "Maple Street School: 41% chance of no school Tuesday as of Mon 5:02 PM ET")
+        XCTAssertEqual(plain(away.line), "Maple Street School: 41% chance of no school Tue as of Mon 5:02 PM ET")
         XCTAssertEqual(says(away.picture)[5], "as of Mon 5:02 PM ET")
         XCTAssertTrue(plain(away.spoken).contains("as of Monday 5:02 PM ET."))
     }
@@ -405,7 +405,7 @@ final class LiveCardTests: XCTestCase {
             let text = try XCTUnwrap(try page("2027-01-12T10:50:00Z", try closings("2027-01-12T10:49:00Z", status: code, ago: 7), try chances("2027-01-12T10:30:00Z", tuesday, 0.71, 0.2)).text)
             XCTAssertEqual(plain(text.line), "Maple Street School: \(word) Tue, Jan 12 as of 5:49 AM")
             XCTAssertEqual(plain(text.summary), "Maple Street School: \(word) Tue, Jan 12 as of 5:49 AM.")
-            XCTAssertEqual(plain(text.spoken), "Snowlight. Maple Street School. \(word) Tuesday, January 12 as of 5:49 AM. Get Snowlight for live updates.")
+            XCTAssertEqual(plain(text.spoken), "Snowlight. Maple Street School. \(word) Tuesday, January 12 as of 5:49 AM. Get Snowlight for updates.")
             let short = [0: "Closed", 1: "Delayed", 2: "Remote", 3: "Early"][code]
             XCTAssertEqual(says(text.picture), ["Maple Street School", "Tue, Jan 12", short, "as of 5:49 AM", "Tap to see it live"])
             // It was posted at 5:42, late starts begin at 10:00 and early days end at 12:30.
@@ -437,16 +437,19 @@ final class LiveCardTests: XCTestCase {
     }
 
     /// Where Messages has room for three short lines and no picture, a long name would leave none for the status: it stands last there.
-    func testALongNameDoesNotHideTheStatus() throws {
+    func testALongNameHidesNeitherTheStatusNorItsTime() throws {
         let long = "Northeast Metropolitan Academy of Science and Technology No. 4"
         let time = ShownText("as of Mon 9:20 PM")
-        for (kind, said) in [(CardWord.Kind.chance(0.41), "41% chance of no school Tuesday"), (.nothing, "No closing or delay on file · Tue, Jan 12")] {
+        for (kind, said) in [(CardWord.Kind.chance(0.41), "41% chance of no school Tue"), (.nothing, "No closing on file · Tue, Jan 12")] {
             let what = CardLines.said(kind, on: tuesday)
             XCTAssertEqual(plain(CardLines.told(ShownText(long), what, time)), "\(said) as of Mon 9:20 PM · \(long)")
             XCTAssertEqual(plain(CardLines.told(ShownText("Maple Street School"), what, time)), "Maple Street School: \(said) as of Mon 9:20 PM")
             XCTAssertEqual(plain(CardLines.told(nil, what, time)), "\(said) as of Mon 9:20 PM")
             XCTAssertEqual(plain(CardLines.told(nil, what, nil)), said)
         }
+        // Not only the status is to be there: the time too, or an old one reads as today's.
+        let chance = CardLines.said(.chance(0.41), on: tuesday)
+        XCTAssertEqual(plain(CardLines.told(ShownText("Oak Hill Elementary School"), chance, time)), "41% chance of no school Tue as of Mon 9:20 PM · Oak Hill Elementary School")
     }
 
     func testTheTextIsOfTheDayThePageLeadsWith() throws {
@@ -462,7 +465,7 @@ final class LiveCardTests: XCTestCase {
         let saturday = try XCTUnwrap(try page("2027-01-16T15:12:00Z", try closings("2027-01-16T15:07:00Z"), try chances("2027-01-16T15:00:00Z", "2027-01-16", nil, nil)).text)
         XCTAssertEqual(saturday.link, try link(try XCTUnwrap(nextChance("2027-01-16")).day))
         // Its picture never changes, so it promises nothing that is still to come.
-        XCTAssertEqual(plain(saturday.line), "Maple Street School: No closing or delay on file · Mon, Jan 18 as of Sat 10:07 AM")
+        XCTAssertEqual(plain(saturday.line), "Maple Street School: No closing on file · Mon, Jan 18 as of Sat 10:07 AM")
         XCTAssertEqual(says(saturday.picture), ["Maple Street School", "Mon, Jan 18", "Not posted", "No closing on file", "as of Sat 10:07 AM", "Tap to see it live"])
         // Nothing said, nothing to text.
         XCTAssertNil(try page("2027-01-12T10:50:00Z", nil, nil).text)

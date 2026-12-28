@@ -39,24 +39,31 @@ enum CardLines {
         return ShownText(AppWords.noSchool.drawnString + " " + (day == .today ? AppWords.today : AppWords.tomorrow).drawnString)
     }
 
-    /// What is true of a day, for somebody with no more than these words: "41% chance of no school Tuesday"; the site's own
+    /// What is true of a day, for somebody with no more than these words: "41% chance of no school Tue"; the site's own
     /// form for a status of a dated day, "Delayed start Tue, Jan 12", which holds no hour a start could be read from; and
-    /// "No closing or delay on file · Tue, Jan 12", also where a chance is still to come. For VoiceOver the date is in full.
+    /// "No closing on file · Tue, Jan 12", also where a chance is still to come. For VoiceOver the days are in full.
     static func said(_ kind: CardWord.Kind, on day: String, isSpoken: Bool = false) -> ShownText {
-        let date = isSpoken ? try? AppFormat.dayLine(day) : try? SiteFormat.day(day)
+        let date = [isSpoken ? try? AppFormat.dayLine(day) : try? SiteFormat.day(day)].compactMap { $0 }
+        func after(_ words: ShownText, _ last: [ShownText]) -> ShownText {
+            return ShownText(([words] + last).map { $0.drawnString }.joined(separator: AppWords.space.drawnString))
+        }
         switch kind {
         case .chance(let value):
-            guard let number = try? SiteFormat.chanceNumber(value), let meaning = try? SiteFormat.chanceOn(day) else {
-                return AppWords.nothingPosted
+            guard let number = try? SiteFormat.chanceNumber(value), let weekday = try? SiteFormat.weekday(day) else {
+                return AppWords.noClosingOnFile
             }
-            return chance(number, AppWords.percent, meaning)
+            return after(chance(number, AppWords.percent, SiteWords.chanceNoSchool), [isSpoken ? weekday : short(weekday: weekday)])
         case .posted(let row):
-            let status = SiteWords.statusLine(row.status).on
-            return date.map { ShownText(status.drawnString + " " + $0.drawnString) } ?? status
+            return after(SiteWords.statusLine(row.status).on, date)
         case .nothing, .waiting:
-            let line = nothing(on: day)
-            return SiteFormat.dotted([line] + [date].compactMap { $0 }) ?? line
+            let line = isNoSchoolWeekend(day) ? AppWords.noSchool : AppWords.noClosingOnFile
+            return isSpoken ? after(line, date) : SiteFormat.dotted([line] + date) ?? line
         }
+    }
+
+    /// "Mon".
+    private static func short(weekday: ShownText) -> ShownText {
+        return ShownText(String(weekday.drawnString.prefix(3)))
     }
 
     /// When what a text says of a day was so, on the school's clock, named where the sender's reads otherwise: "as of 5:42 AM" of
@@ -74,7 +81,7 @@ enum CardLines {
         if abs(to - from) >= 6 * dayMs {
             parts.append(isSpoken ? (try? AppFormat.dayLine(that))?.drawnString ?? said : date(that).drawnString)
         } else {
-            parts += that == day ? [said] : [isSpoken ? weekday.drawnString : String(weekday.drawnString.prefix(3)), said]
+            parts += that == day ? [said] : [(isSpoken ? weekday : short(weekday: weekday)).drawnString, said]
         }
         return ShownText(parts.joined(separator: AppWords.space.drawnString))
     }
@@ -84,19 +91,20 @@ enum CardLines {
         return (try? SiteFormat.day(day)) ?? AppWords.over
     }
 
-    /// The line under the picture: "Maple Street School: Delayed start Tue, Jan 12 as of Mon 9:20 PM". Messages cuts the third line
-    /// short, and from somebody who is in nobody's contacts it may show the words alone, in a narrow bubble: a name so long
-    /// that the status would be lost there stands after it.
+    /// The line under the picture: "Maple Street School: Delayed start Tue, Jan 12 as of Mon 9:20 PM". From somebody the phone does not
+    /// know Messages may show the words alone, in a narrow bubble, and there it cuts them short after three lines: where the
+    /// name is so long that the time would be lost, it stands last.
     static func told(_ school: ShownText?, _ said: ShownText, _ time: ShownText?) -> ShownText {
         let what = ShownText([said, time].compactMap { $0?.drawnString }.joined(separator: AppWords.space.drawnString))
-        if let name = school, titled(name, said).drawnString.count > mostInNarrow {
-            return SiteFormat.dotted([what, name]) ?? what
+        let whole = titled(school, what)
+        guard let name = school, whole.drawnString.count > mostInNarrow else {
+            return whole
         }
-        return titled(school, what)
+        return SiteFormat.dotted([what, name]) ?? whole
     }
 
-    /// The letters three lines of that narrow bubble hold: 22, 23 and 28 of them in the simulator.
-    private static let mostInNarrow = 66
+    /// The letters three lines of that narrow bubble hold for sure: up to 28 in one, less the word that goes to the next.
+    private static let mostInNarrow = 72
 
     /// "41% chance of no school Tuesday", for VoiceOver, which reads the sign as "percent".
     static func chance(_ number: ShownText, _ percent: ShownText, _ meaning: ShownText) -> ShownText {

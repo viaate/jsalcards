@@ -317,6 +317,9 @@ final class CardHillTests: XCTestCase {
             let all = try says(kind).map { $0.lowercased() }
             XCTAssertFalse(all.contains { $0.contains("tomorrow") || $0.contains("today") || $0.contains("next") || $0.contains("starts") }, "\(all)")
         }
+        // A Saturday has no school, posted or not.
+        let saturday = try teller("2027-01-15T22:03:00Z", day: "2027-01-16").sent(try word(.nothing, "2027-01-15T22:02:00Z"), asOf: time)
+        XCTAssertEqual([saturday.day, saturday.word].map(plain) + saturday.lines.map(plain), ["Sat, Jan 16", "No school", "as of Mon 5:02 PM"])
         // Lit as the live card is: a closing whole, the highest chance not to its tip.
         XCTAssertEqual(now.sent(try word(try row(.closed), "2027-01-11T22:02:00Z"), asOf: time).level, 1)
         XCTAssertEqual(now.sent(try word(.chance(0.99), "2027-01-11T22:02:00Z"), asOf: time).level, mostOfAChance)
@@ -327,28 +330,31 @@ final class CardHillTests: XCTestCase {
     func testThePictureThatIsSentIsNotCut() {
         let plan = SentPlan()
         XCTAssertEqual([plan.hill.width, plan.hill.height], [plan.width, plan.height])
-        // A bubble is 293 points high at most, and this is what the lines under the picture take of it: one or two of the school's and
-        // the day, or three, and one more; at the standard text size, and in the larger one of the two sizes after the next.
-        for (words, largest) in [(53.3, 0.0), (71, 0), (89, 0), (89 * 1.25, 11)] {
-            let cut = max(0, (plan.height - (293.3 - words)) / 2)
+        // What the words under it leave of a bubble: two, three and four lines at the standard text size, then four of them two sizes
+        // larger and at the largest of the usual sizes.
+        for (left, largest) in [(222.0, 0.0), (204, 0), (176, 4), (160, 12)] {
+            let cut = max(0, (plan.height - left) / 2)
             XCTAssertLessThanOrEqual(cut, largest)
-            XCTAssertLessThan(cut, plan.nameAt - 0.4 * plan.nameSize)
-            XCTAssertLessThan(cut, plan.height - plan.button.y - plan.button.height)
+            XCTAssertLessThan(cut, plan.nameAt - 0.5 * plan.nameSize)
+            XCTAssertLessThan(cut + 3, plan.height - plan.button.y - plan.button.height)
         }
         // The name is beside Messages' own icon, which ends at 38 and lies over the picture's.
         XCTAssertGreaterThan(plan.nameFrom, 38)
         XCTAssertTrue(plan.icon.x >= 6 && plan.icon.y >= 6 && plan.icon.x + plan.icon.width <= 38 && plan.icon.y + plan.icon.height <= 30)
         // From the top down: two lines of the name, the day, the big thing, two lines, the hill, the button.
-        XCTAssertLessThan(plan.nameAt + plan.nameStep + 0.5 * plan.nameSize, plan.dayAt - 0.72 * plan.lineSize)
+        let named = plan.nameAt + 0.5 * plan.nameStep + 0.5 * plan.nameSize
+        XCTAssertGreaterThan(plan.nameAt - 0.5 * plan.nameStep - 0.5 * plan.nameSize, 0)
+        XCTAssertLessThan(named, plan.dayAt - 0.72 * plan.lineSize)
         XCTAssertLessThan(plan.dayAt + 0.02 * plan.lineSize, plan.bigAt - 0.72 * plan.numberSize)
         XCTAssertLessThan(plan.bigAt, plan.linesAt[0] - 0.72 * plan.lineSize)
+        XCTAssertLessThan(plan.bigAt + 0.24 * plan.wordSize, plan.lineAloneAt - 0.72 * plan.lineSize)
         XCTAssertLessThan(plan.linesAt[0] + 0.2 * plan.lineSize, plan.linesAt[1] - 0.72 * plan.lineSize)
         XCTAssertLessThan(plan.linesAt[1] + 0.25 * plan.lineSize, plan.hill.crest)
         XCTAssertGreaterThan(plan.button.y, [0, plan.hill.middle, plan.width].map { plan.hill.hill(at: $0) }.max() ?? plan.height)
         XCTAssertEqual(plan.button.x * 2 + plan.button.width, plan.width)
-        // The snowflake: all of it in the sky, under the name's one line, right of the words and left of the edge.
+        // The snowflake: all of it in the sky, under both lines of the name, right of the words and left of the edge.
         let flake = plan.hill.flake
-        XCTAssertGreaterThan(flake.map(\.y).min() ?? 0, plan.nameAt + plan.nameStep + 0.5 * plan.nameSize)
+        XCTAssertGreaterThan(flake.map(\.y).min() ?? 0, named)
         XCTAssertLessThan(flake.map(\.y).max() ?? plan.height, plan.hill.crest)
         XCTAssertLessThan(flake.map(\.x).max() ?? plan.width, plan.width - 8)
         XCTAssertGreaterThan(flake.map(\.x).min() ?? 0, plan.side + plan.room)

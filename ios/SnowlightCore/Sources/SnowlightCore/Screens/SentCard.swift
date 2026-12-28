@@ -44,6 +44,10 @@ extension CardTeller {
             let key = statusKey(row.status)
             return card(.posted(key, isNew: true), CardLines.short(key))
         case .nothing, .waiting:
+            let isWeekend = isNoSchoolWeekend(link.day)
+            if !isSchoolDay(link.day), let off = NightLines.off(day: link.day, isWeekend: isWeekend) {
+                return card(.plain, off.word, isWeekend ? nil : AppWords.mostSchoolsOff)
+            }
             return card(.plain, AppWords.notPosted, AppWords.noClosingOnFile)
         }
     }

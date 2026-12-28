@@ -38,7 +38,7 @@ struct SentCardView: View {
             .padding(.top, CGFloat(plan.icon.y))
     }
 
-    /// Beside the icon, in up to two lines, the first of them level with it.
+    /// Beside the icon and level with it, in up to two lines.
     private var name: some View {
         ShownLabel(named)
             .font(Font.system(size: CGFloat(plan.nameSize), weight: Font.Weight.medium))
@@ -46,10 +46,8 @@ struct SentCardView: View {
             .lineLimit(2)
             .minimumScaleFactor(0.78)
             .multilineTextAlignment(.leading)
-            .frame(width: CGFloat(plan.nameTo - plan.nameFrom), alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: CGFloat(plan.nameTo - plan.nameFrom), height: CGFloat(2 * plan.nameAt), alignment: .leading)
             .padding(.leading, CGFloat(plan.nameFrom))
-            .padding(.top, CGFloat(plan.nameAt - plan.nameStep / 2))
     }
 
     /// The school and its campus one under the other where they do not fit beside each other.
@@ -78,7 +76,7 @@ struct SentCardView: View {
             let size: CGFloat = min(usual, usual * CGFloat(plan.room) / max(width(card.word, usual, isBold: true, tracking: -0.034), 1))
             all.append(HillLine(words: card.word, size: size, isBold: true, tracking: -0.034 * size, at: CGPoint(x: start - 0.03 * size, y: CGFloat(plan.bigAt)), color: ink.big, isInSnow: false))
         }
-        for (words, at) in zip(card.lines, plan.linesAt) {
+        for (words, at) in zip(card.lines, card.lines.count == 1 ? [plan.lineAloneAt] : plan.linesAt) {
             all.append(line(words, small, at: at, ink.name))
         }
         return all

@@ -1,6 +1,7 @@
 // For the proof alone: the app that brings the part in Messages to the phone. It writes down each picture the app would send, with
 // its words, as files, and draws nothing.
 
+import Contacts
 import Messages
 import SwiftUI
 
@@ -10,9 +11,30 @@ struct Host: App {
         WindowGroup {
             Color.white
                 .onAppear {
+                    meet()
                     keep()
                 }
         }
+    }
+
+    /// The two people of the simulator's chat, with made-up names: from somebody in nobody's contacts Messages shows no picture.
+    private func meet() {
+        let store = CNContactStore()
+        var told = "contacts: \(CNContactStore.authorizationStatus(for: .contacts).rawValue)"
+        for (name, number) in [("Sam", "+18885551212"), ("Alex", "+15555648583")] {
+            let one = CNMutableContact()
+            one.givenName = name
+            one.phoneNumbers = [CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: number))]
+            let save = CNSaveRequest()
+            save.add(one, toContainerWithIdentifier: nil)
+            do {
+                try store.execute(save)
+                told += ", \(name) is in"
+            } catch {
+                told += ", \(name): \(error)"
+            }
+        }
+        NSLog("%@", "PROOFTRACE \(told)")
     }
 
     private func keep() {

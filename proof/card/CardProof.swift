@@ -54,8 +54,9 @@ final class CardProof: XCTestCase {
     }
 
     /// A simulator's first taps can go nowhere, so the chat is asked for until it is there.
-    private func openChat(_ name: String) {
-        let named = NSPredicate(format: "label CONTAINS[c] %@", name)
+    private func openChat(_ who: (String, String)) {
+        let name = who.0
+        let named = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@", who.0, who.1)
         for _ in 1...5 {
             welcome()
             tap(name, [messages.cells.matching(named).firstMatch, messages.staticTexts.matching(named).firstMatch, messages.buttons.matching(named).firstMatch], 20)
@@ -164,8 +165,9 @@ final class CardProof: XCTestCase {
         sleep(4)
     }
 
-    private let sender = "564-8583"
-    private let receiver = "555-1212"
+    /// The chat of who sends, and of who gets it: the number, and the name in the contacts.
+    private let sender = ("564-8583", "Alex")
+    private let receiver = ("555-1212", "Sam")
 
     /// The rulers, sent, on both sides.
     func testARulers() throws {
@@ -221,22 +223,20 @@ final class CardProof: XCTestCase {
     func testDSizes() throws {
         begin()
         openChat(sender)
-        put("still-delayed")
-        put("still-chance")
-        put("still-closed")
+        for one in ["long", "nothing", "delayed", "chance", "closed"] { put("still-\(one)") }
         closeOurs()
         ask("ui/appearance/dark")
         sleep(4)
         roll("dark", 2)
         ask("ui/appearance/light")
-        for size in ["extra-small", "extra-extra-large", "extra-extra-extra-large", "accessibility-large", "accessibility-extra-extra-extra-large"] {
+        for size in ["extra-large", "extra-extra-large", "extra-extra-extra-large", "accessibility-large", "accessibility-extra-extra-extra-large"] {
             ask("ui/content_size/\(size)")
             sleep(3)
             back()
             sleep(1)
             openChat(sender)
             sleep(5)
-            roll("size-\(size)", 3)
+            roll("size-\(size)", 5)
         }
         ask("ui/content_size/large")
         sleep(3)

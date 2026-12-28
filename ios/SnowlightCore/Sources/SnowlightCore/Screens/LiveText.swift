@@ -35,15 +35,15 @@ public struct LiveText: Equatable, Sendable {
         return teller.sent(memory.word, asOf: when)
     }
 
-    /// Under the picture: "Maple Street School: 41% chance of no school Tuesday as of Mon 9:20 PM", "Maple Street School: Delayed
+    /// Under the picture: "Maple Street School: 41% chance of no school Tue as of Mon 9:20 PM", "Maple Street School: Delayed
     /// start Tue, Jan 12 as of Mon 9:20 PM".
     public var line: ShownText {
         return CardLines.told(CardLines.whole(memory), said, when)
     }
 
-    /// Under that: "Get Snowlight for live updates".
+    /// Under that: "Get Snowlight for updates". One line also where the phone's text is large: what the words take, the picture loses.
     public var offer: ShownText {
-        return AppWords.getForLive
+        return AppWords.getForUpdates
     }
 
     /// In the list of chats, which people with the app read too: the line under the picture, as a sentence.
@@ -52,7 +52,7 @@ public struct LiveText: Equatable, Sendable {
     }
 
     /// For VoiceOver, which reads this in place of the picture and the lines under it: "Snowlight. Maple Street School. Delayed start
-    /// Tuesday, January 12 as of Monday 9:20 PM. Get Snowlight for live updates."
+    /// Tuesday, January 12 as of Monday 9:20 PM. Get Snowlight for updates."
     public var spoken: ShownText {
         let time = CardLines.asOf(memory.word.made, for: link.day, school: memory.zone, viewer: viewer, isSpoken: true)
         let said = CardLines.said(memory.word.kind, on: link.day, isSpoken: true)

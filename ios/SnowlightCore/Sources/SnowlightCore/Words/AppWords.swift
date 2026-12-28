@@ -529,7 +529,7 @@ enum AppWords {
     /// Pending: before the time that picture was made: "as of Mon 9:20 PM".
     static let asOf = ShownText("as of")
     /// Pending: the last line under it, and the last of what VoiceOver reads.
-    static let getForLive = ShownText("Get Snowlight for live updates")
+    static let getForUpdates = ShownText("Get Snowlight for updates")
     /// Pending: the app's place in Messages' own list of apps, where no school is picked.
     static let howToText = ShownText("Open a school in Snowlight, then tap “Text a live update”.")
 

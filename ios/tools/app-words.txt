@@ -240,7 +240,7 @@ pending	the live text the owner asked for: the card, where it is newer than the 
 pending	the live text the owner asked for: the card, where iOS has not told the app which one it is	Tap to see this.
 pending	the live text on a phone without the app: the button on the picture	Tap to see it live
 pending	the live text on a phone without the app: before the time the picture was made	as of
-pending	the live text on a phone without the app: the last line under the picture	Get Snowlight for live updates
+pending	the live text on a phone without the app: the last line under the picture	Get Snowlight for updates
 pending	the live text the owner asked for: in Messages' own list of apps	Open a school in Snowlight, then tap “Text a live update”.
 approved	the lead, Dec 26, 2026, in "Nothing posted today" (lane app-one): the Lock Screen's widgets: after the number, or the status	today
 approved	approved by the lead, Dec 26, 2026: the widgets: after the number, or the status	tomorrow

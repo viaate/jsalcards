@@ -55,6 +55,7 @@ xcrun simctl boot "$UDID"; timeout 400 xcrun simctl bootstatus "$UDID" -b > /dev
 xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
 xcrun simctl ui "$UDID" appearance light
 xcrun simctl install "$UDID" "$APP" || say "not installed"
+xcrun simctl privacy "$UDID" grant contacts "$ID" || say "no contacts"
 
 # The pictures the app would send, each as it leaves the app, and its words.
 timeout 90 xcrun simctl launch "$UDID" "$ID" || say "not launched"

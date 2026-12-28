@@ -3202,13 +3202,25 @@ way, and the figures turn with it; for a closing the number goes first, the ligh
 there; back when it is taken back; not at all with Reduce Motion. A move that has begun ends before the next. A card put away half
 way begins anew at what is true when it comes back.
 
-**On a phone without the app** (`Text/CardMessage.swift`) the message is a picture of the card as it was sent, with "As of
-5:02 PM" at its foot, and two lines under it: "Maple Street School: 41% chance of no school Tuesday" and "As of 5:02 PM. Latest
-at snowlightmap.com". A posted status says "Maple Street School: Delayed start Tue, Jan 12" and "Posted 5:42 AM.", so the hour it
-was posted never reads as the hour school starts. A phone may show these lines and not the picture, so they say all of it by
-themselves, and the list of chats says the same. The picture stays as it is. By Apple's
-account, an iPhone without the app shows that and offers the app at a tap, and a Mac opens the message's address, which
-is the site's page of the school.
+**On a phone without the app** (`Text/CardMessage.swift`) the message is a picture and two lines under it, and none of it ever
+changes. So it says when it was so, close to the word, and that a tap shows it live. The picture (`Text/SentCardView.swift`,
+`State/SentPlan.swift`, `Screens/SentCard.swift`) is the medium widget's: the big word in the sky beside the snowflake, "Tue, Jan 12"
+over it and "as of Mon 9:20 PM" under it, and in the snow one button, "Tap to see it live". Under the picture stand "Maple Street
+School: Delayed start Tue, Jan 12 as of Mon 9:20 PM" and "Get Snowlight for live updates". A phone may show these lines and not the
+picture, so the first says all of it by itself, and the list of chats says the same; a name so long that the
+status would be cut off there stands after it.
+
+- **The time** is when the closings were made, on the school's clock: "as of 5:49 AM" on the day itself, with its weekday of any other,
+  the date alone from six days on. No hour a late start begins at stands there, and no "tomorrow": the picture could not take them back.
+- **The shape.** Messages draws the picture 280 points wide and lets the whole bubble be 293 high, words and all; what is over is cut off
+  above and below (measured in the simulator's Messages, iOS 26.5 and 27.2). Four lines of words leave 204, so the picture is 280 by 200,
+  and larger text on the phone that got it cuts only sky and snow. The one before was 240 by 284 and lost the snowflake's top and
+  the date. Messages lays the app's icon on the top left corner, so the name begins beside it; the picture has the icon too, a hair
+  smaller, for a phone that lays none there.
+- **The button is drawn, not real.** A tap anywhere on a message is Messages' own. By Apple's account an iPhone without the app shows
+  the app's name under the message, which leads to its page in the App Store, and a Mac opens the message's address, the site's page of
+  the school with the day's news. An older iPhone or a phone that gets the text as MMS has the picture and that address as two messages.
+  Before the app is in the App Store there is nothing to lead to.
 
 **Where the button is.** Only in the form with the extension in it, on a phone that can send messages, for a school whose
 day is told (`Text/ThisApp.swift` looks for `SnowlightCard.appex` inside the app). In the form without it there is no
@@ -3223,7 +3235,7 @@ keeps under 100 points high the hill would have letters too small to read, so th
 keeps those words in the bubble, and over the chat says "Update Snowlight to see this." The tap asks iOS
 for the card over the chat (`requestPresentationStyle`), where it does name the message, and the card tells the tapped
 bubble, which is live from then on until the chat is left. Messages lays the app's icon and name on the bubble itself,
-so the card leaves them out there and draws them only over the chat and in the still picture.
+so the card leaves them out there and draws them only over the chat.
 
 **A tap iOS leaves unanswered.** Whether iOS opens the app from a bubble is iOS's to say. Where the app has not come two
 seconds after the tap, the card opens over the chat instead, live, so a tap always does something.
@@ -3233,10 +3245,11 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 
 | File | What it does |
 |---|---|
-| `Files/CardLink.swift`, `State/CardMemory.swift`, `State/CardLight.swift`, `State/CardPlan.swift`, `Screens/LiveCard.swift`, `Screens/CardHill.swift`, `Screens/LiveText.swift`, `Words/CardLines.swift` | all of it that is a rule, on Linux too (`LiveCardTests`, `CardHillTests`) |
+| `Files/CardLink.swift`, `State/CardMemory.swift`, `State/CardLight.swift`, `State/CardPlan.swift`, `State/SentPlan.swift`, `Screens/LiveCard.swift`, `Screens/CardHill.swift`, `Screens/SentCard.swift`, `Screens/LiveText.swift`, `Words/CardLines.swift` | all of it that is a rule, on Linux too (`LiveCardTests`, `CardHillTests`) |
 | `Hill/HillDrawing.swift` | the snow hill itself, one drawing for the widget and the card |
 | `Text/LiveCardView.swift` | the card, 240 points broad and 262 high, the same in a light and a dark chat. It keeps one height through all it says and gets higher with the phone's text; from the accessibility sizes on, what is one line in the snow stands in two. Messages keeps the height a bubble once had: where the text was made larger since, the card takes the largest size it has room for there (`CardPlan`) |
 | `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
+| `Text/SentCardView.swift` | the picture for a phone without the app, 280 by 200 points |
 | `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads of each school with a card, the drawings |
 | `Card/Opens.plist` | the app's own address, for the tap; and the one key of `App/Info.plist`, whose place it takes |
 
