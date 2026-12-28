@@ -87,6 +87,8 @@ final class MapGlow {
     private weak var style: MLNStyle?
     private var layer: GlowLayer?
     private var covers: GlowCovers?
+    /// The schools whose plain dots have no soft light in the style now loaded.
+    private var bare: Set<Int> = []
     private var live = MapLive.empty
     /// The schools lit last, against which a new one is told.
     private var lit: GlowLit?
@@ -199,6 +201,7 @@ final class MapGlow {
         self.style = style
         layer = nil
         covers = nil
+        bare = []
         if let own = style.layer(withIdentifier: MapNames.lights) as? GlowLayer {
             layer = own
         } else if let painter = painter, let over = MapNames.circles.last.flatMap({ style.layer(withIdentifier: $0) }) {
@@ -247,10 +250,25 @@ final class MapGlow {
             layer?.isVisible = false
         }
         covers?.isVisible = layer?.isVisible == true
+        clear()
         layer?.setNeedsDisplay()
         #if DEBUG
         Tour.noteMapLights(circles: circles, light: layer?.isVisible == true)
         #endif
+    }
+
+    /// Close up a plain dot has a soft light of its own, white by night and gray by day, and round a lit school it would be a
+    /// rim that the site does not have: the site leaves it out there, and so does the light. The circles keep it.
+    private func clear() {
+        let lit: Set<Int> = isCircles ? [] : live.everyLit
+        guard lit != bare, let soft = style?.layer(withIdentifier: MapNames.overEverySchool) as? MLNVectorStyleLayer else {
+            return
+        }
+        bare = lit
+        let isLit = NSComparisonPredicate(
+            leftExpression: NSExpression.featureIdentifierVariable, rightExpression: NSExpression(forConstantValue: Array(lit)), modifier: .direct, type: .in, options: []
+        )
+        soft.predicate = lit.isEmpty ? nil : NSCompoundPredicate(notPredicateWithSubpredicate: isLit)
     }
 
     /// The lights from now on. They are packed off the main thread and shown in one turn of it.
@@ -278,6 +296,7 @@ final class MapGlow {
             }
             self.lit = packed.scene.lit
             self.painter?.show(packed.plates, stillFrom: packed.scene.stillFrom)
+            self.clear()
             self.layer?.setNeedsDisplay()
             #if DEBUG
             Tour.noteMapLights(circles: self.isCircles, light: self.layer?.isVisible == true)

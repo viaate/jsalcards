@@ -138,6 +138,9 @@ final class MapLiveTests: XCTestCase {
             XCTAssertEqual(Set(drawn.flatMap { $0.places }), Set(group.places))
             XCTAssertEqual(drawn.map { $0.places.count }.reduce(0, +), group.places.count)
         }
+        // Every one of them by its number in the archive of the plain dots.
+        XCTAssertEqual(shown.everyLit.count, 11)
+        XCTAssertEqual(shown.everyLit, Set(shown.lights.flatMap { $0.schools }))
         let pill = try XCTUnwrap(shown.pill)
         XCTAssertTrue(pill.live)
         XCTAssertEqual(pill.day?.drawnString, "Tuesday, January 12")

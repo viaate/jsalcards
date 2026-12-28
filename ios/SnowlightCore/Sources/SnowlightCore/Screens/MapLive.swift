@@ -65,6 +65,10 @@ public struct MapLive: Equatable, Sendable {
     public var chances: [Chances] = []
     /// The chances and the lights as the map draws them: each group of one color and one crowd, in the order drawn.
     public internal(set) var drawn: [Drawn] = []
+    /// Every school with a light, by its position in the directory, which is its number in the archive of the plain dots too.
+    public var everyLit: Set<Int> {
+        return Set(drawn.flatMap { $0.schools })
+    }
     /// The day pill; nil while there is nothing true to say in it.
     public private(set) var pill: Pill?
     /// The key under the map.
