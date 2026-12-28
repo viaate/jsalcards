@@ -391,9 +391,27 @@ describe('the words in a chance’s place are no change of a page', () => {
     const first = build(LAST_DAY);
     const second = build(DEC_27, { seen: first.seen });
     expect(second.seen).toEqual(first.seen);
-    // A page first seen in a break has no known time when its first chance comes.
-    const third = build(JAN_3, { seen: build(DEC_27).seen });
-    expect(third.changed).toEqual([]);
+  });
+
+  it('counts the first chance also for a page first seen in the break, and only once', () => {
+    // No earlier build has a chance to compare with: the record starts with none yet.
+    const found = builds([
+      DEC_27,
+      JAN_2,
+      central(JAN_3_EARLY),
+      JAN_3,
+      { ...JAN_3, at: '2027-01-03T18:00:00Z' },
+    ]);
+    expect(found.map(({ changed, told }) => [changed, told])).toEqual([
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [5, 5],
+      [0, 0],
+    ]);
+    expect(found.slice(0, 3).map(({ dates }) => dates)).toEqual(['', '', '']);
+    expect(found[3]?.dates).toContain('2027-01-03T08:25:00Z');
+    expect(found[4]?.dates).toBe(found[3]?.dates);
   });
 });
 

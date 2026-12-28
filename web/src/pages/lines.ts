@@ -14,7 +14,7 @@
  * a weekend or a break), the chance's place says when the next one shows, in the words and by the
  * rule of the panel (app/chance.ts waitsForNextDay and waitLine). They always name the day it
  * shows, never "later today": a page is read later than it is built. They turn with the calendar on
- * every page at once, so they are no change of a page (key null: changes.ts).
+ * every page at once, so they are no change of a page (key '': changes.ts).
  *
  * A school's chance carries the one plain reason the panel shows under its chance (app/chance.ts
  * chanceView, its why's headline), worked out by the panel's own code from the same files (the
@@ -78,10 +78,10 @@ export interface Block {
   readonly timeZone: string;
   /**
    * What of the lines a page's lastmod counts as a change (changes.ts): each posted row's day and
-   * what it says, '' for none; for a chance, its day; null for words that count as none, the ones
-   * in a chance's place while the next is waited for (`waits`).
+   * what it says, '' for none; for a chance, its day, '' for the words in its place while the next
+   * is waited for (`waits`).
    */
-  readonly key: string | null;
+  readonly key: string;
   /** Whether it is no chance but the words in its place: when the next one shows. */
   readonly waits?: true;
   /** A chance's chance of no school, 0 to 1. */
@@ -472,7 +472,7 @@ export function chanceBlock(
         at,
         generatedAt: predictions.generated_at,
         timeZone: outlook.timeZone,
-        key: null,
+        key: '',
         waits: true,
       };
     }

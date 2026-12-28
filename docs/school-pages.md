@@ -248,8 +248,9 @@ first found the page saying something new:
 - a chance for another day. The number alone moves with every forecast and is no change, and nor
   are the words in a chance's place (when the next one shows, or that it is on the live map): they
   leave the record as it was (`lines.ts` `Block.key`), so from a Friday's chance to Monday's is one
-  change, on the Sunday, and a winter break has none until its last day
-  (`web/tests/pages-wait.test.ts`);
+  change, on the Sunday, and a winter break has none until its last day, when the first chance
+  after it is there (`web/tests/pages-wait.test.ts`). A page first seen while it waits is kept as
+  having no chance yet, so its first chance counts too, also where the record starts in a break;
 - the school's or the district's own facts, by a new directory or a new standing file (its past
   winters);
 - for `/about/`, its words or its count of schools.
