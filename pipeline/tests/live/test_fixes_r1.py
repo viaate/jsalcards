@@ -201,7 +201,7 @@ def test_a_new_deployment_that_cannot_be_read_keeps_no_verdict() -> None:
         def newest_deployment(self) -> LiveDeployment:
             return self.newest
 
-        def read(self) -> DeployedEdition:
+        def read(self, _newest: LiveDeployment | None = None) -> DeployedEdition:
             if self.fail:
                 raise DeployedEditionError("artifact download: HTTP 502")
             return DeployedEdition(OWN.to_json_bytes(), "artifact")

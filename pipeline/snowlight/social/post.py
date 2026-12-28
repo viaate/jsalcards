@@ -56,6 +56,7 @@ import anthropic
 import httpx
 from pydantic import ValidationError
 
+from snowlight import bounded
 from snowlight.social import outlook, seal
 from snowlight.social.cards import Card, ChanceNote, Post, StormNote
 from snowlight.social.chance import STORIES, ChanceStory, day_rule, held
@@ -108,9 +109,11 @@ from snowlight.social.storm import (
 )
 from snowlight.social.storm import STORIES as STORMS
 from snowlight.social.writer import (
+    ANSWER_SECONDS,
     ATTEMPTS,
     MAX_TOKENS,
     FatalAnswerError,
+    Timed,
     Writer,
     draft,
     usable_commits,
@@ -236,8 +239,14 @@ class Pick:
 
 def _anthropic() -> anthropic.Anthropic:
     """The real client: it retries nothing, so :data:`snowlight.social.writer.MAX_CALLS`
-    counts every request."""
-    return anthropic.Anthropic(max_retries=0, timeout=60.0)
+    counts every request, and each whole answer, with its redirects, is over in
+    :data:`snowlight.social.writer.ANSWER_SECONDS`."""
+    client = bounded.Client(seconds=ANSWER_SECONDS, timeout=ANSWER_SECONDS, follow_redirects=True)
+    return anthropic.Anthropic(
+        max_retries=0,
+        timeout=ANSWER_SECONDS,
+        http_client=anthropic.DefaultHttpxClient(transport=Timed(client)),
+    )
 
 
 @dataclass(slots=True)

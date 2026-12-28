@@ -795,7 +795,10 @@ right" post either.
   posting.
 - At most **4 Haiku calls a run** (write, check, and one more try of each), each capped at
   **1,024 output tokens**, effort `low`, and no SDK retries, and **3 Haiku tries a UTC day**
-  (each try's D1 row is made before its first call), so at most 12 calls a day. An answer that says
+  (each try's D1 row is made before its first call), so at most 12 calls a day. Each whole answer
+  is over in **60 seconds**, one that comes a byte at a time too (`writer.ANSWER_SECONDS`): past it
+  the call failed, as when nobody answers, so the run's second attempt may still write the post, and
+  if that fails too there is no post from this try. An answer that says
   the key, the model id or the request is wrong (HTTP 400, 401, 403, 404) stops at once and
   the run ends red. A day's Haiku cost is a fraction of a cent.
 - While posting is stopped (the refused token, or a post X refused for good, below), a run

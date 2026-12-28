@@ -27,7 +27,11 @@ the default quiet hours, so a phone that keeps them hears of it no sooner than 5
 AM. One that turned them off can be told at any hour.) An evening check is sent
 only in the three hours after its time. A school-day that already shows a
 status gets no chance notification, nor does one whose status the account was
-told, also once its row is off the map, until **Open today** lifts it.
+told, also once its row is off the map, until **Open today** lifts it. While
+the closings file cannot say which schools have a status (it does not read, is
+missing, is over 20 minutes old, is for another directory or was blanked), nobody
+gets a chance or evening notification: any school may have closed. The next pass
+asks again and sends what is still due then.
 
 A status is lifted only where the school has said it is open that day (an open
 statement in `opens.json`, or the admin's **Open**): the person hears "Open
@@ -151,7 +155,19 @@ notifications, or moves them, without asking.
   :07 and :37 at least, so an 8 PM evening check goes out at 8:07 PM. The
   loop keeps the accounts in its memory (never in a file or a cache: they hold
   push keys) for up to 25 minutes, less than the time between two passes, works out who is due from them, and reads those
-  accounts again before it sends, so a browser that logged out gets nothing. A
+  accounts again before it sends, so a browser that logged out gets nothing. It reads the
+  public `v1/live/closings.json` first, through GitHub's API, and then `season.json` beside it:
+  a blank (`live blank`, or one after a deploy, docs/live.md) leaves a closings file like a quiet
+  day's, and a `content_sha256` of null in the season file tells the two apart, until the
+  reader's next upload. When they cannot say which schools have a status, the pass reads no
+  account, sends nothing and logs nothing as sent; the log says why once
+  (`::warning::notify chance: nothing is sent while the closings are not known: the closings
+  file did not read (ReadTimeout)`, or `(HTTP 500, server)`, the status with GitHub's reason;
+  after a blank `the live files were blanked`), again only when the cause changes, and
+  `; the closings are known again` once they are. The reader writes the closings file every 5
+  minutes: at none of the 1,397 times the chance file went up from Dec 6 to 27, 2026 was it
+  over 20 minutes old, and at 2 of them the live files were blanked (18 blanks in those days,
+  each filled again within 10 minutes). A
   notification problem only warns; it never darkens a pass. Only the step that
   runs the loop gets the Cloudflare secrets, not the job's other steps.
 - **Sending** (`pipeline/snowlight/notify/`): reads the accounts with a

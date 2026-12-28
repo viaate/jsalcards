@@ -52,6 +52,7 @@ from snowlight.directory.deployed import (
     EditionMismatchError,
     LiveDeployment,
     Reader,
+    UnsettledDeployError,
 )
 from snowlight.schemas.directory import DirectoryEdition, DirectoryStamp
 
@@ -135,14 +136,15 @@ class PagesDeployed:
     def read(self) -> DeployedEdition:
         """Raises :class:`DeployedEditionError` when it cannot be known for certain, and
         :class:`UnverifiedDeployError` when that is a settled new deployment's edition (a
-        deployment still in progress raises :class:`DeployInProgressError`: the one before
-        it is still served)."""
+        deployment still in progress raises :class:`DeployInProgressError`, and one that
+        GitHub does not say has ended :class:`UnsettledDeployError`: the one before it is
+        still served)."""
         newest = self.reader.newest_deployment()
         if newest is not None and newest == self._seen and self._edition is not None:
             return self._edition
         try:
-            edition = self.reader.read()
-        except DeployInProgressError:
+            edition = self.reader.read(newest)
+        except (DeployInProgressError, UnsettledDeployError):
             raise
         except DeployedEditionError as error:
             if self._edition is not None and newest != self._seen:
