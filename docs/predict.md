@@ -491,9 +491,14 @@ Missouri's own record in place of the class's level, with no standing and no reg
      prior)`, `w` down from 1 in the pull's steps until the clauses pass (advisory alone; with
      the advisory and warning clause, warning too). The priors pass, so a live update cannot
      serve an implausible nation; this is Addendum A item 4's fallback, taken earlier. On
-     today's exposure the national steps never act (pulled 0 at every raised level tried):
-     this shrink does that work, and the advisory-mean clause holds the advisory reference
-     level to about 29% at most (an advisory raised to 35%, 40% or 52% serves at 28.5% to 28.7%).
+     today's exposure and starts, an advisory level that live storms teach alone is held to about
+     29.5% this way (the p99 clause; one taught 30% to 40% serves at 29.3% to 29.7%). Warnings
+     taught with it, or alone, reach the advisory and warning clause: there the 7,560 districts
+     over their class levels take national steps down to them, a few more with every tenth of a
+     point (a state far over the advisory level comes down by up to about 8 points on the way), and
+     past that both levels are held near 30% and 68%, or warnings alone near 79%.
+  The three national clauses are asked with room for what serves on top of the levels ("Room under
+  the national limits", below), so what is served holds them too.
   Every clause is judged on the chances **as published** (to the hundredth, with the 1% floor),
   never only on the raw ones: rounding adds up to half a hundredth of a class's days a winter,
   so a capped district rounded up would be served over 6 (at advisory 21% and warning 71%, 97
@@ -917,11 +922,39 @@ Three guards keep the average true:
   class levels) is not adjusted at all. On the committed files no district is.
 - Then every G6 clause is asserted on those adjusted means in `build_model` (PHYS-R3-S3, the
   lead's ruling of Nov 1): the national advisory mean (at most 1.0) and p99 (3.0), the advisory
-  and warning mean, and the most of any district. A clause that fails, where the adjustment
-  makes it worse than the class levels do, turns the adjustment off for every district (the
-  class levels serve) and the pass warns: `predict: forecast adjustment plausibility: advisory
-  mean 0.310 p99 0.876, ... FAILS advisory_mean: the class levels serve, no adjustment`. Every
-  pass logs the line. Tests cover both paths.
+  and warning mean, and the most of any district. Where a clause fails, and the adjustment makes
+  it worse than the class levels do, as few districts as it takes stay at their class levels
+  (`serve._hold_back`): those whose closures a winter the adjustment raises the most go first,
+  alike in the directory's order, and where only the p99 fails, those over it before any other.
+  Every other district keeps the forecast. Until Dec 28, 2026 such a clause turned the adjustment
+  off for every district. The pass warns: `predict: forecast adjustment plausibility: advisory
+  mean 0.998 ...; 412 more held back at them for the national limits`. Should a clause fail even so
+  (it cannot by its own rule: with every raised district held, none comes to more than the class
+  levels do), every district stays at its class level and the line says `FAILS advisory_mean: the
+  class levels serve, no adjustment`. Every pass logs the line. Tests cover all three.
+
+**Room under the national limits** (Dec 28, 2026). The anchor lowers the class levels to a national
+limit until they just pass. Whatever serves on top of them then came out a hair over it, and that
+hair took the forecast from all 18,227 districts at once. So the national clauses are asked with
+what serves on top already counted (`anchor.OnTop`, `serve._on_top`):
+
+- *The forecast*: 0.002 a day (`forecast_adjust.ROUNDED`) on every advisory and warning day. A
+  district's usual snow is solved to its class level exactly; only publishing in hundredths moves
+  its average, by half a hundredth at most, and over the country the ups and downs nearly cancel.
+  Tried at 56 pairs of levels, advisory 5% to 60% with warning 30% to 96%: at most +0.0007 an
+  advisory day and +0.0010 a warning day, and +0.017 on the p99, where the room is about 0.03.
+- *A state's own record* (Missouri's alert days): each class at the higher of its first days'
+  chance and its share over all its days, where that is over the class level. It adds about 0.02
+  closings a winter to the country's advisory and warning mean.
+
+With today's levels no clause is near its limit and the room changes no byte. Near a limit it costs
+the class levels a little: warnings taught 81% alone serve at 79%, not 81%, and where both are at
+the limit the advisory level ends up to 0.7 of a point lower and the warning level up to 1.5. Levels
+no pull can bring under a limit with the room (the registered starts themselves would have to be
+over it) are asked without the records, then without any, and the guard above does the rest. The
+log's `anchor plausibility` line says `held with room for the forecast and the states' records:` and
+the three figures the clauses were asked on, where a class was lowered or a district took a national
+step.
 
 **What it does** (dry run of the live head's directory, no live label, the committed climate):
 
@@ -2359,8 +2392,9 @@ against 48 to 53). The pass's log says its plausibility lines too, as `predict: 
 anchor plausibility: ...`. Where it does not build, or fails on a day with no alert, the pass serves
 all the same, with a warning: every day with no alert in the file takes the served model's cap (the
 file is made again whole, `serve.EarlierModelError`, so it never holds days of both), and the trial
-is off for the run. Where the served model's own national check fails, the forecast is out of every
-chance, the days with no alert included, as before.
+is off for the run. Where the served model's own national check fails with nothing left to hold back
+("Room under the national limits"), the forecast is out of every chance, the days with no alert
+included, as before.
 
 **The rule, and its result.** The candidates, their order, the sets, every gate and the ladder of
 levels were written down and hashed before the first score, and nothing moved after it. The live
@@ -2567,7 +2601,9 @@ open. No outcome was read for it.
    is then counted as cold.
 
 The third reason to go back, the plausibility check on a live build, is in the predict run's log and
-in no count here, so a person must look there each time.
+in no count here, so a person must look there each time. Since Dec 28, 2026 a level at a national
+limit no longer makes the check fail ("Room under the national limits"): the log then says the
+levels were `shrunk` or districts `held back`, which is a warning to look at and not a `FAILS`.
 
 **RULING of Dec 25, 2026, by the lead, before any of the check's days exists: the fair choice
 decides.** The seven points above stand as they were written on Dec 24, and this fills the open line
@@ -2617,8 +2653,8 @@ now on") says what the scoreboard's `levels` key holds.
 2. **Then look for the third reason.** In the newest predict run's log, the step that runs
    `snowlight predict run`, find `predict: anchor plausibility:` and `predict: forecast adjustment
    plausibility:`. If either says `FAILS`, which is also a warning on that run's page, the levels go
-   back whatever the line above says. The same two that start `predict: earlier levels:` are about
-   the levels before Dec 22 and do not count.
+   back whatever the line above says. `shrunk` or `held back` alone is no `FAILS`. The same two that
+   start `predict: earlier levels:` are about the levels before Dec 22 and do not count.
 3. **To go back, one commit of three edits, and the words the third brings with it:**
    - `pipeline/config/predict.yaml`, under `live_score.prior`, the values `earlier_levels` holds:
      `advisory: {target: 0.10, alpha_mean: -2.953, alpha_sd: 0.85}` and
@@ -3165,7 +3201,8 @@ The steps are built from two files:
   then says it is not in the chance yet, and names no hour), 1 every chance left it out to fit
   the file, 2 no forecast came in (and no last one was kept), 3 not for every deciding school
   (an unknown code or no snow value), 4 the district's days would come to more than 6 closings a
-  winter, 5 the nation's would break a plausibility clause (the file names them in
+  winter, 5 the nation's would break a plausibility clause and the district is one of those held
+  back for it (or all are, where nothing else helps: the file then names the clauses in
   `forecast_check`), 6 the bus hour timing served (its lines keep today's words), 7 the
   adjustment is off, 8 no 9 PM forecasts of the class's days, 9 no usual snow balances them; by
   the order 7, 5, 4, 8, 9, 1, 2, 3, 6.
@@ -8081,10 +8118,11 @@ districts not on the record, and from a Missouri district's days off the record.
   the district's class level), and every clause is held over the deployed districts
   (`RecordCheck`; the pass logs `predict: state record plausibility: 566 districts; advisory
   mean 0.815 p99 2.520, advisory and warning mean 1.672, most 5.99`; 0.349, 1.852, 1.022 and 5.51
-  before Dec 22). Where a clause fails, no
-  district takes the record (the class levels serve) and the pass warns. The forecast's own
-  check (`AdjustCheck`) now leaves a class's day after a closing out of its class's highest
-  situation for the districts the record serves only (their later days are the record's
+  before Dec 22). The class levels leave room for the record under the national limits ("Room under
+  the national limits"), so levels that storms raise to a limit do not drop it. Where a clause fails
+  all the same, no district takes the record (the class levels serve) and the pass warns. The
+  forecast's own check (`AdjustCheck`) now leaves a class's day after a closing out of its class's
+  highest situation for the districts the record serves only (their later days are the record's
   check's); every other district counts both situations as before. In the Dec 15 replay it read
   advisory mean 0.310 and p99 0.880 before the record, and 0.344 and 1.677 with it (0.376 and
   2.838 had the 66% of the advisory's later days counted for all its days).

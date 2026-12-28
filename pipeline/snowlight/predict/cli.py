@@ -1648,9 +1648,10 @@ def said_plausible(
     class was shrunk toward its prior, more districts are capped than ``capped_most``
     (``serve.capped_most``, :meth:`~snowlight.predict.anchor.Plausible.warns`), or a clause still
     fails; never silent. Where the forecast adjustment is built, one ``predict: forecast
-    adjustment plausibility:`` line too, a warning where a clause fails (then the class levels
-    serve: PHYS-R3-S3). ``prefix``: which levels, where not the served ones. ``report``: the
-    private ``anchor.json`` is rewritten with it."""
+    adjustment plausibility:`` line too, a warning where districts are held back for a national
+    clause, or where one fails all the same (then the class levels serve: PHYS-R3-S3).
+    ``prefix``: which levels, where not the served ones. ``report``: the private ``anchor.json``
+    is rewritten with it."""
     found = built.plausible
     if found is None or built.anchor is None:
         return
@@ -1660,11 +1661,11 @@ def said_plausible(
         _warn(line)
     check = built.adjust_check
     if check is not None:
-        # PHYS-R3-S3: G6 on the forecast adjustment's chances; a failing clause serves the
-        # class levels and warns.
+        # PHYS-R3-S3: G6 on the forecast adjustment's chances. Districts held back for a national
+        # clause, and one that fails all the same (the class levels serve), warn.
         said = f"{prefix}{check.line()}"
         _out(f"predict: {said}")
-        if check.failing:
+        if check.failing or check.held_back:
             _warn(said)
     record = built.record_check
     if record is not None:

@@ -160,6 +160,35 @@ PUBLISHED: Final = Grid(0.01, 0.99)
 """The served grid (``config/predict.yaml`` ``floor`` and ``ceiling``); serving passes its own."""
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class OnTop:
+    """What serving puts on top of the class levels, which the national clauses leave room for
+    (docs/predict.md, "Room under the national limits"). The levels are lowered to the limits
+    until they just pass, so whatever comes after them would otherwise break a limit by a hair."""
+
+    forecast: float = 0.0
+    """What the forecast adds to an average advisory or warning day once its chances are published
+    (:data:`snowlight.predict.forecast_adjust.ROUNDED`; 0: it moves none)."""
+    records: Floats | None = None
+    """(units, classes): the chance a day a state's own record serves in the class's place
+    (NaN: none), counted where it is the higher of the two."""
+
+    @property
+    def nothing(self) -> bool:
+        """Whether there is nothing to leave room for."""
+        return not self.forecast and self.records is None
+
+    def counted(self, p: Floats) -> Floats:
+        """The published chances ``p`` as the national clauses count them: never under ``p``."""
+        found = np.array(p if self.records is None else np.fmax(p, self.records), dtype=np.float64)
+        for klass in ("advisory", "warning"):
+            found[:, CLASSES.index(klass)] += self.forecast
+        return found
+
+
+NOTHING: Final = OnTop()
+
+
 @dataclass(frozen=True, slots=True)
 class RampFull:
     """The counts a class's ramp is full at (``live_update.ramp_<class>``): its used rows, its
@@ -1372,6 +1401,9 @@ class Pull:
     """The units the cap lowered."""
     first: tuple[str, ...] = ()
     """The clauses failing before the first national round (empty: no round)."""
+    counted: Mapping[str, float] = field(default_factory=dict)
+    """The national figures the clauses were judged on (:meth:`OnTop.counted`), where something
+    is served on top of the levels (empty: nothing is)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1438,6 +1470,13 @@ class Plausible:
             said += "; shrunk toward the prior: " + ", ".join(
                 f"{k} to {w:.2f} of its posterior ({self.levels[k]:.3f})"
                 for k, w in self.shrunk.items()
+            )
+        counted = self.pull.counted
+        if counted and (self.shrunk or self.pull.rounds or not self.passes):
+            said += (
+                f"; held with room for the forecast and the states' records: advisory mean "
+                f"{counted.get('advisory_mean', 0):.2f} p99 {counted.get('advisory_p99', 0):.2f}, "
+                f"advisory and warning mean {counted.get('advisory_warning_mean', 0):.2f}"
             )
         if not self.passes:
             said += f"; FAILS {', '.join(self.pull.failing) or 'district_max'}"
@@ -1521,9 +1560,11 @@ class Anchor:
         *,
         pull: npt.NDArray[np.bool_] | None = None,
         grid: Grid | None = PUBLISHED,
+        on_top: OnTop = NOTHING,
     ) -> UnitRates:
         """Every unit's chance per class as published on ``grid`` (``None``: raw), plausible
-        (G6) as published before it serves: every clause is judged on the published chances.
+        (G6) as published before it serves: every clause is judged on the published chances, the
+        national ones with what serving puts ``on_top`` of them.
 
         The pull (:func:`plausibility_pull`) holds every unit with known days to
         ``district_max`` and the ``pull`` units (default: every unit with known days; serving
@@ -1565,7 +1606,7 @@ class Anchor:
         p, level = at({})
         raw = p.copy()
         before = implied_summary(p if grid is None else grid.round(p), days, mask)
-        result = plausibility_pull(p, level, days, known, mask, rules, grid)
+        result = plausibility_pull(p, level, days, known, mask, rules, grid, on_top)
         shrunk: dict[str, float] = {}
         shrunk_clauses = result.failing
         if result.failing:
@@ -1579,7 +1620,7 @@ class Anchor:
                 shrunk = dict.fromkeys(named, w)
                 p, level = at(shrunk)
                 raw = p.copy()
-                result = plausibility_pull(p, level, days, known, mask, rules, grid)
+                result = plausibility_pull(p, level, days, known, mask, rules, grid, on_top)
                 if not result.failing:
                     break
         alphas = tuple(
@@ -1721,14 +1762,15 @@ def _national_step(  # noqa: PLR0913, PLR0917 - the chances, days, whom, rules, 
     capped: npt.NDArray[np.bool_],
     rules: Plausibility,
     pulled: tuple[Floats, Floats, Floats],
-    published: Callable[[Floats], Floats],
+    counted: Callable[[Floats], Floats],
 ) -> bool | None:
     """One national round, in place: the ``mask`` units (not the ``capped``) with the most
     implied closures take one step each toward their level until the clauses pass (bisection
     over how many; a step must lower a unit's closures and add none of advisory, or of
     advisory and warning).
     ``pulled``: the levels' log-odds, each unit's own offset from them and its ``s``;
-    ``published``: the chances as served (:func:`settle`), which the clauses are judged on.
+    ``counted``: the chances as served (:func:`settle`) with what comes on top of them
+    (:class:`OnTop`), which the clauses are judged on.
     Returns whether a clause still fails after it (``None``: no unit could step)."""
     base, own, scale = pulled
     lower = np.maximum(np.round(scale - rules.step, 10), 0.0)
@@ -1750,7 +1792,7 @@ def _national_step(  # noqa: PLR0913, PLR0917 - the chances, days, whom, rules, 
     def fails_with_first(k: int) -> bool:
         moved = p.copy()
         moved[order[:k]] = stepped[order[:k]]
-        return bool(failing(published(moved), days, mask, rules))
+        return bool(failing(counted(moved), days, mask, rules))
 
     take = order.size
     still = fails_with_first(order.size)
@@ -1777,6 +1819,7 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
     mask: npt.NDArray[np.bool_],
     rules: Plausibility,
     grid: Grid | None = None,
+    on_top: OnTop = NOTHING,
 ) -> Pull:
     """Pull, in place, the chances ``p`` (units, classes) until G6 holds as published on
     ``grid`` (``None``: on the raw chances); ``p`` ends as published.
@@ -1799,7 +1842,8 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
 
     4. The chances are published on ``grid`` (:func:`settle`): a ``guard`` unit rounding
        would put over ``district_max`` takes the hundredth under its raw chance instead, and
-       the national clauses of steps 3 are judged on the published chances throughout.
+       the national clauses of steps 3 are judged on the published chances throughout, with
+       what serving puts ``on_top`` of them (:class:`OnTop`), so they still hold as served.
 
     A national clause the class levels themselves fail is left to the caller
     (:meth:`Anchor.rates` shrinks the class toward its prior)."""
@@ -1831,12 +1875,15 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
     def published(chances: Floats) -> Floats:
         return settle(chances, days, guard, limit, grid)
 
+    def counted(chances: Floats) -> Floats:
+        return on_top.counted(published(chances))
+
     district_stage = p.copy()
-    first = failing(published(p), days, mask, rules)
+    first = failing(counted(p), days, mask, rules)
     rounds = 0
     fails = bool(first)
     while fails and rounds < count:
-        still = _national_step(p, days, mask, capped, rules, (base, own, scale), published)
+        still = _national_step(p, days, mask, capped, rules, (base, own, scale), counted)
         if still is None:
             break
         fails = still
@@ -1844,16 +1891,18 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
     national_stage = p.copy()
     p[:] = published(p)
     total = (p * days).sum(axis=1)
+    served = on_top.counted(p)
     return Pull(
         pulled=int((scale < 1).sum()),
         capped=int(capped.sum()),
         rounds=rounds,
-        failing=failing(p, days, mask, rules),
+        failing=failing(served, days, mask, rules),
         over=int((guard & (total > limit)).sum()),
         district_stage=district_stage,
         national_stage=national_stage,
         capped_mask=capped.copy(),
         first=first if rounds else (),
+        counted={} if on_top.nothing else implied_summary(served, days, mask),
     )
 
 

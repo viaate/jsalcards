@@ -36,6 +36,7 @@ from snowlight.predict import anchor_labels, exposure, live_read
 from snowlight.predict.anchor_labels import read_labels, serving_anchor
 from snowlight.predict.config import CONFIG_PATH, LearnSettings, PredictConfig
 from snowlight.predict.exposure import CLASSES, Exposure, Tally
+from snowlight.predict.forecast_adjust import ROUNDED
 from snowlight.predict.serve import SITUATION_POSITION, ServeModel, build_model, forecast_file
 from snowlight.predict.situations import SITUATIONS, Situation, WeatherClass
 from snowlight.predict.why import class_base
@@ -623,6 +624,50 @@ def test_lifted_class_levels_never_serve_an_implausible_district(
     assert not found.quiet  # ... and says so
     assert found.after["district_max"] <= 6.0
     assert found.pull.rounds <= 20
+
+
+ROOM = an.OnTop(forecast=ROUNDED)
+
+
+@pytest.mark.parametrize(
+    ("advisory", "warning"), [(0.31, 0.69), (0.25, 0.81), (0.36, 0.57), (0.40, 0.85)]
+)
+def test_the_national_clauses_leave_room_for_what_serves_on_the_levels(
+    advisory: float, warning: float
+) -> None:
+    anchor, units = committed_units()
+    rates = lifted(anchor, advisory=advisory, warning=warning).rates(units, on_top=ROOM)
+    days = np.array([anchor.exposure.districts[u.leaid or ""] for u in units])
+    every = np.ones(len(units), dtype=np.bool_)
+    rules = anchor.settings.plausibility
+    assert rates.plausible.passes
+    served = rates.p + np.array([ROUNDED, ROUNDED, 0.0])
+    assert an.failing(served, days, every, rules) == ()
+    # As every district's day comes out with the forecast in it, at the very most it left room for.
+    counted = rates.plausible.pull.counted
+    assert counted == an.implied_summary(served, days, every)
+    assert counted["advisory_mean"] <= rules.advisory_mean
+    assert counted["advisory_p99"] <= rules.advisory_p99
+    assert counted["advisory_warning_mean"] <= rules.advisory_warning_mean
+
+
+def test_the_room_changes_no_chance_at_the_registered_starts() -> None:
+    anchor, units = committed_units()
+    plain, room = anchor.rates(units), anchor.rates(units, on_top=ROOM)
+    assert plain.p.tobytes() == room.p.tobytes()
+    assert plain.plausible.line() == room.plausible.line()
+    assert plain.plausible.summary() == room.plausible.summary()
+
+
+def test_a_record_counts_only_where_it_is_over_the_class_level() -> None:
+    records = np.array([[0.4, np.nan, np.nan], [0.1, 0.9, 0.8], [np.nan, np.nan, np.nan]])
+    p = np.tile([0.25, 0.60, 0.10], (3, 1))
+    found = an.OnTop(0.01, records).counted(p)
+    assert found == pytest.approx(
+        np.array([[0.41, 0.61, 0.10], [0.26, 0.91, 0.80], [0.26, 0.61, 0.10]])
+    )
+    assert p.tolist() == [[0.25, 0.60, 0.10]] * 3  # the chances themselves stay
+    assert an.NOTHING.counted(p).tolist() == p.tolist()
 
 
 def test_a_class_level_the_national_clauses_refuse_is_shrunk_toward_its_prior() -> None:

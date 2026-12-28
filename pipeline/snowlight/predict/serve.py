@@ -47,9 +47,11 @@ from snowlight.predict import (
 from snowlight.predict import standing as standing_file
 from snowlight.predict.alerts_live import LiveEvent, Starts, UgcIndex, first_starts
 from snowlight.predict.anchor import (
+    NOTHING,
     STANDINGS,
     Anchor,
     Grid,
+    OnTop,
     Plausible,
     Unit,
     UnitRates,
@@ -554,7 +556,9 @@ class RecordCheck:
     levels: the national clauses and ``district_max`` on each class's chance a winter (the
     record's share over all its days of the class; the warning class at the larger of the
     snow warning's share and the district's class level), every deployed district with known
-    days. Where a clause fails, no district takes the record and the pass says so."""
+    days. The class levels leave room for the record (:func:`_on_top`), so a level at a national
+    limit never drops it. Where a clause fails all the same, no district takes the record and the
+    pass says so."""
 
     summary: Mapping[str, float]
     failing: tuple[str, ...]
@@ -1420,6 +1424,7 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
         rows,
         (p_rate, q_rate, own_rate),
         Grid(settings.floor, settings.ceiling),
+        _on_top(anchor, places.size, rows, deployed, config, settings),
     )
     # A state's own record of its alert days (model.alert_levels) in place of its districts'
     # class levels: each class's first days, and the advisory's later days, whose situation is
@@ -1769,8 +1774,9 @@ class AdjustCheck:
     """G6 (Addendum A item 5) on the forecast adjustment (PHYS-R3-S3): the national implied
     closures a winter with the adjusted chances as published, averaged over each deployed
     district's days and mornings of each class (:func:`snowlight.predict.forecast_adjust.
-    expected`), every clause asserted; where one fails, no district is adjusted (the class
-    levels serve) and the pass warns."""
+    expected`), every clause asserted. Where one fails, the fewest districts are held back at
+    their class levels that make it pass (:func:`_hold_back`); where nothing does, no district is
+    adjusted (the class levels serve). The pass warns of both."""
 
     summary: Mapping[str, float]
     """:func:`snowlight.predict.anchor.implied_summary` of the adjusted means."""
@@ -1785,6 +1791,8 @@ class AdjustCheck:
     """(districts, classes): the class levels."""
     days: Floats | None = field(default=None, compare=False, repr=False)
     """(districts, classes): each district's exposure days a winter (NaN where not known)."""
+    held_back: int = 0
+    """Districts left unadjusted for the national clauses."""
 
     def line(self) -> str:
         """One log line."""
@@ -1796,6 +1804,8 @@ class AdjustCheck:
             f"{said.get('district_max', 0):.2f}; {self.capped:,} districts at their class "
             f"levels for the most"
         )
+        if self.held_back:
+            text += f"; {self.held_back:,} more held back at them for the national limits"
         if self.failing:
             text += f"; FAILS {', '.join(self.failing)}: the class levels serve, no adjustment"
         return text
@@ -1824,8 +1834,10 @@ def _usual_snow(  # noqa: PLR0913, PLR0915, PLR0917 - each class's solve, then t
     district whose days would then come to more closures a winter than ``district_max`` (and
     more than at its class levels) is not adjusted at all. Then every clause of G6 is asserted
     on the adjusted means (PHYS-R3-S3: the national advisory mean and p99, advisory and warning
-    mean, and the most of any district); where one fails, no district is adjusted
-    (:class:`AdjustCheck`).
+    mean, and the most of any district); where one fails, the districts the adjustment adds the
+    most closures to are held back at their class levels, as few as it takes (:func:`_hold_back`,
+    :class:`AdjustCheck`). The class levels leave room for what the adjustment can add
+    (:func:`_on_top`), so a level at a limit holds no district back.
 
     Also each one's usual snow alone (its ice days of the class taken as quiet,
     :func:`snowlight.predict.forecast_adjust.ice_as_quiet`), for the snow line's comparison
@@ -1833,9 +1845,10 @@ def _usual_snow(  # noqa: PLR0913, PLR0915, PLR0917 - each class's solve, then t
     (:func:`snowlight.predict.forecast_adjust.even_factor`, PHYS-R2-S2).
 
     ``cause``: where given (districts, situations), why each adjusted situation has no usual
-    snow, in place: 0 it has one, 4 the district's days held out by ``district_max``, 5 every
-    district held out by a failing clause, 8 no 9 PM forecasts of the class's days, 9 none
-    balances them; -1 where the situation is not adjusted (the why's ``fc``)."""
+    snow, in place: 0 it has one, 4 the district's days held out by ``district_max``, 5 its days
+    held back for a national clause (or every district's, where nothing else helps), 8 no 9 PM
+    forecasts of the class's days, 9 none balances them; -1 where the situation is not adjusted
+    (the why's ``fc``)."""
     if anchor is None or anchor.climate is None or anchor.adjust is None:
         return np.zeros((0, 0)), np.zeros((0, 0)), None
     settings = anchor.adjust
@@ -1958,17 +1971,64 @@ def _usual_snow(  # noqa: PLR0913, PLR0915, PLR0917 - each class's solve, then t
     over = (implied > limit + 1e-9) & (implied > np.nansum(days * level, axis=1) + 1e-9)
     found[over, :] = np.nan
     alone[over, :] = np.nan
-    check = _adjust_check(
+    back, check = _hold_back(
         anchor, np.where(over[:, None], level, mean), level, days, int(over.sum())
     )
+    found[back, :] = np.nan
+    alone[back, :] = np.nan
     if cause is not None:
         cause[over[:, None] & (cause >= 0)] = 4
-    if check.failing:
-        found[:] = np.nan
-        alone[:] = np.nan
-        if cause is not None:
-            cause[cause >= 0] = 5
+        cause[back[:, None] & (cause >= 0)] = 5
     return found, alone, check
+
+
+def _hold_back(
+    anchor: Anchor, mean: Floats, level: Floats, days: Floats, capped: int
+) -> tuple[npt.NDArray[np.bool_], AdjustCheck]:
+    """The districts held back at their class levels so that every national clause holds on the
+    adjusted means (:func:`_adjust_check`), and the check as they are then served: none where it
+    passes. The districts whose closures a winter the adjustment raises the most go first (the
+    larger of its advisory and its advisory and warning closures over the same at their levels;
+    alike, in the directory's order), as few of them as it takes; where ``advisory_p99`` alone
+    fails, those over that limit before any other. The rest keep the forecast.
+
+    With every district it raises held back no clause can come to more than the levels do. Should
+    one fail even so, every district is held (the last resort) and the check names the clause."""
+    none = np.zeros(mean.shape[0], dtype=np.bool_)
+    check = _adjust_check(anchor, mean, level, days, capped)
+    if not check.failing:
+        return none, check
+    j, k = CLASSES.index("advisory"), CLASSES.index("warning")
+    more = np.nan_to_num((mean - level) * days)
+    most = np.maximum(more[:, j], more[:, j] + more[:, k])
+    tries = [most > 0]
+    if check.failing == ("advisory_p99",):
+        limit = anchor.settings.plausibility.advisory_p99
+        tries.insert(0, (most > 0) & (np.nan_to_num(mean[:, j] * days[:, j]) > limit))
+    for raised in tries:
+        order = np.argsort(np.where(raised, -most, 0.0), kind="stable")[: int(raised.sum())]
+
+        def first(
+            count: int, order: npt.NDArray[np.int64] = order
+        ) -> tuple[npt.NDArray[np.bool_], AdjustCheck]:
+            held = none.copy()
+            held[order[:count]] = True
+            served = np.where(held[:, None], level, mean)
+            return held, _adjust_check(anchor, served, level, days, capped)
+
+        low, high = 0, order.size
+        held, found = first(high)
+        if found.failing:
+            continue
+        while high - low > 1:
+            middle = (low + high) // 2
+            fewer = first(middle)
+            if fewer[1].failing:
+                low = middle
+            else:
+                high, (held, found) = middle, fewer
+        return held, replace(found, held_back=high)
+    return ~none, check
 
 
 def _adjust_check(
@@ -2006,6 +2066,7 @@ def _classed_rates(  # noqa: PLR0913, PLR0917 - the anchor, the places and their
     rows: npt.NDArray[np.int64],
     rates: tuple[Floats, Floats, npt.NDArray[np.bool_]],
     grid: Grid,
+    on_top: Sequence[OnTop] = (NOTHING,),
 ) -> tuple[
     npt.NDArray[np.bool_],
     npt.NDArray[np.int8],
@@ -2021,7 +2082,8 @@ def _classed_rates(  # noqa: PLR0913, PLR0917 - the anchor, the places and their
     the national clauses, all on the chances as published on ``grid``, which publishing then
     keeps), and whether each place's exposure holds a tropical storm or hurricane warning day;
     a private school's pseudo-district takes its county's exposure. Also the anchor's rates
-    and the units, for the why's steps (:mod:`snowlight.predict.standing`)."""
+    and the units, for the why's steps (:mod:`snowlight.predict.standing`). ``on_top``: what the
+    national clauses leave room for (:func:`_on_top`), the first of them they can hold with."""
     p_rate, q_rate, own_rate = rates
     classed = np.zeros(len(SITUATION_KEYS), dtype=np.bool_)
     standing = np.zeros(p_rate.shape, dtype=np.int8)
@@ -2035,7 +2097,11 @@ def _classed_rates(  # noqa: PLR0913, PLR0917 - the anchor, the places and their
     tropical[:] = [anchor.exposure.has_tropical(unit.leaid, unit.county) for unit in units]
     pull = np.zeros(places.size, dtype=np.bool_)
     pull[rows] = True
-    served = anchor.rates(units, pull=pull, grid=grid)
+    served = anchor.rates(units, pull=pull, grid=grid, on_top=on_top[0])
+    for less in on_top[1:]:
+        if not served.plausible.pull.failing:
+            break
+        served = anchor.rates(units, pull=pull, grid=grid, on_top=less)
     for k, situation in enumerate(SITUATIONS):
         klass = anchor.class_of(situation.key)
         if klass is None:
@@ -2047,6 +2113,42 @@ def _classed_rates(  # noqa: PLR0913, PLR0917 - the anchor, the places and their
         standing[:, k] = served.standing[:, j]
         own_rate[:, k] = False
     return classed, standing, served.plausible, tropical, served, units
+
+
+def _on_top(  # noqa: PLR0913, PLR0917 - the anchor, the places and what serves on their levels
+    anchor: Anchor | None,
+    size: int,
+    rows: npt.NDArray[np.int64],
+    deployed: Sequence[str],
+    config: PredictConfig,
+    settings: Settings,
+) -> tuple[OnTop, ...]:
+    """What the national clauses leave room for over the class levels of ``size`` places
+    (docs/predict.md, "Room under the national limits"): the forecast's adjustment of an average
+    day, and each state's own record of its alert days, at the higher of its first days' chance
+    as published and its share over all its days (the two its checks count: :func:`_usual_snow`,
+    :func:`alert_records`). Then less and less, for levels no pull can bring under the limits
+    with it: without the records, and with nothing."""
+    if anchor is None:
+        return (NOTHING,)
+    adjusted = anchor.climate is not None and anchor.adjust is not None
+    forecast = OnTop(forecast_adjust.ROUNDED if adjusted else 0.0)
+    records = np.full((size, len(CLASSES)), np.nan)
+    grid = Grid(settings.floor, settings.ceiling)
+    for index, leaid in enumerate(deployed):
+        state = state_of_leaid(leaid)
+        record = (config.model.alert_levels or {}).get(state.lower()) if state else None
+        for name, kept in record.classes().items() if record is not None else ():
+            klass = anchor.class_of(WeatherClass[name.upper()].label)
+            if klass is None:
+                continue
+            both = (kept.first, kept.later)
+            share = sum(c.closed for c in both) / sum(c.days for c in both)
+            first = float(grid.round(np.array([kept.first.level]))[0])
+            records[rows[index], CLASSES.index(klass)] = max(first, share)
+    if np.isnan(records).all():
+        return (forecast, NOTHING) if adjusted else (NOTHING,)
+    return (replace(forecast, records=records), forecast, NOTHING)
 
 
 def places_county(places: Places) -> list[str | None]:
