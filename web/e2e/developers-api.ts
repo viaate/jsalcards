@@ -106,15 +106,15 @@ export class FakeApi {
     return {
       today: {
         asks: { used: 420, limit: 1500 },
-        finds: { used: 31, limit: 1000 },
-        changes: { used: 2, limit: 60 },
+        finds: { used: 31, limit: 500 },
+        changes: { used: 2, limit: 100 },
       },
       accounts: 2,
       max_accounts: 300,
       days: [day('2027-01-12', 420), day('2027-01-11', 1), day('2027-01-10', 96)],
       list: [
         {
-          ...{ user_id: SOMEONE, username: 'boardmaker', join_number: 12, plan: 'free' },
+          ...{ user_id: SOMEONE, username: 'sledhill', join_number: 12, plan: 'free' },
           ...{ used: 64, limit: 100, last_month: 80, finds_today: 2 },
           keys: [key(1, 'Front desk board', 'k4x2', 60), key(2, 'Test', 'm7qa', 4)],
         },

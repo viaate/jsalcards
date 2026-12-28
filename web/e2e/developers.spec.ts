@@ -352,7 +352,7 @@ test('shows everyone’s use to the admin alone', async ({ page }) => {
   const use = page.locator('#use');
   await expect(use.getByRole('heading')).toHaveText(useWords.heading);
   await expect(use).toContainText('420 of 1,500');
-  await expect(use).toContainText('boardmaker');
+  await expect(use).toContainText('sledhill');
   await expect(use).toContainText('#0041');
   await expect(use).toContainText('64 of 100 calls this month, 80 last month');
   await use.getByText(useWords.days).click();
