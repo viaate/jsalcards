@@ -46,6 +46,19 @@ pull the panel, on the open Duo; afterwards the arrow must still come and go.
    README's list of open points, so that nobody takes those points for proven.
 6. Then the install: as soon as 1 to 4 are done and the phone can be reached, no need to wait for January 2. Tell the main chat when it is on, with the day and time it stops opening.
 
+**15:57Z Dec 28: a SECOND iPhone gets the app. Start this now, before anything else. It is an iPhone 18 Pro that has never been used for development: not paired, no Developer Mode.**
+- It will be plugged into this Mac with a cable, perhaps within minutes. Nobody is asked to paste or type anything, so watch for it: a loop in the background that reads `xcrun devicectl list devices` every 20 seconds, for the
+  next 12 hours, and wakes you as soon as an iPhone that isn't paired yet, or an iPhone 18 Pro, is there by cable.
+- Then `bash ios/tools/phone.sh --check` (it asks the phone to pair: Trust shows on the phone, and Developer Mode appears in its Settings only after that). Then wait in the same way for Developer Mode to be on
+  (the phone restarts for it), and install at once, without waiting for a word.
+- What goes on it: exactly the build of b80787f7 of side/mac-app that is installed now, Release, with its widgets and the live card (no `--no-widget`). Nothing newer, no new work first.
+- The first iPhone and its app stay as they are. phone.sh takes the one phone that is on the cable and stops if two are; if both are plugged in, say that the other one has to be unplugged. Don't change phone.sh for this.
+- If iOS refuses to start it (Untrusted Developer), that is expected the first time: the person is told by the main chat how to trust it.
+- Tell the main chat three times, in one line each: when the phone is seen and paired; when Developer Mode is on; when the app is on it and started, with the day and time it stops opening. Tell it at once if something stops you,
+  with the script's own sentence.
+- No name, number or id of either phone in a message, a commit or an artifact.
+- Later builds go on both phones, one after the other.
+
 **14:10Z Dec 28: good that you are awake. Start with the 11:45Z and 06:10Z notes below now; don't wait for anything else. Two things for afterwards:**
 - One more small change is on its way to `side/onescreen`: far out, a single closed or delayed school is only a pinprick in the app, on the website a small glow one can find. It changes only the two light layers
   (export-style.mjs row 6, Styles/*.json, the tables in MapMarks.swift). It will be named here with its commit. If the install is done by then, it goes into the next one.
