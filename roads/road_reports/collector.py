@@ -9,7 +9,7 @@ import os
 import signal
 import sqlite3
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
@@ -18,7 +18,7 @@ from typing import Callable
 from road_reports.net import DownError, SourceError, Web
 from road_reports.scale import GONE
 from road_reports.sources.base import DAY, HOUR, MINUTE, Reading, Source
-from road_reports.store import OK, Span, Store
+from road_reports.store import OK, Span, Store, Stored
 
 LOCK = "collector.lock"
 LOG = "collector.log"
@@ -105,6 +105,11 @@ def gap_after(outcome: str, pace: int) -> int:
     return 2 * longest_wait(outcome, pace) + 5 * MINUTE
 
 
+def pace_of(source: Source, stored: Iterable[Stored]) -> int:
+    """The source's pace while these are its last reports."""
+    return source.pace([one.value or 0 for one in stored if one.kind != GONE])
+
+
 class Collector:
     def __init__(
         self,
@@ -150,11 +155,8 @@ class Collector:
 
     def pace(self, source: Source) -> int:
         if source.name not in self._paces:
-            values = [
-                stored.value for stored in self.store.now(source.name).values() if stored.value
-            ]
             # After a restart the last stored values tell if roads are covered.
-            self._paces[source.name] = source.pace(values)
+            self._paces[source.name] = pace_of(source, self.store.now(source.name).values())
         return self._paces[source.name]
 
     def due_at(self, source: Source) -> float:
@@ -262,6 +264,7 @@ class Collector:
     def run(self) -> None:
         """Goes on until it is told to stop."""
         log.info("started, process %s: %s", os.getpid(), ", ".join(s.name for s in self.sources))
+        trouble = 0
         try:
             while not self.stopping:
                 try:
@@ -270,11 +273,18 @@ class Collector:
                     left = self.due_at(source) - self.clock()
                     if left <= 0:
                         self.ask(source)
+                        trouble = 0
                         continue
                 except sqlite3.Error as error:
-                    # A full disk, or a file somebody holds: nothing was half stored. Try again.
+                    # A full disk, or a file somebody holds: nothing was half stored. Try again,
+                    # ever less often: each try asks a website for something we can't keep.
+                    until = self.clock() + min(MINUTE << min(trouble, 6), HOUR)
+                    trouble += 1
                     log.error("the history can't be used right now: %s", error)
-                    left = MINUTE
+                    while not self.stopping and 0 < until - self.clock() <= HOUR:
+                        with self._leaving_allowed():
+                            self.sleep(min(until - self.clock(), NAP))
+                    continue
                 with self._leaving_allowed():
                     self.sleep(min(left, NAP))
         except StoppedError:

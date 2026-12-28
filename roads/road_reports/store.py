@@ -106,6 +106,9 @@ class Store:
             self.db.execute("PRAGMA journal_mode=WAL")
             # Every finished reading is on the disk before the next one starts.
             self.db.execute("PRAGMA synchronous=FULL")
+            # On a Mac "written" is not yet "on the disk". This asks for the real thing.
+            self.db.execute("PRAGMA fullfsync=ON")
+            self.db.execute("PRAGMA checkpoint_fullfsync=ON")
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
             if version not in (0, VERSION):
                 raise ValueError(f"{self.path} was written by another version ({version})")
@@ -251,8 +254,10 @@ class Store:
         return new
 
     @staticmethod
-    def _differs(old: Stored | None, report: Report, counts_time: bool) -> bool:
-        if old is None:
+    def _differs(old: Stored | None, report: Report, moment: int, counts_time: bool) -> bool:
+        # Read "later" than now: the clock was set back. `at` can't see that one from here, so what
+        # stands there now is stored again.
+        if old is None or old.since > moment:
             return True
         same = (report.kind, report.value, report.status, report.words)
         if same != (old.kind, old.value, old.status, old.words):
@@ -291,12 +296,12 @@ class Store:
                     out.nameless += 1
                     continue
                 listed.add(number)
-                if self._differs(before.get(number), report, counts_time):
+                if self._differs(before.get(number), report, moment, counts_time):
                     said = self._said(report.kind, report.status, report.words)
                     self._change(number, moment, report.time, report.value, said)
                     out.changed += 1
             for number, old in before.items():
-                if number not in listed and old.kind != scale.GONE:
+                if number not in listed and (old.kind != scale.GONE or old.since > moment):
                     said = self._said(scale.GONE, "", "")
                     self._change(number, moment, None, None, said)
                     out.gone += 1

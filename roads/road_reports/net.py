@@ -156,6 +156,11 @@ class Web:
                 raise ChangedError("the answer is far bigger than it ever was")
             if self._clock() - started > DEADLINE:
                 raise DownError("the answer came too slowly")
+        # The library says nothing when the line breaks in the middle, and half a page can look
+        # like a whole one.
+        told = answer.headers.get("Content-Length") or ""
+        if told.isdigit() and size < int(told):
+            raise DownError(f"the answer was cut off after {size} of {told} bytes")
         body = b"".join(parts)
         if answer.headers.get("Content-Encoding") == "gzip":
             try:

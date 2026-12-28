@@ -15,6 +15,7 @@ class Answer(io.BytesIO):
     def __init__(self, body: bytes, packed: bool = False) -> None:
         super().__init__(body)
         self.headers = {"Content-Encoding": "gzip"} if packed else {}
+        self.headers["Content-Length"] = str(len(body))
 
 
 class Opener:
@@ -77,6 +78,12 @@ class Asking(unittest.TestCase):
     def test_a_page_where_data_should_be(self) -> None:
         with self.assertRaisesRegex(ChangedError, "Sign in"):
             self.web(Answer(b"<html>Sign in</html>")).json("https://example.com/")
+
+    def test_half_an_answer_is_no_answer(self) -> None:
+        half = Answer(b"<p>Bare</p>")
+        half.headers["Content-Length"] = "5000"
+        with self.assertRaisesRegex(DownError, "cut off after 11 of 5000"):
+            self.web(half).get("https://example.com/")
 
     def test_only_https(self) -> None:
         with self.assertRaises(RefusedError):

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 from road_reports import collector as c
 from road_reports.collector import BusyError, Collector, only_one, wait_after
@@ -137,6 +139,31 @@ class Asking(FolderCase):
         worker.run()
         self.assertEqual(self.source.asked, 19)
         self.assertEqual(len(self.made.spans("made")), 1)
+
+    def test_a_full_disk_does_not_make_it_ask_all_the_time(self) -> None:
+        worker = self.worker()
+        self.source.say(**ROADS)
+        room = self.made.add
+
+        def add(*given: Any, **more: Any) -> Any:
+            if NOON + HOUR <= self.clock.now < NOON + 7 * HOUR:
+                raise sqlite3.OperationalError("database or disk is full")
+            return room(*given, **more)
+
+        def sleep(seconds: float) -> None:
+            self.clock.sleep(seconds)
+            if self.clock.now > NOON + 10 * HOUR:
+                worker.stop()
+
+        worker.sleep = sleep
+        self.made.add = add  # type: ignore[method-assign]
+        worker.run()
+        # 6 in the first hour, 11 in the six hours without room, then every 10 minutes again.
+        self.assertLess(self.source.asked, 6 + 12 + 6 * 4)
+        self.assertGreater(self.source.asked, 6 + 6 + 6 * 2)
+        spans = self.made.spans("made")
+        self.assertEqual({span.outcome for span in spans}, {"ok"})
+        self.assertEqual(len(spans), 2)  # so the hours without room are a gap one can see
 
 
 class OneCopy(FolderCase):

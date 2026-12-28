@@ -51,6 +51,15 @@ class History(FolderCase):
         store.add("s", reading(a=1, b=1), NOON + 1800)
         self.assertEqual(self.values(store, NOON + 1800), {"a": 1, "b": 1})
 
+    def test_a_clock_set_back_does_not_bring_old_values_back(self) -> None:
+        store = self.store()
+        store.add("s", reading(a=1, b=1), NOON)
+        store.add("s", reading(a=3), NOON + DAY)  # the clock was a day ahead
+        store.add("s", reading(a=3), NOON + 600)
+        self.assertEqual(self.values(store, NOON + 600), {"a": 3, "b": None})
+        store.add("s", reading(a=2, b=1), NOON + 1200)
+        self.assertEqual(self.values(store, NOON + 2 * DAY), {"a": 2, "b": 1})
+
     def test_a_newer_time_alone_is_stored_in_steps(self) -> None:
         store = self.store()
         store.add("s", reading(NOON, a=1, b=2), NOON)
@@ -107,6 +116,14 @@ class History(FolderCase):
         calls.counts = [("2026-01-24", "4", 19)]
         store.add("s", calls, NOON + DAY)
         self.assertEqual(store.db.execute("SELECT calls FROM counts").fetchall(), [(19,)])
+
+    def test_written_means_on_the_disk(self) -> None:
+        store = self.store()
+        told = {
+            name: store.db.execute(f"PRAGMA {name}").fetchone()[0]
+            for name in ("synchronous", "fullfsync", "checkpoint_fullfsync")
+        }
+        self.assertEqual(told, {"synchronous": 2, "fullfsync": 1, "checkpoint_fullfsync": 1})
 
     def test_reading_a_folder_without_a_history(self) -> None:
         with self.assertRaisesRegex(FileNotFoundError, "no history"):

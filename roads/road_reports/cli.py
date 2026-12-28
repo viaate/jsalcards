@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import sqlite3
 import sys
 import time
 import urllib.robotparser
@@ -177,3 +178,6 @@ def main(arguments: Sequence[str] | None = None) -> int:
         return 2
     except BrokenPipeError:
         return 0
+    except (OSError, sqlite3.Error) as error:
+        print(f"The folder can't be used right now: {error}", file=sys.stderr)
+        return 2
