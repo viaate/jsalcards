@@ -308,18 +308,6 @@ struct CardTeller {
         }
     }
 
-    /// The card as it is sent (Screens/LiveText.swift): a picture that stays as it is on a phone without the app, so
-    /// it says the time of what it shows, and nothing in it is still to come. `when` is that time, and `isPosted` whether it is
-    /// when a status was posted, which the card then has already.
-    func still(_ word: CardWord, when: ShownText?, isPosted: Bool) -> LiveCard {
-        let hill = sent(word, at: when)
-        let foot = isPosted ? nil : when
-        if case .waiting = word.kind {
-            return card(LiveCard.Says.plain(CardLines.nothing(on: link.day), about: day), foot: foot, hill: hill)
-        }
-        return card(says(word, isOld: true), foot: foot, hill: hill)
-    }
-
     func plain(_ line: ShownText, _ hill: CardHill) -> LiveCard {
         return card(LiveCard.Says.plain(line, about: nil), foot: nil, hill: hill)
     }

@@ -13,19 +13,33 @@ struct HowToText: View {
 
     var body: some View {
         LazyVGrid(columns: columns, spacing: 4) {
-            ForEach(Ruler.all) { ruler in
-                key("ruler-\(ruler.id)", "\(ruler.id)") { ruler.message }
-            }
-            ForEach(Made.all) { made in
-                key("still-\(made.id)", String(made.id.prefix(4))) { message(made, isLive: false) }
-            }
-            ForEach(Made.all) { made in
-                key("live-\(made.id)", "L " + made.id.prefix(3)) { message(made, isLive: true) }
+            ForEach(keys) { one in
+                key(one.id, one.name, one.message)
             }
         }
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .dynamicTypeSize(.large)
+    }
+
+    private struct Key: Identifiable {
+        let id: String
+        let name: String
+        let message: () -> MSMessage?
+    }
+
+    private var keys: [Key] {
+        var all: [Key] = []
+        for ruler in Ruler.all.prefix(1) {
+            all.append(Key(id: "ruler-\(ruler.id)", name: "\(ruler.id)", message: { ruler.message }))
+        }
+        for made in Made.all {
+            all.append(Key(id: "still-\(made.id)", name: String(made.id.prefix(5)), message: { message(made, isLive: false) }))
+        }
+        for made in Made.all where ["chance", "delayed", "closed"].contains(made.id) {
+            all.append(Key(id: "live-\(made.id)", name: "L " + made.id.prefix(3), message: { message(made, isLive: true) }))
+        }
+        return all
     }
 
     private func key(_ id: String, _ name: String, _ message: @escaping () -> MSMessage?) -> some View {

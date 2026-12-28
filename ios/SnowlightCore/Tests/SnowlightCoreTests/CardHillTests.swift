@@ -255,18 +255,19 @@ final class CardHillTests: XCTestCase {
         holds(try told("2027-01-11T22:03:00Z", settled: true, online: true, isMissing: true), ["Your school is no longer listed."])
     }
 
-    /// What is sent has its words whether or not its picture is shown, also of a school with no name.
+    /// What is sent has its words whether or not its picture is shown, also of a school with no name, and where no clock can tell when
+    /// it was so.
     func testWhatIsSentHasWordsWithoutItsPicture() throws {
         for name in ["Maple Street School", nil] {
             let now = try teller("2027-01-11T22:03:00Z", name: name)
             for kind in [CardWord.Kind.chance(0.41), try row(.closed), try row(.delayed, posted: nil), try row(.remote), try row(.earlyDismissal, posted: nil), .nothing, .waiting] {
-                let card = now.still(try word(kind, "2027-01-11T22:02:00Z"), when: nil, isPosted: false)
-                XCTAssertFalse(try XCTUnwrap(card.hill.word).drawnString.isEmpty)
-                XCTAssertFalse(try XCTUnwrap(card.hill.rows.first?.first).drawnString.isEmpty)
-                XCTAssertEqual(card.hill.name.drawnString, name ?? "Snowlight")
-                let line = CardLines.titled(name.map { ShownText($0) }, CardLines.said(kind, on: tuesday))
-                XCTAssertFalse(line.drawnString.isEmpty || line.drawnString.hasPrefix(":") || line.drawnString.hasSuffix(": "), line.drawnString)
-                XCTAssertEqual(CardLines.sentences([nil, AppWords.latestAt]).drawnString, "Latest at snowlightmap.com")
+                let picture = now.sent(try word(kind, "2027-01-11T22:02:00Z"), asOf: nil)
+                XCTAssertFalse(picture.word.drawnString.isEmpty)
+                XCTAssertEqual(plain(picture.day), "Tue, Jan 12")
+                XCTAssertEqual(picture.button.drawnString, "Tap to see it live")
+                XCTAssertEqual(picture.name.drawnString, name ?? "Snowlight")
+                let line = CardLines.told(name.map { ShownText($0) }, CardLines.said(kind, on: tuesday), nil)
+                XCTAssertFalse(line.drawnString.isEmpty || line.drawnString.hasPrefix(":") || line.drawnString.hasSuffix(": ") || line.drawnString.hasSuffix(" "), line.drawnString)
                 XCTAssertEqual(CardLines.sentences([line, nil], isClosed: true).drawnString, line.drawnString + ".")
             }
         }
@@ -299,20 +300,58 @@ final class CardHillTests: XCTestCase {
     /// It stays in a chat for good: it has the date and the time it was so, and no word that gets old.
     func testThePictureThatIsSentSaysNothingThatGetsOld() throws {
         let now = try teller("2027-01-11T22:03:00Z")
-        let time = ShownText("As of 5:02 PM")
-        let chance = now.sent(try word(.chance(0.41), "2027-01-11T22:02:00Z"), at: time)
-        XCTAssertEqual([chance.word, chance.day].compactMap { $0 }.map(plain), ["41", "Tue, Jan 12"])
-        XCTAssertEqual(rows(chance), ["Chance of no school", "As of 5:02 PM"])
-        XCTAssertTrue(plain(now.still(try word(.chance(0.41), "2027-01-11T22:02:00Z"), when: time, isPosted: false).spoken).hasSuffix("As of 5:02 PM."))
-        let late = now.sent(try word(try row(.delayed, shift: 120, clock: 600), "2027-01-12T10:49:00Z"), at: ShownText("Posted 5:42 AM"))
-        XCTAssertEqual(rows(late), ["Tue, Jan 12 · Starts at 10:00 AM", "Posted 5:42 AM"])
-        XCTAssertEqual(rows(now.sent(try word(.waiting, "2027-01-11T22:02:00Z"), at: time)), ["Tue, Jan 12 · No closing on file", "As of 5:02 PM"])
-        for kind in [CardWord.Kind.chance(0.41), try row(.closed), .nothing, .waiting] {
-            let hill = now.sent(try word(kind, "2027-01-11T22:02:00Z"), at: time)
-            let all = ([hill.word, hill.day].compactMap { $0 } + hill.rows.flatMap { $0 } + hill.line).map { plain($0).lowercased() }
-            XCTAssertFalse(all.contains { $0.contains("tomorrow") || $0.contains("today") || $0.contains("next") || $0.contains("live") }, "\(all)")
-            XCTAssertEqual(hill.rows.count, 2)
+        let time = ShownText("as of Mon 5:02 PM")
+        func says(_ kind: CardWord.Kind) throws -> [String] {
+            let picture = now.sent(try word(kind, "2027-01-11T22:02:00Z"), asOf: time)
+            return ([picture.day, picture.word] + [picture.sign].compactMap { $0 } + picture.lines).map(plain)
         }
+        XCTAssertEqual(try says(.chance(0.41)), ["Tue, Jan 12", "41", "%", "Chance of no school", "as of Mon 5:02 PM"])
+        XCTAssertEqual(try says(row(.closed)), ["Tue, Jan 12", "Closed", "as of Mon 5:02 PM"])
+        XCTAssertEqual(try says(row(.delayed, shift: 120, clock: 600)), ["Tue, Jan 12", "Delayed", "as of Mon 5:02 PM"])
+        XCTAssertEqual(try says(row(.remote)), ["Tue, Jan 12", "Remote", "as of Mon 5:02 PM"])
+        XCTAssertEqual(try says(row(.earlyDismissal, clock: 750)), ["Tue, Jan 12", "Early", "as of Mon 5:02 PM"])
+        for kind in [CardWord.Kind.nothing, .waiting] {
+            XCTAssertEqual(try says(kind), ["Tue, Jan 12", "Not posted", "No closing on file", "as of Mon 5:02 PM"])
+        }
+        for kind in [CardWord.Kind.chance(0.41), try row(.closed), try row(.delayed, shift: 120, clock: 600), .nothing, .waiting] {
+            let all = try says(kind).map { $0.lowercased() }
+            XCTAssertFalse(all.contains { $0.contains("tomorrow") || $0.contains("today") || $0.contains("next") || $0.contains("starts") }, "\(all)")
+        }
+        // Lit as the live card is: a closing whole, the highest chance not to its tip.
+        XCTAssertEqual(now.sent(try word(try row(.closed), "2027-01-11T22:02:00Z"), asOf: time).level, 1)
+        XCTAssertEqual(now.sent(try word(.chance(0.99), "2027-01-11T22:02:00Z"), asOf: time).level, mostOfAChance)
+        XCTAssertEqual(now.sent(try word(.nothing, "2027-01-11T22:02:00Z"), asOf: time).level, 0)
+    }
+
+    /// Everything on the picture stands inside what Messages shows of it, apart from each other and from the snowflake.
+    func testThePictureThatIsSentIsNotCut() {
+        let plan = SentPlan()
+        XCTAssertEqual([plan.hill.width, plan.hill.height], [plan.width, plan.height])
+        // A bubble is 293 points high at most, and this is what the lines under the picture take of it: one or two of the school's and
+        // the day, or three, and one more; at the standard text size, and in the larger one of the two sizes after the next.
+        for (words, largest) in [(53.3, 0.0), (71, 0), (89, 0), (89 * 1.25, 11)] {
+            let cut = max(0, (plan.height - (293.3 - words)) / 2)
+            XCTAssertLessThanOrEqual(cut, largest)
+            XCTAssertLessThan(cut, plan.nameAt - 0.4 * plan.nameSize)
+            XCTAssertLessThan(cut, plan.height - plan.button.y - plan.button.height)
+        }
+        // The name is beside Messages' own icon, which ends at 38 and lies over the picture's.
+        XCTAssertGreaterThan(plan.nameFrom, 38)
+        XCTAssertTrue(plan.icon.x >= 6 && plan.icon.y >= 6 && plan.icon.x + plan.icon.width <= 38 && plan.icon.y + plan.icon.height <= 30)
+        // From the top down: two lines of the name, the day, the big thing, two lines, the hill, the button.
+        XCTAssertLessThan(plan.nameAt + plan.nameStep + 0.5 * plan.nameSize, plan.dayAt - 0.72 * plan.lineSize)
+        XCTAssertLessThan(plan.dayAt + 0.02 * plan.lineSize, plan.bigAt - 0.72 * plan.numberSize)
+        XCTAssertLessThan(plan.bigAt, plan.linesAt[0] - 0.72 * plan.lineSize)
+        XCTAssertLessThan(plan.linesAt[0] + 0.2 * plan.lineSize, plan.linesAt[1] - 0.72 * plan.lineSize)
+        XCTAssertLessThan(plan.linesAt[1] + 0.25 * plan.lineSize, plan.hill.crest)
+        XCTAssertGreaterThan(plan.button.y, [0, plan.hill.middle, plan.width].map { plan.hill.hill(at: $0) }.max() ?? plan.height)
+        XCTAssertEqual(plan.button.x * 2 + plan.button.width, plan.width)
+        // The snowflake: all of it in the sky, under the name's one line, right of the words and left of the edge.
+        let flake = plan.hill.flake
+        XCTAssertGreaterThan(flake.map(\.y).min() ?? 0, plan.nameAt + plan.nameStep + 0.5 * plan.nameSize)
+        XCTAssertLessThan(flake.map(\.y).max() ?? plan.height, plan.hill.crest)
+        XCTAssertLessThan(flake.map(\.x).max() ?? plan.width, plan.width - 8)
+        XCTAssertGreaterThan(flake.map(\.x).min() ?? 0, plan.side + plan.room)
     }
 
     // The movement ----------------------------------------------------------------------------
@@ -463,25 +502,23 @@ final class CardHillTests: XCTestCase {
     func testTheCardHoldsAllOfIt() {
         for grown in [0.8, 1, 1.13, 1.27, 1.4, 1.67, 2, 2.4, 2.8, 3.27] {
             for wide in [200, 240, 255, 280, 324.0] {
-                for hasRows in [false, true] {
-                    let asked = CardPlan.height(width: wide, grown: grown, hasRows: hasRows)
-                    for high in [150, 220, 252, 262, asked.rounded(), asked, asked + 60] {
-                        let plan = CardPlan(width: wide, height: high, grown: grown, hasRows: hasRows)
-                        XCTAssertLessThanOrEqual(plan.height, high + 1.001)
-                        XCTAssertGreaterThanOrEqual(plan.height, min(high, asked) - asked * 0.1 - 1)
-                        // The icon the card draws itself ends before the name, on a card pressed low by a keyboard too.
-                        XCTAssertLessThan(35 * plan.iconShare, plan.nameFrom)
-                        XCTAssertEqual(18 * plan.iconShare, plan.nameAt, accuracy: 1e-9)
-                        let end = plan.lineAt + plan.lineStep + 0.25 * plan.lineSize
-                        XCTAssertLessThan(end, plan.height)
-                        XCTAssertGreaterThanOrEqual(plan.hill.top * plan.unit, plan.nameRoom)
-                        XCTAssertGreaterThanOrEqual(plan.nameRoom, 2.43 * plan.nameSize)
-                        XCTAssertLessThan(plan.bigAt - 0.72 * plan.numberSize, plan.lineAt)
-                        XCTAssertGreaterThan(plan.lineAt - plan.bigAt, 0.75 * plan.lineSize)
-                    }
-                    let own = CardPlan(width: wide, height: asked, grown: grown, hasRows: hasRows)
-                    XCTAssertEqual(own.height, asked, accuracy: 1e-6)
+                let asked = CardPlan.height(width: wide, grown: grown)
+                for high in [150, 220, 252, 262, asked.rounded(), asked, asked + 60] {
+                    let plan = CardPlan(width: wide, height: high, grown: grown)
+                    XCTAssertLessThanOrEqual(plan.height, high + 1.001)
+                    XCTAssertGreaterThanOrEqual(plan.height, min(high, asked) - asked * 0.1 - 1)
+                    // The icon the card draws itself ends before the name, on a card pressed low by a keyboard too.
+                    XCTAssertLessThan(35 * plan.iconShare, plan.nameFrom)
+                    XCTAssertEqual(18 * plan.iconShare, plan.nameAt, accuracy: 1e-9)
+                    let end = plan.lineAt + plan.lineStep + 0.25 * plan.lineSize
+                    XCTAssertLessThan(end, plan.height)
+                    XCTAssertGreaterThanOrEqual(plan.hill.top * plan.unit, plan.nameRoom)
+                    XCTAssertGreaterThanOrEqual(plan.nameRoom, 2.43 * plan.nameSize)
+                    XCTAssertLessThan(plan.bigAt - 0.72 * plan.numberSize, plan.lineAt)
+                    XCTAssertGreaterThan(plan.lineAt - plan.bigAt, 0.75 * plan.lineSize)
                 }
+                let own = CardPlan(width: wide, height: asked, grown: grown)
+                XCTAssertEqual(own.height, asked, accuracy: 1e-6)
             }
         }
         XCTAssertEqual(CardPlan.width(grown: 0.8), 240)
@@ -498,12 +535,10 @@ final class CardHillTests: XCTestCase {
         XCTAssertEqual(CardPlan.width(in: 200, grown: 1), 200)
         XCTAssertEqual(CardPlan.width(in: 280, grown: 3), 280)
         for (wide, high) in [(0, 0), (240, 0), (0, 262), (-1, 100), (Double.nan, Double.nan)] {
-            for hasRows in [false, true] {
-                let plan = CardPlan(width: wide, height: high, grown: 3, hasRows: hasRows)
-                XCTAssertEqual(plan.height, CardPlan.height(width: 240, grown: 1, hasRows: hasRows))
-                XCTAssertEqual(plan.wordSize, 59.9)
-                XCTAssertEqual(plan.hill.width * plan.unit, 240, accuracy: 1e-9)
-            }
+            let plan = CardPlan(width: wide, height: high, grown: 3)
+            XCTAssertEqual(plan.height, CardPlan.height(width: 240, grown: 1))
+            XCTAssertEqual(plan.wordSize, 59.9)
+            XCTAssertEqual(plan.hill.width * plan.unit, 240, accuracy: 1e-9)
         }
     }
 
@@ -539,6 +574,17 @@ final class CardHillTests: XCTestCase {
             XCTAssertGreaterThan(ratio(ink.small, ink.snow[2]), light == CardPlan.closing ? 3.8 : 4, "\(light)")
             // The big thing: 3 to 1.
             XCTAssertGreaterThan(ratio(ink.ink, ink.snow[1]), 3, "\(light)")
+            // The picture that is sent: white on its button, which stands out from the snow around it, and its lines in the sky as far
+            // down as the last of them is.
+            guard light != .out else {
+                continue
+            }
+            let plan = SentPlan()
+            let down = plan.linesAt[1] / plan.height / plan.skyEnd
+            XCTAssertGreaterThan(ratio(TokenColor(0xFFFFFF), SentPlan.button(light)), 4.5, "\(light)")
+            XCTAssertGreaterThan(ratio(SentPlan.button(light), ink.snow[2]), 3, "\(light)")
+            XCTAssertGreaterThan(ratio(ink.name, ink.sky[0].turned(to: ink.sky[1], down)), light == CardPlan.closing ? 3.8 : 4.5, "\(light)")
+            XCTAssertGreaterThan(ratio(ink.big, ink.sky[1]), 3, "\(light)")
         }
     }
 

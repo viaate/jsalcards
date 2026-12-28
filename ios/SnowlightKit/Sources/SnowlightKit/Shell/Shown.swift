@@ -327,11 +327,11 @@ func giveNoticeName(_ text: ShownText) -> String {
     text.drawnString
 }
 
-/// Gives a live update's message the words of a `LiveText`: under the picture, the school with what is true of the day,
-/// then when it was so and where the latest is; in the list of chats, the same; and for VoiceOver, the card's own line.
+/// Gives a live update's message the words of a `LiveText`: under the picture, the school with what was true of the day and when,
+/// then how to have it live; in the list of chats, the first of these; and for VoiceOver, all of it.
 func giveCardWords(to message: MSMessage, _ layout: MSMessageTemplateLayout, from text: LiveText) {
     layout.caption = text.line.drawnString
-    layout.subcaption = text.latest.drawnString
+    layout.subcaption = text.offer.drawnString
     message.summaryText = text.summary.drawnString
-    message.accessibilityLabel = text.card.spoken.drawnString
+    message.accessibilityLabel = text.spoken.drawnString
 }

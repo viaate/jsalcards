@@ -30,7 +30,7 @@ jobs:
     env:
       SYSTEM: ${{ matrix.system }}
       PHONES: ${{ matrix.phones }}
-      TESTS: testARulers testBTheStandIn testCWithoutTheApp
+      TESTS: testBTheStandIn testDSizes testCWithoutTheApp
       XCODEGEN_VERSION: "2.46.0"
       XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
     steps:

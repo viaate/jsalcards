@@ -157,7 +157,7 @@ final class CardProof: XCTestCase {
     }
 
     private func begin() {
-        messages.terminate()
+        ask("stop/messages")
         sleep(2)
         messages.activate()
         if !messages.wait(for: .runningForeground, timeout: 60) { messages.activate() }
@@ -185,36 +185,59 @@ final class CardProof: XCTestCase {
         dump("ruler-receiver-end")
     }
 
-    /// The text of the app as its stand-in alone, on both sides, in the light and in the dark, and with the largest text.
-    func testBTheStandIn() throws {
-        begin()
+    /// Both sides have written, so that neither is a stranger to the other.
+    private func greet() {
         openChat(sender)
         write("is there school tomorrow")
-        put("still-chance", "still-in-the-field")
-        put("still-delayed")
+        back()
+        openChat(receiver)
+        write("not sure yet")
+        back()
+        openChat(sender)
+    }
+
+    /// The text of the app as its stand-in alone, on both sides, in the light and in the dark.
+    func testBTheStandIn() throws {
+        begin()
+        greet()
+        put("still-delayed", "still-in-the-field")
         put("still-closed")
-        put("still-nothing")
-        put("still-long")
-        put("still-morning")
+        put("still-chance")
         closeOurs()
-        roll("still-sender", 6)
+        ask("shot/chat-three")
+        for one in ["early", "remote", "nothing", "long", "longchance", "morning", "most", "least"] { put("still-\(one)") }
+        closeOurs()
+        roll("still-sender", 9)
         back()
         sleep(2)
         dump("still-chats")
         openChat(receiver)
         sleep(6)
-        roll("still-receiver", 6)
+        roll("still-receiver", 5)
         dump("still-receiver-end")
+    }
+
+    /// The same in the dark and with larger text.
+    func testDSizes() throws {
+        begin()
+        openChat(sender)
+        put("still-delayed")
+        put("still-chance")
+        put("still-closed")
+        closeOurs()
         ask("ui/appearance/dark")
-        sleep(3)
-        ask("shot/still-receiver-dark")
+        sleep(4)
+        roll("dark", 2)
         ask("ui/appearance/light")
-        ask("ui/content_size/accessibility-extra-extra-extra-large")
-        sleep(3)
-        back()
-        openChat(receiver)
-        sleep(6)
-        roll("still-receiver-largest", 4)
+        for size in ["extra-small", "extra-extra-large", "extra-extra-extra-large", "accessibility-large", "accessibility-extra-extra-extra-large"] {
+            ask("ui/content_size/\(size)")
+            sleep(3)
+            back()
+            sleep(1)
+            openChat(sender)
+            sleep(5)
+            roll("size-\(size)", 3)
+        }
         ask("ui/content_size/large")
         sleep(3)
     }
@@ -224,9 +247,9 @@ final class CardProof: XCTestCase {
     func testCWithoutTheApp() throws {
         begin()
         openChat(sender)
-        write("is there school tomorrow")
         put("live-chance")
         put("live-delayed", "live-in-the-field")
+        put("live-closed")
         closeOurs()
         ask("shot/live-sender")
         back()
@@ -241,6 +264,16 @@ final class CardProof: XCTestCase {
         sleep(6)
         ask("shot/without-receiver")
         dump("without-receiver")
+        roll("without-receiver", 3)
+        back()
+        openChat(sender)
+        sleep(5)
+        roll("without-sender", 2)
+        back()
+        openChat(receiver)
+        sleep(4)
+        let offer = messages.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Get Snowlight' AND NOT label CONTAINS 'live updates'"))
+        print("PROOF not balloons but offers: \(offer.count)")
         let balloons = messages.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Snowlight' OR label CONTAINS 'Maple Street'"))
         print("PROOF balloons: \(balloons.count)")
         if balloons.count > 0 {

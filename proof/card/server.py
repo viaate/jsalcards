@@ -24,6 +24,8 @@ class Handler(BaseHTTPRequestHandler):
         elif parts[0] == "without":
             # From here on this is the phone of somebody who does not have the app.
             done = simctl("uninstall", PHONE, APP, wait=60)
+        elif parts[0] == "stop":
+            done = simctl("terminate", PHONE, "com.apple.MobileSMS")
         elif parts[0] == "ui" and parts[1] in ("appearance", "content_size") and parts[2].replace("-", "").isalpha():
             done = simctl("ui", PHONE, parts[1], parts[2])
         self.send_response(200 if done else 404)
