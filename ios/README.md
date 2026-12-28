@@ -3758,8 +3758,10 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
 - *The app's own, where the site has nothing to copy.* **One closed school alone by day**: the site's flat steps leave next to nothing of it over
   the whole country, so there it has a small round mark from far out, which gives way as its light gets as big (zoom 5.5 to 9). The
   shader looks at the light on four sides of the school, so in a town or a storm there is none. **Tomorrow's chances**: the site
-  draws no such map. Each step has its color from the key, a low one gets no brighter than that however many schools have it,
-  and what is posted covers the chances under it, or a closed school's blue would be mixed with their green.
+  draws no such map. Each step has its color from the key and gives light as a status of that color would (a low one twice that, or
+  one school of it would not be found), and however many schools have it, a step stays below the next. The first try gave every
+  step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.
+  What is posted covers the chances under it, or a closed school's blue would be mixed with their green.
 - MEASURED-HERE
 
 **The circles, where there is no light.** They are the engine's own, two layers of each style (`lights-halo`, `lights-dot`),

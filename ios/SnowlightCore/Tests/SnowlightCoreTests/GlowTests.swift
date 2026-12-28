@@ -168,10 +168,15 @@ final class GlowTests: XCTestCase {
         XCTAssertTrue(frame(10.7, .pale).hasMarks && frame(10.7, .pale).hasLight)
         XCTAssertFalse(frame(11, .pale).hasLight)
         XCTAssertTrue(frame(11, .dark).hasLight)
-        // A low chance's light is never brighter than its color in the key.
-        let low = GlowColor(0x1F5D57)
-        XCTAssertEqual(GlowLook(.dark, .chances).most.x, Float(low.luminance))
-        XCTAssertEqual(GlowLook(.dark, .chances).colors.first, low)
+        // Each step of a chance has its color of the key, and stays below the next one: one school's light, and a crowd's.
+        let chances = GlowLook(.dark, .chances)
+        XCTAssertEqual(chances.colors.first, GlowColor(0x1F5D57))
+        XCTAssertTrue(chances.most.x < chances.most.y && chances.most.y < chances.most.z)
+        let weights = SIMD3<Double>(GlowNumbers.luma[0], GlowNumbers.luma[1], GlowNumbers.luma[2])
+        let one = chances.lights.map { ($0 * weights).sum() }
+        XCTAssertTrue(one[0] < one[1] && one[1] < one[2])
+        // By day only the color says the step: all reach as far as a closed school's.
+        XCTAssertEqual(GlowLook(.pale, .chances).lights, [SIMD3<Double>](repeating: GlowLook(.pale, .lights).lights[0], count: 4))
         XCTAssertGreaterThan(GlowLook(.dark, .lights, overChances: true).lineGray, GlowLook(.dark, .lights).lineGray)
         // Posted closings hide the chances they are laid over.
         XCTAssertTrue(GlowLook(.dark, .lights, overChances: true).isOver && !GlowLook(.dark, .lights).isOver)
