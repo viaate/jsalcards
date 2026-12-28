@@ -16,6 +16,7 @@ import { buildPages } from '../src/pages/build';
 import type { PagesSummary, RawInputs } from '../src/pages/build';
 import { ACCOUNTS, LOGO_PATH } from '../src/pages/about';
 import type { ChangesFile } from '../src/pages/changes';
+import { LIST_GAP, PAGE_CSS } from '../src/pages/render';
 import { SITE } from '../src/pages/slug';
 import { NO_FIXES, detailsIndex, meta, shard } from './fixtures/school-pages';
 
@@ -191,6 +192,23 @@ describe('the page /about/ (src/pages/about.ts)', () => {
       'schools/mo/index.html',
     ]);
     expect(files.get('llms.txt')).toContain(`](${SITE}/about/)`);
+  });
+
+  it('gives the lists’ fourth link its space on the lists, so no school’s page changes for it', () => {
+    const { files } = build();
+    const footers = new Map(
+      [...files]
+        .filter(([name]) => name.endsWith('/index.html'))
+        .map(([name, text]) => [name, /<footer[^>]*>/u.exec(text)?.[0]]),
+    );
+    const lists = [PAGE, 'schools/index.html', 'schools/ks/index.html', 'schools/mo/index.html'];
+    for (const [name, footer] of footers) {
+      expect(footer, name).toBe(
+        lists.includes(name) ? `<footer style="gap:${LIST_GAP}">` : '<footer>',
+      );
+    }
+    // The shared sheet, whose name is on every page, has no word of it.
+    expect(PAGE_CSS).not.toContain(LIST_GAP);
   });
 
   it('is dated only when its words or its count of schools changed', () => {

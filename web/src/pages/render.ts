@@ -302,6 +302,13 @@ function link(path: string, text: string): string {
 export const CRAWLERS =
   '/bot|crawl|spider|slurp|google|bing|gpt|claude|anthropic|perplexity|duckduck|yandex|baidu|meta-external/i';
 
+/**
+ * The space between the four links at the foot of a list, so all are on one line on a phone. Said
+ * on the list itself: the shared sheet's name is made from its bytes and stands on every page, so
+ * a rule for the lists alone would change all 136,000 school and district pages.
+ */
+export const LIST_GAP = '0 clamp(8px,25vw - 84px,24px)';
+
 /** A whole page. `css` is the shared style sheet's address. */
 export function page(frame: Frame, css: string): string {
   const url = escapeHtml(`${SITE}${frame.path}`);
@@ -340,7 +347,7 @@ export function page(frame: Frame, css: string): string {
         `<main${frame.app === undefined ? ' class="list"' : ''}${frame.live?.attributes ?? ''}>${frame.body}</main>`,
         // The style sheet sets a list's footer apart; a school's and a district's page has dots.
         // A list's leads to /about/ too; the 136,000 other pages leave it out, for the bytes.
-        `<footer>${[
+        `<footer${frame.app === undefined ? ` style="gap:${LIST_GAP}"` : ''}>${[
           link(INDEX_PATH, pagesCopy.schoolsByState),
           link('/', pagesCopy.liveMap),
           ...(frame.app === undefined ? [link(ABOUT_PATH, copy.nav.about)] : []),
@@ -1096,7 +1103,7 @@ details details{margin-left:16px}
 summary:focus-visible{outline:0}
 .rows a:focus-visible,summary:focus-visible>span{outline:2px solid #fff;outline-offset:-2px}
 footer{margin-top:32px;padding-top:4px;border-top:1px solid #333;font-size:14px;color:#bbb}
-.list+footer{display:flex;flex-wrap:wrap;gap:0 clamp(8px,25vw - 84px,24px)}
+.list+footer{display:flex;flex-wrap:wrap;gap:0 clamp(8px,12vw - 30px,24px)}
 .list+footer a{color:#bbb;text-decoration:none}
 @media(hover:hover){.rows a:hover,summary>span:hover{background:#111}nav a:hover,footer a:hover{color:#fff}}
 `;
