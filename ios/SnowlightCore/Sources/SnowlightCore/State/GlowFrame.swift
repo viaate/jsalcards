@@ -63,13 +63,13 @@ public struct GlowLook: Equatable, Sendable {
             lights = colors.map { $0.light }
             most = SIMD4(repeating: Float(GlowNumbers.peak))
             // Laid on thin over the chances' own color, a status' would not be told.
-            tones = overChances ? GlowLook.chanceTones : GlowNumbers.tones
+            tones = overChances ? GlowLook.overTones : GlowNumbers.tones
             // By day the site's steps fall where the night's light would, whatever its lines' color.
             lineGray = own.isFlat ? GlowNumbers.lineGray : max(own.lineGray / 255, overChances ? GlowLook.chanceGray : 0)
         case .chances:
-            // The app's own: the site draws no chances. One school's light is as easy to find as a closed one's, whatever its
-            // step, and a low step's gets no brighter than its color in the key, however many schools have it, so that a whole
-            // state of low chances is not taken for a storm.
+            // The app's own: the site draws no chances. Each step's light is its color's own, as a status' is, and a low one's
+            // twice that, or one school of it would not be found. However many schools have it, a step stays below the next one,
+            // so that a whole state of low chances is not taken for a storm.
             let steps = [Token.chanceLo, .chance, .chanceInk].map { token -> GlowColor in
                 let pair = Tokens.pair(token)
                 let color = look == .dark ? pair.dark : pair.light
@@ -77,15 +77,16 @@ public struct GlowLook: Equatable, Sendable {
             }
             colors = steps + [steps[2]]
             // By day a light's strength only says how far its step reaches, so there all have a closed school's.
-            lights = own.isFlat ? colors.map { _ in GlowColor(own.status[0]).light } : colors.map { $0.light / $0.light.max() }
-            most = SIMD4(Float(steps[0].luminance), Float(steps[1].luminance), Float(GlowNumbers.peak), Float(GlowNumbers.peak))
+            lights = own.isFlat ? colors.map { _ in GlowColor(own.status[0]).light } : [2 * colors[0].light] + colors[1...].map { $0.light }
+            most = SIMD4(0.2, 0.5, Float(GlowNumbers.peak), Float(GlowNumbers.peak))
             // By day the color itself says the step, and a pale one laid on thin would not be seen.
             tones = GlowLook.chanceTones
             lineGray = own.isFlat ? GlowNumbers.lineGray : own.lineGray / 255
         }
     }
 
-    private static let chanceTones = [0.7, 0.85, 0.92]
+    private static let chanceTones = [0.55, 0.72, 0.92]
+    private static let overTones = [0.7, 0.85, 0.92]
     private static let chanceGray = 0.4
 }
 

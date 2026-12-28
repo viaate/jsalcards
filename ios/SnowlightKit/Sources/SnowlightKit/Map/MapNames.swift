@@ -65,6 +65,10 @@ enum MapNames {
     /// Every school's dot (row 7): the source and its layer, both of this name, and the layer right over it.
     static let everySchool = "school-dust"
     static let overEverySchool = "school-light"
+    /// The archive's dots, the last plain ones, and the app's own layer right over them that covers the lit schools'
+    /// (Map/MapGlow.swift): it has the name of their source, which no layer of the style has.
+    static let archiveDots = "school-dots"
+    static let covers = "schools"
     /// The property of a point of either that says its light: the closings file's code, 0 to 3,
     /// or another number for none.
     static let light = "light"

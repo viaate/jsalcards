@@ -3600,7 +3600,9 @@ or leaves early today, in both looks: a strip of it over the school's page, and 
 | `Screens/MapLive.swift`, `Words/MapWords.swift`, `State/MapBands.swift` | what the live files put on the map (`mapLive(_:)`): the lit schools status by status, the key's counts, the pill's words, the chosen school's place and light, and the next instant any of it changes; the map's words; every length |
 | `Map/MapFeed.swift` | reads the places through the site's list of files, makes the model again when a file, the school or the connection changes or a clock turns, makes the one map, says what it shows, and counts the schools around the home school |
 | `Map/MapHost.swift`, `Map/MapStyles.swift`, `Map/MapEngine.swift` | one map view and what it is set to; the style with the real addresses in it; how the engine reaches the network (rule 5) |
-| `State/LightCrowd.swift` | how many lights stand near each light, by which the styles draw it out from zoom 6 |
+| `Map/MapGlow.swift`, `Map/GlowPainter.swift`, `Map/Glow/` | the lights: the site's own light, drawn by the phone's graphics in a layer of the app's own, and the one switch between it and the circles; what one frame of it does; its shaders and their numbers ("The lights are the site's own light" below) |
+| `State/GlowNumbers.swift`, `State/GlowCurves.swift`, `State/GlowPoints.swift`, `State/GlowRegion.swift`, `State/GlowFrame.swift` | that light's numbers, taken out of the site's code; its sizes and strengths by zoom; the lit schools packed for the graphics; the part of the picture that is lit; and what a frame hands the shaders |
+| `State/LightCrowd.swift` | how many lights stand near each light, by which the circles are drawn out from zoom 6, where there is no light |
 | `Map/SchoolDots.swift` | every school's dot from zoom 5 in, from the places the app holds |
 | `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
 | `Screens/MapZoomed.swift` | where the pins of the schools found stand over the country behind a panel once a tap has zoomed it in |
@@ -3709,14 +3711,62 @@ or leaves early today, in both looks: a strip of it over the school's page, and 
   map, where it runs on under the system's side controls to the window's foot, and on the open Duo,
   where it fills the window.
 - No work over the schools is done on the main thread, which is handed the finished model; and the
-  lights are a few dozen shapes, one for each status and each number of lights near, never an object a school. On Linux, a made-up directory
+  lights are packed there too and handed over as one piece of memory, 32 bytes a school, never an object a school. On Linux, a made-up directory
   of 100,000 schools with 20,000 of them listed takes the sorting and counting well under a second
   (`MapLiveTests`).
 - The engine reads the style it is made with before its view is handed back, so before it has a
   delegate to tell (MapLibre 7.1.0, `setStyleJSON:` and `Style::Impl::loadJSON`). A host therefore
   fills the lights and the marker itself once the view is made, and again at each later style.
 
-**One light alone is as easy to find as on the site, and a storm is still a field of lights.** Over the whole country the
+**The lights are the site's own light.** On the site a storm is light: thousands of schools add up to a soft field with
+bright hearts, and the state lines stay in sight. The engine's circles lie over each other as paint does, and however they
+were sized a storm of them was a flat, loud patch. So the app draws the light as the site does (`web/src/map/glow/`), with the
+phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLayer`):
+
+1. *Gathered*: every lit school's light is added to a picture of four numbers a pixel, one a status, each able to hold far more
+   than a screen shows (`rgba16Float`), at two pixels a point at most. Each school is one point of one draw call.
+2. *Spread*: that picture is halved up to seven times and added back from the smallest up, which is the wide soft glow; and on
+   the way a blur makes one field of a town's schools and lifts one school alone to where it can be found.
+3. *Laid on the map* in one draw over the whole screen, where the four numbers become one color, a pile of them brighter ever
+   more slowly and never past its status's own color. By night the light is added to the map, so what lies under it stays in
+   sight; by day it is ink in three flat steps with a soft edge, which keeps off the sea and the ground beyond the country.
+4. From zoom 10.5 each school has its mark, in the site's four shapes: closed is a disc, delayed a ring, remote a diamond, early
+   half a disc.
+
+- *No number of it is typed by hand.* `tools/export-glow.mjs` takes them out of the site's code, into `State/GlowNumbers.swift` for the
+  sums and `Map/Glow/numbers.msl` for the shaders. The sums are the site's, held to its answers at every zoom by the golden family
+  `map-glow` (`GlowTests`). The shaders are written again after the site's, and no script can say that two of them draw the same: the
+  tool holds the sha256 of the site's, so that a change there fails `tools/map-check.sh` until someone has looked. It also
+  holds the structs of the shaders to those of the core, field by field.
+- *When in a frame.* The engine draws the map in one pass, and inside a pass no other can be opened. But it asks such a layer
+  twice: before that pass (`preDraw`), when its command buffer is there with nothing open on it, and inside (`draw`). So the light is
+  gathered and spread in passes of the engine's own buffer at the first call and laid on the map at the second. One buffer, so the
+  light always has the camera of its own frame and nothing waits, and the simulator and an iPhone go the same way
+  (`render_custom_layer.cpp`, `renderer_impl.cpp` at 7.1.0). After a layer's `draw` the engine sets all it had set again.
+- *The shaders are text in the app's bundle*, compiled by the phone the first time a map is made, off the main thread. Compiled
+  with the app they would need Xcode's Metal toolchain, which is a download of its own since Xcode 26 and is on no free runner for certain.
+- *Where it lies*: right over the circles' place in each style, as on the site: over the roads and the plain dots, under the names of streets
+  and places; by day under the state lines as well. A lit school's own plain dot is covered, since the site draws none there; a second small
+  layer does that right over the dots. Covered from the light's own layer, a city's name under a storm had a hole at every school.
+- *What it costs*: the pictures are made once for a size of the map and kept, nothing is made in a frame, and one that shows the
+  same lights from the same camera lays the light it has. At rest no frame is asked for. A school that has just closed comes in with
+  the site's one pulse of 1.6 seconds, during which frames are; none for a person who asked for less motion, and none for what was
+  lit when the map was opened. When the phone needs the room, and when the app is not seen, the pictures are given back.
+- *The way back* are the circles below. Where the graphics refuse one of the programs or have no room for the pictures, `MapGlow.choose`
+  shows them instead: the one switch, in one place. While the programs are being made neither is drawn; after two seconds of that
+  the circles are, until the light is there.
+- *The app's own, where the site has nothing to copy.* **One closed school alone by day**: the site's flat steps leave next to nothing of it over
+  the whole country, so there it has a small round mark from far out, which gives way as its light gets as big (zoom 5.5 to 9). The
+  shader looks at the light on four sides of the school, so in a town or a storm there is none. **Tomorrow's chances**: the site
+  draws no such map. Each step has its color from the key and gives light as a status of that color would (a low one twice that, or
+  one school of it would not be found), and however many schools have it, a step stays below the next. The first try gave every
+  step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.
+  What is posted covers the chances under it, or a closed school's blue would be mixed with their green.
+- MEASURED-HERE
+
+**The circles, where there is no light.** They are the engine's own, two layers of each style (`lights-halo`, `lights-dot`),
+hidden and their source empty while the light is drawn. Until Dec 28, 2026 they were what everybody saw, and what follows is how
+they were made to be as near the site as circles come. Over the whole country the
 site draws a lone closed school as a soft glow some 5 points wide. The app's was a point half as wide there, with a fifth of
 its light: hard to find once no other dot was on the map. A glow as wide for every light would have made a storm one blot, since
 the engine lays circles over each other where the site adds light up and then tones it down.
@@ -3813,7 +3863,7 @@ has slowed to 128 kbit/s.
 
 **How it differs from the drawing.** The credit, which the map's data asks for, is one line over the row, and that line is the button that opens its four links. The pill and the key each take a second line where one has no room for
 their words, and the buttons then stand below the pill's second. Every light on the map is a
-round one in its status's color: the four shapes are the key's. The quiet rings of a later day's
+round one in its status's color until the streets are near, and has its status's shape from there (zoom 10.5), as on the site. The quiet rings of a later day's
 closings, the states' names and the schools' names are not drawn. With the panel down the chosen school has its marker alone, since the row says its name and its day.
 
 **The layers button** opens iOS's own menu: "Closings today", ticked at every start, or "Chance for tomorrow"; and "Roads", on at every start.
@@ -4166,6 +4216,7 @@ shape.
 | `map-view` (M3) | `viewLimits` (R36: with `near`, a school in place of the visitor, too), `constrainView`, `lngFromMercatorX`, `latFromMercatorY`, for the windows of `tools/map-windows.json` | 372 |
 | `map-tap` (R38) | `tapAction`, with `drillView`'s camera held to the window's limits by `constrainView`, for a finger over sixteen scenes of lights and dots at ten zooms on three windows; the sizes of the marks, which `school-taps.ts` asks of the modules that draw the site's, are the app's own | 484 |
 | `map-lights` (R36) | `parsePoints`; `lightAndSee`, `countStatuses` and `shownDays` over the shared closings and predictions files and changed copies, at the hours a clock turns; `mapDays`' line and the named zones of `planFor`, whose lines are restated (printed with their sha256, and stopped on if the site's change) | 158 |
+| `map-glow` | the site's light: `glowStyleAtZoom`, `kernelUniforms`, `bloomPlan`, `denseShareAt`, `fieldPeak` and `fieldReachPx` from zoom 1.9 past the last street zoom, on every stop of the site's curves and between them, on four sizes of map; where the blur runs (`targetBox`, `levelBox`, `blurBoxes`); the packing (`packPoints`); and the size of the picture the light is gathered on, whose lines are restated (held as those of `map-lights` are) | 147 |
 | `newer` (route, 1c) | `newerClosings`, `newerPredictions` (pairs of stamped files), the pace (`LIVE_POLL_MS`, `LIVE_READ_TIMEOUT_MS`, `LIVE_SIDE_POLL_MS`, `PREDICTIONS_READ_TIMEOUT_MS`, `SEASON_READ_MS`), and `turnTimer`'s wait (the site's own timer, `setTimeout` a stand-in that notes the wait) | 85 |
 | `school-chance` (route, 1b; 6) | `schoolView`, `schoolLines`' `decided`, `nearbyTurn`, `nextTurn`, `latestZone`, with watchSchool's own lines restated (which chances it reads, the outlook, the school's zone, its status, the zones of the schools nearby, its view, its next turn; each printed with its sha256 and stopped on if the site's lines change), over the four tour fixtures, by the examples predictions file and by none, and `tour-chance` by D1's file (step 6) | 226 |
 | `school-states` (route, 9; 12 to 14) | `schoolView` as watchSchool shows it, as `school-chance` restates it: its status lines whole, its chance, its `waitLine`, its season line, the map's day and the school's light, over the tour fixtures of My School's other states at their own moments and over a sweep of two days, and over changed copies of `tour-nothing` for when the next chance shows (`waitsForNextDay`), round a weekend and round each break | 119 |
@@ -4213,18 +4264,18 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 4,674,813 bytes in 39 files (the
+both together. The golden folder is 5,323,722 bytes in 41 files (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
 R36's families came; no file over 700 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
 each family it writes: `chance-view` 60,000, `chance-details` 420,000 (255,000 until it had the day after a
 closing by its forecast high, the watches and the days after days off), `school-chance` 40,000,
-`school-states` 60,000, `next-chance` 135,000, `late-alert` 115,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-tap` 70,000, `school-share` 60,000, `share-card` 170,000, `search`
+`school-states` 60,000, `next-chance` 135,000, `late-alert` 115,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-glow` 160,000, `map-tap` 70,000, `school-share` 60,000, `share-card` 170,000, `search`
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (33 today, raised by who checked a day said in new words, by the share card's picture, by why a Missouri or Kentucky day starts lower, by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
-snow line beside a night chart, by the clocks of the schools nearby, and by the night beside a posted day and the season file's days) and
+the app's rules version (36 today, raised by who checked a day said in new words, by the share card's picture, by why a Missouri or Kentucky day starts lower, by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
+snow line beside a night chart, by the clocks of the schools nearby, by the night beside a posted day and the season file's days, and by the light of the map's schools) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).

@@ -56,6 +56,10 @@ code=0
 say "the points of the tour's lights pictures ended with $code (0: all hold)"
 cat "$OUT_DIR/pixels.txt"
 
+say "the app's painter on the Mac's own graphics"
+bash proof/dots/native.sh
+grep -E "graphics:|REFUSED|NOT|ms, 95|the pictures|SAY" "$OUT_DIR/native/said.txt" >> "$OUT_DIR/said.txt"
+
 code=0
 perl -e 'alarm shift; exec @ARGV or die' 1200 swift test --package-path ios/SnowlightCore --filter 'GlowTests|MapLiveTests|MapTapTests' > "$OUT_DIR/logs/core.txt" 2>&1 || code=$?
 say "the core tests of the lights, the dots and the taps ended with $code"

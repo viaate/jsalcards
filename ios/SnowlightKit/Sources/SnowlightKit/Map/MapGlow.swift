@@ -3,9 +3,11 @@
 // place (`choose`), and there is always one, but for the moment the programs take to be made: then neither, and the
 // circles after all where that moment gets long.
 //
-// The layer stands right over the circles' own, which is where the site has its light in each look: by night over the
-// lines and the country's names, by day under them, and in both over the roads and under the names of streets and places. It
-// belongs to a style as every layer does, so each style loaded gets one of its own; the painter stays.
+// The light's layer stands right over the circles' own, which is where the site has its light in each look: by night over the
+// lines and the country's names, by day under them, and in both over the roads and under the names of streets and places. A
+// second one lies right over the plain dots and covers those of the lit schools: covered from the light's own layer, by night a
+// city's name would have a hole at every school. Both belong to a style as every layer does, so each style loaded gets its own;
+// the painter stays.
 //
 // A map at rest asks for no frame. New lights ask for one, and a school that has just closed for those of its one pulse, which
 // a person who asked for less motion is not shown.
@@ -53,6 +55,19 @@ final class GlowLayer: MLNCustomStyleLayer {
     }
 }
 
+/// The layer that covers the lit schools' plain dots, right over those: the site leaves them out. What it covers was gathered
+/// for the light's own layer, for which the engine asks before it draws any.
+final class GlowCovers: MLNCustomStyleLayer {
+    var painter: GlowPainter?
+
+    override func draw(in mapView: MLNMapView, with context: MLNStyleLayerDrawingContext) {
+        guard let painter = painter, let encoder = renderEncoder, let picture = renderPassDesc?.colorAttachments[0].texture else {
+            return
+        }
+        painter.cover(with: encoder, width: picture.width, height: picture.height)
+    }
+}
+
 /// What the map's lights are drawn with, and what they are.
 final class MapGlow {
     private enum Stand {
@@ -71,6 +86,7 @@ final class MapGlow {
     /// The style now loaded, and the light's layer in it.
     private weak var style: MLNStyle?
     private var layer: GlowLayer?
+    private var covers: GlowCovers?
     private var live = MapLive.empty
     /// The schools lit last, against which a new one is told.
     private var lit: GlowLit?
@@ -211,10 +227,11 @@ final class MapGlow {
         }
     }
 
-    /// Another style is loaded: its light's layer goes in, and it draws what the one before drew.
+    /// Another style is loaded: its light's layers go in, and they draw what the ones before drew.
     func dress(_ style: MLNStyle, look: MapLook) {
         self.style = style
         layer = nil
+        covers = nil
         if let own = style.layer(withIdentifier: MapNames.lights) as? GlowLayer {
             layer = own
         } else if let painter = painter, let over = MapNames.circles.last.flatMap({ style.layer(withIdentifier: $0) }) {
@@ -223,6 +240,14 @@ final class MapGlow {
             layer.look = look
             style.insertLayer(layer, above: over)
             self.layer = layer
+        }
+        if let own = style.layer(withIdentifier: MapNames.covers) as? GlowCovers {
+            covers = own
+        } else if let painter = painter, let dots = style.layer(withIdentifier: MapNames.archiveDots) {
+            let covers = GlowCovers(identifier: MapNames.covers)
+            covers.painter = painter
+            style.insertLayer(covers, above: dots)
+            self.covers = covers
         }
         choose()
     }
@@ -254,6 +279,7 @@ final class MapGlow {
         } else {
             layer?.isVisible = false
         }
+        covers?.isVisible = layer?.isVisible == true
         layer?.setNeedsDisplay()
         #if DEBUG
         Tour.noteMapLights(circles: circles, light: layer?.isVisible == true)

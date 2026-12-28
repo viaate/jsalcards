@@ -268,6 +268,8 @@ final class GlowPainter {
     func show(_ plates: [GlowPlate], stillFrom: Double) {
         self.plates = plates
         self.stillFrom = stillFrom
+        // The pictures of a map of chances are some twenty megabytes, and no use once that map is turned off.
+        canvases = canvases.filter { kept in plates.contains { plate in plate.sheet.kind == kept.key } }
     }
 
     /// Whether the next frame is another one, with the map at rest.
@@ -395,40 +397,64 @@ final class GlowPainter {
 
     // Inside the map's own pass ----------------------------------------------------------------------------------------------------
 
-    /// Lays the light gathered for this frame on the map, whose picture is so many pixels wide and high.
-    func lay(with encoder: any MTLRenderCommandEncoder, width: Int, height: Int) {
-        guard let works = works, plates.contains(where: { $0.frame != nil }) else {
-            return
-        }
-        let now: Double = self.now
-        let pulses: Bool = self.pulses && now < stillFrom
-        encoder.setCullMode(.none)
-        encoder.setTriangleFillMode(.fill)
-        encoder.setDepthStencilState(works.through)
-        encoder.setScissorRect(MTLScissorRect(x: 0, y: 0, width: width, height: height))
-        /// The map, with so many pixels round it, for a mark whose middle is just outside.
-        func open(_ reach: Int) {
+    /// The map's own pass while the light is laid on it.
+    private struct Open {
+        let encoder: any MTLRenderCommandEncoder
+        let width: Int
+        let height: Int
+        let now: Double
+        let pulses: Bool
+
+        /// Draws on the map with so many pixels round it, for a mark whose middle is just outside.
+        func reach(_ pixels: Int) {
             encoder.setViewport(MTLViewport(
-                originX: Double(-reach), originY: Double(-reach), width: Double(width + 2 * reach), height: Double(height + 2 * reach), znear: 0, zfar: 1
+                originX: Double(-pixels), originY: Double(-pixels), width: Double(width + 2 * pixels), height: Double(height + 2 * pixels), znear: 0, zfar: 1
             ))
         }
-        /// Every light of a sheet as a small picture of its own.
+
+        /// Draws every light of a sheet as a small picture of its own.
         func each(_ plate: GlowPlate, _ frame: GlowFrame, _ program: any MTLRenderPipelineState) {
             var place: GlowPlace = frame.laid(now: now, pulses: pulses)
-            open(frame.reach)
+            reach(frame.reach)
             encoder.setRenderPipelineState(program)
             encoder.setVertexBuffer(plate.lights, offset: 0, index: 0)
             encoder.setVertexBytes(&place, length: MemoryLayout<GlowPlace>.stride, index: 1)
             encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: plate.sheet.count)
         }
-        // First the plain dots of all the lit schools are covered, then the light and the marks of each sheet follow.
+    }
+
+    /// The pass, ready to be drawn in: the engine has left its own cuts and depths in it, and sets them anew after.
+    private func open(_ encoder: any MTLRenderCommandEncoder, _ works: GlowWorks, width: Int, height: Int) -> Open {
+        let now: Double = self.now
+        encoder.setCullMode(.none)
+        encoder.setTriangleFillMode(.fill)
+        encoder.setDepthStencilState(works.through)
+        encoder.setScissorRect(MTLScissorRect(x: 0, y: 0, width: width, height: height))
+        return Open(encoder: encoder, width: width, height: height, now: now, pulses: pulses && now < stillFrom)
+    }
+
+    /// Covers the plain dots of all the lit schools, right over those dots and so under the lines and names the light lies over.
+    func cover(with encoder: any MTLRenderCommandEncoder, width: Int, height: Int) {
+        guard let works = works, plates.contains(where: { $0.frame?.covers != nil }) else {
+            return
+        }
+        let pass: Open = open(encoder, works, width: width, height: height)
         for plate in plates {
             if let frame = plate.frame, var cover = frame.covers {
                 encoder.setVertexBytes(&cover, length: MemoryLayout<GlowCover>.stride, index: 2)
                 encoder.setFragmentBytes(&cover, length: MemoryLayout<GlowCover>.stride, index: 0)
-                each(plate, frame, works.cover)
+                pass.each(plate, frame, works.cover)
             }
         }
+        pass.reach(0)
+    }
+
+    /// Lays the light gathered for this frame on the map, whose picture is so many pixels wide and high.
+    func lay(with encoder: any MTLRenderCommandEncoder, width: Int, height: Int) {
+        guard let works = works, plates.contains(where: { $0.frame != nil }) else {
+            return
+        }
+        let pass: Open = open(encoder, works, width: width, height: height)
         for plate in plates {
             guard let frame = plate.frame else {
                 continue
@@ -437,7 +463,7 @@ final class GlowPainter {
                 var laying: GlowLaying = frame.laying
                 let cores: any MTLTexture = canvas.steps[0]
                 let spread: any MTLTexture = canvas.steps[min(1, frame.steps)]
-                open(0)
+                pass.reach(0)
                 encoder.setRenderPipelineState(frame.look.isFlat ? works.day : frame.look.isOver ? works.nightOver : works.night)
                 encoder.setFragmentBytes(&laying, length: MemoryLayout<GlowLaying>.stride, index: 0)
                 encoder.setFragmentTexture(cores, index: 0)
@@ -449,16 +475,16 @@ final class GlowPainter {
                     encoder.setVertexTexture(cores, index: 0)
                     encoder.setVertexTexture(spread, index: 1)
                     encoder.setFragmentBytes(&lone, length: MemoryLayout<GlowMarks>.stride, index: 0)
-                    each(plate, frame, works.lone)
+                    pass.each(plate, frame, works.lone)
                 }
             }
             if frame.hasMarks {
                 var marks: GlowMarks = frame.marks
                 encoder.setVertexBytes(&marks, length: MemoryLayout<GlowMarks>.stride, index: 2)
                 encoder.setFragmentBytes(&marks, length: MemoryLayout<GlowMarks>.stride, index: 0)
-                each(plate, frame, works.mark)
+                pass.each(plate, frame, works.mark)
             }
         }
-        open(0)
+        pass.reach(0)
     }
 }
