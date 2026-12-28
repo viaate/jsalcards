@@ -425,8 +425,10 @@ export function nextDay(day: LocalDate): LocalDate {
  * district's schools have posted: as in its panel, no chance is given for a day every school of it
  * has a status for.
  *
- * Where no day of the file is a school day ahead yet and nothing is posted, for a district by any
- * school of it, the block is when the next chance shows (`waits`), as the panels say it there.
+ * Where no day of the file is a school day ahead yet and no posted status decides a day, the block
+ * is when the next chance shows (`waits`), in the panels' words. As for a chance, a district's day
+ * is decided only where every school of it has a status for it: one school's early closing on a
+ * Friday takes nothing from what is true of the others.
  */
 export function chanceBlock(
   context: LiveContext,
@@ -434,7 +436,7 @@ export function chanceBlock(
   district: number,
   unit: ChanceUnit | null = null,
   explain: typeof reasonOf | null = null,
-  posts: Pick<UnitPosts, 'settled' | 'posts'> | null = null,
+  posts: Pick<UnitPosts, 'settled'> | null = null,
 ): Block | null {
   const { predictions, builtAt } = context.live;
   if (predictions === null || !sameStamp(predictions.directory, context.stamp)) return null;
@@ -465,7 +467,7 @@ export function chanceBlock(
     };
     const forecast = headlineDay(outlook, decided, at);
     if (forecast === null) {
-      const posted = posts === null ? postedAny(status) : posts.posts.length > 0;
+      const posted = posts === null ? postedAny(status) : posts.settled.any;
       if (posted || !waitsForNextDay(outlook, decided, at)) return null;
       return {
         lines: [waitLine(outlook, at, true)],

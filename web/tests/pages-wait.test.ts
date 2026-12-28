@@ -304,27 +304,38 @@ describe('a page with no school day ahead says when the next chance shows', () =
     }
   });
 
-  it('leaves a page as it was where a status is posted for the school, and for a district with one', () => {
-    // On Friday, East is closed for Monday already: its panel gives no line, nor does its district's.
+  it('leaves a page as it was where a posted status decides the day: for the school, and for a district by all its schools', () => {
+    // On Friday, East is closed for Monday already: its panel gives no line.
     const moment: Moment = {
       ...FRIDAY,
       posted: { '2026-12-14': [{ school: SHAWNEE_MISSION_EAST, status: 0, ago: 5 }] },
     };
     const built = build(moment);
     expect(panelSays(moment, SHAWNEE_MISSION_EAST)).toBeNull();
-    for (const id of [idOf(SHAWNEE_MISSION_EAST), '2011640']) {
-      expect(chanceIn(pageOf(built, id))).toBe(`<p>${pagesCopy.chanceMissing}</p>`);
-    }
+    const map = `<p>${pagesCopy.chanceMissing}</p>`;
+    expect(chanceIn(pageOf(built, idOf(SHAWNEE_MISSION_EAST)))).toBe(map);
     expect(panelSays(moment, NORTH)).toBe(WEEKEND);
-    for (const id of [idOf(NORTH), idOf(BORDER_STAR), '2916400']) {
+    // Its district too: one school of several decides no day for the others, whose chance is to come.
+    for (const id of [idOf(NORTH), '2011640', idOf(BORDER_STAR), '2916400']) {
       expect(lineIn(pageOf(built, id))).toBe(WEEKEND);
+    }
+    // Every school of it: no chance is to come for that day, its own or a later one.
+    const own = ROWS.flatMap(([id], school) => (id.startsWith('201164') ? [school] : []));
+    expect(own.length).toBeGreaterThan(1);
+    for (const day of ['2026-12-11', '2026-12-14']) {
+      const posted = { [day]: own.map((school) => ({ school, status: 0, ago: 90 }) as const) };
+      const all = build({ ...FRIDAY, posted });
+      expect(chanceIn(pageOf(all, '2011640')), day).toBe(map);
+      expect(lineIn(pageOf(all, '2916400')), day).toBe(WEEKEND);
+      const but = { [day]: posted[day]?.slice(1) ?? [] };
+      expect(lineIn(pageOf(build({ ...FRIDAY, posted: but }), '2011640')), day).toBe(WEEKEND);
     }
     // The day itself closed: the same, whatever the file holds.
     const closed: Moment = {
       ...FRIDAY,
       posted: { '2026-12-11': [{ school: NORTH, status: 0, ago: 90 }] },
     };
-    expect(chanceIn(pageOf(build(closed), idOf(NORTH)))).toBe(`<p>${pagesCopy.chanceMissing}</p>`);
+    expect(chanceIn(pageOf(build(closed), idOf(NORTH)))).toBe(map);
   });
 });
 
