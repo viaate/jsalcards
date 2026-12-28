@@ -24,6 +24,9 @@ when one file the host holds says so (the hold ``snowlight live blank`` sets). T
 GitHub publisher reads that file in the very commit it builds on, so the check and the
 fast forward are one step; the folder and the bucket read it just before writing.
 
+Files that are true only together are read as one publish left them (:func:`one_publish`): the
+GitHub publisher asks once for the branch's commit and reads each in it.
+
 None of them logs a file's contents; errors name the key, the HTTP status and GitHub's
 reason (a fixed code, the rate-limit counts and reset, the retry wait, the request id), never a
 response body.
@@ -104,6 +107,11 @@ class GuardRefusedError(PublishError):
 
 class MovedError(PublishError):
     """Another writer moved the branch first (not a fast forward): nothing was written."""
+
+
+class UnknownCommitError(PublishError):
+    """GitHub does not know the commit it named as the branch's yet (a replica behind): the
+    file asked for at it is not known, which is not the same as not there."""
 
 
 # --- what GitHub says when it refuses -------------------------------------------------------
@@ -387,6 +395,22 @@ def guarded_write(host: "Publisher", files: Mapping[str, bytes], guard: WriteGua
     if guard.refuses(host.read(guard.key)):
         raise GuardRefusedError(f"{guard.key} refuses the write")
     host.write(files)
+
+
+def one_publish(host: "Publisher") -> Callable[[str], bytes | None]:
+    """How to read files of ``host`` that are true only together, such as the closings and the
+    season file that says whether they were blanked: each as the same publish left it, whatever
+    is written between the reads. A host that cannot say which publish a file is from (a folder,
+    a bucket) is read as it is at each ask.
+
+    Raises:
+        PublishError: the host could not say which publish it holds.
+    """
+    own = getattr(host, "at_head", None)
+    if not callable(own):
+        return host.read
+    read: Callable[[str], bytes | None] = own()
+    return read
 
 
 READ_BACK_WAITS: Final = (2.0, 4.0, 8.0)
@@ -885,6 +909,27 @@ class GitHubPublisher:
     def read(self, key: str) -> bytes | None:
         return self._read_at(key, self.branch)
 
+    def at_head(self) -> Callable[[str], bytes | None]:
+        """A reader of the files in the commit the branch is at now (:func:`one_publish`)."""
+        head = self._head()
+
+        def read(key: str) -> bytes | None:
+            data = self._read_at(key, head)
+            if data is None and not self._knows(key, head):
+                raise UnknownCommitError(f"read {key}: GitHub does not know the commit yet")
+            return data
+
+        return read
+
+    def _head(self) -> str:
+        """The commit the branch is at now."""
+        ref = self._json(
+            self._call("GET", f"git/ref/heads/{quote(self.branch)}", what="read branch"),
+            "read branch",
+        )
+        target = ref.get("object")
+        return self._sha(target.get("sha") if isinstance(target, dict) else None, "read branch")
+
     def _read_at(self, key: str, ref: str) -> bytes | None:
         """The file at ``ref``: at a commit sha it is read once (it never changes); at the
         branch it is asked with the ETag kept, and a 304 gives the bytes kept."""
@@ -992,12 +1037,7 @@ class GitHubPublisher:
 
     def _commit_once(self, files: Mapping[str, bytes], guard: WriteGuard | None) -> None:
         """One commit on the branch's head, with the guard read in that very commit."""
-        branch = quote(self.branch)
-        ref = self._json(
-            self._call("GET", f"git/ref/heads/{branch}", what="read branch"), "read branch"
-        )
-        target = ref.get("object")
-        head = self._sha(target.get("sha") if isinstance(target, dict) else None, "read branch")
+        head = self._head()
         base, known = self._base(head, guard)
         try:
             entries = [
@@ -1037,7 +1077,7 @@ class GitHubPublisher:
         new_head = self._sha(created.get("sha"), "write commit")
         moved = self._call(
             "PATCH",
-            f"git/refs/heads/{branch}",
+            f"git/refs/heads/{quote(self.branch)}",
             what="move branch",
             body={"sha": new_head, "force": False},
             expected=(httpx.codes.UNPROCESSABLE_ENTITY,),

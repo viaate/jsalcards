@@ -29,11 +29,13 @@ from snowlight.live.publishers import (
     MovedError,
     PublishError,
     R2Publisher,
+    UnknownCommitError,
     WriteGuard,
     blob_etag,
     canonical_request,
     check_key,
     host_refused_until,
+    one_publish,
     read_back_until,
     refusal_of,
     sign,
@@ -895,6 +897,46 @@ def test_github_a_read_at_a_sha_is_never_sent_twice() -> None:
         publisher._read_at("v1/live/hold.json", repo.head)
     publisher._read_at("v1/live/hold.json", head)
     assert repo.calls.count(f"GET contents/v1/live/hold.json@{head}") == 2
+
+
+def test_github_reads_files_of_one_publish_in_the_commit_the_branch_was_at() -> None:
+    """A commit between the reads changes neither: both are read in the one asked for first."""
+    repo = Conditional()
+    other, publisher = _github(repo), _github(repo)
+    first, second = "v1/live/closings.json", "v1/live/season.json"
+    other.write({first: b'{"n":1}', second: b'{"n":1}'})
+    head = repo.head
+    read = one_publish(publisher)
+    assert read(first) == b'{"n":1}'
+    other.write({first: b'{"n":2}', second: b'{"n":2}'})
+    assert read(second) == b'{"n":1}'
+    assert read("v1/live/hold.json") is None
+    assert [call for call in repo.calls if call.startswith("GET contents/")] == [
+        f"GET contents/{first}@{head}",
+        f"GET contents/{second}@{head}",
+        f"GET contents/v1/live/hold.json@{head}",
+    ]
+    again = one_publish(publisher)
+    assert (again(first), again(second)) == (b'{"n":2}', b'{"n":2}')
+
+
+def test_github_a_file_in_a_commit_it_does_not_know_yet_is_not_said_to_be_missing() -> None:
+    repo = Conditional()
+    _github(repo).write({"v1/live/season.json": b"{}"})
+    repo.lagging.add(repo.head)
+    read = one_publish(_github(repo))
+    with pytest.raises(UnknownCommitError):
+        read("v1/live/season.json")
+    repo.lagging.clear()
+    assert read("v1/live/season.json") == b"{}"
+
+
+def test_a_host_with_no_commits_is_read_as_it_is_at_each_ask(tmp_path: Path) -> None:
+    host = DirPublisher(tmp_path)
+    read = one_publish(host)
+    assert read("v1/live/season.json") is None
+    host.write({"v1/live/season.json": b"{}"})
+    assert read("v1/live/season.json") == b"{}"
 
 
 HOLD_GUARD = WriteGuard("v1/live/hold.json", holds)

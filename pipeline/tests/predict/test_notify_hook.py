@@ -2,10 +2,14 @@
 the one the site shows: on the live root only, and a notifier that fails never fails the
 pass. SYNTHETIC world (tests/predict/world.py)."""
 
+import sys
+from collections.abc import Iterator
+from dataclasses import replace
 from datetime import datetime, timedelta
 from itertools import count
 from pathlib import Path
 
+import httpx
 import pytest
 
 from predict import world as predict_world
@@ -17,6 +21,12 @@ from snowlight.predict import cli as predict_cli
 from snowlight.predict.publish import Mode
 from snowlight.predict.serve import DeployedDirectory
 from snowlight.schemas.predictions import PredictionsFile
+
+# pytest imports only the folder of the test it runs: the repository and the browsers are one over.
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from live.github_fake import GitHubFake
+from notify import test_cli as notify_world
+from notify.fakes import API, Browser, PushService, add_user, add_vapid, routed, serve_push
 
 
 @pytest.mark.parametrize("mode", ["on", "shadow"])
@@ -101,3 +111,81 @@ def test_the_loops_notifier_sees_the_owners_blank_in_the_files_it_reads() -> Non
     made = notifier.parse(host.files["v1/live/closings.json"]).generated_at
     assert emergency_blank(host, made + timedelta(minutes=1), ("v1",)).exit == 0
     assert reads() == (0, True)
+
+
+@pytest.fixture
+def push() -> Iterator[PushService]:
+    yield from serve_push()
+
+
+CLOSINGS_KEY, SEASON_KEY = "v1/live/closings.json", "v1/live/season.json"
+
+
+@pytest.mark.parametrize("after", ["the branch", "one file"])
+@pytest.mark.parametrize("change", ["nothing", "a refill", "a blank", "a season from before"])
+def test_the_loop_reads_the_closings_and_the_season_as_one_publish_left_them(
+    change: str, after: str, push: PushService
+) -> None:
+    """School 0 has closed for tomorrow. The reader's upload after a blank, or a blank, lands
+    while the notifier reads its two files, or GitHub answers the second from an older commit:
+    the two then said together that the files were filled and no school was closed, and everybody
+    was sent a chance. Nothing may be sent, whichever file is asked for first."""
+    now = notify_world.EVENING
+    filled = {
+        CLOSINGS_KEY: notify_world.shows(now, closed=True),
+        SEASON_KEY: notify_world.SEASON,
+    }
+    blanked = {
+        CLOSINGS_KEY: notify_world.blanked("closings", now),
+        SEASON_KEY: notify_world.blanked("season", now),
+    }
+    github = GitHubFake(clock=lambda: now)
+    before = github.commit_other(filled)
+    if change != "a blank":
+        github.commit_other(blanked)
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        what = "one file" if "/contents/" in request.url.path else "the branch"
+        old = change == "a season from before" and what in asked
+        if old and request.url.params.get("ref") == github_branch:
+            request = httpx.Request(
+                "GET", request.url.copy_set_param("ref", before), headers=request.headers
+            )
+        answered = github(request)
+        if what == after and what not in asked and change in {"a refill", "a blank"}:
+            github.commit_other(filled if change == "a refill" else blanked)
+        asked.append(what)
+        return answered
+
+    host = github.publisher()
+    github_branch = host.branch
+    host.client = httpx.Client(transport=httpx.MockTransport(answer))
+    fake = notify_world.database()
+    add_vapid(fake)
+    school = (notify_world.IDS[0], "Lincoln High")
+    add_user(fake, "u1", [school], [Browser.make(push.endpoint("chance"))])
+    secrets = {"CLOUDFLARE_API_TOKEN": "tok", "CLOUDFLARE_ACCOUNT_ID": "acct"}
+    made = predict_cli._make_notifier(secrets, host, Mode.ON)
+    assert isinstance(made, ChanceNotifier)
+    notifier = replace(
+        made,
+        secrets=replace(made.secrets, api=API),
+        client=routed(fake),
+        pause=0,
+        loopback=True,
+    )
+    predictions = PredictionsFile.from_json_bytes(
+        (notify_world.EXAMPLES / "synthetic-predictions.json").read_bytes()
+    )
+    said = notifier(predictions, notify_world.directory(), now)
+    assert push.received == []
+    if change in {"nothing", "a season from before"}:
+        assert said.endswith("the live files were blanked")
+    # The next pass reads them as they are by then.
+    said = notifier(predictions, notify_world.directory(), now)
+    assert push.received == []
+    if change == "a refill":
+        assert said.startswith("notify chance: 0 due")
+    else:
+        assert said == "" or said.endswith("the live files were blanked")

@@ -63,6 +63,7 @@ from snowlight.live.publishers import (
     DirPublisher,
     GitHubPublisher,
     PublishError,
+    one_publish,
     read_back_until,
 )
 from snowlight.output import write_bytes_atomic, write_json
@@ -5106,11 +5107,18 @@ def _make_notifier(  # pragma: no cover - the real world
         return None
     live = f"{key.split('/', 1)[0]}/live"
     closings_key = f"{live}/closings.json"
+    read: Callable[[str], bytes | None] = host.read
+
+    def closings() -> bytes | None:
+        nonlocal read
+        read = one_publish(host)
+        return read(closings_key)
+
     notifier = chance_notifier(
         env,
         notify_client(),
-        closings=lambda: host.read(closings_key),
-        season=lambda: host.read(f"{live}/season.json"),
+        closings=closings,
+        season=lambda: read(f"{live}/season.json"),
         parse=functools.partial(host_files.closings, where=closings_key),
     )
     if notifier is None:

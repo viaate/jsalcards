@@ -378,7 +378,8 @@ class ChanceNotifier:
     client: httpx.Client
     closings: Callable[[], bytes | None]
     season: Callable[[], bytes | None]
-    """The season file beside it, which says whether both were blanked (:func:`emptied`)."""
+    """The season file beside it, which says whether both were blanked (:func:`emptied`): as
+    the publish left it that the last :attr:`closings` came from."""
     parse: Callable[[bytes], ClosingsFile] = ClosingsFile.from_json_bytes
     """How the closings bytes are read: strictly unless the chance job hands its own reader
     (:func:`snowlight.predict.host_files.closings`, which drops keys this code does not know;
@@ -446,7 +447,8 @@ class ChanceNotifier:
             unknown = why_not_known(shown, directory.stamp, now)
         except Exception as error:
             unknown = f"did not read ({_unread(error)})"
-        # The season file is read last, so a blank that comes between the two is seen.
+        # The season file is asked for last: where a host cannot give both as one publish left
+        # them (publishers.one_publish), a blank that comes between the two is seen.
         why = (
             self._emptied(shown)
             if shown is not None and unknown is None
