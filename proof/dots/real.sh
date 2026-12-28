@@ -24,8 +24,8 @@ all_sights() {
     done
   done
   at=$(place_of chances)
-  for z in 2.3 3 4 5 6 7 9; do printf 'chances-z%s:%s,%s:chances/' "$z" "$at" "$z"; done
-  for z in 2.3 4 6 9; do printf 'chances-z%s-before:%s,%s:chances+before/' "$z" "$at" "$z"; done
+  for z in 2.3 3 4 5 6 7 9 11; do printf 'chances-z%s:%s,%s:chances/' "$z" "$at" "$z"; done
+  for z in 2.3 4 6 9 11; do printf 'chances-z%s-before:%s,%s:chances+before/' "$z" "$at" "$z"; done
   for z in 2.3 4 6 9; do printf 'both-z%s:%s,%s:both/' "$z" "$at" "$z"; done
   # With all that the app has over its map, as a person sees it.
   printf 'app-storm:39.0,-96.0,2.3:storm+app/app-storm-before:39.0,-96.0,2.3:storm+app+before/app-chances:39.0,-96.0,2.3:chances+app/app-storm-near:40.44,-79.99,5:storm+app/app-lone:39.0,-96.0,2.3:lone+app/'
@@ -81,6 +81,9 @@ sights() {  # sights <dark|light> <list>
       snap "$OUT_DIR/real/$look/$name.png"
       without_notice "$OUT_DIR/real/$look/$name.png" "$name" xcrun simctl io "$UDID" screenshot --type=png "$OUT_DIR/real/$look/$name.png"
       cp "$dir/$n.txt" "$OUT_DIR/real/$look/$name.txt"
+      # What the app takes of the memory now: it is a program of this Mac like any other.
+      pid=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | awk -v b="$BUNDLE" 'index($3, b) { print $1; exit }')
+      case "$name" in *z4*|*z9*|*z11*) echo "$look $name $(footprint -p "$pid" 2>/dev/null | awk '/phys_footprint:/ { print $2, $3; exit }') resident $(ps -o rss= -p "$pid" 2>/dev/null) KB" >> "$OUT_DIR/memory.txt" ;; esac
       echo "[$SECONDS s] $look $(tr '\n' ';' < "$dir/$n.txt")"
       touch "$dir/$n.go"
     fi

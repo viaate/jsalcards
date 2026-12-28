@@ -385,6 +385,19 @@ final class SightClock: MLNCustomStyleLayer {
             await pause(3)
             lines.append("with the schools that had just closed:")
             lines.append(contentsOf: times())
+            // The same close up, where the plain dots have a soft light of their own that a lit one gives up.
+            label.text = "close up"
+            let idle = idles
+            map.setCenter(CLLocationCoordinate2D(latitude: 41.24, longitude: -80.82), zoomLevel: 11.2, animated: false)
+            await light(["storm"] + what.filter { $0 == "before" }, on: map, y: 64)
+            _ = await rest(after: idle)
+            await pause(1.5)
+            clear()
+            label.text = "just closed"
+            await light(["storm-more"] + what.filter { $0 == "before" }, on: map, y: 64)
+            await pause(3)
+            lines.append("the same close up:")
+            lines.append(contentsOf: times())
         }
         await pause(1)
         clear()
