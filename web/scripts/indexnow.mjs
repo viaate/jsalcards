@@ -5,8 +5,9 @@
  * "Telling search engines"): the ones the build picked (tools/indexnow.ts pickAddresses), kept in
  * <folder>/indexnow.json, in one request. Run by preview.yml's deploy job alone, after the site is
  * live, and only while web/indexnow.json says "on": true. It sends nothing from any branch but the
- * default one, nor for a pull request, nor from a computer that is not GitHub's; it never tries
- * twice; and whatever happens it exits 0, so it can never fail a deploy.
+ * default one, nor from a copy of the repository, nor for a pull request, nor from a computer that
+ * is not GitHub's; it never tries twice, not in a run started again by hand either; and whatever
+ * happens it exits 0, so it can never fail a deploy.
  *
  *   node scripts/indexnow.mjs <folder> [--dry]
  *
@@ -19,6 +20,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ENDPOINT = 'https://api.indexnow.org/indexnow';
 const SITE = 'https://snowlightmap.com';
+/** The repository the site is deployed from. */
+const REPOSITORY = 'viaate/jsalcards';
 /** The most addresses one request may hold (indexnow.org), and the most of a day (tools/indexnow.ts). */
 const MOST = 10_000;
 /** The switch and the key. */
@@ -36,12 +39,16 @@ function readJson(file) {
 }
 
 /**
- * Why nothing may be sent from here, or null where it may: a run of the default branch, on GitHub,
- * and not a pull request's.
+ * Why nothing may be sent from here, or null where it may: the first try of a run of this
+ * repository's default branch, on GitHub, and not a pull request's. A run started again could send
+ * the same addresses twice while the day counts them once, so it sends none: engines find them by
+ * the sitemaps.
  * @param {Readonly<Record<string, string | undefined>>} env
  */
 export function refusal(env) {
   if (env.GITHUB_ACTIONS !== 'true') return 'not a GitHub run';
+  if (env.GITHUB_REPOSITORY !== REPOSITORY) return 'another repository';
+  if (env.GITHUB_RUN_ATTEMPT !== '1') return 'a run started again';
   if ((env.GITHUB_EVENT_NAME ?? '').startsWith('pull_request')) return 'a pull request';
   const branch = env.DEFAULT_BRANCH ?? '';
   if (branch === '' || env.GITHUB_REF !== `refs/heads/${branch}`) return 'not the default branch';

@@ -279,9 +279,10 @@ While it is on, the build picks the addresses that changed since the last one
 day and at most 3,000 of them for anything but a status, so the evening every chance turns to a
 new day leaves room for a storm's closings. The pick and the day's count are kept with the record
 above before anything is sent; with no record of today, today counts as used. After the deploy,
-`scripts/indexnow.mjs` sends that pick in one request, only from the default branch's own run,
+`scripts/indexnow.mjs` sends that pick in one request, only from this repository's default branch,
 and says in the run's notices how many it sent and what the answer was. It never tries twice and
-never fails a deploy. `node scripts/indexnow.mjs .pages --dry` says what a build here would send.
+never fails a deploy. A run started again by hand (attempt 2 and up) sends nothing: it could send
+the same addresses twice while the day counts them once. `node scripts/indexnow.mjs .pages --dry` says what a build here would send.
 
 ## When the pages are built
 
