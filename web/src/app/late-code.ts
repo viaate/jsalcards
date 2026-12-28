@@ -143,7 +143,7 @@ interface Download {
  * server says it does not have (Gone), for which only a new page helps, whatever else is still
  * going for it. With `patient`, a file's first request that has gone quiet is not called off but
  * left going beside the later ones, never more than two at a time, and the first of them to bring
- * the file calls the other off. Those beside it leave the browser's cache alone (`no-store`): one
+ * the file calls the other off; once it starts to come after all, a later try joins it too. Those beside it leave the browser's cache alone (`no-store`): one
  * that asks past it (`reload`) has the browser throw out what the first is still writing there, and
  * its answer would come for nothing.
  * `heard` hears more of a file come: its status, and each piece past the most of it any request
@@ -245,7 +245,8 @@ export function downloads(
   };
   return (url, attempt) => {
     const earlier = going.get(url);
-    if (earlier !== undefined && clock() - earlier.heard < quiet) return either(url, earlier);
+    const coming = [earlier, slow.get(url)].find((each) => each && clock() - each.heard < quiet);
+    if (coming !== undefined) return either(url, earlier ?? coming);
     if (patient && earlier !== undefined && !slow.has(url)) slow.set(url, earlier);
     else earlier?.stop.abort();
     const beside = slow.has(url);

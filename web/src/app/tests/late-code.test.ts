@@ -167,7 +167,7 @@ describe('downloads', () => {
     function requests() {
       const made: {
         init: RequestInit;
-        answer: () => void;
+        answer: (response?: Response) => void;
         fail: () => void;
       }[] = [];
       let now = 0;
@@ -181,8 +181,8 @@ describe('downloads', () => {
             made.push({
               init,
               fail,
-              answer: () => {
-                resolve(new Response('x'));
+              answer: (response = new Response('x')) => {
+                resolve(response);
               },
             });
           }),
@@ -196,6 +196,10 @@ describe('downloads', () => {
         next: (attempt: number, at = attempt * 3_000) => {
           now = at;
           return get(A, attempt);
+        },
+        /** The clock, `at` ms from the start. */
+        pass: (at: number) => {
+          now = at;
         },
         caches: () => made.map(({ init }) => init.cache),
         off: () => made.map(({ init }) => init.signal?.aborted),
@@ -215,6 +219,35 @@ describe('downloads', () => {
       expect(off()).toEqual([false, true, true, true]);
       expect(made).toHaveLength(4);
     });
+
+    it.each(['going', 'failed'] as const)(
+      'joins the first request once it starts to come, with the one beside it %s',
+      async (beside) => {
+        const { made, next, pass, off } = requests();
+        const tries = [next(0), next(1)];
+        const settledAs = Promise.allSettled(tries);
+        if (beside === 'failed') made[1]?.fail();
+        await vi.advanceTimersByTimeAsync(0);
+        pass(5_500);
+        let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+        made[0]?.answer(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                body = controller;
+              },
+            }),
+          ),
+        );
+        await vi.advanceTimersByTimeAsync(0);
+        const third = next(2, 7_000);
+        expect(made).toHaveLength(2);
+        expect(off()[0]).toBe(false);
+        body?.close();
+        await expect(third).resolves.toBeUndefined();
+        expect(await settledAs).toHaveLength(2);
+      },
+    );
 
     it('asks once more, into the browser’s cache, when the one beside the first is answered', async () => {
       const { made, next, caches, off } = requests();
