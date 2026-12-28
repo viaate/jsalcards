@@ -39,7 +39,15 @@ const asked = (
 
 const placeOf = (id: string): Answers.SchoolPlace => {
   const { name, city, state } = SCHOOLS[positionOf(id)]!;
-  return { id, position: positionOf(id), name, city, state, district: null };
+  return {
+    id,
+    position: positionOf(id),
+    name,
+    city,
+    state,
+    district: null,
+    districtPosition: null,
+  };
 };
 const districtOf = (id: string): Answers.DistrictPlace => {
   const ids = SCHOOLS.filter(({ district }) => district === id).map((school) => school.id);
@@ -47,6 +55,7 @@ const districtOf = (id: string): Answers.DistrictPlace => {
     id,
     name: 'A district',
     state: 'MI',
+    position: 0,
     first: positionOf(ids[0]!),
     ids,
     nameOf: (n) => SCHOOLS[positionOf(ids[n]!)]!.shown,
@@ -452,14 +461,16 @@ describe('every row of every state', () => {
       const share = next();
       const rows = schools
         .filter(() => next() < share)
-        .map(({ id }): Row => ({
-          id,
-          status: pick(4) as Row['status'],
-          reason: next() < 0.5 ? pick(3) : null,
-          announced: next() < 0.8 ? pick(300) : null,
-          shift: next() < 0.5 ? 60 * (1 + pick(2)) : null,
-          clock: next() < 0.3 ? 600 : null,
-        }));
+        .map(
+          ({ id }): Row => ({
+            id,
+            status: pick(4) as Row['status'],
+            reason: next() < 0.5 ? pick(3) : null,
+            announced: next() < 0.8 ? pick(300) : null,
+            shift: next() < 0.5 ? 60 * (1 + pick(2)) : null,
+            clock: next() < 0.3 ? 600 : null,
+          }),
+        );
       const stamp = { ...STAMP, schools: schools.length };
       const file = closings(READ, { [TUESDAY]: rows }, stamp, (id) => at.get(id)!);
       const files = packStates(

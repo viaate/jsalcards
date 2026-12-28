@@ -241,12 +241,12 @@ describe('the day’s limit for all keys together', () => {
     const at = ms('2027-01-11T12:00:00Z');
     const people = [];
     for (let n = 0; n < 20; n++) people.push(await world.asker(at));
-    await api.sql("UPDATE open_days SET asks = 1493, finds = 495 WHERE day = '2027-01-11'");
+    await api.sql("UPDATE open_days SET asks = 993, finds = 295 WHERE day = '2027-01-11'");
     const answers = await Promise.all(people.map((who) => ask(who, SCHOOL, at)));
     assert.deepEqual(tally(answers), { given: 7, errors: ['all_used_today'] });
     const finds = await Promise.all(people.map((who) => ask(who, FIND, at)));
     assert.deepEqual(tally(finds), { given: 5, errors: ['all_used_today'] });
-    assert.deepEqual(await dayOf('2027-01-11'), { asks: 1500, finds: 500 });
+    assert.deepEqual(await dayOf('2027-01-11'), { asks: 1000, finds: 300 });
     for (const [n, who] of people.entries())
       assert.equal((await rowOf(who)).used, answers[n]!.status === 200 ? 1 : 0);
     const r = await ask(people[0]!, SCHOOL, at + 2 * MINUTE);

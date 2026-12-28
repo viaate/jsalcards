@@ -29,6 +29,9 @@ on:
       - web/src/data/open-address.ts
       - web/src/data/open-format.ts
       - web/src/data/state-format.ts
+      - web/src/data/map-day.ts
+      - web/src/data/school-calendar.ts
+      - web/src/state/instant.ts
       - web/src/text/names.ts
       - web/src/search/states.ts
   workflow_dispatch:

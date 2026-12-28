@@ -6,17 +6,17 @@
 
 import { audit } from '../account';
 import { targetUser, who } from '../admin';
-import { DAY_MS, requireAdmin } from '../auth';
+import { DAY_MS, requireAdmin, type UserRow } from '../auth';
 import { HttpError, json, type Env } from '../http';
 import { isoSeconds, utcDay } from '../util';
-import { monthBefore, monthOf, usedNow, type Usage } from './count';
+import { isOwner, monthBefore, monthOf, usedNow, type Usage } from './count';
 import { ASKS_A_DAY, CHANGES_A_DAY, FINDS_A_DAY, MAX_ACCOUNTS, planOf } from './plans';
 
 const PAGE_SIZE = 50;
 /** Days of everyone's use that are shown, today with them. */
 const DAYS = 31;
 
-interface AccountRow extends Usage {
+interface AccountRow extends Usage, Pick<UserRow, 'role' | 'login'> {
   user_id: string;
   username: string | null;
   join_number: number | null;
@@ -48,7 +48,7 @@ export async function everyonesUse(env: Env, request: Request, now: number): Pro
   );
   const month = monthOf(now);
   const today = utcDay(now);
-  const listed = `SELECT a.*, u.username, u.join_number FROM open_accounts a JOIN users u ON u.id = a.user_id
+  const listed = `SELECT a.*, u.username, u.join_number, u.role, u.login FROM open_accounts a JOIN users u ON u.id = a.user_id
     ORDER BY CASE WHEN a.month >= ?1 THEN a.used ELSE 0 END DESC, a.made_at DESC, a.user_id LIMIT ?2 OFFSET ?3`;
   const place = [month, PAGE_SIZE, (page - 1) * PAGE_SIZE] as const;
   const [accounts, keys, days, total] = await env.DB.batch([
@@ -81,15 +81,20 @@ export async function everyonesUse(env: Env, request: Request, now: number): Pro
     list: (accounts!.results as unknown as AccountRow[]).map((row) => {
       const held = usedNow(row, now);
       const turned = row.month >= month;
+      const plan = planOf(row.plan, isOwner(env, row));
+      // The admin's own account has no limit, and what it asks is not counted.
+      const counted = <T>(value: T): T | null => (plan.calls === null ? null : value);
       return {
         user_id: row.user_id,
         username: row.username,
         join_number: row.join_number,
-        plan: row.plan,
-        used: held.used,
-        limit: planOf(row.plan).calls,
-        last_month: turned ? row.last_month : row.month === monthBefore(month) ? row.used : 0,
-        finds_today: held.finds,
+        plan: plan.name,
+        used: counted(held.used),
+        limit: plan.calls,
+        last_month: counted(
+          turned ? row.last_month : row.month === monthBefore(month) ? row.used : 0,
+        ),
+        finds_today: counted(held.finds),
         keys: allKeys
           .filter((key) => key.user_id === row.user_id)
           .map((key) => ({
@@ -97,7 +102,7 @@ export async function everyonesUse(env: Env, request: Request, now: number): Pro
             name: key.name,
             hint: key.hint,
             made_at: isoSeconds(key.made_at),
-            used: !turned ? 0 : key.slot === 1 ? row.used_1 : row.used_2,
+            used: counted(!turned ? 0 : key.slot === 1 ? row.used_1 : row.used_2),
             stopped: key.stopped !== 0,
           })),
       };

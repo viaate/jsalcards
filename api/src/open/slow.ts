@@ -20,7 +20,7 @@ const WAITS = [0, 0, 0, 2_000, 4_000, 8_000, 16_000, 20_000];
 
 const refusals = new Map<string, { count: number; at: number }>();
 const repeats = new Map<string, { error: OpenError; from: number; until: number }>();
-/** How often a key asked for its usage in a clock minute: the one answer the database never counts. */
+/** How often somebody asked in a clock minute for what the database never counts (index.ts holder). */
 const looks = new Map<string, { minute: number; count: number }>();
 
 /** The clock's part that a test replaces. */
@@ -40,12 +40,12 @@ export function waitFor(who: string, now: number): number {
   return WAITS[Math.min(count, WAITS.length) - 1]!;
 }
 
-/** Counts one more look at a key's usage; false when `most` were had in this clock minute. */
-export function mayLook(key: string, most: number, now: number): boolean {
+/** Counts one more look of `who`; false when `most` were had in this clock minute. */
+export function mayLook(who: string, most: number, now: number): boolean {
   const minute = Math.floor(now / 60_000);
-  const last = looks.get(key);
+  const last = looks.get(who);
   const count = last?.minute === minute ? last.count + 1 : 1;
-  put(looks, key, { minute, count });
+  put(looks, who, { minute, count });
   return count <= most;
 }
 

@@ -1,20 +1,27 @@
 /**
- * Where the answers come from (docs/open-api.md, For us): live/closings.json on our live host, and
- * one small file of names from the site, each made for this or for the site's own links. Never a
- * station's, a district's or a state's page: however fresh a caller asks for, our reader keeps its
- * own pace.
+ * Where the answers come from (docs/open-api.md, For us): live/closings.json on our live host, one
+ * small file of names from the site, and for a chance the place's part of the forecast, each made for
+ * this or for the site's own links. Never a station's, a district's or a state's page: however fresh
+ * a caller asks for, our reader keeps its own pace.
  *
  * What was read is kept in this running copy of the Worker for the next caller: plain values only,
  * never a promise or a response, which belong to the request that made them. Every limit holds
  * without it.
  */
 
-import { districtBucket, openFolder, schoolBucket } from '../../../web/src/data/open-address.ts';
+import { parsePredictions } from '../../../web/src/data/map-day.ts';
+import {
+  districtBucket,
+  openFolder,
+  partOf,
+  partPath,
+  schoolBucket,
+} from '../../../web/src/data/open-address.ts';
 import { OPEN_FORMAT } from '../../../web/src/data/open-format.ts';
 import type { DistrictsFile, OpenStamp, SchoolsFile } from '../../../web/src/data/open-format.ts';
 import { STATE_FORMAT, stateFolder } from '../../../web/src/data/state-format.ts';
 import type { StateFile } from '../../../web/src/data/state-format.ts';
-import type { ClosingsFile } from '../../../web/src/types/generated';
+import type { ClosingsFile, PredictionsFile } from '../../../web/src/types/generated';
 import { casedName, displayName } from '../../../web/src/text/names.ts';
 import { SITE } from '../search';
 import { sha256 } from '../util';
@@ -40,6 +47,8 @@ const CLOSINGS_MS = MINUTE;
 /** How many files of names are kept: a state's is up to 220 KB, one school's or district's 60. */
 const KEEP_STATES = 8;
 const KEEP_SMALL = 32;
+/** How many parts of the forecast are kept, for a minute: each is 40 to 90 KB. */
+const KEEP_PARTS = 8;
 
 /** One answer's reading: the time it was asked at, and how long it may still take. */
 export class Reader {
@@ -77,9 +86,10 @@ let site: Site | null = null;
 let closings: Closings | null = null;
 const states = new Map<string, StatePlaces>();
 const small = new Map<string, SchoolsFile | DistrictsFile>();
+const parts = new Map<number, { readonly at: number; readonly file: PredictionsFile }>();
 
 /** What a map keeps, the least lately used dropped first. */
-function remember<T>(map: Map<string, T>, most: number, key: string, value: T): T {
+function remember<K, T>(map: Map<K, T>, most: number, key: K, value: T): T {
   map.delete(key);
   map.set(key, value);
   if (map.size > most) map.delete(map.keys().next().value!);
@@ -259,6 +269,13 @@ function usable(held: Closings, whole: 'state' | 'one', now: number): ClosingsFi
   return held.file;
 }
 
+const updating = (now: number): OpenError =>
+  new OpenError(
+    'updating',
+    'We are changing our list of schools. Try again in 10 minutes.',
+    now + 10 * MINUTE,
+  );
+
 /**
  * The names and the closings, both of one directory: a row of the closings is a place in the
  * directory and nothing else, so with names of another one it would be another school's.
@@ -277,11 +294,7 @@ async function matched<T extends { readonly directory: OpenStamp } | StatePlaces
     const file = usable(held, whole, reader.now);
     if (sameStamp(names.directory, file.directory)) return { names: names.file, file };
   }
-  throw new OpenError(
-    'updating',
-    'We are changing our list of schools. Try again in 10 minutes.',
-    reader.now + 10 * MINUTE,
-  );
+  throw updating(reader.now);
 }
 
 // --- What a question needs -------------------------------------------------------------------
@@ -313,6 +326,7 @@ function schoolOf(file: SchoolsFile, id: string): SchoolPlace | null {
       districtId === null
         ? null
         : { id: districtId, name: displayName(district![1], districtHint(districtId)) },
+    districtPosition: district?.[0] ?? null,
   };
 }
 
@@ -329,11 +343,40 @@ export async function readDistrict(reader: Reader, id: string, fresh: boolean) {
     id,
     name: displayName(found.name, districtHint(id)),
     state: stateOf(id),
+    position: found.index,
     first: found.first,
     ids: found.ids.map((rest) => id + rest),
     nameOf: (n) => displayName(found.names[n] ?? '', hint),
   };
   return { district, file };
+}
+
+/**
+ * The part of the forecast that a school's or a district's chance is in. A part the pipeline took
+ * back reads as none (docs/predict.md, The parts), and the whole file is too large for a request.
+ */
+async function readPart(reader: Reader, id: string): Promise<PredictionsFile> {
+  const part = partOf(id);
+  const known = parts.get(part);
+  if (known !== undefined && young(known.at, MINUTE, reader.now)) return known.file;
+  const response = await reader.get(LIVE + partPath(part));
+  if (!response.ok) throw new Unreadable('a part of the forecast');
+  const value: unknown = await response.json();
+  const file = parsePredictions(value);
+  if (file === null || (value as { part?: unknown }).part !== part)
+    throw new Unreadable('a part of the forecast');
+  return remember(parts, KEEP_PARTS, part, { at: reader.now, file }).file;
+}
+
+/** What `read` gives of a place, with its part of the forecast, all of one directory. */
+export async function withChances<T extends { readonly file: ClosingsFile }>(
+  reader: Reader,
+  id: string,
+  read: (reader: Reader, id: string, fresh: boolean) => Promise<T>,
+): Promise<T & { chances: PredictionsFile }> {
+  const [found, chances] = await Promise.all([read(reader, id, false), readPart(reader, id)]);
+  if (!sameStamp(found.file.directory, chances.directory)) throw updating(reader.now);
+  return { ...found, chances };
 }
 
 /** A state's places, with the closings. */

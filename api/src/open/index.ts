@@ -3,7 +3,8 @@
  * is under /open/v1/ and answers only while OPEN_API is "on" (wrangler.toml); otherwise
  * src/index.ts never gets here and the paths are unknown ones.
  *
- * Reading (closings, find, usage) is here, open to every origin and with a key. Making keys and the
+ * Reading (closings, find, usage, chance) is here, open to every origin and with a key, and no key
+ * does anything else: the admin's own opens none of the admin's routes. Making keys and the
  * admin's view (keys.ts, admin.ts) need the site's own sign-in and origin, so they go through
  * src/index.ts like every other route.
  *
@@ -22,6 +23,7 @@ import {
   type Asked,
   type AskedDay,
 } from './answer';
+import { districtChance, schoolChance } from './chance';
 import {
   callsOf,
   count,
@@ -38,9 +40,9 @@ import {
 import { OpenError, PAGE, errorAnswer, openJson, tryAgain } from './errors';
 import { LEAST, MOST, find } from './find';
 import { PREFIX, deleteKey, isKey, listKeys, makeKey, renameKey, replaceKey } from './keys';
-import { PRICES, planOf } from './plans';
+import { PRICES } from './plans';
 import { keep, kept, mayLook, pause, waitFor } from './slow';
-import { Reader, readDistrict, readSchool, readState } from './source';
+import { Reader, readDistrict, readSchool, readState, withChances } from './source';
 import { STATES, isOutside, stateOf, zoneOf } from './zones';
 import { plainName } from '../search';
 import type { ClosingsFile } from '../../../web/src/types/generated';
@@ -82,10 +84,14 @@ const PREFLIGHT = {
   'Access-Control-Max-Age': '86400',
 } as const;
 
+/** What a key asks for. Usage is free, so it is no question. */
+type Wish = Ask | 'chance' | 'usage';
+
 /** Refusals the database gave: asked again at once, they are repeated without it. */
 const FROM_DATABASE = new Set([
   'wrong_key',
   'key_stopped',
+  'not_in_plan',
   'too_fast',
   'month_used_up',
   'finds_used_up',
@@ -175,22 +181,24 @@ interface Question {
   readonly fresh: boolean;
 }
 
-function questionIn(url: URL): Question {
-  const given = parametersOf(url, ['school', 'district', 'state', 'day', 'fresh']);
+/** The one place that is asked for. */
+function whatIn(given: ReadonlyMap<string, string>): What {
   const [by, ...others] = (['school', 'district', 'state'] as const).filter((n) => given.has(n));
   if (by === undefined || others.length > 0)
     throw bad('Ask for one thing: school, district or state.');
   const value = given.get(by)!;
-  let what: What;
-  if (by === 'state') what = { by, state: stateIn(value) };
-  else {
-    const id = value.toUpperCase();
-    if (by === 'district' && !/^\d{7}$/.test(id)) throw bad('A district’s id is 7 digits.');
-    if (by === 'school' && !/^(?:\d{12}|[0-9A-Z]{8})$/.test(id))
-      throw bad('A school’s id is 12 digits, or 8 letters and digits for a private school.');
-    if (id.length !== 8 && isOutside(id.slice(0, 2))) throw notCovered();
-    what = { by, id };
-  }
+  if (by === 'state') return { by, state: stateIn(value) };
+  const id = value.toUpperCase();
+  if (by === 'district' && !/^\d{7}$/.test(id)) throw bad('A district’s id is 7 digits.');
+  if (by === 'school' && !/^(?:\d{12}|[0-9A-Z]{8})$/.test(id))
+    throw bad('A school’s id is 12 digits, or 8 letters and digits for a private school.');
+  if (id.length !== 8 && isOutside(id.slice(0, 2))) throw notCovered();
+  return { by, id };
+}
+
+function questionIn(url: URL): Question {
+  const given = parametersOf(url, ['school', 'district', 'state', 'day', 'fresh']);
+  const what = whatIn(given);
   const fresh = given.get('fresh');
   if (fresh !== undefined && fresh !== 'now') throw bad('fresh can only be now.');
   const day = given.get('day') ?? null;
@@ -210,6 +218,20 @@ function daysOf(day: string | null, now: number, zone: string): readonly AskedDa
       `Ask for today (${both[0].day}) or next_school_day (${both[1].day}).`,
     );
   return one;
+}
+
+/** An id that is not in the directory. The question was still answered, and so it is counted. */
+function noSuch(by: 'school' | 'district', counted: boolean): OpenError {
+  const more = counted ? ' This call was counted.' : '';
+  return by === 'school'
+    ? new OpenError(
+        'no_such_school',
+        `No school has this id. Look for it with /open/v1/find.${more}`,
+      )
+    : new OpenError(
+        'no_such_district',
+        `No district has this id. Look for it with /open/v1/find.${more}`,
+      );
 }
 
 class Call {
@@ -241,9 +263,8 @@ class Call {
       );
     if (this.request.method !== 'GET') throw new OpenError('only_get', 'Only GET works here.');
     const hash = await this.readKey();
-    if (path === 'chance')
-      throw new OpenError('not_in_plan', 'The chance of no school is not in your plan.');
     if (path === 'closings') return this.closings(hash);
+    if (path === 'chance') return this.chance(hash);
     return path === 'find' ? this.find(hash) : this.usage(hash);
   }
 
@@ -266,37 +287,52 @@ class Call {
   }
 
   /** The key's account, when it can ask this now. A refusal is kept, so a loop asks no database. */
-  private async holder(hash: string, ask: Ask | null, price: number): Promise<Held> {
-    const known =
-      kept(`any ${hash}`, this.now) ?? (ask === null ? null : kept(`${ask} ${hash}`, this.now));
+  private async holder(hash: string, wish: Wish, price: number): Promise<Held> {
+    const known = kept(`any ${hash}`, this.now) ?? kept(`${wish} ${hash}`, this.now);
     if (known !== null) throw known;
-    return this.keeping(hash, ask, async () => {
+    return this.keeping(hash, wish, async () => {
       const held = await lookUp(this.env, hash, this.now);
-      const no =
-        held === null
-          ? unknownKey()
-          : ask === null
-            ? stoppedError(held)
-            : refusal(held, ask, price, this.now);
-      if (held === null || no !== null) throw no ?? unknownKey();
+      if (held === null) throw unknownKey();
+      const stopped = stoppedError(held);
+      if (stopped !== null) throw stopped;
+      const { calls, chance, a_minute } = held.has;
+      if (wish === 'chance' && !chance)
+        throw new OpenError('not_in_plan', 'The chance of no school is not in your plan.');
+      // What no database counts is counted in memory, or a loop would never be made to wait: usage,
+      // by its key, and all that is asked where there is no limit, by its account.
+      const who = calls === null ? held.user_id : wish === 'usage' ? hash : null;
+      if (who !== null && !mayLook(who, a_minute, this.now)) throw tooFast(a_minute, this.now);
+      if (wish === 'usage') return held;
+      const no = refusal(held, wish === 'find' ? 'find' : 'question', price, this.now);
+      if (no !== null) throw no;
       return held;
     });
   }
 
-  private async keeping<T>(hash: string, ask: Ask | null, work: () => Promise<T>): Promise<T> {
+  private async keeping<T>(hash: string, wish: Wish, work: () => Promise<T>): Promise<T> {
     try {
       return await work();
     } catch (error) {
       if (error instanceof OpenError && FROM_DATABASE.has(error.code)) {
         const all = error.code === 'wrong_key' || error.code === 'key_stopped';
-        keep(all ? `any ${hash}` : `${ask} ${hash}`, error, this.now);
+        keep(all ? `any ${hash}` : `${wish} ${hash}`, error, this.now);
       }
       throw error;
     }
   }
 
-  private count(hash: string, held: Held, ask: Ask, price: number) {
-    return this.keeping(hash, ask, () => count(this.env, held, hash, ask, price, this.now));
+  /** Counts an answer that is ready: what `calls` and `finds` say of it. */
+  private async count(hash: string, held: Held, wish: Exclude<Wish, 'usage'>, price: number) {
+    const ask = wish === 'find' ? 'find' : 'question';
+    const { used, finds } = await this.keeping(hash, wish, () =>
+      count(this.env, held, hash, ask, price, this.now),
+    );
+    // Where there is no limit an answer costs nothing.
+    const cost = held.has.calls === null ? 0 : price;
+    return {
+      calls: { cost, ...callsOf(held.has, used, this.now) },
+      finds: findsOf(held.has, finds, this.now),
+    };
   }
 
   private async closings(hash: string): Promise<Response> {
@@ -313,19 +349,9 @@ class Call {
     const price = PRICES.closings;
     const held = await this.holder(hash, 'question', price);
     const answer = await this.work(question);
-    const { used } = await this.count(hash, held, 'question', price);
-    if (answer === null)
-      throw what.by === 'school'
-        ? new OpenError(
-            'no_such_school',
-            'No school has this id. Look for it with /open/v1/find. This call was counted.',
-          )
-        : new OpenError(
-            'no_such_district',
-            'No district has this id. Look for it with /open/v1/find. This call was counted.',
-          );
+    const { calls } = await this.count(hash, held, 'question', price);
+    if (answer === null) throw noSuch(what.by === 'school' ? 'school' : 'district', calls.cost > 0);
     const { credit, link, ...rest } = answer;
-    const calls = { cost: price, ...callsOf(planOf(held.plan), used, this.now) };
     return openJson(200, { ...rest, calls, credit, link });
   }
 
@@ -352,6 +378,28 @@ class Call {
     return school && schoolAnswer(school, asked(file, zoneOf(state)));
   }
 
+  /** The chance of no school, for a plan that has it: the site's own number, or why there is none. */
+  private async chance(hash: string): Promise<Response> {
+    const price = PRICES.chance;
+    const held = await this.holder(hash, 'chance', price);
+    const what = whatIn(parametersOf(this.url, ['school', 'district', 'state']));
+    if (what.by === 'state')
+      throw bad('The chance is for one school or one district, not for a whole state.');
+    const reader = new Reader(this.now);
+    let answer;
+    if (what.by === 'school') {
+      const { school, file, chances } = await withChances(reader, what.id, readSchool);
+      answer = school && schoolChance(school, file, chances, this.now);
+    } else {
+      const { district, file, chances } = await withChances(reader, what.id, readDistrict);
+      answer = district && districtChance(district, file, chances, this.now);
+    }
+    const { calls } = await this.count(hash, held, 'chance', price);
+    if (answer === null) throw noSuch(what.by, calls.cost > 0);
+    const { credit, link, ...rest } = answer;
+    return openJson(200, { ...rest, calls, credit, link });
+  }
+
   private async find(hash: string): Promise<Response> {
     const given = parametersOf(this.url, ['name', 'state']);
     const name = given.get('name') ?? '';
@@ -362,33 +410,17 @@ class Call {
     const state = stateIn(given.get('state')!);
     const held = await this.holder(hash, 'find', PRICES.find);
     const found = await find(new Reader(this.now), name, state);
-    const { used, finds } = await this.count(hash, held, 'find', PRICES.find);
-    const plan = planOf(held.plan);
-    return openJson(200, {
-      ...found,
-      calls: { cost: PRICES.find, ...callsOf(plan, used, this.now) },
-      finds: findsOf(plan, finds, this.now),
-    });
+    return openJson(200, { ...found, ...(await this.count(hash, held, 'find', PRICES.find)) });
   }
 
-  /**
-   * What the account used. Free, and nothing is written: so the calls of a minute are counted in
-   * memory, or a program that asks this in a loop would never be made to wait (slow.ts).
-   */
+  /** What the account used. Free, and nothing is written. */
   private async usage(hash: string): Promise<Response> {
     parametersOf(this.url, []);
-    const again = kept(`usage ${hash}`, this.now);
-    if (again !== null) throw again;
-    const held = await this.holder(hash, null, 0);
-    const plan = planOf(held.plan);
-    if (!mayLook(hash, plan.a_minute, this.now)) {
-      const no = tooFast(plan.a_minute, this.now);
-      keep(`usage ${hash}`, no, this.now);
-      throw no;
-    }
+    const held = await this.holder(hash, 'usage', 0);
+    const plan = held.has;
     const { used, finds } = usedNow(held, this.now);
     return openJson(200, {
-      plan: held.plan,
+      plan: plan.name,
       calls: { limit: plan.calls, ...callsOf(plan, used, this.now) },
       a_minute: plan.a_minute,
       finds: { limit: plan.finds_a_day, ...findsOf(plan, finds, this.now) },

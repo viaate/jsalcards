@@ -58,6 +58,12 @@ export function localDate(at: number, zone: string): string {
   return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+/** The minutes since midnight at `at` in `zone`. */
+export function localMinute(at: number, zone: string): number {
+  const [, , , hour, minute] = wall(at, zone);
+  return hour * 60 + minute;
+}
+
 /** The date `days` after `day` (both YYYY-MM-DD). */
 export function addDays(day: string, days: number): string {
   const [, y, m, d] = DATE.exec(day)!.map(Number) as [number, number, number, number];

@@ -4,13 +4,17 @@
  * the site's own page only; src/index.ts leaves them out while OPEN_API is off.
  *
  * A key is shown once. The database holds its SHA-256 and its last four characters.
+ *
+ * The admin's own account makes its keys here like anybody, at most ten changes a day. It needs no
+ * free place, and what all accounts together changed today neither holds it back nor counts it.
  */
 
+import { adminLogin } from '../account';
 import { bucket, countToday, requireSession, tokenHash } from '../auth';
 import { HttpError, json, readBody, type Env } from '../http';
 import { isoSeconds, randomBytes, sha256, utcDay } from '../util';
 import { plain } from '../validate';
-import { callsOf, findsOf, monthOf, usedNow } from './count';
+import { callsOf, findsOf, isOwner, monthOf, usedNow } from './count';
 import { CHANGES_A_DAY, CHANGES_FROM_ONE, MAX_ACCOUNTS, MAX_KEYS, TERMS, planOf } from './plans';
 
 /** Digits and small letters without i, l, o and u: easy to select and to read out. */
@@ -82,10 +86,10 @@ export async function listKeys(env: Env, request: Request, now: number): Promise
     ).bind(user.id),
   ]);
   const account = accounts!.results[0] as AccountRow | undefined;
-  const plan = planOf(account?.plan ?? 'free');
+  const plan = planOf(account?.plan ?? 'free', isOwner(env, user));
   const { used, finds } = account === undefined ? { used: 0, finds: 0 } : usedNow(account, now);
   return json(200, {
-    plan: account?.plan ?? 'free',
+    plan: plan.name,
     calls: { limit: plan.calls, ...callsOf(plan, used, now) },
     finds: { limit: plan.finds_a_day, ...findsOf(plan, finds, now) },
     keys: (keys!.results as unknown as KeyRow[]).map((key) => ({
@@ -93,19 +97,27 @@ export async function listKeys(env: Env, request: Request, now: number): Promise
       name: key.name,
       hint: key.hint,
       made_at: isoSeconds(key.made_at),
-      used: used === 0 ? 0 : key.slot === 1 ? account!.used_1 : account!.used_2,
+      used:
+        plan.calls === null
+          ? null
+          : used === 0
+            ? 0
+            : key.slot === 1
+              ? account!.used_1
+              : account!.used_2,
       stopped: key.stopped !== 0,
     })),
   });
 }
 
-/** The changes of keys a day had, and whether it has room for one more, in SQL. */
+/** The changes of keys a day had, and whether it has room for one more of this account's, in SQL. */
 const CHANGES = (day: string): string =>
   `COALESCE((SELECT changes FROM open_days WHERE day = ${day}), 0)`;
-const ROOM = (day: string): string => `${CHANGES(day)} < ${CHANGES_A_DAY}`;
+const ROOM = (day: string, owner: boolean): string =>
+  `(${Number(owner)} OR ${CHANGES(day)} < ${CHANGES_A_DAY})`;
 
 interface Standing {
-  /** The places taken, told only when the account has none and would need one. */
+  /** The places taken, told only when the account has none and needs one. */
   places: number | null;
   keys: number;
   stopped: number;
@@ -121,16 +133,16 @@ let fullAt = -Infinity;
  * in a loop could read the database's 5 million rows of a day. So they are counted only for an
  * account that needs one, and once a minute while there is none.
  */
-async function standing(env: Env, userId: string, now: number): Promise<Standing> {
+async function standing(env: Env, userId: string, owner: boolean, now: number): Promise<Standing> {
   const full = Math.abs(now - fullAt) < FULL_MS;
   const row = await env.DB.prepare(
     `SELECT keys, stopped, changes,
-            CASE WHEN changes >= ${CHANGES_A_DAY} OR EXISTS (SELECT 1 FROM open_accounts WHERE user_id = ?1) THEN NULL
+            CASE WHEN ${Number(owner)} OR changes >= ${CHANGES_A_DAY} OR EXISTS (SELECT 1 FROM open_accounts WHERE user_id = ?1) THEN NULL
                  WHEN ?3 THEN ${MAX_ACCOUNTS}
                  ELSE (SELECT COUNT(*) FROM open_accounts) END AS places
        FROM (SELECT (SELECT COUNT(*) FROM open_keys WHERE user_id = ?1) AS keys,
                     (SELECT COUNT(*) FROM open_keys WHERE user_id = ?1 AND stopped = 1) AS stopped,
-                    ${CHANGES('?2')} AS changes)`,
+                    IIF(${Number(owner)}, 0, ${CHANGES('?2')}) AS changes)`,
   )
     .bind(userId, utcDay(now), full ? 1 : 0)
     .first<Standing>();
@@ -139,7 +151,8 @@ async function standing(env: Env, userId: string, now: number): Promise<Standing
 }
 
 /** Refuses a change when all accounts together had the day's. */
-async function roomToday(env: Env, now: number): Promise<void> {
+async function roomToday(env: Env, owner: boolean, now: number): Promise<void> {
+  if (owner) return;
   const row = await env.DB.prepare(`SELECT ${CHANGES('?1')} AS changes`)
     .bind(utcDay(now))
     .first<{ changes: number }>();
@@ -164,9 +177,10 @@ async function countOwn(env: Env, userId: string, now: number): Promise<void> {
 }
 
 /** Counts one change of today for all accounts, if the key with this hash is there. */
-function countChange(env: Env, hash: string, now: number): D1PreparedStatement {
+function countChange(env: Env, hash: string, owner: boolean, now: number): D1PreparedStatement {
   return env.DB.prepare(
-    `INSERT INTO open_days (day, changes) SELECT ?1, 1 WHERE EXISTS (SELECT 1 FROM open_keys WHERE key_hash = ?2)
+    `INSERT INTO open_days (day, changes)
+     SELECT ?1, 1 WHERE NOT ${Number(owner)} AND EXISTS (SELECT 1 FROM open_keys WHERE key_hash = ?2)
      ON CONFLICT (day) DO UPDATE SET changes = changes + 1`,
   ).bind(utcDay(now), hash);
 }
@@ -178,7 +192,8 @@ export async function makeKey(env: Env, request: Request, now: number): Promise<
   const name = nameIn(body.name);
   if (name === null) throw new HttpError(400, 'bad_name');
   if (body.terms !== TERMS) throw new HttpError(400, 'terms');
-  const no = noNewKey(await standing(env, user.id, now), now);
+  const owner = isOwner(env, user);
+  const no = noNewKey(await standing(env, user.id, owner, now), now);
   if (no !== null) throw no;
   await countOwn(env, user.id, now);
   const key = await newKey();
@@ -190,8 +205,8 @@ export async function makeKey(env: Env, request: Request, now: number): Promise<
     env.DB.prepare(
       `INSERT INTO open_accounts (user_id, terms, month, day, made_at) SELECT ?1, ?2, ?3, ?4, ?5
         WHERE NOT EXISTS (SELECT 1 FROM open_accounts WHERE user_id = ?1)
-          AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND disabled = 0) AND ${ROOM('?4')}
-          AND (SELECT COUNT(*) FROM open_accounts) < ${MAX_ACCOUNTS}
+          AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND disabled = 0) AND ${ROOM('?4', owner)}
+          AND (${Number(owner)} OR (SELECT COUNT(*) FROM open_accounts) < ${MAX_ACCOUNTS})
        ON CONFLICT (user_id) DO NOTHING`,
     ).bind(user.id, TERMS, monthOf(now), today, now),
     env.DB.prepare(
@@ -200,7 +215,7 @@ export async function makeKey(env: Env, request: Request, now: number): Promise<
         WHERE EXISTS (SELECT 1 FROM open_accounts WHERE user_id = ?2)
           AND (SELECT COUNT(*) FROM open_keys WHERE user_id = ?2) < ${MAX_KEYS}
           AND NOT EXISTS (SELECT 1 FROM open_keys WHERE user_id = ?2 AND stopped = 1)
-          AND ${ROOM('?6')}`,
+          AND ${ROOM('?6', owner)}`,
     ).bind(hash, user.id, name, hint, now, today),
     // The calls of a deleted key stay in the account's month, but they are not this one's.
     env.DB.prepare(
@@ -208,13 +223,15 @@ export async function makeKey(env: Env, request: Request, now: number): Promise<
          FROM (SELECT user_id, slot FROM open_keys WHERE key_hash = ?1) AS k
         WHERE open_accounts.user_id = k.user_id AND IIF(k.slot = 1, used_1, used_2) > 0`,
     ).bind(hash),
-    countChange(env, hash, now),
+    countChange(env, hash, owner, now),
     env.DB.prepare('SELECT slot FROM open_keys WHERE key_hash = ?1').bind(hash),
   ]);
   const made = written[4]!.results[0] as { slot: number } | undefined;
   if (made === undefined) {
     await requireSession(env, request, now);
-    throw noNewKey(await standing(env, user.id, now), now) ?? new HttpError(503, 'try_again');
+    throw (
+      noNewKey(await standing(env, user.id, owner, now), now) ?? new HttpError(503, 'try_again')
+    );
   }
   return json(201, { key, slot: made.slot, name, hint, made_at: isoSeconds(now) });
 }
@@ -247,16 +264,18 @@ export async function renameKey(
   if (name === null) throw new HttpError(400, 'bad_name');
   const row = await ownKey(env, user.id, slot);
   if (row.name === name) return json(200, { ok: true });
-  await roomToday(env, now);
+  const owner = isOwner(env, user);
+  await roomToday(env, owner, now);
   await countOwn(env, user.id, now);
   const today = utcDay(now);
   const [renamed] = await env.DB.batch([
     env.DB.prepare(
-      `UPDATE open_keys SET name = ?3 WHERE user_id = ?1 AND slot = ?2 AND ${ROOM('?4')}`,
+      `UPDATE open_keys SET name = ?3 WHERE user_id = ?1 AND slot = ?2 AND ${ROOM('?4', owner)}`,
     ).bind(user.id, row.slot, name, today),
     env.DB.prepare(
       `INSERT INTO open_days (day, changes)
-       SELECT ?1, 1 WHERE EXISTS (SELECT 1 FROM open_keys WHERE user_id = ?2 AND slot = ?3 AND name = ?4)
+       SELECT ?1, 1 WHERE NOT ${Number(owner)}
+          AND EXISTS (SELECT 1 FROM open_keys WHERE user_id = ?2 AND slot = ?3 AND name = ?4)
        ON CONFLICT (day) DO UPDATE SET changes = changes + 1`,
     ).bind(today, user.id, row.slot, name),
   ]);
@@ -277,7 +296,8 @@ export async function replaceKey(
   const { user } = await requireSession(env, request, now);
   const row = await ownKey(env, user.id, slot);
   refuseStopped(row);
-  await roomToday(env, now);
+  const owner = isOwner(env, user);
+  await roomToday(env, owner, now);
   await countOwn(env, user.id, now);
   const key = await newKey();
   const hash = await tokenHash(key);
@@ -285,9 +305,9 @@ export async function replaceKey(
   const [replaced] = await env.DB.batch([
     env.DB.prepare(
       `UPDATE open_keys SET key_hash = ?3, hint = ?4, made_at = ?5
-        WHERE user_id = ?1 AND slot = ?2 AND stopped = 0 AND ${ROOM('?6')}`,
+        WHERE user_id = ?1 AND slot = ?2 AND stopped = 0 AND ${ROOM('?6', owner)}`,
     ).bind(user.id, row.slot, hash, hint, now, utcDay(now)),
-    countChange(env, hash, now),
+    countChange(env, hash, owner, now),
   ]);
   if ((replaced!.meta.changes ?? 0) === 0)
     throw (await whyNot(env, user.id, slot)) ?? tooManyChanges(now);
@@ -326,7 +346,7 @@ async function whyNot(env: Env, userId: string, slot: string): Promise<HttpError
 /**
  * The daily run's part: days gone by, accounts unused for a year with their keys (a key made since
  * then keeps them), and accounts whose keys were deleted, once their month is over and there is no
- * count left to get around.
+ * count left to get around. Whether the admin's keys are used is written nowhere, so they stay.
  */
 export function sweepOpen(env: Env, now: number): D1PreparedStatement[] {
   const month = monthOf(now);
@@ -335,8 +355,9 @@ export function sweepOpen(env: Env, now: number): D1PreparedStatement[] {
     env.DB.prepare('DELETE FROM open_days WHERE day < ?1').bind(utcDay(now - 62 * 86_400_000)),
     env.DB.prepare(
       `DELETE FROM open_accounts WHERE month < ?1
+          AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = open_accounts.user_id AND u.role = 'admin' AND u.login = ?3)
           AND NOT EXISTS (SELECT 1 FROM open_keys k WHERE k.user_id = open_accounts.user_id AND k.made_at >= ?2)`,
-    ).bind(yearAgo, Date.parse(`${yearAgo}-01T00:00:00Z`)),
+    ).bind(yearAgo, Date.parse(`${yearAgo}-01T00:00:00Z`), adminLogin(env)),
     env.DB.prepare(
       `DELETE FROM open_accounts WHERE month < ?1
           AND NOT EXISTS (SELECT 1 FROM open_keys k WHERE k.user_id = open_accounts.user_id)`,

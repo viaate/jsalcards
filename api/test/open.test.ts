@@ -9,18 +9,21 @@
  * a field that is there never goes, changes its name or its type.
  */
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
+import { build } from 'esbuild';
 import { ORIGIN, type Api } from './harness.ts';
 import {
   CLOSINGS,
   NAMES,
+  PARTS,
   SCHOOLS,
   SITE_LIST,
   STAMP,
   closings,
   districtAddress,
   everAsked,
+  forecast,
   moduleOf,
   ms,
   schoolAddress,
@@ -221,6 +224,28 @@ describe('the answers', () => {
         world.host.closings = closings(READ, SNOW);
       }
     });
+    // The plan of the admin's own account, which has no limit and the chance.
+    const owner = await world.owner(AT);
+    world.host.forecast = forecast('2027-01-12T10:40:00Z', [TUESDAY, '2027-01-13'], {
+      '2699990': {
+        zone: 'America/Detroit',
+        days: [
+          [0.93, 0.05],
+          [0.41, 0.2],
+        ],
+      },
+      '2699997': { zone: 'America/Detroit', days: [[0.38, 0.25], null] },
+    });
+    await with_(closings(READ, SNOW), async () => {
+      for (const [name, question] of [
+        ['a chance', 'chance?district=2699997'],
+        ['no chance, and why', `chance?school=Z9999902`],
+        ['no limit', 'usage'],
+      ] as const) {
+        const r = await ask(owner, question, AT);
+        made[name] = { ask: `/open/v1/${question}`, status: r.status, answer: r.body };
+      }
+    });
     // One error of each code, each asked by an account of its own.
     const plain: Record<string, [question: string, key?: string | null]> = {
       no_such_path: ['schools'],
@@ -258,7 +283,7 @@ describe('the answers', () => {
       all_used_today: [
         'closings?state=mi',
         async () =>
-          void (await api.sql("UPDATE open_days SET asks = 1500 WHERE day = '2027-01-12'")),
+          void (await api.sql("UPDATE open_days SET asks = 1000 WHERE day = '2027-01-12'")),
       ],
     };
     const failing: Record<string, World['host']['closings']> = {
@@ -333,6 +358,8 @@ describe('the answers', () => {
     const docs = readFileSync(new URL('../../docs/open-api.md', import.meta.url), 'utf8');
     const example = /An answer:\n\n```json\n(.*?)```/s.exec(docs)![1]!;
     assert.deepEqual(JSON.parse(example), golden()['one school']!.answer);
+    const chance = /The chance answers:\n\n```json\n(.*?)```/s.exec(docs)![1]!;
+    assert.deepEqual(JSON.parse(chance), golden()['a chance']!.answer);
     const rows = [...docs.matchAll(/^\| ([45]\d\d) \|([^|]*)\|/gm)].flatMap(([, status, codes]) =>
       [...codes!.matchAll(/`(\w+)`/g)].map(([, code]) => [code, Number(status)]),
     );
@@ -1053,21 +1080,38 @@ describe('what was asked', () => {
       const text = JSON.stringify(await api.sql(`SELECT * FROM "${name}"`));
       assert.doesNotMatch(text, /Z9999902|montessori|snow_/i, name);
     }
-    const files = ['admin', 'answer', 'count', 'errors', 'find', 'index', 'keys', 'slow', 'source'];
-    const lines = files.flatMap(
-      (file) =>
-        readFileSync(new URL(`../src/open/${file}.ts`, import.meta.url), 'utf8').match(
-          /console\.[^;]*;/g,
-        ) ?? [],
+    const folder = new URL('../src/open/', import.meta.url);
+    const lines = readdirSync(folder).flatMap(
+      (file) => readFileSync(new URL(file, folder), 'utf8').match(/console\.[^;]*;/g) ?? [],
     );
     assert.deepEqual(lines.length, 1);
     assert.match(lines[0]!, /^console\.error\('open api', error instanceof Unreadable \?/);
     const { origin } = new URL(CLOSINGS);
     for (const url of everAsked)
       assert.ok(
-        url === CLOSINGS || url.startsWith('https://snowlightmap.com/'),
+        url === CLOSINGS || url.startsWith(PARTS) || url.startsWith('https://snowlightmap.com/'),
         `asked of ${url}, not of ${origin} or our own site`,
       );
     assert.ok(everAsked.size > 10);
+  });
+});
+
+describe('the Worker', () => {
+  it('is deployed anew when a file of the site’s that it is made with changes', async () => {
+    const root = new URL('../../', import.meta.url);
+    const { metafile } = await build({
+      entryPoints: [new URL('api/src/index.ts', root).pathname],
+      absWorkingDir: root.pathname,
+      bundle: true,
+      format: 'esm',
+      platform: 'neutral',
+      metafile: true,
+      write: false,
+    });
+    const { inputs } = Object.values(metafile.outputs)[0]!;
+    const used = Object.keys(inputs).filter((file) => file.startsWith('web/'));
+    assert.ok(used.length > 5);
+    const workflow = readFileSync(new URL('.github/workflows/api.yml', root), 'utf8');
+    for (const file of used) assert.ok(workflow.includes(`      - ${file}\n`), file);
   });
 });

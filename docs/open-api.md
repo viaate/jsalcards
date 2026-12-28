@@ -4,15 +4,12 @@ Other people's programs can ask Snowlight whether a school, a district or a whol
 delayed, remote or dismissing early. Part one is for people who build things with it. Part two,
 "For us", is for whoever runs it.
 
-**It is switched off.** `OPEN_API` in `api/wrangler.toml` says `"off"`, and while it does, every
-address below answers as one that never existed.
-
-`<root>` below is `https://api.snowlightmap.com`, as the page for developers prints it. Nothing answers
-there yet (see "Before it is switched on").
+`<root>` below is `https://api.snowlightmap.com`. `OPEN_API` in `api/wrangler.toml` is the switch
+("The switch"): while it is off, every address below answers as one that never existed.
 
 ## Start
 
-1. Log in on snowlightmap.com, open the page for developers and make a key. You see it once: save
+1. Log in on snowlightmap.com, open <https://snowlightmap.com/developers/> and make a key. You see it once: save
    it. An account can have two keys, and they share their calls.
 2. Send it with every question, in a header and never in the address:
 
@@ -113,7 +110,10 @@ Your plan, and the calls and finds used and left.
 
 ### `GET /open/v1/chance`
 
-Not there yet: it answers `not_in_plan`, whoever asks.
+`not_in_plan`, for everyone but the project's owner ("The owner's plan"). A program that wants one
+school's chance does not need it: the site's public search (`GET /v1/search`, docs/school-pages.md)
+answers a school's name and state with the closing line and the chance line of the school's page, and
+takes no key.
 
 ## What the words mean
 
@@ -182,9 +182,9 @@ every 429 and 503, also as the header `Retry-After`.
 | 401 | `wrong_key` | Copy the key again, or make a new one |
 | 403 | `key_stopped` | We stopped it: write to us |
 | 403 | `not_in_plan` | Your plan does not have this |
-| 404 | `no_such_path` | Look at the address |
+| 404 | `no_such_path` | Look at the address, and use GET |
 | 404 | `no_such_school`, `no_such_district` | Look for the id with `find`. This one was counted |
-| 405 | `only_get` | Use GET |
+| 405 | `only_get` | Use GET, not HEAD |
 | 429 | `too_fast` | Wait until the next minute |
 | 429 | `month_used_up` | Wait until the first of next month |
 | 429 | `finds_used_up` | Wait until tomorrow, and save the ids you find |
@@ -209,6 +209,7 @@ first 401 or 403, and after a 429 or 503 wait for `retry_after`.
 
 Fields may be added, and so may `reason` words. A field that is there does not go away, change its
 name or change its type, and the `status` and `error` words stay. Anything else becomes `/open/v2/`.
+If version 1 ends, the page for developers says so first.
 
 ---
 
@@ -237,6 +238,7 @@ stay in the database and work again when it is on. It is read once per request, 
 | `count.ts` | looking a key up, and counting |
 | `source.ts` | fetching, memory, both files of one directory |
 | `answer.ts`, `zones.ts` | the answers, worked out without fetching anything |
+| `chance.ts` | the chance of no school, by the site's own rules |
 | `find.ts` | ids by name |
 | `slow.ts` | the waits |
 | `admin.ts` | what the admin sees, and stopping a key |
@@ -261,16 +263,82 @@ of its own. The admin also sees "Everyone's use" there, with a button that stops
 | `tools/developers-page.ts` | puts the calls and answers in, from `api/test/open-golden.json` |
 | `vite.developers.config.ts` | a build of its own after the site's, into the same `dist/` |
 
-The map has none of it and links nowhere to it. The build reads the switch from `api/wrangler.toml`
-too: off, it writes nothing, so `/developers/` is an address with nothing at it. To look at it:
+`/about/` links to it and the sitemap names it. The map does not: its first files have no room left. The
+build reads the switch from `api/wrangler.toml` too: off, it writes none of this, so `/developers/` is an
+address with nothing at it. To look at it:
 
 ```
 cd web && VITE_API_ROOT=https://api.example.org npx vite build --config vite.developers.config.ts --mode show --outDir /tmp/developers
 ```
 
-The page prints `https://api.snowlightmap.com` as the API's address (`OPEN_ROOT`). It must not go live
-before that address answers. Its own script asks the Worker where the map asks it (`VITE_API_ROOT`),
+The page prints `https://api.snowlightmap.com` as the API's address (`OPEN_ROOT`). Its own script asks the Worker where the map asks it (`VITE_API_ROOT`),
 and the page's policy lets it ask nothing else. A key is shown once and kept nowhere in the browser.
+
+## The owner's plan
+
+The admin's account has a plan of its own (`OWNER` in `plans.ts`), and no other account can have it.
+Each question works it out from the account behind the key, which must have the admin's role and the
+admin's login (`isOwner` in `count.ts`). The word stored in `open_accounts.plan` cannot give it, not
+even the word `owner`.
+
+- **No limit** a month or a day. It takes nothing from what all others have together, and works when
+  that is used up. Nothing it asks is written to the database, so nobody can tell how much it asks.
+- **One brake:** 600 calls a minute for both keys together, counted in memory, against a program gone
+  wild. A refused question waits longer each time, as everybody's does.
+- **The same questions as every key**, and the chance. No key opens a route of the account, the keys
+  or the admin's pages: those take a session.
+- In its answers `calls` is `{ "cost": 0, "used": null, "left": null, "starts_over": null }`, `finds`
+  has the same nulls, and `usage` says `"plan": "owner"` with `"limit": null`. The page says "No limit".
+- **To make the key:** log in on the map as the admin, open <https://snowlightmap.com/developers/>, name
+  a key and press "Make a key". It is shown once. It needs no free place and none of the day's
+  changes; ten changes a day are the most here too.
+- **To take it away:** delete it there. A new admin password does not stop it. "Stop" on that page is
+  for other accounts.
+
+### The chance
+
+`GET /open/v1/chance?school=` or `?district=`: the chance of no school, and of a delay, as the site
+shows them. The chance answers:
+
+```json
+{
+  "district": { "id": "2699997", "name": "Quiet Lake Schools", "state": "MI", "schools": 2 },
+  "day": "2027-01-12",
+  "no_school": 38,
+  "no_school_text": "38%",
+  "delay": 25,
+  "delay_text": "25%",
+  "why_none": null,
+  "comes_on": null,
+  "message": null,
+  "made_at": "2027-01-12T10:40:00Z",
+  "age_seconds": 1314,
+  "calls": { "cost": 0, "used": null, "left": null, "starts_over": null },
+  "credit": "Chances from Snowlight, https://snowlightmap.com",
+  "link": "https://snowlightmap.com/?district=2699997"
+}
+```
+
+`no_school` and `delay` are whole percent; the two texts are what the site writes (`"<1%"`, `">99%"`,
+never a flat 0 or 100). `day` is the day the site would name: today until 7:30 AM at the school or its
+buses' start, then the next day. Where the site shows no number there is none here. All five are then
+null and `why_none` says why, with a sentence in `message`:
+
+| `why_none` | |
+|---|---|
+| `posted` | a closing, a delay or a day online is posted for the days that could have a chance: ask `closings`. A district counts as posted when every one of its schools is |
+| `no_school_day` | a weekend, a holiday or a break. `comes_on` is the day the next chance comes |
+| `not_yet` | the forecast for the next school day is not made yet |
+| `not_here` | the forecast has nothing for this place |
+| `too_old` | the forecast is over 90 minutes old |
+
+`made_at` is when the forecast was made. The rules are the school panel's own, written again in
+`chance.ts`; `api/test/open-chance.test.ts` holds the two to each other over 6,000 made-up moments.
+
+It reads one of the 127 parts of the forecast (docs/predict.md, "The parts"), kept for a minute, and the
+closings. **Whole states are left out** and answer `bad_question`: a state's districts lie in all 127
+parts, more files than a request may ask for, and reading the whole forecast took 28 ms where a
+request has 10.
 
 ## Keys
 
@@ -288,7 +356,7 @@ These routes take a session of the site, not a key, and only from our own pages:
 | `POST /open/v1/keys/<1 or 2>/replace` | a new key in its place; the old one stops at once, the count stays |
 | `DELETE /open/v1/keys/<1 or 2>` | gone at once |
 
-An account can make 10 such changes a day and all accounts together 100; deleting is never held back.
+An account can make 10 such changes a day and all accounts together 50; deleting is never held back.
 At most 300 accounts have keys (`MAX_ACCOUNTS`). A key the admin stopped cannot be replaced or
 deleted, and no new one can be made beside it, or stopping it would mean nothing. Deleting the
 account works.
@@ -311,7 +379,7 @@ server whose clock is a moment behind cannot bring the old month back.
 | | Rows read | Rows written |
 |---|---|---|
 | A question, a find, a 404 for an unknown id | 10 | 2 |
-| `usage` | 4 | 0 |
+| `usage`, and everything the owner's keys ask | 4 | 0 |
 | A key with a mistake in it, a wrong question | 0 | 0 |
 | The same refusal again within a minute | 0 | 0 |
 | An account's first key | 15, and 2 for each account that has keys | 6 |
@@ -323,13 +391,14 @@ accounts are counted only for one that has no key yet, and once a minute when ev
 
 ## The day's limits
 
-The database writes 100,000 rows a day for the whole site, and a big storm day needs up to 93,000 of
-them (docs/notify.md). When they are gone nobody can log in and no alert goes out until midnight UTC.
-So all keys together have 1,500 questions, 500 finds and 100 changes a day: 3,000 + 1,000 + at most
-600 rows, 4.6% of the day.
+The database writes 100,000 rows a day for the whole site. When they are gone nobody can log in and no
+alert goes out until midnight UTC. So all keys together, the owner's left out, have 1,000 questions,
+300 finds and 50 changes a day: 2,000 + 600 + at most 300 rows. That is 2,900, and the most we have
+reckoned for everything else on a storm day is 93,000, more than today's 49,000 (docs/notify.md).
 
-Requests are 100,000 a day for the whole Cloudflare account, refused ones too. One program in a loop
-could use them up in hours. That is what the waits are for: the first three refusals are answered at
+Requests are 100,000 a day for the whole Cloudflare account, refused ones too, and one through
+`api.snowlightmap.com` can count twice (docs/open-door.md). One program in a loop could use them up in
+hours. That is what the waits are for: the first three refusals are answered at
 once, then each waits 2, 4, 8, 16 and 20 seconds, which leaves such a loop about 4,300 requests a
 day. Ten minutes without a refusal start it over; a good answer in between does not. `usage` is never
 counted in the database, so its ten a minute are counted in memory and then refused like the others.
@@ -372,6 +441,10 @@ the next call. Middle of nine runs, without the runtime's own millisecond.
 | 80,843 bytes, made up | Michigan, Texas, California | 6.9, 8.1, 10.2 ms | 2.4 to 4.2 ms |
 | 97,851 bytes, made up | Michigan, Texas, California | 7.6, 9.9, 12.7 ms | 2.6 to 4.2 ms |
 | 194,431 bytes, made up | one school, the largest district | 7.0, 8.3 ms | 1.5, 2.4 ms |
+| 26,860 bytes | the chance of a district with 90 schools, with 783 | 6.2, 6.5 ms | 0.8, 0.9 ms |
+| 194,431 bytes, made up | the same two chances | 7.1, 7.6 ms | 0.6, 1.0 ms |
+
+The chance was measured with a storm day's forecast, whose largest part is 92,353 bytes.
 
 So a whole state is answered up to 81,920 bytes (`STATE_BYTES`), three times the biggest day so far,
 and one school or district up to 196,608 (`ONE_BYTES`). Above that the answer is `too_many_today`,
@@ -385,34 +458,44 @@ the accounts with keys, the most calls first, with each key's name and last four
 what was asked. `POST /open/v1/admin/keys/<user id>/<1 or 2>/stop` and `/start` work from the key's
 next call, and are in the admin log.
 
-## Before it is switched on
+## Switching it on
 
-In this order. None of it is done.
+Decided by the project owner on 2026-12-28 for the free plan: 100 calls a month for each account,
+closings only, on the free server plan.
 
-1. **An address that lasts.** The Worker's own address must not be printed anywhere: it would bind us
-   to it. `api.snowlightmap.com` works the way `status.` does: a small Pages project whose one function
-   hands every request under `/open/` to the Worker, and one CNAME record.
-2. **The bigger server plan**, or a clear yes to the risk above. It lifts the 10 ms, the requests and
-   the rows at once.
-3. **The terms and the privacy page** have their lines about the API. The page for developers and the
-   state files are built and come with the switch. If its words are to be found, link to it from the
-   site's own pages and add it to the sitemap: neither is done.
-4. **Whether each kind of list may be given out this way** is settled. Showing closings on a map and
-   giving them out are two things. A kind that may not go out has its switch in `plans.ts`, and that
-   switch only works once the published rows say which kind they are (`ROWS_HAVE_KINDS`).
-5. Migration 0009 runs with the deploy by itself.
-6. `docs/notify.md`, "Free plan use": add the API's 4,600 rows. The 1,500 accounts that just fit there
-   do not fit beside it.
-7. `OPEN_API = "on"`, push. The Worker and the site deploy apart, so a whole state and `find` can answer
-   `try_again` for some minutes, not counted. Look at `/developers/`: its step in the deploy
-   (`preview.yml`) does not stop the site when it fails, it only leaves the page out. Make a key; ask
-   for one school, one district, one state and one name; look at the rows in Cloudflare.
-8. In the first storm, look at CPU, requests and the day's sums.
+1. **The address first.** `api.snowlightmap.com` is a small door in front of the Worker, with its own
+   workflow and one DNS record (docs/open-door.md). <https://api.snowlightmap.com> must answer before the
+   page prints it.
+2. `OPEN_API = "on"`, push to the live branch. The Worker and the site deploy apart, so a whole state
+   and `find` can answer `try_again` for some minutes, not counted. The database's tables come with the
+   Worker's deploy.
+3. **Look at it.** Open `/developers/`: its step in the deploy (`preview.yml`) does not stop the site
+   when it fails, it only leaves the page out. Make a key. Ask for one school, one district, one state
+   and one name. Then ask six times with a made-up key: from the fourth on, each answer comes later than
+   the one before, while a phone on mobile data is still answered at once. If the phone has to wait too,
+   the door does not pass on whose network asks (docs/open-door.md).
+4. **In the first storm,** look at three things in Cloudflare's own pages: the Worker's CPU time (over
+   10 ms means California is too big: lower `STATE_BYTES`), its requests of the day (100,000), and the
+   database's written rows (100,000). And at the day's sums under "Everyone's use" on `/developers/`.
+
+**To stop one program:** "Stop" beside its key under "Everyone's use". It works from the next call.
+
+**To stop everything:** `OPEN_API = "off"`, push. The Worker stops answering a few minutes later, and
+`/developers/`, its line on `/about/` and its place in the sitemap go with the site's next deploy, which
+the same push starts. Keys and counts stay.
+
+**If a station, or a company behind lists, asks us not to hand its closings out,** do one of these two
+the same day:
+
+- Leave its lists out: `status: no_endpoint` for each of them in `pipeline/config/sources/`, with the
+  reason in `evidence`. That takes them off the map too, until the published rows say which kind of
+  list they came from (`ROWS_HAVE_KINDS`).
+- Or switch the API off, and then talk.
 
 ## A paid plan, later
 
 Nothing about one shows anywhere, and there is no code for payments. `plans.ts` has two more plans,
 both off and without a price. A test keeps them from being switched on before the rows say their kind
-of list. For a real one: point 4 above for each kind, the bigger server plan and then higher day
-limits, a way to pay with everything around it, terms for buyers, and the chance of no school
-(`CHANCE_READY`), which has a price of 5 calls in `plans.ts` and no route behind it.
+of list. For a real one: a yes for each kind of list that may be sold, the bigger server plan and then
+higher day limits, a way to pay with everything around it, and terms for buyers. The chance has a price
+of 5 calls in `plans.ts` for such a plan.

@@ -47,8 +47,11 @@ const adminOn = async (api: Api, at: number | string = NOON): Promise<string> =>
 };
 
 describe('the switch', () => {
-  it('is off in the file that is deployed', () => {
-    assert.deepEqual(deployed.match(/^OPEN_API = .*$/gm), ['OPEN_API = "off"']);
+  it('stands once in the file that is deployed, as "on" or "off"', () => {
+    assert.match(
+      deployed.match(/^OPEN_API = .*$/gm)?.join('\n') ?? '',
+      /^OPEN_API = "(?:on|off)"$/,
+    );
   });
 
   for (const value of [undefined, 'off', 'ON', '1', 'true', ''])
@@ -371,7 +374,7 @@ describe('an account’s keys', () => {
     assert.equal((await usage(key, at + 60_000)).status, 200);
   });
 
-  it('change ten times a day for one account and 100 times for all, and no limit stops a delete', async () => {
+  it('change ten times a day for one account and 50 times for all, and no limit stops a delete', async () => {
     const day = '2027-03-01T10:00:00Z';
     const { token } = await account(day);
     const answers = [];
@@ -392,14 +395,14 @@ describe('an account’s keys', () => {
     assert.deepEqual(answers.at(-1)!.body, { error: 'slow_down', retry_after: 14 * 3600 });
     const [{ changes }] = await api.sql("SELECT changes FROM open_days WHERE day = '2027-03-01'");
     assert.equal(changes, 10);
-    await api.sql("UPDATE open_days SET changes = 98 WHERE day = '2027-03-01'");
+    await api.sql("UPDATE open_days SET changes = 48 WHERE day = '2027-03-01'");
     // Six accounts at once with room for two.
     const others = [];
     for (let n = 0; n < 6; n++) others.push(await account(day));
     const tried = await Promise.all(others.map((each) => make(each.token, day)));
     assert.deepEqual(tried.map((r) => r.status).sort(), [201, 201, 429, 429, 429, 429]);
     const full = await api.sql("SELECT changes FROM open_days WHERE day = '2027-03-01'");
-    assert.equal(full[0].changes, 100);
+    assert.equal(full[0].changes, 50);
     // A place is not taken either by the ones that were refused.
     const refused = others[tried.findIndex((r) => r.status === 429)]!;
     assert.deepEqual(
@@ -565,9 +568,9 @@ describe('the admin', () => {
     assert.equal(r.status, 200);
     assert.equal(r.rows[1], 0);
     assert.deepEqual(r.body.today, {
-      asks: { used: 4, limit: 1500 },
-      finds: { used: 1, limit: 500 },
-      changes: { used: 2, limit: 100 },
+      asks: { used: 4, limit: 1000 },
+      finds: { used: 1, limit: 300 },
+      changes: { used: 2, limit: 50 },
     });
     assert.deepEqual(r.body.days, [{ day: '2027-01-31', asks: 4, finds: 1, changes: 2 }]);
     assert.deepEqual([r.body.accounts, r.body.max_accounts], [2, 300]);
@@ -741,12 +744,18 @@ describe('the plans', () => {
     const { calls, a_minute, finds_a_day, chance, dollars } = plans.PLANS.free;
     assert.deepEqual([calls, a_minute, finds_a_day, chance, dollars], [100, 10, 50, false, 0]);
     assert.deepEqual(plans.PRICES, { closings: 1, chance: 5, find: 0 });
-    for (const name of ['builder', 'newsroom', 'nothing', 'constructor', ''])
-      assert.equal(plans.planOf(name), plans.PLANS.free);
+    // The owner's is no stored word's either.
+    for (const name of ['builder', 'newsroom', 'owner', 'nothing', 'constructor', ''])
+      assert.equal(plans.planOf(name, false), plans.PLANS.free);
+    for (const name of ['free', 'builder', '']) assert.equal(plans.planOf(name, true), plans.OWNER);
   });
 
   it('can’t be turned on before what they need is there', () => {
-    for (const [name, plan] of Object.entries(plans.PLANS) as [string, Plans.Plan][]) {
+    for (const [name, plan] of Object.entries({ ...plans.PLANS, owner: plans.OWNER }) as [
+      string,
+      Plans.Plan,
+    ][]) {
+      assert.equal(plan.name, name);
       assert.deepEqual(Object.keys(plan.kinds).sort(), [...plans.KINDS].sort());
       if (!plan.on) continue;
       assert.notEqual(plan.dollars, null, `${name} is on and has no price`);

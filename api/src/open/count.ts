@@ -6,9 +6,12 @@
  * A call is looked up first (reads only: most refusals end here), then answered, then counted, so
  * nobody pays for an answer we could not give. The count is one transaction that holds every limit
  * itself, so calls sent at the same moment can't get past one. It writes 2 rows; refused, none.
+ *
+ * What the admin's own account asks is not counted at all: it has no limit, and writes no row.
  */
 
-import { DAY_MS } from '../auth';
+import { adminLogin } from '../account';
+import { DAY_MS, type UserRow } from '../auth';
 import type { Env } from '../http';
 import { b64url, isoSeconds, randomBytes, utcDay } from '../util';
 import { OpenError, tryAgain } from './errors';
@@ -16,7 +19,7 @@ import { ASKS_A_DAY, FINDS_A_DAY, planOf, type Plan } from './plans';
 
 const MINUTE = 60_000;
 
-/** A question about closings (or, later, the chance), or a search for an id. */
+/** A question about closings or the chance, or a search for an id. */
 export type Ask = 'question' | 'find';
 
 /** What all keys together may ask in a day. */
@@ -46,8 +49,15 @@ export interface Usage {
   readonly finds: number;
 }
 
+/** Whether this is the admin's own account: the role and the one login that role is given to. */
+export function isOwner(env: Env, user: Pick<UserRow, 'role' | 'login'>): boolean {
+  return user.role === 'admin' && user.login === adminLogin(env);
+}
+
 /** A key with its account's counts, as `lookUp` reads them. */
 export interface Held extends Usage {
+  /** The plan that holds for it: `plan` is only the word that is stored. */
+  readonly has: Plan;
   readonly slot: number;
   readonly stopped: number;
   readonly disabled: number;
@@ -57,16 +67,18 @@ export interface Held extends Usage {
 }
 
 /** The key with this hash and what its account used; null when there is none. Writes nothing. */
-export function lookUp(env: Env, hash: string, now: number): Promise<Held | null> {
-  return env.DB.prepare(
-    `SELECT k.slot, k.stopped, u.disabled, a.user_id, a.plan, a.month, a.used, a.minute, a.in_minute,
-            a.day, a.finds, COALESCE(d.asks, 0) AS asks_today, COALESCE(d.finds, 0) AS finds_today
+export async function lookUp(env: Env, hash: string, now: number): Promise<Held | null> {
+  const row = await env.DB.prepare(
+    `SELECT k.slot, k.stopped, u.disabled, u.role, u.login, a.user_id, a.plan, a.month, a.used,
+            a.minute, a.in_minute, a.day, a.finds,
+            COALESCE(d.asks, 0) AS asks_today, COALESCE(d.finds, 0) AS finds_today
        FROM open_keys k JOIN open_accounts a ON a.user_id = k.user_id JOIN users u ON u.id = k.user_id
        LEFT JOIN open_days d ON d.day = ?2
       WHERE k.key_hash = ?1`,
   )
     .bind(hash, utcDay(now))
-    .first<Held>();
+    .first<Omit<Held, 'has'> & Pick<UserRow, 'role' | 'login'>>();
+  return row && { ...row, has: planOf(row.plan, isOwner(env, row)) };
 }
 
 /** The counts that hold at `now`: a month, a day or a minute that is over counts nothing. */
@@ -81,8 +93,12 @@ export function usedNow(
   };
 }
 
-/** `calls` of an answer: what it cost and what is left this month. */
+/** Where there is no limit nothing is counted, so there is nothing to tell. */
+const NO_LIMIT = { used: null, left: null, starts_over: null } as const;
+
+/** `calls` of an answer: what was used and what is left this month. */
 export function callsOf(plan: Plan, used: number, now: number) {
+  if (plan.calls === null) return NO_LIMIT;
   return {
     used,
     left: Math.max(0, plan.calls - used),
@@ -92,6 +108,7 @@ export function callsOf(plan: Plan, used: number, now: number) {
 
 /** `finds` of an answer: the searches of today. */
 export function findsOf(plan: Plan, finds: number, now: number) {
+  if (plan.finds_a_day === null) return NO_LIMIT;
   return {
     used: finds,
     left: Math.max(0, plan.finds_a_day - finds),
@@ -115,11 +132,11 @@ export function tooFast(most: number, now: number): OpenError {
   );
 }
 
-/** Why `held` can't ask this now, or null when it can. */
+/** Why `held` can't ask this now, or null when it can. A plan without a limit always can. */
 export function refusal(held: Held, ask: Ask, price: number, now: number): OpenError | null {
   const stopped = stoppedError(held);
-  if (stopped !== null) return stopped;
-  const plan = planOf(held.plan);
+  const plan = held.has;
+  if (stopped !== null || plan.calls === null || plan.finds_a_day === null) return stopped;
   const { used, finds, inMinute } = usedNow(held, now);
   if (inMinute >= plan.a_minute) return tooFast(plan.a_minute, now);
   if (ask === 'question' && used + price > plan.calls) {
@@ -189,7 +206,8 @@ const COUNT_DAY = {
 /**
  * Counts one call of `price`, whose answer is ready, and gives the counts after it. Throws the
  * reason when another call took the last place since `held` was read, or the key was stopped or
- * deleted: then nothing was counted and the answer must not go out.
+ * deleted: then nothing was counted and the answer must not go out. Where there is no limit it
+ * asks no database.
  */
 export async function count(
   env: Env,
@@ -199,7 +217,8 @@ export async function count(
   price: number,
   now: number,
 ): Promise<{ used: number; finds: number }> {
-  const plan = planOf(held.plan);
+  const { calls, finds_a_day, a_minute } = held.has;
+  if (calls === null || finds_a_day === null) return { used: 0, finds: 0 };
   const month = monthOf(now);
   const today = utcDay(now);
   const mark = b64url(randomBytes(12));
@@ -212,8 +231,8 @@ export async function count(
       held.slot,
       Math.floor(now / MINUTE),
       mark,
-      ask === 'question' ? plan.calls : plan.finds_a_day,
-      plan.a_minute,
+      ask === 'question' ? calls : finds_a_day,
+      a_minute,
       today,
       CEILING[ask],
       hash,

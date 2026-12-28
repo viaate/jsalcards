@@ -43,7 +43,7 @@ function districtRows(file: StateFile, wanted: string, most: number): number[] {
     const at = plain.indexOf(wanted, from);
     if (at < 0) break;
     const start = plain.lastIndexOf('\n', at) + 1;
-    for (let next = plain.indexOf('\n', from); next >= 0 && next < at;) {
+    for (let next = plain.indexOf('\n', from); next >= 0 && next < at; ) {
       row++;
       next = plain.indexOf('\n', next + 1);
     }

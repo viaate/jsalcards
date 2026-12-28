@@ -406,6 +406,87 @@
       }
     }
   },
+  "a chance": {
+    "ask": "/open/v1/chance?district=2699997",
+    "status": 200,
+    "answer": {
+      "district": {
+        "id": "2699997",
+        "name": "Quiet Lake Schools",
+        "state": "MI",
+        "schools": 2
+      },
+      "day": "2027-01-12",
+      "no_school": 38,
+      "no_school_text": "38%",
+      "delay": 25,
+      "delay_text": "25%",
+      "why_none": null,
+      "comes_on": null,
+      "message": null,
+      "made_at": "2027-01-12T10:40:00Z",
+      "age_seconds": 1314,
+      "calls": {
+        "cost": 0,
+        "used": null,
+        "left": null,
+        "starts_over": null
+      },
+      "credit": "Chances from Snowlight, https://snowlightmap.com",
+      "link": "https://snowlightmap.com/?district=2699997"
+    }
+  },
+  "no chance, and why": {
+    "ask": "/open/v1/chance?school=Z9999902",
+    "status": 200,
+    "answer": {
+      "school": {
+        "id": "Z9999902",
+        "name": "Pine Hollow Montessori",
+        "city": "Pine Hollow",
+        "state": "MI",
+        "district": null
+      },
+      "day": null,
+      "no_school": null,
+      "no_school_text": null,
+      "delay": null,
+      "delay_text": null,
+      "why_none": "not_here",
+      "comes_on": null,
+      "message": "We have no chance for this place right now.",
+      "made_at": "2027-01-12T10:40:00Z",
+      "age_seconds": 1314,
+      "calls": {
+        "cost": 0,
+        "used": null,
+        "left": null,
+        "starts_over": null
+      },
+      "credit": "Chances from Snowlight, https://snowlightmap.com",
+      "link": "https://snowlightmap.com/?school=Z9999902"
+    }
+  },
+  "no limit": {
+    "ask": "/open/v1/usage",
+    "status": 200,
+    "answer": {
+      "plan": "owner",
+      "calls": {
+        "limit": null,
+        "used": null,
+        "left": null,
+        "starts_over": null
+      },
+      "a_minute": 600,
+      "finds": {
+        "limit": null,
+        "used": null,
+        "left": null,
+        "starts_over": null
+      }
+    }
+  },
   "no_such_path": {
     "ask": "/open/v1/schools",
     "status": 404,

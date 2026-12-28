@@ -3,20 +3,30 @@
  * invented schools in the site's own files, written by the site's own code, the closings our
  * reader would publish for them, and a host for both that remembers what was asked of it.
  */
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
-import { startApi, type Api } from './harness.ts';
+import { ADMIN_KEY, startApi, type Api } from './harness.ts';
 import { signupOn } from './signup.ts';
-import { districtBucket, openFolder, schoolBucket } from '../../web/src/data/open-address.ts';
+import {
+  PREDICTION_PARTS,
+  districtBucket,
+  openFolder,
+  partOf,
+  partPath,
+  schoolBucket,
+} from '../../web/src/data/open-address.ts';
 import { OPEN_FORMAT, packDistrict, packSchools } from '../../web/src/data/open-format.ts';
 import { packStates, stateFolder } from '../../web/src/data/state-format.ts';
 import type { StateFile } from '../../web/src/data/state-format.ts';
 import type { DetailRow } from '../../web/src/data/details-format.ts';
-import type { ClosingsFile } from '../../web/src/types/generated';
+import type { ClosingsFile, DayForecast, PredictionsFile } from '../../web/src/types/generated';
 
 const SITE = 'https://snowlightmap.com';
-const LIVE = 'https://viaate.github.io/snowlight-live/v1/live/closings.json';
+const LIVE_ROOT = 'https://viaate.github.io/snowlight-live/v1/';
+const LIVE = `${LIVE_ROOT}live/closings.json`;
 const root = new URL('..', import.meta.url).pathname;
 
 interface School {
@@ -281,6 +291,80 @@ export function closings(
   } as unknown as ClosingsFile;
 }
 
+// --- The forecast --------------------------------------------------------------------------------
+
+/** A place's chances, one for each day of the forecast: [no school, delay], or null for a day off. */
+export interface Outlook {
+  readonly zone: string;
+  readonly days: readonly (
+    | readonly [noSchool: number, delay: number, busesAt?: string]
+    | null
+    | undefined
+  )[];
+}
+
+export const districtPosition = (id: string): number => Object.keys(DISTRICTS).indexOf(id);
+
+/** predictions/latest.json as the pipeline writes it, for districts and private schools by id. */
+export function forecast(
+  generatedAt: string,
+  days: readonly string[],
+  places: Readonly<Record<string, Outlook>>,
+  directory = STAMP,
+): PredictionsFile {
+  const dayOf = (chance: Outlook['days'][number]): DayForecast | undefined =>
+    chance === undefined
+      ? undefined
+      : ((chance === null
+          ? { state: 'no_threat' }
+          : {
+              state: 'forecast',
+              p_no_school: chance[0],
+              p_delay: chance[1],
+              reasons: [0],
+              ...(chance[2] === undefined ? {} : { buses_at: chance[2] }),
+            }) as DayForecast);
+  const of = (isPrivate: boolean) =>
+    Object.entries(places).filter(([id]) => (id.length === 8) === isPrivate);
+  const zones = [...new Set(of(true).map(([, { zone }]) => zone))];
+  const outlooks: (DayForecast | undefined)[] = [];
+  return {
+    schema_version: 1,
+    generated_at: generatedAt,
+    directory,
+    days,
+    districts: of(false)
+      .map(([id, { zone, days: chances }]) => ({
+        district: districtPosition(id),
+        time_zone: zone,
+        days: chances.map(dayOf),
+      }))
+      .sort((a, b) => a.district - b.district),
+    zones,
+    schools: of(true)
+      .map(([id, { zone, days: chances }]) => ({
+        school: positionOf(id),
+        zone: zones.indexOf(zone),
+        days: chances.map((chance) => outlooks.push(dayOf(chance)) - 1),
+      }))
+      .sort((a, b) => a.school - b.school),
+    outlooks,
+  } as unknown as PredictionsFile;
+}
+
+/** One part of it, as the pipeline cuts it (pipeline/snowlight/predict/parts.py). */
+export function partFile(file: PredictionsFile, part: number): object {
+  const isIn = (id: string | undefined): boolean => id !== undefined && partOf(id) === part;
+  return {
+    ...file,
+    part,
+    parts: PREDICTION_PARTS,
+    districts: file.districts.filter(({ district }) => isIn(Object.keys(DISTRICTS)[district])),
+    schools: file.schools?.filter(({ school }) => isIn(SCHOOLS[school]?.id)),
+    school_rows: [],
+  };
+}
+
 // --- The host ----------------------------------------------------------------------------------
 
 /** What the two hosts have, and every address that was asked of them. */
@@ -291,6 +375,8 @@ export class Host {
    */
   closings: ClosingsFile | string | number | null = null;
   now = 0;
+  /** The forecast its parts are cut from; null for a host that has none. */
+  forecast: PredictionsFile | null = null;
   /** Answers an address its own way: a status, a text, or 'hang' for no answer at all. */
   readonly odd = new Map<string, number | string | 'hang'>();
   readonly asked: { url: string; etag: string | null; answered: number }[] = [];
@@ -334,6 +420,9 @@ export class Host {
         ? new Response(null, { status: 304, headers })
         : new Response(text, { headers });
     }
+    const part = /\/predictions\/parts\/(\d+)\.json$/.exec(url)?.[1];
+    if (part !== undefined && url === LIVE_ROOT + partPath(Number(part)) && this.forecast !== null)
+      return new Response(JSON.stringify(partFile(this.forecast, Number(part))));
     const file = this.files.get(url);
     return file === undefined
       ? new Response('no such file', { status: 404 })
@@ -344,6 +433,9 @@ export class Host {
 /** Every address any test's Worker asked for (the API may only ask our own two hosts). */
 export const everAsked = new Set<string>();
 
+/** Where the parts of the forecast are. */
+export const PARTS = `${LIVE_ROOT}predictions/parts/`;
+export const partAddress = (id: string): string => LIVE_ROOT + partPath(partOf(id));
 export const SITE_LIST = `${SITE}/data/files.json`;
 export const CLOSINGS = LIVE;
 export const stateAddress = (state: string, names = NAMES): string =>
@@ -383,7 +475,14 @@ export interface World {
   ): Promise<{ status: number; body: any; headers: Headers; rows: number[] }>;
   /** A new account with a key of its own. */
   asker(at: number | string): Promise<Asker>;
+  /** The admin's own account, signed in, with a key it made like anybody. */
+  owner(at: number | string): Promise<Asker>;
 }
+
+/** The admin's login as it is deployed. */
+const ADMIN_LOGIN = /^ADMIN_USERNAME = "(\w+)"$/m.exec(
+  readFileSync(`${root}wrangler.toml`, 'utf8'),
+)![1]!;
 
 export const ms = (at: number | string): number => (typeof at === 'string' ? Date.parse(at) : at);
 
@@ -399,6 +498,12 @@ export async function startWorld(
   const rowsOf = (headers: Headers): number[] =>
     (headers.get('X-Test-Rows') ?? '').split(',').map(Number);
   let made = 0;
+  const keyFor = async (token: string, at: number | string): Promise<string> => {
+    const body = { name: 'My board', terms: 1 };
+    const r = await world.own('POST', '/open/v1/keys', { token, at, body });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return r.body.key as string;
+  };
   const world: World = {
     api,
     host,
@@ -425,13 +530,16 @@ export async function startWorld(
     },
     async asker(at) {
       const { token, id } = await signupOn(api, 'asker', (made += 1), ms(at));
-      const r = await world.own('POST', '/open/v1/keys', {
-        token,
+      return { key: await keyFor(token, at), token, userId: id };
+    },
+    async owner(at) {
+      const r = await world.own('POST', '/v1/login', {
         at,
-        body: { name: 'My board', terms: 1 },
+        body: { login: ADMIN_LOGIN, key: ADMIN_KEY },
       });
-      if (r.status !== 201) throw new Error(`no key: ${JSON.stringify(r.body)}`);
-      return { key: r.body.key as string, token, userId: id };
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      const token = r.body.token as string;
+      return { key: await keyFor(token, at), token, userId: r.body.user.id as string };
     },
   };
   return world;

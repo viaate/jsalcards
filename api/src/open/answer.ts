@@ -30,7 +30,7 @@ export const REASON_WORDS = [
 export type StatusWord = (typeof STATUS_WORDS)[number];
 type Counts = Record<StatusWord, number>;
 
-const SITE = 'https://snowlightmap.com';
+export const SITE = 'https://snowlightmap.com';
 const CREDIT = 'Closings from Snowlight, https://snowlightmap.com';
 const MINUTE = 60_000;
 /** Our reader goes around every five minutes, and a reading takes up to three to be on the host. */
@@ -79,7 +79,7 @@ export interface Runs {
  * Hands `each` every row of `day` whose school is in `runs`: the run, the school's position, the
  * row, and the row's place in `shifts` and `clocks` (-1 for a status that has none).
  */
-function walk(
+export function walk(
   day: ClosingsDay,
   { from, to }: Runs,
   each: (run: number, position: number, row: number, shift: number) => void,
@@ -228,6 +228,8 @@ export interface SchoolPlace {
   readonly city: string | null;
   readonly state: string;
   readonly district: { readonly id: string; readonly name: string } | null;
+  /** The district's place in the directory. */
+  readonly districtPosition: number | null;
 }
 
 export function schoolAnswer(school: SchoolPlace, asked: Asked) {
@@ -270,6 +272,8 @@ export interface DistrictPlace {
   readonly id: string;
   readonly name: string;
   readonly state: string | null;
+  /** Its own place in the directory, and its first school's. */
+  readonly position: number;
   readonly first: number;
   readonly ids: readonly string[];
   /** A school's name by its place in the district, made only for a school that is shown. */
