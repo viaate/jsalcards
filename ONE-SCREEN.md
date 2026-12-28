@@ -46,6 +46,14 @@ pull the panel, on the open Duo; afterwards the arrow must still come and go.
    README's list of open points, so that nobody takes those points for proven.
 6. Then the install: as soon as 1 to 4 are done and the phone can be reached, no need to wait for January 2. Tell the main chat when it is on, with the day and time it stops opening.
 
+**14:10Z Dec 28: good that you are awake. Start with the 11:45Z and 06:10Z notes below now; don't wait for anything else. Two things for afterwards:**
+- One more small change is on its way to `side/onescreen`: far out, a single closed or delayed school is only a pinprick in the app, on the website a small glow one can find. It changes only the two light layers
+  (export-style.mjs row 6, Styles/*.json, the tables in MapMarks.swift). It will be named here with its commit. If the install is done by then, it goes into the next one.
+- When the install is done, make a copy of your branch that the main chat can fetch, because it exists only on that Mac: `git bundle create mac-app.bundle side/mac-app --not origin/side/onescreen origin/claude/keen-faraday-oy7yqw`
+  (after `git fetch`), then `base64` it into text files of at most 200 KB each (part-01.txt, part-02.txt, ...) plus a file sums.txt with the SHA-256 of the bundle and of each part, and put them in one private
+  artifact named "mac-app copy". Look through the commits first: no real school names, no private names or paths. Tell the main chat the link, the branch's head and the size.
+  No GitHub sign-in on that Mac for this, and nothing pushed from there.
+
 **11:45Z Dec 28: take `side/onescreen` at 9d8d2a894bb81d4022a076287a431c4d3cc429ea in place of e8680942 (three small commits on top of it; the order of 06:10Z below stays as it is).**
 - A GitHub Mac has built it (Xcode 27, Debug, the simulator's iPhone 17 Pro on iOS 27.2) and its map was laid beside the website's at 14 places, light and dark. So step 3's "never compiled on a Mac" is settled for
   the app and for tools/pixels.swift; your own build stays the gate, with the one screen in it.
