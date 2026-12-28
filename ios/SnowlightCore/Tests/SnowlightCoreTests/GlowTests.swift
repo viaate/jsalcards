@@ -106,7 +106,10 @@ final class GlowTests: XCTestCase {
             return (0..<sheet.count).map { sheet.packed[2 * $0 + 1].z }
         }
         func field(_ across: Int, _ apart: Double) -> [MapPlace] {
-            return (0..<across * across).map { MapPlace(lat: 41 + Double($0 / across) * apart, lon: -100 + Double($0 % across) * apart) }
+            return (0..<across * across).map { (at: Int) -> MapPlace in
+                let (north, east) = at.quotientAndRemainder(dividingBy: across)
+                return MapPlace(lat: 41 + Double(north) * apart, lon: -100 + Double(east) * apart)
+            }
         }
         XCTAssertEqual(company(field(1, 0)), [0])
         XCTAssertEqual(company(field(6, 0.02)), [Float](repeating: 0, count: 36), "a town closed alone is found by itself")
