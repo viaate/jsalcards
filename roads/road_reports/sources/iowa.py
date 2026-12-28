@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from road_reports import scale
-from road_reports.net import ChangedError, Web
+from road_reports.net import ChangedError, DownError, Web
 from road_reports.shapes import tidy
-from road_reports.sources.base import MINUTE, Piece, Reading, Report, Source, need
+from road_reports.sources.base import HOUR, MINUTE, Piece, Reading, Report, Source, iso, need
 
 # The archive's own code list (its program is open): code, words, our value.
 CODES = {
@@ -30,7 +30,7 @@ class Iowa(Source):
     name = "iowa"
     title = "Iowa's winter road reports, from the Iowa Environmental Mesonet"
     states = ("IA",)
-    why = "The file gives no time per report."
+    why = "The file gives no time per report. A road stays as it was last said to be, for days."
     every = 60 * MINUTE  # 3 MB each time, so not more often than the test needs
     storm_every = 30 * MINUTE
     credit = "Iowa road conditions: Iowa DOT, by way of the Iowa Environmental Mesonet"
@@ -40,11 +40,13 @@ class Iowa(Source):
     address = "https://mesonet.agron.iastate.edu/geojson/winter_roads.geojson"
 
     def read(self, web: Web, known: set[str], shapes: bool, now: int) -> Reading:
-        del now
         data = web.json(self.address)
         rows = data.get("features") if isinstance(data, dict) else None
         if not isinstance(rows, list):
             raise ChangedError("no list of roads in the file")
+        written = iso(data.get("generated_at"))
+        if written is not None and now - written > 3 * HOUR:
+            raise DownError(f"the file is {(now - written) // HOUR} hours old")
         reading = Reading([])
         for row in rows:
             need(row, "id", "properties", "geometry")

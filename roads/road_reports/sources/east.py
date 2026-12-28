@@ -24,6 +24,7 @@ class Maryland(Source):
     hosts = ("chartexp1.sha.maryland.gov",)
     may_be_empty = True
     lists_all = False
+    dated = True
     address = "https://chartexp1.sha.maryland.gov/CHARTExportClientService/getIPSMapDataJSON.do"
     values: dict[str, int] = {  # noqa: RUF012 - never changed
         "dry": scale.CLEAR,

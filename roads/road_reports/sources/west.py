@@ -8,7 +8,7 @@ import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from road_reports import scale
-from road_reports.net import ChangedError, Web
+from road_reports.net import ChangedError, DownError, Web
 from road_reports.shapes import tidy
 from road_reports.sources import arcgis
 from road_reports.sources.base import (
@@ -47,6 +47,7 @@ class NewMexico(Source):
     hosts = ("nmroads.com",)
     may_be_empty = True
     lists_all = False
+    dated = True
     address = "https://nmroads.com/nmroads.json"
     values: dict[str, int] = {  # noqa: RUF012 - never changed
         "Fair Driving Conditions": scale.PARTLY,
@@ -117,20 +118,24 @@ class Oregon(Source):
     terms = "https://www.tripcheck.com/Pages/Frequently-Asked-Questions"
     hosts = ("www.tripcheck.com",)
     address = "https://www.tripcheck.com/DynamicReports/Report/RoadConditions"
-    values = (
-        ("bare", scale.CLEAR),
-        ("wet", scale.CLEAR),
-        ("spots of ice", scale.PARTLY),
-        ("black ice", scale.PARTLY),
+    dated = True
+    values = (  # the first that fits, so the words of a clear road come last
         ("breaking up", scale.PARTLY),
-        ("slush", scale.PARTLY),
         ("packed snow", scale.COVERED),
         ("snow pack", scale.COVERED),
+        ("ice", scale.PARTLY),
+        ("slush", scale.PARTLY),
+        ("snow", scale.PARTLY),
+        ("frost", scale.PARTLY),
+        ("bare", scale.CLEAR),
+        ("wet", scale.CLEAR),
     )
 
     def read(self, web: Web, known: set[str], shapes: bool, now: int) -> Reading:
         del shapes, now
         page = web.text(self.address)
+        if "</html>" not in page:
+            raise DownError("the page was cut off")
         blocks = page.split('<div class="result-detail">')[1:]
         if not blocks:
             raise ChangedError("the page has no reports in the form we know")

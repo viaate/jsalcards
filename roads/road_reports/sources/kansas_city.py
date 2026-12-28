@@ -37,7 +37,8 @@ class LeesSummit(Source):
     why = "Plow reports, written down by the drivers. Empty until a storm."
     every = HOUR
     credit = "Plow reports: City of Lee's Summit, Missouri"
-    licence = "public record, open for copying (section 610.011, RSMo)"
+    licence = "public record, open for copying (section 610.011, RSMo); nothing on passing it on"
+    own_use = True  # until the city says that others may have it from us
     terms = "https://cityofls.net/city-of-lees-summit/privacy-policy"
     hosts = ("maps.cityofls.net",)
     may_be_empty = True

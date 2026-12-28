@@ -18,8 +18,14 @@ class Shown(unittest.TestCase):
         self.assertEqual(self.ask(scale.COVERED, scale.REPORT, None, NOON), scale.COVERED)
 
     def test_nothing_else_is_ever_clear(self) -> None:
-        for kind in (scale.NONE, scale.UNKNOWN, scale.GONE, scale.PLOW):
+        for kind in (scale.NONE, scale.UNKNOWN, scale.GONE, scale.PLOW, scale.STILL):
             self.assertEqual(self.ask(None, kind, NOON, NOON), scale.NO_REPORT)
         self.assertEqual(self.ask(scale.CLEAR, scale.REPORT, NOON - 37 * HOUR, NOON), 0)
         self.assertEqual(self.ask(scale.CLEAR, scale.REPORT, NOON, NOON - 2 * HOUR), 0)
         self.assertEqual(self.ask(scale.CLEAR, scale.REPORT, NOON, None), 0)
+
+    def test_a_time_that_can_never_get_old_is_not_believed(self) -> None:
+        self.assertEqual(self.ask(scale.CLEAR, scale.REPORT, NOON + 2 * HOUR, NOON), 0)
+        for dated, value in ((True, scale.NO_REPORT), (False, scale.CLEAR)):
+            told = shown(1, scale.REPORT, None, at=NOON, last_read=NOON, max_gap=HOUR, dated=dated)
+            self.assertEqual(told[0], value)

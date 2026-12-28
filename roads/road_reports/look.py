@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 from road_reports import scale
-from road_reports.collector import gap_after
+from road_reports.collector import gap_after, pace_of
 from road_reports.shapes import Box, clip, miles
 from road_reports.sources.base import DAY, HOUR, Piece, Source
 from road_reports.store import OK, Store, Stored
@@ -51,10 +51,11 @@ def seen(
     """Every piece in the area (a name of AREAS, a state's two letters, or None for all)."""
     box = AREAS.get(area or "")
     for source in sources:
-        gap = gap_after(OK, source.every)
+        held = store.at(source.name, moment)
+        gap = gap_after(OK, pace_of(source, held.values()))
         last = store.last_read(source.name, moment)
         pieces = store.pieces(source.name)
-        for number, stored in store.at(source.name, moment).items():
+        for number, stored in held.items():
             piece = pieces[number]
             if box is None and area and piece.state != area.upper():
                 continue
@@ -69,6 +70,7 @@ def seen(
                 last_read=last,
                 max_gap=gap,
                 max_age=source.age_limit(piece.state),
+                dated=source.is_dated(piece.state),
             )
             yield Seen(source, piece, stored, value, why, miles(shape))
 
@@ -110,7 +112,7 @@ def table(store: Store, sources: Sequence[Source], moment: int, area: str) -> st
         ages = sorted(
             moment - one.stored.made
             for one in found
-            if one.value and one.stored.made and one.source.counts_time
+            if one.value and one.stored.made and one.source.tells_age(state)
         )
         cells = (
             f"{state} {RANKS.get(rank, 'roads')}",
@@ -179,7 +181,8 @@ def health(store: Store, sources: Sequence[Source], moment: int) -> list[str]:
         read = store.last_read(source.name, moment)
         told = f"read {ago(moment - read)} ago" if read is not None else "never read"
         times = sum(span.times for span in good)
-        late = read is None or moment - read > gap_after(OK, source.every)
+        pace = pace_of(source, store.now(source.name).values())
+        late = read is None or moment - read > gap_after(OK, pace)
         mark = " LATE" if late and moment - spans[0].first_at > HOUR else ""
         lines.append(f"{source.name:<20} {told}, {times} times in a week, now {state}{mark}")
     return lines

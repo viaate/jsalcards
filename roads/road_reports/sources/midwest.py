@@ -7,7 +7,12 @@ What its marks mean was worked out on Dec 28, 2026 by comparing it with the stat
 - Missouri, ACTIVE-STALE with "Clear": Missouri has nothing but clear on file for the piece.
 - The report time is a real one for Nebraska, Kansas and Minnesota only. Missouri, South Dakota,
   Illinois (and North Dakota and Wisconsin) carry the minute the feed was made, so it is dropped.
-  Minnesota writes the day in REPORT_UPDATED and the time in REPORT_CREATED.
+  Minnesota writes the day in REPORT_UPDATED and the time in REPORT_CREATED. A program there
+  renews the time of most roads every ten minutes, so it only helps to throw out what nobody
+  renews. It does not say when somebody looked.
+- FMEDATA_READ is the minute Iowa's program fetched the row from the state, about every ten
+  minutes. When it stops, the feed goes on saying "clear" for ever. In Kansas it moves only while
+  there are reports, so it says nothing there.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from road_reports.net import Web
 from road_reports.sources import arcgis
 from road_reports.sources.base import (
     DAY,
+    HOUR,
     MINUTE,
     Piece,
     Reading,
@@ -44,6 +50,7 @@ FIELDS = [
     "DESCRIPTION",
     "REPORT_UPDATED",
     "REPORT_CREATED",
+    "FMEDATA_READ",
 ]
 STATES = {
     "Illinois DOT": "IL",
@@ -56,6 +63,7 @@ STATES = {
     "Wisconsin DOT": "WI",
 }
 HAS_TIME = {"KS", "MN", "NE"}
+STOPPED = 3 * HOUR  # a row nobody has fetched for this long is not believed
 RANKS = {1: "interstate", 2: "us", 3: "state"}
 
 # Missouri pieces the feed still lists as clear though Missouri's own map no longer has them. They
@@ -82,15 +90,25 @@ def key_of(row: dict[str, Any]) -> tuple[str, str]:
     return state, f"{state}:{number}"
 
 
-def report_of(row: dict[str, Any], state: str, key: str) -> Report:
+def closes(said: str) -> bool:
+    """A lane, a ramp or a shoulder that is closed does not close the road."""
+    low = said.lower()
+    part = ("lane", "ramp", "shoulder", "exit", "rest area", "reopen")
+    return "closed" in low and not any(word in low for word in part)
+
+
+def report_of(row: dict[str, Any], state: str, key: str, now: int) -> Report:
     said = words(row["HEADLINE"], row["DESCRIPTION"])
     status = row["STATUS"] or ""
     time: int | None = None
     if state in HAS_TIME:
         time = epoch(row["REPORT_CREATED"]) if state == "MN" else epoch(row["REPORT_UPDATED"])
     value = row["ROAD_CONDITION"]
+    fetched = epoch(row["FMEDATA_READ"])
+    if value and state != "KS" and (fetched is None or now - fetched > STOPPED):
+        return Report(key, scale.STILL, None, status, said, time)
     if value in (0, None):
-        if "closed" in said.lower():
+        if closes(said):
             return Report(key, scale.REPORT, scale.CLOSED, status, said, time)
         if said:
             return Report(key, scale.UNKNOWN, None, status, said, time)
@@ -105,7 +123,10 @@ class Midwest(Source):
     title = "Winter road reports of six states, joined by Iowa's road department"
     states: ClassVar[tuple[str, ...]] = ("MO", "KS", "NE", "IL", "MN", "SD")
     every = 10 * MINUTE
-    credit = "Winter road conditions: Iowa DOT and the road departments of MO, KS, NE, IL, MN, SD"
+    credit = (
+        "Winter road conditions: Iowa DOT and the road departments of MO, KS, NE, IL, MN, SD, "
+        "CC BY 4.0, put on our own scale"
+    )
     licence = "CC BY 4.0"
     terms = "https://www.arcgis.com/home/item.html?id=c8475c490fd24aee8bdbbe5b2c0392c4"
     hosts = ("services.arcgis.com",)
@@ -122,8 +143,13 @@ class Midwest(Source):
         # Kansas can get stuck: "Road Closed" from Dec 23 still stood there on Dec 28.
         return DAY if state == "KS" else self.max_age
 
+    def is_dated(self, state: str) -> bool:
+        return state in HAS_TIME
+
+    def tells_age(self, state: str) -> bool:
+        return state in HAS_TIME and state != "MN"
+
     def read(self, web: Web, known: set[str], shapes: bool, now: int) -> Reading:
-        del now
         chosen = "SOURCE IN ({})".format(",".join(f"'{name}'" for name in self.names))
         found = arcgis.rows(web, LAYER, FIELDS, where=chosen)
         reports: dict[str, Report] = {}
@@ -135,7 +161,7 @@ class Midwest(Source):
             state, key = key_of(attributes)
             if not state:
                 continue
-            report = report_of(attributes, state, key)
+            report = report_of(attributes, state, key, now)
             if key in reports:
                 twice += 1
                 if (report.value or 0) <= (reports[key].value or 0):
@@ -143,6 +169,9 @@ class Midwest(Source):
             reports[key] = report
             fresh = fresh or key not in known
         reading = Reading(list(reports.values()))
+        still = sorted({key[:2] for key, one in reports.items() if one.kind == scale.STILL})
+        if still:
+            reading.notes.append("the feed stands still for " + ", ".join(still))
         if twice:
             reading.notes.append(f"{twice} pieces came twice; the worse report was kept")
         if fresh and reports:

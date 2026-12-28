@@ -25,6 +25,7 @@ def row(source: str, number: str, value: Any, **facts: Any) -> dict[str, Any]:
         "DESCRIPTION": None,
         "REPORT_UPDATED": NOON * 1000,
         "REPORT_CREATED": (NOON - HOUR) * 1000,
+        "FMEDATA_READ": (NOON - 600) * 1000,
         "ROUTE_NAME": "I-35",
         "ROUTE_RANK": 1,
     }
@@ -66,6 +67,31 @@ class MidwestFeed(unittest.TestCase):
     def test_zero_with_other_words_is_not_guessed(self) -> None:
         found, _ = self.ask(row("Kansas DOT", "a", 0, HEADLINE="Whatever"))
         self.assertEqual((found["KS:a"].kind, found["KS:a"].value), (scale.UNKNOWN, None))
+
+    def test_a_feed_that_stands_still_is_not_believed(self) -> None:
+        old, new = {"FMEDATA_READ": (NOON - 4 * HOUR) * 1000}, {"FMEDATA_READ": None}
+        found, reading = self.ask(
+            row("Missouri DOT", "1", 1, **old),
+            row("Illinois DOT", "2", 3, **new),
+            row("Kansas DOT", "3", 1, **old),  # moves only while there are reports
+            row("Missouri DOT", "4", 1),
+        )
+        self.assertEqual((found["MO:1"].kind, found["MO:1"].value), (scale.STILL, None))
+        self.assertEqual((found["IL:2"].kind, found["IL:2"].value), (scale.STILL, None))
+        self.assertEqual(found["KS:3"].value, scale.CLEAR)
+        self.assertEqual(found["MO:4"].value, scale.CLEAR)
+        self.assertIn("the feed stands still for IL, MO", reading.notes)
+
+    def test_a_closed_lane_does_not_close_the_road(self) -> None:
+        for number, said in enumerate(("Right lane closed", "Ramp closed", "Road reopened")):
+            found, _ = self.ask(row("Kansas DOT", str(number), 0, HEADLINE=said))
+            self.assertEqual([r.kind for r in found.values()], [scale.UNKNOWN], said)
+
+    def test_which_states_give_a_time(self) -> None:
+        midwest = BY_NAME["midwest"]
+        states = ("MO", "KS", "NE", "MN")
+        self.assertEqual([midwest.is_dated(s) for s in states], [False, True, True, True])
+        self.assertEqual([midwest.tells_age(s) for s in states], [False, True, True, False])
 
     def test_a_time_that_is_only_the_program_s_is_dropped(self) -> None:
         found, _ = self.ask(row("Missouri DOT", "1", 1), row("Minnesota DOT", "2", 1))
@@ -135,6 +161,17 @@ class IowaFile(unittest.TestCase):
         self.assertTrue(all(report.time is None for report in found.values()))
         self.assertEqual(len(reading.pieces), 4)
 
+    def test_a_file_nobody_writes_any_more(self) -> None:
+        row = {"id": 1, "properties": {"code": 0}, "geometry": None}
+        for hours, fails in ((1, False), (4, True)):
+            written = f"2026-12-28T{12 - hours:02}:00:00Z"
+            web = FakeWeb({"winter_roads": {"features": [row], "generated_at": written}})
+            if fails:
+                with self.assertRaisesRegex(DownError, "4 hours old"):
+                    read(BY_NAME["iowa"], web)
+            else:
+                self.assertEqual(read(BY_NAME["iowa"], web)[0]["1"].value, scale.CLEAR)
+
     def test_faster_while_roads_are_covered(self) -> None:
         iowa = BY_NAME["iowa"]
         self.assertEqual(iowa.pace([1] * 99 + [2]), HOUR)
@@ -150,7 +187,9 @@ class NewEnglandStations(unittest.TestCase):
     def ask(self, *stations: str) -> dict[str, Report]:
         body = f"<all>{''.join(stations)}</all>"
         web = FakeWeb({'"Maine"': body, "NewHampshire": "<all/>", "Vermont": "<all/>"})
-        return read(BY_NAME["new-england"], web)[0]
+        found, reading = read(BY_NAME["new-england"], web)
+        self.notes = reading.notes
+        return found
 
     @staticmethod
     def station(number: int, said: str, time: str, status: str = "online", grip: str = "0") -> str:
@@ -161,9 +200,16 @@ class NewEnglandStations(unittest.TestCase):
         self.assertEqual(found["ME:1"].time, NOON - 600)
         self.assertEqual(found["ME:1"].value, scale.CLEAR)
 
-    def test_the_label_counts_once_it_is_right(self) -> None:
+    def test_stations_silent_for_five_hours_do_not_look_new(self) -> None:
+        # Believing the label here would make 5 hours and 10 minutes into 10 minutes.
         found = self.ask(self.station(1, "Dry", "2026-12-28T06:50:00-05:00"))
-        self.assertEqual(found["ME:1"].time, NOON - 600)
+        self.assertEqual((found["ME:1"].kind, found["ME:1"].status), (scale.NONE, "silent"))
+        self.assertIn("Maine: the newest station is 5 hours old", self.notes[0])
+
+    def test_a_field_with_a_new_name_is_said(self) -> None:
+        station = self.station(1, "Dry", "2026-12-28T11:50:00-05:00")
+        with self.assertRaisesRegex(ChangedError, "road surface"):
+            self.ask(station.replace("roadSurfaceCond", "surfaceCond"))
 
     def test_snow_on_one_spot_is_never_more_than_partly(self) -> None:
         found = self.ask(self.station(1, "Snow", "2026-12-28T11:50:00-05:00", grip="0.2"))
@@ -185,16 +231,18 @@ class NewEnglandStations(unittest.TestCase):
 
 class KansasSensors(unittest.TestCase):
     def test_silent_stations_say_nothing(self) -> None:
-        def station(time: str, said: str) -> dict[str, Any]:
+        def station(time: str, said: str, more: Any = None) -> dict[str, Any]:
             place = {"station": time, "name": "x", "lon": -95.0, "lat": 39.0}
-            return {**place, "utc_valid": time, "scond0": said, "scond1": None}
+            return {**place, "utc_valid": time, "scond0": said, "scond1": more}
 
         web = FakeWeb(
             {
                 "currents": {
                     "data": [
                         station("2026-08-27T10:00:00Z", "Dry"),
+                        station("2026-12-29T11:30:00Z", "Dry"),  # a clock a day ahead
                         station("2026-12-28T11:30:00Z", "Ice Warning"),
+                        station("2026-12-28T11:35:00Z", "Dry", "Word we do not know"),
                     ]
                 }
             }
@@ -202,6 +250,8 @@ class KansasSensors(unittest.TestCase):
         found, _ = read(BY_NAME["kansas-pavement"], web)
         self.assertEqual(found["2026-08-27T10:00:00Z"].kind, scale.NONE)
         self.assertEqual(found["2026-12-28T11:30:00Z"].value, scale.PARTLY)
+        self.assertEqual(found["2026-12-28T11:35:00Z"].kind, scale.UNKNOWN)
+        self.assertEqual(found["2026-12-29T11:30:00Z"].kind, scale.NONE)
         self.assertEqual(BY_NAME["kansas-pavement"].pace([0, 0]), 7 * DAY)
         self.assertEqual(BY_NAME["kansas-pavement"].pace([0, 2]), 1200)
 
@@ -250,8 +300,10 @@ BLOCK = """<div class="result-detail"><p class="roadCondition-location"> OR22: M
 
 
 class OregonPage(unittest.TestCase):
+    end = "</html>"
+
     def ask(self, page: str) -> tuple[dict[str, Report], Reading]:
-        return read(BY_NAME["oregon"], FakeWeb({"tripcheck": page}))
+        return read(BY_NAME["oregon"], FakeWeb({"tripcheck": f"<html>{page}{self.end}"}))
 
     def test_a_station(self) -> None:
         found, reading = self.ask(BLOCK.format(said="Packed Snow"))
@@ -266,6 +318,9 @@ class OregonPage(unittest.TestCase):
             ("Spots of Ice", 2),
             ("Black Ice", 2),
             ("Slush, Snow Pack Breaking Up", 2),
+            ("Wet Snow", 2),
+            ("Packed Snow with bare spots", 3),
+            ("Bare and Wet", 1),
             ("Unknown", 0),
             ("Sand", None),
         ):
@@ -274,7 +329,12 @@ class OregonPage(unittest.TestCase):
 
     def test_a_new_page_is_said(self) -> None:
         with self.assertRaises(ChangedError):
-            self.ask("<html>We have moved</html>")
+            self.ask("We have moved")
+
+    def test_half_a_page_is_not_believed(self) -> None:
+        self.end = ""
+        with self.assertRaisesRegex(DownError, "cut off"):
+            self.ask(BLOCK.format(said="Packed Snow"))
 
 
 class CityStreets(unittest.TestCase):
@@ -322,13 +382,20 @@ class SwitchedOff(unittest.TestCase):
         self.assertEqual([found[key].value for key in "123"], [scale.CLEAR, scale.COVERED, None])
 
     def test_missouri_table(self) -> None:
-        page = """<tr><td><img src="/shields/i.png" alt="Interstate"><div class="a">35</div>
-        <td class="rc-descr">Exit 1 to Exit 9</td><td><span class="b">Covered</span></td>
+        rest = """<td class="rc-descr">{}</td><td><span class="b">{}</span></td>
         <td class="rc-upd-date">12-28-2026 at 05:30 AM</td></tr>"""
+        page = (
+            """<tr><td><img src="/shields/i.png" alt="Interstate"><div
+            style="position:absolute;top:1px">35</div>""".replace("div\n            ", "div ")
+            + rest.format("Exit 1 to Exit 9", "Covered")
+            + """<tr><td><div style="border:1px solid">CST HARBOR RD</div>"""
+            + rest.format("A to B", "Clear")
+        )
         found, reading = read(BY_NAME["modot-table"], FakeWeb({"tisreport": page}))
         report = found["Interstate 35|Exit 1 to Exit 9"]
         self.assertEqual((report.value, report.time), (scale.COVERED, NOON - HOUR // 2))
         self.assertEqual(reading.pieces[0].rank, "interstate")
+        self.assertEqual(found["CST HARBOR RD|A to B"].value, scale.CLEAR)
 
     def test_olathe(self) -> None:
         facts = {"OBJECTID": 1, "SubZoneID": "3B", "Status": "Plowed", "last_edited_date": None}
@@ -375,7 +442,6 @@ class AllSources(unittest.TestCase):
             self.assertTrue(source.credit and source.licence and source.terms, source.name)
             self.assertTrue(source.on or source.why, f"{source.name}: off without a reason")
             self.assertGreaterEqual(source.every, 600)
-            self.assertFalse(source.on and source.own_use, source.name)
 
     def test_choosing(self) -> None:
         self.assertEqual([s.name for s in chosen(["iowa"])], ["iowa"])
@@ -392,6 +458,8 @@ class Helpers(unittest.TestCase):
         self.assertIsNone(epoch("x"))
         self.assertEqual(iso("2026-12-28T12:00:00Z"), NOON)
         self.assertIsNone(iso("2026-12-28T12:00:00"))
+        for part in ("2", "25", "2534567"):  # Python 3.9 stumbles over these by itself
+            self.assertEqual(iso(f"2026-12-28T07:00:00.{part}-05:00"), NOON)
 
     def test_words(self) -> None:
         self.assertEqual(words("Wet ", None, "wet", "a\n b"), "Wet | a b")

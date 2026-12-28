@@ -79,7 +79,7 @@ class ModotTable(Source):
     on = False
     why = ASK
     every = DAY // 2
-    storm_every = HOUR
+    dated = True
     credit = "Missouri road conditions: MoDOT"
     licence = "none found"
     terms = "https://www.modot.org/privacy (says nothing on reuse)"
@@ -94,7 +94,9 @@ class ModotTable(Source):
         "CLOSED": scale.CLOSED,
     }
     row = re.compile(
-        r'<img src="[^"]*shields/[^"]*" alt="(?P<sort>[^"]*)".*?<div[^>]*>(?P<number>[^<]*)</div>'
+        # A numbered road has a picture of its shield. The others have a green box with their name.
+        r'(?:<img src="[^"]*shields/[^"]*" alt="(?P<sort>[^"]*)".*?)?'
+        r'<div style="(?:position:absolute|border:1px)[^>]*>(?P<number>[^<]*)</div>'
         r'.*?class="rc-descr">(?P<where>[^<]*)<.*?<span[^>]*>(?P<said>[^<]*)</span>'
         r'.*?class="rc-upd-date">(?P<time>[^<]*)<',
         re.S,
@@ -114,8 +116,10 @@ class ModotTable(Source):
             found = self.row.search(part)
             if not found:
                 raise ChangedError("a row of the table has another form")
-            facts = {name: words(html.unescape(text)) for name, text in found.groupdict().items()}
-            key = f"{facts['sort']} {facts['number']}|{facts['where']}"
+            facts = {
+                name: words(html.unescape(text or "")) for name, text in found.groupdict().items()
+            }
+            key = f"{facts['sort']} {facts['number']}|{facts['where']}".strip()
             if key in seen:
                 continue
             seen.add(key)
@@ -125,7 +129,7 @@ class ModotTable(Source):
             kind = scale.UNKNOWN if value is None else scale.REPORT
             reading.reports.append(Report(key, kind, value, "", said, time))
             if key not in known:
-                road = f"{facts['sort']} {facts['number']}"
+                road = f"{facts['sort']} {facts['number']}".strip()
                 rank = self.ranks.get(facts["sort"].split(" ")[0], "state")
                 reading.pieces.append(Piece(key, "MO", road, facts["where"], rank))
         if not seen:

@@ -17,6 +17,7 @@ from road_reports.sources.base import (
     Reading,
     Report,
     Source,
+    iso,
     need,
     words,
 )
@@ -53,10 +54,17 @@ def report_of(key: str, surface: list[str], status: str, extra: str, time: int |
     said = [s for s in surface if s.strip() and s.lower() not in ("unknown", "no report", "error")]
     if not said:
         return Report(key, scale.NONE, scale.NO_REPORT, status)
-    values = [value for value in map(spot, said) if value is not None]
-    if not values:
+    found = [spot(one) for one in said]
+    values = [value for value in found if value is not None]
+    # One sensor that is dry does not make up for another one with words we don't know.
+    if not values or (None in found and max(values) == scale.CLEAR):
         return Report(key, scale.UNKNOWN, None, status, words(*said, extra), time)
     return Report(key, scale.REPORT, max(values), status, words(*said, extra), time)
+
+
+def _silent(time: int | None, now: int) -> bool:
+    """Too old, no time at all, or a clock that is ahead and would stay "new" for ever."""
+    return time is None or not -HOUR <= now - time <= SILENT
 
 
 def _tree(text: str) -> ET.Element:
@@ -69,9 +77,12 @@ def _tree(text: str) -> ET.Element:
 
 
 class NewEngland(Source):
-    """Three traps, all seen on Dec 28, 2026. The clock is UTC although it is labeled -05:00, and
-    the label is right again when that makes the newest station fit the present. Most stations in
-    Maine are offline. Grip 0 means no reading, not ice."""
+    """Three traps, all seen on Dec 28, 2026. The clock is UTC although it is labeled -05:00. Most
+    stations in Maine are offline. Grip 0 means no reading, not ice.
+
+    The label is never believed: when all stations of a state have been silent for five hours, the
+    label makes them look new. Should they repair their clock one day, the stations show no report
+    and the log says why."""
 
     name = "new-england"
     title = "Road weather stations of Maine, New Hampshire and Vermont"
@@ -88,17 +99,25 @@ class NewEngland(Source):
 
     def read(self, web: Web, known: set[str], shapes: bool, now: int) -> Reading:
         reading = Reading([])
+        surfaces = 0
         for network, state in self.networks:
             text = web.text(self.address, {"networks": network, "dataTypes": "essData"})
             stations = list(self._stations(_tree(text)))
             if not stations:
                 reading.notes.append(f"{network}: no stations in the answer")
-            shift = self._shift([station["timestamp"] for station in stations], now)
+            surfaces += sum(1 for station in stations if station["roadSurfaceCond"])
+            times = [self._time(station["timestamp"]) for station in stations]
+            newest = max((time for time in times if time is not None), default=now)
+            if now - newest > SILENT:
+                reading.notes.append(
+                    f"{network}: the newest station is {(now - newest) / HOUR:.0f} hours old. "
+                    "Always five hours: they repaired their clock, and this program must follow"
+                )
             for station in stations:
                 key = f"{state}:{station['id']}"
-                time = self._time(station["timestamp"], shift)
+                time = self._time(station["timestamp"])
                 online = "offline" not in station["status"].lower()
-                if not online or time is None or now - time > SILENT:
+                if not online or _silent(time, now):
                     status = "silent" if online else "offline"
                     reading.reports.append(Report(key, scale.NONE, scale.NO_REPORT, status))
                 else:
@@ -107,6 +126,8 @@ class NewEngland(Source):
                     reading.reports.append(report_of(key, surface, "", grip, time))
                 if shapes or key not in known:
                     reading.pieces.append(self._piece(key, state, station))
+        if reading.reports and not surfaces:
+            raise ChangedError("not one station names its road surface")
         return reading
 
     @staticmethod
@@ -127,23 +148,12 @@ class NewEngland(Source):
             yield found
 
     @staticmethod
-    def _time(text: str, shift: int) -> int | None:
+    def _time(text: str) -> int | None:
         try:
             clock = dt.datetime.fromisoformat(text[:19]).replace(tzinfo=dt.timezone.utc)
         except ValueError:
             return None
-        return int(clock.timestamp()) + shift
-
-    def _shift(self, stamps: list[str], now: int) -> int:
-        """0 when the clock is UTC; the label's own offset when that fits the present."""
-        newest = max(stamps, key=lambda stamp: stamp[:19], default="")
-        try:
-            offset = dt.datetime.fromisoformat(newest).utcoffset() or dt.timedelta()
-        except ValueError:
-            return 0
-        labeled = -int(offset.total_seconds())
-        read = self._time(newest, labeled)
-        return labeled if read is not None and -10 * MINUTE < now - read < HOUR else 0
+        return int(clock.timestamp())
 
     @staticmethod
     def _grip(text: str) -> str:
@@ -187,8 +197,9 @@ class KansasPavement(Source):
         for row in rows:
             need(row, "station", "name", "lon", "lat", "utc_valid", "scond0")
             key = str(row["station"])
-            time = self._time(row["utc_valid"])
-            if time is None or now - time > SILENT:
+            # Named and meant as UTC, also when nothing behind the time says so.
+            time = iso(row["utc_valid"]) or iso(f"{row['utc_valid']}Z")
+            if _silent(time, now):
                 reading.reports.append(Report(key, scale.NONE, scale.NO_REPORT, "silent"))
             else:
                 surface = [str(row.get(f"scond{i}") or "") for i in range(4)]
@@ -197,11 +208,3 @@ class KansasPavement(Source):
                 place = [[(float(row["lon"]), float(row["lat"]))]]
                 reading.pieces.append(Piece(key, "KS", "", str(row["name"]), "station", place))
         return reading
-
-    @staticmethod
-    def _time(text: object) -> int | None:
-        try:
-            clock = dt.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
-        except ValueError:
-            return None
-        return int((clock if clock.tzinfo else clock.replace(tzinfo=dt.timezone.utc)).timestamp())

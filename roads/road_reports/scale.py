@@ -29,6 +29,7 @@ NONE = 2  # the source has the road on its list and says nothing about it: value
 UNKNOWN = 3  # the source says something these programs do not know yet: no value, words kept
 GONE = 4  # the road is no longer on the source's list. Never "clear"
 PLOW = 5  # a plow or salt truck was there. Not a road condition: no value
+STILL = 6  # the feed goes on answering, but nobody has filled it for hours: no value
 
 KIND_NAMES = {
     REPORT: "report",
@@ -36,6 +37,7 @@ KIND_NAMES = {
     UNKNOWN: "words not known",
     GONE: "no longer listed",
     PLOW: "plow report",
+    STILL: "the feed stands still",
 }
 
 HOUR = 3600
@@ -52,16 +54,22 @@ def shown(  # noqa: PLR0913 - one plain question, asked with everything it depen
     last_read: int | None,
     max_gap: int,
     max_age: int = MAX_AGE,
+    dated: bool = False,
 ) -> tuple[int, str]:
     """What may be shown for a stored line at the moment `at`: a value of the scale, and why.
 
     "No report" unless the source was read in the last `max_gap` seconds, gave a condition, and
-    the time it gave with it is at most `max_age` seconds old.
+    the time it gave with it is at most `max_age` seconds old. `dated`: the source gives a time
+    with every report, so one without a time can't be believed.
     """
     if last_read is None or at - last_read > max_gap:
         return NO_REPORT, "we did not read the source then"
     if kind != REPORT or value is None:
         return NO_REPORT, KIND_NAMES[kind]
+    if time is None and dated:
+        return NO_REPORT, "report without its time"
     if time is not None and at - time > max_age:
         return NO_REPORT, "report too old"
+    if time is not None and time - at > HOUR:
+        return NO_REPORT, "its time lies ahead"  # it would never get too old
     return value, "report"

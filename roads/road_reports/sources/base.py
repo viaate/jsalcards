@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
@@ -62,16 +63,24 @@ class Source:
     licence: ClassVar[str]
     terms: ClassVar[str]  # where the licence was read
     hosts: ClassVar[tuple[str, ...]]
-    own_use = False  # True: for our own tests only, left out of an export
+    own_use = False  # True: for our own tests only, left out of an export, also when switched on
     may_be_empty = False  # True: an empty answer is a normal answer
     lists_all = True  # False: it lists trouble only, so the number of pieces jumps
     counts_time = True  # False: stations. They report every minute, so a newer time alone is no
     # news, and `read` itself drops a station that has been silent for hours
     max_age = scale.MAX_AGE
+    dated = False  # True: every report comes with its time, so one without can't be believed
     shapes_every = 7 * DAY
 
     def age_limit(self, state: str) -> int:  # noqa: ARG002 - some sources differ by state
         return self.max_age
+
+    def is_dated(self, state: str) -> bool:  # noqa: ARG002 - the same
+        return self.dated
+
+    def tells_age(self, state: str) -> bool:  # noqa: ARG002 - the same
+        """Does the time say when somebody looked at the road?"""
+        return self.counts_time
 
     def pace(self, values: Sequence[int]) -> int:
         """Seconds to the next reading, from the values just read."""
@@ -111,7 +120,8 @@ def iso(text: object) -> int | None:
     if not isinstance(text, str):
         return None
     try:
-        moment = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+        # Python 3.9 reads a part of a second only when it has 3 or 6 digits. We need none.
+        moment = dt.datetime.fromisoformat(re.sub(r"\.\d+", "", text).replace("Z", "+00:00"))
     except ValueError:
         return None
     return int(moment.timestamp()) if moment.tzinfo else None

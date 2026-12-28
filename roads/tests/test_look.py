@@ -43,6 +43,28 @@ class Looking(FolderCase):
         line = next(line for line in told.splitlines() if line.startswith("MO interstates"))
         self.assertEqual(line.split()[2:7], ["0", "0", "0", "0", "4"])
 
+    def test_a_slow_source_with_a_value_must_be_read_often(self) -> None:
+        # Asked once a week while it is silent, every 20 minutes once a station speaks.
+        sensors = BY_NAME["kansas-pavement"]
+        said = Reading([Report("a", scale.REPORT, 1)], [Piece("a", "KS", "", "", "station", NEAR)])
+        self.made.add(sensors.name, said, NOON)
+        for minutes, value in ((40, 1), (50, 0)):
+            found = list(look.seen(self.made, [sensors], NOON + minutes * 60))
+            self.assertEqual([one.value for one in found], [value])
+        self.assertIn("LATE", look.health(self.made, [sensors], NOON + 2 * HOUR)[0])
+
+    def test_a_time_that_says_nothing_is_not_shown_as_an_age(self) -> None:
+        midwest = BY_NAME["midwest"]
+        for state, told in (("MN", "not given"), ("NE", "61 min")):
+            said = Reading(
+                [Report(state, scale.REPORT, 1, "", "", NOON - HOUR)],
+                [Piece(state, state, "I-1", "", "interstate", NEAR)],
+            )
+            self.made.add(midwest.name, said, NOON)
+            line = look.table(self.made, [midwest], NOON + 60, state).splitlines()[3]
+            self.assertTrue(line.startswith(f"{state} interstates"), line)
+            self.assertIn(told, line)
+
     def test_before_the_first_reading_there_is_nothing(self) -> None:
         self.assertIn("Nothing", look.table(self.made, [self.source], NOON - 60, "all"))
 
