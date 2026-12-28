@@ -129,11 +129,12 @@ export function fillsOf(examples: Examples): ReadonlyMap<string, string> {
     fills.set(`${name}-answer`, answerMarkup(example.answer));
   }
   for (const [name, text] of ADDED) fills.set(name, text);
-  // The one call that works as it stands, whoever runs it: a state is no made-up one. On a phone the
-  // address goes on in a second line, after its host.
+  // The one call that works as it stands, whoever runs it: a state is no made-up one. All in one line,
+  // because not every shell goes on after a backslash. The page shows the address in a line of its own,
+  // and on a phone in two, after its host.
   fills.set(
     'call',
-    `curl -H "Authorization: Bearer <mark>$SNOW_KEY</mark>" \\\n  "${OPEN_ROOT.replace('.com/', '.com<wbr>/')}/${fills.get('state') ?? ''}"`,
+    `curl -H "Authorization: Bearer <mark>$SNOW_KEY</mark>" <span class="address">"${OPEN_ROOT.replace('.com/', '.com<wbr>/')}/${fills.get('state') ?? ''}"</span>`,
   );
   return fills;
 }

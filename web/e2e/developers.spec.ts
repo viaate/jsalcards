@@ -376,8 +376,7 @@ test('copies the first call, or marks it where the clipboard is shut', async ({
   await copy.click();
   await expect(copy).toHaveText(words.copied);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    'curl -H "Authorization: Bearer $SNOW_KEY" \\\n' +
-      '  "https://api.snowlightmap.com/open/v1/closings?state=mi"',
+    'curl -H "Authorization: Bearer $SNOW_KEY" "https://api.snowlightmap.com/open/v1/closings?state=mi"',
   );
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new Error('shut'));

@@ -14,7 +14,7 @@ import { casedName } from '../src/text/names.ts';
 import { stampOf } from './data-files.ts';
 import type { OpenSources } from './open-files.ts';
 
-/** The most bytes all of them may hold together: 2.1 MB with 118,211 schools. */
+/** The most bytes all of them may hold together: 2.0 MB with 118,211 schools. */
 export const STATE_BYTES_MOST = 3_000_000;
 
 /**
