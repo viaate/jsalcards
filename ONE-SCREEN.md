@@ -46,6 +46,23 @@ pull the panel, on the open Duo; afterwards the arrow must still come and go.
    README's list of open points, so that nobody takes those points for proven.
 6. Then the install: as soon as 1 to 4 are done and the phone can be reached, no need to wait for January 2. Tell the main chat when it is on, with the day and time it stops opening.
 
+**04:55Z Dec 28: 243e96ff was opened on the phone and is liked. One change is asked for, please do it next and install it: far out the plain dots must go, as on the site.**
+- What is wrong: over the whole country the map is full of white specks (every school with nothing posted). On the site the country shows only the schools that have something posted. The dots at every
+  zoom were the main chat's idea, not the owner's; take them back.
+- The rule is the site's own, whole (web/src/map/basemap/dots.ts, `SCHOOL_DOT_OPACITY` and `SCHOOL_DOT_RADIUS`), in both looks, no numbers of the app's own any more:
+  opacity zoom 5: 0, zoom 6: 0.26, 7: 0.38, 8: 0.52, 9: 0.72, 9.5: 1, straight lines between; radius 5: 0.6, 6: 0.75, 7: 0.95, 8: 1.25, 9: 1.7, 10: 2.4 and on as the site. Nothing at all is drawn at zoom 5
+  and further out: give the layer `school-dust` minzoom 5. Take the values from dots.ts in export-style.mjs (row 7), don't copy them by hand.
+- So the joining of near places below zoom 5 (`MapDots.merged`, `places`, the strength by number) has nothing left to draw: remove it with its tests, keep one dot for each place from zoom 5 in. Keep the
+  test that no tile of the engine's is too full, for zoom 5 and closer, with a country as full as the real one.
+- What stays: every school a dot near by, on every map, also with no archive; the own marker as it is now (it may be the only white mark on the country); closed, delayed, remote and early lights at every
+  zoom, over the whole country as strong as before. Look at a country with ONE delayed school: that light must be easy to find now.
+- What a tap means far out: no plain school answers a tap where its dot isn't drawn (zoom 5 and out), as on the site.
+- Words and pictures: README ("Every school is a dot", "Far out near places are one dot", the table of points for `<look>-map-dots`), the picture checks of the whole country (now: land, borders, lights, and no
+  speck), and the pictures on the page that show the country ("Zoomed out", "No school picked" and so on). Same link.
+- Then guards, core, the UI groups that touch the map, the map tour, the closed Duo pictures: closed Duo at zoom 2.7, 5, 5.5, 6, 7 and 9, both looks. Judge them yourself, no second look by the owner.
+  Then install it on the phone as soon as it can be reached (try again later if it doesn't answer), and send the main chat the commit and the day and time it stops opening.
+- The owner has not said anything yet about a slow drag, a throw or a pinch. If something comes in your chat, tell the main chat.
+
 **03:20Z: the look of the one screen is approved by the owner.** Build no second look and wait for no further word: the five small things below, points 2 to 5 of the order, the whole UI run on the
 final commit, then the install. Send me the commit and the day and time it stops opening.
 
