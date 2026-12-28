@@ -1035,6 +1035,47 @@ describe('codeInTime', () => {
     stop.abort();
   });
 
+  it('starts a wait’s time again as the style sheets are asked for, and as each is in', async () => {
+    let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            body ??= controller;
+          },
+        });
+        return Promise.resolve(new Response(stream));
+      }),
+    );
+    const sheet = document.createElement('link');
+    let run: (module: string) => void = () => undefined;
+    const load = (): Promise<string> => {
+      sheet.rel = 'stylesheet';
+      sheet.href = 'https://snow.test/assets/day-1234567.css';
+      if (!sheet.isConnected) document.head.append(sheet);
+      return new Promise((resolve) => {
+        run = resolve;
+      });
+    };
+    const stop = new AbortController();
+    const code = codeInTime([A], load, { signal: stop.signal, ms: 30_000, most: 4 });
+    const came = outcome(code.wait());
+    // The end of the file 20 s after the last of it, the sheet 20 s later, and the module's own
+    // code 20 s after that.
+    await vi.advanceTimersByTimeAsync(20_000);
+    body?.close();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(came()).toBe('waiting');
+    sheet.dispatchEvent(new Event('load'));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(came()).toBe('waiting');
+    run('code');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(came()).toBe('code');
+    stop.abort();
+  });
+
   it('gives a page that slept past the end of a wait’s time that time again, for what came meanwhile', async () => {
     const answers: ((response: Response) => void)[] = [];
     const { code, stop } = late(() => new Promise((resolve) => answers.push(resolve)));

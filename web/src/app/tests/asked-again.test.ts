@@ -1,7 +1,7 @@
 /** A file the page waits on: asked for again beside a request that stalls, and given up in time. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { askedAgain } from '../asked-again';
+import { askedAgain, keepingAnswers } from '../asked-again';
 
 describe('askedAgain', () => {
   const FILE = 'https://snow.test/data/replays/2026-01-05.0123456789.json';
@@ -224,5 +224,19 @@ describe('askedAgain', () => {
     made[0]?.end();
     await vi.advanceTimersByTimeAsync(0);
     expect(came()).toEqual([404, '']);
+  });
+});
+
+describe('keepingAnswers', () => {
+  it('keeps an answer for the next read, and asks again after a server’s error', async () => {
+    const statuses = [503, 200];
+    const wire = vi.fn(() =>
+      Promise.resolve(new Response('1', { status: statuses.shift() ?? 500 })),
+    );
+    const read = keepingAnswers(wire);
+    const answers = [];
+    for (let i = 0; i < 3; i++) answers.push((await read('/data/replays/index.json')).status);
+    expect(answers).toEqual([503, 200, 200]);
+    expect(wire).toHaveBeenCalledTimes(2);
   });
 });
