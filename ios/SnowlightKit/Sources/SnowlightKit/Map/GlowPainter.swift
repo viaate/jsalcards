@@ -268,6 +268,8 @@ final class GlowPainter {
     func show(_ plates: [GlowPlate], stillFrom: Double) {
         self.plates = plates
         self.stillFrom = stillFrom
+        // The pictures of a map of chances are some twenty megabytes, and no use once that map is turned off.
+        canvases = canvases.filter { kept in plates.contains { plate in plate.sheet.kind == kept.key } }
     }
 
     /// Whether the next frame is another one, with the map at rest.
