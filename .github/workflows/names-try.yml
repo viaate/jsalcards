@@ -1,0 +1,44 @@
+# A try, on one branch only (proof/names/run.sh). It ends well whatever it finds: what it found is in its log and its artifacts.
+name: Names on a real Mac
+on:
+  push:
+    branches: [side/names-try]
+permissions:
+  contents: read
+concurrency:
+  group: names-try
+  cancel-in-progress: false
+jobs:
+  proof:
+    name: names, ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: iphone
+            on: macos-26
+            xcode: /Applications/Xcode_26.6.app/Contents/Developer
+          - part: duo
+            on: xcode-27
+            xcode: ""
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 100
+    env:
+      XCODEGEN_VERSION: "2.46.0"
+      XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+      WANTED_XCODE: ${{ matrix.xcode }}
+    steps:
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - continue-on-error: true
+        timeout-minutes: 90
+        run: bash proof/names/run.sh ${{ matrix.part }} || true
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: names-${{ matrix.part }}
+          path: out
+          retention-days: 7
