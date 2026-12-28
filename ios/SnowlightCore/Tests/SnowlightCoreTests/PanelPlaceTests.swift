@@ -42,10 +42,14 @@ final class PanelPlaceTests: XCTestCase {
         for rest in [MySchoolModel.PanelRest.statusOnly, .details, .chance] {
             let phone = try XCTUnwrap(panelPlace(shape: .bottomBar, rest: rest, windowHeight: 874, bottomInset: 83, safeWidth: 402))
             XCTAssertEqual(phone.creditRoom, 370, "\(rest)")
+            XCTAssertEqual(phone.creditLineRoom, 370, "\(rest)")
             for shape in [PanelShape.outsideBeside, .outsideUnder] {
                 let duo = try XCTUnwrap(panelPlace(shape: shape, rest: rest, windowHeight: 678, bottomInset: 34, safeWidth: 382))
                 XCTAssertEqual(duo.creditRoom, 170, "\(rest) \(shape)")
                 XCTAssertLessThan(duo.markerX + 17, duo.calloutTo - duo.creditRoom, "\(rest) \(shape)")
+                // One line stands under the marker where the page rests low enough for it.
+                let fits: Bool = duo.rest - duo.markerY >= 49
+                XCTAssertEqual(duo.creditLineRoom, fits ? 350 : 170, "\(rest) \(shape)")
             }
         }
     }

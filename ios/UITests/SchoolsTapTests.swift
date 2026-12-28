@@ -319,6 +319,27 @@ final class SchoolsTapTests: XCTestCase {
         app.terminate()
     }
 
+    /// A person flicks: a finger down for a tenth of a second, up while it still moves. In Settings that draws a saved school's row
+    /// aside as far as its Delete button and no farther, and takes nothing off by itself; the button does.
+    @MainActor
+    func testAFlickUncoversDelete() throws {
+        let app = start("ui-schools-flick", screen: "settings", schools: "lost")
+        let lost = row("Brackenfell Middle", in: app)
+        let home = row("Brackenfell Elementary", in: app)
+        expect(lost, State.tappable, "Settings lists both schools")
+        let stood: CGRect = lost.frame
+        lost.swipeLeft()
+        let delete = button("Delete", in: app)
+        expect(delete, State.tappable, "the flick uncovers the row's Delete button")
+        XCTAssertTrue(lost.exists, "and takes nothing off")
+        XCTAssertGreaterThan(delete.frame.midX, app.frame.midX, "the button is at the row's end")
+        XCTAssertEqual(delete.frame.midY, stood.midY, accuracy: stood.height / 2, "of this row")
+        delete.tap()
+        expect(lost, State.gone, "Delete takes it off")
+        XCTAssertTrue(home.exists, "and the other stays")
+        app.terminate()
+    }
+
     /// A school's page open while an iPhone Duo is folded, and opened again: it is in the panel, then in the
     /// sheet, then in the panel, one page at every moment, and the home school is the one it was.
     @MainActor
@@ -551,7 +572,8 @@ extension SchoolsTapTests {
     }
 
     /// The Delete button of a row, once a finger has drawn the row aside. Not `swipeLeft`, a flick of a tenth of a second,
-    /// which once left the row where it was on a busy simulator. This finger is slow and rests at the end.
+    /// which once left the row where it was on a busy simulator and which has a test of its own (`testAFlickUncoversDelete`). This finger
+    /// is slow and rests at the end.
     @MainActor
     private func uncover(_ row: XCUIElement, in app: XCUIApplication) -> XCUIElement {
         let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))

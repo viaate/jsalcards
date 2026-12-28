@@ -135,7 +135,7 @@ struct NoSchoolMap: View {
     }
 
     private func asked(leading: CGFloat, trailing: CGFloat) -> some View {
-        SchoolRowView(row: row, hasGrabber: false, leading: leading, trailing: trailing, tapped: pick) { tall in
+        SchoolRowView(row: row, hasGrabber: false, goesOnward: true, leading: leading, trailing: trailing, tapped: pick) { tall in
             rowTall = tall
         }
     }

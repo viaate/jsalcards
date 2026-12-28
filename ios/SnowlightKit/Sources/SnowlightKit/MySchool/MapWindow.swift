@@ -116,7 +116,7 @@ struct MapWindow: View {
                     // can zoom it in to them.
                     if !hasMore {
                         UnderMapCard {
-                            MapCreditLines()
+                            PanelCredit(place: place)
                         }
                         .frame(
                             width: CGFloat(place.calloutTo),
@@ -209,6 +209,7 @@ struct SchoolOnMap: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.markerFar) private var far
 
     var body: some View {
         let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
@@ -226,14 +227,17 @@ struct SchoolOnMap: View {
                 SchoolMarker(look: look, status: nil)
                     .position(x: at.x, y: at.y)
             }
-            if !hidesName {
-                SchoolStem(look: look, chance: chance)
-                    .position(x: at.x, y: at.y - lift + SchoolStem.height(in: look, chance: chance) / 2)
+            // Far out the name is gone; the row or the card says it.
+            if !hidesName && far.name > 0 {
+                SchoolStem(look: look, chance: chance, far: far)
+                    .position(x: at.x, y: at.y - lift + SchoolStem.height(in: look, chance: chance, far: far) / 2)
+                    .opacity(far.name)
                     .transition(.opacity)
                 if let callout = callout {
                     CalloutPlacement(centreX: at.x, bottomY: at.y - lift, from: from, to: to) {
                         SchoolCallout(callout: callout)
                     }
+                    .opacity(far.name)
                     .transition(.opacity)
                 }
             }

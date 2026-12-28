@@ -30,6 +30,9 @@ class MapRider: UIView {
     /// page that has the map now has the school, nil where it has none.
     func goes(to point: CGPoint, from rest: CGPoint?) {}
 
+    /// How close the map is in that frame.
+    func isSeen(at zoom: Double) {}
+
     /// Its page comes into the window: the map may have moved since, behind another one.
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -68,17 +71,35 @@ struct MapCarried<Content: View>: UIViewControllerRepresentable {
 
 final class MapCarriedController<Content: View>: UIViewController {
     private let rider = MapCarriedView()
-    private var drawing: UIHostingController<Content>?
+    private var drawing: UIHostingController<MapSeenFrom<Content>>?
+    private var content: Content?
+    private var far = FarMarker.near
 
     override func loadView() {
         view = rider
+        rider.seen = { [weak self] far in
+            self?.see(from: far)
+        }
+    }
+
+    /// The marker is drawn anew only where the distance changes it: near by, where a finger drags the map, never.
+    private func see(from far: FarMarker) {
+        guard far != self.far else {
+            return
+        }
+        self.far = far
+        if let content = content {
+            drawing?.rootView = MapSeenFrom(far: far, content: content)
+        }
     }
 
     func show(_ content: Content, at place: PanelPlace, isFree: Bool, on host: MapHost) {
+        self.content = content
+        let seen = MapSeenFrom(far: far, content: content)
         if let drawing = drawing {
-            drawing.rootView = content
+            drawing.rootView = seen
         } else {
-            let made = UIHostingController(rootView: content)
+            let made = UIHostingController(rootView: seen)
             join(made, in: rider.carrier)
             drawing = made
         }
@@ -88,6 +109,21 @@ final class MapCarriedController<Content: View>: UIViewController {
             host.carry(rider)
         }
     }
+}
+
+/// A drawing on the map, told from how far it is seen.
+struct MapSeenFrom<Content: View>: View {
+    let far: FarMarker
+    let content: Content
+
+    var body: some View {
+        content.environment(\.markerFar, far)
+    }
+}
+
+extension EnvironmentValues {
+    /// How far out the map under the school's marker is; near by where nothing says so.
+    @Entry var markerFar = FarMarker.near
 }
 
 extension UIViewController {
@@ -110,6 +146,8 @@ extension UIViewController {
 final class MapCarriedView: MapRider {
     /// What the map moves: the drawing fills it.
     let carrier = UIView()
+    /// Told in each frame how the marker is drawn at the map's distance.
+    var seen: ((FarMarker) -> Void)?
     private var place: PanelPlace?
     private var isFree = false
     /// How far from the page's own point for the school the map has taken it.
@@ -150,6 +188,10 @@ final class MapCarriedView: MapRider {
             put()
             tellSight()
         }
+    }
+
+    override func isSeen(at zoom: Double) {
+        seen?(FarMarker(zoom: zoom))
     }
 
     /// VoiceOver passes over what the map has taken out of sight.

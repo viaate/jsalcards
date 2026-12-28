@@ -273,11 +273,19 @@ struct Onward: View {
             words.text
                 .fontWeight(.semibold)
                 .typeStyle(.panelLine)
-            SymbolName.onward.image
-                .font(.system(size: 12, weight: .bold))
-                .accessibilityHidden(true)
+            OnwardArrow()
         }
         .foregroundStyle(Color.token(.chanceInk))
+    }
+}
+
+/// The arrow of what opens a screen.
+struct OnwardArrow: View {
+    var body: some View {
+        SymbolName.onward.image
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(Color.token(.chanceInk))
+            .accessibilityHidden(true)
     }
 }
 

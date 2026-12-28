@@ -370,7 +370,7 @@ extension StatusKey {
 
 extension TokenColor {
     /// The same color at another alpha, 0 to 255.
-    fileprivate func faded(to alpha: Int) -> TokenColor {
+    func faded(to alpha: Int) -> TokenColor {
         return TokenColor(UInt32(red) << 16 | UInt32(green) << 8 | UInt32(blue), alpha: alpha)
     }
 

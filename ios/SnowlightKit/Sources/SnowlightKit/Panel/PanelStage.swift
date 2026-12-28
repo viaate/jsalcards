@@ -353,9 +353,8 @@ private struct RestingPanel<Content: View>: View {
             // scroll: where the page goes up, it covers this with the map.
             if mapBehind != nil && mapKnowsSchool && !(one != nil && isLow) {
                 UnderMapCard(gives: isLow) {
-                    MapCreditLines()
+                    PanelCredit(place: place)
                 }
-                .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
                 .frame(
                     width: CGFloat(place.calloutTo),
                     height: max(0, top - CGFloat(PanelPlace.creditGap)),

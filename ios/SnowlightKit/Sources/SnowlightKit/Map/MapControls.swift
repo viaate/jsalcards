@@ -422,8 +422,7 @@ struct MapBackButton: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 // The credit again, not seen, for its height.
-                MapCreditLines()
-                    .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
+                PanelCredit(place: place)
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { lines in
                         lines.size.height
@@ -524,7 +523,7 @@ struct MapCreditLines: View {
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
-        .background(Color.token(.mapBg).opacity(0.8), in: RoundedRectangle(cornerRadius: 5))
+        .background(Color.token(.mapBg).opacity(0.94), in: RoundedRectangle(cornerRadius: 5))
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
@@ -535,6 +534,24 @@ struct MapCreditLines: View {
             .modifier(MapWordsStyle(size: 10, weight: .medium, growsWith: .caption2))
             .minimumScaleFactor(0.65)
             .foregroundStyle(Color.token(.mapInk))
+    }
+}
+
+/// The credit over a page's panel: one line where it fits, else two beside the school's marker.
+struct PanelCredit: View {
+    let place: PanelPlace
+
+    /// The friends round the school take the room under its marker.
+    @Environment(\.friendsRing) private var friendsRing
+
+    var body: some View {
+        let line: Double = friendsRing.isEmpty ? place.creditLineRoom : place.creditRoom
+        ViewThatFits(in: Axis.Set.horizontal) {
+            MapCreditLines(onOneLine: true)
+            MapCreditLines()
+                .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
+        }
+        .frame(maxWidth: CGFloat(line), alignment: .trailing)
     }
 }
 

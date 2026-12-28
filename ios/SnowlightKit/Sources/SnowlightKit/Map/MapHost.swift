@@ -766,6 +766,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         if let map = map, let at = school(on: map) {
             MainActor.assumeIsolated {
                 rider.goes(to: at, from: appliedMarker)
+                rider.isSeen(at: map.zoomLevel)
             }
         }
     }
@@ -775,9 +776,11 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         guard isTied, let at = school(on: map) else {
             return
         }
+        let zoom: Double = map.zoomLevel
         MainActor.assumeIsolated {
             for rider in riders.allObjects {
                 rider.goes(to: at, from: appliedMarker)
+                rider.isSeen(at: zoom)
             }
         }
     }

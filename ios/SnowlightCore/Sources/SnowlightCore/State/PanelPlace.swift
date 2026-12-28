@@ -136,14 +136,25 @@ extension PanelPlace {
     public static let creditGap: Double = 6.0
     /// Its two lines at the largest size they grow to.
     private static let creditTall = 60.0
+    /// The same for its one line.
+    private static let creditLineTall = 22.0
     /// The school's marker at its widest, the chance's ring, and a gap beside it.
     private static let creditBeside = 21.0
 
     /// How wide the map's credit over the panel may be: it ends at `calloutTo`, and where it has no
     /// room under the school's marker (the closed Duo) it stands beside it.
     public var creditRoom: Double {
+        return creditRoom(tall: PanelPlace.creditTall)
+    }
+
+    /// The same for the credit on one line, which has room under a marker where two have none.
+    public var creditLineRoom: Double {
+        return creditRoom(tall: PanelPlace.creditLineTall)
+    }
+
+    private func creditRoom(tall: Double) -> Double {
         let under = rest - markerY - PanelPlace.creditBeside - PanelPlace.creditGap
-        if floating != nil || under >= PanelPlace.creditTall {
+        if floating != nil || under >= tall {
             return calloutTo - calloutFrom
         }
         return max(0, calloutTo - markerX - PanelPlace.creditBeside)

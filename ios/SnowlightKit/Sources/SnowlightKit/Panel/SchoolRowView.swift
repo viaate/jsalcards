@@ -12,6 +12,8 @@ struct SchoolRowView: View {
     let row: SchoolRow
     /// Whether the panel's grabber stands over it.
     var hasGrabber = true
+    /// Whether it opens a screen, as "Why 41%" and "Map" do, and has their arrow at its end.
+    var goesOnward = false
     /// From the window's edges to the words.
     let leading: CGFloat
     let trailing: CGFloat
@@ -60,6 +62,18 @@ struct SchoolRowView: View {
     }
 
     @ViewBuilder private var words: some View {
+        if goesOnward {
+            HStack(alignment: .center, spacing: 12) {
+                told
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                OnwardArrow()
+            }
+        } else {
+            told
+        }
+    }
+
+    @ViewBuilder private var told: some View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: CGFloat(PanelRow.gap)) {
                 said

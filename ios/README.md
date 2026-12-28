@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1180 today: 1179 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1184 today: 1183 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -2731,6 +2731,8 @@ Apple's questions about the age rating ask of simulated gambling: Call it lets p
 says what it is. The notes for the reviewer say that flakes are free, cannot be bought and have no cash value, that a pick
 can be made only from 3:30 PM to 9 PM at the school before a school day, and that nobody signs in. And the build for review
 is the one with `STORE_CARD: without`, until two iPhones have shown the card ("The live card in a text").
+Not proven yet on iOS 26: where the three tabs stand (47%, 69% and 10% of the width) and the chosen tab's glyph in `tools/pixels.swift` were
+measured on iOS 27.2 alone. GitHub's Macs have iOS 26: they are measured there when these commits come to it, and before the app goes to the App Store.
 
 ## On your iPhone (M6)
 
@@ -3602,7 +3604,7 @@ or leaves early today, in both looks: a strip of it over the school's page, and 
 | `Screens/MapTap.swift`, `State/MapMarks.swift`, `Screens/MapCard.swift`, `State/MapCardPlace.swift` | what a tap does (opens a school, or zooms in toward several), how big the marks are, what a card says and offers, and where it stands |
 | `Screens/MapZoomed.swift` | where the pins of the schools found stand over the country behind a panel once a tap has zoomed it in |
 | `State/MapMoved.swift`, `Map/MapPad.swift` | the map behind a panel once a hand has moved it: how far the map has carried the school's marker, the camera kept for another window, and the round button back; and the piece of a phone's page through which that map hears the fingers |
-| `Map/MapCarried.swift` | what a page draws at the school, carried by the map: My School's and Call it's marker with its stem, its callout and the friends round it |
+| `Map/MapCarried.swift`, `State/FarMarker.swift` | what a page draws at the school, and how small it gets far out, carried by the map: My School's and Call it's marker with its stem, its callout and the friends round it |
 | `Map/MapTaps.swift`, `Map/MapCards.swift`, `Map/MapCardView.swift` | the tap, the open card, and the card drawn |
 | `Map/SchoolMap.swift`, `MySchool/MapWindow.swift` | the map behind My School and Call it, with the school's marker and callout |
 | `State/MapChromePlace.swift`, `Map/MapChrome.swift`, `Map/MapControls.swift` | where the pill, the round buttons, the key and the credit stand on the free map, and each of them drawn |
@@ -3648,7 +3650,7 @@ or leaves early today, in both looks: a strip of it over the school's page, and 
   and stands at the school from the first page on, by the place the phone keeps with the school
   (`ChosenSchools.spot`); a school saved before the app kept places waits once more for the file of places,
   and its place is kept then. The lights come when that file and the closings have, every school's dot with that file alone.
-- **Whose map it is** stands on that strip in two short lines over the panel's top edge, at the right
+- **Whose map it is** stands on that strip over the panel's top edge, at the right, on one line where that fits and else on two
   ("© OpenMapTiles", "© OpenStreetMap contributors", `MapCreditLines`), with no tap needed:
   OpenStreetMap's guidelines ask that a map's credit is seen without one, and OpenMapTiles' licence and
   OpenFreeMap's page ask for these two names. It moves with the panel, takes no touch and is read by
@@ -3667,6 +3669,10 @@ or leaves early today, in both looks: a strip of it over the school's page, and 
   frame and moves the view by the whole way, in whole pixels (`MapHost.carry`, `CarriedWay`): one layer has another place, and
   nothing is published, laid out or drawn again. What kept the callout between the window's edges at rest goes along as it is.
   At rest the way is nothing, so the drawing is to the pixel where the page has it, also before the map has drawn.
+- *Far out the marker is small* (`State/FarMarker.swift`), or it would cover a whole state of closings. From zoom 9 down to zoom 5 its dot
+  goes from 16 to 9 points, its white ring from 3 to 2, and the disc, the glow and the chance's ring to nothing; a small shadow stays. The name
+  over it leaves between zoom 7 and 6.5: the row or the card says it. All of it comes back on the way in. Only then is the marker drawn
+  again in a frame; filmed from zoom 11 to 2.7 and back on the closed Duo and the 18 Pro, it was on its school in every frame, and the pinch as fast as without it.
 - *The map and those views reach the screen together.* On its own the engine shows a frame as soon as the GPU has it, one frame before
   or after the views. While it has an annotation view of its own it waits, and shows its Metal layer in the views' transaction
   (`presentsWithTransaction`; MapLibre 7.1.0, `updatePresentsWithTransaction` in `MLNMapView.mm`), and it has no other switch for
@@ -3785,11 +3791,12 @@ whole map, with one row for the school at its foot.
   when it posted, with "Tomorrow" before it where that is the day; under a chance, its day; with nothing posted, what the school's card says
   of that; and while nothing is known, the school's town. VoiceOver reads it as one button. At the accessibility text sizes the word goes under the line.
 - **On the free map** stand the day's pill, the layers button and the one that goes back, and over the row the key and the credit, which go with the
-  panel (`State/MapChromePlace.swift`). At rest there is none of it but the credit on two lines. The callout fades with the page, and the marker stays. A tapped
+  panel (`State/MapChromePlace.swift`). At rest there is none of it but the credit: on one line where that has room
+  under the school's marker, else on two beside it (`PanelPlace.creditLineRoom`). The callout fades with the page, and the marker stays. A tapped
   school's card takes the place of the row and the key.
 - **With two or more schools saved** the panel can also stand between the two, with each school's day ("Every saved school's day" next). A finger
   on the map takes it past that, down to the row.
-- **With no school picked** the row says "Pick your school" and opens Pick. A school just picked, whose place is not known yet, has the
+- **With no school picked** the row says "Pick your school", with the arrow of "Why 41%" at its end, and opens Pick. A school just picked, whose place is not known yet, has the
   country behind its row, and the map flies to it when the place comes, unless a hand has moved it by then.
 - **On the open Duo** the map is whole at all times: the pill, the buttons and the key stand on the free part of it, the callout stays, and the panel
   keeps its two heights. Its one row is "Pick your school", which is all the panel holds with no school picked.
