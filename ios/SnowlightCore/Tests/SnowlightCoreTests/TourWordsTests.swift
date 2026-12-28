@@ -108,9 +108,10 @@ final class TourWordsTests: XCTestCase {
     /// The three maps with nothing on them, whose one line stands where the day does.
     func testTheMapsWithNothingOnThem() throws {
         let input = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
+        let row = shownTexts(in: schoolRow(nil, kept: nil, offline: nil)).map { $0.drawnString }
         for (file, map) in [("offline", input.unread(online: false)), ("updated", input.unread(online: false, kept: true)), ("unreached", input.unread(online: true))] {
             let words = String(decoding: try FixtureFile.data("tour-words/light-map-\(file).txt"), as: UTF8.self).split(separator: "\n").map { String($0) }
-            XCTAssertEqual(Array(words.dropFirst(4).dropLast()), shownTexts(in: mapLive(map)).map { $0.drawnString }, file)
+            XCTAssertEqual(Array(words.dropFirst(3).dropLast()), shownTexts(in: mapLive(map)).map { $0.drawnString } + row, file)
         }
     }
 
@@ -178,12 +179,14 @@ final class TourWordsTests: XCTestCase {
         try hold(Self.after, to: model)
     }
 
-    /// `-tour.lights chance`: the map of tomorrow's chances round the made-up storm, with the shell's tabs before it and the
-    /// map's own label last.
+    /// `-tour.lights chance`: the map of tomorrow's chances round the made-up storm, with the shell's tabs before it the row of
+    /// the storm's school on its closing today, and the map's own label last.
     func testTheMapOfTomorrowsChances() throws {
         let storm = try XCTUnwrap(MapLiveInput.decode(try FixtureFile.data("tour/tour-map-lights.json")))
         let evening = try XCTUnwrap(storm.ofTomorrowsChances)
-        try hold(Self.chances, to: ShellModel(appearance: .system).tabs, mapChance(evening, over: mapLive(evening)), SiteWords.mapLabel)
+        let home = try XCTUnwrap(SchoolRecord.made(in: try FixtureFile.data("tour/tour-map-shard.json"), at: [0]).first)
+        let row = schoolRow(storm.page(of: home.record), kept: home.row, offline: nil)
+        try hold(Self.chances, to: ShellModel(appearance: .system).tabs, mapChance(evening, over: mapLive(evening)), row, SiteWords.mapLabel)
     }
 
     /// tour-open: the school said itself that it is open, no chance is had, and no day of it was counted. And tour-open-chance:

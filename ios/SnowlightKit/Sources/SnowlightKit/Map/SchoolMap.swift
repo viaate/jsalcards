@@ -1,14 +1,14 @@
 // The map behind My School's panel and Call it's, which draws the same window
-// (Panel/PanelStage.swift), and on the open iPhone Duo Settings': the app's second map view
-// (Map/MapHost.swift), the same styles and the same lights as the Map tab's, standing with the
+// (Panel/PanelStage.swift), and on the open iPhone Duo Settings': the app's one map view
+// (Map/MapHost.swift), standing with the
 // chosen school where the panel's drawing puts its marker (SnowlightCore's PanelPlace). The one view is handed from page to page: the
-// page shown holds it and says where it stands (MapSlotView). A hand moves it as it does the Map tab's, and a tap
+// page shown holds it and says where it stands (MapSlotView). A hand moves it, and a tap
 // on a school's light or dot opens that school's card; VoiceOver passes over it. On the open iPhone Duo, where it
 // fills the display, it hears the fingers itself. On a phone the page's scroll lies over it, whose empty top hands
 // them on (Map/MapPad.swift). It reaches a little below the panel's top edge, so the
 // panel's round corners have map behind them, and no farther: what the panel covers is never
 // drawn. In that strip the map stands far enough out to show the towns around the school and their lights
-// (`MapStand.columns`), and a tap on it over My School where no school is opens the Map tab (Panel/PanelStage.swift). Once
+// (`MapStand.columns`). A tap on it over My School where no school is lets the panel down (Panel/PanelStage.swift). Once
 // the panel has been let down it runs on to the window's foot (PanelPlace.mapFoot). On the closed iPhone Duo Beside the map, where the panel stops at the system's side controls, it
 // runs on under them to the window's foot, as the Duo's drawings have it; and on the open one, where
 // the panel floats over it, it fills the window.
@@ -28,6 +28,12 @@ struct SchoolMap: View {
     let place: PanelPlace
     /// Whether the panel has been taken off its rest since the page was made.
     let isFree: Bool
+    /// Whether it is more than the strip over the page: VoiceOver then finds it.
+    var isOpen = false
+    /// What a hand may do with it: move it from the school, or the whole country where no school stands on it.
+    var hand = MapHandMode.school
+    /// The safe area's insets in the window, which the map keeps the country clear of once it has all of it.
+    var insets = EdgeInsets()
 
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -41,7 +47,7 @@ struct SchoolMap: View {
         .frame(height: height)
         // Under a page's scroll it would hear nothing, and the fingers there are handed to it by the pad.
         .allowsHitTesting(place.floating != nil)
-        .accessibilityHidden(true)
+        .accessibilityHidden(!isOpen)
         .onAppear {
             shows += 1
         }
@@ -62,11 +68,30 @@ struct SchoolMap: View {
         let width = Double(size.width)
         let height = Double(size.height)
         return MapStand(
-            layout: place.floating == nil
-                ? MapLayout(width: width, height: height, top: 0, leading: 0, bottom: 0, trailing: 0)
-                : place.countryLayout(windowWidth: width, windowHeight: height),
-            marker: CGPoint(x: place.markerX, y: place.markerY),
+            layout: layout(width: width, height: height),
+            marker: hand == MapHandMode.country ? nil : CGPoint(x: place.markerX, y: place.markerY),
+            hand: hand,
+            isOpen: isOpen,
             columns: place.floating == nil ? Columns.one : Columns.two
+        )
+    }
+
+    private func layout(width: Double, height: Double) -> MapLayout {
+        if place.floating != nil {
+            return place.countryLayout(windowWidth: width, windowHeight: height)
+        }
+        guard isFree else {
+            return MapLayout(width: width, height: height, top: 0, leading: 0, bottom: 0, trailing: 0)
+        }
+        return mapTabLayout(
+            windowWidth: width,
+            windowHeight: height,
+            top: Double(insets.top),
+            leading: Double(insets.leading),
+            bottom: Double(insets.bottom),
+            trailing: Double(insets.trailing),
+            panelEnd: nil,
+            sheetTop: nil
         )
     }
 }

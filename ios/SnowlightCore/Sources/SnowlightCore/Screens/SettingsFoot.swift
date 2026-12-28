@@ -104,6 +104,8 @@ public struct SettingsFoot: Equatable, Sendable {
     public let maker: ShownText
     /// Support, under that line.
     public let support: Link
+    /// Beside Support: opens the licenses that travel with the app.
+    public let licenses: ShownText
     /// "Map data" and its two links, under Support.
     public let mapData: MapData
     public let install: Install?
@@ -128,6 +130,7 @@ public struct SettingsFoot: Equatable, Sendable {
         }
         maker = AppWords.notBySchool
         support = SettingsFoot.link(to: .support)
+        licenses = AppWords.licenses
         mapData = MapData(title: AppWords.mapData, openMapTiles: AppWords.openMapTiles, openStreetMap: AppWords.openStreetMap)
         name = SiteWords.appName
         temperature = AppWords.temperatureComesFrom

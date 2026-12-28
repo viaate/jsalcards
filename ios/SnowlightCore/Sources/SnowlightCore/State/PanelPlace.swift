@@ -84,9 +84,10 @@ public struct PanelPlace: Equatable, Sendable {
     }
 
     /// The same place in a window too short for the drawn rest (a small iPhone, or an open Duo's
-    /// window that is wide but too narrow to float the panel): the panel rests as much lower as the
-    /// school's callout needs to stand clear of `top`, the safe area's, and its content scrolls;
-    /// so the marker and its words are never above the window. The windows the draft and the
+    /// window that is wide but too narrow to float the panel): the marker stands as much lower as the
+    /// school's callout needs to be clear of `top`, the safe area's, so it and its words are never above the
+    /// window. The map between it and the panel gives way first, down to the least any page over the tab bar is
+    /// drawn with; only then does the panel rest lower, and its content scrolls. The windows the draft and the
     /// Duo's mock-ups draw have that room, and keep their place.
     public func clear(ofTop top: Double) -> PanelPlace {
         let calloutTop = markerY - Bands.length(Band.calloutLift) - Bands.length(Band.calloutHeight)
@@ -94,10 +95,12 @@ public struct PanelPlace: Equatable, Sendable {
         if short <= 0 {
             return self
         }
+        let marker = markerY + short
+        let under = min(rest - markerY, Bands.length(Band.markerAboveRestBottomBarDetails))
         return PanelPlace(
-            rest: rest + short,
+            rest: max(rest, marker + under),
             markerX: markerX,
-            markerY: markerY + short,
+            markerY: marker,
             margin: margin,
             trailing: trailing,
             grabberCentre: grabberCentre,
@@ -133,14 +136,25 @@ extension PanelPlace {
     public static let creditGap: Double = 6.0
     /// Its two lines at the largest size they grow to.
     private static let creditTall = 60.0
+    /// The same for its one line.
+    private static let creditLineTall = 22.0
     /// The school's marker at its widest, the chance's ring, and a gap beside it.
     private static let creditBeside = 21.0
 
     /// How wide the map's credit over the panel may be: it ends at `calloutTo`, and where it has no
     /// room under the school's marker (the closed Duo) it stands beside it.
     public var creditRoom: Double {
+        return creditRoom(tall: PanelPlace.creditTall)
+    }
+
+    /// The same for the credit on one line, which has room under a marker where two have none.
+    public var creditLineRoom: Double {
+        return creditRoom(tall: PanelPlace.creditLineTall)
+    }
+
+    private func creditRoom(tall: Double) -> Double {
         let under = rest - markerY - PanelPlace.creditBeside - PanelPlace.creditGap
-        if floating != nil || under >= PanelPlace.creditTall {
+        if floating != nil || under >= tall {
             return calloutTo - calloutFrom
         }
         return max(0, calloutTo - markerX - PanelPlace.creditBeside)

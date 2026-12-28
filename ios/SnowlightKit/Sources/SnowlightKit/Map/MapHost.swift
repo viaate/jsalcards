@@ -1,17 +1,16 @@
-// A map view and what it shows (M3 2.4). A host makes its one map view, once, with
+// The map view and what it shows (M3 2.4). The host makes its one map view, once, with
 // init(frame:styleJSON:) and the style text of Map/MapStyles.swift, and hands it to the slot
 // that shows it: MapSlot below is a small container that adds that same view as its subview,
 // filling the slot. The view is never made again: not on a tab switch, a look switch or a
 // fold.
 //
-// The app holds two (Map/MapFeed.swift): the Map tab's, which a person moves, and the one
-// behind My School's panel and Call it's (MySchool/MapWindow.swift), which stands where the school's
-// marker is drawn until a person moves it too. Those two pages each have a slot for it, and the
+// The app holds one (Map/MapFeed.swift), behind My School's panel and Call it's (MySchool/MapWindow.swift): it stands where
+// the school's marker is drawn until a person moves it. Those two pages each have a slot for it, and the
 // slot of the page shown last holds it, and alone says its look and where it stands
 // (MapSlotView); on the open iPhone Duo, Settings has a third slot for that same view, and Pick your
-// school and Search each one, where it shows the whole country (Pick/CountryMap.swift). The debug
-// tour makes one of the two, and only on a launch that asks for a map (-tour.camera, -tour.thenTab
-// map, or -tour.lights). A tour launch that asks for none, and every launch with no school chosen, but
+// school and Search each one, where it shows the whole country (Pick/CountryMap.swift); and so has My School while no
+// school is picked (MySchool/NoSchoolMap.swift). The debug tour makes it only on a launch that asks for a map (-tour.camera or
+// -tour.lights). A tour launch that asks for none, and every launch with no school chosen, but
 // on the open Duo or once Pick was put off, makes no map view.
 //
 // What the host sets on the view, before the view's first layout:
@@ -29,20 +28,17 @@
 // with the same frame, that takes no touches, so gestures reach the map
 // (Map/SnowlightMapView.swift).
 //
-// The camera. On the Map tab, once it has measured its window and insets and the view has its
+// The camera. Once the page has measured its window and insets and the view has its
 // size: the screen model for them (SnowlightCore's mapModel(_:)), and from it the zoom limits,
 // the area the screen stays inside (maximumScreenBounds, which sets the engine's bounds and its
-// screen constrain mode) and the camera: the first time the home view, which is the area around
-// the chosen school (as the site opens around a visitor who said where they are) or the whole
-// country; after a change of window (a fold or an unfold of the Duo) the home view for the new
-// one, or, where a person has moved the map, the nearest allowed camera. A place found later moves the
-// map there unless a person has moved it, and another school chosen moves it wherever it is;
-// the same school's place read again moves nothing. Only a gesture is a person's move: the engine
+// screen constrain mode) and the camera: the school at the marker's point; with none, or until its place is known, and
+// behind Pick and Search on the open Duo, the whole country, in the room beside a panel that floats there; and from the country it
+// flies to the school's point when the next page shows one (at once where the person asked for less motion). After a change of
+// window (a fold or an unfold of the Duo) the same for the new one, or, where a person has moved the map, the place it was moved to.
+// The same school's place read again moves nothing. Only a gesture is a person's move: the engine
 // tells of a view given another size in the same words, with no reason. When a gesture ends the camera is
 // set to the model's nearest allowed one if it differs (the site applies constrainView on every
-// frame; RD-M16, ruled). Behind My School, the school at the marker's point; behind Pick and Search
-// on the open Duo, the whole country in the room beside the panel, and from there it flies to the
-// school's point when the next page shows one (at once where the person asked for less motion).
+// frame; RD-M16, ruled).
 //
 // What the live files put on it (SnowlightCore's MapLive) goes into two sources the style
 // holds empty: one point collection for the lights drawn alike, so that a storm's tens of thousands of schools
@@ -57,13 +53,19 @@
 // (Screens/MapTap.swift), and the card is Map/MapCards.swift's. A third source holds the ring round
 // the school of the open card.
 //
-// A hand on the map behind a panel. Where a page shows the school's marker the map is moved as the Map tab's is, by
-// the engine's own drag, pinch and double tap, with the same limits; over the panel at a phone's foot they hear the
+// A hand on the map. Where a page shows the school's marker the map is moved by
+// the engine's own drag, pinch and double tap, within the site's limits; over the panel at a phone's foot they hear the
 // fingers through the page's own piece of the scroll there (Map/MapPad.swift). Where the page shows the whole
-// country (Pick and Search on the open Duo) no hand moves it. What is kept of a moved map is the place under the
+// country as a picture (Pick and Search on the open Duo) no hand moves it (`MapHandMode`); My School's with no school, or with one
+// whose place is not known yet, is the country in a hand. What is kept of a moved map is the place under the
 // marker's own point (SnowlightCore's MapMoved): every page and every window shows that again, until another school is
 // made home, the round button takes the map back (`goBack`), or the app is opened anew. The pages hear only that it
-// is moved, and where the marker is each time the map has come to rest, for that button (`MapTrack`).
+// is moved, and where the marker is each time the map has come to rest, for that button (`MapTrack`). And My School's panel hears
+// at once that a finger has begun to move the map, or has tapped it, and goes down (`MapFinger`).
+//
+// The engine keeps the MIDDLE of its view when that is resized. So on every change of its size the camera is asked for anew in
+// the same turn, also under a finger, from where the school's own point is to be (`apply`): the map grows from the strip over
+// the panel to the whole window with nothing on it moving.
 //
 // What a page draws at the school the map carries (Map/MapCarried.swift): as the engine starts to draw a frame, those views
 // are set where that frame has the school (`carry`). The engine shows a frame as soon as the GPU has it, and the views come
@@ -78,9 +80,9 @@
 // where the engine says that a move is over. That it is idle it says after a frame that a finger draws too, all through a drag.
 //
 // A tap that could mean several schools zooms the map in toward them (`zoomIn`; lead ruling R38), by
-// the same flight as every other of the app's, or at once where the person asked for less motion. On the
-// Map tab, and behind a panel at the school, that counts as the person's own move, so nothing the app hears later
-// takes it back but another school chosen. On the country behind a panel, where no hand can move the map back, it
+// the same flight as every other of the app's, or at once where the person asked for less motion. At
+// the school, and on a country that a hand can move, that counts as the person's own move, so nothing the app hears later
+// takes it back but another school chosen. On the country behind Pick and Search, where no hand can move the map back, it
 // goes back to where its page has it stand by a tap where no school is, by leaving the page, and by whatever moves
 // the map there anyway: another window, the keyboard, another school. The same place said again leaves it be.
 //
@@ -98,21 +100,22 @@ import SnowlightCore
 import SwiftUI
 import UIKit
 
-/// The one map view of a place, made once, and what it is set to.
-final class MapHost {
-    /// Where the map is shown.
-    enum Place {
-        /// The Map tab.
-        case tab
-        /// Behind My School's panel.
-        case panel
-    }
+/// What a hand may do with the map behind a page.
+enum MapHandMode {
+    /// Nothing: the page has it for a picture of the country.
+    case none
+    /// Move it from the school, whose marker stands at the page's own point.
+    case school
+    /// Move the whole country, on which no school is marked.
+    case country
+}
 
-    private let place: Place
+/// The one map view, made once, and what it is set to.
+final class MapHost {
     /// The addresses of the school archive and the street tiles.
     private var sources: MapSources
-    private let watch: MapHostWatch
-    /// Whether the Map tab's map has the whole country in view, as it last came to rest.
+    private let watch = MapHostWatch()
+    /// Whether the map has the whole country in view, as it last came to rest.
     var wholeCountry: WholeCountry {
         watch.wholeCountry
     }
@@ -123,26 +126,36 @@ final class MapHost {
     /// Called with what the map shows under a tap, its zoom, and the model of its window; set before
     /// the view is made.
     var tapped: ((MapPlace, Double, MapModel) -> Void)?
-    /// Behind a panel, called when the map leaves the place a tap has zoomed it in to.
+    /// Called when the map leaves the place a tap has zoomed it in to.
     var cameBack: (() -> Void)? {
         get { watch.cameBack }
         set { watch.cameBack = newValue }
     }
 
-    /// Behind a panel, whether a hand has moved the map, and where the school's marker then is at rest.
+    /// Whether a hand has moved the map, and where the school's marker then is at rest.
     var track: MapTrack {
         watch.track
     }
-    /// Behind a panel at a phone's foot, what a tap where no school is does on the page the finger is on, and the
-    /// place in the middle of the map that is seen there (Map/MapPad.swift).
-    var emptyTap: MapEmptyTap?
-    /// Hears that place, and how close the map is, before the page does anything: the Map tab then opens there.
-    var opensThere: ((MapPlace, Double) -> Void)?
+    /// What a finger on the map does on the page it is on, and the place in the middle
+    /// of the map that is seen there: at a phone's foot as the finger comes down (Map/MapPad.swift), on the open
+    /// iPhone Duo as the page says where its map stands.
+    var finger: MapFinger? {
+        didSet {
+            watch.letsDown = finger?.letsDown
+        }
+    }
+    /// Whether VoiceOver finds the map: where it is more than the strip over the page.
+    var isOpen = false {
+        didSet {
+            if isOpen != oldValue {
+                element?.isOpen = isOpen
+            }
+        }
+    }
+    private weak var element: MapElement?
 
-    init(sources: MapSources, place: Place = Place.tab) {
+    init(sources: MapSources) {
         self.sources = sources
-        self.place = place
-        self.watch = MapHostWatch(place: place)
     }
 
     /// The view a slot shows: made the first time, for the look then resolved, and the same
@@ -203,30 +216,26 @@ final class MapHost {
         watch.ears = map.gestureRecognizers ?? []
         // Its style is loaded already (MLNMapView's setStyleJSON: reads it before it returns),
         // before there was a delegate to hear it.
+        watch.glow.begin()
         watch.fill()
         watch.tie()
         holder.addSubview(map)
-        guard place == Place.tab else {
-            // Behind the panel no hand moves it before it stands at the school; a tap on it is heard.
-            map.isScrollEnabled = false
-            map.isZoomEnabled = false
-            #if DEBUG
-            if watch.isPictured {
-                Tour.noteMapMade(map, element: nil)
-            }
-            #endif
-            return holder
-        }
+        // No hand moves it before its page has said that one may; a tap on it is heard.
+        map.isScrollEnabled = false
+        map.isZoomEnabled = false
         // The one element VoiceOver finds, over the map with the same frame; it takes no
         // touches, so they reach the map.
         let element = MapElement(frame: holder.bounds)
         element.autoresizingMask = fill
         element.isUserInteractionEnabled = false
+        element.isOpen = isOpen
+        self.element = element
         watch.element = element
         holder.addSubview(element)
         #if DEBUG
-        if watch.isPictured {
-            Tour.noteMapMade(map, element: element)
+        Tour.noteMapMade(map, element: element)
+        Tour.sheetMoved = { [weak watch] in
+            watch?.moveForThePicture()
         }
         #endif
         return holder
@@ -268,13 +277,6 @@ final class MapHost {
         }
     }
 
-    /// The Map tab's window and insets, measured (Map/MapScreen.swift).
-    @MainActor
-    func measured(_ layout: MapLayout) {
-        watch.wanted = layout
-        watch.apply()
-    }
-
     /// The window behind the panel of the page that shows the map, and the point its marker
     /// stands at, from the window's top leading corner (MySchool/MapWindow.swift); nil for the
     /// whole country, in the room the window's insets leave (Pick/CountryMap.swift).
@@ -282,7 +284,10 @@ final class MapHost {
     func measured(_ stand: MapStand) {
         if stand.columns == Columns.two {
             hear(on: nil)
+            finger = nil
         }
+        isOpen = stand.isOpen
+        watch.mode = stand.hand
         watch.marker = stand.marker
         watch.columns = stand.columns
         watch.wanted = stand.layout
@@ -295,6 +300,24 @@ final class MapHost {
         watch.marker != nil
     }
 
+    /// Whether a tap on that school opens no card: its page is in sight there. With the panel let down over the map its marker is
+    /// a school's like any other.
+    var skipsHome: Bool {
+        isAtSchool && !(isOpen && watch.columns == Columns.one)
+    }
+
+    /// Back to all of the country from where a hand has moved it.
+    @MainActor
+    func showCountry() {
+        watch.showCountry()
+    }
+
+    /// The panel goes down for what a tap on the map has found.
+    @MainActor
+    func letDown() {
+        finger?.letsDown?()
+    }
+
     /// Moves that view with the school's place on the map, from now on and right now; said again, right now.
     @MainActor
     func carry(_ rider: MapRider) {
@@ -305,6 +328,12 @@ final class MapHost {
     @MainActor
     func keepStill(_ still: Bool) {
         watch.isStill = still
+    }
+
+    /// Gives back what only the next frame needs.
+    @MainActor
+    func rest() {
+        watch.glow.rest()
     }
 
     /// Where the school chosen is, until its record says so (MapFeed.expect).
@@ -344,46 +373,34 @@ final class MapHost {
         watch.keepClear(above: top)
     }
 
-    /// Zooms in toward the schools a tap could mean. Behind a panel, says from where to where, for what
-    /// the page draws over the map; nil on the Map tab.
+    /// Zooms in toward the schools a tap could mean. On the country that no hand can move, says from where to where, for what
+    /// the page draws over the map; nil elsewhere.
     @MainActor
     func zoomIn(to view: MapView) -> MapZoomed? {
         watch.zoomIn(to: view)
     }
 
-    /// Whether the map behind a panel stands where a tap has zoomed it in to.
+    /// Whether that country stands where a tap has zoomed it in to.
     var isZoomed: Bool {
         watch.isZoomed
     }
 
-    /// Behind a panel, back from there to where its page has the map stand.
+    /// Back from there to where its page has the map stand.
     @MainActor
     func standAgain() {
         watch.standAgain()
     }
 
-    /// Back to where the map opens: the area around the chosen school.
-    @MainActor
-    func goHome(animated: Bool) {
-        watch.goHome(animated: animated)
-    }
-
-    /// Behind a panel, back to the school from where a hand has moved the map.
+    /// Back to the school from where a hand has moved the map.
     @MainActor
     func goBack() {
         watch.goBack()
     }
 
-    /// Behind a panel, another school is made home: where a hand had moved the map is forgotten.
+    /// Another school is made home: where a hand had moved the map is forgotten.
     @MainActor
     func forgetMove() {
         watch.forgetMove()
-    }
-
-    /// The Map tab's map opens with this place in the middle of its room, so close, as if a hand had moved it there.
-    @MainActor
-    func open(at middle: MapPlace, zoom: Double) {
-        watch.open(at: middle, zoom: zoom)
     }
 
     /// Has the map hear the fingers on another view, whose top leading corner lies on its own; nil for the map
@@ -408,24 +425,19 @@ final class MapHost {
     /// A tap on the map where no school is, with no card open.
     @MainActor
     func tappedEmpty() {
-        guard watch.columns == Columns.one, let map = watch.map, let page = emptyTap, let act = page.act else {
-            return
-        }
-        let middle: CLLocationCoordinate2D = map.convert(page.middle, toCoordinateFrom: map)
-        opensThere?(MapPlace(lat: middle.latitude, lon: middle.longitude), map.zoomLevel)
-        act()
+        finger?.act?()
     }
 }
 
-/// What a tap on the map over a page's panel does where no school is.
-struct MapEmptyTap {
-    /// The middle of the map that is seen, on the map view.
-    let middle: CGPoint
-    /// Nil where the page does nothing.
+/// What a finger on the map over a page's panel does there, beside what it does to the map.
+struct MapFinger {
+    /// A tap where no school is; nil where the page does nothing.
     let act: (() -> Void)?
+    /// Lets the page's panel down, as the map begins to move under a hand; nil where it stays.
+    let letsDown: (() -> Void)?
 }
 
-/// What a page hears of the map behind the panels, for the button back: whether a hand has moved it, and where the school's
+/// What a page hears of the map, for the button back: whether a hand has moved it, and where the school's
 /// marker stands each time it has come to rest, nil at the page's own point or nowhere near. Nothing is told for the frames
 /// between. The map may come to rest as a page is laid out, when nothing may be published: it is published right after.
 final class MapTrack: ObservableObject {
@@ -452,7 +464,7 @@ final class MapTrack: ObservableObject {
     }
 }
 
-/// Whether the whole country is in view on the Map tab (SnowlightCore's MapModel.showsWholeCountry), for
+/// Whether the whole country is in view (SnowlightCore's MapModel.showsWholeCountry), for
 /// the button that goes back there. Told only once the camera has come to rest, and published only when
 /// it changes, so nothing is drawn again while the map moves. The map may come to rest as a page is laid out,
 /// when nothing may be published: it is published right after.
@@ -483,9 +495,12 @@ final class WholeCountry: ObservableObject {
 /// The window behind a panel, and the point the school's marker stands at in it, as the page
 /// that shows the map measures them (Map/SchoolMap.swift); no point where the page shows the whole
 /// country (Pick/CountryMap.swift).
-struct MapStand: Equatable {
+struct MapStand {
     let layout: MapLayout
     let marker: CGPoint?
+    var hand = MapHandMode.none
+    /// Whether VoiceOver finds the map there.
+    var isOpen = false
     /// One for the strip over a panel, where the map shows the towns around the school; two for the
     /// open iPhone Duo's whole window.
     var columns: Columns = Columns.two
@@ -494,8 +509,7 @@ struct MapStand: Equatable {
 /// A place the one map view is shown: it adds the host's view as its subview, filling it.
 struct MapSlot: UIViewRepresentable {
     let host: MapHost
-    /// Where the map stands behind this page's panel; nil on the Map tab, which measures its
-    /// own window, and until the page has its size.
+    /// Where the map stands on this page; nil until the page has its size.
     let stand: MapStand?
     /// How many times this page has been shown.
     let shows: Int
@@ -611,7 +625,6 @@ final class MapSlotView: UIView {
 
 /// The map view's delegate, and what the map has been set to.
 final class MapHostWatch: NSObject, MLNMapViewDelegate {
-    private let place: MapHost.Place
     /// The map view, once made.
     weak var map: SnowlightMapView?
     /// The one element over it, which VoiceOver finds.
@@ -627,35 +640,52 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     var appearance = ResolvedAppearance.dark
     /// The window and insets last measured.
     var wanted: MapLayout?
-    /// Behind a panel, the point the school's marker stands at; nil for the whole country.
+    /// The point the school's marker stands at; nil for the whole country.
     var marker: CGPoint?
-    /// Behind a panel, whether the map is the strip over it or fills the window.
+    /// What a hand may do with it.
+    var mode = MapHandMode.none
+    /// Whether the map is the strip over it or fills the window.
     var columns = Columns.two
-    /// Behind a panel, where the school shown is, as last heard: its record's place, or the place
+    /// Called as a hand begins to move the map, once for each gesture.
+    var letsDown: (() -> Void)?
+    private var hasLetDown = false
+    /// Where the school shown is, as last heard: its record's place, or the place
     /// kept with it since it was picked.
     private var schoolAt: MapPlace?
     /// Whether the person asked for less motion.
-    var isStill = false
+    var isStill = false {
+        didSet {
+            glow.isStill = isStill
+        }
+    }
+    /// What draws the lights.
+    let glow = MapGlow()
     /// When the camera last moved, by a hand, a glide after one or the app, on the clock that only
     /// moves forward; nil until it has.
     private(set) var movedAt: Int64?
     /// On a map that a hand can move, the camera the app's last flight goes to, until the map is there or a hand has
     /// moved it: while there is one, the map flies there or a touch has stopped it on the way.
     private var flight: MapView?
-    /// Behind a panel, whether that flight goes to the school.
+    /// Whether that flight goes to the school.
     private var goesBack = false
     /// Whether the app is moving the map now, so that what the engine tells of is the end of the move before.
     private var isMoving = false
-    /// Behind a panel, whether a hand can move the map; where one has moved it to; and what the page hears of it.
+    /// Whether a hand can move the map; where one has moved it to; and what the page hears of it.
     private var takesHand = false
     private var moved: MapMoved?
+    /// The same for the whole country, by the place in the middle of its room.
+    private var countryMoved: MapMoved? {
+        didSet {
+            if countryMoved != nil {
+                hand.moved()
+            }
+        }
+    }
     /// The model of the window whose limits the hand is kept to; nil for none.
     private var limited: MapModel?
     let track = MapTrack()
     /// Whether the map has come to rest once.
     private var hasRested = false
-    /// On the Map tab, the place it is to open at, and how close, until something else moves it.
-    private var asked: (middle: MapPlace, zoom: Double)?
     /// Where the school of the open card is.
     private var ringed: MapPlace?
     /// What the live files put on the map.
@@ -668,25 +698,19 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     private var applied: MapLayout?
     private var appliedMarker: CGPoint?
     private var appliedColumns = Columns.two
+    private var appliedMode = MapHandMode.none
     private var appliedSize = CGSize.zero
     private(set) var model: MapModel?
-    /// Whether a person has moved the map since it last stood at its home view.
+    /// Whether a person has moved the country since it last stood whole.
     private let hand = MapHand()
-    /// Whether the whole country is in view, on the Map tab.
+    /// Whether the whole country is in view.
     let wholeCountry = WholeCountry()
-    /// The chosen school's place the map last went to.
-    private var stood: MapPlace?
-    /// Behind a panel, whether the map stands at the whole country, and the camera last asked for.
+    /// Whether the map stands at the whole country, and the camera last asked for.
     private var atCountry = false
     private var heading: MapView?
-    /// Behind a panel, whether a tap has zoomed the map in from there, and who hears that it is back.
+    /// Whether a tap has zoomed the map in from there, and who hears that it is back.
     private(set) var isZoomed = false
     var cameBack: (() -> Void)?
-
-    init(place: MapHost.Place) {
-        self.place = place
-        super.init()
-    }
 
     /// Sets the map for the measured window, once the view has its size, and again when either
     /// changes, in whatever order the two come: the model, the zoom limits, the area and the
@@ -696,7 +720,11 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             return
         }
         let size: CGSize = map.bounds.size
-        if layout == applied && marker == appliedMarker && columns == appliedColumns && size == appliedSize {
+        if layout == applied && marker == appliedMarker && columns == appliedColumns && size == appliedSize && mode == appliedMode {
+            return
+        }
+        if (abs(layout.width - Double(size.width)) > 1 || abs(layout.height - Double(size.height)) > 1) {
+            // The page's word of another size comes before the view has it: both at once, when it is laid out.
             return
         }
         let made = mapModel(MapInput(appearance: appearance, pairing: Pairing.standard, layout: layout))
@@ -704,43 +732,23 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         applied = layout
         appliedMarker = marker
         appliedColumns = columns
+        appliedMode = mode
         appliedSize = size
         model = made
-        guard place == MapHost.Place.tab else {
-            if isZoomed {
-                // Another window, or another place in it: also where the camera asked for is the same.
-                heading = nil
-            }
-            stand(sameSize: sameSize)
-            carry(map)
-            tellTrack(map)
-            #if DEBUG
-            if isPictured {
-                Tour.noteMapCamera(map, model: made)
-                moveForThePicture()
-            }
-            #endif
-            return
+        if isZoomed {
+            // Another window, or another place in it: also where the camera asked for is the same.
+            heading = nil
         }
-        limit(map, to: made)
-        if let place = asked, let there = made.opening(at: place.middle, zoom: place.zoom) {
-            move(map, to: there, animated: false)
-        } else if hand.hasMoved {
-            move(map, to: made.constrained(MapHostWatch.camera(of: map)), animated: false)
-        } else {
-            hand.goesHome {
-                move(map, to: home(of: made), animated: false)
-            }
-        }
+        stand(sameSize: sameSize)
         if let element = element {
             giveVoiceOverLabel(to: element, from: made.mapLabel)
         }
-        tellCountry(map)
         carry(map)
+        tellTrack(map)
+        tellCountry(map)
         #if DEBUG
-        if isPictured {
-            Tour.noteMapCamera(map, model: made)
-        }
+        Tour.noteMapCamera(map, model: made)
+        moveForThePicture()
         #endif
     }
 
@@ -759,7 +767,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// Where the school stands on the map, from its top leading corner: in the frame it is about to draw, where it is asked
     /// then. Nil before the map is set for its window, and with no school: what is drawn there stays where its page has it.
     private func school(on map: MLNMapView) -> CGPoint? {
-        guard applied != nil, let school = place == MapHost.Place.tab ? live.school?.place : schoolAt else {
+        guard applied != nil, let school = schoolAt else {
             return nil
         }
         return map.convert(CLLocationCoordinate2D(latitude: school.lat, longitude: school.lon), toPointTo: map)
@@ -771,6 +779,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         if let map = map, let at = school(on: map) {
             MainActor.assumeIsolated {
                 rider.goes(to: at, from: appliedMarker)
+                rider.isSeen(at: map.zoomLevel)
             }
         }
     }
@@ -780,9 +789,11 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         guard isTied, let at = school(on: map) else {
             return
         }
+        let zoom: Double = map.zoomLevel
         MainActor.assumeIsolated {
             for rider in riders.allObjects {
                 rider.goes(to: at, from: appliedMarker)
+                rider.isSeen(at: zoom)
             }
         }
     }
@@ -825,11 +836,8 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
     }
 
-    /// Behind a panel, says where the marker is on a map that a hand has moved, where the camera now rests.
+    /// Says where the marker is on a map that a hand has moved, where the camera now rests.
     private func tellTrack(_ map: MLNMapView) {
-        guard place == MapHost.Place.panel else {
-            return
-        }
         guard moved != nil, let at = school(on: map) else {
             track.tell(nil)
             return
@@ -839,44 +847,41 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
 
     /// Says whether the whole country is in view, where the camera now rests.
     private func tellCountry(_ map: MLNMapView) {
-        guard place == MapHost.Place.tab, let model = model else {
+        guard let model = model else {
             return
         }
         wholeCountry.tell(model.showsWholeCountry(MapHostWatch.camera(of: map)))
     }
 
-    /// Where the Map tab's map opens: around the chosen school, or the whole country.
-    private func home(of model: MapModel) -> MapView {
-        #if DEBUG
-        if Tour.makesMap {
-            // The tour's pictures are of the whole country, or of the tour's own camera.
-            return model.home
-        }
-        #endif
-        guard let school = live.school else {
-            return model.home
-        }
-        return model.home(near: school.place)
-    }
-
-    /// Behind a panel: the school at its marker's point, or what a hand has moved the map to, or the whole country
+    /// The school at its marker's point, or what a hand has moved the map to, or the whole country
     /// where the page has no point for a marker or the school's place is not known yet. From the country to the school it
     /// flies, and the country itself makes room for the keyboard as smoothly; in a window of another
     /// size it is set there at once. A camera asked for already is left to get there: a page just made
-    /// hears its safe area a moment after its window, and says again where the map stands.
+    /// hears its safe area a moment after its window, and says again where the map stands. A flight back to the school goes on
+    /// to where its point is now.
     private func stand(sameSize: Bool) {
         guard let map = map, let model = model else {
             return
         }
-        let flies: Bool = atCountry && sameSize && mayFly
+        let flies: Bool = (atCountry || (goesBack && flight != nil)) && sameSize && mayFly
         let camera: MapView
         if let point = marker, let school = schoolAt {
+            if atCountry, countryMoved != nil {
+                // The school's place has come while a hand had the country: the map stays, and the button back takes it there.
+                moved = MapMoved(MapHostWatch.sight(of: map, at: MapHostWatch.camera(of: map)), x: Double(point.x), y: Double(point.y))
+                hand.goesHome {
+                    countryMoved = nil
+                }
+                Task { @MainActor [weak self] in
+                    self?.track.isMoved = self?.moved != nil
+                }
+            }
             atCountry = false
             camera = moved.map { place in model.again(place, x: Double(point.x), y: Double(point.y)) }
                 ?? model.placing(school, x: Double(point.x), y: Double(point.y), columns: columns)
         } else {
             atCountry = true
-            camera = model.home
+            camera = mode == MapHandMode.country ? home(of: countryMoved, on: model) : model.home
         }
         letHand(at: atCountry ? nil : schoolAt, on: map, model)
         if sameSize && camera == heading {
@@ -887,15 +892,30 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         leaveZoom()
     }
 
-    /// Behind a panel, lets a hand move the map at a school, within the Map tab's limits where that map goes
-    /// there; at the whole country, nil, none does.
-    private func letHand(at school: MapPlace?, on map: MLNMapView, _ model: MapModel) {
-        if takesHand != (school != nil) {
-            takesHand = school != nil
-            map.isScrollEnabled = takesHand
-            map.isZoomEnabled = takesHand
+    /// The whole country as a hand has left it, or as it opens.
+    private func home(of moved: MapMoved?, on model: MapModel) -> MapView {
+        guard let moved = moved, let layout = applied else {
+            return model.home
         }
-        let wanted: MapModel? = school.map { place in model.limitsHand(at: place) } == true ? model : nil
+        let middle = MapHostWatch.middle(of: layout)
+        return model.constrained(model.again(moved, x: middle.x, y: middle.y))
+    }
+
+    /// The middle of the room the window's insets leave.
+    private static func middle(of layout: MapLayout) -> (x: Double, y: Double) {
+        return (x: (layout.leading + layout.width - layout.trailing) / 2, y: (layout.top + layout.height - layout.bottom) / 2)
+    }
+
+    /// Lets a hand move the map at a school, within the site's limits where those go
+    /// there; and the whole country, nil, where its page says so.
+    private func letHand(at school: MapPlace?, on map: MLNMapView, _ model: MapModel) {
+        let takes: Bool = school != nil || mode == MapHandMode.country
+        if takesHand != takes {
+            takesHand = takes
+            heedHand(on: map)
+        }
+        let isKept: Bool = school.map { place in model.limitsHand(at: place) } ?? takes
+        let wanted: MapModel? = isKept ? model : nil
         guard wanted != limited else {
             return
         }
@@ -912,10 +932,61 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
     }
 
-    /// Behind a panel, what the map shows is where a hand has moved it to: the camera is kept as its page's own,
+    /// Whether the map is still to be taken from the finger that has it.
+    private var waitsForHand = false
+
+    /// The engine's own gestures, on or off. Switched off under a finger, the engine would never again tell that a move
+    /// begins or ends, until the app is opened anew: then they stay on until it has told the end of that drag (`handIsUp`).
+    private func heedHand(on map: MLNMapView) {
+        waitsForHand = !takesHand && isHeld
+        if waitsForHand {
+            letGo()
+        } else {
+            map.isScrollEnabled = takesHand
+            map.isZoomEnabled = takesHand
+        }
+    }
+
+    /// Takes the map out of the fingers that drag or pinch it: they are done with it, and move nothing more until they
+    /// come down anew. The engine hears it as the end of that drag.
+    private func letGo() {
+        MainActor.assumeIsolated {
+            for ear in ears where ear.state == UIGestureRecognizer.State.began || ear.state == UIGestureRecognizer.State.changed {
+                ear.isEnabled = false
+                ear.isEnabled = true
+            }
+        }
+        hasLetDown = false
+    }
+
+    /// The finger that had the map as it was taken away is up: the gestures go off now, and the map to where its page has it.
+    private func handIsUp(from map: MLNMapView) {
+        guard waitsForHand, !isHeld else {
+            return
+        }
+        heedHand(on: map)
+        if let camera = heading {
+            move(map, to: camera, animated: false)
+        }
+    }
+
+    /// What the map shows is where a hand has moved it to: the camera is kept as its page's own,
     /// so that the same word said again leaves the map, and a finger on it, be.
     private func keep(_ camera: MapView, on map: MLNMapView) {
-        guard place == MapHost.Place.panel, takesHand, let model = model, let point = marker else {
+        guard takesHand, let model = model else {
+            return
+        }
+        if atCountry {
+            guard let layout = applied else {
+                return
+            }
+            let middle = MapHostWatch.middle(of: layout)
+            let place = MapMoved(MapHostWatch.sight(of: map, at: camera), x: middle.x, y: middle.y)
+            countryMoved = place
+            heading = home(of: place, on: model)
+            return
+        }
+        guard let point = marker else {
             return
         }
         let x = Double(point.x)
@@ -928,8 +999,13 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
     }
 
-    /// Behind a panel, back to the school from where a hand has moved the map.
+    /// Back to the school from where a hand has moved the map; and out of the hand, or a finger still on it
+    /// would take it away again under the page.
     func goBack() {
+        letGo()
+        #if DEBUG
+        isPosed = false
+        #endif
         guard let map = map, let model = model, let point = marker, let school = schoolAt, moved != nil else {
             return
         }
@@ -941,9 +1017,27 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         tellTrack(map)
     }
 
-    /// Behind a panel, another school is made home. A page may be laid out just now, when nothing may be
+    /// All of the country again, from where a hand has moved it.
+    func showCountry() {
+        guard atCountry, let map = map, let model = model, hand.hasMoved else {
+            return
+        }
+        letGo()
+        // A glide still running ends within this call, and is no move away from there.
+        hand.goesHome {
+            countryMoved = nil
+            heading = model.home
+            move(map, to: model.home, animated: mayFly)
+        }
+    }
+
+    /// Another school is made home, or the page is left. A page may be laid out just now, when nothing may be
     /// published: the page hears of it right after.
     func forgetMove() {
+        letGo()
+        hand.goesHome {
+            countryMoved = nil
+        }
         guard moved != nil else {
             return
         }
@@ -961,31 +1055,11 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
     }
 
-    /// On the Map tab, the place it opens at from now on, also where its window is not measured yet.
-    func open(at middle: MapPlace, zoom: Double) {
-        asked = (middle: middle, zoom: zoom)
-        hand.moved()
-        guard let map = map, let model = model else {
-            return
-        }
-        guard let there = model.opening(at: middle, zoom: zoom) else {
-            asked = nil
-            return
-        }
-        move(map, to: there, animated: false)
-    }
-
-    /// Zooms in toward the schools a tap could mean. On the Map tab, and behind a panel at the school, it is as if
-    /// a hand had moved the map; on the country behind a panel the map stays there until its page has it stand
+    /// Zooms in toward the schools a tap could mean. Where a hand can move the map it is as if
+    /// one had; on the country behind Pick and Search the map stays there until its page has it stand
     /// elsewhere, or again (`standAgain`).
     func zoomIn(to view: MapView) -> MapZoomed? {
         guard let map = map else {
-            return nil
-        }
-        guard place == MapHost.Place.panel else {
-            asked = nil
-            hand.moved()
-            move(map, to: view, animated: mayFly)
             return nil
         }
         if takesHand {
@@ -1001,7 +1075,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         return MapZoomed(from: from, to: view)
     }
 
-    /// Behind a panel, back to where its page has the map stand, from where a tap has zoomed it in to.
+    /// Back to where its page has the map stand, from where a tap has zoomed it in to.
     func standAgain() {
         guard isZoomed, let map = map, let camera = heading else {
             return
@@ -1028,16 +1102,34 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         return !isStill
     }
 
+    /// From so many steps of zoom on, the way there is the engine's flight, which slides and zooms along one curve and
+    /// keeps the place it goes to in the window. Its plain move does the two apart: over many steps the school swung
+    /// out of the window and came back at the end.
+    private static let farSteps = 0.5
+
+    /// How long a flight over so many steps of zoom takes, in seconds: the plain move's 0.3, and longer the farther.
+    private static func flightTime(_ steps: Double) -> TimeInterval {
+        min(0.9, 0.3 + 0.08 * steps)
+    }
+
     /// Sets the camera. The engine tells of a flight frame by frame, but not of a jump until it is over, so
     /// the move is timed here too. And it ends the flight before this one, and tells of that, before it
     /// starts: what is kept of this one is kept after.
     private func move(_ map: MLNMapView, to camera: MapView, animated: Bool) {
         isMoving = true
-        map.setCenter(CLLocationCoordinate2D(latitude: camera.lat, longitude: camera.lon), zoomLevel: camera.zoom, animated: animated)
+        let middle = CLLocationCoordinate2D(latitude: camera.lat, longitude: camera.lon)
+        let steps: Double = abs(camera.zoom - map.zoomLevel)
+        if animated && steps >= MapHostWatch.farSteps {
+            let height: CLLocationDistance = MLNAltitudeForZoomLevel(camera.zoom, 0, camera.lat, map.frame.size)
+            let there = MLNMapCamera(lookingAtCenter: middle, altitude: height, pitch: 0, heading: 0)
+            map.fly(to: there, withDuration: MapHostWatch.flightTime(steps))
+        } else {
+            map.setCenter(middle, zoomLevel: camera.zoom, animated: animated)
+        }
         isMoving = false
         movedAt = DeviceClock.forward()
-        flight = animated && (place == MapHost.Place.tab || takesHand) ? camera : nil
-        goesBack = moved == nil
+        flight = animated && takesHand ? camera : nil
+        goesBack = atCountry ? countryMoved == nil : moved == nil
     }
 
     /// Has the flight a touch has stopped go on to where it was going: also back to the school, where the touch
@@ -1046,16 +1138,14 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         guard let map = map, let camera = flight else {
             return
         }
-        if place == MapHost.Place.panel {
-            guard moved != nil else {
-                return
-            }
-            if goesBack {
-                goBack()
-                return
-            }
-            keep(camera, on: map)
+        guard (atCountry ? countryMoved : moved) != nil else {
+            return
         }
+        if goesBack {
+            atCountry ? showCountry() : goBack()
+            return
+        }
+        keep(camera, on: map)
         move(map, to: camera, animated: mayFly)
     }
 
@@ -1069,19 +1159,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         MapSight(camera: camera, width: Double(map.bounds.width), height: Double(map.bounds.height))
     }
 
-    /// Back to the home view.
-    func goHome(animated: Bool) {
-        guard let map = map, let model = model else {
-            return
-        }
-        asked = nil
-        // A glide still running ends within this call, and is no move away from there.
-        hand.goesHome {
-            move(map, to: home(of: model), animated: animated)
-        }
-    }
-
-    /// Behind a panel, where the school chosen is: a page that shows its marker has the map there at once.
+    /// Where the school chosen is: a page that shows its marker has the map there at once.
     func expect(_ place: MapPlace) {
         schoolAt = place
         if marker != nil {
@@ -1097,11 +1175,13 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         let lights = next.drawn != live.drawn
         let school = next.school != live.school
         live = next
-        if lights {
-            fillLights()
-        }
-        if school {
-            fillSchool()
+        #if DEBUG
+        let isTried: Bool = MainActor.assumeIsolated { TourSights.holdsLights }
+        #else
+        let isTried = false
+        #endif
+        if lights && !isTried {
+            glow.show(next)
         }
         // A school's place moved by its record: what is drawn there goes to it, once the map has gone too.
         defer {
@@ -1109,32 +1189,12 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
                 carry(map)
             }
         }
-        if place == MapHost.Place.panel {
-            // No place is no news here either: the map stays where it is.
-            if school, let found = next.school?.place {
-                schoolAt = found
-                if marker != nil {
-                    stand(sameSize: true)
-                }
-            }
-            return
-        }
         // No place is no news: the same school's is not had for a moment while a new edition of
         // the directory is read, and the map stays where it is.
-        guard let found = next.school?.place, found != stood else {
-            return
-        }
-        // Another school is chosen: the map goes to it, wherever a person had moved it. The first one
-        // found moves it only where nobody has.
-        let isAnother: Bool = stood != nil
-        stood = found
-        guard isAnother || !hand.hasMoved else {
-            return
-        }
-        asked = nil
-        hand.goesHome {
-            if let map = map, let model = model {
-                move(map, to: home(of: model), animated: false)
+        if school, let found = next.school?.place {
+            schoolAt = found
+            if marker != nil {
+                stand(sameSize: true)
             }
         }
     }
@@ -1148,8 +1208,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
 
     /// Fills the live sources of the style now loaded, and the ring's.
     func fill() {
-        fillLights()
-        fillSchool()
+        if let style = map?.style {
+            glow.dress(style, look: mapLook(for: appearance, pairing: Pairing.standard))
+        }
         fillRing()
         unseen = []
         drawRoads()
@@ -1178,9 +1239,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             }
             SchoolDots.put(source, in: style)
             #if DEBUG
-            if self?.isPictured == true {
+            if self != nil {
                 Tour.noteMapDots()
-                TourSights.dotsArePut(points, on: self?.map)
+                TourSights.dotsArePut(points, on: self?.map, glow: self?.glow)
             }
             #endif
         }
@@ -1208,7 +1269,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// Moves the map up by what the ringed school lacks to stand clear of the card, as far as the map goes. The
     /// pages with a floating panel do not ask for it: their card has its own room.
     func keepClear(above top: CGFloat) {
-        guard place == MapHost.Place.tab || takesHand, let map = map, let model = model, let school = ringed else {
+        guard takesHand, let map = map, let model = model, let school = ringed else {
             return
         }
         let at: CGPoint = map.convert(CLLocationCoordinate2D(latitude: school.lat, longitude: school.lon), toPointTo: map)
@@ -1226,28 +1287,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// The source of a name in the style now loaded.
     private func liveSource(_ name: String) -> MLNShapeSource? {
         map?.style?.source(withIdentifier: name) as? MLNShapeSource
-    }
-
-    /// The lights: one point collection for each group drawn alike, in the order they are drawn.
-    private func fillLights() {
-        guard let source = liveSource(MapNames.lights) else {
-            return
-        }
-        #if DEBUG
-        guard !MainActor.assumeIsolated({ TourSights.holdsLights }) else {
-            return
-        }
-        #endif
-        source.shape = MLNShapeCollectionFeature(shapes: live.drawn.map { MapHostWatch.lights($0) })
-    }
-
-    static func lights(_ group: MapLive.Drawn) -> MLNPointCollectionFeature {
-        let spots: [CLLocationCoordinate2D] = group.places.map { place in
-            CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
-        }
-        let shape: MLNPointCollectionFeature = MLNPointCollectionFeature(coordinates: spots, count: UInt(spots.count))
-        shape.attributes = [MapNames.light: NSNumber(value: group.light), MapNames.near: NSNumber(value: group.near)]
-        return shape
     }
 
     // The roads ----------------------------------------------------------------------------
@@ -1283,22 +1322,6 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
     }
 
-    /// The chosen school's point. Behind My School its marker is drawn by the page instead
-    /// (MySchool/MapWindow.swift).
-    private func fillSchool() {
-        guard place == MapHost.Place.tab, let source = liveSource(MapNames.chosenSchool) else {
-            return
-        }
-        var shapes: [MLNShape & MLNFeature] = []
-        if let school = live.school {
-            let point = MLNPointFeature()
-            point.coordinate = CLLocationCoordinate2D(latitude: school.place.lat, longitude: school.place.lon)
-            point.attributes = [MapNames.light: NSNumber(value: school.status?.light ?? -1)]
-            shapes.append(point)
-        }
-        source.shape = MLNShapeCollectionFeature(shapes: shapes)
-    }
-
     // The map's own news ------------------------------------------------------------------
 
     /// Whether a person's gesture is among the engine's reasons for a new camera. A view given
@@ -1316,17 +1339,29 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     }
 
     func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
-        pace(mapView, moves: true)
+        // Any other change is a jump, over at once: the app's own, or a view that is given another size, as under a finger
+        // that lets the panel down.
+        if animated || MapHostWatch.byHand(reason) {
+            pace(mapView, moves: true)
+        }
     }
 
     /// While the camera moves, frame by frame.
     func mapView(_ mapView: MLNMapView, regionIsChangingWith reason: MLNCameraChangeReason) {
         movedAt = DeviceClock.forward()
-        pace(mapView, moves: true)
         if MapHostWatch.byHand(reason) {
+            pace(mapView, moves: true)
             flight = nil
-            asked = nil
+            #if DEBUG
+            isPosed = false
+            #endif
             keep(MapHostWatch.camera(of: mapView), on: mapView)
+            if !hasLetDown, let act = letsDown {
+                hasLetDown = true
+                Task { @MainActor in
+                    act()
+                }
+            }
         }
     }
 
@@ -1340,30 +1375,35 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     /// it. And when a gesture ends: the nearest allowed camera, if the map is not at it. A flight behind a panel that
     /// a touch has stopped leaves the map where it is, away from the school, with the button back.
     func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
-        pace(mapView, moves: false)
+        // The app may set the map under a finger: that drag goes on.
+        if !isMoving && !isHeld {
+            pace(mapView, moves: false)
+        }
         let byHand: Bool = MapHostWatch.byHand(reason)
+        hasLetDown = false
+        defer {
+            handIsUp(from: mapView)
+        }
         if byHand || !reason.contains(MLNCameraChangeReason.transitionCancelled) {
             flight = nil
         }
         tellCountry(mapView)
         #if DEBUG
-        if let model = model, place == MapHost.Place.tab || takesHand {
+        if let model = model, takesHand {
             Tour.noteMapRest(mapView, byHand: byHand, isWhole: model.showsWholeCountry(MapHostWatch.camera(of: mapView)))
         }
         #endif
         let seen = MapHostWatch.camera(of: mapView)
-        if place == MapHost.Place.panel, !byHand, !isMoving, flight != nil {
+        if !byHand, !isMoving, flight != nil {
             keep(seen, on: mapView)
         }
         defer {
             tellTrack(mapView)
         }
-        guard byHand, let model = model, place == MapHost.Place.tab || (takesHand && !isMoving) else {
+        guard byHand, let model = model, takesHand, !isMoving else {
             return
         }
-        hand.moved()
-        let isFree: Bool = place == MapHost.Place.panel && limited == nil
-        let allowed = isFree ? seen : model.constrained(seen)
+        let allowed = limited == nil ? seen : model.constrained(seen)
         keep(allowed, on: mapView)
         if allowed != seen {
             move(mapView, to: allowed, animated: true)
@@ -1376,13 +1416,12 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         // The end of a move has said it already, but the engine tells of none where the map was taken from a finger (`letHand`).
         if !isHeld {
             pace(mapView, moves: false)
+            handIsUp(from: mapView)
         }
         #if DEBUG
-        if isPictured {
-            Tour.noteMapIdle()
-            MainActor.assumeIsolated {
-                TourSights.idle()
-            }
+        Tour.noteMapIdle()
+        MainActor.assumeIsolated {
+            TourSights.idle()
         }
         #endif
         guard !hasRested else {
@@ -1396,9 +1435,16 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
     }
 
     #if DEBUG
+    /// Whether the map still stands where the launch has it: no hand has moved it since, and the page has not taken it back.
+    private var isPosed = true
+
     /// On a launch that asks for it, moves the map as a finger would, once it stands at the school: right after the
-    /// page is laid out, as the page is then told of it.
-    private func moveForThePicture() {
+    /// page is laid out, as the page is then told of it; and the panel goes down with it.
+    func moveForThePicture() {
+        if let layout = applied, let model = model, Tour.opening(on: model, in: layout) != nil {
+            poseForThePicture()
+            return
+        }
         guard takesHand, moved == nil, let way = Tour.mapWay else {
             return
         }
@@ -1415,22 +1461,40 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
     }
 
-    /// Whether this is the one map the picture tour looks at: the Map tab's, or on a launch that
-    /// pictures the whole country behind a panel, that one.
-    var isPictured: Bool {
-        Tour.makesPanelMap ? place == MapHost.Place.panel : place == MapHost.Place.tab
+    /// At a school whose panel is down from the start, shows the whole country, anew for every window.
+    private func poseForThePicture() {
+        guard takesHand, !atCountry, isPosed else {
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self = self, self.isPosed, !self.atCountry, let map = self.map, let model = self.model, let layout = self.applied,
+                  let camera = Tour.opening(on: model, in: layout) else {
+                return
+            }
+            self.keep(camera, on: map)
+            self.move(map, to: camera, animated: false)
+            self.tellTrack(map)
+            Tour.noteMapCamera(map, model: model)
+        }
     }
 
-    func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
-        if isPictured {
-            Tour.noteMapRendered(fully: fullyRendered)
+    #if DEBUG
+    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
+        let encoding: Double = renderingStats.encodingTime
+        let rendering: Double = renderingStats.renderingTime
+        let calls = Int(renderingStats.numDrawCalls)
+        MainActor.assumeIsolated {
+            TourSights.drew(encoding: encoding, rendering: rendering, calls: calls)
         }
+    }
+    #endif
+
+    func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
+        Tour.noteMapRendered(fully: fullyRendered)
     }
 
     func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: Error) {
-        if isPictured {
-            Tour.noteMapFailed(error)
-        }
+        Tour.noteMapFailed(error)
     }
     #endif
 }

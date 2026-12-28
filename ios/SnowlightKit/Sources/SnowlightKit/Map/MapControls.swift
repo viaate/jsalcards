@@ -1,4 +1,4 @@
-// What floats over the Map tab's map, as the approved draft-3 map draws it
+// What floats over My School's map while its panel is down, as the approved draft-3 map draws it
 // (design/app/premium/d3t/map-full-light.html, in both looks by its tokens): the day pill at
 // the top, the round buttons under it at the trailing edge, and the key above the tab bar, each
 // in the system's own glass. Each length is SnowlightCore's (State/MapBands.swift), each color a
@@ -358,7 +358,7 @@ struct StatusMark: View {
 }
 
 /// The menu of the layers button: one of the two maps, ticked, and under a line whether the roads are drawn.
-private struct MapLayersMenu: View {
+struct MapLayersMenu: View {
     let words: MapControls
     @Binding var layer: MapLayer
     @Binding var hasRoads: Bool
@@ -386,48 +386,6 @@ private struct MapLayersMenu: View {
         .menuOrder(.fixed)
         .buttonStyle(.plain)
         .accessibilityLabel(words.layers.text)
-    }
-}
-
-/// The round buttons: the map's layers, back to the school's own area, or to the whole country with none, and whose map
-/// data is drawn.
-struct MapButtons: View {
-    @Binding var layer: MapLayer
-    @Binding var hasRoads: Bool
-    /// Whether the map has a school to go back to.
-    let hasSchool: Bool
-    /// Whether the whole country is in view.
-    let country: WholeCountry
-    let goHome: () -> Void
-
-    @State private var showsCredit = false
-
-    var body: some View {
-        let words: MapControls = hasSchool ? MapControls.standard : MapControls.country
-        VStack(spacing: CGFloat(MapBands.length(MapBand.buttonGap))) {
-            MapLayersMenu(words: words, layer: $layer, hasRoads: $hasRoads)
-            if hasSchool {
-                Button(action: goHome) {
-                    MapButtonFace(symbol: SymbolName.locate)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(words.locate.text)
-            }
-            Button {
-                showsCredit = true
-            } label: {
-                MapButtonFace(symbol: SymbolName.credit)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(words.creditButton.text)
-            .popover(isPresented: $showsCredit) {
-                MapCreditList(credit: words.credit)
-                    .presentationCompactAdaptation(.popover)
-            }
-            if !hasSchool {
-                CountryButton(words: words, country: country, goHome: goHome)
-            }
-        }
     }
 }
 
@@ -464,8 +422,7 @@ struct MapBackButton: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 // The credit again, not seen, for its height.
-                MapCreditLines()
-                    .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
+                PanelCredit(place: place)
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { lines in
                         lines.size.height
@@ -480,10 +437,13 @@ struct MapBackButton: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(MapControls.behind.locate.text)
-                .padding(.bottom, max(0, creditFoot - CGFloat(back.foot)))
+                // No padding: VoiceOver would take that for the button too, and a test taps its middle.
+                .offset(y: -max(0, creditFoot - CGFloat(back.foot)))
                 .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.2), value: back.isAside)
             }
             .frame(width: CGFloat(place.calloutTo), height: max(0, creditFoot))
+            // Without this the card it lies in gives its one button the whole room as its frame.
+            .accessibilityElement(children: .contain)
         }
     }
 
@@ -498,9 +458,9 @@ struct MapBackButton: View {
 }
 
 /// Back to the whole country, on a map with no school. While all of it is in view there is nothing to go back
-/// to and no button. It stands under the credit's, so none is missed there and none moves, and its place stays. The one view that hears of
+/// to and no button. Its place stays, so nothing moves. The one view that hears of
 /// it, so the map's page is not made again.
-private struct CountryButton: View {
+struct CountryButton: View {
     let words: MapControls
     @ObservedObject var country: WholeCountry
     let goHome: () -> Void
@@ -523,7 +483,7 @@ private struct CountryButton: View {
 }
 
 /// A round button's face: its glyph in a round of the system's glass.
-private struct MapButtonFace: View {
+struct MapButtonFace: View {
     let symbol: SymbolName
 
     var body: some View {
@@ -542,12 +502,12 @@ private struct MapButtonFace: View {
 
 /// Whose streets are drawn behind a page's panel, in sight with no tap: the two names the owners of the
 /// street map ask for (README, "The map behind My School"), one under the other or on one line. It takes no
-/// touch: a tap there is the page's, and the links are behind the Map tab's credit button.
+/// touch: a tap there is the page's, and the links are behind the credit of My School's map with its panel down.
 struct MapCreditLines: View {
     var onOneLine: Bool = false
 
     var body: some View {
-        let credit: MapCredit = MapControls.standard.credit
+        let credit: MapCredit = MapControls.behind.credit
         Group {
             if onOneLine {
                 HStack(spacing: 4) {
@@ -563,7 +523,7 @@ struct MapCreditLines: View {
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
-        .background(Color.token(.mapBg).opacity(0.8), in: RoundedRectangle(cornerRadius: 5))
+        .background(Color.token(.mapBg).opacity(0.94), in: RoundedRectangle(cornerRadius: 5))
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
@@ -577,8 +537,26 @@ struct MapCreditLines: View {
     }
 }
 
+/// The credit over a page's panel: one line where it fits, else two beside the school's marker.
+struct PanelCredit: View {
+    let place: PanelPlace
+
+    /// The friends round the school take the room under its marker.
+    @Environment(\.friendsRing) private var friendsRing
+
+    var body: some View {
+        let line: Double = friendsRing.isEmpty ? place.creditLineRoom : place.creditRoom
+        ViewThatFits(in: Axis.Set.horizontal) {
+            MapCreditLines(onOneLine: true)
+            MapCreditLines()
+                .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
+        }
+        .frame(maxWidth: CGFloat(line), alignment: .trailing)
+    }
+}
+
 /// Whose map data is drawn, one link a line.
-private struct MapCreditList: View {
+struct MapCreditList: View {
     let credit: MapCredit
 
     var body: some View {

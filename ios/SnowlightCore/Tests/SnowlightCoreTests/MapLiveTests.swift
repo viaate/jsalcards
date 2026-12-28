@@ -155,7 +155,7 @@ final class MapLiveTests: XCTestCase {
     func testAStatusWithNoneIsQuietAndNoLightGivesNoCount() throws {
         let one = try model("one", now: morning)
         XCTAssertEqual(one.lights.map { $0.status }, [.closed])
-        XCTAssertEqual(one.drawn, [MapLive.Drawn(light: 0, near: 0, places: one.lights[0].places)])
+        XCTAssertEqual(one.drawn, [MapLive.Drawn(light: 0, near: 0, places: one.lights[0].places, schools: one.lights[0].schools)])
         XCTAssertEqual(one.key.items.map { $0.count?.drawnString }, ["1", "0", "0", "0"])
         XCTAssertEqual(one.key.items.map { $0.quiet }, [false, true, true, true])
         for file in ["quiet", "later"] {
@@ -274,9 +274,9 @@ final class MapLiveTests: XCTestCase {
     }
 
     func testTheArrowWithNoSchoolSaysWhereItGoes() {
-        XCTAssertEqual(MapControls.standard.locate.drawnString, "Show my area")
+        XCTAssertEqual(MapControls.behind.locate.drawnString, "Back to your school")
         XCTAssertEqual(MapControls.country.locate.drawnString, "Show the whole country")
-        XCTAssertEqual(MapControls.country.credit, MapControls.standard.credit)
+        XCTAssertEqual(MapControls.country.credit, MapControls.behind.credit)
     }
 
     func testTheChosenSchool() throws {
@@ -335,7 +335,6 @@ final class MapLiveTests: XCTestCase {
     func testTheMapsNewWordsAreTheSites() throws {
         let file = try GoldenFile.family("copy")
         let first = try XCTUnwrap(file.cases.first)
-        XCTAssertEqual(SiteWords.mapLocate.drawnString, first.at(["copy", "map", "locate"])?.text)
         XCTAssertEqual(SiteWords.mapAttribution.drawnString, first.at(["copy", "map", "attribution"])?.text)
         XCTAssertEqual(SiteWords.legendLabel.drawnString, first.at(["copy", "legend", "label"])?.text)
     }

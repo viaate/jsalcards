@@ -640,7 +640,7 @@ func liveTurn(_ state: UpdateState?, generatedAt: Int64, heldMs: Int64, now: Int
 public func mySchoolModel(_ input: MySchoolInput) -> MySchoolModel {
     let record = input.record
     let zone = input.schoolZone
-    let tabs = [AppWords.mySchool, AppWords.map, AppWords.callIt, AppWords.settings]
+    let tabs = [AppWords.mySchool, AppWords.callIt, AppWords.settings]
 
     // Until the first read of both files has ended, nothing of the school is drawn (the site's
     // `settled`): the shape of what is coming, D5's loading.

@@ -23,11 +23,11 @@ final class LightCrowdTests: XCTestCase {
     }
 
     func testTwiceAsManyIsTwoMore() {
-        for (count, number) in [(2, 2), (3, 3), (4, 4), (8, 6), (64, 12), (1_024, 20), (5_000, 20)] {
+        for (count, number) in [(2, 2), (3, 3), (4, 4), (8, 6), (64, 12), (1_024, 20), (4_096, 24), (9_000, 24)] {
             let town = [MapPlace](repeating: MapPlace(lat: 40.123, lon: -98.456), count: count)
             XCTAssertEqual(near(town), [Int](repeating: number, count: count), "\(count) at one place")
         }
-        XCTAssertEqual(LightCrowd.most, 20)
+        XCTAssertEqual(LightCrowd.most, 24)
     }
 
     /// The same town has the same number wherever it stands, or one more or less.
@@ -40,6 +40,18 @@ final class LightCrowdTests: XCTestCase {
             seen.formUnion(near(town))
         }
         XCTAssertTrue(seen.isSubset(of: [10, 11]), "\(seen)")
+    }
+
+    /// A closed city alone is no storm: as many schools to the mile have a much higher number where they go on for hundreds of
+    /// miles. The styles draw a city's lights wide by it and a storm's narrow (ios/tools/export-style.mjs, `FAR`).
+    func testACityAloneIsNoStorm() {
+        func field(_ across: Int) -> [MapPlace] {
+            (0..<across * across).map { MapPlace(lat: 40 + Double($0 / across) * 0.03, lon: -90 + Double($0 % across) * 0.04) }
+        }
+        let city = near(field(9))
+        XCTAssertTrue(city.allSatisfy { $0 <= 13 }, "\(city.max() ?? 0)")
+        let storm = near(field(120))
+        XCTAssertGreaterThanOrEqual(storm[60 * 120 + 60], 17)
     }
 
     /// Every list counts for every other: a delayed school in a closed town is one of many.

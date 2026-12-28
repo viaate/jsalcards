@@ -1,4 +1,4 @@
-// My School and Call it while no school is picked: what the tab will show, and the way to pick one.
+// Call it while no school is picked: what the tab will show, and the way to pick one.
 //
 // It is laid out as Apple's own view for a page with nothing on it (ContentUnavailableView): the tab's
 // glyph, large and quiet, the tab's name, one line and one button, in the middle of the free room. Drawn
@@ -7,8 +7,8 @@
 // draw the tab bar's glass lighter.
 //
 // A person meets it after "Not now" on Pick, which else lies over the whole window until there is a home school,
-// and comes back when none of the saved ones is left (RootView.showsPick). Its button opens Pick. The Map tab has
-// its map with no school too, so there only a debug launch that makes no map shows this. A tab with a school picked and no room for its panel is EmptyTab.
+// and comes back when none of the saved ones is left (RootView.showsPick). Its button opens Pick. My School has
+// the map of the whole country then (MySchool/NoSchoolMap.swift). A tab with a school picked and no room for its panel is EmptyTab.
 
 import SnowlightCore
 import SwiftUI
@@ -51,12 +51,14 @@ struct NoSchoolTab: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 12)
-            ShownLabel(model.line)
-                .typeStyle(.meta)
-                .foregroundStyle(Color.token(.ink2))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
+            if let line = model.line {
+                ShownLabel(line)
+                    .typeStyle(.meta)
+                    .foregroundStyle(Color.token(.ink2))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+            }
             Button(action: pick) {
                 ShownLabel(model.pick)
                     .typeStyle(.textStrong)

@@ -204,7 +204,7 @@ final class MySchoolModelTests: XCTestCase {
                     allowed.insert(line.drawnString)
                 }
             }
-            for tab in [AppWords.mySchool, AppWords.map, AppWords.callIt, AppWords.settings] {
+            for tab in [AppWords.mySchool, AppWords.callIt, AppWords.settings] {
                 allowed.insert(tab.drawnString)
             }
             if case .nothing = model.lead {
@@ -412,7 +412,7 @@ final class MySchoolModelTests: XCTestCase {
 
     /// Each tour fixture's words, in `shownTexts(in:)`'s order, as M1 5.4 writes them.
     func testTheTourFixturesWords() throws {
-        let start = ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "Closed", "Synthetic District One · Grades\u{00A0}6–8", "Synthetic Middle School B", "Closed"]
+        let start = ["My School", "Call it", "Settings", "Synthetic Middle School B", "Closed", "Synthetic District One · Grades\u{00A0}6–8", "Synthetic Middle School B", "Closed"]
         let season = ["This school year", "2 closed · 1 delayed ", "since Oct 27"]
         let closed = try tour("tour-closed")
         XCTAssertEqual(shownTexts(in: closed).map { $0.drawnString }, start + ["Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today"] + season)
@@ -484,7 +484,7 @@ final class MySchoolModelTests: XCTestCase {
         XCTAssertNil(refused.update)
         XCTAssertEqual(refused.held, [])
         XCTAssertEqual(refused.rest, .statusOnly)
-        XCTAssertEqual(shownTexts(in: refused).map { $0.drawnString }, ["My School", "Map", "Call it", "Settings", "Snowlight can’t reach its data right now."])
+        XCTAssertEqual(shownTexts(in: refused).map { $0.drawnString }, ["My School", "Call it", "Settings", "Snowlight can’t reach its data right now."])
     }
 }
 

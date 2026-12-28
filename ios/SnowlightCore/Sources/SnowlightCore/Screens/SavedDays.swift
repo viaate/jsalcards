@@ -1,5 +1,5 @@
 // Every saved school's day at a glance: a row for each, its name and under it what is known of its day,
-// in the drawn "Saved schools" sheet of the Map tab (premium/d3t/map-light.html), in the panel that
+// in the drawn "Saved schools" list, which My School's panel shows over the map (premium/d3t/map-light.html), in the panel that
 // floats on the open iPhone Duo (duo/html/land-map-light.html), and, the home school left out, at My
 // School's foot (lead ruling R39). Search has the same rows while nothing is typed (Screens/SearchStart.swift).
 //

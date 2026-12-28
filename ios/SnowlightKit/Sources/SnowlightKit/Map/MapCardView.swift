@@ -48,22 +48,20 @@ extension EnvironmentValues {
 
 /// The card over a page's map, while one is open there.
 struct MapCardLayer: View {
-    let page: MapHost.Place
     let place: MapCardPlace
     /// Called with the card's top edge, from the window's top, as it is laid out.
     let above: (CGFloat) -> Void
 
     @Environment(\.mapCardDesk) private var desk
 
-    init(page: MapHost.Place, place: MapCardPlace, above: @escaping (CGFloat) -> Void = { _ in }) {
-        self.page = page
+    init(place: MapCardPlace, above: @escaping (CGFloat) -> Void = { _ in }) {
         self.place = place
         self.above = above
     }
 
     var body: some View {
         if let desk = desk {
-            MapCardStage(cards: desk.cards, desk: desk, page: page, place: place, above: above)
+            MapCardStage(cards: desk.cards, desk: desk, place: place, above: above)
         }
     }
 }
@@ -71,21 +69,19 @@ struct MapCardLayer: View {
 /// Something of the map that makes way for the card, as the key does: handed whether one is open. Not where it
 /// stands clear of the card (`gives`).
 struct UnderMapCard<Content: View>: View {
-    let page: MapHost.Place
     let gives: Bool
     let content: Content
 
     @Environment(\.mapCardDesk) private var desk
 
-    init(page: MapHost.Place, gives: Bool = true, @ViewBuilder content: () -> Content) {
-        self.page = page
+    init(gives: Bool = true, @ViewBuilder content: () -> Content) {
         self.gives = gives
         self.content = content()
     }
 
     var body: some View {
         if let desk = desk {
-            MapCardGap(cards: desk.cards, page: page, gives: gives, content: content)
+            MapCardGap(cards: desk.cards, gives: gives, content: content)
         } else {
             content
         }
@@ -128,29 +124,30 @@ private struct ZoomedMapWatch<Content: View>: View {
 
 private struct MapCardGap<Content: View>: View {
     @ObservedObject var cards: MapCards
-    let page: MapHost.Place
     let gives: Bool
     let content: Content
 
+    @Environment(\.partIsAway) private var isAway
+
     var body: some View {
-        let isUnder: Bool = gives && cards.open?.page == page
+        let isUnder: Bool = gives && cards.open != nil
         content
             .opacity(isUnder ? 0 : 1)
             .allowsHitTesting(!isUnder)
-            .accessibilityHidden(isUnder)
+            // Said here, it would bring back what a part that is out of sight has hidden.
+            .accessibilityHidden(true, isEnabled: isUnder || isAway)
     }
 }
 
 private struct MapCardStage: View {
     @ObservedObject var cards: MapCards
     let desk: MapCardDesk
-    let page: MapHost.Place
     let place: MapCardPlace
     let above: (CGFloat) -> Void
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let open = cards.open, open.page == page {
+            if let open = cards.open {
                 MapCardView(card: open.card, desk: desk)
                     .onGeometryChange(for: CGFloat.self) { card in
                         card.frame(in: .global).minY
@@ -168,9 +165,7 @@ private struct MapCardStage: View {
         .animation(.easeOut(duration: 0.2), value: cards.open?.school)
         .onDisappear {
             // The page is left, or folded away: its card with it.
-            if cards.open?.page == page {
-                cards.close()
-            }
+            cards.close()
         }
     }
 }

@@ -20,6 +20,9 @@
 #                              byte; the font-faces ranges are the package's own unicode.json's
 #                              (the export's home cut, measured with those advances, is part
 #                              of export-style.mjs --check)
+#   export-glow.mjs --check    the numbers of the site's own light, which the app draws its lights
+#                              with; that the site's shaders are the ones the app's were written
+#                              from; and that the core hands them what they read
 #   make-tour-town.mjs --check the four street tiles of the picture tour's made-up town (the
 #                              map behind My School on <look>-myschool-map), as that tool
 #                              draws them; once, since no zone could change it
@@ -45,6 +48,13 @@ for zone in America/St_Johns Pacific/Kiritimati; do
     echo "The map's mask archive matches the site's mask ($zone, $(( $(date +%s) - started )) s)."
   else
     echo "::error::The map's mask archive differs from the site's mask, or fails its checks ($zone, $(( $(date +%s) - started )) s): see above."
+    failed=1
+  fi
+  started=$(date +%s)
+  if TZ="$zone" node "$HERE/export-glow.mjs" --check; then
+    echo "The map's light has the site's numbers ($zone, $(( $(date +%s) - started )) s)."
+  else
+    echo "::error::The map's light differs from the site's ($zone, $(( $(date +%s) - started )) s): see above."
     failed=1
   fi
   started=$(date +%s)

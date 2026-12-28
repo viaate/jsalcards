@@ -10,15 +10,15 @@
 // Not public: no code outside SnowlightCore can name this table.
 
 enum AppWords {
-    // The four tabs, in the order the owner ruled.
+    // The three tabs, in the order the owner ruled; Search beside them is the system's.
 
-    /// Approved: owner ruling, the four tabs.
+    /// Approved: owner ruling, the tabs.
     static let mySchool = ShownText("My School")
-    /// Approved: owner ruling, the four tabs.
+    /// Approved: owner ruling, the tabs.
     static let map = ShownText("Map")
-    /// Approved: owner ruling, the four tabs.
+    /// Approved: owner ruling, the tabs.
     static let callIt = ShownText("Call it")
-    /// Approved: owner ruling, the four tabs.
+    /// Approved: owner ruling, the tabs.
     static let settings = ShownText("Settings")
 
     // The appearance setting.
@@ -380,11 +380,7 @@ enum AppWords {
     static let pickYourSchool = ShownText("Pick your school")
     /// Approved: the lead, Dec 25, 2026: the quiet button at its top right, which goes on to the map with no school.
     static let notNow = ShownText("Not now")
-    /// PENDING OWNER: under the tab's name while no school is picked: what My School shows.
-    static let mySchoolShows = ShownText("See if your school is closed, and the chance of no school.")
-    /// PENDING OWNER: the same on the Map tab, which only a debug launch that makes no map shows.
-    static let mapShows = ShownText("See schools closing across the country, live.")
-    /// PENDING OWNER: the same on Call it.
+    /// PENDING OWNER: under the tab's name on Call it while no school is picked: what it shows.
     static let callItShows = ShownText("Guess if your school will close, and see if you’re right.")
     /// Approved: the drawing, the line under its title.
     static let opensToItEveryTime = ShownText("Snowlight opens to it every time.")
@@ -470,6 +466,8 @@ enum AppWords {
     // Who does not make the app, and whose map it draws, at the foot of Settings (the App Store version).
     /// Approved: lead, Dec 26 2026: whose app it is not, and that it can be wrong.
     static let notBySchool = ShownText("Not made by a school or government. It can be late or wrong, so check with your school.")
+    /// Approved: the owner, Dec 27 2026: beside Support, what opens the licenses of the map's engine and its letters.
+    static let licenses = ShownText("Licenses")
     /// Approved: lead, Dec 26 2026: under it, before the two whose map data the maps are drawn from, each a link.
     static let mapData = ShownText("Map data")
     /// Approved: lead, Dec 26 2026: the first of the two.

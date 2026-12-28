@@ -2,22 +2,22 @@ import XCTest
 @testable import SnowlightCore
 
 /// The shell's model: tab order and titles; "Follows your device" only on System; and the
-/// words of each of the five screens, read off the model, in order. Written cases.
+/// words of each of the four screens, read off the model, in order. Written cases.
 final class ShellModelTests: XCTestCase {
-    private let bar = ["My School", "Map", "Call it", "Settings"]
+    private let bar = ["My School", "Call it", "Settings"]
 
     private func words(of screen: ScreenID, appearance: AppearanceChoice) -> [String] {
         shownTexts(in: ShellModel(appearance: appearance).screen(screen)).map { $0.drawnString }
     }
 
-    func testTheFiveScreensInOrder() {
-        XCTAssertEqual(ScreenID.allCases, [.mySchool, .map, .callIt, .settings, .search])
+    func testTheFourScreensInOrder() {
+        XCTAssertEqual(ScreenID.allCases, [.mySchool, .callIt, .settings, .search])
     }
 
     func testTabOrderAndTitles() {
         for appearance in AppearanceChoice.allCases {
             let tabs = ShellModel(appearance: appearance).tabs.inOrder
-            XCTAssertEqual(tabs.map { $0.id }, [.mySchool, .map, .callIt, .settings])
+            XCTAssertEqual(tabs.map { $0.id }, [.mySchool, .callIt, .settings])
             XCTAssertEqual(tabs.map { $0.title.drawnString }, bar)
         }
     }
@@ -25,7 +25,6 @@ final class ShellModelTests: XCTestCase {
     func testTheTabTitlesAreTheApprovedAppWords() {
         let tabs = ShellModel(appearance: .system).tabs
         XCTAssertEqual(tabs.mySchool.title, AppWords.mySchool)
-        XCTAssertEqual(tabs.map.title, AppWords.map)
         XCTAssertEqual(tabs.callIt.title, AppWords.callIt)
         XCTAssertEqual(tabs.settings.title, AppWords.settings)
     }
@@ -51,10 +50,9 @@ final class ShellModelTests: XCTestCase {
         XCTAssertEqual(ShellModel(appearance: .system).search.prompt, SiteWords.searchPlaceholder)
     }
 
-    func testTheWordsOfTheThreePlainScreens() {
+    func testTheWordsOfTheTwoPlainScreens() {
         for appearance in AppearanceChoice.allCases {
-            XCTAssertEqual(words(of: .mySchool, appearance: appearance), bar + ["My School", "See if your school is closed, and the chance of no school.", "Pick your school"])
-            XCTAssertEqual(words(of: .map, appearance: appearance), bar + ["Map", "See schools closing across the country, live.", "Pick your school"])
+            XCTAssertEqual(words(of: .mySchool, appearance: appearance), bar + ["My School", "Pick your school"])
             XCTAssertEqual(words(of: .callIt, appearance: appearance), bar + ["Call it", "Guess if your school will close, and see if you’re right.", "Pick your school"])
         }
     }
@@ -122,7 +120,7 @@ final class ShellModelTests: XCTestCase {
                 bar + ["Settings", "Appearance", "System", "Light", "Dark"] + row
             )
             // The other screens are the same on the Duo.
-            for screen in [ScreenID.mySchool, .map, .callIt, .search] {
+            for screen in [ScreenID.mySchool, .callIt, .search] {
                 XCTAssertEqual(
                     ShellModel(appearance: .system, outsideScreen: kept).screen(screen),
                     ShellModel(appearance: .system).screen(screen)

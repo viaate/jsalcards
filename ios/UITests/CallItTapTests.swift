@@ -227,7 +227,7 @@ final class CallItTapTests: XCTestCase {
         let closed = CallItTapTests.tile("Closed", in: app)
         CallItTapTests.wait { closed.exists }
         XCTAssertTrue(closed.exists, "the Closed tile is not on the screen")
-        let bar = app.buttons["Map"].firstMatch.frame
+        let bar = app.buttons["Settings"].firstMatch.frame
         closed.tap()
         let amount = app.buttons["250 flakes"]
         CallItTapTests.wait { amount.exists && amount.frame.maxY <= bar.minY }
@@ -261,12 +261,16 @@ final class CallItTapTests: XCTestCase {
         CallItTapTests.wait { make.exists && make.isHittable }
         XCTAssertTrue(make.exists, "no sheet came up")
         XCTAssertEqual(CallItTapTests.starting("Friends see your pick, streak and flakes.", in: app).count, 1, "what is sent is said first")
-        app.buttons["What friends see"].tap()
+        let help = app.buttons["What friends see"].firstMatch
+        let ground = CGVector(dx: help.frame.midX, dy: help.frame.midY - 34)
+        help.tap()
         let whole = CallItTapTests.starting("Your friends will see your pick, your streak and your flakes.", in: app)
         CallItTapTests.wait { whole.count > 0 }
         XCTAssertGreaterThan(whole.count, 0, "all of it is one tap away")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-        CallItTapTests.wait { make.isHittable && whole.count == 0 }
+        // On the sheet's own ground, over the question mark. A tap on the page behind it closes the sheet as well, where the
+        // finger is still down as the words go.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(ground).tap()
+        CallItTapTests.wait { whole.count == 0 && make.isHittable }
         app.buttons["Pick another"].tap()
         make.tap()
 
@@ -405,7 +409,7 @@ final class CallItTapTests: XCTestCase {
     /// Takes the page up until all of something stands over the tab bar.
     @MainActor
     private static func bring(_ element: XCUIElement, in app: XCUIApplication) {
-        let bar = app.buttons["Map"].firstMatch.frame.minY
+        let bar = app.buttons["Settings"].firstMatch.frame.minY
         for _ in 0..<8 where element.frame.maxY > bar - 8 {
             app.swipeUp(velocity: XCUIGestureVelocity.slow)
         }

@@ -1,38 +1,37 @@
 # The app as it is on the site's real files (a part of the script proof/dots/run.sh puts together; Tour/TourSights.swift is
-# the app's side): the map with no school picked, so with no panel over it, at one place and zoom after the other, under
-# made-up lights.
+# the app's side): the map with no school picked, at one place and zoom after the other, under made-up lights. The places and
+# the zooms are those of the website's own pictures they are held against.
 set +e
 say() { echo "[$SECONDS s] $*" | tee -a "$OUT_DIR/said.txt"; }  # here too: a Mac has a program of that name
-HOME_VIEW="36.794105,-95.858,2.291106"
 # Made-up lights alone on the map, and marked on every picture: TEST LIGHTS, NOT REAL.
 # (Functions and not one long $(...): a Mac's own bash takes the first ")" of a case for that one's end.)
-lone_sights() {
-  local z at
-  for z in 2.29 3 4 5 5.5 6 7; do
-    at="39.5,-98.5,$z"
-    if [ "$z" = 2.29 ]; then at="39.0,-98.0,2.291106"; fi
-    printf 'lone-%s:%s:lone+bare/' "$z" "$at"
-    if [ "$z" != 6 ] && [ "$z" != 7 ]; then printf 'lone-%s-before:%s:lone+bare+before/' "$z" "$at"; fi
-    printf 'empty-%s:%s:none+bare/' "$z" "$at"
-  done
+ZOOMS="2.3 3 4 5 6 7 9 11 13"
+place_of() {
+  case $1 in
+    storm|chances|both) echo "40.44,-79.99" ;;
+    town) echo "44.95,-93.09" ;;
+    lone) echo "44.978,-93.265" ;;
+  esac
 }
-storm_sights() {
-  local one name at
-  for one in "z2.29 $HOME_VIEW both none chances before" "z2.7 38,-90,2.7" "z3 40.3,-81,3 both none chances" "z3.5 40.3,-81,3.5" "z4 40.3,-81,4 both none chances before" \
-    "z4.5 40.3,-80,4.5" "z5 40.4,-79,5 both none chances" "z5.5 40.4,-78.6,5.5 both none chances" "z6 40.3,-78.4,6 chances" "z7 40.4,-79.9,7"; do
-    name=${one%% *}; one=${one#* }; at=${one%% *}
-    printf 'storm-%s:%s:storm/' "$name" "$at"
-    if [[ "$one" == *both* ]]; then printf 'storm-%s-before:%s:storm+before/' "$name" "$at"; fi
-    if [[ "$one" == *none* ]]; then printf 'none-%s:%s:none/' "$name" "$at"; fi
-    if [[ "$one" == *chances* ]]; then printf 'chances-%s:%s:chances/' "$name" "$at"; fi
-    if [[ "$one" == *before* ]]; then printf 'chances-%s-before:%s:chances+before/' "$name" "$at"; fi
+all_sights() {
+  local kind z at
+  for kind in storm town lone; do
+    at=$(place_of $kind)
+    for z in $ZOOMS; do
+      printf 'empty-%s-z%s:%s,%s:none/' "$kind" "$z" "$at" "$z"
+      printf '%s-z%s:%s,%s:%s/' "$kind" "$z" "$at" "$z" "$kind"
+      printf '%s-z%s-before:%s,%s:%s+before/' "$kind" "$z" "$at" "$z" "$kind"
+    done
   done
+  at=$(place_of chances)
+  for z in 2.3 3 4 5 6 7 9; do printf 'chances-z%s:%s,%s:chances/' "$z" "$at" "$z"; done
+  for z in 2.3 4 6 9; do printf 'chances-z%s-before:%s,%s:chances+before/' "$z" "$at" "$z"; done
+  for z in 2.3 4 6 9; do printf 'both-z%s:%s,%s:both/' "$z" "$at" "$z"; done
+  # With all that the app has over its map, as a person sees it.
+  printf 'app-storm:39.0,-96.0,2.3:storm+app/app-storm-before:39.0,-96.0,2.3:storm+app+before/app-chances:39.0,-96.0,2.3:chances+app/app-storm-near:40.44,-79.99,5:storm+app/app-lone:39.0,-96.0,2.3:lone+app/'
 }
-LONE=$(lone_sights)
-STORM=$(storm_sights)
-# Hair by hair round the zooms where one setting goes over to the next.
-FINE=$(for z in 2.97 3.03 3.97 4.03 4.75 4.97 5.03 5.15 5.25 5.4 5.6 5.75 5.9 5.97 6.03; do printf 'fine-%s:40.4,-79,%s:storm/' "$z" "$z"; done)
-PACE="pace:12:storm/pace:12:storm+before/pace:12:storm/pace:12:storm+before/pace:12:chances/pace:12:chances+before/pace:12:none/"
+ALL=$(all_sights)
+PACE="pace:14:storm/pace:14:storm+before/pace:14:storm/pace:14:storm+before/pace:14:chances/pace:14:chances+before/pace:14:chances/pace:14:chances+before/pace:14:both/pace:14:none/pace:14:none/"
 snap() {  # snap <file>: until two in a row are the same
   local again=0
   xcrun simctl io "$UDID" screenshot --type=png "$1" > /dev/null 2>&1
@@ -87,10 +86,47 @@ sights() {  # sights <dark|light> <list>
     fi
     n=$((n + 1))
   done
-  cp "$dir"/pace-*.txt "$OUT_DIR/film/" 2>/dev/null
+  local one
+  for one in "$dir"/pace-*.txt; do cp "$one" "$OUT_DIR/film/$look-$(basename "$one")"; echo "$look $(basename "$one")"; sed -n 1,8p "$one"; done
   say "$look: $n sights"
 }
 # The first sight of each look is only there to wait for: a phone that has just changed its look is slow with its first picture.
-WARM="first:39.0,-98.0,2.291106:none+bare/"
-sights dark "${WARM}${LONE}${STORM}${FINE}film:40:storm/film:40:storm+before/${PACE}"
-sights light "${WARM}${LONE}${STORM}${FINE}"
+WARM="first:39.0,-96.0,2.3:none/"
+if [ -n "${ONLY:-}" ]; then ALL="$ONLY"; fi
+sights dark "${WARM}${ALL}film:30:storm/film:30:storm+before/${PACE}"
+sights light "${WARM}${ALL}film:30:storm/film:30:storm+before/${PACE}"
+
+# What happens to a map with lights on it: another look, the app put away and back, another size, no pictures left; and a phone
+# whose graphics refuse the light.
+wait_for() {  # wait_for <number>
+  local i=0
+  while [ ! -f "$DIR/$1.txt" ] && [ $i -lt 1000 ]; do sleep 0.25; i=$((i + 1)); done
+  [ -f "$DIR/$1.txt" ] || { say "NEVER READY: turn $1"; tail -30 "$LOGS/turns.err"; return 1; }
+}
+turns() {
+  local at="40.44,-79.99,4"
+  mkdir -p "$OUT_DIR/real/turns"
+  xcrun simctl ui "$UDID" appearance dark
+  DIR="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents/sights"; rm -rf "$DIR"
+  xcrun simctl launch --terminate-running-process --stdout="$LOGS/turns.out" --stderr="$LOGS/turns.err" "$UDID" "$BUNDLE" -schools.later YES \
+    -tour.sights "one:$at:storm/two:$at:storm+narrow/three:$at:storm/four:$at:storm+rest/five:$at:storm+before/six:$at:storm/"
+  wait_for 0 || return 0; snap "$OUT_DIR/real/turns/1-dark.png"
+  xcrun simctl ui "$UDID" appearance light; sleep 6; snap "$OUT_DIR/real/turns/2-turned-light.png"
+  xcrun simctl ui "$UDID" appearance dark; sleep 6; snap "$OUT_DIR/real/turns/3-dark-again.png"
+  xcrun simctl launch "$UDID" com.apple.Preferences > /dev/null 2>&1; sleep 5
+  xcrun simctl launch "$UDID" "$BUNDLE" > /dev/null 2>&1; sleep 5; snap "$OUT_DIR/real/turns/4-back-in-front.png"
+  touch "$DIR/0.go"
+  local n=1 name
+  for name in 5-narrow 6-wide-again 7-pictures-given-back 8-circles 9-light-again; do
+    wait_for $n || return 0
+    snap "$OUT_DIR/real/turns/$name.png"; cp "$DIR/$n.txt" "$OUT_DIR/real/turns/$name.txt"; touch "$DIR/$n.go"; n=$((n + 1))
+  done
+  rm -rf "$DIR"
+  xcrun simctl launch --terminate-running-process --stdout="$LOGS/refused.out" --stderr="$LOGS/refused.err" "$UDID" "$BUNDLE" -schools.later YES \
+    -tour.refuse YES -tour.sights "one:$at:storm/"
+  wait_for 0 || return 0
+  snap "$OUT_DIR/real/turns/10-refused.png"; cp "$DIR/0.txt" "$OUT_DIR/real/turns/10-refused.txt"
+  say "the turns are done"
+}
+turns
+grep -h "the graphics\|programs took\|lights are" "$LOGS"/*.err | sort | uniq -c | sort -rn | head -30 | tee -a "$OUT_DIR/said.txt"

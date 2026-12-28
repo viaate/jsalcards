@@ -4,7 +4,7 @@
 // my location", the schools found and Continue, which makes the picked one the home school.
 //
 // Left out of the drawing, each as the lead ruled it (R36): the map picture and its pins (the
-// ground is M1's plain one; the map engine is the Map tab's), the school logos and the grades; and
+// ground is M1's plain one; the map engine is My School's), the school logos and the grades; and
 // the app's icon beside the wordmark, which no asset of the kit holds.
 //
 // On an iPhone Duo, Continue is the phone's own round glass button with the draft's chevron (the
@@ -56,6 +56,7 @@ struct PickScreen: View {
 
     @State private var query: SearchQuery
     @FocusState private var typing: Bool
+    @Environment(\.windowDots) private var dots
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.outsideScreen) private var outsideScreen
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -192,7 +193,7 @@ struct PickScreen: View {
                         ShownLabel(model.brand)
                             .typeStyle(.wordmark)
                             .foregroundStyle(Color.token(.mapInk))
-                            .padding(.leading, margin)
+                            .padding(.leading, max(margin, dots))
                             .padding(.top, brand)
                     }
                     let heights = PanelHeights.picking(windowHeight: Double(height), topInset: Double(top), outside: isOutside)

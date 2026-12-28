@@ -1,5 +1,6 @@
 // The foot of Settings (SnowlightCore's SettingsFoot): the line that says no school makes this app, with the
-// link to Support under it and the row that names whose map data is drawn, and the line that says when this
+// link to Support under it, beside it the button that opens the licenses of the map's engine and its letters, in iOS's own
+// preview of the files as they came, and the row that names whose map data is drawn, and the line that says when this
 // copy of the app stops opening, with its button (lead R39); no drawing has these, so they are the page's own grey line, link and row. Then
 // approved draft 3's last row (settings-light.html): the app's icon and name over its links to two pages
 // of the site. That row stays the last, where the drawing has it; under its links it says where the temperature outside
@@ -8,11 +9,15 @@
 // The drawing's links read "How the chance works" and "Privacy"; here each is its page's own title on
 // the site. iOS opens them in the browser.
 
+import QuickLook
 import SnowlightCore
 import SwiftUI
 
 struct SettingsFootView: View {
     @ObservedObject private var install = ThisInstall.shared
+
+    /// The license that is open; nil for none.
+    @State private var license = MapResources.noLicense
 
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var textSize
@@ -26,7 +31,7 @@ struct SettingsFootView: View {
                 .foregroundStyle(Color.token(.ink2))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 4)
-            link(install.foot.support)
+            support
             mapData(install.foot.mapData)
             // No room over it but what the links' own places leave under their words: with two schools saved the
             // page still ends where its last row is drawn.
@@ -41,6 +46,31 @@ struct SettingsFootView: View {
         .onAppear {
             install.look()
         }
+    }
+
+    /// Support, and beside it the licenses; under it where they do not fit so.
+    private var support: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 6) {
+                link(install.foot.support)
+                dot
+                licenses
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                link(install.foot.support)
+                licenses
+            }
+        }
+        .quickLookPreview($license, in: MapResources.licenses)
+    }
+
+    private var licenses: some View {
+        Button {
+            license = MapResources.licenses.first
+        } label: {
+            linkFace(install.foot.licenses)
+        }
+        .buttonStyle(.plain)
     }
 
     private func ends(_ copy: SettingsFoot.Install) -> some View {

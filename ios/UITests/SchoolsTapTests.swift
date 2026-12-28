@@ -255,15 +255,28 @@ final class SchoolsTapTests: XCTestCase {
         expect(first, State.tappable, "the first is still listed")
         XCTAssertFalse(first.isSelected, "and is home no more")
 
-        first.swipeLeft()
-        // The system's own button. A swipe that ran the whole way across removes with no tap.
-        let delete = button("Delete", in: app)
-        if delete.waitForExistence(timeout: 10) {
-            delete.tap()
-        }
+        uncover(first, in: app).tap()
         expect(first, State.gone, "a swipe and Delete remove it")
         expect(saying("2 of 5", in: app), State.there, "two schools are saved now")
         expect(second, State.chosen, "the home school")
+        app.terminate()
+    }
+
+    /// The foot of Settings: "Licenses" opens the map engine's license as it came, in iOS's own preview.
+    @MainActor
+    func testTheLicensesOpen() throws {
+        let app = start("ui-schools-licenses", screen: "settings", schools: "two")
+        let licenses = button("Licenses", in: app)
+        expect(licenses, State.there, "Settings has the licenses at its foot")
+        for _ in 1...4 where !licenses.isHittable || licenses.frame.maxY > button("My School", in: app).frame.minY {
+            app.swipeUp()
+        }
+        expect(licenses, State.tappable, "they can be tapped")
+        licenses.tap()
+        expect(saying(startingWith: "MapLibre-LICENSE", in: app), State.there, "and the map engine's opens")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
         app.terminate()
     }
 
@@ -299,14 +312,31 @@ final class SchoolsTapTests: XCTestCase {
 
         press("Settings", in: app)
         expect(lost, State.tappable, "back in Settings")
-        lost.swipeLeft()
-        let delete = button("Delete", in: app)
-        if delete.waitForExistence(timeout: 10) {
-            delete.tap()
-        }
+        uncover(lost, in: app).tap()
         expect(lost, State.gone, "a swipe and Delete take it off")
         press("My School", in: app)
         expect(line, State.gone, "and My School needs no word about it")
+        app.terminate()
+    }
+
+    /// A person flicks: a finger down for a tenth of a second, up while it still moves. In Settings that draws a saved school's row
+    /// aside as far as its Delete button and no farther, and takes nothing off by itself; the button does.
+    @MainActor
+    func testAFlickUncoversDelete() throws {
+        let app = start("ui-schools-flick", screen: "settings", schools: "lost")
+        let lost = row("Brackenfell Middle", in: app)
+        let home = row("Brackenfell Elementary", in: app)
+        expect(lost, State.tappable, "Settings lists both schools")
+        let stood: CGRect = lost.frame
+        lost.swipeLeft()
+        let delete = button("Delete", in: app)
+        expect(delete, State.tappable, "the flick uncovers the row's Delete button")
+        XCTAssertTrue(lost.exists, "and takes nothing off")
+        XCTAssertGreaterThan(delete.frame.midX, app.frame.midX, "the button is at the row's end")
+        XCTAssertEqual(delete.frame.midY, stood.midY, accuracy: stood.height / 2, "of this row")
+        delete.tap()
+        expect(lost, State.gone, "Delete takes it off")
+        XCTAssertTrue(home.exists, "and the other stays")
         app.terminate()
     }
 
@@ -420,12 +450,12 @@ final class SchoolsTapTests: XCTestCase {
         fold(app)
         expect(found, State.tappable, "folded, the schools are still there")
         holdsOneField(app, "folded")
-        XCTAssertGreaterThan(field.frame.width, 200, "the page is the closed phone's")
+        XCTAssertGreaterThan(stillWidth(field), 200, "the page is the closed phone's")
 
         fold(app)
         expect(found, State.there, "and opened again")
         holdsOneField(app, "opened again")
-        XCTAssertLessThan(field.frame.width, 200, "the page is the open phone's")
+        XCTAssertLessThan(stillWidth(field), 200, "the page is the open phone's")
         app.terminate()
     }
 }
@@ -483,6 +513,22 @@ extension SchoolsTapTests {
         XCTAssertTrue(app.wait(for: XCUIApplication.State.runningForeground, timeout: SchoolsTapTests.patience))
     }
 
+    /// How wide a field is once it stands still. As the phone is opened again it passes, for less than half a second,
+    /// through widths that neither page has (115, 267, 115 on a busy Mac).
+    @MainActor
+    private func stillWidth(_ field: XCUIElement) -> CGFloat {
+        var last: CGFloat = -1
+        for _ in 1...30 {
+            let now: CGFloat = field.exists ? field.frame.width : -1
+            if now >= 0 && abs(now - last) < 0.5 {
+                return now
+            }
+            last = now
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return last
+    }
+
     /// One search field, the system's or ours, with the name typed in it.
     @MainActor
     private func holdsOneField(_ app: XCUIApplication, _ pose: String) {
@@ -523,6 +569,18 @@ extension SchoolsTapTests {
         let one = button(tab, in: app)
         expect(one, State.tappable, "the tab \(tab) can be tapped")
         one.tap()
+    }
+
+    /// The Delete button of a row, once a finger has drawn the row aside. Not `swipeLeft`, a flick of a tenth of a second,
+    /// which once left the row where it was on a busy simulator and which has a test of its own (`testAFlickUncoversDelete`). This finger
+    /// is slow and rests at the end.
+    @MainActor
+    private func uncover(_ row: XCUIElement, in app: XCUIApplication) -> XCUIElement {
+        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -120, dy: 0)), withVelocity: XCUIGestureVelocity.slow, thenHoldForDuration: 0.3)
+        let delete = button("Delete", in: app)
+        expect(delete, State.tappable, "the row drawn aside has its Delete button")
+        return delete
     }
 
     /// Taps a field and types into it.

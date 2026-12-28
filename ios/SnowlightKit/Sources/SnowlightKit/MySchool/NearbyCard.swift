@@ -3,8 +3,8 @@
 // it a dot for each, in its status's color, a late start's and an early dismissal's a ring. More than
 // one line holds are drawn as one bar, split as the counts are.
 //
-// "Map" stands at the end of the key's row, and a tap anywhere on the card opens the Map tab, which has the
-// same lights, by name. No new page and no new map come of it.
+// "Map" stands at the end of the key's row, and a tap anywhere on the card lets the panel down from the map,
+// which has the same lights, by name. No new page and no new map come of it.
 //
 // VoiceOver reads the card as one button, its key and its line, and says "Map" as what a tap opens. The dots
 // are not read.
@@ -14,7 +14,7 @@ import SwiftUI
 
 struct NearbyCard: View {
     let nearby: Nearby
-    /// Opens the Map tab.
+    /// Lets the panel down, so the map is to be seen.
     let openMap: () -> Void
 
     var body: some View {

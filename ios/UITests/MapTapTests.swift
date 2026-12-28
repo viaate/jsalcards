@@ -1,15 +1,15 @@
 // A tap on the map, by hand (lead R37, R38): a school's light opens its card, which makes the school the
 // home school, saves it, or closes; a tap between several zooms the map in and opens none; a tap on
-// empty map closes a card; and a drag opens nothing. And the sheet of saved schools over the same map (lead
-// R39): it says each one's day, goes down and up, and a tap on a row opens that school's page and changes
+// empty map closes a card; and a drag opens nothing. And the list of saved schools in the panel over the same map (lead
+// R39): it says each one's day, the panel goes down and up, and a tap on a row opens that school's page and changes
 // no school. And My School over the map's plain ground, with no live map to move: a tap there, or on the card of the
-// schools around, opens the Map tab. The live map there is moved in MapMoveTests.
+// schools around, lets its panel down. The live map there is moved in MapMoveTests.
 //
 // Two tests start with no school saved, on Pick, and tap "Not now"; each starts the app a second time with what the
-// first start kept (-tour.schools kept: Tour/TourSchools.swift). Each other test but the last starts the app once with the made-up storm on the Map tab at the site's home view
+// first start kept (-tour.schools kept: Tour/TourSchools.swift). Each other test but the last starts the app once with the made-up storm on My School's map, the panel down, at the site's home view
 // (-tour.camera national, -tour.lights storm: Tour/TourMap.swift), and with two made-up schools
 // saved in a settings store of the tour's own (-tour.schools two), so nothing is read or sent. No day is
-// known of those two, so the map has no sheet there but the one with -tour.schools storm: three of the
+// known of those two, so the panel has no list there but the one with -tour.schools storm: three of the
 // storm's own schools (Tour/TourDays.swift). The last starts on My School with a made-up closed day
 // (-tour.fixture tour-closed-next), over the map's plain ground.
 //
@@ -60,7 +60,7 @@ final class MapTapTests: XCTestCase {
         }
         expect(asHome, "it offers it as the home school")
         expect(asSaved, "and as a saved one")
-        XCTAssertFalse(asHome.frame.intersects(button("Show my area", in: app).frame), "clear of the map's own buttons")
+        XCTAssertFalse(asHome.frame.intersects(button("Back to your school", in: app).frame), "clear of the map's own buttons")
 
         asSaved.tap()
         expectGone(asSaved, "saved, it is offered no more")
@@ -73,8 +73,8 @@ final class MapTapTests: XCTestCase {
         app.terminate()
     }
 
-    /// "Not now" on Pick (lead, Dec 25, 2026): the whole country's map with its lights and no school, My School and
-    /// Call it with the button back to Pick, a tapped school's card, that school as the home school, and a second
+    /// "Not now" on Pick (lead, Dec 25, 2026): the whole country's map with its lights and no school, its row and
+    /// Call it's button back to Pick, a tapped school's card, that school as the home school, and a second
     /// start with it, which opens to My School as ever.
     @MainActor
     func testNotNowOpensTheCountryAndASchoolIsPickedThere() throws {
@@ -84,14 +84,14 @@ final class MapTapTests: XCTestCase {
         expect(saying(startingWith: "Tuesday, January 12", in: app), "with its day")
         let back = button("Show the whole country", in: app)
         XCTAssertFalse(back.exists, "and no button back to the whole country, which is in view")
-        XCTAssertFalse(app.buttons["Show my area"].exists, "nor to a school's area")
+        XCTAssertFalse(app.buttons["Back to your school"].exists, "nor to a school")
         spot(MapTapTests.empty, in: app).press(forDuration: 0.05, thenDragTo: spot(MapTapTests.moved, in: app))
         expect(back, "the map moved, the button is there")
         XCTAssertTrue(back.isHittable, "and can be tapped")
         back.tap()
         expectGone(back, "it goes back to the whole country, and is gone")
-        let map = button("Map", in: app)
-        XCTAssertTrue(map.isSelected, "it is the Map tab")
+        let mySchool = button("My School", in: app)
+        XCTAssertTrue(mySchool.isSelected, "it is My School")
 
         for tab in ["My School", "Call it"] {
             button(tab, in: app).tap()
@@ -109,16 +109,16 @@ final class MapTapTests: XCTestCase {
         expect(button("Continue", in: app), "which opens it from there")
         button("Not now", in: app).tap()
         expectGone(button("Continue", in: app), "and is left again")
-        XCTAssertTrue(map.isSelected, "for the map")
+        // From Settings it is left for the map.
+        XCTAssertTrue(mySchool.isSelected, "for the map")
 
         let card = openCard(in: app)
         tap(MapTapTests.light, in: app)
         expect(card, "a tap on a light opens its school")
         button("Make this my home school", in: app).tap()
         expectGone(card, "as the home school the card is done")
-        let mySchool = button("My School", in: app)
         expect(mySchool, "and the app goes on")
-        XCTAssertTrue(mySchool.isSelected, "to My School")
+        XCTAssertTrue(mySchool.isSelected, "on My School")
         XCTAssertFalse(title.exists, "which has its school")
         app.terminate()
 
@@ -137,7 +137,8 @@ final class MapTapTests: XCTestCase {
         notNow("ui-map-later", lights: "country").terminate()
         let app = startAgain("ui-map-later-offline", lights: "offline")
         expect(saying("You\u{2019}re offline", in: app), "the map says that the phone is offline")
-        XCTAssertTrue(button("Map", in: app).isSelected, "the app opens on the Map tab")
+        XCTAssertTrue(button("My School", in: app).isSelected, "the app opens on My School")
+        XCTAssertTrue(button("Pick your school", in: app).isHittable, "whose row asks for a school")
         XCTAssertFalse(button("Continue", in: app).exists, "Pick does not come back")
         tap(MapTapTests.light, in: app)
         XCTAssertFalse(button("Close", in: app).waitForExistence(timeout: 3), "no school is lit, and none opens")
@@ -154,7 +155,7 @@ final class MapTapTests: XCTestCase {
         expect(layers, "the layers button is there")
         expect(credit, "and the map's credit")
         expect(saying(startingWith: "Delayed", in: app), "the key says the closings' statuses")
-        XCTAssertLessThan(layers.frame.maxY, button("Show my area", in: app).frame.minY, "the layers button stands over the other two")
+        XCTAssertLessThan(layers.frame.maxY, button("Back to your school", in: app).frame.minY, "the layers button stands over the one back to the school")
 
         layers.tap()
         let chance = button("Chance for tomorrow", in: app)
@@ -217,42 +218,47 @@ final class MapTapTests: XCTestCase {
         app.terminate()
     }
 
-    /// Every saved school's day at a glance, over the tab bar; the sheet let down and brought back; a row
-    /// opens its school's page, with the home school as it was; and the home school's row opens My School.
+    /// Every saved school's day at a glance, over the tab bar; the panel let down to its one row, up to the page and
+    /// back to the list; a row opens its school's page, with the home school as it was; and the home school's row brings its page up.
     @MainActor
     func testTheSavedSchoolsAndOneOfTheirPages() throws {
-        let app = start("ui-map-saved", schools: "storm")
+        let app = start("ui-map-saved", schools: "storm", ["-tour.stands", "list"])
         let home = button(startingWith: "Synthetic Middle School B", in: app)
         let second = button(startingWith: "Synthetic Middle School 49", in: app)
         let third = button(startingWith: "Synthetic Middle School 10", in: app)
-        let map = button("Map", in: app)
+        let bar = button("Settings", in: app)
         expect(home, "the first saved school is listed")
         for (row, said) in [(home, "Closed today"), (second, "Delayed start today"), (third, "No closing or delay on file")] {
             XCTAssertTrue(row.label.contains(said), "its row says \(said): \(row.label)")
             XCTAssertTrue(row.isHittable)
-            XCTAssertLessThanOrEqual(row.frame.maxY, map.frame.minY + 1, "clear of the tab bar")
+            XCTAssertLessThanOrEqual(row.frame.maxY, bar.frame.minY + 1, "clear of the tab bar")
         }
         let add = button(startingWith: "Add a school", in: app)
         XCTAssertTrue(add.isHittable, "Add a school is in view")
-        XCTAssertLessThanOrEqual(add.frame.maxY, map.frame.minY + 1, "whole, and clear of the tab bar as they are")
+        XCTAssertLessThanOrEqual(add.frame.maxY, bar.frame.minY + 1, "whole, and clear of the tab bar as they are")
         XCTAssertTrue(second.label.contains("2-hour delay"), "with what is known of the late start: \(second.label)")
         XCTAssertTrue(home.isSelected, "it is the home school")
         XCTAssertFalse(second.isSelected)
 
         let top: CGFloat = home.frame.minY
-        let foot: CGFloat = add.frame.maxY
-        button("Lower the panel", in: app).tap()
+        let lower = button("Lower the panel", in: app)
+        lower.tap()
         let raise = button("Raise the panel", in: app)
-        expect(raise, "a tap on the grabber lets the sheet down")
-        // Where the last row ended, the sheet's own color begins, over every row. That color is no element, so
-        // whether a row under it can be tapped says nothing here: its place does.
-        comes("under where its first row was, with its title alone over where the last row ended") {
-            raise.frame.minY > top && home.frame.minY > foot - 1
+        expect(raise, "a tap on the grabber lets the panel down")
+        comes("to its one row, under where the first saved school was, with the list away") {
+            raise.frame.minY > top && !second.exists
         }
         raise.tap()
-        expect(button("Lower the panel", in: app), "and another brings it back")
-        comes("to where it was") {
-            abs(home.frame.minY - top) < 1 && second.isHittable
+        comes("and a tap brings the page up") { lower.exists && lower.isHittable && lower.frame.minY < top }
+        // Slowly, and held at the end, so that it goes to the nearest place and not where a throw would send it.
+        Thread.sleep(forTimeInterval: 1)
+        let grabber: XCUICoordinate = lower.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        grabber.press(
+            forDuration: 0.1, thenDragTo: grabber.withOffset(CGVector(dx: 0, dy: top - 60 - lower.frame.minY)),
+            withVelocity: XCUIGestureVelocity(150), thenHoldForDuration: 0.5
+        )
+        comes("a pull takes it to the list again, where it was") {
+            second.exists && abs(home.frame.minY - top) < 1 && second.isHittable
         }
 
         second.tap()
@@ -264,53 +270,61 @@ final class MapTapTests: XCTestCase {
         expect(saying(startingWith: "Delayed start today", in: app), "it says the school's day")
         close.tap()
         expectGone(close, "and closes")
-        XCTAssertTrue(map.isSelected, "on the Map tab as before")
+        XCTAssertTrue(second.isHittable, "with the list as before")
         XCTAssertTrue(home.isSelected, "with the home school as it was")
 
         home.tap()
         let mySchool = button("My School", in: app)
         expect(mySchool, "the home school's row")
-        XCTAssertTrue(mySchool.isSelected, "opens My School")
+        XCTAssertTrue(mySchool.isSelected, "is My School's")
+        comes("whose page it brings up") { lower.exists && lower.isHittable && lower.frame.minY < top }
         XCTAssertFalse(close.exists, "and no page over it")
         app.terminate()
     }
 
     /// The whole map is one tap away from My School, on the ground over its panel or on the card of the schools
-    /// around.
+    /// around: the panel goes down to its one row, and a tap on that brings the page back.
     @MainActor
-    func testTheMapBehindMySchoolOpensTheMapTab() throws {
+    func testTheGroundAndTheNearbyCardLetThePanelDown() throws {
         XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
         let app = XCUIApplication()
         app.launchArguments = ["-tour.screen", "myschool", "-tour.name", "ui-map-behind", "-tour.fixture", "tour-closed-next"]
         app.launchAndDraw()
         let mySchool = button("My School", in: app)
-        let map = button("Map", in: app)
-        expect(map, "the tabs are there")
-        XCTAssertTrue(mySchool.isSelected, "with My School shown")
+        let raise = button("Raise the panel", in: app)
+        let lower = button("Lower the panel", in: app)
+        expect(lower, "the page is up")
 
         tap(MapTapTests.behind, in: app)
-        comes("a tap on the ground behind My School opens the Map tab") { map.isSelected }
+        comes("a tap on the ground behind My School lets the panel down") { raise.exists && raise.isHittable }
+        let row = button(startingWith: "Synthetic Middle School B", in: app)
+        comes("to the school's row") { row.exists && row.isHittable }
+        // Once the panel stands: tapped on its way, XCTest went on taking the card below for covered, which a finger reaches.
+        Thread.sleep(forTimeInterval: 1)
+        row.tap()
+        comes("and a tap on that brings the page back") { lower.exists && lower.isHittable }
 
-        mySchool.tap()
-        comes("and My School is where it was") { mySchool.isSelected }
         let around = button(startingWith: "Nearby", in: app)
+        // And stands again: a swipe that catches it on its way moves the panel, and not the page.
+        Thread.sleep(forTimeInterval: 1)
         app.swipeUp()
         comes("its page goes up to the schools around") { around.exists && around.isHittable }
         XCTAssertTrue(around.label.contains("11 closed"), "which it counts: \(around.label)")
         around.tap()
-        comes("and a tap on their card opens the Map tab too") { map.isSelected }
+        comes("and a tap on their card lets the panel down too") { raise.exists && raise.isHittable }
+        XCTAssertTrue(mySchool.isSelected, "all of it on My School")
         app.terminate()
     }
 }
 
 extension MapTapTests {
     @MainActor
-    private func start(_ name: String, schools: String = "two") -> XCUIApplication {
+    private func start(_ name: String, schools: String = "two", _ more: [String] = []) -> XCUIApplication {
         XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
         let app = XCUIApplication()
         app.launchArguments = [
             "-tour.screen", "map", "-tour.name", name, "-tour.camera", "national", "-tour.lights", "storm", "-tour.schools", schools,
-        ]
+        ] + more
         app.launchAndDraw()
         // The map's one element has its label from the moment the map stands at its home view.
         let map = app.descendants(matching: XCUIElement.ElementType.any)

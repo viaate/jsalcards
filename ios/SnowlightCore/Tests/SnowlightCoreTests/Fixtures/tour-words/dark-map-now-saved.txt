@@ -1,5 +1,4 @@
 My School
-Map
 Call it
 Settings
 Tuesday, January 12
@@ -33,4 +32,7 @@ Synthetic Middle School 10
 No closing or delay on file
 Add a school
 2 left
+Synthetic Middle School B
+Tuesday, January 12
+Closed
 Map of weather school closings

@@ -552,10 +552,10 @@ final class MySchoolChanceTests: XCTestCase {
         // The weather's stand after the big word, and the details between the chance's own and its card's.
         let weather = ["6 to 9\u{00A0}in", "Snow forecast", "6 to 9 inches"]
         let head = ownWords.dropLast(3)
-        XCTAssertEqual(head[8], "Closed")
-        var words: [String] = Array(head[..<9])
+        XCTAssertEqual(head[7], "Closed")
+        var words: [String] = Array(head[..<8])
         words += weather
-        words += head[9...]
+        words += head[8...]
         words += ["22", "%", "Chance of no school Wednesday", "22%"]
         words += shownTexts(in: details).map { $0.drawnString }
         words += ["Wednesday", "Chance of no school", "Right after a day with no school"]
@@ -636,7 +636,7 @@ final class MySchoolChanceTests: XCTestCase {
         XCTAssertEqual(model.chance?.fraction, 0.62)
         XCTAssertEqual(
             shownTexts(in: model).map { $0.drawnString.replacingOccurrences(of: "\u{00A0}", with: " ") },
-            ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "62%", "Synthetic District One · Grades 6–8", "Synthetic Middle School B", "62", "%", "Chance of no school Tuesday", "21% chance of a late start instead", "62%",
+            ["My School", "Call it", "Settings", "Synthetic Middle School B", "62%", "Synthetic District One · Grades 6–8", "Synthetic Middle School B", "62", "%", "Chance of no school Tuesday", "21% chance of a late start instead", "62%",
              "High chance", "−4°", "Wind chill at the bus stop", "4 degrees below zero", "Up from 41% last night",
              "Snow", "6 to 9 in", "Winter storm warning", "National Weather Service", "Active",
              "Why 62%", "Why 62%?", "Synthetic Middle School B", "Tuesday", "Back", "Winter storm warning", "National Weather Service", "Counts toward Tuesday’s 62%",

@@ -265,6 +265,8 @@ private struct FloatingPanel<Content: View>: View {
     @State private var toTop = 0
     /// What a panel let down shows; it grows with the text.
     @ScaledMetric(relativeTo: .title2) private var peek: CGFloat = CGFloat(PanelHeights.peek)
+    /// What the page asks of the panel, whatever it holds.
+    @Environment(\.panelAsk) private var ask
 
     init(
         floating: FloatingPlace,
@@ -339,6 +341,12 @@ private struct FloatingPanel<Content: View>: View {
                 settle: { height in stand(height, in: heights) }
             )
         )
+        .onChange(of: ask.raises) {
+            isLow = false
+        }
+        .onChange(of: ask.lowers) {
+            stand(heights.lowest, in: heights)
+        }
         // Another page comes up whole.
         .onChange(of: ObjectIdentifier(kept)) {
             isLow = false

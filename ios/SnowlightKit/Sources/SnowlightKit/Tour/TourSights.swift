@@ -3,26 +3,62 @@
 //     -tour.sights <list>         without -tour.name, so the launch is an ordinary one that reads the site: entries with "/"
 //                                 between them, each <name>:<latitude>,<longitude>,<zoom>[:<what>], where <what> is any of these
 //                                 with "+" between them:
-//                                   bare      no plain dots
 //                                   none      no light at all
-//                                   lone      twelve lights far from each other, four statuses in three rows round the middle
+//                                   lone      six schools far from each other, the four statuses among them
+//                                   town      three towns whose every school is lit, and nothing round them
 //                                   storm     a made-up storm: some 6,000 schools by a rule on their places alone
 //                                   chances   a made-up region of tomorrow's chances, some 23,000 schools
-//                                   before    the lights' sizes and strengths as they were (side/onescreen 9d8d2a894)
-//                                 and film:<seconds>:<what>, a slow way from the country down to that storm's middle at zoom 7;
-//                                 pace:<seconds>:<what>, the same with nobody filming
+//                                   both      the same with every fortieth of them posted
+//                                   before    the circles the lights were until now, and are on a phone that refuses the light
+//                                   app       with all that the app has over its map; without it the map alone
+//                                   narrow    the map in another size, as on a phone that is folded
+//                                   rest      once the light's pictures were given back
+//                                 and film:<seconds>:<what>, a slow way from the country down to that storm, back out and to and
+//                                 fro over it, and then some schools that have just closed; pace:<seconds>:<what>, the same with
+//                                 nobody filming
+//     -tour.refuse YES            the light's programs do not compile
 //
-// The lights are none of the site's: they go in the place of the real ones, and the screen says so. They go the app's own way,
-// through its count of how many stand near (State/LightCrowd.swift). The first sight waits until every school's dot is on the map and
-// the map is idle. Each then says that it is ready in Documents/sights/<number>.txt, and goes on once the script has put <number>.go beside it.
+// The lights are none of the site's: they go in the place of the real ones, and the screen says so. The first sight waits until every
+// school's dot is on the map and the map is idle. Each then says that it is ready in Documents/sights/<number>.txt, and goes on
+// once the script has put <number>.go beside it.
 
 #if DEBUG
 
 import CoreLocation
 import Foundation
 import MapLibre
+import Metal
 import SnowlightCore
 import UIKit
+
+/// A layer that draws nothing and hears how long the graphics took for each of the engine's frames.
+final class SightClock: MLNCustomStyleLayer {
+    private static let lock = NSLock()
+    private static var took: [Double] = []
+
+    override func preDraw(in mapView: MLNMapView, with context: MLNStyleLayerDrawingContext) {
+        commandBuffer?.addCompletedHandler { done in
+            let seconds: Double = done.gpuEndTime - done.gpuStartTime
+            SightClock.lock.lock()
+            SightClock.took.append(seconds * 1000)
+            SightClock.lock.unlock()
+        }
+    }
+
+    override func draw(in mapView: MLNMapView, with context: MLNStyleLayerDrawingContext) {
+    }
+
+    /// What was heard since it was asked last, in milliseconds.
+    static func heard() -> [Double] {
+        lock.lock()
+        defer {
+            lock.unlock()
+        }
+        let all = took
+        took = []
+        return all
+    }
+}
 
 @MainActor enum TourSights {
     static let list: String? = {
@@ -34,12 +70,15 @@ import UIKit
     }()
 
     private static weak var map: MLNMapView?
+    private static weak var glow: MapGlow?
     private static var points: SchoolPoints?
     private static var begun = false
     private static var idles = 0
     private static var lastIdle: TimeInterval = 0
     private static var timesPut = 0
     private static var mover: SightMover?
+    /// What the engine said of each frame since it was asked last: the milliseconds of its two halves on the main thread, and its calls.
+    private static var frames: [(encoding: Double, rendering: Double, calls: Int)] = []
 
     private static func now() -> TimeInterval {
         ProcessInfo.processInfo.systemUptime
@@ -52,12 +91,13 @@ import UIKit
     }()
 
     /// Every school's dot is on the map now.
-    static func dotsArePut(_ points: SchoolPoints, on map: MLNMapView?) {
+    static func dotsArePut(_ points: SchoolPoints, on map: MLNMapView?, glow: MapGlow?) {
         guard list != nil, let map = map else {
             return
         }
         self.points = points
         self.map = map
+        self.glow = glow
         timesPut += 1
         if !begun {
             begun = true
@@ -70,6 +110,12 @@ import UIKit
     static func idle() {
         idles += 1
         lastIdle = now()
+    }
+
+    static func drew(encoding: Double, rendering: Double, calls: Int) {
+        if list != nil {
+            frames.append((encoding: encoding * 1000, rendering: rendering * 1000, calls: calls))
+        }
     }
 
     private static func pause(_ seconds: Double) async {
@@ -107,8 +153,28 @@ import UIKit
         return String(format: "camera %.6f %.6f %.6f", center.latitude, center.longitude, map.zoomLevel)
     }
 
-    private static func layer(_ map: MLNMapView, _ name: String) -> MLNStyleLayer? {
-        map.style?.layer(withIdentifier: name)
+    /// The middle one of some numbers, the one that 95 of 100 stay under, and the most.
+    static func spread(_ all: [Double]) -> String {
+        guard !all.isEmpty else {
+            return "none"
+        }
+        let sorted = all.sorted()
+        return String(format: "middle %.2f, 95%% under %.2f, most %.2f, of %d", sorted[sorted.count / 2], sorted[min(sorted.count - 1, sorted.count * 95 / 100)], sorted[sorted.count - 1], sorted.count)
+    }
+
+    private static func clear() {
+        frames = []
+        _ = SightClock.heard()
+    }
+
+    private static func times() -> [String] {
+        let all = frames
+        return [
+            "graphics, ms a frame: " + spread(SightClock.heard()),
+            "encoding, ms a frame: " + spread(all.map { $0.encoding }),
+            "rendering, ms a frame: " + spread(all.map { $0.rendering }),
+            "draw calls: " + spread(all.map { Double($0.calls) }),
+        ]
     }
 
     private static func run() async {
@@ -122,25 +188,31 @@ import UIKit
         await pause(5)
         let home = map.centerCoordinate
         let homeZoom = map.zoomLevel
-        if let dust = layer(map, MapNames.everySchool) as? MLNCircleStyleLayer {
-            Tour.note("the dots' layer as the engine holds it: from zoom " + String(dust.minimumZoomLevel) + "; radius " + String(describing: dust.circleRadius)
-                + "; color " + String(describing: dust.circleColor) + "; opacity " + String(describing: dust.circleOpacity))
-        }
+        let device = MTLCreateSystemDefaultDevice()
+        Tour.note("the graphics: " + (device?.name ?? "none") + ", Apple 2 to 7: "
+            + [MTLGPUFamily.apple2, .apple3, .apple4, .apple5, .apple6, .apple7].map { family in device?.supportsFamily(family) == true ? "yes" : "no" }.joined(separator: " "))
         for (number, entry) in list.split(separator: "/").enumerated() {
             let parts = entry.split(separator: ":").map { part in String(part) }
             guard parts.count > 1 else {
                 continue
             }
             let what = parts.count > 2 ? parts[2].split(separator: "+").map { one in String(one) } : []
+            // Anywhere on the world, as the site's own map is set for its pictures.
+            map.minimumZoomLevel = 0
+            map.maximumScreenBounds = MLNCoordinateBounds(sw: CLLocationCoordinate2D(latitude: -85, longitude: -180), ne: CLLocationCoordinate2D(latitude: 85, longitude: 180))
+            if let style = map.style, style.layer(withIdentifier: "sight-clock") == nil {
+                style.addLayer(SightClock(identifier: "sight-clock"))
+            }
             if parts[0] == "film" || parts[0] == "pace" {
+                chrome(hides: true, over: map)
                 await film(number, name: parts[0], seconds: Double(parts[1]) ?? 30, what: what, on: map, from: home, zoom: homeZoom)
                 continue
             }
-            let isBare = what.contains("bare")
-            for name in [MapNames.everySchool, "school-dots", "school-light"] {
-                if let one = layer(map, name), one.isVisible == isBare {
-                    one.isVisible = !isBare
-                }
+            let isBare = !what.contains("app")
+            let whole = map.superview?.bounds ?? map.frame
+            let frame = what.contains("narrow") ? CGRect(x: 40, y: 180, width: 300, height: 520) : whole
+            if map.frame != frame {
+                map.frame = frame
             }
             let before = idles
             let numbers = parts[1].split(separator: ",").compactMap { number in Double(number) }
@@ -149,15 +221,25 @@ import UIKit
             } else {
                 map.setCenter(home, zoomLevel: homeZoom, animated: false)
             }
-            await light(what, on: map)
+            await light(what, on: map, y: isBare ? 64 : 130)
+            if what.contains("rest") {
+                glow?.rest()
+            }
             map.triggerRepaint()
             let took = await rest(after: before)
-            await pause(0.4)
+            chrome(hides: isBare, over: map)
+            await pause(0.3)
+            clear()
+            // Nothing moves now, so nothing is to be drawn.
+            await pause(0.7)
+            let atRest = frames.count
+            // And what a frame costs that the engine is asked for again and again, from the same camera and from others.
             var lines = [parts[0], camera(map)]
             lines.append(took.map { seconds in String(format: "idle after %.2f s", seconds) } ?? "NOT IDLE after 25 s")
             lines.append(String(format: "window %.1f %.1f", Double(map.bounds.width), Double(map.bounds.height)))
             lines.append("every school's dot put on the map: " + String(timesPut) + " time(s)")
-            lines.append("lights in view: " + String(map.visibleFeatures(in: map.bounds, styleLayerIdentifiers: ["lights-dot"]).count))
+            lines.append("drawn as: " + (glow?.triedStand ?? "no glow"))
+            lines.append("frames drawn in 0.7 s at rest: " + String(atRest))
             lines.append(contentsOf: put)
             say(number, lines)
             await turn(number)
@@ -165,8 +247,25 @@ import UIKit
         Tour.note("the sights are done")
     }
 
+    /// Hides what lies over the map, or shows it again: every layer in front of the map's own, up to the window.
+    private static func chrome(hides: Bool, over map: MLNMapView) {
+        var at: CALayer? = map.superview?.layer
+        // The map's own holder has the map, the element VoiceOver finds and the try's words.
+        while let layer = at, let over = layer.superlayer {
+            var isAbove = false
+            for one in over.sublayers ?? [] {
+                if one === layer {
+                    isAbove = true
+                } else if isAbove {
+                    one.isHidden = hides
+                }
+            }
+            at = over
+        }
+    }
+
     private static var note: UILabel?
-    /// What was put on the map last, and in how many groups.
+    /// What was put on the map last.
     private static var put: [String] = []
     private static var putWhat = ""
     /// Whether the map shows the made-up lights, so that no real one goes over them.
@@ -174,61 +273,67 @@ import UIKit
         !putWhat.isEmpty
     }
 
-    /// The lights of a sight, and their sizes as they are or as they were.
-    private static func light(_ what: [String], on map: MLNMapView) async {
-        paint(before: what.contains("before"), on: map)
-        let kind = what.first { one in ["none", "lone", "storm", "chances"].contains(one) } ?? "none"
-        let key = kind == "lone" ? kind + camera(map) : kind
-        guard key != putWhat, let source = map.style?.source(withIdentifier: MapNames.lights) as? MLNShapeSource else {
-            return
-        }
-        putWhat = key
-        say(kind == "none" ? nil : "TEST LIGHTS, NOT REAL", over: map)
+    private static func lists(_ kind: String) async -> (live: MapLive, took: Double) {
         let points = self.points
-        let middle = MapPlace(lat: map.centerCoordinate.latitude, lon: map.centerCoordinate.longitude)
-        let zoom = map.zoomLevel
-        let made = await Task.detached { () -> (drawn: [MapLive.Drawn], took: Double) in
-            var lists: [[MapPlace]] = [[MapPlace]](repeating: [], count: 7)
-            switch kind {
-            case "lone":
-                lists = TestLights.lone(round: middle, zoom: zoom)
-            case "storm":
-                for place in points?.each ?? [] {
+        return await Task.detached { () -> (live: MapLive, took: Double) in
+            var lists: [[(school: Int, place: MapPlace)]] = [[(school: Int, place: MapPlace)]](repeating: [], count: 7)
+            for (school, place) in (points?.each ?? []).enumerated() {
+                switch kind {
+                case "storm", "storm-more":
                     if let code = TestLights.storm(place) {
-                        lists[code].append(place)
+                        lists[code].append((school: school, place: place))
+                    } else if kind == "storm-more", TestLights.late(place) {
+                        lists[0].append((school: school, place: place))
                     }
-                }
-            case "chances":
-                for place in points?.each ?? [] {
-                    if let code = TestLights.chance(place) {
-                        lists[code].append(place)
+                case "town":
+                    if let code = TestLights.town(place, school: school) {
+                        lists[code].append((school: school, place: place))
                     }
+                case "chances", "both":
+                    if kind == "both", school % 40 == 0, TestLights.chance(place) != nil {
+                        lists[school % 80 == 0 ? 0 : 1].append((school: school, place: place))
+                    } else if let code = TestLights.chance(place) {
+                        lists[code].append((school: school, place: place))
+                    }
+                default:
+                    break
                 }
-            default:
-                break
+            }
+            if kind == "lone" {
+                for (at, one) in TestLights.lone.enumerated() {
+                    lists[one.code].append((school: at, place: MapPlace(lat: one.lat, lon: one.lon)))
+                }
             }
             let start = ProcessInfo.processInfo.systemUptime
-            let drawn = MapLive.tried(lists)
-            return (drawn: drawn, took: ProcessInfo.processInfo.systemUptime - start)
+            let live = MapLive.tried(lists)
+            return (live: live, took: ProcessInfo.processInfo.systemUptime - start)
         }.value
-        let start = now()
-        source.shape = MLNShapeCollectionFeature(shapes: made.drawn.map { group in MapHostWatch.lights(group) })
-        put = ["lights: " + kind + ", " + String(made.drawn.map { group in group.places.count }.reduce(0, +)) + " in " + String(made.drawn.count) + " groups"]
-        put.append(String(format: "their crowds counted in %.1f ms, put on the map in %.1f ms", made.took * 1000, (now() - start) * 1000))
-        for code in 0..<7 {
-            let groups = made.drawn.filter { group in group.light == code }
-            if !groups.isEmpty {
-                put.append("light " + String(code) + ": " + groups.map { group in String(group.near) + "x" + String(group.places.count) }.joined(separator: " "))
-            }
-        }
-        if kind == "lone" {
-            put.append(contentsOf: made.drawn.flatMap { group in group.places.map { place in String(format: "lone %d %.6f %.6f", group.light, place.lat, place.lon) } })
-        }
     }
 
-    private static func say(_ words: String?, over map: MLNMapView) {
+    /// The lights of a sight, as light or as the circles.
+    private static func light(_ what: [String], on map: MLNMapView, y: CGFloat) async {
+        glow?.tried(circles: what.contains("before"))
+        let kind = what.first { one in ["none", "lone", "town", "storm", "storm-more", "chances", "both"].contains(one) } ?? "none"
+        say(kind == "none" ? nil : "TEST LIGHTS, NOT REAL", over: map, y: y)
+        guard kind != putWhat else {
+            return
+        }
+        putWhat = kind
+        let made = await lists(kind)
+        glow?.show(made.live)
+        var codes = [Int](repeating: 0, count: 7)
+        for group in made.live.drawn {
+            codes[group.light] += group.places.count
+        }
+        put = ["lights: " + kind + ", " + String(codes.reduce(0, +)) + " by code " + codes.map { String($0) }.joined(separator: " ")]
+        put.append(String(format: "their crowds counted in %.1f ms", made.took * 1000))
+        // Until they are packed.
+        await pause(0.3)
+    }
+
+    private static func say(_ words: String?, over map: MLNMapView, y: CGFloat) {
         if note == nil {
-            let label = UILabel(frame: CGRect(x: 76, y: 700, width: 250, height: 26))
+            let label = UILabel(frame: CGRect.zero)
             label.font = UIFont.systemFont(ofSize: 15, weight: UIFont.Weight.semibold)
             label.textColor = UIColor.white
             label.backgroundColor = UIColor.black
@@ -236,52 +341,21 @@ import UIKit
             map.superview?.addSubview(label)
             note = label
         }
+        note?.frame = CGRect(x: 76, y: y, width: 250, height: 26)
         note?.text = words
         note?.isHidden = words == nil
     }
 
-    /// The four settings of the two layers that changed: as the style has them, and as they were.
-    private static var isBefore = false
-    private static var asIs: [NSExpression?] = []
-
-    private static func paint(before: Bool, on map: MLNMapView) {
-        guard before != isBefore, let halo = layer(map, "lights-halo") as? MLNCircleStyleLayer, let dot = layer(map, "lights-dot") as? MLNCircleStyleLayer else {
-            return
-        }
-        isBefore = before
-        if asIs.isEmpty {
-            asIs = [halo.circleRadius, halo.circleOpacity, halo.circleBlur, dot.circleOpacity]
-        }
-        var next = asIs
-        if before {
-            let isDark = map.traitCollection.userInterfaceStyle == UIUserInterfaceStyle.dark
-            next = (isDark ? TestLights.darkBefore : TestLights.lightBefore).map { (stops: [Double]) -> NSExpression? in
-                guard stops.count > 1 else {
-                    return NSExpression(forConstantValue: NSNumber(value: stops[0]))
-                }
-                var json: [Any] = ["interpolate", ["linear"], ["zoom"]]
-                for stop in stops {
-                    json.append(NSNumber(value: stop))
-                }
-                return NSExpression(mglJSONObject: json)
-            }
-        }
-        halo.circleRadius = next[0]
-        halo.circleOpacity = next[1]
-        halo.circleBlur = next[2]
-        dot.circleOpacity = next[3]
-    }
-
     private static func film(_ number: Int, name: String, seconds: Double, what: [String], on map: MLNMapView, from home: CLLocationCoordinate2D, zoom: Double) async {
-        for name in [MapNames.everySchool, "school-dots", "school-light"] {
-            layer(map, name)?.isVisible = true
+        if let whole = map.superview?.bounds, map.frame != whole {
+            map.frame = whole
         }
         let before = idles
         map.setCenter(home, zoomLevel: zoom, animated: false)
-        await light(what, on: map)
+        await light(what, on: map, y: 64)
         map.triggerRepaint()
         _ = await rest(after: before)
-        let label = UILabel(frame: CGRect(x: 146, y: 670, width: 110, height: 26))
+        let label = UILabel(frame: CGRect(x: 146, y: 780, width: 110, height: 26))
         label.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: UIFont.Weight.semibold)
         label.textColor = UIColor.white
         label.backgroundColor = UIColor.black
@@ -293,13 +367,31 @@ import UIKit
             say(number, [name, "ready"])
             await turn(number)
         }
+        // As while a hand moves it.
+        map.preferredFramesPerSecond = MLNMapViewPreferredFramesPerSecond.maximum
+        clear()
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             mover.go {
                 done.resume()
             }
         }
-        await pause(2)
-        let text = mover.lines.joined(separator: "\n") + "\n"
+        var lines = [name + " " + what.joined(separator: "+") + ", drawn as " + (glow?.triedStand ?? "no glow"), "between two turns, ms: " + spread(mover.turns)]
+        lines.append(contentsOf: times())
+        await pause(1.5)
+        if name == "film" {
+            // Some schools close now.
+            label.text = "just closed"
+            await light(["storm-more"] + what.filter { $0 == "before" }, on: map, y: 64)
+            await pause(3)
+            lines.append("with the schools that had just closed:")
+            lines.append(contentsOf: times())
+        }
+        await pause(1)
+        clear()
+        await pause(1)
+        lines.append("frames drawn in 1 s at rest: " + String(frames.count))
+        let text = (lines + mover.lines).joined(separator: "\n") + "\n"
+        Tour.note(lines.joined(separator: "; "))
         if name == "film" {
             try? Data(text.utf8).write(to: folder.appendingPathComponent("film-done.txt"), options: .atomic)
             await pause(3)
@@ -367,33 +459,38 @@ enum TestLights {
         return r < 0.45 ? 6 : (r < 0.8 ? 5 : (r < 1.15 ? 4 : nil))
     }
 
-    /// Four statuses by three rows round the middle of the window, each a little off the pixels its own way.
-    static func lone(round middle: MapPlace, zoom: Double) -> [[MapPlace]] {
-        var lists: [[MapPlace]] = [[MapPlace]](repeating: [], count: 7)
-        let size: Double = 512 * pow(2, zoom)
-        let s: Double = sin(middle.lat * Double.pi / 180)
-        let middleY: Double = 0.5 - log((1 + s) / (1 - s)) / (4 * Double.pi)
-        let step: (x: Double, y: Double) = zoom < 2.6 ? (x: 68, y: 58) : (x: 92, y: 72)
-        for row in 0..<3 {
-            for code in 0..<4 {
-                let x: Double = (Double(code) - 1.5) * step.x + 0.37 * Double(row) + 0.21 * Double(code)
-                let y: Double = Double(row - 1) * step.y + 0.43 * Double(code) + 0.19 * Double(row)
-                let down: Double = 0.5 - (middleY + y / size)
-                let lat: Double = 90 - 360 * atan(exp(-down * 2 * Double.pi)) / Double.pi
-                lists[code].append(MapPlace(lat: lat, lon: middle.lon + x / size * 360))
-            }
-        }
-        return lists
+    /// Six schools far from each other.
+    static let lone: [(lon: Double, lat: Double, code: Int)] = [
+        (-93.265, 44.978, 0), (-104.99, 39.74, 1), (-84.39, 33.75, 2), (-119.77, 36.74, 3), (-96.8, 32.78, 0), (-73.75, 42.65, 0),
+    ]
+
+    private static func away(_ place: MapPlace, _ lon: Double, _ lat: Double) -> Double {
+        let x: Double = (place.lon - lon) * 111.3 * cos(lat * Double.pi / 180)
+        let y: Double = (place.lat - lat) * 111.3
+        return (x * x + y * y).squareRoot()
     }
 
-    /// The glow's radius, its strength and its blur, and the point's strength, as the two styles of side/onescreen 9d8d2a894 have them: by zoom,
-    /// or one number.
-    static let darkBefore: [[Double]] = [[2, 4, 4, 6.5, 6, 10, 9, 16, 12, 22, 16, 28], [2, 0.08, 5, 0.3, 8, 0.55], [1], [2, 0.5, 5, 0.85, 7, 1]]
-    static let lightBefore: [[Double]] = [[2, 2.6, 4, 4, 6, 6.2, 9, 10, 12, 13, 16, 17], [2, 0.04, 5, 0.12, 8, 0.2], [0], [2, 0.5, 5, 0.85, 7, 1]]
+    /// Three towns: one all closed, one all delayed, one with every status.
+    static func town(_ place: MapPlace, school: Int) -> Int? {
+        if away(place, -93.09, 44.95) < 16 {
+            return 0
+        }
+        if away(place, -90.2, 38.65) < 9 {
+            return 1
+        }
+        guard away(place, -87.9, 43.04) < 11 else {
+            return nil
+        }
+        return school % 7 == 0 ? 3 : (school % 5 == 0 ? 2 : 0)
+    }
+
+    /// The schools that close while the film runs.
+    static func late(_ place: MapPlace) -> Bool {
+        away(place, -80.9, 41.6) < 45
+    }
 }
 
-/// From the whole country down to the storm's middle at zoom 7, as evenly as a slow pinch: that place goes straight from where the
-/// country's map has it to the middle of the window, and the zoom by the same step each second.
+/// From the whole country down to the storm at zoom 6, as evenly as a slow pinch, back out to 4, and there to and fro.
 @MainActor final class SightMover: NSObject {
     private let map: MLNMapView
     private let label: UILabel
@@ -401,9 +498,12 @@ enum TestLights {
     private let seconds: Double
     private let first: CGPoint
     private var began: CFTimeInterval = 0
+    private var last: CFTimeInterval = 0
     private var link: CADisplayLink?
     private var done: (() -> Void)?
     private(set) var lines: [String] = []
+    /// The milliseconds between two turns of the display.
+    private(set) var turns: [Double] = []
     private static let city = SightMover.world(CLLocationCoordinate2D(latitude: 40.4, longitude: -79.9))
 
     init(_ map: MLNMapView, label: UILabel, from home: CLLocationCoordinate2D, zoom: Double, seconds: Double) {
@@ -432,6 +532,7 @@ enum TestLights {
     func go(_ done: @escaping () -> Void) {
         self.done = done
         let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         self.link = link
     }
@@ -439,14 +540,26 @@ enum TestLights {
     @objc private func tick(_ link: CADisplayLink) {
         if began == 0 {
             began = link.timestamp
+        } else {
+            turns.append((link.timestamp - last) * 1000)
         }
+        last = link.timestamp
         let passed: Double = link.timestamp - began
         let way: Double = min(1, passed / seconds)
-        let now: Double = zoom + (7 - zoom) * way
+        // How far the city is from where the country has it, the zoom, and how far a finger has dragged.
+        let near: Double = min(1, way / 0.45)
+        var now: Double = zoom + (6 - zoom) * near
+        var dragged = CGPoint.zero
+        if way > 0.45 {
+            let out: Double = min(1, (way - 0.45) / 0.15)
+            now = 6 - 2 * out
+            let drag: Double = max(0, way - 0.6) / 0.4
+            dragged = CGPoint(x: 150 * sin(drag * 4 * Double.pi), y: 90 * sin(drag * 6 * Double.pi))
+        }
         let size: Double = 512 * pow(2, now)
         let spot = CGPoint(
-            x: Double(SightMover.city.x) - Double(first.x) * (1 - way) / size,
-            y: Double(SightMover.city.y) - Double(first.y) * (1 - way) / size
+            x: Double(SightMover.city.x) - (Double(first.x) * (1 - near) + Double(dragged.x)) / size,
+            y: Double(SightMover.city.y) - (Double(first.y) * (1 - near) + Double(dragged.y)) / size
         )
         map.setCenter(SightMover.place(spot), zoomLevel: now, animated: false)
         label.text = String(format: "zoom %.2f", now)

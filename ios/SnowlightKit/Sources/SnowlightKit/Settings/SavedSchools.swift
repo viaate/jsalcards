@@ -10,7 +10,7 @@
 // school, for a hand or a VoiceOver user that cannot drag. "Add a school" opens the search tab. A school
 // the site's directory no longer has keeps its place and says so; a tap has it looked for again.
 //
-// The schools' days are not here, as the drawing has none: the Map tab's sheet lists the same schools with
+// The schools' days are not here, as the drawing has none: My School's panel lists the same schools with
 // them (Schools/SavedDaysList.swift).
 
 import SnowlightCore

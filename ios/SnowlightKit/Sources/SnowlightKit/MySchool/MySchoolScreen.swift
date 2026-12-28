@@ -7,8 +7,8 @@
 // crests and the snowfall (M1 section 3).
 //
 // The map behind the panel is the one map view made for it (Map/MapHost.swift), at the school's own streets and
-// nothing further. The whole country is the Map tab's, and that map is made when the tab is opened. A tap on
-// this one, or on the card of the schools around, opens that tab: there is no other page of a school's map.
+// nothing further, until the panel is let down to one row: by a hand on the map, a tap on it, or one on the card of the
+// schools around (Panel/PanelStand.swift). Then it is the whole map: there is no other page of a school's map.
 //
 // The screen is laid out from the room the window gives and nothing about the device
 // (README rule 10). From that room, the kept Outside screen choice and the width class,
@@ -52,8 +52,9 @@ struct MySchoolScreen: View {
     /// The schools around this one, from the map's own lights (SnowlightCore's Screens/Nearby.swift); nil where
     /// there are none, and until the lights are there.
     let nearby: Nearby?
-    /// Opens the Map tab.
-    let openMap: () -> Void
+    /// What it has over the map besides its page.
+    let one: OneScreen
+    @ObservedObject var days: SchoolDays
     /// The lines over the school, none on most days: when this copy of the app stops opening, in its last two
     /// days (Shell/ThisInstall.swift), and the names of the saved schools this one is shown in place of, which
     /// the site's directory no longer has (SnowlightCore's ChosenSchools).
@@ -88,6 +89,12 @@ struct MySchoolScreen: View {
                     .onChange(of: place, initial: true) {
                         Tour.notePanel(window: size, insets: insets, shape: shape, place: place)
                     }
+                    .onChange(of: insets, initial: true) {
+                        Tour.noteMapWindow(window: size, insets: insets)
+                    }
+                    .onChange(of: size) {
+                        Tour.noteMapWindow(window: size, insets: insets)
+                    }
                 #endif
             } else {
                 // The plain tab, given back the safe area this screen lays itself out over.
@@ -96,6 +103,9 @@ struct MySchoolScreen: View {
             }
         }
         .environment(\.pageStart, start)
+        .onChange(of: model.rest, initial: true) {
+            one.stand.now = model.rest
+        }
         // Said where it is looked for: at the page's top, however far down the page was, and aloud.
         .onChange(of: takenOff, initial: true) {
             if takenOff != nil {
@@ -148,6 +158,12 @@ struct MySchoolScreen: View {
         )?.clear(ofTop: Double(insets.top))
     }
 
+    private var listing: OneScreen {
+        var one = self.one
+        one.saved = days.days
+        return one
+    }
+
     private var widthClass: WidthClass {
         sizeClass == .regular ? WidthClass.regular : WidthClass.compact
     }
@@ -169,12 +185,13 @@ struct MySchoolScreen: View {
                 callout: model.callout,
                 marker: model.marker,
                 kept: pushed == nil ? kept : keptWhy,
-                tapped: openMap
+                endsAtBar: true,
+                one: listing
             ) {
                 if let page = pushed, let chance = model.drawnChance {
                     WhyPanel(why: page, chance: chance, close: { showsWhy = false })
                 } else {
-                    SchoolDay(model: model, lost: lines, nearby: nearby, openMap: openMap) {
+                    SchoolDay(model: model, lost: lines, nearby: nearby, openMap: { one.stand.lower() }) {
                         keptWhy = KeptScroll()
                         whyMoves = false
                         showsWhy = true

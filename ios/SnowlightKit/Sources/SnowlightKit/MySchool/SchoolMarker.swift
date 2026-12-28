@@ -25,6 +25,8 @@
 // on a white disc with a hairline and a soft shadow in the light look (CSS:235); the dot is
 // `ink`, 12 round, by day (CSS:236), and white, 16 round, with a dark ring and a glow at night
 // (CSS:231). Its stem stops 17 above the dot in both looks (JS:165), at the ring's top.
+//
+// On a map taken far out every one of them shrinks to a small dot in its ring (SnowlightCore's FarMarker).
 
 import SnowlightCore
 import SwiftUI
@@ -36,11 +38,13 @@ struct SchoolMarker: View {
     /// The status posted; nil for a school nothing lights.
     let status: StatusKey?
 
+    @Environment(\.markerFar) private var far
+
     var body: some View {
-        let core = CGFloat(Bands.length(Band.markerCore))
+        let core = CGFloat(far.dot(Bands.length(Band.markerCore)))
         let shadow: [ShadowLayer] = self.shadow
         let fill: TokenColor = self.fill
-        let layers: [DrawnShadow] = DrawnShadow.layers(shadow).reversed()
+        let layers: [DrawnShadow] = DrawnShadow.layers(far.layers(shadow)).reversed()
         ZStack {
             ForEach(layers.indices, id: \.self) { index in
                 let layer = layers[index]
@@ -81,17 +85,20 @@ struct ChanceMarker: View {
     /// The chance, 0 to 1: how far round the ring the arc runs.
     let fraction: Double
 
+    @Environment(\.markerFar) private var far
+
     var body: some View {
-        let side = CGFloat(Bands.length(Band.chanceGauge))
-        let stroke = CGFloat(Bands.length(look == ResolvedAppearance.light ? Band.chanceGaugeStrokeLight : Band.chanceGaugeStrokeDark))
+        let near = Bands.length(Band.chanceGauge)
+        let side = CGFloat(far.gauge(near))
+        let stroke = side / CGFloat(near) * CGFloat(Bands.length(look == ResolvedAppearance.light ? Band.chanceGaugeStrokeLight : Band.chanceGaugeStrokeDark))
         // JS:44: R = c - sw / 2 - 0.3, the circle the stroke is centred on.
-        let diameter = side - stroke - 2 * CGFloat(Bands.length(Band.chanceGaugeInset))
+        let diameter = side - stroke - 2 * side / CGFloat(near) * CGFloat(Bands.length(Band.chanceGaugeInset))
         let ring = Shadows.chanceRing(in: look)
         let core = Shadows.chanceCore(in: look)
-        let coreSide = CGFloat(Bands.length(look == ResolvedAppearance.light ? Band.chanceCoreLight : Band.markerCore))
+        let coreSide = CGFloat(far.dot(Bands.length(look == ResolvedAppearance.light ? Band.chanceCoreLight : Band.markerCore)))
         ZStack {
             if let disc = Shadows.chanceDisc(in: look) {
-                ChanceMarker.layered(DrawnShadow.layers(disc.layers), side: side)
+                ChanceMarker.layered(DrawnShadow.layers(far.layers(disc.layers)), side: side)
                 Circle()
                     .fill(Color.fixed(disc.fill))
                     .frame(width: side, height: side)
@@ -99,12 +106,14 @@ struct ChanceMarker: View {
             Circle()
                 .stroke(Color.fixed(ring.track), lineWidth: stroke)
                 .frame(width: diameter, height: diameter)
+                .opacity(far.gaugeSeen)
             Circle()
                 .trim(from: 0, to: CGFloat(min(1, max(0, fraction))))
                 .stroke(Color.fixed(ring.arc), style: StrokeStyle(lineWidth: stroke, lineCap: CGLineCap.round))
                 .rotationEffect(Angle.degrees(-90))
                 .frame(width: diameter, height: diameter)
-            ChanceMarker.layered(DrawnShadow.layers(core.layers), side: coreSide)
+                .opacity(far.gaugeSeen)
+            ChanceMarker.layered(DrawnShadow.layers(far.layers(core.layers)), side: coreSide)
             Circle()
                 .fill(Color.fixed(core.fill))
                 .frame(width: coreSide, height: coreSide)
@@ -137,6 +146,7 @@ struct SchoolStem: View {
     let look: ResolvedAppearance
     /// True under the chance's marker.
     var chance: Bool = false
+    var far = FarMarker.near
 
     var body: some View {
         let ends = Shadows.stem(in: look)
@@ -145,15 +155,15 @@ struct SchoolStem: View {
             startPoint: UnitPoint.top,
             endPoint: UnitPoint.bottom
         )
-        .frame(width: CGFloat(Bands.length(Band.stemWidth)), height: SchoolStem.height(in: look, chance: chance))
+        .frame(width: CGFloat(Bands.length(Band.stemWidth)), height: SchoolStem.height(in: look, chance: chance, far: far))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
     /// Its length: from 30 above the dot to 11.5 (day) or 11 (night) above it, or to 17 under
     /// the chance (JS:165).
-    static func height(in look: ResolvedAppearance, chance: Bool = false) -> CGFloat {
+    static func height(in look: ResolvedAppearance, chance: Bool = false, far: FarMarker = FarMarker.near) -> CGFloat {
         let end = chance ? Bands.length(Band.chanceStemEnd) : Bands.stemEnd(in: look)
-        return CGFloat(Bands.length(Band.calloutLift) - end)
+        return CGFloat(Bands.length(Band.calloutLift) - far.stemEnd(end))
     }
 }

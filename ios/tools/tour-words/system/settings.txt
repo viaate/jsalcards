@@ -7,6 +7,6 @@
 # dark-settings-forced-light and light-settings-dark-then-system of iOS app run 42898061415
 # (iPhone 17 Pro on iOS 26.5, Xcode 26.6), on Nov 10, 2026.
 #
-# None. The four names in the bar are the model's. The round search button beside the bar
+# None. The names in the bar are the model's. The round search button beside the bar
 # is a magnifier with no word. The status bar above is the phone's, not the app's.
 # The three tiles and the tick beside the chosen one are drawn by the app.

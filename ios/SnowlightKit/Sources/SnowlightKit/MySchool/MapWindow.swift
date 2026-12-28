@@ -7,7 +7,7 @@
 //
 // It is the one full-bleed surface (R15 rule 2): it runs to every edge of the window,
 // under the status bar, the system's bars and, on the closed iPhone Duo, its side column
-// (M1 2.5, D2). A hand moves the live map as it does the Map tab's (Map/MapHost.swift): on the open Duo right
+// (M1 2.5, D2). A hand moves the live map (Map/MapHost.swift): on the open Duo right
 // here, and over a panel at the window's foot through that page's scroll (Map/MapPad.swift). The map then carries the
 // school's marker, its stem and its callout as they are drawn here, in the very frame (Map/MapCarried.swift), and one
 // round button takes it back. All but that button and the callout is hidden from VoiceOver (M1 6.1).
@@ -49,6 +49,14 @@ struct MapWindow: View {
     /// Whether the panel at the window's foot has been taken off its rest, so that the map shows
     /// under where it stood (Panel/PanelStage.swift).
     var isFree: Bool = false
+    /// Whether the map is more than the strip over the page: the panel is let down over it, or floats at its side.
+    var isOpen = false
+    /// Whether the page has more over the map than its marker (Map/MapChrome.swift): the credit is then there, and the
+    /// country where the school's place is not known.
+    var hasMore = false
+    var insets = EdgeInsets()
+    /// What a card on the open iPhone Duo stands clear of, besides the marker.
+    var cardUnder: Double = 0
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.mapBehind) private var mapBehind
@@ -66,7 +74,17 @@ struct MapWindow: View {
             // The live map, once the school's place on it is known, and on the open Duo from the
             // start (Map/SchoolMap.swift).
             if let host = mapBehind {
-                SchoolMap(host: host, place: place, isFree: isFree)
+                let isCountry: Bool = hasMore && !mapKnowsSchool
+                SchoolMap(
+                    host: host,
+                    place: place,
+                    isFree: isFree || isCountry,
+                    isOpen: isOpen,
+                    hand: isCountry ? MapHandMode.country : MapHandMode.school,
+                    insets: insets
+                )
+                // Over the page of a school just picked it would flash by before the school's own streets.
+                .opacity(isCountry && !isOpen ? 0 : 1)
             }
             // Under the system's time at the top; on the open Duo, whose time stands at the side
             // and whose panel floats, there is none (duo/NOTES.md, round 6b, change 9).
@@ -80,7 +98,7 @@ struct MapWindow: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
-            if let form = marker, mapKnowsSchool {
+            if let form = marker ?? plain, mapKnowsSchool {
                 if let host = mapBehind {
                     // Under a hand it goes with the map: under the panel and out of the window, as the map does, and VoiceOver
                     // passes over it once it is out of sight.
@@ -96,18 +114,20 @@ struct MapWindow: View {
                 GeometryReader { window in
                     // Whose streets these are, also over the country, before the school's place is known: a tap
                     // can zoom it in to them.
-                    UnderMapCard(page: MapHost.Place.panel) {
-                        MapCreditLines()
+                    if !hasMore {
+                        UnderMapCard {
+                            PanelCredit(place: place)
+                        }
+                        .frame(
+                            width: CGFloat(place.calloutTo),
+                            height: max(0, window.size.height - CGFloat(CountryPlace.keyFoot)),
+                            alignment: .bottomTrailing
+                        )
+                        .allowsHitTesting(false)
                     }
-                    .frame(
-                        width: CGFloat(place.calloutTo),
-                        height: max(0, window.size.height - CGFloat(CountryPlace.keyFoot)),
-                        alignment: .bottomTrailing
-                    )
-                    .allowsHitTesting(false)
-                    if let host = mapBehind {
+                    if let host = mapBehind, !hasMore {
                         // The panel floats at the map's side: its lower edge is the window's own.
-                        UnderMapCard(page: MapHost.Place.panel) {
+                        UnderMapCard {
                             MapBackButton(
                                 host: host,
                                 place: place,
@@ -116,10 +136,15 @@ struct MapWindow: View {
                             )
                         }
                     }
-                    MapCardLayer(page: MapHost.Place.panel, place: card(in: window.size))
+                    MapCardLayer(place: card(in: window.size))
                 }
             }
         }
+    }
+
+    /// The marker of a page that says nothing of its day yet, or can't: only where the map is more than the strip over it.
+    private var plain: MySchoolModel.CalloutForm? {
+        isOpen && mapBehind != nil ? MySchoolModel.CalloutForm.unlit : nil
     }
 
     /// The school's marker, at the panel's own point for it, with the friends round it.
@@ -131,7 +156,9 @@ struct MapWindow: View {
             }
             SchoolOnMap(
                 form: form,
-                callout: callout,
+                callout: marker == nil ? nil : callout,
+                // The one row says it, once the panel is let down to it.
+                hidesName: isOpen && place.floating == nil,
                 at: point,
                 from: CGFloat(place.calloutFrom),
                 to: CGFloat(place.calloutTo)
@@ -150,7 +177,7 @@ struct MapWindow: View {
             bottom: 0,
             trailing: Double(window.width) - place.calloutTo - Bands.length(Band.calloutEdge),
             panelEnd: place.floating?.end,
-            under: place.markerY + MapCardPlace.clear
+            under: max(place.markerY + MapCardPlace.clear, cardUnder)
         )
     }
 
@@ -172,6 +199,8 @@ struct SchoolOnMap: View {
     let form: MySchoolModel.CalloutForm
     /// The callout; nil for the marker and its stem alone.
     let callout: MySchoolModel.Callout?
+    /// Whether the marker stands alone, as over a panel let down.
+    var hidesName = false
     /// The marker's middle.
     let at: CGPoint
     /// What the callout is kept between, from the window's leading edge.
@@ -179,6 +208,8 @@ struct SchoolOnMap: View {
     let to: CGFloat
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.markerFar) private var far
 
     var body: some View {
         let look = colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light
@@ -196,14 +227,23 @@ struct SchoolOnMap: View {
                 SchoolMarker(look: look, status: nil)
                     .position(x: at.x, y: at.y)
             }
-            SchoolStem(look: look, chance: chance)
-                .position(x: at.x, y: at.y - lift + SchoolStem.height(in: look, chance: chance) / 2)
-            if let callout = callout {
-                CalloutPlacement(centreX: at.x, bottomY: at.y - lift, from: from, to: to) {
-                    SchoolCallout(callout: callout)
+            // Far out the name is gone; the row or the card says it.
+            if !hidesName && far.name > 0 {
+                SchoolStem(look: look, chance: chance, far: far)
+                    .position(x: at.x, y: at.y - lift + SchoolStem.height(in: look, chance: chance, far: far) / 2)
+                    .opacity(far.name)
+                    .transition(.opacity)
+                if let callout = callout {
+                    CalloutPlacement(centreX: at.x, bottomY: at.y - lift, from: from, to: to) {
+                        SchoolCallout(callout: callout)
+                    }
+                    .opacity(far.name)
+                    .transition(.opacity)
                 }
             }
         }
+        // Here, since the motion of the page does not reach into a drawing the map carries.
+        .animation(MovesPanel.settling(reduceMotion), value: hidesName)
     }
 
     /// True for the chance's marker, whose stem stops at its ring.

@@ -23,7 +23,7 @@ public struct Nearby: Equatable, Sendable {
     public let counts: ShownText
     /// "within 10 miles", after the counts in a lighter weight.
     public let within: ShownText
-    /// "Map", at the key's end: a tap on the card opens the Map tab.
+    /// "Map", at the key's end: a tap on the card lets the panel down from the map.
     public let map: ShownText
     /// A dot a school, in the counts' order; empty for more than `ClosedBands.nearbyMost`. They are
     /// drawn where they fit on one line (`fits(in:)`).

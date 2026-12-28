@@ -248,8 +248,6 @@ const TOUR_WORDS = [
   'light-myschool-tomorrow.txt',
   'dark-myschool-why.txt',
   'light-myschool-why.txt',
-  'dark-myschool.txt',
-  'light-myschool.txt',
   'dark-pick.txt',
   'light-pick.txt',
   'dark-search-now-saved.txt',

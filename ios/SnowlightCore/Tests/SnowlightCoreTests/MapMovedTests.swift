@@ -133,22 +133,11 @@ final class MapMovedTests: XCTestCase {
         }
     }
 
-    /// The hand has the Map tab's limits, but with a school that map does not go to.
-    func testTheLimitsAreTheMapTabs() {
+    /// The hand has the map's own limits, but with a school they would take it away from.
+    func testTheLimitsAreTheMapsOwn() {
         XCTAssertTrue(model(strip).limitsHand(at: school))
         XCTAssertFalse(model(strip).limitsHand(at: MapPlace(lat: 61.25, lon: -150)))
         XCTAssertFalse(model(strip).limitsHand(at: MapPlace(lat: 21.3, lon: -157.8)))
-    }
-
-    /// The Map tab opens with the middle of the map behind My School in the middle of its own free room.
-    func testTheMapTabOpensAtTheSamePlace() throws {
-        let tab = MapLayout(width: 402, height: 874, top: 62, leading: 0, bottom: 83, trailing: 0)
-        let view = try XCTUnwrap(model(tab).opening(at: school, zoom: 11))
-        let at = pointOf(school, in: view, width: 402, height: 874)
-        XCTAssertEqual(at.x, 201, accuracy: 1e-6)
-        XCTAssertEqual(at.y, (62 + 791) / 2, accuracy: 1e-6)
-        XCTAssertEqual(view.zoom, 11)
-        XCTAssertNil(model(tab).opening(at: MapPlace(lat: 61.25, lon: -150), zoom: 11), "where the Map tab does not go")
     }
 
     /// Wherever the map is moved the button is whole on the map and off the callout: in the drawn places of the

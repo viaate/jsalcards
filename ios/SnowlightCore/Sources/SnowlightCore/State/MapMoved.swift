@@ -60,22 +60,10 @@ extension MapModel {
         return viewPlacing(moved.under, dx: x - window.width / 2, dy: y - window.height / 2, zoom: moved.zoom)
     }
 
-    /// Whether a hand is kept to the same limits behind a panel as on the Map tab. Not with a school off the
+    /// Whether a hand is kept to the map's own limits behind a panel. Not with a school off the
     /// continental US, where those limits would take the map away from it.
     public func limitsHand(at school: MapPlace) -> Bool {
         return nearUs(school)
-    }
-
-    /// The camera that opens the Map tab at what the map behind My School shows: its middle in the middle of
-    /// the room this window's insets leave, as close. Nil where the Map tab does not go, off the continental US.
-    public func opening(at middle: MapPlace, zoom: Double) -> MapView? {
-        let frame = window.frame
-        let view = constrained(viewPlacing(middle, dx: frame.dx, dy: frame.dy, zoom: zoom))
-        let at = pointOf(middle, in: view, width: window.width, height: window.height)
-        guard at.x >= 0, at.x <= window.width, at.y >= 0, at.y <= window.height else {
-            return nil
-        }
-        return view
     }
 }
 

@@ -1,5 +1,4 @@
 My School
-Map
 Call it
 Settings
 Wednesday, January 13
@@ -11,4 +10,7 @@ Chance of no school
 30%+
 60%+
 75%
+Synthetic Middle School B
+Tuesday, January 12
+Closed
 Map of weather school closings

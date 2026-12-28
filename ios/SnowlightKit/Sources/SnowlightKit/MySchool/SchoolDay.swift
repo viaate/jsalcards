@@ -8,7 +8,7 @@
 //
 // The cards stand in one order on every page (the Closed screen's plan): the other posted days, the next
 // day's chance or when it shows, this school year, the schools around. The last is My School's alone, since a
-// tap on it opens the Map tab, which stands at the home school.
+// tap on it lets the panel down from the map, which stands at the home school.
 //
 // It draws the model it is given and holds nothing: the panel, the scrolling, the map behind and
 // the chance's Why page belong to the screen it stands on, which `openWhy` asks for that page.
@@ -26,7 +26,7 @@ struct SchoolDay: View {
     var corner: CGFloat?
     /// The schools around, on My School alone; nil where no light stands near.
     var nearby: Nearby?
-    /// Opens the Map tab.
+    /// Lets the panel down, so the map is to be seen.
     var openMap: () -> Void = {}
     /// Asks for the chance's Why page.
     let openWhy: () -> Void

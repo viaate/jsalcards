@@ -1,4 +1,4 @@
-// The Map tab's second view of the schools: tomorrow's chance of no school, which the layers button turns to
+// The map's second view of the schools: tomorrow's chance of no school, which the layers button turns to
 // (getsnowlight.com's map has that button). It is made of the same two things the first is made of, the predictions file
 // the app reads for My School and the schools' places, and drawn as the same lights, so nothing more is read for it.
 //
@@ -8,7 +8,7 @@
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
-/// What the Map tab's lights are of.
+/// What the map's lights are of.
 public enum MapLayer: CaseIterable, Hashable, Sendable {
     case closings
     case chance

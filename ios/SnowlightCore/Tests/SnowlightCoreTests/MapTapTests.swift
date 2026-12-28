@@ -33,7 +33,7 @@ final class MapTapTests: XCTestCase {
         return mapModel(MapInput(appearance: ResolvedAppearance.light, pairing: Pairing.standard, layout: layout))
     }
 
-    /// The iPhone 17 Pro's Map tab, where a test names no other.
+    /// The iPhone 17 Pro's map, where a test names no other.
     fileprivate static let phone = MapTapTests.model(width: 402, height: 874, top: 62, leading: 0, bottom: 83, trailing: 0)
 
     private var phone: MapModel {
@@ -652,7 +652,7 @@ final class MapTapTests: XCTestCase {
         ]
         for screen in screens {
             for pill in [MapBands.length(.pillHeight), 78] {
-                // Where the map's page puts the buttons (Map/MapScreen.swift).
+                // Where the map's page puts the buttons (Map/SchoolMap.swift).
                 let start = MapBands.pillTop(safeTop: screen.top) + pill + MapBands.length(.buttonsBelowPill) - MapBands.length(.pillHeight)
                 let under = start + 2 * MapBands.length(.button) + MapBands.length(.buttonGap)
                 let place = mapCardPlace(windowWidth: screen.width, windowHeight: screen.height, leading: 0, bottom: screen.bottom,

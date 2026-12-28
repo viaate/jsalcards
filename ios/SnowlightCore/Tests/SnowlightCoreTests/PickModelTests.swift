@@ -290,7 +290,7 @@ final class PickModelTests: XCTestCase {
         }
         let model = ShellModel(appearance: .system, schools: schools).screen(.settings)
         XCTAssertEqual(shownTexts(in: model).map { $0.drawnString }, [
-            "My School", "Map", "Call it", "Settings", "Settings",
+            "My School", "Call it", "Settings", "Settings",
             "Saved schools", "2 of 5", "Brackenfell Middle", "Home school, opens first", "Brackenfell Elementary", "Tarnby, MO",
             "Add a school", "3 left", "Appearance", "Follows your device", "System", "Light", "Dark",
         ])

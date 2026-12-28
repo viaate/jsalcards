@@ -1,5 +1,5 @@
 // What the Search tab has while nothing is typed (SnowlightCore's Screens/SearchStart.swift): the saved
-// schools with their days, in the rows they have in the Map tab's sheet and at My School's foot
+// schools with their days, in the rows they have in My School's list and at its foot
 // (Schools/SavedDaysList.swift); the schools last opened from Search in the same rows, with their towns; and
 // Pick's row that asks where the phone is (Pick/PlaceRow.swift). No drawing has the page.
 //

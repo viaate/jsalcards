@@ -1,7 +1,7 @@
 import XCTest
 @testable import SnowlightCore
 
-/// Whether a hand has moved the Map tab's map (State/MapHand.swift).
+/// Whether a hand has moved the map with no school (State/MapHand.swift).
 final class MapHandTests: XCTestCase {
     func testAGestureMovesItAndHomeIsHome() {
         let hand = MapHand()

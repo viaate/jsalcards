@@ -1,0 +1,411 @@
+// The lights of the map: the site's own shaders (web/src/map/glow/shaders.ts, tonemap.ts), written again for the phone's
+// graphics. Every lit school's light is added up in a picture of its own, spread, toned down, and laid over the map. What each
+// function does and why is said on the site's side; what is the app's own is said here.
+//
+// The text comes after numbers.msl, and is compiled on the phone the first time a map is shown (Map/GlowPainter.swift). The
+// structs are State/GlowFrame.swift's, line by line: ios/tools/export-glow.mjs --check holds the two to each other, and this
+// file to what it was written from.
+
+struct GlowPlace {
+    float4 x;
+    float4 y;
+    float4 z;
+    float4 w;
+    float4 origin;
+    float4 time;
+};
+
+struct GlowLight {
+    float4 core;
+    float4 halo;
+};
+
+struct GlowPass {
+    float4 step;
+    float4 floor;
+};
+
+struct GlowLaying {
+    float4 place;
+    float4 bloom;
+    float4 dense;
+    float4 gate;
+    float4 reach;
+    float4 light0;
+    float4 light1;
+    float4 light2;
+    float4 light3;
+    float4 color0;
+    float4 color1;
+    float4 color2;
+    float4 color3;
+    float4 steps;
+    float4 tones;
+    float4 outline;
+    float4 beyond0;
+    float4 beyond1;
+};
+
+struct GlowMarks {
+    float4 shape;
+    float4 kind;
+    float4 outline;
+    float4 color0;
+    float4 color1;
+    float4 color2;
+    float4 color3;
+};
+
+struct GlowCover {
+    float4 shape;
+    float4 color;
+};
+
+// Where each light is and what it is (State/GlowPoints.swift).
+struct Packed {
+    // The world's x and y, and what those leave out.
+    float4 place;
+    // When it came in, and its status or its chance's step.
+    float4 what;
+};
+
+constexpr sampler smooth_sampler(coord::normalized, address::clamp_to_edge, filter::linear);
+
+// A light's place ------------------------------------------------------------------------------------------------------------
+
+// Brightness and radius of a school that has just come in, as multiples of what they will be.
+static float2 pulse(float born, constant GlowPlace &place) {
+    float t = (place.time.x - born) / PULSE_SECONDS;
+    if (place.time.y < 0.5 || t >= 1.0) return float2(1.0);
+    if (t < 0.0) return float2(0.0, 1.0);
+    float s = sin(M_PI_F * t);
+    float swell = s * s * (1.0 - t);
+    return float2(smoothstep(0.0, 0.12, t) * (1.0 + PULSE_GAIN * swell), 1.0 + PULSE_GROW * swell);
+}
+
+// Nothing is drawn of a sprite here.
+constant float4 NOWHERE = float4(2.0, 2.0, 2.0, 1.0);
+
+static float4 placed(Packed light, float across, constant GlowPlace &place) {
+    float2 at = (light.place.xy - place.origin.xy) + light.place.zw;
+    float4 clip = place.x * at.x + place.y * at.y + place.w;
+    if (clip.w <= 0.0 || across <= 0.0) return NOWHERE;
+    return float4(clip.xy / clip.w * place.origin.zw, 0.0, 1.0);
+}
+
+// The widest a sprite can be.
+static float sprite(float across) {
+    return clamp(across, 1.0, 511.0);
+}
+
+// The light added up ----------------------------------------------------------------------------------------------------------
+
+struct Glint {
+    float4 at [[position]];
+    float across [[point_size]];
+    float4 light [[flat]];
+};
+
+vertex Glint glow_light_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]],
+                               constant GlowPlace &place [[buffer(1)]], constant GlowLight &look [[buffer(2)]]) {
+    Packed light = lights[id];
+    float2 beat = pulse(light.what.x, place);
+    float across = beat.x > 0.0 ? 2.0 * look.core.x * beat.y : 0.0;
+    int status = int(light.what.y);
+    Glint out;
+    out.at = placed(light, across, place);
+    out.across = sprite(across);
+    // One status a channel.
+    float4 channel = float4(status == 0 ? 1.0 : 0.0, status == 1 ? 1.0 : 0.0, status == 2 ? 1.0 : 0.0, status == 3 ? 1.0 : 0.0);
+    out.light = channel * (look.halo.z * beat.x);
+    return out;
+}
+
+fragment float4 glow_light_fragment(Glint in [[stage_in]], float2 at [[point_coord]], constant GlowLight &look [[buffer(0)]]) {
+    float2 uv = at * 2.0 - 1.0;
+    float d2 = dot(uv, uv);
+    if (d2 >= 1.0) return float4(0.0);
+    float k = look.core.z * exp(-d2 * look.core.y) * (1.0 - smoothstep(CORE_EDGE, 1.0, d2));
+    if (look.halo.y > 0.0) {
+        float window = 1.0 - d2;
+        float halo = look.halo.y * exp(-d2 * look.halo.x) * window * window;
+        if (look.core.w > 0.0) halo *= smoothstep(look.core.w * 0.75, look.core.w * 1.1, sqrt(d2));
+        k += halo;
+    }
+    return in.light * k;
+}
+
+// The light spread ------------------------------------------------------------------------------------------------------------
+
+struct Whole {
+    float4 at [[position]];
+    float2 uv;
+};
+
+vertex Whole glow_whole_vertex(uint id [[vertex_id]]) {
+    float2 p = float2((id << 1) & 2, id & 2);
+    Whole out;
+    out.at = float4(p * 2.0 - 1.0, 0.0, 1.0);
+    // A picture's first row is its upper one.
+    out.uv = float2(p.x, 1.0 - p.y);
+    return out;
+}
+
+// Light over the knee feeds the bloom less and less.
+static float4 eased(float4 light) {
+    float total = light.x + light.y + light.z + light.w;
+    if (total <= BLOOM_KNEE) return light;
+    float over = total - BLOOM_KNEE;
+    float room = BLOOM_LIMIT - BLOOM_KNEE;
+    return light * ((BLOOM_KNEE + room * over / (over + room)) / total);
+}
+
+fragment float4 glow_halve_fragment(Whole in [[stage_in]], texture2d<float> from [[texture(0)]], constant GlowPass &look [[buffer(0)]]) {
+    float2 t = look.step.xy;
+    float4 a = from.sample(smooth_sampler, in.uv + float2(-t.x, -t.y), level(0.0));
+    float4 b = from.sample(smooth_sampler, in.uv + float2(t.x, -t.y), level(0.0));
+    float4 c = from.sample(smooth_sampler, in.uv + float2(-t.x, t.y), level(0.0));
+    float4 d = from.sample(smooth_sampler, in.uv + float2(t.x, t.y), level(0.0));
+    if (look.step.z > 0.5) return (eased(a) + eased(b) + eased(c) + eased(d)) * 0.25;
+    return (a + b + c + d) * 0.25;
+}
+
+// Four soft reads half a pixel off each corner: a tent three pixels wide.
+static float4 tent(texture2d<float> from, float2 uv, float2 texel) {
+    float2 h = 0.5 * texel;
+    return (from.sample(smooth_sampler, uv + float2(-h.x, -h.y), level(0.0)) + from.sample(smooth_sampler, uv + float2(h.x, -h.y), level(0.0))
+        + from.sample(smooth_sampler, uv + float2(-h.x, h.y), level(0.0)) + from.sample(smooth_sampler, uv + float2(h.x, h.y), level(0.0))) * 0.25;
+}
+
+fragment float4 glow_add_fragment(Whole in [[stage_in]], texture2d<float> from [[texture(0)]], constant GlowPass &look [[buffer(0)]]) {
+    return tent(from, in.uv, look.step.xy) * look.step.w;
+}
+
+// One light alone is lifted to where it can be found, and more of them never get dimmer.
+static float4 floored(float4 light, float gain, float knee) {
+    float total = light.x + light.y + light.z + light.w;
+    if (gain <= 1.0 || total <= 0.0) return light;
+    // Held to what its eighth power still fits.
+    float x = min(total / (FLOOR_ROOM * knee), 1e4);
+    float x8 = pow(x * x, 4.0);
+    return light * max(1.0, gain / pow(1.0 + x8, 0.125));
+}
+
+fragment float4 glow_blur_fragment(Whole in [[stage_in]], texture2d<float> from [[texture(0)]], constant GlowPass &look [[buffer(0)]]) {
+    float k = -0.5 / (look.step.z * look.step.z);
+    int radius = int(look.step.w);
+    float4 sum = from.sample(smooth_sampler, in.uv, level(0.0));
+    float total = 1.0;
+    for (int i = 1; i <= radius; i += 2) {
+        float a = exp(k * float(i * i));
+        float b = i < radius ? exp(k * float((i + 1) * (i + 1))) : 0.0;
+        float w = a + b;
+        float2 off = look.step.xy * ((float(i) * a + float(i + 1) * b) / w);
+        sum += w * (from.sample(smooth_sampler, in.uv + off, level(0.0)) + from.sample(smooth_sampler, in.uv - off, level(0.0)));
+        total += 2.0 * w;
+    }
+    return floored(sum * (look.floor.x / total), look.floor.y, look.floor.z);
+}
+
+// The light laid over the map --------------------------------------------------------------------------------------------------
+
+// The eight ways round a pixel that the grain looks for the field.
+constant float2 RING[8] = {
+    float2(1.0, 0.0), float2(0.70710678, 0.70710678), float2(0.0, 1.0), float2(-0.70710678, 0.70710678),
+    float2(-1.0, 0.0), float2(-0.70710678, -0.70710678), float2(0.0, -1.0), float2(0.70710678, -0.70710678),
+};
+
+static float sum(float4 light) {
+    return light.x + light.y + light.z + light.w;
+}
+
+static float brightest(float3 c) {
+    return max(c.x, max(c.y, c.z));
+}
+
+// The light at a place of the map: its cores as far as they are shown, the grain where they pile up, and the bloom.
+static float4 shown_light(float2 at, texture2d<float> cores, texture2d<float> spread, constant GlowLaying &look) {
+    float2 uv = look.place.zw + at * look.place.xy;
+    float4 light = cores.sample(smooth_sampler, uv, level(0.0));
+    float4 bloom = look.bloom.z > 0.0 ? tent(spread, uv, look.bloom.xy) * look.bloom.z : float4(0.0);
+    float4 dense = float4(0.0);
+    if (look.dense.x > 0.0) {
+        float total = sum(light);
+        float piled = smoothstep(look.gate.x, look.gate.y, total / look.dense.z);
+        // Most pixels hold no pile: only those look around for the field.
+        if (piled > 0.0) {
+            float around = 0.0;
+            for (int i = 0; i < 8; i++) around += sum(spread.sample(smooth_sampler, uv + look.reach.xy * RING[i], level(0.0)));
+            float field = around * look.bloom.z / (8.0 * look.dense.w);
+            float share = look.dense.x * piled * smoothstep(look.gate.z, look.gate.w, field);
+            dense = light * min(share, look.dense.y * sum(bloom) / max(total, 1e-6));
+        }
+    }
+    return light * look.bloom.w + dense + bloom;
+}
+
+// Each status' light as one color, as a screen is told it: the strongest rules where several meet, and a pile of lights gets
+// brighter ever more slowly, up to the most of its color.
+static float3 toned(float4 light, constant GlowLaying &look) {
+    light = max(light, float4(0.0));
+    float total = sum(light);
+    if (total <= 1e-8) return float3(0.0);
+    float4 w = pow(light, float4(STATUS_DOMINANCE));
+    w /= sum(w);
+    float4 color = look.light0 * w.x + look.light1 * w.y + look.light2 * w.z + look.light3 * w.w;
+    float3 rgb = color.xyz * total;
+    float lum = dot(rgb, LUMA);
+    if (lum <= 1e-8) return float3(0.0);
+    float mapped = lum / (1.0 + lum / color.w);
+    float3 c = rgb * (mapped / lum);
+    float peak = brightest(c);
+    if (peak > 1.0) c = mix(float3(mapped), c, float3((1.0 - mapped) / (peak - mapped)));
+    c = clamp(c, float3(0.0), float3(1.0));
+    return select(1.055 * pow(c, float3(1.0 / 2.4)) - 0.055, c * 12.92, c <= 0.0031308);
+}
+
+// A little noise under one step of the screen's, so that the faint outer glow has no bands.
+static float dither(float2 p) {
+    return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715))));
+}
+
+// How much of what lies under the brightest light it hides, where it is laid over the lights of the chances (the app's own).
+constant float COVERS = 0.8;
+
+// By night: added to the map, never past full. Over the chances' lights it hides them as far as it is bright, or a closed
+// school's blue would be mixed with their green.
+fragment float4 glow_night_fragment(Whole in [[stage_in]], texture2d<float> cores [[texture(0)]], texture2d<float> spread [[texture(1)]],
+                                    constant GlowLaying &look [[buffer(0)]]) {
+    float3 c = toned(shown_light(in.uv, cores, spread, look), look);
+    float most = brightest(c);
+    if (most <= 0.0) return float4(0.0);
+    return float4(clamp(c + (dither(in.at.xy) - 0.5) / 255.0, float3(0.0), float3(1.0)), most * COVERS);
+}
+
+// By day: in flat steps with a soft edge a pixel wide, in the color of the strongest status, ink on the outer edge.
+static float4 flat_light(Whole in, texture2d<float> cores, texture2d<float> spread, constant GlowLaying &look) {
+    float4 light = shown_light(in.uv, cores, spread, look);
+    float v = brightest(toned(light, look));
+    float fw = max(fwidth(v), 1e-4);
+    float4 lead = log(max(light, float4(1e-6)));
+    lead -= max(max(lead.x, lead.y), max(lead.z, lead.w));
+    float4 share = clamp(1.0 + lead / max(fwidth(lead), float4(1e-4)), float4(0.0), float4(1.0));
+    float inside = (v - look.steps.x) / fw;
+    float shown = clamp(inside + 0.5, 0.0, 1.0);
+    if (shown <= 0.0) return float4(0.0);
+    float mid = clamp((v - look.steps.y) / fw + 0.5, 0.0, 1.0);
+    float top = clamp((v - look.steps.z) / fw + 0.5, 0.0, 1.0);
+    float tone = mix(mix(look.tones.x, look.tones.y, mid), look.tones.z, top);
+    float3 hue = (look.color0.xyz * share.x + look.color1.xyz * share.y + look.color2.xyz * share.z + look.color3.xyz * share.w)
+        / max(sum(share), 1e-6);
+    float width = look.reach.z;
+    float ink = width > 0.0 ? 1.0 - clamp(inside - width + 0.5, 0.0, 1.0) : 0.0;
+    return mix(float4(hue, 1.0) * tone, float4(look.outline.xyz, 1.0), float4(ink)) * shown * look.reach.w;
+}
+
+// Not over the ground beyond the country, which is read back from the map as it is drawn so far.
+fragment float4 glow_day_fragment(Whole in [[stage_in]], float4 under [[color(0)]], texture2d<float> cores [[texture(0)]],
+                                  texture2d<float> spread [[texture(1)]], constant GlowLaying &look [[buffer(0)]]) {
+    float4 light = flat_light(in, cores, spread, look);
+    bool beyond = all(abs(under.xyz - look.beyond0.xyz) < 0.75 / 255.0) || all(abs(under.xyz - look.beyond1.xyz) < 0.75 / 255.0);
+    if (beyond) return under;
+    return float4(light.xyz + under.xyz * (1.0 - light.w), under.w);
+}
+
+// The same where the map cannot be read back.
+fragment float4 glow_day_everywhere_fragment(Whole in [[stage_in]], texture2d<float> cores [[texture(0)]], texture2d<float> spread [[texture(1)]],
+                                             constant GlowLaying &look [[buffer(0)]]) {
+    return flat_light(in, cores, spread, look);
+}
+
+// The marks -------------------------------------------------------------------------------------------------------------------
+
+// How near the light is to its first step where such a mark begins to give way to it.
+constant float LONE_FROM = 0.8;
+
+struct Mark {
+    float4 at [[position]];
+    float across [[point_size]];
+    float alpha [[flat]];
+    float reach [[flat]];
+    float radius [[flat]];
+    int status [[flat]];
+};
+
+static Mark marked(Packed light, float alone, constant GlowPlace &place, constant GlowMarks &look) {
+    float2 beat = pulse(light.what.x, place);
+    int status = int(light.what.y);
+    // The app's own: a school's that stands alone by day is round, whatever its status, and so is every chance's.
+    bool round = look.kind.x > 0.5;
+    float radius = look.shape.x * beat.y * (status == 2 && !round ? DIAMOND_SCALE : 1.0);
+    float reach = radius + look.shape.w + MARK_EDGE;
+    float alpha = look.shape.y * min(beat.x, 1.0) * alone;
+    float across = alpha > 0.0 ? 2.0 * reach : 0.0;
+    Mark out;
+    out.at = placed(light, across, place);
+    out.across = sprite(across);
+    out.alpha = alpha;
+    out.reach = reach;
+    out.radius = radius;
+    out.status = round ? 4 + status : status;
+    return out;
+}
+
+vertex Mark glow_mark_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]],
+                             constant GlowPlace &place [[buffer(1)]], constant GlowMarks &look [[buffer(2)]]) {
+    return marked(lights[id], 1.0, place, look);
+}
+
+// The app's own: by day, a mark for each school that the light leaves bare on every side, or shows as no more than a speck.
+vertex Mark glow_lone_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]], constant GlowPlace &place [[buffer(1)]],
+                             constant GlowMarks &look [[buffer(2)]], constant GlowLaying &laying [[buffer(3)]],
+                             texture2d<float> cores [[texture(0)]], texture2d<float> spread [[texture(1)]]) {
+    float2 at = placed(lights[id], 1.0, place).xy / place.origin.zw * 0.5;
+    float v = 0.0;
+    for (int i = 0; i < 8; i += 2) {
+        float2 beside = float2(0.5 + at.x, 0.5 - at.y) + float2(look.kind.y, look.kind.z) * RING[i];
+        v = max(v, brightest(toned(shown_light(beside, cores, spread, laying), laying)));
+    }
+    return marked(lights[id], 1.0 - smoothstep(LONE_FROM, 1.0, v / laying.steps.x), place, look);
+}
+
+fragment float4 glow_mark_fragment(Mark in [[stage_in]], float2 at [[point_coord]], constant GlowMarks &look [[buffer(0)]]) {
+    float2 p = (at * 2.0 - 1.0) * in.reach;
+    float r = in.radius;
+    float len = length(p);
+    float width = look.shape.z;
+    float ring = abs(len - (r - 0.5 * width)) - 0.5 * width;
+    float d = len - r;
+    if (in.status == 1) {
+        d = ring;
+    } else if (in.status == 2) {
+        d = (abs(p.x) + abs(p.y) - r) * 0.70710678;
+    } else if (in.status == 3) {
+        d = min(ring, max(len - r, p.x));
+    }
+    float fill = clamp(0.5 - d, 0.0, 1.0);
+    float cover = look.shape.w > 0.0 ? clamp(0.5 - (d - look.shape.w), 0.0, 1.0) : fill;
+    int status = in.status % 4;
+    float3 color = status == 0 ? look.color0.xyz : status == 1 ? look.color1.xyz : status == 2 ? look.color2.xyz : look.color3.xyz;
+    return float4(color * fill + look.outline.xyz * (cover - fill), cover) * in.alpha;
+}
+
+// The app's own: the ground over a lit school's plain dot, which the site leaves out.
+struct Dot {
+    float4 at [[position]];
+    float across [[point_size]];
+};
+
+vertex Dot glow_cover_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]],
+                             constant GlowPlace &place [[buffer(1)]], constant GlowCover &look [[buffer(2)]]) {
+    float across = 2.0 * look.shape.x + 2.0;
+    Dot out;
+    out.at = placed(lights[id], across, place);
+    out.across = sprite(across);
+    return out;
+}
+
+fragment float4 glow_cover_fragment(Dot in [[stage_in]], float2 at [[point_coord]], constant GlowCover &look [[buffer(0)]]) {
+    float len = length(at * 2.0 - 1.0) * (look.shape.x + 1.0);
+    return float4(look.color.xyz, 1.0) * clamp(look.shape.x - len + 0.5, 0.0, 1.0);
+}

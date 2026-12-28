@@ -1,4 +1,4 @@
-// The saved schools, each with its day at a glance, as approved draft 3 draws them in the Map tab's sheet
+// The saved schools, each with its day at a glance, as approved draft 3 draws them over the map, in My School's panel
 // (premium/d3t/map-light.html:28-38, :62-82) and in the open iPhone Duo's panel
 // (duo/html/land-map-light.html): the title with how many are saved beside it; a row for each school, 62
 // high, its name at 17 points, semibold, and under it at 14 the status's shape, 9 across, and 6 beside it
@@ -22,7 +22,7 @@
 import SnowlightCore
 import SwiftUI
 
-/// A part of the whole list whose height the Map tab's sheet stands by (SnowlightCore's MapSheetPlace).
+/// A part of the whole list whose height My School's panel stands by (SnowlightCore's MapSheetPlace).
 enum SavedDaysPart: Hashable {
     case title
     case school(HomeSchool)

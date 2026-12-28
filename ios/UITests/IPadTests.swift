@@ -26,13 +26,13 @@ private struct TourScreen {
 
 final class IPadTests: XCTestCase {
     private static let patience: TimeInterval = 20
-    private static let tabs: [String] = ["My School", "Map", "Call it", "Settings", "Search"]
+    private static let tabs: [String] = ["My School", "Call it", "Settings", "Search"]
     private static let screens: [TourScreen] = [
         TourScreen(name: "pick-first", arguments: ["-tour.screen", "myschool", "-tour.pick", "first"], title: "Pick your school", buttons: ["Not now", "Use my location"]),
         TourScreen(name: "my-school", arguments: ["-tour.screen", "myschool", "-tour.fixture", "tour-closed-next"], title: "Closed today", buttons: tabs),
         TourScreen(
             name: "map", arguments: ["-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "storm"],
-            title: "Tuesday, January 12", buttons: tabs + ["Show my area"]
+            title: "Tuesday, January 12", buttons: tabs + ["Back to your school", "Map attribution"]
         ),
         TourScreen(
             name: "country", arguments: ["-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "country"],
@@ -92,8 +92,11 @@ final class IPadTests: XCTestCase {
         let isThere = said.firstMatch.waitForExistence(timeout: IPadTests.patience)
         // The turn, and the screen's own first movement, are over by then.
         Thread.sleep(forTimeInterval: 2)
-        // The highest of them: Settings' title says what its tab at the foot says.
-        let title = said.allElementsBoundByIndex.min { one, other in one.frame.minY < other.frame.minY } ?? said.firstMatch
+        // The highest that is no button: Settings' title says what its tab at the foot says, and "Pick your school" what a
+        // button of the tab under Pick says. iPadOS 27 lists that button too, and turns the frames with the iPad.
+        let all = said.allElementsBoundByIndex
+        let titles = all.filter { one in one.elementType != XCUIElement.ElementType.button }
+        let title = titles.min { one, other in one.frame.minY < other.frame.minY } ?? said.firstMatch
 
         let picture = XCUIScreen.main.screenshot()
         let kept = XCTAttachment(screenshot: picture)

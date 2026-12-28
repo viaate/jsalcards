@@ -39,8 +39,11 @@ final class PanelDragTests: XCTestCase {
         drag(grabber(app, low: false), by: 330)
         let low = stands(app, low: true, "a drag down lets it down")
         XCTAssertGreaterThan(low, rest + 200)
-        XCTAssertTrue(app.frame.contains(name.frame), "the school's name is still on the screen")
-        XCTAssertTrue(app.buttons["Map"].firstMatch.isHittable, "over the tab bar")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Middle School B")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20) && row.isHittable, "the school's name is still there, in its row")
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.isHittable, "over the tab bar")
+        XCTAssertLessThanOrEqual(row.frame.maxY, settings.frame.minY)
 
         drag(grabber(app, low: true), by: -60)
         XCTAssertEqual(stands(app, low: true, "a short drag up goes back to the nearest"), low, accuracy: 1)
@@ -52,7 +55,7 @@ final class PanelDragTests: XCTestCase {
 
         throwIt(name, by: 120)
         XCTAssertEqual(stands(app, low: true, "a pull on the page does the same"), low, accuracy: 1)
-        throwIt(name, by: -120)
+        throwIt(row, by: -120)
         XCTAssertEqual(stands(app, low: false, "and a throw up"), rest, accuracy: 1)
         app.terminate()
     }

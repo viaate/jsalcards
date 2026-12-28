@@ -2,7 +2,7 @@ import Foundation
 
 // What the live files put on the map: a light at every school that is closed, delayed, remote
 // or leaves early on the day its own clock shows, the key's counts of them, the day pill, and
-// the chosen school's place. The same model is drawn on the Map tab and behind My School.
+// the chosen school's place. The same model is drawn wherever the map is.
 //
 // The lights are the site's (web/src/data/closings.ts `lightAndSee`, `countStatuses`), so a
 // school's light here is always the big status of its My School page: its row on its map day
@@ -113,9 +113,12 @@ public struct MapLive: Equatable, Sendable {
     public struct Drawn: Equatable, Sendable {
         /// What the styles color them by: a status's code in the closings file, or a chance's (`Chances.code`).
         public let light: Int
-        /// How many others stand near each, which the styles size them by from far out (State/LightCrowd.swift).
+        /// How many others stand near each, chances among chances and lights among lights, which the styles size them by from far
+        /// out (State/LightCrowd.swift).
         public let near: Int
         public let places: [MapPlace]
+        /// Each one's position in the directory, in the order of `places`.
+        let schools: [Int]
     }
 
     /// The day pill: "Tuesday, January 12 · Live 6:55 AM".
@@ -128,6 +131,11 @@ public struct MapLive: Equatable, Sendable {
         public let update: ShownText?
         /// The same after the day, on one line: " · Live 6:55 AM".
         public let updateAfterDay: ShownText?
+        /// The pill's line where it tells of the connection, and of no day; nil elsewhere. My School's one row then says the
+        /// school's town (`schoolRow`).
+        public var connection: ShownText? {
+            return day == AppWords.youreOffline || day == AppWords.cantReach ? day : nil
+        }
     }
 
     /// The key: the four statuses, each with how many schools the map lights in it.
@@ -188,19 +196,24 @@ public struct MapLive: Equatable, Sendable {
     func lighting(_ next: [Lights]) -> MapLive {
         var made = self
         made.lights = next
-        let lists = made.chances.map { (light: $0.code, places: $0.places) } + next.map { (light: $0.status.light, places: $0.places) }
-        guard !lists.isEmpty else {
-            made.drawn = []
-            return made
-        }
-        made.drawn = zip(lists, LightCrowd.near(lists.map { $0.places })).flatMap { list, near -> [Drawn] in
-            var groups = [[MapPlace]](repeating: [], count: LightCrowd.most + 1)
-            for (place, crowd) in zip(list.places, near) {
-                groups[crowd].append(place)
-            }
-            return groups.enumerated().filter { !$0.element.isEmpty }.map { Drawn(light: list.light, near: $0.offset, places: $0.element) }
-        }
+        // Each counted by itself: one school that has posted for tomorrow is not lost among the chances round it.
+        made.drawn = MapLive.crowds(made.chances.map { ($0.code, $0.places, $0.schools) })
+            + MapLive.crowds(next.map { ($0.status.light, $0.places, $0.schools) })
         return made
+    }
+
+    /// The lists as the map draws them, each split by how many of all their lights stand near.
+    private static func crowds(_ lists: [(light: Int, places: [MapPlace], schools: [Int])]) -> [Drawn] {
+        guard !lists.isEmpty else { return [] }
+        return zip(lists, LightCrowd.near(lists.map { $0.places })).flatMap { list, near -> [Drawn] in
+            var groups = [[Int]](repeating: [], count: LightCrowd.most + 1)
+            for (at, crowd) in near.enumerated() {
+                groups[crowd].append(at)
+            }
+            return groups.enumerated().filter { !$0.element.isEmpty }.map { group in
+                Drawn(light: list.light, near: group.offset, places: group.element.map { list.places[$0] }, schools: group.element.map { list.schools[$0] })
+            }
+        }
     }
 
     /// The map with no live file yet: no light, no pill, the key's names alone.
@@ -210,8 +223,7 @@ public struct MapLive: Equatable, Sendable {
 /// The words of the buttons over the map, the menu the first one opens and the credit the last one does. They are the
 /// same whatever the live files say.
 public struct MapControls: Equatable, Sendable {
-    /// The locate button's VoiceOver label: the site's `copy.map.locate`, or with no school on the map, when the
-    /// button goes back to the whole country, that.
+    /// The round button's VoiceOver label: back to the school, or with no school on the map to the whole country.
     public let locate: ShownText
     /// The credit button's VoiceOver label: the site's `copy.map.attribution`.
     public let creditButton: ShownText
@@ -235,8 +247,7 @@ public struct MapControls: Equatable, Sendable {
         return AppWords.roads
     }
 
-    public static let standard: MapControls = MapControls(locate: SiteWords.mapLocate, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
-    /// The same on the map behind My School and Call it, whose one button is there once a hand has moved it.
+    /// On the map behind My School and Call it.
     public static let behind: MapControls = MapControls(locate: AppWords.backToSchool, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
     /// The same with no school on the map.
     public static let country: MapControls = MapControls(locate: AppWords.wholeCountry, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)

@@ -4,8 +4,7 @@
 //
 //     -tour.schools storm         the schools saved are three of the made-up storm's own (TourMap.swift): the
 //                                 one its map stands at, closed; its fiftieth, delayed; and one with nothing
-//                                 on file. With -tour.lights storm the Map tab has the sheet of them, or in
-//                                 the open Duo's room the panel; their pages stand on the storm's files. My
+//                                 on file. With -tour.stands list My School's panel has the list of them; their pages stand on the storm's files. My
 //                                 School has the second and the third at its foot
 //     -tour.weather shown         with it: what is outside those schools now is known too, 21 degrees with snow
 //                                 falling at the first, 24 at the second, and nothing for the third
@@ -63,8 +62,8 @@ extension Tour {
             }
         }
         let run = known
-        // With two made-up schools of the search's list saved the Map tab is as it was before R39: the taps
-        // of UITests/MapTapTests.swift stand on where its map has the storm's lights.
+        // With two made-up schools of the search's list saved the panel has no place for a list: the taps
+        // of UITests/MapTapTests.swift stand on the map it would cover.
         days.isListing = TourSchools.isStorm
         days.known = { run }
         days.files = { Tour.pageInput?.forPage ?? Tour.stormFiles }
@@ -84,15 +83,20 @@ extension Tour {
         return true
     }
 
-    /// Writes where the Map tab's sheet of saved schools stands, in points (Map/MapScreen.swift).
+    /// Writes where the list of the saved schools stands in My School's panel, in points (Panel/PanelStage.swift), and has the map
+    /// of a launch that opens there keep clear of it.
     static func noteMapSheet(_ place: MapSheetPlace?) {
         guard TourPlan.ofThisLaunch != nil, let place = place else {
             return
         }
+        if Tour.mapSheetTop != place.heights.highest {
+            Tour.mapSheetTop = place.heights.highest
+            Tour.sheetMoved?()
+        }
         note("the map's sheet stands at \(place.heights.highest), let down at \(place.heights.lowest); \(place.width) wide; its map down to \(place.mapFoot)")
     }
 
-    /// The words of the days the Map tab has in its sheet or its panel; none where it has neither.
+    /// The words of the saved schools' days in the panel's list; none where it has none.
     @MainActor static var dayLines: [String] {
         guard TourSchools.isStorm, let days = Tour.days?.days else {
             return []

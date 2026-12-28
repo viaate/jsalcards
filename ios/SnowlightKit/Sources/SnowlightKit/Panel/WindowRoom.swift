@@ -15,6 +15,8 @@ struct WindowRoom<Content: View>: View {
 
     /// The safe area, in the window's points: measured by a view that keeps to it.
     @State private var safe = CGRect.zero
+    @Environment(\.windowDots) private var dots
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     init(@ViewBuilder content: @escaping (CGSize, EdgeInsets) -> Content) {
         self.content = content
@@ -32,10 +34,19 @@ struct WindowRoom<Content: View>: View {
                     safe = rect
                 }
             GeometryReader { window in
-                content(window.size, WindowRoom.insets(of: safe, in: window.size))
+                content(window.size, beside(WindowRoom.insets(of: safe, in: window.size)))
             }
             .ignoresSafeArea()
         }
+    }
+
+    /// In a wide window what floats at its leading edge stands beside an iPad's three dots.
+    private func beside(_ insets: EdgeInsets) -> EdgeInsets {
+        var room = insets
+        if sizeClass == .regular {
+            room.leading = max(insets.leading, dots)
+        }
+        return room
     }
 
     /// The safe area's insets in a window of this size, from the safe area's frame in it;

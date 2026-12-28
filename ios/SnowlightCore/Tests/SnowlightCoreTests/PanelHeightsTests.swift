@@ -215,8 +215,8 @@ final class PanelHeightsTests: XCTestCase {
         }
     }
 
-    /// The smallest iPhone with its display zoomed, a chance leading, which rests lowest, and the largest text: the row would stand
-    /// 47 under the rest, too near to be a place, and the panel could not be let down. It stands 60 under it instead.
+    /// The smallest iPhone with its display zoomed, and the largest text: under a rest of 237 the row would stand
+    /// 47 lower, too near to be a place, and the panel could not be let down. It stands 60 under it instead.
     func testTheRowIsNeverLeftOut() throws {
         func onMap(_ rest: Double, list: Double? = nil, box: Double, _ height: Double = 568, _ bottom: Double = 49) -> PanelHeights {
             return PanelHeights.onMap(rest: rest, list: list, row: PanelRow.height(box: box), windowHeight: height, bottomInset: bottom)
@@ -225,7 +225,8 @@ final class PanelHeightsTests: XCTestCase {
         let rests = [MySchoolModel.PanelRest.statusOnly, .details, .chance].map {
             panelPlace(shape: .bottomBar, rest: $0, windowHeight: 568, bottomInset: 49, safeWidth: 320)?.clear(ofTop: 20).rest
         }
-        XCTAssertEqual(rests, [205, 196, 237])
+        // All three rest where the map under the dot has given way to its least (PanelPlace.clear), so none is as low as the 237 below.
+        XCTAssertEqual(rests, [196, 196, 196])
         XCTAssertEqual([203, 260].map { PanelHeights.lowered(row: PanelRow.height(box: $0), windowHeight: 568, bottomInset: 49) }, [284, 284])
         for box in [203.0, 260] {
             for list: Double? in [nil, 260, 284, 290, 297, 350] {

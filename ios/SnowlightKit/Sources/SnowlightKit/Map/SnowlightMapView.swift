@@ -13,7 +13,7 @@
 // What VoiceOver finds on MapElement, as the site's map canvas is one labelled region a
 // screen reader stops on (M3 6.1, lead ruling MC-B18, read for this element):
 //
-//   - one element: true from isAccessibilityElement;
+//   - one element: true from isAccessibilityElement, but behind a page that shows a strip of the map alone;
 //   - its label, set from the screen model's mapLabel through Shell/Shown.swift
 //     (Map/MapHost.swift);
 //   - no value: nil from accessibilityValue;
@@ -84,12 +84,32 @@ final class SnowlightMapView: MLNMapView {
 
 /// The one element VoiceOver finds on the map: a clear view over it.
 final class MapElement: UIView {
+    /// Whether it is to be found: not behind a page that shows only a strip of the map.
+    var isOpen = true {
+        didSet {
+            super.accessibilityLabel = isOpen ? words : nil
+            super.accessibilityElementsHidden = !isOpen
+        }
+    }
+    /// The label it was given last, kept while it is not to be found.
+    private var words: String?
+
     override var isAccessibilityElement: Bool {
         get {
-            true
+            isOpen
         }
         set {
             super.isAccessibilityElement = newValue
+        }
+    }
+
+    override var accessibilityLabel: String? {
+        get {
+            isOpen ? words : nil
+        }
+        set {
+            words = newValue
+            super.accessibilityLabel = isOpen ? newValue : nil
         }
     }
 
