@@ -14,6 +14,8 @@ export interface Env {
   GOOGLE_CLIENT_ID?: string;
   /** The Google OAuth client's secret (a Worker secret the owner adds). Unset: dormant. */
   GOOGLE_CLIENT_SECRET?: string;
+  /** "on": the Snowlight API (src/open/). Anything else: its paths answer as unknown ones do. */
+  OPEN_API?: string;
   /** "1": the demo-only Find my flights in Gmail button shows (flights spec D19). */
   GMAIL_READ_DEMO?: string;
   /**
@@ -27,6 +29,8 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    /** More fields of the answer, such as retry_after. */
+    readonly extra: Readonly<Record<string, unknown>> = {},
   ) {
     super(code);
   }

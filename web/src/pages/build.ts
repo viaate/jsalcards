@@ -37,7 +37,7 @@ import { casedName, displayName } from '../text/names.ts';
 import { stateOfId } from '../text/school-names.ts';
 import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
-import { aboutKey, aboutPage } from './about.ts';
+import { aboutKey, aboutPage, DEVELOPERS_PATH } from './about.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
 import { PageChanges, shortKey } from './changes.ts';
@@ -111,6 +111,8 @@ export interface RawInputs {
   readonly css: string;
   /** The live refresh's script's address ("/pages/<hash>.js", live.ts), when built. */
   readonly live?: string;
+  /** Whether the page for developers is built (tools/developers-page.ts openApiOn); default no. */
+  readonly developers?: boolean;
   /** What the last build saw of each page (changes.ts), or absent or null without one. */
   readonly seen?: unknown;
   /** Takes what this build saw of each page, for the next to read as `seen`, and what changed. */
@@ -672,10 +674,11 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     .sort(byName);
 
   const counts = { schools: schools.length, states: states.length };
+  const developers = raw.developers === true;
   const aboutModified = changes.see('about', ABOUT_PATH, {
     status: null,
     chance: null,
-    facts: aboutKey(counts),
+    facts: aboutKey(counts, developers),
   });
 
   raw.keep?.(changes.file(), changes.changed);
@@ -710,8 +713,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     { path: '/', modified: null },
     { path: INDEX_PATH, modified: null },
     { path: ABOUT_PATH, modified: aboutModified },
+    // A build of its own writes that page, after this one, so its day is not known here.
+    ...(developers ? [{ path: DEVELOPERS_PATH, modified: null }] : []),
   ];
-  write(fileOf(ABOUT_PATH), aboutPage(counts, aboutModified, css));
+  write(fileOf(ABOUT_PATH), aboutPage(counts, aboutModified, css, developers));
   write(fileOf(INDEX_PATH), indexPage(states, schools.length, css));
   let privateLists = 0;
   for (const state of states) {

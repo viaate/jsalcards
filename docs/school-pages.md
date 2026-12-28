@@ -17,7 +17,7 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
 | `/about/` | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
-| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists and `/about/`), the names search engines have read since Dec 1 |
+| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/about/` and, once it is there, `/developers/`), the names search engines have read since Dec 1 |
 | `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
 | `/llms.txt` | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request |
@@ -218,7 +218,9 @@ while its page said it was closed for a power outage. So the open site now has:
   other name and our accounts on Instagram, TikTok and X as `sameAs`; the front page's `WebSite`
   block gives that other name too. The menu's last row and the footer of each list (`/schools/`, a
   state's, its private schools') lead to it. The 136,000 school and district pages do not, for the
-  bytes. It loads no script.
+  bytes. It loads no script. While the API for other people's programs is on (docs/open-api.md) it
+  ends with a row to `/developers/`, and `hubs-1.xml` lists that page: a build of its own writes it,
+  so it has no lastmod.
 - **The picture of a link.** `/about/` and the lists (`/schools/`, a state's, its private schools')
   name the front page's picture (`og:image`, `PREVIEW_PICTURE` in `render.ts`; docs/live.md, "The
   picture of a link") under their own title, so a phone shows it when their link is texted. The
@@ -261,7 +263,7 @@ first found the page saying something new:
   having no chance yet, so its first chance counts too, also where the record starts in a break;
 - the school's or the district's own facts, by a new directory or a new standing file (its past
   winters);
-- for `/about/`, its words or its count of schools.
+- for `/about/`, its words, the row to `/developers/` among them, or its count of schools.
 
 Each build keeps what it saw of every page in `web/.pages/seen.json` (5.4 MB for the 136,438
 pages of Dec 27; about 0.5 s of the build), and the next reads it. `preview.yml` carries it from

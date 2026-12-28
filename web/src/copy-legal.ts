@@ -1,7 +1,8 @@
 /**
  * The privacy policy and the terms of use (ui/LegalPage.svelte, at ?privacy and ?terms): the
  * owner's approved text, word for word (the draft's rev 14 of Nov 9, 2026, filled in on the
- * owner's "just fill it in"). It loads with the page that shows it, never with the page's first
+ * owner's "just fill it in"), with the lines on keys for a person's own program added on Dec 28,
+ * 2026 (docs/open-api.md). It loads with the page that shows it, never with the page's first
  * script. `npm run lint:copy` reads it as the site's copy (scripts/check-copy.mjs COPY_MODULES);
  * the few places the approved words step outside the house style are listed there, for this file
  * alone (LEGAL_MODULE). Change no word here without the owner.
@@ -97,6 +98,11 @@ const privacy: LegalDocument = {
                 'To run the game and its leaderboards',
               ],
               [
+                'You make a key for your own program',
+                'The key’s name, a scrambled form of the key, its last 4 characters, when you made it, which terms you agreed to, the minute of your last call, how many calls you made this month and last month, and how many searches today. Not what you asked for',
+                'To let your program in and hold the limits',
+              ],
+              [
                 'You join the waitlist',
                 'Your email address only',
                 'To send you one email when Snowlight opens',
@@ -131,7 +137,10 @@ const privacy: LegalDocument = {
       blocks: [
         {
           list: [
-            { lead: 'Cloudflare', text: 'runs our accounts service and its database.' },
+            {
+              lead: 'Cloudflare',
+              text: 'runs our accounts service and its database, and answers the programs that ask us.',
+            },
             { lead: 'GitHub', text: 'hosts the website and runs the jobs that send alerts.' },
             {
               lead: 'Apple, Google, Microsoft or Mozilla',
@@ -142,7 +151,7 @@ const privacy: LegalDocument = {
           ],
         },
         {
-          p: 'Like any website, each of them sees the internet address your device connects from. We use that address only briefly, to stop repeated sign-in or sign-up attempts. We never sell your information or share it for anyone else’s advertising.',
+          p: 'Like any website, each of them sees the internet address your device connects from. We use that address only briefly, to stop repeated sign-in or sign-up attempts and to slow down programs whose calls we keep refusing. We never sell your information or share it for anyone else’s advertising.',
         },
       ],
     },
@@ -150,7 +159,7 @@ const privacy: LegalDocument = {
       heading: 'How long we keep it',
       blocks: [
         {
-          p: 'We keep your account until you delete it. Deleting it, in Settings, removes your name, email, username, saved schools, keys, sessions, push addresses, alert settings and alert log at once. Two traces remain for a short time:',
+          p: 'We keep your account until you delete it. Deleting it, in Settings, removes your name, email, username, saved schools, keys, the keys of your programs with their counts, sessions, push addresses, alert settings and alert log at once. Two traces remain for a short time:',
         },
         {
           list: [
@@ -163,6 +172,9 @@ const privacy: LegalDocument = {
           ],
         },
         { p: 'Your join number is never given to anyone else.' },
+        {
+          p: 'We keep a key for your program until you delete it, or until you have used none of your keys for a year. When your last one is gone, the counts go once the month is over.',
+        },
       ],
     },
     {
@@ -280,9 +292,31 @@ const terms: LegalDocument = {
             { text: 'break the law or other people’s rights using Snowlight;' },
             { text: 'try to get into accounts or systems that aren’t yours;' },
             {
-              text: 'overload, attack or disrupt the site or its services, including with automated sign-ups or calls;',
+              text: 'overload, attack or disrupt the site or its services, including with automated sign-ups, or with more calls than a key allows;',
             },
             { text: 'pretend to be a school, a district or another person.' },
+          ],
+        },
+      ],
+    },
+    {
+      heading: 'For developers',
+      blocks: [
+        {
+          list: [
+            { text: 'You need an account to make a key, so you must be 13 or older.' },
+            { text: 'Keep your key to yourself. What is asked with it counts as asked by you.' },
+            {
+              text: 'The limits are on the page for developers. Don’t use more accounts to get around them.',
+            },
+            { text: 'Say the closings come from Snowlight, and link to snowlightmap.com.' },
+            { text: 'Don’t sell the closings or pass on whole lists.' },
+            { text: 'Don’t use them to decide if a trip or a building is safe. Ask the school.' },
+            {
+              text: 'An answer can be wrong, late or missing. If no list named a school, that doesn’t mean it is open.',
+            },
+            { text: 'We can stop a key that breaks these terms or slows the site down.' },
+            { text: 'If version 1 ends, we say so on the page for developers first.' },
           ],
         },
       ],

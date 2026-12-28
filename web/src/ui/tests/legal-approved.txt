@@ -11,6 +11,7 @@ You can use Snowlight's map and snow-day chances without an account, and we coll
 | You stay logged in | A scrambled copy of a random login token, for 30 days after your last visit | So you don't log in every time |
 | You turn on alerts | Your browser's push address, your alert settings (which kinds, your chance threshold, your evening check time, quiet hours) and a log of alerts sent | To send the alerts you chose, and never the same one twice |
 | You play Call it | Your calls, your flakes and your streak, shown with your username | To run the game and its leaderboards |
+| You make a key for your own program | The key's name, a scrambled form of the key, its last 4 characters, when you made it, which terms you agreed to, the minute of your last call, how many calls you made this month and last month, and how many searches today. Not what you asked for | To let your program in and hold the limits |
 | You join the waitlist | Your email address only | To send you one email when Snowlight opens |
 
 Your username and join number are public. Your name and email are not.
@@ -27,22 +28,24 @@ Your browser keeps a few things on your device so the site remembers them: the s
 
 ## Who handles your information
 
-- **Cloudflare** runs our accounts service and its database.
+- **Cloudflare** runs our accounts service and its database, and answers the programs that ask us.
 - **GitHub** hosts the website and runs the jobs that send alerts.
 - **Apple, Google, Microsoft or Mozilla**, through your browser's or phone's push service, deliver alerts to your device.
 - **Kit** (kit.com) keeps the waitlist and sends its email.
 - **OpenFreeMap** serves the zoomed-in street map.
 
-Like any website, each of them sees the internet address your device connects from. We use that address only briefly, to stop repeated sign-in or sign-up attempts. We never sell your information or share it for anyone else's advertising.
+Like any website, each of them sees the internet address your device connects from. We use that address only briefly, to stop repeated sign-in or sign-up attempts and to slow down programs whose calls we keep refusing. We never sell your information or share it for anyone else's advertising.
 
 ## How long we keep it
 
-We keep your account until you delete it. Deleting it, in Settings, removes your name, email, username, saved schools, keys, sessions, push addresses, alert settings and alert log at once. Two traces remain for a short time:
+We keep your account until you delete it. Deleting it, in Settings, removes your name, email, username, saved schools, keys, the keys of your programs with their counts, sessions, push addresses, alert settings and alert log at once. Two traces remain for a short time:
 
 - For 30 days a scrambled form of your old username stays reserved, linked to nothing, so nobody can take it and pretend to be you.
 - Our database provider keeps restore points for 7 days, after which those copies are gone too.
 
 Your join number is never given to anyone else.
+
+We keep a key for your program until you delete it, or until you have used none of your keys for a year. When your last one is gone, the counts go once the month is over.
 
 ## Children
 
@@ -93,8 +96,20 @@ Don't:
 
 - break the law or other people's rights using Snowlight;
 - try to get into accounts or systems that aren't yours;
-- overload, attack or disrupt the site or its services, including with automated sign-ups or calls;
+- overload, attack or disrupt the site or its services, including with automated sign-ups, or with more calls than a key allows;
 - pretend to be a school, a district or another person.
+
+## For developers
+
+- You need an account to make a key, so you must be 13 or older.
+- Keep your key to yourself. What is asked with it counts as asked by you.
+- The limits are on the page for developers. Don't use more accounts to get around them.
+- Say the closings come from Snowlight, and link to snowlightmap.com.
+- Don't sell the closings or pass on whole lists.
+- Don't use them to decide if a trip or a building is safe. Ask the school.
+- An answer can be wrong, late or missing. If no list named a school, that doesn't mean it is open.
+- We can stop a key that breaks these terms or slows the site down.
+- If version 1 ends, we say so on the page for developers first.
 
 ## School names and logos
 

@@ -1,5 +1,7 @@
 /**
- * Snowlight accounts API (Cloudflare Worker, D1). Routes are all under /v1.
+ * Snowlight accounts API (Cloudflare Worker, D1). Routes are all under /v1, but for the API for
+ * other people's programs, which is under /open/v1 and has a switch of its own, OPEN_API in
+ * wrangler.toml (src/open/, docs/open-api.md).
  *
  * CPU budget: the free plan allows 10 ms of CPU per request. Every route here
  * is a few D1 queries and at most a couple of SHA-256s over short inputs; the
@@ -13,6 +15,8 @@ import * as admin from './admin';
 import * as google from './google';
 import * as names from './names';
 import * as notify from './notify';
+import * as open from './open/index';
+import { sweepOpen } from './open/keys';
 import * as trips from './trips';
 import { sweep } from './auth';
 import { HttpError, allowedOrigin, corsHeaders, json, type Env } from './http';
@@ -89,6 +93,9 @@ function withCors(response: Response, cors: Record<string, string>): Response {
 
 export async function handle(request: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(request.url);
+  // The API for other people's programs, before the origins: it answers any (docs/open-api.md).
+  const openOn = env.OPEN_API === 'on';
+  if (openOn && open.isReading(url.pathname)) return open.openApi(request, env, now);
   const originHeader = request.headers.get('Origin');
   const origin = allowedOrigin(env, originHeader);
   const cors = corsHeaders(origin);
@@ -108,7 +115,7 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
       return await admin.publicOverrides(env, now, cors);
     // Open to any origin: the site's own public name lists and id files, as JSON.
     if (request.method === 'GET' && url.pathname === '/v1/search') return await search(url);
-    for (const [method, pattern, handler] of routes) {
+    for (const [method, pattern, handler] of openOn ? [...routes, ...open.ownRoutes] : routes) {
       const match = pattern.exec(url.pathname);
       if (match === null) continue;
       if (request.method !== method) continue;
@@ -122,7 +129,8 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
     }
     return json(404, { error: 'not_found' }, cors);
   } catch (error) {
-    if (error instanceof HttpError) return json(error.status, { error: error.code }, cors);
+    if (error instanceof HttpError)
+      return json(error.status, { error: error.code, ...error.extra }, cors);
     console.error('unhandled', error instanceof Error ? error.message : 'error');
     return json(500, { error: 'server' }, cors);
   }
@@ -131,7 +139,8 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
 /**
  * The daily run (wrangler.toml [triggers]): drops expired sessions with their
  * push subscriptions and expired username holds (auth.ts sweep), trips long past (trips.ts) and
- * Google connects never finished (google.ts). A failed run
+ * Google connects never finished (google.ts). Then, on its own so that neither can stop the other,
+ * the API's old days and unused keys (open/keys.ts), whether its switch is on or off. A failed run
  * logs one line without any data and the next day's run tries again.
  */
 export async function daily(env: Env, now: number): Promise<void> {
@@ -140,6 +149,11 @@ export async function daily(env: Env, now: number): Promise<void> {
     await env.DB.batch([...trips.sweepTrips(env, now), google.sweepGoogle(env, now)]);
   } catch {
     console.error('daily sweep failed');
+  }
+  try {
+    await env.DB.batch(sweepOpen(env, now));
+  } catch {
+    console.error('daily open sweep failed');
   }
 }
 

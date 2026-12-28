@@ -228,6 +228,7 @@ status run every 5 minutes, chances every half hour), counted by a local D1:
 |---|---|---|---|
 | 1,000 | 1,391 | 1.2 million | 11,000 |
 | 5,000 | 7,162 | 3.9 million | 49,000 |
+| The API for other people's programs, on its fullest day (docs/open-api.md) | none | under 20,000 for what it counts | 2,900 |
 
 A status run with something new reads one row for each account (its saved
 schools), the log of the schools with something new, and the rows of the accounts

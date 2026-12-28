@@ -7,6 +7,8 @@ export async function signupOn(
   target: Api,
   prefix: string,
   n: number,
+  /** When, on a Worker with the test's own clock (harness.ts `clock`). */
+  at?: number,
 ): Promise<{ token: string; id: string; email: string }> {
   const email = `${prefix}${n}@example.com`;
   const r = await target.call('POST', '/v1/signup', {
@@ -21,6 +23,7 @@ export async function signupOn(
       over13: true,
     },
     ip: `198.20.${n % 250}.${(n % 200) + 1}`,
+    ...(at === undefined ? {} : { headers: { 'X-Test-Now': String(at) } }),
   });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   return { token: r.body.token, id: r.body.user.id, email };

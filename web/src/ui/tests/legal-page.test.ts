@@ -68,7 +68,7 @@ describe('LegalPage', () => {
       'Why',
     ]);
     const rows = [...(table?.querySelectorAll('tbody tr') ?? [])];
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     expect(rows[0]?.querySelector('th')?.getAttribute('scope')).toBe('row');
     expect(rows[0]?.querySelectorAll('td')[1]?.textContent).toBe('');
   });
@@ -84,7 +84,7 @@ describe('LegalPage', () => {
       'OpenFreeMap',
     ]);
     expect(items[0]?.textContent.trim()).toBe(
-      'Cloudflare runs our accounts service and its database.',
+      'Cloudflare runs our accounts service and its database, and answers the programs that ask us.',
     );
     expect(items[2]?.textContent.trim()).toMatch(/^Apple, Google, Microsoft or Mozilla, through /u);
   });

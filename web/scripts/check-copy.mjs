@@ -101,6 +101,9 @@ export const COPY_MODULES = [
   'src/copy-later.ts',
   'src/copy-legal.ts',
   'src/copy-legal-links.ts',
+  'src/copy-developers.ts',
+  'src/copy-developers-keys.ts',
+  'src/copy-developers-use.ts',
   'src/copy-front-links.ts',
   'src/copy-about.ts',
   'src/copy-modes.ts',
@@ -217,12 +220,12 @@ export const LEGAL_NAMES = [
  * letter there; any other string there that does is still a problem.
  */
 export const LEGAL_LOWERCASE = new Set([
-  'runs our accounts service and its database.',
+  'runs our accounts service and its database, and answers the programs that ask us.',
   'hosts the website and runs the jobs that send alerts.',
   'serves the zoomed-in street map.',
   'break the law or other people’s rights using Snowlight;',
   'try to get into accounts or systems that aren’t yours;',
-  'overload, attack or disrupt the site or its services, including with automated sign-ups or calls;',
+  'overload, attack or disrupt the site or its services, including with automated sign-ups, or with more calls than a key allows;',
   'pretend to be a school, a district or another person.',
 ]);
 
@@ -5898,7 +5901,13 @@ function htmlCode(tree) {
 
 const PLACEHOLDER = /%copy\.[A-Za-z0-9_.]+%/gu;
 /** The pages at the web root that Vite builds, filled in from the copy modules. */
-export const PAGES = ['index.html', 'privacy.html', 'post.html', 'get/index.html'];
+export const PAGES = [
+  'index.html',
+  'privacy.html',
+  'post.html',
+  'developers.html',
+  'get/index.html',
+];
 const MANIFEST_FILE = /(?:\.webmanifest|(?:^|[/\\])manifest\.json)$/u;
 
 /**
@@ -6200,7 +6209,8 @@ export async function lintProject({ root: given = WEB_ROOT, dist } = {}) {
   if (existsSync(project.copyFile)) {
     await project.loadCopy();
     // Pages fill placeholders from copy.ts's tree, with the waitlist's words under `waitlist`,
-    // the getsnowlight landing's under `get` and the front page's own links' under `links`.
+    // the getsnowlight landing's under `get`, the front page's own links' under `links` and the page's
+    // for developers under `developers`.
     const exported = project.copyRuntime?.exports;
     copyTree = isFields(exported?.copy)
       ? pageCopy(
@@ -6208,6 +6218,7 @@ export async function lintProject({ root: given = WEB_ROOT, dist } = {}) {
           isFields(exported.waitlistCopy) ? exported.waitlistCopy : undefined,
           isFields(exported.getCopy) ? exported.getCopy : undefined,
           isFields(exported.frontLinksCopy) ? exported.frontLinksCopy : undefined,
+          isFields(exported.developersCopy) ? exported.developersCopy : undefined,
         )
       : exported?.copy;
     for (const [file, name, owner] of project.copyRuntime?.clashes ?? []) {
