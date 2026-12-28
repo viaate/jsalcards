@@ -129,8 +129,9 @@ def emptied(season: bytes | None) -> bool:
     read) and the reader has not filled them since, by the season file's bytes. A blank writes
     a closings file like a quiet day's: fresh, this directory's, no status in it. Only the files
     beside it tell: a blank leaves the season file's ``content_sha256`` null, which no upload of
-    the reader's does, and its first one after a blank writes that file anew. Only that key is
-    read, so one this code does not know hides nothing.
+    the reader's does, and its first one after a blank writes that file anew (a day later at
+    most for a reader that lost its season ledger too: docs/live.md, "The file"). Only that key
+    is read, so one this code does not know hides nothing.
 
     Raises:
         KeyError, TypeError, ValueError: it does not read, so nobody can tell.

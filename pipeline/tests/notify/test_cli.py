@@ -755,6 +755,59 @@ def test_no_chance_is_sent_while_the_closings_are_not_known(
     assert push.received == []
 
 
+def one_closed(at: datetime, *, manual: bool) -> bytes:
+    """The closings file at ``at`` with one school in it, school 1, closed on Jan 12 by a list or
+    by the site's own team."""
+    value = json.loads(blank(CLOSINGS, at))
+    value["days"] = [
+        {
+            "day": "2027-01-12",
+            "gaps": [1],
+            "statuses": [0],
+            "announced": [5],
+            "reasons": [0],
+            "shifts": [],
+            "clocks": [],
+            "manual": [0] if manual else [],
+            "details": [],
+        }
+    ]
+    return json.dumps(value).encode()
+
+
+@pytest.mark.parametrize("manual", [False, True])
+def test_a_school_a_list_closed_says_the_reader_filled_a_blank_again(
+    manual: bool, push: PushService
+) -> None:
+    """After a blank the season file can stay empty for a day while the closings are filled again
+    within minutes (all the reader's state was lost). A list's row says so; the row of the
+    site's own team does not, for a reader that reads no list publishes that too."""
+    fake = database()
+    add_vapid(fake)
+    add_user(fake, "u1", [(IDS[0], "Lincoln High")], [Browser.make(push.endpoint("chance"))])
+    host = Host(
+        lambda name, at: one_closed(at, manual=manual) if name == "closings" else blanked(name, at)
+    )
+    notifier = cli.ChanceNotifier(
+        secrets=Secrets(token="tok", account="acct", api=API),  # noqa: S106 - a test token
+        client=routed(fake),
+        closings=lambda: host.read("closings", EVENING),
+        season=lambda: host.read("season", EVENING),
+        pause=0,
+        loopback=True,
+    )
+    predictions = PredictionsFile.from_json_bytes(
+        (EXAMPLES / "synthetic-predictions.json").read_bytes()
+    )
+    said = notifier(predictions, directory(), EVENING)
+    if manual:
+        assert said.endswith("the live files were blanked")
+        assert push.received == []
+    else:
+        assert said.startswith("notify chance: 1 due, 1 sent")
+        assert [path for path, _headers, _body in push.received] == ["/push/chance"]
+
+
 LATER = "x_later"
 """A key no model knows."""
 

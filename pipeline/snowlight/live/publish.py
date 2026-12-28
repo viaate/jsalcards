@@ -543,7 +543,8 @@ class Memory:
     """The digest of the admin's statuses in the last upload (the G12b/G12e exception)."""
     season: dict[str, str] = field(default_factory=dict)
     """``<prefix>``: the digest of the season file last published there (it goes up again
-    only when it changes, or after a blank)."""
+    only when it changes, after a blank, or when a new process finds another on the host:
+    :meth:`LivePublisher._seed`)."""
 
     def to_json(self) -> dict[str, JSONValue]:
         def when(moment: datetime | None) -> str | None:
@@ -924,8 +925,9 @@ class LivePublisher:
     """The season ledger (``season.json`` in the state, :mod:`snowlight.live.season`): only a
     reader keeps it and publishes the season file."""
     _days: dict[str, DayRecord] = field(init=False, default_factory=dict)
-    _season: tuple[SeasonLedger, str] | None = field(init=False, default=None)
-    """The ledger and season file digest an upload commits once it is written."""
+    _season: tuple[SeasonLedger, str | None] | None = field(init=False, default=None)
+    """The ledger and season file digest (``None``: no day it counts is over yet, so no file)
+    an upload commits once it is written."""
     _ids: dict[int, str] | None = field(init=False, default=None)
     _seeded: bool = field(init=False, default=False)
 
@@ -1516,6 +1518,11 @@ class LivePublisher:
         history rather than being written over as if the statuses had been served
         throughout.
 
+        The season file is asked for too, and the one the memory names forgotten when the
+        host holds another, so the next upload puts it back: a blank the state does not know
+        of (it was saved before, and the next save failed) leaves the file empty, and what
+        this process would write can be the very file it remembers.
+
         Raises:
             PublishError: the host could not be read.
         """
@@ -1556,6 +1563,11 @@ class LivePublisher:
         if seeded:
             self.changes.commit(seeded)
             LOG.info("change log: %d changes taken from the public day files", len(seeded))
+        season = self.memory.season
+        if self.reader and prefix in season:
+            data = self.host.read(f"{prefix}/{SEASON}")
+            if data is None or hashlib.sha256(data).hexdigest() != season[prefix]:
+                self.memory.season = {key: kept for key, kept in season.items() if key != prefix}
         self._seeded = True
 
     def _darken(self, at: datetime, *, by_hold: bool = False) -> int:
@@ -1766,12 +1778,14 @@ class LivePublisher:
 
     def _keep_season(self, prefix: str) -> None:
         """After an upload: keep the season ledger it was built from, and the digest of the
-        season file under ``prefix`` (which the upload carried, or which was already there)."""
+        season file under ``prefix`` (which the upload carried, or which was already there). A
+        ledger with no day over yet is kept too: it holds the day counting began."""
         if self._season is None:
             return
         self.ledger, digest = self._season
         self.ledger.save(self.state_dir / LEDGER)
-        self.memory.season = {**self.memory.season, prefix: digest}
+        if digest is not None:
+            self.memory.season = {**self.memory.season, prefix: digest}
         self._season = None
 
     def host_refused(
@@ -1881,6 +1895,7 @@ class LivePublisher:
         if self.reader:
             ledger = self.ledger.with_days(finals, through=through)
             season = ledger.season(through=through, directory=self.directory, stamp=stamp)
+            self._season = (ledger, None)
             if season is not None:
                 if self._ids is None:
                     self._ids = edition_ids(self.directory)

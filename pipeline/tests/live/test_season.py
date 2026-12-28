@@ -3,6 +3,7 @@ school once a day under the status its day ended on, by NCES id across directory
 within the school year. Every school, status and day here is SYNTHETIC."""
 
 import json
+import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -517,9 +518,11 @@ def test_a_manual_status_counts_like_any_other(rig: Rig) -> None:
 def test_a_failed_upload_keeps_no_ledger_and_the_next_one_publishes(rig: Rig) -> None:
     publisher = rig.publisher()
     publisher.publish(storm(rig.world), now=MORNING, healthy_share=1.0, edition=equal(MORNING))
+    kept = (rig.state / LEDGER).read_bytes()
+    assert SeasonLedger.load(rig.state / LEDGER) == SeasonLedger(since=DAY)
     rig.host.fail_write = True
     over(rig, publisher)
-    assert not (rig.state / LEDGER).exists()
+    assert (rig.state / LEDGER).read_bytes() == kept  # only the day counting began
     assert rig.season() is None
     rig.host.fail_write = False
     assert f"{SHADOW}/{SEASON}" in over(rig, publisher, OVER + timedelta(minutes=5))
@@ -550,6 +553,53 @@ def test_a_blank_empties_the_season_file_and_the_next_upload_puts_it_back(rig: R
     assert Memory.load(rig.state / "publish.v1-shadow.json").season == {}
     assert f"{SHADOW}/{SEASON}" in over(rig, publisher, OVER + timedelta(minutes=10))
     assert rig.host.file(SEASON) == full
+
+
+def test_a_blank_the_state_does_not_know_of_is_put_back_by_the_next_runs_first_upload(
+    rig: Rig, tmp_path: Path
+) -> None:
+    """A run that starts from the state as it was before the blank (its end push failed, or an
+    older slot was read) remembers the very season file it would write, and the host holds the
+    empty one: it stayed empty until the next day was over, and nobody got a chance meanwhile."""
+    publisher = rig.publisher()
+    publisher.publish(storm(rig.world), now=MORNING, healthy_share=1.0, edition=equal(MORNING))
+    over(rig, publisher)
+    full = rig.host.file(SEASON)
+    before = tmp_path / "before"
+    shutil.copytree(rig.state, before)
+    publisher.blank(now=OVER + timedelta(minutes=5), stamp=None)
+    assert rig.host.file(SEASON) != full
+    shutil.rmtree(rig.state)
+    shutil.copytree(before, rig.state)
+    successor = rig.publisher()
+    assert f"{SHADOW}/{SEASON}" in over(rig, successor, OVER + timedelta(minutes=10))
+    assert rig.host.file(SEASON) == full
+    # and only that once: the same file does not go up again, by this run or the next
+    assert f"{SHADOW}/{SEASON}" not in over(rig, successor, OVER + timedelta(minutes=20))
+    assert f"{SHADOW}/{SEASON}" not in over(rig, rig.publisher(), OVER + timedelta(minutes=30))
+
+
+def test_a_reader_that_lost_all_its_state_fills_a_blanked_season_once_its_first_day_is_over(
+    rig: Rig,
+) -> None:
+    """No school closed that day, and none after: counting begins all the same with the first day
+    not yet over, so the file is not left empty for as long as no school closes."""
+    publisher = rig.publisher()
+    publisher.publish(storm(rig.world), now=MORNING, healthy_share=1.0, edition=equal(MORNING))
+    over(rig, publisher)
+    publisher.blank(now=OVER + timedelta(minutes=5), stamp=None)
+    shutil.rmtree(rig.state)
+    first_day = OVER.date()
+    over(rig, rig.publisher(), OVER + timedelta(minutes=10))
+    blank = rig.season()
+    assert blank is not None
+    assert blank.content_sha256 is None  # no day it counts is over: there is nothing to say yet
+    # another run, the next day
+    assert f"{SHADOW}/{SEASON}" in over(rig, rig.publisher(), OVER + timedelta(days=1))
+    season = rig.season()
+    assert season is not None
+    assert season.content_sha256 is not None
+    assert (season.since, season.through, season.rows()) == (first_day, first_day, {})
 
 
 @dataclass

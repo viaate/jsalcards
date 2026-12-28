@@ -156,10 +156,13 @@ notifications, or moves them, without asking.
   loop keeps the accounts in its memory (never in a file or a cache: they hold
   push keys) for up to 25 minutes, less than the time between two passes, works out who is due from them, and reads those
   accounts again before it sends, so a browser that logged out gets nothing. It reads the
-  public `v1/live/closings.json` first, through GitHub's API, and then `season.json` beside it:
-  a blank (`live blank`, or one after a deploy, docs/live.md) leaves a closings file like a quiet
-  day's, and a `content_sha256` of null in the season file tells the two apart, until the
-  reader's next upload. When they cannot say which schools have a status, the pass reads no
+  public `v1/live/closings.json` first, through GitHub's API, and then, when no list has a
+  school closed in it, `season.json` beside it: a blank (`live blank`, or one after a deploy,
+  docs/live.md) leaves a closings file like a quiet day's, and a `content_sha256` of null in
+  the season file tells the two apart, until the reader's next upload fills it again. A reader
+  that lost all its state in that time fills it once a day is over everywhere (docs/live.md,
+  "The file"), so while no school closes the chances can wait up to a day; the first school a
+  list closes ends that. When they cannot say which schools have a status, the pass reads no
   account, sends nothing and logs nothing as sent; the log says why once
   (`::warning::notify chance: nothing is sent while the closings are not known: the closings
   file did not read (ReadTimeout)`, or `(HTTP 500, server)`, the status with GitHub's reason;

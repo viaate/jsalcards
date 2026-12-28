@@ -398,9 +398,13 @@ class ChanceNotifier:
             return ""
         return f"::warning::notify chance: nothing is sent while the closings are not known: {why}"
 
-    def _emptied(self) -> str | None:
+    def _emptied(self, shown: ClosingsFile) -> str | None:
         """Why a closings file that reads still says nothing (``None``: it does): the live files
-        were blanked, or the season file, the one that tells, did not read."""
+        were blanked, or the season file, the one that tells, did not read. A school that a list
+        closed (no manual row) is in no blanked file, so then the season file is not asked: it
+        can stay empty for a day after the reader filled the closings again (docs/live.md)."""
+        if any(not row.manual for row in shown.closings()):
+            return None
         try:
             return "the live files were blanked" if emptied(self.season()) else None
         except Exception as error:
@@ -443,7 +447,11 @@ class ChanceNotifier:
         except Exception as error:
             unknown = f"did not read ({_unread(error)})"
         # The season file is read last, so a blank that comes between the two is seen.
-        why = self._emptied() if unknown is None else f"the closings file {unknown}"
+        why = (
+            self._emptied(shown)
+            if shown is not None and unknown is None
+            else f"the closings file {unknown}"
+        )
         if why is not None:
             return self._hold(why)
 
