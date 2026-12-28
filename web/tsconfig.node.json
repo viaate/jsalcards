@@ -13,6 +13,7 @@
     "vite.get.config.ts",
     "vite.post.config.ts",
     "vite.join.config.ts",
+    "vite.developers.config.ts",
     "svelte.config.js",
     "eslint.config.js",
     "tools/**/*.ts"

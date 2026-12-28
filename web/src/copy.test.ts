@@ -33,6 +33,9 @@ import { daysOffCopy, howCopy, nextDayCopy } from './copy-how';
 import { supportCopy } from './copy-support';
 import { appPrivacyCopy } from './copy-app-privacy';
 import { joinCopy } from './copy-join';
+import { developersCopy } from './copy-developers';
+import { developersKeysCopy } from './copy-developers-keys';
+import { developersUseCopy } from './copy-developers-use';
 import { legalLinksCopy } from './copy-legal-links';
 import { waitlistCopy } from './copy-waitlist';
 import { oldNames } from './admin/tests/names';
@@ -4672,7 +4675,8 @@ ${aliases}
     // (src/copy-app-privacy.ts), the invite page's (src/copy-join.ts), and the mode switch's
     // (src/copy-modes.ts), Flights mode's (src/copy-flights.ts) and Flights trips' (src/copy-trips.ts),
     // the school pages' and /?near's (src/copy-pages.ts), the owner's post page's (src/copy-post.ts),
-    // and the front page's links' (src/copy-front-links.ts).
+    // the front page's links' (src/copy-front-links.ts), and those of the page for developers
+    // (src/copy-developers.ts), of its keys and of the admin's part of it (src/copy-developers-*.ts).
     expect(scanned.strings).toBe(
       strings.length +
         copyLeaves(chanceCopy).length +
@@ -4694,6 +4698,9 @@ ${aliases}
         copyLeaves(supportCopy).length +
         copyLeaves(appPrivacyCopy).length +
         copyLeaves(joinCopy).length +
+        copyLeaves(developersCopy).length +
+        copyLeaves(developersKeysCopy).length +
+        copyLeaves(developersUseCopy).length +
         copyLeaves(daysOffCopy).length +
         copyLeaves(nextDayCopy).length +
         copyLeaves(modesCopy).length +

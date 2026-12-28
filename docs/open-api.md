@@ -220,7 +220,9 @@ stay in the database and work again when it is on. It is read once per request, 
 
 - every address under `/open/` answers what an unknown one does, byte for byte, and asks no database
   (a test compares them for each route, method and origin);
-- the daily sweep still runs, and deleting an account still takes its keys and counts with it.
+- the daily sweep still runs, and deleting an account still takes its keys and counts with it;
+- the page for developers is not built, nor are the files for whole states: the deploy writes the same
+  site, byte for byte, as without them.
 
 ## Where things are
 
@@ -240,6 +242,32 @@ stay in the database and work again when it is on. It is read once per request, 
 `0009_open.sql` adds three tables: `open_accounts` (one row for each account with a key),
 `open_keys` and `open_days` (the sums of a day). Tests: `api/test/open*.test.ts`, with a made-up
 world in `open-world.ts`.
+
+## The page for developers
+
+`/developers/` on the site says what one can ask, shows an answer of each kind, the limits and the
+rules, and has "Your keys" for whoever is logged in on the map in the same browser. It has no log in
+of its own. The admin also sees "Everyone's use" there, with a button that stops a key.
+
+| File in `web/` | |
+|---|---|
+| `developers.html` | the page; it reads whole without a script |
+| `src/copy-developers.ts` | its words. The numbers come from `plans.ts` |
+| `src/copy-developers-keys.ts`, `-use.ts` | the words of the keys and of the admin's part |
+| `src/developers/` | its script: the keys, and the admin's part in a file of its own |
+| `tools/developers-page.ts` | puts the calls and answers in, from `api/test/open-golden.json` |
+| `vite.developers.config.ts` | a build of its own after the site's, into the same `dist/` |
+
+The map has none of it and links nowhere to it. The build reads the switch from `api/wrangler.toml`
+too: off, it writes nothing, so `/developers/` is an address with nothing at it. To look at it:
+
+```
+cd web && VITE_API_ROOT=https://api.example.org npx vite build --config vite.developers.config.ts --mode show --outDir /tmp/developers
+```
+
+The page prints `https://api.snowlightmap.com` as the API's address (`OPEN_ROOT`). It must not go live
+before that address answers. Its own script asks the Worker where the map asks it (`VITE_API_ROOT`),
+and the page's policy lets it ask nothing else. A key is shown once and kept nowhere in the browser.
 
 ## Keys
 
@@ -306,10 +334,9 @@ Only from our own two hosts. No question ever makes us visit a list.
 - `live/closings.json` on the live host, kept for 60 seconds, then asked for with its `ETag`.
 - `data/files.json` on the site, kept for 5 minutes: it names the directory of the site as it is now.
 - The names: `data/schools/open/...` for one school or district (the site has these already) and
-  `data/schools/states/1/<version>/<state>.json` for a whole state and for `find`. **The build has to
-  write the state files** (`writeStateFiles` in `web/tools/state-files.ts`, called with the same
-  directory and version as the `open` files). Without them a question about a state, and `find`,
-  answer `try_again`; schools and districts work.
+  `data/schools/states/1/<version>/<state>.json` for a whole state and for `find`. The build of the
+  page for developers writes those (`web/tools/state-files.ts`), once the API is on. Without them a
+  question about a state, and `find`, answer `try_again`; schools and districts work.
 
 A row of `closings.json` is a place in the directory and nothing else. So the names and the closings
 must be of one directory, or a closing would get another school's name. If they differ, both are read
@@ -355,16 +382,19 @@ In this order. None of it is done.
    hands every request under `/open/` to the Worker, and one CNAME record.
 2. **The bigger server plan**, or a clear yes to the risk above. It lifts the 10 ms, the requests and
    the rows at once.
-3. **The page for developers and the state files** are on the site, and the terms and the privacy page
-   have their lines about the API.
+3. **The terms and the privacy page** have their lines about the API. The page for developers and the
+   state files are built and come with the switch. If its words are to be found, link to it from the
+   site's own pages and add it to the sitemap: neither is done.
 4. **Whether each kind of list may be given out this way** is settled. Showing closings on a map and
    giving them out are two things. A kind that may not go out has its switch in `plans.ts`, and that
    switch only works once the published rows say which kind they are (`ROWS_HAVE_KINDS`).
 5. Migration 0009 runs with the deploy by itself.
 6. `docs/notify.md`, "Free plan use": add the API's 4,500 rows. The 1,500 accounts that just fit there
    do not fit beside it.
-7. `OPEN_API = "on"`, push. Make a key; ask for one school, one district, one state and one name; look
-   at the rows in Cloudflare.
+7. `OPEN_API = "on"`, push. The Worker and the site deploy apart, so a whole state and `find` can answer
+   `try_again` for some minutes, not counted. Look at `/developers/`: its step in the deploy
+   (`preview.yml`) does not stop the site when it fails, it only leaves the page out. Make a key; ask
+   for one school, one district, one state and one name; look at the rows in Cloudflare.
 8. In the first storm, look at CPU, requests and the day's sums.
 
 ## A paid plan, later

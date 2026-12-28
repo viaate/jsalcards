@@ -14,6 +14,7 @@
     "build:get": "vite build --config vite.get.config.ts",
     "build:post": "vite build --config vite.post.config.ts",
     "build:join": "vite build --config vite.join.config.ts",
+    "build:developers": "vite build --config vite.developers.config.ts",
     "preview": "vite preview",
     "stage": "node scripts/stage-data.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p tsconfig.node.json && tsc -p tsconfig.e2e.json && tsc -p video/tsconfig.json",
