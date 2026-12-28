@@ -3720,8 +3720,10 @@ today outshines them.
 - *Where dots lie one on the other* the site keeps the brighter, and this engine would add them up: the middle of a big city
   came out four times as bright as on the site. So a dot is whole and in the color its strength gives on the land
   (`#404040` at zoom 6 at night), where the site's is see-through: a crowd of them is as bright as one, and no brighter.
-  Only from zoom 5 to 5.25 it is see-through too, so nothing comes all at once over water. By day a dot alone is a
-  little darker than the site's.
+  Only from zoom 5 to 5.25 it is see-through too, so nothing comes all at once over water. By day the site lays a dot on
+  white and keeps the darker of that and the map, so there it shows only from zoom 5.3 and is lighter than one laid on the
+  land; the app's has that color (`#d0d2d4` at zoom 6). Laid on the land, as it was, a city's middle was 2.7 times as strong
+  as the site's at zoom 5.5.
 - *Where schools share a place* there is one dot (`SchoolPoints.places`): 118,211 schools stood at 109,861 places in Dec 2026.
 - *How many the engine can draw*: of a tile with 50,000 dots it drew the first 33,000, and whole states were empty (on a Mac's
   simulator; no phone was asked). The fullest tile at zoom 5, where the dots begin, holds 19,416 of the real places, and one
