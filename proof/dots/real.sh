@@ -5,24 +5,31 @@ set +e
 say() { echo "[$SECONDS s] $*" | tee -a "$OUT_DIR/said.txt"; }  # here too: a Mac has a program of that name
 HOME_VIEW="36.794105,-95.858,2.291106"
 # Made-up lights alone on the map, and marked on every picture: TEST LIGHTS, NOT REAL.
-LONE=$(
+# (Functions and not one long $(...): a Mac's own bash takes the first ")" of a case for that one's end.)
+lone_sights() {
+  local z at
   for z in 2.29 3 4 5 5.5 6 7; do
-    at="39.5,-98.5,$z"; [ $z = 2.29 ] && at="39.0,-98.0,2.291106"
+    at="39.5,-98.5,$z"
+    if [ "$z" = 2.29 ]; then at="39.0,-98.0,2.291106"; fi
     printf 'lone-%s:%s:lone+bare/' "$z" "$at"
-    case $z in 6|7) ;; *) printf 'lone-%s-before:%s:lone+bare+before/' "$z" "$at" ;; esac
+    if [ "$z" != 6 ] && [ "$z" != 7 ]; then printf 'lone-%s-before:%s:lone+bare+before/' "$z" "$at"; fi
     printf 'empty-%s:%s:none+bare/' "$z" "$at"
   done
-)
-STORM=$(
-  for one in "z2.29 $HOME_VIEW" "z2.7 38,-90,2.7" "z3 40.3,-81,3" "z3.5 40.3,-81,3.5" "z4 40.3,-81,4" "z4.5 40.3,-80,4.5" "z5 40.4,-79,5" \
-    "z5.5 40.4,-78.6,5.5" "z6 40.3,-78.4,6" "z7 40.4,-79.9,7"; do
-    name=${one% *}; at=${one#* }
+}
+storm_sights() {
+  local one name at
+  for one in "z2.29 $HOME_VIEW both none chances before" "z2.7 38,-90,2.7" "z3 40.3,-81,3 both none chances" "z3.5 40.3,-81,3.5" "z4 40.3,-81,4 both none chances before" \
+    "z4.5 40.3,-80,4.5" "z5 40.4,-79,5 both none chances" "z5.5 40.4,-78.6,5.5 both none chances" "z6 40.3,-78.4,6 chances" "z7 40.4,-79.9,7"; do
+    name=${one%% *}; one=${one#* }; at=${one%% *}
     printf 'storm-%s:%s:storm/' "$name" "$at"
-    case $name in z2.29|z3|z4|z5|z5.5) printf 'storm-%s-before:%s:storm+before/none-%s:%s:none/' "$name" "$at" "$name" "$at" ;; esac
-    case $name in z2.29|z3|z4|z5|z5.5|z6) printf 'chances-%s:%s:chances/' "$name" "$at" ;; esac
-    case $name in z2.29|z4) printf 'chances-%s-before:%s:chances+before/' "$name" "$at" ;; esac
+    if [[ "$one" == *both* ]]; then printf 'storm-%s-before:%s:storm+before/' "$name" "$at"; fi
+    if [[ "$one" == *none* ]]; then printf 'none-%s:%s:none/' "$name" "$at"; fi
+    if [[ "$one" == *chances* ]]; then printf 'chances-%s:%s:chances/' "$name" "$at"; fi
+    if [[ "$one" == *before* ]]; then printf 'chances-%s-before:%s:chances+before/' "$name" "$at"; fi
   done
-)
+}
+LONE=$(lone_sights)
+STORM=$(storm_sights)
 # Hair by hair round the zooms where one setting goes over to the next.
 FINE=$(for z in 2.97 3.03 3.97 4.03 4.75 4.97 5.03 5.15 5.25 5.4 5.6 5.75 5.9 5.97 6.03; do printf 'fine-%s:40.4,-79,%s:storm/' "$z" "$z"; done)
 PACE="pace:12:storm/pace:12:storm+before/pace:12:storm/pace:12:storm+before/pace:12:chances/pace:12:chances+before/pace:12:none/"
