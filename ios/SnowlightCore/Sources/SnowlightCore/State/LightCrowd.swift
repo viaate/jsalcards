@@ -68,3 +68,24 @@ enum LightCrowd {
         }
     }
 }
+
+// The try's alone (Tour/TourSights.swift): the groups the app draws, of lists by what the styles color them by.
+extension MapLive {
+    public static func tried(_ lists: [[MapPlace]]) -> [Drawn] {
+        var made = MapLive.empty
+        made.chances = [ChanceStep.some, .more, .most].enumerated().compactMap { at, step in
+            lists[4 + at].isEmpty ? nil : Chances(step: step, places: lists[4 + at], schools: [])
+        }
+        let order: [ClosingStatus] = [.earlyDismissal, .remote, .delayed, .closed]
+        return made.lighting(order.compactMap { status in
+            lists[status.rawValue].isEmpty ? nil : Lights(status: lightKey(status), places: lists[status.rawValue], schools: [])
+        }).drawn
+    }
+}
+
+extension SchoolPoints {
+    /// Every school's place, two at one place both.
+    public var each: [MapPlace] {
+        longitudes.indices.compactMap { place(of: $0) }
+    }
+}

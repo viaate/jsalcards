@@ -1,22 +1,31 @@
 # The app as it is on the site's real files (a part of the script proof/dots/run.sh puts together; Tour/TourSights.swift is
-# the app's side): the map with no school picked, so with no panel over it, at one place and zoom after the other.
+# the app's side): the map with no school picked, so with no panel over it, at one place and zoom after the other, under
+# made-up lights.
 set +e
 say() { echo "[$SECONDS s] $*" | tee -a "$OUT_DIR/said.txt"; }  # here too: a Mac has a program of that name
-NY="40.71,-74.01"; CHICAGO="41.88,-87.63"; BUFFALO="42.89,-78.88"
-both() { printf '%s:%s/%s-bare:%s:bare/' "$1" "$2" "$1" "$2"; }  # both <name> <camera>: with the plain dots and without
-MAIN=$(
-  both country home
-  for z in 5 5.25 5.5 6 6.5 7 8 9 9.5 10; do both "new-york-$z" "$NY,$z"; done
-  for z in 6 7 9; do both "chicago-$z" "$CHICAGO,$z"; done
-  both buffalo-7 "$BUFFALO,7"
-)
-FINE=$(
-  for z in 4.9 5.05 5.1 5.15 5.2 5.3 5.35 5.4 5.45 5.6 5.75 5.9 5.97 6.03 6.1 6.25 6.75 6.97 7.03 7.5 7.97 8.03 8.5 8.97 9.03 9.1 9.15 9.2 9.25 9.3 9.4 9.45 9.55; do
-    printf 'fine-%s:%s/' "$z" "$NY,$z"
+HOME_VIEW="36.794105,-95.858,2.291106"
+# Made-up lights alone on the map, and marked on every picture: TEST LIGHTS, NOT REAL.
+LONE=$(
+  for z in 2.29 3 4 5 5.5 6 7; do
+    at="39.5,-98.5,$z"; [ $z = 2.29 ] && at="39.0,-98.0,2.291106"
+    printf 'lone-%s:%s:lone+bare/' "$z" "$at"
+    case $z in 6|7) ;; *) printf 'lone-%s-before:%s:lone+bare+before/' "$z" "$at" ;; esac
+    printf 'empty-%s:%s:none+bare/' "$z" "$at"
   done
 )
-# Last of all, and marked on the picture: made-up lights over the plain dots.
-LIT=$(for z in 5.5 6 7 8 9 9.5 10; do printf 'lit-%s:%s:lit/' "$z" "$NY,$z"; done)
+STORM=$(
+  for one in "z2.29 $HOME_VIEW" "z2.7 38,-90,2.7" "z3 40.3,-81,3" "z3.5 40.3,-81,3.5" "z4 40.3,-81,4" "z4.5 40.3,-80,4.5" "z5 40.4,-79,5" \
+    "z5.5 40.4,-78.6,5.5" "z6 40.3,-78.4,6" "z7 40.4,-79.9,7"; do
+    name=${one% *}; at=${one#* }
+    printf 'storm-%s:%s:storm/' "$name" "$at"
+    case $name in z2.29|z3|z4|z5|z5.5) printf 'storm-%s-before:%s:storm+before/none-%s:%s:none/' "$name" "$at" "$name" "$at" ;; esac
+    case $name in z2.29|z3|z4|z5|z5.5|z6) printf 'chances-%s:%s:chances/' "$name" "$at" ;; esac
+    case $name in z2.29|z4) printf 'chances-%s-before:%s:chances+before/' "$name" "$at" ;; esac
+  done
+)
+# Hair by hair round the zooms where one setting goes over to the next.
+FINE=$(for z in 2.97 3.03 3.97 4.03 4.75 4.97 5.03 5.15 5.25 5.4 5.6 5.75 5.9 5.97 6.03; do printf 'fine-%s:40.4,-79,%s:storm/' "$z" "$z"; done)
+PACE="pace:12:storm/pace:12:storm+before/pace:12:storm/pace:12:storm+before/pace:12:chances/pace:12:chances+before/pace:12:none/"
 snap() {  # snap <file>: until two in a row are the same
   local again=0
   xcrun simctl io "$UDID" screenshot --type=png "$1" > /dev/null 2>&1
@@ -69,13 +78,8 @@ sights() {  # sights <dark|light> <list>
     fi
     n=$((n + 1))
   done
-  grep -E "every school's dot is on the map|the dots' layer" "$LOGS/real-$look.err" | tee -a "$OUT_DIR/said.txt"
+  cp "$dir"/pace-*.txt "$OUT_DIR/film/" 2>/dev/null
   say "$look: $n sights"
 }
-sights dark "${MAIN}film:36/${FINE}${LIT}"
-sights light "${MAIN}film:36/${FINE}${LIT}"
-if command -v ffmpeg > /dev/null 2>&1; then
-  ffmpeg -v error -y -i "$OUT_DIR/film/dark.mov" -vf "fps=1/3" "$OUT_DIR/film/dark-%02d.png" && say "the film is cut into $(ls "$OUT_DIR/film" | grep -c png) pictures"
-else
-  say "no ffmpeg here: the film is uploaded whole"
-fi
+sights dark "${LONE}${STORM}${FINE}film:40:storm/${PACE}"
+sights light "${LONE}${STORM}${FINE}"

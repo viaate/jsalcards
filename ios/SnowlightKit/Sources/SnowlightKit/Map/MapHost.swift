@@ -1180,7 +1180,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             #if DEBUG
             if self?.isPictured == true {
                 Tour.noteMapDots()
-                TourSights.dotsArePut(on: self?.map)
+                TourSights.dotsArePut(points, on: self?.map)
             }
             #endif
         }
@@ -1233,10 +1233,15 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         guard let source = liveSource(MapNames.lights) else {
             return
         }
+        #if DEBUG
+        guard !MainActor.assumeIsolated({ TourSights.holdsLights }) else {
+            return
+        }
+        #endif
         source.shape = MLNShapeCollectionFeature(shapes: live.drawn.map { MapHostWatch.lights($0) })
     }
 
-    private static func lights(_ group: MapLive.Drawn) -> MLNPointCollectionFeature {
+    static func lights(_ group: MapLive.Drawn) -> MLNPointCollectionFeature {
         let spots: [CLLocationCoordinate2D] = group.places.map { place in
             CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
         }
