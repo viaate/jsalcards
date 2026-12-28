@@ -46,6 +46,14 @@ pull the panel, on the open Duo; afterwards the arrow must still come and go.
    README's list of open points, so that nobody takes those points for proven.
 6. Then the install: as soon as 1 to 4 are done and the phone can be reached, no need to wait for January 2. Tell the main chat when it is on, with the day and time it stops opening.
 
+**11:45Z Dec 28: take `side/onescreen` at 9d8d2a894bb81d4022a076287a431c4d3cc429ea in place of e8680942 (three small commits on top of it; the order of 06:10Z below stays as it is).**
+- A GitHub Mac has built it (Xcode 27, Debug, the simulator's iPhone 17 Pro on iOS 27.2) and its map was laid beside the website's at 14 places, light and dark. So step 3's "never compiled on a Mac" is settled for
+  the app and for tools/pixels.swift; your own build stays the gate, with the one screen in it.
+- What the three commits change: only the look of the plain dots between zoom 5 and 9 (Styles/*.json, export-style.mjs row 7, README). By day they came in too strong, by night too small; now a city's middle has the
+  website's light to within a twentieth by night. If the Styles files conflict: `node ios/tools/export-style.mjs`, then `--check`.
+- Expect this from tools/pixels.swift on iOS 27: every dot, land, coast and border point holds, four points on the tab bar's glass don't (they were measured on iOS 26). Those four are not the dots.
+- The least smooth spot is just past zoom 9, where the archive's dots arrive: look there on the phone.
+
 **06:10Z Dec 28: the change below (no plain dots far out) is ready. `side/onescreen` is now e8680942882c6fa666db31252d5d3b32eed933c1, three commits on 869c712cd. This is the next job:**
 1. Fetch it and merge it into side/mac-app. If Styles/dark.json or light.json conflicts, take either side and run `node ios/tools/export-style.mjs`; then `--check`, `node ios/tools/check-ios.mjs` and the core tests.
 2. `MapDots`, `points.dots` and MapNames' `dotsFrom`, `dotsTo`, `dotsPlaces` are gone: where your code still names them, use `points.places`. A tour page that waits for the dots over the whole
