@@ -7,8 +7,10 @@
 //
 // - The word sits 8 below the name, 3 left of the content's edge, in `closedHero`, or the
 //   status's own ink (H:21-22, D2:72-73; MySchool/StatusLook.swift).
-//   The weather beside it in the draft is left out: the app has no weather (RD-3); the row
-//   keeps the word's 66 point line box, so nothing else moves. "Early dismissal" is wider than
+//   Beside it, in the middle of the word's 66 point line box and at the column's end, stands what is
+//   outside now, for a status of today, or what was forecast for the day (MySchool/WeatherBlock.swift; the renders), so nothing moves where there is none
+//   or where it comes later. The two are 12 apart at least; where the word leaves less, as "Delayed" may
+//   and the largest text sizes do, the forecast goes under the day. "Early dismissal" is wider than
 //   the column, so its two words stand one under the other, each in its 66 point line box, as D2
 //   draws it: the line box is lower than the font, and a text that wraps by itself would set
 //   its lines at the font's own height. Where the two fit on one line, they stand on one.
@@ -21,8 +23,9 @@
 //   measured on the approved pictures). The clock is the draft's own glyph, a decorative
 //   image, so VoiceOver never reads a name for it.
 // - The details line, when there is one, sits 6 below the day row, the content's full
-//   width, in `ink2`, wrapping if it must (H:33): from route step 13 the rest of the site's note
-//   first ("Confirmed by our team · Winter storm", sheet D's D8 in its details form,
+//   width, in `ink2`, wrapping if it must (H:33): the day's snow first, "5 to 8 in of snow forecast today.",
+//   where what is outside now has its place beside the word; from route step 13 the rest of the site's note
+//   first ("Checked by Snowlight · Winter storm", sheet D's D8 in its details form,
 //   d8b-full-details-light.html), then, on a line of its own, the details the school posted.
 //
 // At the largest text sizes, which the draft does not draw (lead ruling R24, Apple's own
@@ -39,8 +42,9 @@
 //   wide as the column. At the standard size every one of them fits, and nothing changes.
 //
 // VoiceOver reads the whole block as one element: the site's own line for the status
-// ("Closed today", the model's `spoken`) in place of the word, then the fact line, the day,
-// Posted, the note and the details (M1 6.1).
+// ("Closed today", the model's `spoken`) in place of the word, then the forecast, where it stands
+// beside it, the fact line, the day, Posted, the forecast, where it stands under them, the note and the
+// details (M1 6.1).
 
 import SnowlightCore
 import SwiftUI
@@ -50,9 +54,64 @@ struct StatusBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            word
-                .foregroundStyle(Color.token(posted.status.wordToken))
-                .padding(.leading, CGFloat(Bands.length(Band.statusLeading)))
+            if let weather = posted.weather {
+                ViewThatFits(in: Axis.Set.horizontal) {
+                    beside(weather, isShort: false)
+                    if weather.short != nil {
+                        beside(weather, isShort: true)
+                    }
+                    under(weather)
+                }
+            } else {
+                inked(word)
+                day
+            }
+            GreyLines(forecast: posted.forecast, first: posted.note, second: posted.details)
+        }
+        .padding(.top, CGFloat(Bands.length(Band.heroGap)))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The word with the forecast at its right, and the day under them. Only the first row says how much
+    /// room this needs: the day's own lines wrap in whatever there is.
+    private func beside(_ weather: MySchoolModel.Weather, isShort: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 0) {
+                inked(
+                    ShownLabel(posted.word)
+                        .typeStyle(.statusWord)
+                        .fixedSize()
+                        .accessibilityLabel(posted.spoken.text)
+                )
+                Spacer(minLength: CGFloat(ClosedBands.weatherRoom))
+                WeatherBlock(weather: weather, isBeside: true, isShort: isShort)
+                    .fixedSize()
+            }
+            day
+                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The word alone, the day under it, and the forecast under that.
+    private func under(_ weather: MySchoolModel.Weather) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            inked(word)
+            day
+            WeatherBlock(weather: weather, isBeside: false)
+                .padding(.top, CGFloat(Bands.length(Band.dayGap)))
+        }
+    }
+
+    /// The word in its color, at its place.
+    private func inked<Word: View>(_ drawn: Word) -> some View {
+        drawn
+            .foregroundStyle(Color.token(posted.status.wordToken))
+            .padding(.leading, CGFloat(Bands.length(Band.statusLeading)))
+    }
+
+    /// What is known of a late start or an early dismissal, then the day and when it was posted.
+    private var day: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if let fact = posted.fact {
                 ShownLabel(fact)
                     .typeStyle(.day)
@@ -62,10 +121,7 @@ struct StatusBlock: View {
             }
             DayRow(day: posted.day, posted: posted.posted)
                 .padding(.top, CGFloat(Bands.length(Band.dayGap)))
-            GreyLines(first: posted.note, second: posted.details)
         }
-        .padding(.top, CGFloat(Bands.length(Band.heroGap)))
-        .accessibilityElement(children: .combine)
     }
 
     /// The status word: one text, or the two words of "Early dismissal" one under the other
@@ -82,10 +138,10 @@ struct StatusBlock: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(words.indices, id: \.self) { index in
                         if index == 0 {
-                            StatusBlock.whole(words[index])
+                            whole(words[index])
                                 .accessibilityLabel(posted.spoken.text)
                         } else {
-                            StatusBlock.whole(words[index])
+                            whole(words[index])
                                 .accessibilityHidden(true)
                         }
                     }
@@ -93,15 +149,17 @@ struct StatusBlock: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
         } else {
-            StatusBlock.whole(posted.word)
+            whole(posted.word)
                 .accessibilityLabel(posted.spoken.text)
         }
     }
 
     /// One word in the big word's type, on one line and never broken inside itself (R24): where
     /// the reader's text size makes it wider than the column, it is drawn as wide as the column.
-    private static func whole(_ word: ShownText) -> some View {
-        ShownLabel(word)
+    /// Its last letter is kept from the cut its close letters would give it; "Closed" ends in a straight one,
+    /// which loses nothing, and stays as it was approved.
+    private func whole(_ word: ShownText) -> some View {
+        ShownLabel(posted.status == .closed ? word : word.whole)
             .typeStyle(.statusWord)
             .lineLimit(1)
             .minimumScaleFactor(0.5)

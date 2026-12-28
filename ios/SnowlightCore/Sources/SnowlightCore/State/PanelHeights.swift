@@ -15,7 +15,8 @@
 //
 // On a phone, My School's and Call it's panel is the window's own scroll view from its drawn rest
 // up (Panel/PanelStage.swift): there the content's scroll is what lifts it, and only where that
-// scroll comes to a stop is decided here (`landing`).
+// scroll comes to a stop is decided here (`landing`), and where the page itself scrolls to when a tap has
+// brought something that would stand under the tab bar (`showing`).
 
 /// The places of one panel's top edge, from the window's top.
 public struct PanelHeights: Equatable, Sendable {
@@ -159,5 +160,16 @@ public struct PanelHeights: Equatable, Sendable {
             return 0
         }
         return top
+    }
+
+    /// How far a page is to be scrolled for what ends `foot` points down it to stand whole over the window's foot, `room`
+    /// points down: nil where it does already, with the page `scrolled` as it is. A panel at its rest then goes up to the
+    /// top of the screen, `top` as in `landing`, and to no place between.
+    public static func showing(foot: Double, room: Double, scrolled: Double, top: Double) -> Double? {
+        let least = foot - room
+        guard least.isFinite, least - max(0, scrolled) > 0.5 else {
+            return nil
+        }
+        return max(least, top)
     }
 }

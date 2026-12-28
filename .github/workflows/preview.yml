@@ -317,6 +317,17 @@ jobs:
           VITE_WAITLIST_CONFIRM: ${{ vars.WAITLIST_CONFIRM || 'off' }}
           VITE_WAITLIST_HEADLINE: ${{ vars.WAITLIST_HEADLINE }}
           VITE_WAITLIST_CONTACT: ${{ vars.WAITLIST_CONTACT }}
+      # Then the page an invite to a group of friends in the iPhone app opens, /join/
+      # (web/vite.join.config.ts): a build of its own into the same dist/ too. Its way to the App
+      # Store shows once the repository variable APP_STORE_URL names the app's page there.
+      - if: steps.pages.outcome == 'success'
+        working-directory: web
+        run: |
+          npx vite build --config vite.join.config.ts --base="${BASE_PATH}/"
+          test -f dist/join/index.html
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          VITE_APP_STORE_URL: ${{ vars.APP_STORE_URL }}
       # The build carries the staged directory, its edition, school tiles and search index, or it is not published.
       - if: steps.pages.outcome == 'success'
         working-directory: web

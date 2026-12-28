@@ -15,6 +15,9 @@ import Foundation
 // Closings posted for a day after the one shown are quiet rings on the site
 // (map/later-rings.ts). The drawing has none, so they are not drawn here.
 //
+// Where nothing was read, or nothing new can be, one line in the day's place says so (`linePill`; lead, Dec 25,
+// 2026): a map with no light must never be taken for a day on which no school is closed.
+//
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
 /// What the map's live model is made from.
@@ -30,10 +33,15 @@ public struct MapLiveInput: Sendable {
     let online: Bool
     /// How long the app has held the closings file, in milliseconds.
     let heldMs: Int64
+    /// Whether this launch's first reads of the live files have ended.
+    let settled: Bool
+    /// Whether what the lights are made from could not be read: the schools' places, or the live files the last
+    /// time they were asked for (`LiveRun.isCut`).
+    let isCut: Bool
 
     /// `zone` is the phone's zone as the bytes of its name (the kit's DeviceClock).
     public init(closings: ClosingsFile?, predictions: PredictionsFile?, points: SchoolPoints?, record: SchoolRecord?,
-                zone: Data, now: Int64, online: Bool, heldMs: Int64) {
+                zone: Data, now: Int64, online: Bool, heldMs: Int64, settled: Bool = false, isCut: Bool = false) {
         self.closings = closings
         self.predictions = predictions
         self.points = points
@@ -42,6 +50,8 @@ public struct MapLiveInput: Sendable {
         self.now = now
         self.online = online
         self.heldMs = heldMs
+        self.settled = settled
+        self.isCut = isCut
     }
 }
 
@@ -49,18 +59,45 @@ public struct MapLiveInput: Sendable {
 public struct MapLive: Equatable, Sendable {
     /// The lit schools, status by status, in the order they are drawn: the last over the
     /// others (closed over delayed over remote over early, as the site's lights rank).
-    public let lights: [Lights]
+    public private(set) var lights: [Lights]
+    /// The schools with a chance of no school tomorrow, on the map that shows those (Screens/MapChance.swift); drawn
+    /// under the lights.
+    public var chances: [Chances] = []
     /// The day pill; nil while there is nothing true to say in it.
-    public let pill: Pill?
+    public private(set) var pill: Pill?
     /// The key under the map.
-    public let key: Key
+    public internal(set) var key: Key
     /// The chosen school's place and its light, or nil where it is not known.
-    public let school: School?
+    public internal(set) var school: School?
+    /// What the map of tomorrow's chances says beside the chosen school's name; nil on the map of the closings.
+    var tomorrow: Tomorrow?
     /// The directory the lights' schools are of; nil until the schools' places are had.
     let directory: DirectoryStamp?
     /// The next instant the model changes with no new file: a clock's 3:30 PM or midnight, or
     /// the moment the closings file stops being called live; nil where there is none.
     public let nextChange: Int64?
+    /// Whether a file the lights need is still to come: the closings, or the schools' places.
+    public var waits: Bool = false
+    /// What stands in the pill's place once the lights have waited for 8 s. Never on a phone that is on no
+    /// network: there the pill itself says so at once (`linePill`).
+    public var slow: ShownText? {
+        return waits ? AppWords.stillLoading : nil
+    }
+
+    /// The chip beside the chosen school's name on the map of tomorrow's chances, and the day it is of.
+    struct Tomorrow: Equatable, Sendable {
+        var chip: ShownText?
+        var form = MySchoolModel.CalloutForm.unlit
+        var day: MySchoolModel.CalloutDay?
+    }
+
+    /// My School's callout as it stands on this map: its chip is of the day the map shows.
+    public func name(_ callout: MySchoolModel.Callout) -> MySchoolModel.Callout {
+        guard let said = tomorrow else {
+            return callout
+        }
+        return MySchoolModel.Callout(name: callout.name, chip: said.chip, form: said.form, day: said.day, school: callout.school)
+    }
 
     /// The schools of one status.
     public struct Lights: Equatable, Sendable {
@@ -88,6 +125,21 @@ public struct MapLive: Equatable, Sendable {
         public let label: ShownText
         /// Closed, Delayed, Remote, Early.
         public let items: [Item]
+        /// "No closings on the map now.", where the files are read and light no school; nil elsewhere.
+        public var none: ShownText? = nil
+        /// What the lights of the map of tomorrow's chances mean; nil on the map of the closings.
+        public var chances: Chances? = nil
+
+        /// "Chance of no school", then each step's mark and what it begins at: "10%+".
+        public struct Chances: Equatable, Sendable {
+            public let title: ShownText
+            public let steps: [Step]
+
+            public struct Step: Equatable, Sendable {
+                public let step: ChanceStep
+                public let name: ShownText
+            }
+        }
 
         public struct Item: Equatable, Sendable {
             public let status: StatusKey
@@ -102,28 +154,69 @@ public struct MapLive: Equatable, Sendable {
 
     /// The chosen school on the map.
     public struct School: Equatable, Sendable {
+        let id: String
         /// Its position in the directory.
         let index: Int
         public let place: MapPlace
         /// Its light's status, or nil where it has none.
         public let status: StatusKey?
+
+        /// The same with another light, or none.
+        func lit(_ status: StatusKey?) -> School {
+            return School(id: id, index: index, place: place, status: status)
+        }
+    }
+
+    /// The same map with another pill, and with other lights.
+    func saying(_ next: Pill?) -> MapLive {
+        var made = self
+        made.pill = next
+        return made
+    }
+
+    func lighting(_ next: [Lights]) -> MapLive {
+        var made = self
+        made.lights = next
+        return made
     }
 
     /// The map with no live file yet: no light, no pill, the key's names alone.
-    public static let empty: MapLive = MapLive(lights: [], pill: nil, key: mapKey(nil), school: nil, directory: nil, nextChange: nil)
+    public static let empty: MapLive = MapLive(lights: [], pill: nil, key: mapKey(nil), school: nil, directory: nil, nextChange: nil, waits: true)
 }
 
-/// The words of the two buttons over the map, and the credit the second one opens. They are the
+/// The words of the buttons over the map, the menu the first one opens and the credit the last one does. They are the
 /// same whatever the live files say.
 public struct MapControls: Equatable, Sendable {
-    /// The locate button's VoiceOver label: the site's `copy.map.locate`.
+    /// The locate button's VoiceOver label: the site's `copy.map.locate`, or with no school on the map, when the
+    /// button goes back to the whole country, that.
     public let locate: ShownText
     /// The credit button's VoiceOver label: the site's `copy.map.attribution`.
     public let creditButton: ShownText
     /// Whose map data is drawn.
     public let credit: MapCredit
+    /// The layers button's VoiceOver label, and its menu's words.
+    public var layers: ShownText {
+        return AppWords.mapLayers
+    }
+
+    public func layer(_ layer: MapLayer) -> ShownText {
+        switch layer {
+        case .closings:
+            return AppWords.closingsToday
+        case .chance:
+            return AppWords.chanceForTomorrow
+        }
+    }
+
+    public var roads: ShownText {
+        return AppWords.roads
+    }
 
     public static let standard: MapControls = MapControls(locate: SiteWords.mapLocate, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
+    /// The same on the map behind My School and Call it, whose one button is there once a hand has moved it.
+    public static let behind: MapControls = MapControls(locate: AppWords.backToSchool, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
+    /// The same with no school on the map.
+    public static let country: MapControls = MapControls(locate: AppWords.wholeCountry, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
 }
 
 /// The schools the map lights now (closings.ts `Lit`), and whether each lit or listed school
@@ -236,7 +329,7 @@ func mapZones(_ told: ToldZones, unzoned: Bool) -> (all: [String?], named: [Stri
 }
 
 /// A light's status, as a view may know it.
-private func lightKey(_ status: ClosingStatus) -> StatusKey {
+func lightKey(_ status: ClosingStatus) -> StatusKey {
     switch status {
     case .closed:
         return StatusKey.closed
@@ -250,7 +343,7 @@ private func lightKey(_ status: ClosingStatus) -> StatusKey {
 }
 
 /// The key for these counts (`countStatuses`), or with none of them.
-private func mapKey(_ counts: [Int]?) -> MapLive.Key {
+func mapKey(_ counts: [Int]?) -> MapLive.Key {
     let statuses: [(status: ClosingStatus, name: ShownText)] = [
         (ClosingStatus.closed, SiteWords.statusClosed),
         (ClosingStatus.delayed, SiteWords.statusDelayed),
@@ -285,6 +378,27 @@ private func mapPill(_ closings: ClosingsFile, days: [ShownDay], input: MapLiveI
     return MapLive.Pill(live: live, day: day, update: update, updateAfterDay: day == nil ? nil : update.map { AppFormat.afterDot($0) })
 }
 
+/// The pill as it is shown: the day's, or where that would leave a map with no light unexplained, one line in its
+/// place. While the first reads are on their way, nothing: that is no answer yet.
+private func linePill(_ pill: MapLive.Pill?, isDark: Bool, input: MapLiveInput) -> MapLive.Pill? {
+    func line(_ words: ShownText) -> MapLive.Pill {
+        return MapLive.Pill(live: false, day: words, update: nil, updateAfterDay: nil)
+    }
+    if let pill = pill {
+        guard isDark, !pill.live else {
+            return pill
+        }
+        if !input.online {
+            return line(AppWords.youreOffline)
+        }
+        return input.isCut ? line(AppWords.cantReach) : pill
+    }
+    if !input.online {
+        return line(AppWords.youreOffline)
+    }
+    return input.settled && input.isCut ? line(AppWords.cantReach) : nil
+}
+
 /// The map's live model for an input.
 public func mapLive(_ input: MapLiveInput) -> MapLive {
     let now = input.now
@@ -306,11 +420,11 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if let record = input.record, let held = input.points, sameStamp(held.directory, record.directory), let place = held.place(of: record.index) {
         let zone = schoolZone(told, school: record.index, district: record.district?.index ?? -1, lon: place.lon, lat: place.lat)
         let status = litStatus(input.closings, directory: record.directory, school: record.index, zone: zone, now: now)
-        school = MapLive.School(index: record.index, place: place, status: status.map(lightKey))
+        school = MapLive.School(id: record.id, index: record.index, place: place, status: status.map(lightKey))
     }
 
     guard let closings = input.closings else {
-        return MapLive(lights: [], pill: nil, key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: nil)
+        return MapLive(lights: [], pill: linePill(nil, isDark: true, input: input), key: mapKey(nil), school: school, directory: input.points?.directory, nextChange: nil, waits: true)
     }
 
     // The days the map shows, and whether the file is shown over them.
@@ -345,14 +459,9 @@ public func mapLive(_ input: MapLiveInput) -> MapLive {
     if let pill = pill, pill.live {
         next = earlier(next, liveEnds(generatedAt: closings.generatedAtMs, heldMs: input.heldMs, now: now))
     }
-    return MapLive(lights: groups, pill: pill, key: mapKey(lit.counts), school: school, directory: input.points?.directory, nextChange: next)
-}
-
-/// The moment a file called live stops being called so, one millisecond on, as the site's
-/// UpdateTime sets its timers: twenty minutes after it was made, or after the app took it,
-/// whichever comes first.
-private func liveEnds(generatedAt: Int64, heldMs: Int64, now: Int64) -> Int64 {
-    let byHold = now + max(0, liveFreshMs - heldMs) + 1
-    let byAge = generatedAt + liveFreshMs + 1
-    return byAge > now ? min(byHold, byAge) : byHold
+    var key = mapKey(lit.counts)
+    if points != nil, pill?.live == true, groups.isEmpty {
+        key.none = AppWords.noClosingsNow
+    }
+    return MapLive(lights: groups, pill: linePill(pill, isDark: groups.isEmpty, input: input), key: key, school: school, directory: input.points?.directory, nextChange: next, waits: lights && points == nil)
 }

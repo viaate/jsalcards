@@ -140,6 +140,26 @@ function failedRequests(page: Page): string[] {
 }
 
 /**
+ * Answers every request of `page` to OpenFreeMap itself, with streets that have nothing in them: a
+ * test that counts what failed counts what it failed itself, whatever that server does meanwhile.
+ * (The streets as they are drawn are e2e/city-zoom.spec.ts's and e2e/us-only.spec.ts's.)
+ */
+async function ownStreets(page: Page): Promise<void> {
+  const host = 'https://tiles.openfreemap.org/';
+  await page.route(`${host}**`, async (route) => {
+    const isTile = route.request().url().endsWith('.pbf');
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Content-Type': isTile ? 'application/x-protobuf' : 'application/json',
+      },
+      body: isTile ? '' : JSON.stringify({ tiles: [`${host}own/{z}/{x}/{y}.pbf`] }),
+    });
+  });
+}
+
+/**
  * `error`, a wait on `page` that failed, with what the page itself shows of why: whether it has
  * a panel at all, its worker, the style sheets that have not loaded, its failed requests and its
  * problems (test-only: the page is read as the test fails).
@@ -270,10 +290,17 @@ async function layoutShifts(page: Page): Promise<string[]> {
             list.getEntries().map((entry) => {
               const { value, sources } = entry as unknown as {
                 value: number;
-                sources: { node?: Node | null }[];
+                sources: { node?: Node | null; previousRect: DOMRect; currentRect: DOMRect }[];
               };
-              const moved = sources.map((source) => source.node?.textContent?.trim() ?? '?');
-              return `${String(value)} ${moved.join(' | ')}`;
+              const box = ({ x, y, width, height }: DOMRect): string =>
+                [x, y, width, height].join(',');
+              // What moved may be gone from the page by now: then where it was, and went, tells.
+              const moved = sources.map(
+                ({ node, previousRect, currentRect }) =>
+                  node?.textContent?.trim() ?? `? ${box(previousRect)} > ${box(currentRect)}`,
+              );
+              const at = Math.round(entry.startTime);
+              return `${String(value)} at ${String(at)} ms ${moved.join(' | ')}`;
             }),
           );
         });
@@ -7140,6 +7167,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      await ownStreets(page);
       if (WHOLE_FILE.test(matching.source)) await withoutOwnFile(page);
       const failures = await failOnce(page, matching, how);
       await fixDate(page, SYNTHETIC_NOW);
@@ -7223,6 +7251,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      await ownStreets(page);
       if (WHOLE_FILE.test(matching.source)) await withoutOwnFile(page);
       const failures = await failOnce(page, matching, how);
       await fixDate(page, SYNTHETIC_NOW);
@@ -7372,6 +7401,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      await ownStreets(page);
       const failures = await failOnce(page, matching, 'stalled');
       await fixDate(page, SYNTHETIC_NOW);
       await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
@@ -7414,6 +7444,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      await ownStreets(page);
       await withoutOwnFile(page);
       const failures = await failOnce(page, matching, 'stalled');
       await fixDate(page, SYNTHETIC_NOW);
@@ -7481,6 +7512,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems } = watch(page);
       const failed = failedRequests(page);
+      await ownStreets(page);
       const documents = documentsOf(page);
       const refusals: string[] = [];
       await page.route(refused, async (route) => {
@@ -7547,6 +7579,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems, requests } = watch(page);
       const failed = failedRequests(page);
+      await ownStreets(page);
       const documents = documentsOf(page);
       const failures = await failOnce(page, refused, 'refused');
       await fixDate(page, SYNTHETIC_NOW);
@@ -7594,6 +7627,7 @@ test.describe('with data staged', () => {
       const page = await context.newPage();
       const { problems } = watch(page);
       const failed = failedRequests(page);
+      await ownStreets(page);
       const documents = documentsOf(page);
       const ran = await breakModule(
         page,
@@ -7917,9 +7951,12 @@ test.describe('with data staged', () => {
     const context = await browser.newContext({
       ...devices['Pixel 7'],
       timezoneId: 'America/Chicago',
+      // The page's worker would ask for the streets itself, past this page's routes.
+      serviceWorkers: 'block',
     });
     const page = await context.newPage();
     const { problems } = watch(page);
+    await ownStreets(page);
     const height = page.viewportSize()?.height ?? 0;
     const sheet = page.locator('aside.detail');
     const barTop = (): Promise<number> =>

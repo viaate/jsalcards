@@ -163,6 +163,28 @@ final class CountryPlaceTests: XCTestCase {
         XCTAssertLessThan(country.east, place.trailing)
     }
 
+    /// The credit is between the key and what is under it, and beside the panel: at the window's foot, over a
+    /// bar and over the keyboard, with a short panel and a long one. The pins and the picked school's marker
+    /// keep to the country's room, which ends over the key.
+    func testTheCreditStandsUnderTheKeyAndClearOfAll() throws {
+        for bottom in [0.0, 21.0, window.height - 391] {
+            for holds in [pickHolds, 653] {
+                let place = try place(holds: holds, bottom: bottom)
+                XCTAssertGreaterThan(place.creditTop, place.foot)
+                XCTAssertEqual(place.creditTop - place.foot, 2)
+                XCTAssertEqual(place.creditTop + CountryPlace.creditHeight, window.height - bottom - 2)
+                XCTAssertEqual(place.linesLeading, 424, "16 clear of the panel")
+                XCTAssertEqual(place.linesLeading + place.linesWidth, 851, "and of the side controls")
+                let lowest = window.height - place.layout.bottom + PickMap.pin / 2 + PickMap.pinRing
+                XCTAssertLessThan(lowest, place.foot - MapBands.length(.keyHeight))
+            }
+        }
+        // The card of a school stands as far down as the key, or farther over the keyboard: it takes the place
+        // of both, so both give way to it.
+        let card = mapCardPlace(windowWidth: window.width, windowHeight: window.height, leading: 0, bottom: 0, trailing: 84, panelEnd: 408, under: 90)
+        XCTAssertEqual(card.foot, try place().foot)
+    }
+
     /// The open display's corners are about 54 round (duo/ref/CHROME-OPEN.md: Apple's panel, 8 in with
     /// corners of 46.7, follows them); Apple's smooth ones begin about half as far again along each side.
     func testNothingTouchesTheDisplaysCorners() throws {

@@ -8,6 +8,8 @@
 //   - this folder is the site's words, proven against the site's own code, plus the
 //     short list of words only the app has.
 
+import Foundation
+
 /// A piece of text the app may show.
 public struct ShownText: Equatable, Hashable, Sendable {
     /// The characters to draw.
@@ -29,10 +31,58 @@ public struct ShownText: Equatable, Hashable, Sendable {
         return drawnString.split(separator: " ").map { ShownText(String($0)) }
     }
 
+    /// Each of its characters with all of the text up to and with it, by whose breadth a view sets that one alone: for a number
+    /// whose figures turn one by one (Text/LiveCardView.swift).
+    public var figures: [Figure] {
+        return drawnString.indices.map { at in
+            Figure(own: ShownText(String(drawnString[at])), upTo: ShownText(String(drawnString[...at])))
+        }
+    }
+
+    public struct Figure: Equatable, Sendable {
+        public let own: ShownText
+        public let upTo: ShownText
+    }
+
+    /// Its parts between the site's dots, each to stand on a line of its own; one part where it has no dot.
+    public var parts: [ShownText] {
+        return drawnString.components(separatedBy: SiteFormat.dot).map { ShownText($0) }
+    }
+
+    /// The same text with a line break for each of the site's dots: a dot at the end of a line has nothing to part.
+    public var stacked: ShownText {
+        return ShownText(parts.map { $0.drawnString }.joined(separator: "\n"))
+    }
+
+    /// The same text with a no-break space at its end, which nobody sees: for a word drawn big with its letters
+    /// set close, whose last letter iOS would else cut at the right by as much as they are ("Remote").
+    public var whole: ShownText {
+        return ShownText(drawnString + SiteFormat.noBreakSpace)
+    }
+
     /// The same text with every space one that a line may break at: for the text sizes at which what no-break
     /// spaces hold together is wider than its room, where iOS would break inside a word.
     public var loose: ShownText {
         return ShownText(String(drawnString.map { String($0) == SiteFormat.noBreakSpace ? " " : $0 }))
+    }
+
+    /// The same text with every space a no-break one, but after the site's dot and at either end: a line of
+    /// parts ("2 closed · 1 delayed · 1 remote ") then breaks between its parts, never inside one, and
+    /// never starts with a dot.
+    public var tight: ShownText {
+        let characters: [Character] = Array(drawnString)
+        let mark: String = SiteFormat.dot.filter { $0 != " " }
+        var held = ""
+        for (index, character) in characters.enumerated() {
+            let isEnd: Bool = index == 0 || index == characters.count - 1
+            let isAfterDot: Bool = index > 0 && String(characters[index - 1]) == mark
+            if character == " ", isEnd == false, isAfterDot == false {
+                held += SiteFormat.noBreakSpace
+            } else {
+                held.append(character)
+            }
+        }
+        return ShownText(held)
     }
 }
 

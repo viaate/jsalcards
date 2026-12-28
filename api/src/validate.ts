@@ -79,3 +79,11 @@ export function instant(value: unknown): number | null {
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+/** A saved school as a request sends it, or null. */
+export function schoolOf(item: unknown): { id: string; name: string } | null {
+  if (!isRecord(item)) return null;
+  const id = schoolId(item.id);
+  const name = plain(item.name, 1, 120);
+  return id === null || name === null ? null : { id, name };
+}

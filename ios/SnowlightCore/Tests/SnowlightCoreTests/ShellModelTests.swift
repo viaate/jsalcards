@@ -1,7 +1,7 @@
 import XCTest
 @testable import SnowlightCore
 
-/// The shell's model: tab order and titles; "Follows your iPhone" only on System; and the
+/// The shell's model: tab order and titles; "Follows your device" only on System; and the
 /// words of each of the five screens, read off the model, in order. Written cases.
 final class ShellModelTests: XCTestCase {
     private let bar = ["My School", "Map", "Call it", "Settings"]
@@ -32,7 +32,7 @@ final class ShellModelTests: XCTestCase {
 
     func testFollowsYourPhoneShowsOnlyOnSystem() {
         XCTAssertEqual(ShellModel(appearance: .system).settings.followsPhone, AppWords.followsYourPhone)
-        XCTAssertEqual(ShellModel(appearance: .system).settings.followsPhone?.drawnString, "Follows your iPhone")
+        XCTAssertEqual(ShellModel(appearance: .system).settings.followsPhone?.drawnString, "Follows your device")
         XCTAssertNil(ShellModel(appearance: .light).settings.followsPhone)
         XCTAssertNil(ShellModel(appearance: .dark).settings.followsPhone)
     }
@@ -53,16 +53,16 @@ final class ShellModelTests: XCTestCase {
 
     func testTheWordsOfTheThreePlainScreens() {
         for appearance in AppearanceChoice.allCases {
-            XCTAssertEqual(words(of: .mySchool, appearance: appearance), bar + ["My School"])
-            XCTAssertEqual(words(of: .map, appearance: appearance), bar + ["Map"])
-            XCTAssertEqual(words(of: .callIt, appearance: appearance), bar + ["Call it"])
+            XCTAssertEqual(words(of: .mySchool, appearance: appearance), bar + ["My School", "See if your school is closed, and the chance of no school.", "Pick your school"])
+            XCTAssertEqual(words(of: .map, appearance: appearance), bar + ["Map", "See schools closing across the country, live.", "Pick your school"])
+            XCTAssertEqual(words(of: .callIt, appearance: appearance), bar + ["Call it", "Guess if your school will close, and see if you’re right.", "Pick your school"])
         }
     }
 
     func testTheWordsOfSettings() {
         XCTAssertEqual(
             words(of: .settings, appearance: .system),
-            bar + ["Settings", "Appearance", "Follows your iPhone", "System", "Light", "Dark"]
+            bar + ["Settings", "Appearance", "Follows your device", "System", "Light", "Dark"]
         )
         XCTAssertEqual(
             words(of: .settings, appearance: .light),
@@ -72,6 +72,20 @@ final class ShellModelTests: XCTestCase {
             words(of: .settings, appearance: .dark),
             bar + ["Settings", "Appearance", "System", "Light", "Dark"]
         )
+    }
+
+    /// With no school picked Settings offers Pick, by the words of its title, in the place the saved schools take
+    /// once there is one.
+    func testSettingsOffersPickWithNoSchool() {
+        var schools = ChosenSchools()
+        let none = ShellModel(appearance: .light, schools: schools)
+        XCTAssertNil(none.settings.savedSchools)
+        XCTAssertEqual(shownTexts(in: none.screen(.settings)).map { $0.drawnString }, bar + ["Settings", "Pick your school", "Appearance", "System", "Light", "Dark"])
+        schools.add(HomeSchool(id: "999999000001"))
+        let one = ShellModel(appearance: .light, schools: schools)
+        XCTAssertNil(one.settings.pick)
+        XCTAssertNotNil(one.settings.savedSchools)
+        XCTAssertNil(ShellModel(appearance: .light).settings.pick, "where the schools are not told, nothing is offered")
     }
 
     func testNoOutsideScreenRowOffTheDuo() {
@@ -101,7 +115,7 @@ final class ShellModelTests: XCTestCase {
         for kept in OutsideScreenChoice.allCases {
             XCTAssertEqual(
                 shownTexts(in: ShellModel(appearance: .system, outsideScreen: kept).screen(.settings)).map { $0.drawnString },
-                bar + ["Settings", "Appearance", "Follows your iPhone", "System", "Light", "Dark"] + row
+                bar + ["Settings", "Appearance", "Follows your device", "System", "Light", "Dark"] + row
             )
             XCTAssertEqual(
                 shownTexts(in: ShellModel(appearance: .dark, outsideScreen: kept).screen(.settings)).map { $0.drawnString },

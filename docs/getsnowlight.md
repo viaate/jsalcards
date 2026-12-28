@@ -25,7 +25,8 @@ visitors of the map there.
   that check with it).
 - **App Store badge:** hidden until the repository variable `APP_STORE_URL`
   names the app's App Store page; then Apple's badge links there in place of
-  "Open the live map" and "The iPhone app is coming this winter".
+  "Open the live map" and "The iPhone app is coming this winter". The invite page (docs/accounts.md)
+  shows its way to the App Store by the same variable.
 
 ## The redirect
 

@@ -68,7 +68,7 @@ export const getCopy = /* @__PURE__ */ deepFreeze({
   },
   unlock: {
     title: 'Know before you unlock.',
-    body: 'An alert with your school’s own logo the moment it closes, widgets on your Lock Screen, and on a storm morning a Live Activity that follows the chance until your school makes the call.',
+    body: 'An alert the moment your school closes, widgets on your Lock Screen, and on a storm morning a Live Activity that follows the chance until your school makes the call.',
     lockScreen: 'Lock Screen with a closing alert and Snowlight widgets',
     liveActivity: 'A storm morning Live Activity following the chance of no school',
   },

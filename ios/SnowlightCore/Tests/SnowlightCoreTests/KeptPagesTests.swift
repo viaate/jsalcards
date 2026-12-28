@@ -104,6 +104,40 @@ final class KeptPagesTests: XCTestCase {
         XCTAssertEqual(try row(world, record).last, " \u{B7} Posted 5:42\u{A0}AM \u{B7} Offline \u{B7} Updated 6:50\u{A0}AM")
     }
 
+    /// While no closings file has come and the phone has no copy of one, no row, card or page gives a chance: the day
+    /// may well be called off. Once one has come, each gives it.
+    func testNoChanceBeforeAClosingsFile() throws {
+        let record = try self.record()
+        let place = MapPlace(lat: 41, lon: -84)
+        for answered in [false, true] {
+            let world = try fixtures.closedWorld()
+            world.replies = ["predictions": Reply(says: .file(try chances("2027-01-12T11:50:00Z")))]
+            if answered {
+                world.replies["closings"] = Reply(says: .file(closings("2027-01-12T11:50:00Z", [])))
+            }
+            world.show(home)
+            world.run.front(true)
+            world.run(until: 60_000)
+            let shown = try page(world, record)
+            let card = mapCard(record, at: place, world.fed().forRows).says
+            let line = try row(world, record).joined()
+            if answered {
+                XCTAssertEqual(shown.lead, .chance)
+                XCTAssertTrue(line.contains("%"), line)
+                guard case .chance = card else {
+                    XCTFail("\(card)")
+                    continue
+                }
+            } else {
+                XCTAssertNotNil(world.run.predictions)
+                XCTAssertEqual(shown.lead, .cantReach(AppWords.cantReach))
+                XCTAssertNil(shown.chance)
+                XCTAssertFalse(line.contains("%"), line)
+                XCTAssertEqual(card, .cantReach(AppWords.cantReach))
+            }
+        }
+    }
+
     /// A read that fails lets the copy speak at once, and one that brings a newer file with nothing in it
     /// clears it with no word of it before.
     func testTheReadsEnd() throws {
@@ -138,6 +172,9 @@ final class KeptPagesTests: XCTestCase {
             return XCTFail("the page tells the day")
         }
         XCTAssertEqual(try page(world, record).header?.name?.drawnString, "Synthetic Elementary School A")
+        // When Snowlight last got through is no word of the school's day.
+        XCTAssertEqual(try page(world, record).update?.drawnString, "Updated 6:50\u{A0}AM")
+        XCTAssertEqual(try page(world, record).retry?.next, AppWords.triesByItself)
     }
 
     /// The chance from the phone's copy, with its age, until 90 minutes after its file was made and not a moment

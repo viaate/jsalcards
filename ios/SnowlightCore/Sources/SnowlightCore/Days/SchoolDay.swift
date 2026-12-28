@@ -4,10 +4,11 @@ import Foundation
 // reads it (web/src/data/school-day.ts `schoolToday`, `schoolStatus`; PLAN section 4,
 // rule B): its row on its own today and its row on the day after, each a row or nothing.
 //
-// There is no "open" in M0 at all. The site says "open" only where live/covered.json says
-// the school's closings were checked that same day, and that file is not published: the
+// There is no "open" here. The site says "open" only where live/covered.json says the
+// school's closings were checked that same day, and that file is not published: the
 // site's answer is read here as `schoolStatus({..., covered: null})`, whose today is never
-// "open".
+// "open". The app says "Open today" by another file, live/opens.json, which holds the
+// schools that said so themselves (Files/OpensFile.swift, Screens/MySchoolModel.swift).
 
 /// The school's today at a moment (school-day.ts `schoolToday`): the calendar day on its
 /// clock, or without a zone, or with `unreadZone`, the day that is today everywhere (nil

@@ -12,6 +12,7 @@
 // itself (AppearanceChoice.kept, keep and forget), so its stored word never crosses into
 // this package.
 
+import SnowlightCore
 import SwiftUI
 
 /// One of Apple's system symbols. It gives its image and nothing else.
@@ -39,14 +40,25 @@ struct SymbolName {
     static let lock = SymbolName(name: "lock.fill")
     /// "Add a school".
     static let plus = SymbolName(name: "plus")
+    /// "Play with friends".
+    static let friends = SymbolName(name: "person.2.fill")
     /// "Remind me the day before".
     static let bell = SymbolName(name: "bell")
     /// A saved school's grip.
     static let grip = SymbolName(name: "line.3.horizontal")
 
+    // A person's own picture of a school, in Settings (Picture/PicturePicker.swift).
+    static let more = SymbolName(name: "ellipsis")
+    static let photo = SymbolName(name: "photo")
+    static let trash = SymbolName(name: "trash")
+
     /// The map's locate button: the drawing's own arrow (d3t/app.js `locate`), which is the
     /// system's.
     static let locate = SymbolName(name: "location.fill")
+    /// The same button with no school picked, back to the whole country.
+    static let country = SymbolName(name: "globe.americas")
+    /// The map's layers button.
+    static let layers = SymbolName(name: "square.3.layers.3d")
     /// The map's credit button.
     static let credit = SymbolName(name: "info")
 
@@ -58,13 +70,68 @@ struct SymbolName {
     static let calm = SymbolName(name: "info.circle")
     static let saidOpen = SymbolName(name: "megaphone.fill")
     static let cold = SymbolName(name: "thermometer.snowflake")
+    /// The snow forecast for a posted day, beside its big word (MySchool/WeatherBlock.swift).
+    static let snowCloud = SymbolName(name: "cloud.snow.fill")
+    /// What is outside with no snow seen falling, and the bus before the bus hour.
+    static let thermometer = SymbolName(name: "thermometer.medium")
+    static let bus = SymbolName(name: "bus.fill")
     static let onward = SymbolName(name: "chevron.right")
     static let back = SymbolName(name: "chevron.left")
+
+    // Call it (CallIt/CallItParts.swift, CallItHelp.swift): the "?" by its title, that a card opens, and that a side can
+    // be changed.
+    static let question = SymbolName(name: "questionmark")
+    static let unfold = SymbolName(name: "chevron.down")
+    static let swap = SymbolName(name: "arrow.left.arrow.right")
 
     // The school's page: the share button (Apple's own drawing for it, as the draft's is) and its facts.
     static let share = SymbolName(name: "square.and.arrow.up")
     static let phone = SymbolName(name: "phone.fill")
+    /// "Text a live update".
+    static let message = SymbolName(name: "message.fill")
     static let address = SymbolName(name: "mappin")
+
+    // The Lock Screen's widgets (ios/Widget/LockViews.swift).
+    /// No school day.
+    static let calendar = SymbolName(name: "calendar")
+    /// A late start, an early end, or nothing posted yet.
+    static let clock = SymbolName(name: "clock")
+    /// Remote learning.
+    static let house = SymbolName(name: "house")
+    /// What was read is too old, or nothing was.
+    static let noCloud = SymbolName(name: "icloud.slash")
+}
+
+/// The map under the Home Screen's widget before it is a school's own (ios/Widget/Night.xcassets): the gallery's.
+struct MadeUpNight {
+    fileprivate let name: String
+
+    var picture: UIImage? {
+        UIImage(named: name)
+    }
+
+    static func map(_ size: NightSize) -> MadeUpNight {
+        switch size {
+        case .small:
+            return MadeUpNight(name: "night.small")
+        case .medium:
+            return MadeUpNight(name: "night.medium")
+        case .large:
+            return MadeUpNight(name: "night.large")
+        }
+    }
+
+    /// The same, seen from low over the ground, under the look "Light beams".
+    static func beams(_ size: NightSize) -> MadeUpNight {
+        switch size {
+        case .small:
+            return MadeUpNight(name: "beams.small")
+        case .medium:
+            return MadeUpNight(name: "beams.medium")
+        case .large:
+            return MadeUpNight(name: "beams.large")
+        }
+    }
 }
 
 /// One of the app's own glyphs: approved draft 3's drawings, each one flat filled path in
@@ -103,4 +170,14 @@ struct GlyphName {
 
     /// The app's own icon, in its own colors, at the foot of Settings.
     static let appIcon = GlyphName(name: "app.icon")
+}
+
+/// The apps that take a picture for a story, a whole phone screen high, by the names iOS gives their parts in the share
+/// sheet: they are handed the card's story shape (Shell/Shown.swift).
+enum StoryApps {
+    private static let names = ["com.burbn.instagram.shareextension", "com.toyopagroup.picaboo.share"]
+
+    static func has(_ activity: UIActivity.ActivityType?) -> Bool {
+        names.contains { name in activity == UIActivity.ActivityType(name) }
+    }
 }

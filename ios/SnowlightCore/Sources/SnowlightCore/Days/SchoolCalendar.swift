@@ -59,6 +59,35 @@ func isSchoolDay(_ day: String) -> Bool {
     return isSchoolDay(floorDivide(start, dayMs))
 }
 
+/// Whether the app says "No school" of a day (YYYY-MM-DD): every Saturday and Sunday, in a break too. A
+/// break's weekdays and Thanksgiving's are not told so, since the calendar is no school's own. The one rule of the
+/// widgets, the live card, My School, the map's card and the saved schools; never true of a school day.
+func isNoSchoolWeekend(_ day: String) -> Bool {
+    guard let start = siteDayStart(day) else {
+        return false
+    }
+    let weekday = weekdayIndex(floorDivide(start, dayMs))
+    return weekday == 0 || weekday == 6
+}
+
+/// The school day before `day`, for a day the file counts as one right after a closing
+/// (`schoolDayBefore`): Friday for a Monday and for the Tuesday after Martin Luther King Jr. Day or
+/// Presidents' Day (the third Monday of January and of February), else the day before. No file has
+/// such a day after a longer break. Nil for a text that names no day.
+func schoolDayBefore(_ day: String) -> String? {
+    guard let start = siteDayStart(day) else {
+        return nil
+    }
+    let days = floorDivide(start, dayMs)
+    let civil = civilFromDays(days)
+    let weekday = weekdayIndex(days)
+    if weekday == 1 {
+        return isoDay(start - 3 * dayMs)
+    }
+    let afterHoliday = weekday == 2 && civil.month <= 2 && civil.day >= 16 && civil.day <= 22
+    return isoDay(start - (afterHoliday ? 4 : 1) * dayMs)
+}
+
 /// The next chance after `today`, a school's own day (`nextChance`): for the next school day, and
 /// first shown the day before it, as each predictions file holds a day and the next one alone. The
 /// break is the one in the whole run of days off around `today`: Saturday, January 2, is still

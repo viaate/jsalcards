@@ -479,6 +479,7 @@ final class KeptRunTests: XCTestCase {
         world.run(until: 120_000)
         XCTAssertTrue(isCantReach(world.step.model))
         XCTAssertEqual(name(world), "Synthetic Middle School B")
+        XCTAssertEqual(world.step.model?.age, "Updated 6:55 AM", "when Snowlight last got through")
         for page in pages.models {
             if case .nothing = page.model?.lead {
                 XCTFail("nothing posted, at \(page.at)")
@@ -543,6 +544,7 @@ final class KeptRunTests: XCTestCase {
         world.run(until: 60_000)
         XCTAssertNil(pages.firstPosted)
         XCTAssertTrue(isCantReach(world.step.model))
+        XCTAssertNil(world.step.model?.update)
         // Set back while the page stands.
         let open = try launch(phone, later: 60_000)
         open.replies = [:]
@@ -912,9 +914,9 @@ final class KeptRunTests: XCTestCase {
     private func game(_ world: World) throws -> CallItModel {
         let reads = CallItReads(
             closings: world.run.closings, predictions: world.run.predictions, season: world.run.season, record: world.run.record, settled: world.run.settled,
-            chanceIsOver: world.run.chanceIsOver
+            chanceIsOver: world.run.chanceIsOver, days: world.run.dayWords
         )
-        return callItModel(CallItBook(), try XCTUnwrap(reads.input(phoneZone: world.zone, now: world.moment.wall)))
+        return callItModel(CallItBook(), try XCTUnwrap(reads.input(phoneZone: world.zone, now: world.moment.wall, closingsHeldMs: world.run.closingsHeld(at: world.moment))))
     }
 
     /// While My School is told from a copy and a read of this launch is still on its way, the rest of the app is
@@ -943,7 +945,7 @@ final class KeptRunTests: XCTestCase {
                 world.run(until: 31_000)
                 XCTAssertTrue(world.run.settled)
                 // 5:55 AM at the school: Wednesday's pick comes once Tuesday's own chance is over.
-                XCTAssertEqual(try game(world).line?.drawnString, "Your next pick shows up here later today.")
+                XCTAssertEqual(try game(world).line?.shown.drawnString, "Come back later today")
             }
         }
         // With both reads failed they have ended, though the page still has the copy's chance.
@@ -952,7 +954,7 @@ final class KeptRunTests: XCTestCase {
         none.run(until: 5_000)
         XCTAssertEqual(none.step.model?.lead, .chance)
         XCTAssertTrue(none.run.settled)
-        XCTAssertEqual(try game(none).line, AppWords.cantReach)
+        XCTAssertEqual(try game(none).line?.shown, AppWords.callItCantReach)
         // A status posted for the day waits for nothing of the chance on the page. The game does: it could name no
         // day for the next pick, and would ask for one as the chance's file comes.
         let posted = try chanceLaunch(try chancePhone(), later: 60_000)
@@ -966,7 +968,7 @@ final class KeptRunTests: XCTestCase {
         posted.run(until: 61_000)
         XCTAssertTrue(posted.run.settled, "the read is given up after its minute")
         XCTAssertTrue(posted.run.filesSettled)
-        XCTAssertEqual(try game(posted).line?.drawnString, "Your next pick shows up here the day before school.")
+        XCTAssertEqual(try game(posted).line?.shown.drawnString, "Come back the night before school")
         // With no record yet, or no school, no first reads have ended.
         let empty = try chanceLaunch(LiveRunTests.Phone())
         empty.replies["list"] = Reply(says: .never)

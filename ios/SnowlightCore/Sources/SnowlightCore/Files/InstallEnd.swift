@@ -4,10 +4,15 @@ import Foundation
 // keeps inside the app (lead R39). Apple ends a free account's profile 7 days after it is made, and
 // the app with it.
 //
-// The profile is a signed envelope round a property list that is written in it as plain text. Only one
-// thing is looked for in it, the key ExpirationDate and its date; nothing else of it (it holds the
-// team, its person's name and the phone's id) is read, kept or handed on. Where that key is not there
-// exactly once with a whole date after it, there is no end to tell and the app says nothing.
+// The profile is a signed envelope round a property list that is written in it as plain text. Two
+// things are looked for in it: the key ExpirationDate and its date, and whether it has the key of a
+// list of phones at all. Nothing else of it (it holds the team, its person's name and the phone's id)
+// is read, kept or handed on. Where the first key is not there exactly once with a whole date after
+// it, there is no end to tell and the app says nothing.
+//
+// Only a copy put on a phone by hand stops with its profile, and only such a profile lists phones. A
+// profile for the App Store and TestFlight lists none (Apple's TN3125), and its date is not the day
+// such a copy stops: so a copy from either never says it does.
 //
 // The kit's Shell/ThisInstall.swift hands the bytes over; this file reads nothing itself.
 
@@ -16,9 +21,12 @@ public struct InstallEnd: Equatable, Sendable {
     /// The moment, as whole milliseconds since 1970 UTC.
     let at: Int64
 
-    /// Nil unless the bytes hold the profile's one end.
+    /// Nil unless the bytes hold the one end of a profile that lists its phones.
     public init?(profile: Data) {
         let bytes = [UInt8](profile)
+        guard place(of: [UInt8]("<key>ProvisionedDevices</key>".utf8), in: bytes, from: 0) != nil else {
+            return nil
+        }
         let key = [UInt8]("<key>ExpirationDate</key>".utf8)
         guard let first = place(of: key, in: bytes, from: 0),
               place(of: key, in: bytes, from: first + key.count) == nil else {

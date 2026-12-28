@@ -1,0 +1,1113 @@
+{
+  "make": {
+    "method": "POST",
+    "path": "/v1/friends",
+    "send": {
+      "zone": "America/New_York",
+      "name": "Happy Robin",
+      "color": 2
+    },
+    "status": 201,
+    "answer": {
+      "code": "K7QM2XWD9FTR",
+      "until": "2027-01-19",
+      "group": {
+        "zone": "America/New_York",
+        "keeper": true,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": false,
+        "picked": 0,
+        "me": {
+          "ref": "q7x2kd",
+          "name": "Happy Robin",
+          "color": 2,
+          "picked": false,
+          "side": null,
+          "streak": null,
+          "right": null,
+          "told": null,
+          "flakes": null,
+          "fresh": false
+        },
+        "others": []
+      }
+    }
+  },
+  "make_name_length": {
+    "method": "POST",
+    "path": "/v1/friends",
+    "send": {
+      "zone": "America/New_York",
+      "name": "J.",
+      "color": 2
+    },
+    "status": 400,
+    "answer": {
+      "error": "name_length"
+    }
+  },
+  "make_bad": {
+    "method": "POST",
+    "path": "/v1/friends",
+    "send": {
+      "zone": "Nowhere",
+      "name": "Happy Robin",
+      "color": 2
+    },
+    "status": 400,
+    "answer": {
+      "error": "bad_group"
+    }
+  },
+  "no_key": {
+    "method": "GET",
+    "path": "/v1/friends?day=2027-01-12",
+    "send": null,
+    "status": 401,
+    "answer": {
+      "error": "bad_key"
+    }
+  },
+  "no_group": {
+    "method": "GET",
+    "path": "/v1/friends?day=2027-01-12",
+    "send": null,
+    "status": 404,
+    "answer": {
+      "error": "no_group"
+    }
+  },
+  "join_no_code": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "222222222222",
+      "name": "Frosty Eagle",
+      "color": 5
+    },
+    "status": 404,
+    "answer": {
+      "error": "no_code"
+    }
+  },
+  "join_name_chars": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "K7QM2XWD9FTR",
+      "name": "Zoë 🦊",
+      "color": 5
+    },
+    "status": 400,
+    "answer": {
+      "error": "name_chars"
+    }
+  },
+  "join_name_blocked": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "K7QM2XWD9FTR",
+      "name": "Snowlight Staff",
+      "color": 5
+    },
+    "status": 400,
+    "answer": {
+      "error": "name_blocked"
+    }
+  },
+  "join_name_taken": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "K7QM2XWD9FTR",
+      "name": "Happy Robin",
+      "color": 5
+    },
+    "status": 409,
+    "answer": {
+      "error": "name_taken",
+      "free": [
+        "Wintry Eagle",
+        "Lucky Penguin",
+        "Helpful Mitten"
+      ]
+    }
+  },
+  "join_bad": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "K7QM2XWD9FTR",
+      "name": 7,
+      "color": 5
+    },
+    "status": 400,
+    "answer": {
+      "error": "bad_join"
+    }
+  },
+  "join": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "K7QM2XWD9FTR",
+      "name": "  Zoë   B. ",
+      "color": 5
+    },
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": false,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": false,
+        "picked": 0,
+        "me": {
+          "ref": "m4tb9w",
+          "name": "Zoë B",
+          "color": 5,
+          "picked": false,
+          "side": null,
+          "streak": null,
+          "right": null,
+          "told": null,
+          "flakes": null,
+          "fresh": false
+        },
+        "others": [
+          {
+            "ref": "q7x2kd",
+            "name": "Happy Robin",
+            "color": 2,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "make_in_group": {
+    "method": "POST",
+    "path": "/v1/friends",
+    "send": {
+      "zone": "America/New_York",
+      "name": "Happy Robin",
+      "color": 2
+    },
+    "status": 409,
+    "answer": {
+      "error": "in_group"
+    }
+  },
+  "nobody_picked": {
+    "method": "GET",
+    "path": "/v1/friends?day=2027-01-12",
+    "send": null,
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": true,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": false,
+        "picked": 0,
+        "me": {
+          "ref": "q7x2kd",
+          "name": "Happy Robin",
+          "color": 2,
+          "picked": false,
+          "side": null,
+          "streak": null,
+          "right": null,
+          "told": null,
+          "flakes": null,
+          "fresh": false
+        },
+        "others": [
+          {
+            "ref": "m4tb9w",
+            "name": "Zoë B",
+            "color": 5,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "h8rn3c",
+            "name": "Wise Cardinal",
+            "color": 0,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "name_bad": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": 7
+    },
+    "status": 400,
+    "answer": {
+      "error": "bad_name"
+    }
+  },
+  "name_blocked": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": "Snowlight Staff"
+    },
+    "status": 400,
+    "answer": {
+      "error": "name_blocked"
+    }
+  },
+  "name_taken": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": "happy_robin"
+    },
+    "status": 409,
+    "answer": {
+      "error": "name_taken",
+      "free": [
+        "Wintry Eagle",
+        "Lucky Penguin",
+        "Helpful Mitten"
+      ]
+    }
+  },
+  "name_no_group": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": "Zoë"
+    },
+    "status": 404,
+    "answer": {
+      "error": "no_group"
+    }
+  },
+  "name": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": "Zoë O’Neil"
+    },
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": false,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": false,
+        "picked": 0,
+        "me": {
+          "ref": "m4tb9w",
+          "name": "Zoë O'Neil",
+          "color": 5,
+          "picked": false,
+          "side": null,
+          "streak": null,
+          "right": null,
+          "told": null,
+          "flakes": null,
+          "fresh": false
+        },
+        "others": [
+          {
+            "ref": "q7x2kd",
+            "name": "Happy Robin",
+            "color": 2,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "h8rn3c",
+            "name": "Wise Cardinal",
+            "color": 0,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "look_pick_first": {
+    "method": "POST",
+    "path": "/v1/friends/look",
+    "send": {
+      "day": "2027-01-12"
+    },
+    "status": 409,
+    "answer": {
+      "error": "pick_first"
+    }
+  },
+  "one_friend_picked": {
+    "method": "GET",
+    "path": "/v1/friends?day=2027-01-12",
+    "send": null,
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": true,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": false,
+        "picked": 1,
+        "me": {
+          "ref": "q7x2kd",
+          "name": "Happy Robin",
+          "color": 2,
+          "picked": false,
+          "side": null,
+          "streak": null,
+          "right": null,
+          "told": null,
+          "flakes": null,
+          "fresh": false
+        },
+        "others": [
+          {
+            "ref": "m4tb9w",
+            "name": "Zoë O'Neil",
+            "color": 5,
+            "picked": true,
+            "side": null,
+            "streak": 2,
+            "right": 9,
+            "told": 15,
+            "flakes": 310,
+            "fresh": true
+          },
+          {
+            "ref": "h8rn3c",
+            "name": "Wise Cardinal",
+            "color": 0,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "pick": {
+    "method": "PUT",
+    "path": "/v1/friends/me",
+    "send": {
+      "day": "2027-01-12",
+      "side": "closed",
+      "streak": 6,
+      "right": 41,
+      "told": 60,
+      "flakes": 1240
+    },
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": true,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": false,
+        "picked": 2,
+        "me": {
+          "ref": "q7x2kd",
+          "name": "Happy Robin",
+          "color": 2,
+          "picked": true,
+          "side": "closed",
+          "streak": 6,
+          "right": 41,
+          "told": 60,
+          "flakes": 1240,
+          "fresh": true
+        },
+        "others": [
+          {
+            "ref": "m4tb9w",
+            "name": "Zoë O'Neil",
+            "color": 5,
+            "picked": true,
+            "side": null,
+            "streak": 2,
+            "right": 9,
+            "told": 15,
+            "flakes": 310,
+            "fresh": true
+          },
+          {
+            "ref": "h8rn3c",
+            "name": "Wise Cardinal",
+            "color": 0,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "picked_not_looked": {
+    "method": "GET",
+    "path": "/v1/friends?day=2027-01-12",
+    "send": null,
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": true,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": false,
+        "picked": 2,
+        "me": {
+          "ref": "q7x2kd",
+          "name": "Happy Robin",
+          "color": 2,
+          "picked": true,
+          "side": "closed",
+          "streak": 6,
+          "right": 41,
+          "told": 60,
+          "flakes": 1240,
+          "fresh": true
+        },
+        "others": [
+          {
+            "ref": "m4tb9w",
+            "name": "Zoë O'Neil",
+            "color": 5,
+            "picked": true,
+            "side": null,
+            "streak": 2,
+            "right": 9,
+            "told": 15,
+            "flakes": 310,
+            "fresh": true
+          },
+          {
+            "ref": "h8rn3c",
+            "name": "Wise Cardinal",
+            "color": 0,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "look": {
+    "method": "POST",
+    "path": "/v1/friends/look",
+    "send": {
+      "day": "2027-01-12"
+    },
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": true,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": true,
+        "picked": 2,
+        "me": {
+          "ref": "q7x2kd",
+          "name": "Happy Robin",
+          "color": 2,
+          "picked": true,
+          "side": "closed",
+          "streak": 6,
+          "right": 41,
+          "told": 60,
+          "flakes": 1240,
+          "fresh": true
+        },
+        "others": [
+          {
+            "ref": "m4tb9w",
+            "name": "Zoë O'Neil",
+            "color": 5,
+            "picked": true,
+            "side": "open",
+            "streak": 2,
+            "right": 9,
+            "told": 15,
+            "flakes": 310,
+            "fresh": true
+          },
+          {
+            "ref": "h8rn3c",
+            "name": "Wise Cardinal",
+            "color": 0,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "pick_looked": {
+    "method": "PUT",
+    "path": "/v1/friends/me",
+    "send": {
+      "day": "2027-01-12",
+      "side": "open",
+      "streak": 6,
+      "right": 41,
+      "told": 60,
+      "flakes": 1240
+    },
+    "status": 409,
+    "answer": {
+      "error": "looked"
+    }
+  },
+  "counts_alone": {
+    "method": "PUT",
+    "path": "/v1/friends/me",
+    "send": {
+      "streak": 7,
+      "right": 41,
+      "told": 60,
+      "flakes": 1240
+    },
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": true,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": true,
+        "picked": 2,
+        "me": {
+          "ref": "q7x2kd",
+          "name": "Happy Robin",
+          "color": 2,
+          "picked": true,
+          "side": "closed",
+          "streak": 7,
+          "right": 41,
+          "told": 60,
+          "flakes": 1240,
+          "fresh": true
+        },
+        "others": [
+          {
+            "ref": "m4tb9w",
+            "name": "Zoë O'Neil",
+            "color": 5,
+            "picked": true,
+            "side": "open",
+            "streak": 2,
+            "right": 9,
+            "told": 15,
+            "flakes": 310,
+            "fresh": true
+          },
+          {
+            "ref": "h8rn3c",
+            "name": "Wise Cardinal",
+            "color": 0,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "pick_bad": {
+    "method": "PUT",
+    "path": "/v1/friends/me",
+    "send": {
+      "day": "2027-01-12"
+    },
+    "status": 400,
+    "answer": {
+      "error": "bad_pick"
+    }
+  },
+  "day_bad": {
+    "method": "GET",
+    "path": "/v1/friends?day=soon",
+    "send": null,
+    "status": 400,
+    "answer": {
+      "error": "bad_day"
+    }
+  },
+  "nine_pm": {
+    "method": "GET",
+    "path": "/v1/friends?day=2027-01-12",
+    "send": null,
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": false,
+        "day": "2027-01-12",
+        "open": false,
+        "looked": false,
+        "picked": 2,
+        "me": {
+          "ref": "h8rn3c",
+          "name": "Wise Cardinal",
+          "color": 0,
+          "picked": false,
+          "side": null,
+          "streak": null,
+          "right": null,
+          "told": null,
+          "flakes": null,
+          "fresh": false
+        },
+        "others": [
+          {
+            "ref": "q7x2kd",
+            "name": "Happy Robin",
+            "color": 2,
+            "picked": true,
+            "side": "closed",
+            "streak": 7,
+            "right": 41,
+            "told": 60,
+            "flakes": 1240,
+            "fresh": true
+          },
+          {
+            "ref": "m4tb9w",
+            "name": "Zoë O'Neil",
+            "color": 5,
+            "picked": true,
+            "side": "open",
+            "streak": 2,
+            "right": 9,
+            "told": 15,
+            "flakes": 310,
+            "fresh": true
+          }
+        ]
+      }
+    }
+  },
+  "pick_closed_now": {
+    "method": "PUT",
+    "path": "/v1/friends/me",
+    "send": {
+      "day": "2027-01-12",
+      "side": "closed",
+      "streak": 6,
+      "right": 41,
+      "told": 60,
+      "flakes": 1240
+    },
+    "status": 409,
+    "answer": {
+      "error": "closed_now"
+    }
+  },
+  "next_day": {
+    "method": "GET",
+    "path": "/v1/friends?day=2027-01-13",
+    "send": null,
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": false,
+        "day": "2027-01-13",
+        "open": true,
+        "looked": false,
+        "picked": 0,
+        "me": {
+          "ref": "h8rn3c",
+          "name": "Wise Cardinal",
+          "color": 0,
+          "picked": false,
+          "side": null,
+          "streak": null,
+          "right": null,
+          "told": null,
+          "flakes": null,
+          "fresh": false
+        },
+        "others": [
+          {
+            "ref": "q7x2kd",
+            "name": "Happy Robin",
+            "color": 2,
+            "picked": false,
+            "side": null,
+            "streak": 7,
+            "right": 41,
+            "told": 60,
+            "flakes": 1240,
+            "fresh": false
+          },
+          {
+            "ref": "m4tb9w",
+            "name": "Zoë O'Neil",
+            "color": 5,
+            "picked": false,
+            "side": null,
+            "streak": 2,
+            "right": 9,
+            "told": 15,
+            "flakes": 310,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "code": {
+    "method": "POST",
+    "path": "/v1/friends/code",
+    "send": null,
+    "status": 200,
+    "answer": {
+      "code": "P4HB8NZT3CVG",
+      "until": "2027-01-19"
+    }
+  },
+  "remove_not_keeper": {
+    "method": "DELETE",
+    "path": "/v1/friends/members/q7x2kd",
+    "send": null,
+    "status": 403,
+    "answer": {
+      "error": "not_keeper"
+    }
+  },
+  "remove": {
+    "method": "DELETE",
+    "path": "/v1/friends/members/m4tb9w",
+    "send": null,
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": true,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": true,
+        "picked": 1,
+        "me": {
+          "ref": "q7x2kd",
+          "name": "Happy Robin",
+          "color": 2,
+          "picked": true,
+          "side": "closed",
+          "streak": 7,
+          "right": 41,
+          "told": 60,
+          "flakes": 1240,
+          "fresh": true
+        },
+        "others": [
+          {
+            "ref": "h8rn3c",
+            "name": "Wise Cardinal",
+            "color": 0,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "remove_no_member": {
+    "method": "DELETE",
+    "path": "/v1/friends/members/m4tb9w",
+    "send": null,
+    "status": 404,
+    "answer": {
+      "error": "no_member"
+    }
+  },
+  "join_removed": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "X9DR5JKW2MSF",
+      "name": "Zoë",
+      "color": 5
+    },
+    "status": 403,
+    "answer": {
+      "error": "removed"
+    }
+  },
+  "ten_people": {
+    "method": "GET",
+    "path": "/v1/friends?day=2027-01-12",
+    "send": null,
+    "status": 200,
+    "answer": {
+      "group": {
+        "zone": "America/New_York",
+        "keeper": true,
+        "day": "2027-01-12",
+        "open": true,
+        "looked": true,
+        "picked": 1,
+        "me": {
+          "ref": "q7x2kd",
+          "name": "Happy Robin",
+          "color": 2,
+          "picked": true,
+          "side": "closed",
+          "streak": 7,
+          "right": 41,
+          "told": 60,
+          "flakes": 1240,
+          "fresh": true
+        },
+        "others": [
+          {
+            "ref": "h8rn3c",
+            "name": "Wise Cardinal",
+            "color": 0,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "v5dj6p",
+            "name": "Penguin A",
+            "color": 1,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "z2gk7s",
+            "name": "Penguin B",
+            "color": 1,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "w9fc4x",
+            "name": "Penguin C",
+            "color": 1,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "b3sp8t",
+            "name": "Penguin D",
+            "color": 1,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "n6vh2r",
+            "name": "Penguin E",
+            "color": 1,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "k5wz9m",
+            "name": "Penguin F",
+            "color": 1,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "t7cq3g",
+            "name": "Penguin G",
+            "color": 1,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          },
+          {
+            "ref": "d4xj8b",
+            "name": "Penguin H",
+            "color": 1,
+            "picked": false,
+            "side": null,
+            "streak": null,
+            "right": null,
+            "told": null,
+            "flakes": null,
+            "fresh": false
+          }
+        ]
+      }
+    }
+  },
+  "name_slow_down": {
+    "method": "PUT",
+    "path": "/v1/friends/name",
+    "send": {
+      "name": "Robin H"
+    },
+    "status": 429,
+    "answer": {
+      "error": "slow_down",
+      "retry_after": 86340
+    }
+  },
+  "join_full": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "X9DR5JKW2MSF",
+      "name": "Sam",
+      "color": 1
+    },
+    "status": 409,
+    "answer": {
+      "error": "full"
+    }
+  },
+  "leave": {
+    "method": "DELETE",
+    "path": "/v1/friends/me",
+    "send": null,
+    "status": 204,
+    "answer": null
+  },
+  "leave_again": {
+    "method": "DELETE",
+    "path": "/v1/friends/me",
+    "send": null,
+    "status": 404,
+    "answer": {
+      "error": "no_group"
+    }
+  },
+  "join_slow_down": {
+    "method": "POST",
+    "path": "/v1/friends/join",
+    "send": {
+      "code": "222222222222",
+      "name": "Sam",
+      "color": 1
+    },
+    "status": 429,
+    "answer": {
+      "error": "slow_down",
+      "retry_after": 840
+    }
+  },
+  "full_house": {
+    "method": "POST",
+    "path": "/v1/friends",
+    "send": {
+      "zone": "America/New_York",
+      "name": "Sam",
+      "color": 1
+    },
+    "status": 503,
+    "answer": {
+      "error": "full_house"
+    }
+  }
+}

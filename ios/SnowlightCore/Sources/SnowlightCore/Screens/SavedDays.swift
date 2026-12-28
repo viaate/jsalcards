@@ -1,7 +1,7 @@
 // Every saved school's day at a glance: a row for each, its name and under it what is known of its day,
 // in the drawn "Saved schools" sheet of the Map tab (premium/d3t/map-light.html), in the panel that
 // floats on the open iPhone Duo (duo/html/land-map-light.html), and, the home school left out, at My
-// School's foot (lead ruling R39).
+// School's foot (lead ruling R39). Search has the same rows while nothing is typed (Screens/SearchStart.swift).
 //
 // What a row says is what the school's own page would lead with at that moment, by the very functions
 // that make it (`mySchoolModel`, and MapCard.swift's rule for what may be said yet), so a row, a light, a
@@ -9,7 +9,8 @@
 // or that nothing is on file. Until its record and the first reads are had, a row has the name and the
 // town that were kept when the school was picked, and says nothing of the day; one that is no longer
 // listed says that. A day told from the phone's copies has its age after it ("Closed today · Posted 5:42 AM ·
-// Offline · Updated 6:50 AM"), since a row has no update line (State/KeptPages.swift).
+// Offline · Updated 6:50 AM"), since a row has no update line (State/KeptPages.swift). At its end a row has what is
+// outside the school now, where that is known (Words/OutsideLines.swift).
 //
 // A screen model arranges words; it cannot type one. This file holds no text in quotes.
 
@@ -20,6 +21,9 @@ public struct SavedDayRow: Equatable, Sendable {
     public let name: ShownText?
     public let day: Day
     public let isHome: Bool
+    /// What is outside the school now, at the row's end: its sign and its value are drawn, and VoiceOver reads its
+    /// title too. Nil where that is not known, or nothing is said of the day.
+    public var weather: MySchoolModel.Weather? = nil
 
     /// The line under the name.
     public enum Day: Equatable, Sendable {
@@ -72,6 +76,22 @@ public struct SavedDays: Equatable, Sendable {
     }
 }
 
+/// The rows while nothing is known of the days: each school's name, and its town, or that it is no longer
+/// listed.
+func savedRows(_ schools: ChosenSchools) -> [SavedDayRow] {
+    return schools.all.map { school -> SavedDayRow in
+        let said = schools.said(of: school)
+        let isLost = schools.isLost(school)
+        let line: ShownText? = isLost ? AppWords.noLongerListed : said.flatMap { PickLines.kept($0.place) }
+        return SavedDayRow(
+            school: school,
+            name: said.flatMap { PickLines.kept($0.name) },
+            day: line.map { SavedDayRow.Day.line($0) } ?? SavedDayRow.Day.none,
+            isHome: school == schools.home && !isLost
+        )
+    }
+}
+
 /// The rows, or nil with no school saved. `records` are the records had, and `isOut` whether one that is
 /// not had could not be reached.
 public func savedDays(_ schools: ChosenSchools, records: [HomeSchool: SchoolRecord], isOut: (HomeSchool) -> Bool, _ input: MapCardInput) -> SavedDays? {
@@ -86,6 +106,7 @@ public func savedDays(_ schools: ChosenSchools, records: [HomeSchool: SchoolReco
         let record = isLost ? nil : records[school]
         let kept = said.flatMap { PickLines.kept($0.name) }
         let town = said.flatMap { PickLines.kept($0.place) } ?? record.flatMap { SchoolLines.town($0) }
+        var weather: MySchoolModel.Weather?
         var day = town.map { SavedDayRow.Day.line($0) } ?? SavedDayRow.Day.none
         if isLost {
             day = SavedDayRow.Day.line(AppWords.noLongerListed)
@@ -97,6 +118,7 @@ public func savedDays(_ schools: ChosenSchools, records: [HomeSchool: SchoolReco
                 switch told.lead {
                 case .posted, .other, .chance, .nothing:
                     toldOf.insert(school)
+                    weather = input.weather.outside(known, at: input.now).map { OutsideLines.now($0, known) }
                 case .cantReach, .loading, .held:
                     break
                 }
@@ -108,7 +130,8 @@ public func savedDays(_ schools: ChosenSchools, records: [HomeSchool: SchoolReco
             school: school,
             name: record.flatMap { PickLines.row($0, at: nil) }.map { $0.whole } ?? kept,
             day: day,
-            isHome: school == schools.home && !isLost
+            isHome: school == schools.home && !isLost,
+            weather: weather
         )
     }
     return SavedDays(
@@ -136,7 +159,7 @@ private func says(_ told: MapCardInput.Told) -> SavedDayRow.Day? {
     case .chance:
         return told.model.chance.map { SavedDayRow.Day.chance($0.fraction, line: $0.spoken, rest: after([$0.meaning, told.age])) }
     case .nothing(let shown):
-        return SavedDayRow.Day.line(shown.line)
+        return SavedDayRow.Day.line(CardLines.nothing(shown.line, off: shown.off))
     case .cantReach(let line):
         return SavedDayRow.Day.line(line)
     case .loading, .held:

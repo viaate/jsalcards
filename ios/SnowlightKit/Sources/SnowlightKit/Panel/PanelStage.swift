@@ -9,13 +9,20 @@
 // only its first rows stand over the tab bar, and the map is free (Panel/PanelDrag.swift). On a
 // wide window, the open iPhone Duo on its side, it floats at the left (Panel/GlassPanel.swift). The
 // map's window is one view in both, so a fold never takes the one map from it, and the page's
-// scroll is kept over it.
+// scroll is kept over it. Over the panel at the window's foot lies the empty top of that scroll view, which
+// takes the touches there. Over the live map they are the map's (Map/MapPad.swift): a hand moves the map and not the
+// panel, a tap opens the school under it, and one where none is is the page's to use, as My School does to open
+// the Map tab. Over the plain ground, with no map, a drag is the panel's or the scroll's, and every tap the page's.
+// The card of a school tapped there stands over the panel's own foot, as on the Map tab over its sheet.
 //
 // Between the map and the scroll view lies the panel's ground once more, `sheet` in the
 // panel's own outline from its top edge to the window's bottom edge (lead ruling R21, B2):
 // the system's scroll edge effect under the tab bar (RD-16) dissolves the panel onto what
 // lies behind the scroll view, and so onto the sheet's color, as the draft draws it (rows 8
 // and 16d), never onto the map's ground.
+//
+// Call it's page ends at the bar's top edge (`endsAtBar`), as its pictures with flakes have it: it is full of buttons and
+// numbers, and none is half read behind the bar's glass.
 
 import SnowlightCore
 import SwiftUI
@@ -33,6 +40,10 @@ struct PanelStage<Content: View>: View {
     let kept: KeptScroll
     /// The room under the content where the panel rests at the window's foot, above the tab bar.
     let foot: CGFloat
+    /// Whether the page ends at the tab bar's top edge and does not run on behind its glass.
+    let endsAtBar: Bool
+    /// Called at a tap on the map over the panel at the window's foot, where no school is; nil where one does nothing.
+    let tapped: (() -> Void)?
     let content: Content
 
     /// Whether the panel at the window's foot has been taken off its rest: the map then reaches the
@@ -48,6 +59,8 @@ struct PanelStage<Content: View>: View {
         marker: MySchoolModel.CalloutForm?,
         kept: KeptScroll,
         foot: CGFloat = 0,
+        endsAtBar: Bool = false,
+        tapped: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.place = place
@@ -58,6 +71,8 @@ struct PanelStage<Content: View>: View {
         self.marker = marker
         self.kept = kept
         self.foot = foot
+        self.endsAtBar = endsAtBar
+        self.tapped = tapped
         self.content = content()
     }
 
@@ -80,6 +95,9 @@ struct PanelStage<Content: View>: View {
                     insets: insets,
                     kept: kept,
                     foot: foot,
+                    // On the closed Duo the bar stands at the side.
+                    endsAtBar: endsAtBar && shape == PanelShape.bottomBar,
+                    tapped: tapped,
                     leaves: showAll,
                     content: content
                 )
@@ -106,6 +124,8 @@ private struct RestingPanel<Content: View>: View {
     let insets: EdgeInsets
     let kept: KeptScroll
     let foot: CGFloat
+    let endsAtBar: Bool
+    let tapped: (() -> Void)?
     /// Called as the panel is taken down from its rest.
     let leaves: () -> Void
     let content: Content
@@ -118,6 +138,9 @@ private struct RestingPanel<Content: View>: View {
     /// What a panel let down shows; it grows with the text.
     @ScaledMetric(relativeTo: .title2) private var peek: CGFloat = CGFloat(PanelHeights.peek)
 
+    @Environment(\.mapBehind) private var mapBehind
+    @Environment(\.mapKnowsSchool) private var mapKnowsSchool
+
     var body: some View {
         let heights = PanelHeights.resting(
             at: place.rest,
@@ -128,10 +151,55 @@ private struct RestingPanel<Content: View>: View {
         let standing = CGFloat(isLow ? heights.lowest : heights.highest)
         let top: CGFloat = dragged ?? standing
         ZStack(alignment: .topLeading) {
+            panel(heights, standing: standing, top: top)
+            if let host = mapBehind {
+                MapCardLayer(page: MapHost.Place.panel, place: card) { edge in
+                    // Over a panel at its rest the card is clear of the map, and the map stays.
+                    if isLow {
+                        host.keepClear(above: edge)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where the card of a school tapped on the map stands: over the tab bar, and never higher than the panel at
+    /// its rest.
+    private var card: MapCardPlace {
+        mapCardPlace(
+            windowWidth: Double(size.width),
+            windowHeight: Double(size.height),
+            leading: Double(insets.leading),
+            bottom: Double(insets.bottom),
+            trailing: Double(insets.trailing),
+            panelEnd: nil,
+            under: place.rest
+        )
+    }
+
+    private func panel(_ heights: PanelHeights, standing: CGFloat, top: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            // Whose streets these are, over the panel's top edge wherever that stands, and under the page's
+            // scroll: where the page goes up, it covers this with the map.
+            if mapBehind != nil && mapKnowsSchool {
+                UnderMapCard(page: MapHost.Place.panel, gives: isLow) {
+                    MapCreditLines()
+                }
+                .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
+                .frame(
+                    width: CGFloat(place.calloutTo),
+                    height: max(0, top - CGFloat(PanelPlace.creditGap)),
+                    alignment: .bottomTrailing
+                )
+            }
             RestingPanel.backing()
                 .frame(width: width, height: max(0, size.height - top))
                 .padding(.top, top)
             scroll(top: top, heights: heights)
+            if endsAtBar {
+                underBar
+                    .frame(width: width, height: size.height, alignment: .bottom)
+            }
         }
         .modifier(
             MovesPanel(
@@ -165,13 +233,36 @@ private struct RestingPanel<Content: View>: View {
 
     private func scroll(top: CGFloat, heights: PanelHeights) -> some View {
         let trailing: CGFloat = width - (size.width - insets.trailing) + CGFloat(place.trailing)
+        // How far the page lifts the panel to the top of the screen.
+        let reach: CGFloat = top - insets.top - CGFloat(PickPlace.typingGap)
         return ScrollView(.vertical) {
             // Leading: the panel starts at the window's leading edge on every shape. Beside
             // the map it is narrower than the window and would sit centred otherwise.
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear
-                    .frame(height: top)
-                    .accessibilityHidden(true)
+                // The map shows through here. What a tap on it opens has its own tab, so VoiceOver passes
+                // over this one.
+                if let host = mapBehind {
+                    MapPad(host: host, tapped: tapped)
+                        .accessibilityHidden(true)
+                        .frame(height: top)
+                        .overlay(alignment: .topLeading) {
+                            UnderMapCard(page: MapHost.Place.panel, gives: isLow) {
+                                MapBackButton(host: host, place: place, creditFoot: top - CGFloat(PanelPlace.creditGap), top: insets.top)
+                            }
+                        }
+                } else {
+                    Color.clear
+                        .frame(height: top)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            // The end of a drag that began on the map is no tap on it.
+                            if !kept.isHeld {
+                                tapped?()
+                            }
+                        }
+                        .allowsHitTesting(tapped != nil)
+                        .accessibilityHidden(true)
+                }
                 Panel(width: width, minHeight: size.height - top, grip: grip(heights)) {
                     content
                         .readableColumn()
@@ -182,11 +273,30 @@ private struct RestingPanel<Content: View>: View {
                 }
             }
             .frame(width: size.width, alignment: .topLeading)
+            .coordinateSpace(.named(PanelPage.whole))
         }
         .scrollBounceBehavior(.basedOnSize)
-        .scrollTargetBehavior(SettlesPanel(kept: kept, reach: top - insets.top - CGFloat(PickPlace.typingGap)))
-        .modifier(KeepsScroll(kept, toTop: toTop))
+        .scrollTargetBehavior(SettlesPanel(kept: kept, reach: reach))
+        .modifier(KeepsScroll(kept, toTop: toTop, room: size.height - insets.bottom, top: reach))
+        // From where the panel's top edge comes up to the clock until it has left the screen.
+        .modifier(ClockVeil(.sheet, start: top - insets.top, inset: insets.top, width: width, comes: insets.top))
         .ignoresSafeArea()
+    }
+
+    /// The panel's ground again under the tab bar, over the page, which fades into it in the first points.
+    private var underBar: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [Color.token(.sheet).opacity(0), Color.token(.sheet)],
+                startPoint: UnitPoint.top,
+                endPoint: UnitPoint.bottom
+            )
+            .frame(height: min(16, insets.bottom))
+            Color.token(.sheet)
+        }
+        .frame(height: insets.bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// The grabber, where the panel has another height to go to.

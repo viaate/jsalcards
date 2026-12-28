@@ -148,7 +148,7 @@ final class LiveScheduleTests: XCTestCase {
         XCTAssertEqual(wakes, 31, "woken once a minute, for the closings file")
         // A turn before the next read: shown again 250 ms after it.
         var fresh = LiveSchedule()
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             fresh.begin(file, at: moment(start, 0))
             fresh.end(file, .newer)
         }
@@ -227,7 +227,7 @@ final class LiveScheduleTests: XCTestCase {
         let start = try XCTUnwrap(parseInstant("2027-01-12T11:55:00Z"))
         let hour: Int64 = 3_600_000
         var schedule = LiveSchedule()
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             schedule.begin(file, at: LiveMoment(wall: start, monotonic: 0))
             schedule.end(file, .newer)
         }
@@ -261,13 +261,13 @@ final class LiveScheduleTests: XCTestCase {
     /// Back online (data/live.ts `pollWhileVisible`'s `online`, :386-392, which renews the page's
     /// one closings reader, `renew`, :574-581): the closings file is read at once, whatever is
     /// left of its period. The predictions file waits for its own five minutes from its last
-    /// read (app/school.ts:1256-1272, data/live.ts:715-719), and the season file for its own
+    /// read (app/school.ts:1380-1404, data/live.ts:715-719), and the season file for its own
     /// ten: the site never reads it again for coming back. A run of 429s is kept, so a 429
     /// again stretches further.
     func testBackOnlineReadsOnlyTheClosingsFileAtOnce() throws {
         let start = try XCTUnwrap(parseInstant("2027-01-12T11:55:00Z"))
         var schedule = LiveSchedule()
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             schedule.begin(file, at: moment(start, 0))
             schedule.end(file, file == .closings ? .tooMany : .newer)
         }

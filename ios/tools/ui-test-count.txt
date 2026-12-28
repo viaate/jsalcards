@@ -1,13 +1,18 @@
 # The number of UI tests in ios/UITests (M1 6.3; M3 6.2: MapTextTests, one; route step 6: the
 # chance on My School, four; route step 8: the first read, the line that says the data cannot be
-# reached and the update line, six; R36: a tap on Call it, one; R36d: Pick, Search and the saved
+# reached and the update line, six; R36: taps on Call it, a pick, the flakes on one
+# put on and sold, two quick taps on the button that puts them on, what the "?" opens, a wrong Closed set aside, the question answered and its card seen whole over the tab bar, seven, and
+# its buttons at the largest text, one; friends in Call it: a group made and left, their picks seen,
+# a held row and another name in Settings, four; R36d: Pick, Search and the saved
 # schools, three; lead R37: a tap on the map, two, a refused location, a saved school that is no
 # longer listed and a fold with Search open, three, and the panels dragged, four, one
 # of them folded under the finger; lead R39: the saved schools' days on the map and one's page, and a
-# fold with a page open, two, and a page over the home school's Why, one).
+# fold with a page open, two, and a page over the home school's Why, one; the closed day's cards: the
+# way from My School to the whole map and the next day's Why, two; the button of a tab with no school, one; Search with nothing typed, one; seven screens on an iPad held each way, two;
+# "Not now" on Pick and the map with no school, two; the map behind My School and Call it moved by a finger, five).
 #
 # They run on the macos-26 job only (tools/ui-test.sh), so they are not in test-count.txt,
 # whose rule is the same count on every machine. ios/tools/check-ios.mjs counts them from
 # the source (every `func test...()`) and fails when the count differs from the number
 # below; tools/ui-test.sh fails the `ui` job when the number of UI tests run differs from it.
-35
+61

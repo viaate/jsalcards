@@ -111,6 +111,32 @@ final class RecordRunTests: XCTestCase {
         XCTAssertEqual(asked.count, 4, "a record had is read no more")
     }
 
+    /// A person's tap has the next try made at once, and is over with it, whatever it brings.
+    func testATryAskedForByHand() throws {
+        run.want([a])
+        run.front(true)
+        XCTAssertEqual(drive(answers: false), 1_000)
+        asked = []
+        XCTAssertNotNil(drive(answers: false))
+        XCTAssertEqual(asked, [], "it waits")
+        XCTAssertFalse(run.isTrying)
+        run.tryAgain()
+        XCTAssertTrue(run.isTrying)
+        XCTAssertNotNil(drive(answers: false))
+        XCTAssertEqual(asked, ["list anew"])
+        XCTAssertFalse(run.isTrying)
+        asked = []
+        run.tryAgain()
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked, ["list anew", "index.0123456789.json", "0.0123456789.json"])
+        XCTAssertNotNil(run.record(of: a))
+        XCTAssertFalse(run.isTrying)
+        run.tryAgain()
+        XCTAssertNil(drive())
+        XCTAssertEqual(asked.count, 3, "nothing is left to ask for")
+        XCTAssertFalse(run.isTrying)
+    }
+
     /// No school, no read; and none for one whose record another reader has brought.
     func testNothingIsReadThatIsNotAskedFor() throws {
         run.front(true)

@@ -1,5 +1,5 @@
 // One of the two ways the app reaches the network (README rule 5, route step 3; the other is
-// Net/SiteFetcher.swift, for the site's own files): the three live files the site reads, from the
+// Net/SiteFetcher.swift, for the site's own files): the four live files the app reads, from the
 // two live roots its build names (web/src/data/live-roots.ts, web/src/data/files.ts `LIVE_PATHS`),
 // each read as the site reads it, with `cache: 'no-cache'` (data/live.ts:503-507 for the closings
 // file, :667-671 for the predictions file, data/season.ts:180 for the season file). The second
@@ -12,7 +12,7 @@
 // What a read sends and keeps, and nothing else:
 //
 //   - one GET of one address, a `LiveAddress`'s and nothing else: only SnowlightCore makes one
-//     (Files/LiveAddress.swift), for one of the three files at one of the two roots written there,
+//     (Files/LiveAddress.swift), for one of the four files at one of the two roots written there,
 //     or at a root the site's own list names that passes the site's rule for one. No query, no
 //     body, and no redirect followed (a host that answers with one has not answered). The site's
 //     own fetch follows a redirect; the app does not, so a live root that came to redirect would

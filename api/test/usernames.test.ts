@@ -11,18 +11,29 @@ import {
   scanPage,
   readings,
   renameTerm,
+  shownName,
+  shownNameBlocked,
   squeeze,
   termScanner,
   tokens,
   usernameFormat,
   usernameSkeleton,
   usernameSkeletons,
+  type ShownName,
 } from '../src/usernames/check.ts';
 
 /** Realistic teen usernames and innocents that contain a listed term inside another word. */
 const GOOD: string[] = JSON.parse(
   readFileSync(new URL('./good-usernames.json', import.meta.url), 'utf8'),
 ) as string[];
+
+/**
+ * Names people type for their friends to see: common US first and last names, names with accents,
+ * names in every form that is taken, and real names the list refuses (nobody's in particular).
+ */
+const SHOWN = JSON.parse(
+  readFileSync(new URL('./shown-names.json', import.meta.url), 'utf8'),
+) as Record<'first' | 'last' | 'accents' | 'forms' | 'refused', string[]>;
 
 const LEET_OUT: Record<string, string> = { o: '0', i: '1', e: '3', a: '4', s: '5', t: '7' };
 const leet = (t: string) => [...t].map((c) => LEET_OUT[c] ?? c).join('');
@@ -549,6 +560,302 @@ describe('reserved names in any spelling', () => {
   });
 });
 
+describe('a name typed for friends to see', () => {
+  const say = (typed: string, extra = {}) => {
+    const shown = shownName(typed);
+    if (typeof shown === 'string') return shown;
+    return shownNameBlocked(shown, extra) ? 'name_blocked' : null;
+  };
+  const nameOf = (typed: string) => {
+    const shown = shownName(typed);
+    assert.ok(typeof shown !== 'string', `${typed}: ${JSON.stringify(shown)}`);
+    return shown;
+  };
+  const accented = (t: string) => t.replace(/[aeiounc]/g, (c) => 'áëîõúñç'['aeiounc'.indexOf(c)]!);
+
+  it('is kept tidy: accents joined, one kind of apostrophe and space, nothing at the ends', () => {
+    for (const [typed, name] of [
+      ['Zoë', 'Zoë'],
+      ['Zoe\u0308', 'Zoë'],
+      ['  Zoë   B. ', 'Zoë B'],
+      ['O\u2019Brien', "O'Brien"],
+      ['\u2018Lani', 'Lani'],
+      ['Ka\u02bblani', "Ka'lani"],
+      ['Sam\u00a0\t\n Snow', 'Sam Snow'],
+      ['- Snow-Kid_ ', 'Snow-Kid'],
+      ['J. R. Lee', 'J. R. Lee'],
+      ['x'.repeat(20), 'x'.repeat(20)],
+      [`${' '.repeat(30)}Sam${' '.repeat(30)}`, 'Sam'],
+    ] as const)
+      assert.equal(nameOf(typed).name, name);
+  });
+
+  it('is 2 to 20 of letters, up to 4 digits, spaces and single marks', () => {
+    for (const typed of ['', ' ', "-'._", 'J', '7', 'J.', 'x'.repeat(21), 'x'.repeat(101)])
+      assert.equal(say(typed), 'name_length', JSON.stringify(typed));
+    for (const typed of [
+      '1234',
+      'J7',
+      'Sam 12345',
+      'J..R',
+      'J.-R',
+      'Sam @ Snow',
+      'Sam/Snow',
+      'Sam:Snow',
+      'Sam!',
+      'Sam\u{1f98a}',
+      '\u{1f98a}\u{1f98a}',
+      'S\u0430m', // Cyrillic a
+      '\uff33\uff41\uff4d', // full width
+      'Sa\u200bm', // zero width space
+      'Sa\u202em', // right to left
+      'Sa\u0000m',
+      'Stra\u00dfe',
+      'Sa\u0336m', // a line through it, no letter's accent
+      'Z\u0351\u036b\u0343a\u030a\u0353l\u0303\u0310g',
+      '\u5c0f\u96ea',
+      '\ud83dSam', // half of an emoji
+    ])
+      assert.equal(say(typed), 'name_chars', JSON.stringify(typed));
+    for (const typed of ['Jo', 'J.J', 'Sam 1234', 'S2K 07', "Rock 'n' Roll"])
+      assert.equal(say(typed), null, typed);
+  });
+
+  it('lets common names through, with their capitals and accents', () => {
+    for (const kind of ['first', 'last', 'accents', 'forms'] as const)
+      for (const name of SHOWN[kind]) {
+        assert.equal(say(name), null, name);
+        assert.equal(say(name.toUpperCase()), null, name);
+        assert.equal(say(name.toLowerCase()), null, name);
+        assert.equal(nameOf(name.normalize('NFD')).name, nameOf(name).name);
+      }
+  });
+
+  it('refuses the real names that hold a listed word, unless the admin allows one', () => {
+    for (const name of SHOWN.refused) assert.equal(say(name), 'name_blocked', name);
+    for (const name of ['Dickerson', 'Yamashita', 'Montenegro'])
+      assert.equal(say(`${name} Kid`, { allow: [name.toLowerCase()] }), null, name);
+    // How often a first name with an initial, or with a last name, makes a word by chance.
+    const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+    const share = (names: string[]) => names.filter((n) => say(n) !== null).length / names.length;
+    const initial = share(SHOWN.first.flatMap((n) => letters.map((c) => `${n} ${c}`)));
+    const whole = share(
+      SHOWN.first
+        .flatMap((n) => SHOWN.last.map((l) => `${n} ${l}`))
+        .filter((n, i) => i % 11 === 0 && n.length <= 20),
+    );
+    console.log(
+      `refused by chance: ${(initial * 100).toFixed(2)}% with an initial, ${(whole * 100).toFixed(2)}% with a last name`,
+    );
+    assert.ok(initial < 0.001, `${initial}`);
+    assert.ok(whole < 0.004, `${whole}`);
+  });
+
+  it('refuses every spelling trick on every term, with a space or any mark between the parts', () => {
+    const missed = badCorpus().flatMap((name, i) =>
+      [' ', '-', '.', "'", ' - ', '. ']
+        .map((mark) => name.replaceAll('_', mark))
+        .concat(accented(name), accented(name.toUpperCase()).replaceAll('_', ' '))
+        .filter((typed) => typed.length <= 20 && say(typed) === null)
+        .map((typed) => `#${i} ${typed.length}`),
+    );
+    assert.deepEqual(missed, []);
+  });
+
+  it('refuses a listed word split anywhere, and with other words around it', () => {
+    const missed: string[] = [];
+    for (const [kind, terms] of [
+      ['substring', BLOCKLIST.substring],
+      ['token', BLOCKLIST.token],
+    ] as const)
+      terms.forEach((term, i) => {
+        for (let at = 1; at < term.length; at++) {
+          const split = `${term.slice(0, at)} ${term.slice(at)}`;
+          for (const typed of [split, `Sam ${split}`, `${split} 07`, `The ${split} Kid`])
+            if (typed.length <= 20 && say(typed) === null) missed.push(`${kind} #${i} at ${at}`);
+        }
+      });
+    assert.deepEqual(missed, []);
+  });
+
+  it('refuses a listed word in the letters only a shown name can have, or with others put for them', () => {
+    const terms = [...BLOCKLIST.substring, ...BLOCKLIST.token].filter((t) => t.length <= 18);
+    const whole = new Set<string>(BLOCKLIST.token);
+    const between = (what: string) => new RegExp(`(?<=[^aeiouy])${what}(?=[^aeiouy])`);
+    const tricks: Record<string, (t: string) => string> = {
+      'a capital I for an l': (t) => t.replace('l', 'I'),
+      'capital Is for all of them': (t) => t.replaceAll('l', 'I'),
+      // A word that has a z, v or x of its own is not read with that one for another letter.
+      'z for s': (t) => (t.includes('z') ? t : t.replaceAll('s', 'z')),
+      'v for u': (t) => (/[vz]/.test(t) ? t : t.replace(between('u'), 'v')),
+      'vv for w': (t) => t.replaceAll('w', 'vv'),
+      'qq for gg': (t) => t.replaceAll('gg', 'qq'),
+      '6 for b': (t) => (t.includes('z') ? t : t.replace('b', '6')),
+      'cc for ck': (t) => t.replace(/(?<=[aeiou])ck$/, 'cc'),
+      // (assess is a word of its own)
+      'an s after a whole word': (t) => (whole.has(t) && !t.endsWith('es') ? `${t}s` : t),
+      'a z after it': (t) => (whole.has(t) ? `${t}z` : t),
+    };
+    const missed = Object.entries(tricks).flatMap(([trick, turn]) =>
+      terms.flatMap((term, i) => {
+        const typed = turn(term);
+        return typed !== term && say(`Sam ${typed}`.slice(-20)) === null ? [`${trick} #${i}`] : [];
+      }),
+    );
+    assert.deepEqual(missed, []);
+  });
+
+  it('refuses a listed word with its vowel left out, or a mark, a space, an x or a 2 in its place', () => {
+    const missed: string[] = [];
+    let words = 0;
+    BLOCKLIST.substring.forEach((term, i) => {
+      const parts = /^([^aeiouxy]+)[aeiou]([^aeioux]+)$/.exec(term);
+      if (parts === null || term.length < 4) return;
+      words++;
+      const [, a, b] = parts;
+      for (const hole of ['', '.', '-', "'", '_', ' ', 'x', '2'])
+        for (const typed of [`${a}${hole}${b}`, `Sam ${a}${hole}${b}`, `${a}${hole}${b} 07`])
+          if (say(typed) === null) missed.push(`#${i} with "${hole}"`);
+      // The admin's allowed words let one through, for initials that read so (a longer one may start with another).
+      if (term.length === 4 && say(`${a}${b}`, { allow: [`${a}${b}`] }) !== null)
+        missed.push(`#${i} allowed`);
+    });
+    assert.ok(words > 25, `${words}`);
+    assert.deepEqual(missed, []);
+    // Initials and names that only look like it.
+    for (const typed of [
+      'J.P.',
+      'T.J. Smith',
+      'D.Chen',
+      'B.Styles',
+      'N.Desai',
+      'H-Kerr',
+      'MJ',
+      'DC Kid',
+      'BTS Fan',
+      'DVD',
+    ])
+      assert.equal(say(typed), null, typed);
+    for (const typed of [
+      'Ian',
+      'Isla',
+      'ANAIS',
+      'Liz',
+      'Ezra',
+      'Vivian',
+      'Izzy',
+      'Rocco',
+      'Lil Zach',
+      'Dickens-Lee',
+    ])
+      assert.equal(say(typed), null, typed);
+  });
+
+  it('refuses the reserved words, the admin’s words, addresses and ways to be written to', () => {
+    // One letter is too short, and a word of the list can be all digits.
+    for (const word of BLOCKLIST.reserved) assert.notEqual(say(word), null, word);
+    for (const word of BLOCKLIST.reservedTokens)
+      for (const typed of [`${word} Sam`, `Sam ${word}`, `Sam.${word}`])
+        if (typed.length <= 20) assert.equal(say(typed), 'name_blocked', typed);
+    const extra = { substring: ['snorkel'], token: ['gloob'], raw: ['4242'] };
+    for (const typed of ['Snorkels', 'Snor-kel', 'Gloob', 'big gl oob', 'Sam 42 42'])
+      assert.deepEqual([say(typed), say(typed, extra)], [null, 'name_blocked'], typed);
+    for (const typed of [
+      'snow.com',
+      'Snow . com',
+      'snow dot com',
+      'www snow',
+      'sam.gg',
+      't.me',
+      'sam at snow.org',
+      'Add me',
+      'add me on x',
+      'ADD-ME',
+      'dm me',
+      'text me 555',
+      'insta sam07',
+      'my snapchat',
+      'Sam on snap',
+      'snap sam07',
+      'ig sam',
+      'Discord Sam',
+      'snow. net',
+      'snow .org',
+      'snowdotcom',
+      'snow.c0m',
+      'snow.club',
+      'sam at gmail',
+      'https snow',
+      'AddMe Sam',
+      'textme',
+      'InstaSam07',
+      '1nsta sam',
+      'mysnapchat',
+      'Tik Tok Sam',
+      'hit me up',
+    ])
+      assert.equal(say(typed), 'name_blocked', typed);
+    for (const typed of [
+      'Ginger Snap',
+      'Oh Snap',
+      'Dot',
+      'Comet',
+      'Megan',
+      'St. Meg',
+      'Adam Ek',
+      'Mr. Mead',
+      'Dmitri',
+      'Kiki',
+      'Big Sam',
+      'Igor',
+      'J.Page',
+      'J. Ly',
+      'T.Le',
+      'Constance',
+      'Winstar',
+      'WWWWW WWWWW',
+      'Dotty',
+      'Me Me',
+      'Sam 16',
+    ])
+      assert.equal(say(typed), null, typed);
+  });
+
+  it('knows nothing of the rules about accounts: the admin’s name, player_ and a number', () => {
+    const settings = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+    const admin = /^ADMIN_USERNAME = "(\w+)"/m.exec(settings)![1]!;
+    for (const typed of [admin, 'Player 1']) assert.equal(say(typed), null, typed);
+  });
+
+  it('is compared without case, accents, spaces, marks, doubled letters and look-alike digits', () => {
+    const { key } = nameOf('Zoë B');
+    for (const typed of ['zoe b', 'ZOÉ-B', 'Z.o.e.B', 'Z0e 8', 'zooeb', 'Zoëb'])
+      assert.equal(nameOf(typed).key, key, typed);
+    for (const typed of ['Zoë C', 'Zoë', 'Zoe B 2', 'Bee Zo'])
+      assert.notEqual(nameOf(typed).key, key, typed);
+    assert.notEqual(nameOf('Sam 2').key, nameOf('Sam 22').key);
+    // An l looks like an i, and a 1 like both, but one more of them is another name.
+    for (const [one, two] of [
+      ['Will', 'WiIl'],
+      ['Will', 'Wi11'],
+      ['Mila', 'Mi1a'],
+      ['Mia', 'M1a'],
+      ['Ella', 'E1la'],
+    ] as const)
+      assert.equal(nameOf(one).key, nameOf(two).key, `${one} ${two}`);
+    for (const [one, two] of [
+      ['Mia', 'Mila'],
+      ['Kyle', 'Kylie'],
+      ['Elle', 'Ellie'],
+      ['Al', 'Ali'],
+      ['Ian', 'Lilian'],
+      ['Lee', 'Lillie'],
+    ] as const)
+      assert.notEqual(nameOf(one).key, nameOf(two).key, `${one} ${two}`);
+    assert.notEqual(nameOf('Sam 2').key, nameOf('Sam').key);
+  });
+});
+
 describe('scan for a new term', () => {
   it('scans a number code', () => {
     const scan = termScanner('13_12', 'raw');
@@ -607,9 +914,12 @@ const TIMER = `
  * the longest length) filed and a full scan page of `names` checked, as the
  * first request does. Prints the times in ms.
  */
-function coldRun(names: readonly string[]): { startup: number; page: number; count: number } {
+function coldRun(
+  names: readonly string[],
+  shown = false,
+): { startup: number; page: number; count: number } {
   const script = `
-    import { checkUsername, prepareBlocklist, scanPage, MAX_ADMIN_TERMS, MAX_USERNAME } from '../src/usernames/check.ts';
+    import { checkUsername, prepareBlocklist, scanPage, shownName, shownNameBlocked, MAX_ADMIN_TERMS, MAX_USERNAME } from '../src/usernames/check.ts';
     const names = JSON.parse(process.argv[1]);
     let seed = 99;
     const word = (p) => {
@@ -627,6 +937,12 @@ function coldRun(names: readonly string[]): { startup: number; page: number; cou
     let count = 0;
     const page = timeOf(() => {
       const extra = { substring: terms('zq'), token: terms('tk'), allow: terms('al'), raw };
+      if (${shown}) {
+        // As the friends routes do: the name, and the made-up ones they look at for an answer.
+        for (const name of names) shownNameBlocked(shownName(name), extra);
+        count = names.length;
+        return;
+      }
       // As the scan endpoint does: the names its work budget takes, after compiling the terms.
       count = scanPage(names, extra);
       for (let i = 0; i < count; i++) checkUsername(names[i], { adminName: 'avery', extra });
@@ -711,6 +1027,48 @@ describe('speed', () => {
     assert.equal(scanPage(GOOD.slice(0, 20), extra), SCAN_PAGE);
     assert.equal(scanPage(['l1l1l1l1l1l1l1l1l1la'], null), 1);
     assert.equal(scanPage([], null), 0);
+  });
+
+  /** The slowest names again, as ones people could type for their friends: at most 4 digits. */
+  const slowShown = [...SEARCHED, ...adversarial(200)]
+    .map((n) => {
+      let digits = 0;
+      return n.replace(/\d/g, (d) => (++digits > 4 ? 'l' : d)).replaceAll('_', ' ');
+    })
+    // And with a capital I and a z, which are read once more each.
+    .flatMap((n) => [n, n.replace(/[li]/, 'I').replace(/s|a/, 'z').replaceAll(' ', '-')])
+    .filter((n) => typeof shownName(n) !== 'string');
+
+  it('checks a name typed for friends as fast, and a fresh isolate’s first one with all its made-up names under 5 ms', () => {
+    const extra = {
+      substring: Array.from({ length: MAX_ADMIN_TERMS }, (_, i) => `zq${i}x`.replace(/\d/g, 'q')),
+      token: ['zzz'],
+      allow: ['xyz'],
+      raw: ['1312'],
+    };
+    const names = [...SHOWN.first, ...SHOWN.last, ...SHOWN.accents, ...SHOWN.forms, ...slowShown];
+    const check = (n: string) => shownNameBlocked(shownName(n) as ShownName, extra);
+    names.slice(0, 200).forEach(check);
+    const best = names.map(() => Infinity);
+    for (let pass = 0; pass < 5; pass++)
+      names.forEach((name, i) => {
+        const t0 = performance.now();
+        check(name);
+        best[i] = Math.min(best[i]!, performance.now() - t0);
+      });
+    const times = [...best].sort((a, b) => a - b);
+    const p99 = times[Math.floor(times.length * 0.99)]!;
+    // The most one request can ask for: the slowest name, then MADE_UP_TRIES made-up ones (friends.ts).
+    const most = [slowShown[0]!, ...SHOWN.first.slice(0, 20).map((n) => `${n} Snowflake`)];
+    const one = Math.min(
+      ...Array.from({ length: 7 }, () => coldRun(slowShown.slice(0, 1), true).page),
+    );
+    const all = Math.min(...Array.from({ length: 7 }, () => coldRun(most, true).page));
+    console.log(
+      `shown names: ${names.length}, p99 ${(p99 * 1000).toFixed(1)} us, max ${(times.at(-1)! * 1000).toFixed(1)} us; cold: one ${one.toFixed(2)} ms, with 20 made-up ones ${all.toFixed(2)} ms`,
+    );
+    assert.ok(p99 < 1, `p99 ${p99} ms`);
+    assert.ok(all < 5, `first request ${all} ms`);
   });
 
   for (const [kind, names] of [

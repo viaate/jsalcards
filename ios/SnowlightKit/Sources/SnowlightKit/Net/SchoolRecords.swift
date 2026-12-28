@@ -79,6 +79,13 @@ final class SchoolRecords {
         look()
     }
 
+    /// A person asks for what is not had: it is read at once.
+    func again() {
+        run.tryAgain()
+        look()
+        changed?()
+    }
+
     /// One step of the run.
     private func look() {
         sleeping?.cancel()

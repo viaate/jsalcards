@@ -37,4 +37,9 @@ enum MapStyles {
         }
         return named.replacingOccurrences(of: MapNames.tiles, with: tiles)
     }
+
+    /// The night map's, for the pictures of the Home Screen's widget: roads and water on black, and no school.
+    static func night() -> String? {
+        MapResources.styleText(at: MapNames.nightStyle)?.replacingOccurrences(of: MapNames.streetTiles, with: MapNames.streetAddress)
+    }
 }

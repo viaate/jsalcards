@@ -14,6 +14,8 @@
 # the machine it ran on, so it is printed and never compared.
 #
 # TOUR_SET=map (the map job, M3): the map's pictures alone, on the iPhone, with no Duo leg.
+# TOUR_SET=ipad (the map job, after that list): every screen once on an iPad, where an iPhone app runs
+# in a window of a phone's size (tools/ipad.sh says which iPad), with no Duo leg.
 # Unset: M0a's and M1's pictures, as below.
 #
 # DUO=0 (the xcode-27 job, M3 cut (3)): no Duo leg; the iPhone Duo's tour runs in the duo
@@ -29,8 +31,8 @@
 set -euo pipefail
 TOUR_SET=${TOUR_SET:-}
 case "$TOUR_SET" in
-  ''|map) ;;
-  *) echo "::error::TOUR_SET must be unset or map, not '$TOUR_SET'."; exit 1 ;;
+  ''|map|ipad) ;;
+  *) echo "::error::TOUR_SET must be unset, map or ipad, not '$TOUR_SET'."; exit 1 ;;
 esac
 DUO=${DUO:-}
 case "$DUO" in
@@ -63,12 +65,13 @@ fi
 # the Duo's that fails (a screen that never comes up, its words, its tab bar on the right)
 # fails the tour.
 # With DUO=0 (the xcode-27 job from M3's cut (3)) this leg is skipped: the duo job runs
-# tools/duo.sh alone with the same 1100 s, and the iPhone's tour here still stops at 1450 s.
+# tools/duo.sh alone with 1600 s, and the iPhone's tour here stops at the job's TOUR_SECONDS, 1900.
+# Both had less (1100 and 1450) until run 51789551537, whose slow Macs took 25 of 32 pictures and all but 11.
 DUO_FAILED=0
 DEADLINE=""
-if [ "$SIM_OS_PREFIX" = "iOS 27." ] && [ "$TOUR_SET" != map ]; then
+if [ "$SIM_OS_PREFIX" = "iOS 27." ] && [ -z "$TOUR_SET" ]; then
   if [ "$DUO" = 0 ]; then
-    echo "[$SECONDS s] DUO=0: no Duo leg here (the duo job takes it); the iPhone's tour has what is left of 1450 s"
+    echo "[$SECONDS s] DUO=0: no Duo leg here (the duo job takes it); the iPhone's tour has what is left of ${TOUR_SECONDS:-1450} s"
   else
     echo "[$SECONDS s] the iPhone Duo's tour (tools/duo.sh)"
     if ! DUO_BUDGET=1100 bash ios/tools/duo.sh; then
@@ -77,11 +80,20 @@ if [ "$SIM_OS_PREFIX" = "iOS 27." ] && [ "$TOUR_SET" != map ]; then
     fi
     echo "[$SECONDS s] the iPhone Duo's tour is done; the iPhone's tour has what is left of 1450 s"
   fi
-  DEADLINE=1450
+  DEADLINE=${TOUR_SECONDS:-1450}
 fi
 if [ -n "$DEADLINE" ] && [ $((DEADLINE - SECONDS)) -lt 400 ]; then
   echo "::warning::No time left on this leg for the iPhone's tour ($SECONDS s of $DEADLINE): skipped."
   exit $DUO_FAILED
+fi
+
+if [ "$TOUR_SET" = ipad ]; then
+  # shellcheck source-path=SCRIPTDIR source=ipad.sh
+  . "$(dirname "$0")/ipad.sh"
+  if ! SIM_DEVICE=$(ipad_name); then
+    echo "::error::None of the iPads of ios/tools/ipad.sh is on this image."
+    xcrun simctl list devicetypes; exit 1
+  fi
 fi
 
 # Our own device, from what this image has, addressed by id (a name can be missing or doubled).
@@ -132,8 +144,15 @@ status_bar_at() {
 }
 status_bar_at "6:55"
 
+# A notice of iOS's own over a picture: seen, waited out, and the picture taken again (tools/notice.sh).
+# shellcheck source-path=SCRIPTDIR source=notice.sh
+. "$(dirname "$0")/notice.sh"
+
 FAILED=0
 FIRST=1
+# The picture whose words file the next one is held to; empty: its own. Set where a screen is pictured
+# once more, at the largest text size or on an iPad: its model says the same words there.
+WORDS_OF=""
 MISSES=0
 DATA=""
 app_data() {  # the app's data container, read once: it stays the same for every launch of this install
@@ -168,9 +187,28 @@ start_app() {  # start_app <picture name> <screen> [more launch arguments]; 0 wh
   xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE" \
     -tour.screen "$screen" -tour.name "$name" ${1+"$@"}
 }
+# settle <picture> <picture name>: takes it again until two in a row are the same, five times at most. A map says it is
+# idle once its last frame is made, and that frame can reach a slow hosted simulator's screen seconds later: on December
+# 25, 2026 the first map of a run was taken 2 s after it was idle with half of its streets not there yet. A map that
+# stays half drawn comes out the same twice, and its pixel line fails as before. A look switched in code (-tour.then) is
+# taken the same way: iOS turns its tab bar over some time later, and on December 27, 2026 a slow Mac's picture had it
+# half way, #7f7f7f on a white page.
+settle() {
+  local shot=$1 name=$2 again=0
+  while [ $again -lt 5 ]; do
+    again=$((again + 1))
+    sleep 1
+    if ! xcrun simctl io "$UDID" screenshot --type=png "$shot.next"; then rm -f "$shot.next"; return 0; fi
+    if cmp -s "$shot" "$shot.next"; then rm -f "$shot.next"; return 0; fi
+    mv "$shot.next" "$shot"
+    echo "'$name' was still being drawn: taken again ($again)."
+  done
+  echo "::warning::The picture '$name' was not the same twice in $again tries: the last one is kept."
+}
+
 shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more launch arguments]
   local mode=$1 name=$2 screen=$3 check=$4; shift 4
-  local limit=120 tries=0 i ready=""
+  local limit=120 tries=0 i ready="" words=${WORDS_OF:-$name}
   # On the iOS 27 leg, after the Duo's tour: no picture that could run past the deadline.
   if [ -n "$DEADLINE" ] && [ $((DEADLINE - SECONDS)) -lt 150 ]; then
     echo "::warning::No time left on this leg for the iPhone's picture '$name' ($SECONDS s of $DEADLINE): skipped."
@@ -215,6 +253,13 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
     xcrun simctl io "$UDID" screenshot --type=png "$OUT/full/$mode/$name.png" \
       || { echo "::error::No picture of '$name' could be taken."; FAILED=1; }
   fi
+  if { [ -f "$DATA/Documents/tour/$name.facts.txt" ] || [[ " $* " == *" -tour.then "* ]]; } && [ -f "$OUT/full/$mode/$name.png" ]; then
+    settle "$OUT/full/$mode/$name.png" "$name"
+  fi
+  if [ -f "$OUT/full/$mode/$name.png" ]; then
+    without_notice "$OUT/full/$mode/$name.png" "$name" \
+      xcrun simctl io "$UDID" screenshot --type=png "$OUT/full/$mode/$name.png"
+  fi
   cp "$ready" "$OUT/words/$name.txt"
   echo "[$SECONDS s] --- $name"; cat "$OUT/words/$name.txt"
   # A map picture's facts, written before its words file (M3 2.4 item 1).
@@ -222,7 +267,7 @@ shoot() {  # shoot <light|dark> <picture name> <screen> <diff|nodiff> [more laun
     cp "$DATA/Documents/tour/$name.facts.txt" "$OUT/words/$name.facts.txt"
   fi
   if [ "$check" = diff ]; then
-    diff -u "ios/tools/tour-words/$name.txt" "$OUT/words/$name.txt" \
+    diff -u "ios/tools/tour-words/$words.txt" "$OUT/words/$name.txt" \
       || { echo "::error::The model's words for '$name' changed."; FAILED=1; }
   fi
   # Where the app's own output landed, and what it said.
@@ -308,7 +353,7 @@ check_facts() {
     echo "::error::'$name': the map view's content inset is not 0 on all four sides ('$line')."
     FAILED=1
   fi
-  label=$(grep -v '^[[:space:]]*$' "ios/tools/tour-words/$name.txt" | tail -1 || true)
+  label=$(grep -v '^[[:space:]]*$' "ios/tools/tour-words/${WORDS_OF:-$name}.txt" | tail -1 || true)
   want="accessibility: element true; label \"$label\"; value \"\"; elements 0; traits allowsDirectInteraction"
   if ! grep -qxF "$want" "$facts"; then
     echo "::error::'$name': the map view's accessibility is not one element with the map's label, no value, no children and direct interaction alone; expected: $want"
@@ -330,12 +375,19 @@ check_facts() {
   fi
 }
 
-# check_country <picture> <x>: the facts of a picture with the whole country behind a panel: it fails
-# the tour when they are missing, or say anything but one map view, no request and a map that went
-# idle after a full render; and when the app did not say that the country stands in its room (which
-# starts at <x>: 424 beside the panel, 24 under a short one).
+# check_country <picture> <x> <foot> [<early foot>]: the facts of a picture with the whole country behind
+# a panel: it fails the tour when they are missing, or say anything but one map view, no request and a map
+# that went idle after a full render; and when the app did not say that the country stands in its room,
+# which starts at <x> (424 beside the panel, 24 under a short one) and whose map key ends at <foot>, 24 over
+# the bar at the room's foot, or over the foot itself where there is none.
+# <early foot>, on Search: the iPhone's own tab bar is 83 high there until the tour has made its room and 64
+# in it, and the key is down to 562 over the one and 581 over the other. The country is laid out once over
+# each; but where the map view is made late it is laid out once in all, over the 83, and iOS then lowers the
+# bar without laying the page out again, so the country stands 19 higher (dark-search-open-found, iOS app run
+# 51689163344: 1 of 9 runs read). That is the tour's own turn: on an open Duo no bar stands at the foot. It is
+# said, and any third place fails.
 check_country() {
-  local name=$1 from=$2 facts="$OUT/words/$1.facts.txt" want
+  local name=$1 from=$2 foot=$3 early=${4:-} facts="$OUT/words/$1.facts.txt" want last
   if [ ! -f "$facts" ]; then
     echo "::error::The picture '$name' has no facts file for the map behind its panel."
     FAILED=1
@@ -349,8 +401,15 @@ check_country() {
       FAILED=1
     fi
   done
-  if ! grep -q "the country stands: window 951.0 x 669.0 pt; across $from.0 to 851.0" "$LOGS/$name.err" 2>/dev/null; then
-    echo "::error::'$name': the app did not say the country stands in its room of 951 x 669 pt, across $from to 851."
+  # The last place it was given, which is the one in the picture.
+  last=$(grep -h 'tour: the country stands: ' "$LOGS/$name.err" 2>/dev/null | tail -1 || true)
+  want="the country stands: window 951.0 x 669.0 pt; across $from.0 to 851.0; lines from 14.0, key down to"
+  if [[ "$last" == *"$want $foot.0;"* ]]; then
+    echo "'$name': the country stands in its room, its key down to $foot"
+  elif [ -n "$early" ] && [[ "$last" == *"$want $early.0;"* ]]; then
+    echo "::notice::'$name': the country was laid out before the bar at the foot had its height, so its key is down to $early, not $foot: the tour's own turn, not the app's."
+  else
+    echo "::error::'$name': the app did not say the country stands in its room of 951 x 669 pt, across $from to 851 with its key down to $foot${early:+ or $early}; it said last: ${last:-nothing}"
     FAILED=1
   fi
 }
@@ -370,11 +429,59 @@ check_country() {
 # open Duo's room, 951 x 669 pt with its regular size classes, drawn small on this iPhone
 # (-tour.room open, Tour/TourOpen.swift): a closed day in both looks, and the chance. The app's own
 # line must say its panel floats over the map; it is taken here because this list is the shortest.
-# Three more of that room have the whole country behind the panel, the app's second map view with the
-# made-up storm's lights (Pick/CountryMap.swift, R36f): Pick your school as the app first opens and
-# with a name typed and the first school picked, light, and Search with the same schools found, dark.
+# Four more of that room have the whole country behind the panel, the app's second map view with the
+# made-up storm's lights (Pick/CountryMap.swift, R36f): Pick your school as the app first opens, with a
+# name typed and the first school picked, and with a town typed, whose list is longer than the panel,
+# light; and Search with the schools of that name found, dark.
 # Each must make one map view and no request.
 if [ "$TOUR_SET" = map ]; then
+  # My School over its own map, both looks: the made-up town round the school, its streets, its lake, its
+  # names and the schools lit around the school's marker, from the fixtures alone (-tour.lights town,
+  # Tour/TourMap.swift), with the status bar at that fixture's 8:14. The app's second map view, once made,
+  # and no request.
+  status_bar_at "8:14"
+  for mode in light dark; do
+    shoot "$mode" "$mode-myschool-map" myschool diff -tour.fixture tour-closed-next -tour.lights town
+    echo "--- $mode-myschool-map.facts.txt"; cat "$OUT/words/$mode-myschool-map.facts.txt" 2>/dev/null || true
+    for want in "map views made: 1" "network requests: 0" "map: idle"; do
+      if ! grep -qxF "$want" "$OUT/words/$mode-myschool-map.facts.txt" 2>/dev/null; then
+        echo "::error::'$mode-myschool-map': the facts do not say '$want'."
+        FAILED=1
+      fi
+    done
+    if ! grep -qE '^camera: .* zoom 11\.0000000$' "$OUT/words/$mode-myschool-map.facts.txt" 2>/dev/null; then
+      echo "::error::'$mode-myschool-map': the map behind My School does not stand at zoom 11, its town around the school."
+      FAILED=1
+    fi
+  done
+  # Call it over that same map, both looks (-tour.callit town): the same view, the same town, no request, nine
+  # hours later.
+  status_bar_at "5:14"
+  for mode in light dark; do
+    shoot "$mode" "$mode-callit-town" callit diff -tour.fixture tour-callit-town -tour.lights town -tour.callit town
+    echo "--- $mode-callit-town.facts.txt"; cat "$OUT/words/$mode-callit-town.facts.txt" 2>/dev/null || true
+    for want in "map views made: 1" "network requests: 0" "map: idle"; do
+      if ! grep -qxF "$want" "$OUT/words/$mode-callit-town.facts.txt" 2>/dev/null; then
+        echo "::error::'$mode-callit-town': the facts do not say '$want'."
+        FAILED=1
+      fi
+    done
+  done
+  status_bar_at "8:14"
+  # The same map moved by a finger (-tour.moved, down and to the left), with the round button that takes it back: by
+  # day a little, the school's marker and callout gone with it; at night so far that the school is out of sight.
+  shoot light light-myschool-moved myschool diff -tour.fixture tour-closed-next -tour.lights town -tour.moved 36,70
+  shoot dark dark-myschool-away myschool diff -tour.fixture tour-closed-next -tour.lights town -tour.moved 43,249
+  for name in light-myschool-moved dark-myschool-away; do
+    echo "--- $name.facts.txt"; cat "$OUT/words/$name.facts.txt" 2>/dev/null || true
+    for want in "map views made: 1" "network requests: 0" "map: idle"; do
+      if ! grep -qxF "$want" "$OUT/words/$name.facts.txt" 2>/dev/null; then
+        echo "::error::'$name': the facts do not say '$want'."
+        FAILED=1
+      fi
+    done
+  done
+  status_bar_at "6:55"
   shoot dark dark-map-national-quiet map diff -tour.camera national
   check_facts dark-map-national-quiet
   shoot dark dark-map-from-myschool myschool diff -tour.thenTab map
@@ -388,6 +495,59 @@ if [ "$TOUR_SET" = map ]; then
   check_facts light-map-lights
   shoot dark dark-map-lights map diff -tour.camera national -tour.lights storm
   check_facts dark-map-lights
+  # The map of tomorrow's chances (the layers button's second choice), round the same storm the evening before it.
+  for mode in light dark; do
+    shoot "$mode" "$mode-map-chance" map diff -tour.camera national -tour.lights chance
+    check_facts "$mode-map-chance"
+  done
+  # What a school's page says that is open by its own word, and counts none of its days; and the same with tomorrow's
+  # chance leading.
+  shoot light light-myschool-opens myschool diff -tour.fixture tour-open
+  shoot dark dark-myschool-opens myschool diff -tour.fixture tour-open
+  shoot light light-myschool-opens-chance myschool diff -tour.fixture tour-open-chance -tour.read live
+  # A person's own picture of a school, everywhere one stands: the page's header, the saved rows, the map's name and
+  # Call it. The words are those of the same screen with none.
+  WORDS_OF=light-myschool-closed-next; shoot light light-myschool-picture myschool diff -tour.fixture tour-closed-next -tour.picture made
+  WORDS_OF=dark-myschool-closed-next; shoot dark dark-myschool-picture myschool diff -tour.fixture tour-closed-next -tour.picture made
+  WORDS_OF=light-settings-saved; shoot light light-settings-picture settings diff -tour.schools two -tour.picture made
+  WORDS_OF=light-map-saved; shoot light light-map-picture map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.picture made
+  check_facts light-map-picture
+  WORDS_OF=""
+  # The share card as the button makes it (Share/CardPicture.swift), in both shapes.
+  for card in closed delayed night; do
+    for shape in story post; do
+      shoot light "light-card-$card-$shape" myschool diff -tour.fixture "tour-$card" -tour.shared "$shape"
+    done
+  done
+  # The same on a day with no school lit (tour-map-quiet): the key is one line that says so.
+  for mode in light dark; do
+    shoot "$mode" "$mode-map-quiet" map diff -tour.camera national -tour.lights quiet
+    check_facts "$mode-map-quiet"
+  done
+  # The map with nothing on it, and the one line that says why (lead, Dec 25, 2026): no network and nothing ever
+  # read, no network with a file from before, and the data out of reach. In both looks, and two in the open
+  # Duo's room, where the map with no school picked is too.
+  for mode in light dark; do
+    for why in offline updated unreached; do
+      shoot "$mode" "$mode-map-$why" map diff -tour.camera national -tour.lights "$why"
+      check_facts "$mode-map-$why"
+    done
+  done
+  # The same map moved to one state: the corner has the globe that goes back to the whole country.
+  shoot light light-map-moved map diff -tour.camera state -tour.lights country
+  check_facts light-map-moved
+  # Settings with no school, after "Not now": its first row opens Pick.
+  shoot light light-settings-first settings diff -tour.schools later
+  shoot light light-map-open map diff -tour.camera national -tour.lights country -tour.room open
+  shoot dark dark-map-unreached-open map diff -tour.camera national -tour.lights unreached -tour.room open
+  for name in light-map-open dark-map-unreached-open; do
+    for want in "map views made: 1" "network requests: 0" "map: idle"; do
+      if ! grep -qxF "$want" "$OUT/words/$name.facts.txt" 2>/dev/null; then
+        echo "::error::'$name': the facts do not say '$want'."
+        FAILED=1
+      fi
+    done
+  done
   # A tapped school's card (lead R37), over the same map: the storm's fiftieth school, delayed, with a
   # ring round its light, and the two things the card offers, with two made-up schools saved.
   shoot light light-map-card map diff -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
@@ -424,6 +584,10 @@ if [ "$TOUR_SET" = map ]; then
   status_bar_at "8:14"
   shoot dark dark-school-page-chance settings diff -tour.page tour-night
   status_bar_at "6:55"
+  # Pick your school with a town typed (-tour.pick town): the schools found go on past it, so the list has no
+  # count beside its heading and is longer than the sheet, and the first of them, the one picked, has a name
+  # of two lines. Not a map; here for the time this job has left.
+  shoot light light-pick-town myschool diff -tour.pick town
   # When this copy of the app stops opening, and the button under it (lead R39): Settings with two
   # made-up schools saved and a made-up end (-tour.install ends, Tour/TourInstall.swift). The simulator's
   # own app holds no profile, so no other picture has them. No map is in it: it is here for the time this
@@ -432,9 +596,13 @@ if [ "$TOUR_SET" = map ]; then
   shoot light light-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot dark dark-myschool-open-closed myschool diff -tour.fixture tour-closed -tour.room open
   shoot light light-myschool-open-chance myschool diff -tour.fixture tour-chance-no-delay -tour.read live -tour.room open
+  # A closed day with all that can stand under it, there too, with the status bar at its own 8:14.
+  status_bar_at "8:14"
+  shoot light light-myschool-open-closed-next myschool diff -tour.fixture tour-closed-next -tour.room open
+  status_bar_at "6:55"
   # And the other saved schools' days at its foot, there too (-tour.schools storm, as below).
   shoot light light-myschool-open-others myschool diff -tour.fixture tour-closed -tour.schools storm -tour.room open
-  for name in light-myschool-open-closed dark-myschool-open-closed light-myschool-open-chance light-myschool-open-others; do
+  for name in light-myschool-open-closed dark-myschool-open-closed light-myschool-open-chance light-myschool-open-closed-next light-myschool-open-others; do
     grep -h -o -E 'tour: (room|my school floats|geometry): .*' "$LOGS/$name.err" 2>/dev/null | tail -4 | cut -c1-400 || true
     if ! grep -q 'my school floats: the panel at 8.0, 8.0, 400.0 wide, at most 653.0 high' "$LOGS/$name.err" 2>/dev/null; then
       echo "::error::'$name': the app did not say its panel floats where the open Duo's drawing has it."
@@ -449,19 +617,156 @@ if [ "$TOUR_SET" = map ]; then
   for mode in light dark; do
     shoot "$mode" "$mode-myschool-others" myschool diff -tour.fixture tour-closed -tour.schools storm
   done
+  # What is outside the school now (the weather lane): a closed day with snow falling there, a late start whose wide
+  # word leaves room for the short title alone, a day with nothing posted, a chance with the bus hour's temperature and
+  # its Why page, and the saved schools' rows with theirs, in the Map tab's sheet, at My School's foot and in
+  # Search (-tour.weather shown, Tour/TourDays.swift), each in both looks. Here for the time this job has left.
+  status_bar_at "8:14"
+  for mode in light dark; do
+    shoot "$mode" "$mode-myschool-now-closed" myschool diff -tour.fixture tour-now-closed
+    shoot "$mode" "$mode-myschool-now-delayed" myschool diff -tour.fixture tour-now-delayed
+  done
+  status_bar_at "10:12"
+  for mode in light dark; do
+    shoot "$mode" "$mode-myschool-now-nothing" myschool diff -tour.fixture tour-now-nothing
+  done
+  status_bar_at "8:14"
+  for mode in light dark; do
+    shoot "$mode" "$mode-myschool-now-chance" myschool diff -tour.fixture tour-now-chance -tour.read live
+    shoot "$mode" "$mode-myschool-now-why" myschool diff -tour.fixture tour-now-chance -tour.read live -tour.why open
+    shoot "$mode" "$mode-myschool-now-why-rows" myschool diff -tour.fixture tour-now-chance -tour.read live -tour.why rows
+  done
+  status_bar_at "6:55"
+  for mode in light dark; do
+    shoot "$mode" "$mode-map-now-saved" map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.weather shown
+    check_facts "$mode-map-now-saved"
+    shoot "$mode" "$mode-myschool-now-others" myschool diff -tour.fixture tour-closed -tour.schools storm -tour.weather shown
+    shoot "$mode" "$mode-search-now-saved" search diff -tour.schools storm -tour.recent shown -tour.weather shown
+  done
   # What the phone keeps (lead ruling R39), taken here because this list has the time for it: the first reads
   # on their way with the school's name had (-tour.read named), and no network with the page told from the
   # phone's copies, by its age (-tour.read kept).
   shoot light light-myschool-named myschool diff -tour.fixture tour-closed -tour.read named
   shoot light light-myschool-kept myschool diff -tour.fixture tour-closed -tour.read kept
+  # A slow network, and none: the first reads on their way for longer than 8 seconds (-tour.read slow), and no
+  # network with copies that say nothing of the day (-tour.read cut), the name over the line, and at the foot when
+  # Snowlight last got through.
+  shoot light light-myschool-slow myschool diff -tour.fixture tour-closed -tour.read slow
+  shoot light light-myschool-cant-reach-named myschool diff -tour.fixture tour-closed -tour.read cut
   # -tour.row shown: the app then takes this iPhone for a phone with an outside screen, whose Pick has
   # Continue in the system's own bar, as the Duo's.
   shoot light light-myschool-open-first myschool diff -tour.pick first -tour.room open -tour.row shown -tour.lights storm
-  check_country light-myschool-open-first 24
+  check_country light-myschool-open-first 24 645
   shoot light light-myschool-open-pick myschool diff -tour.pick found -tour.room open -tour.row shown -tour.lights storm
-  check_country light-myschool-open-pick 424
+  check_country light-myschool-open-pick 424 645
+  shoot light light-myschool-open-town myschool diff -tour.pick town -tour.room open -tour.row shown -tour.lights storm
+  check_country light-myschool-open-town 424 645
   shoot dark dark-search-open-found search diff -tour.find found -tour.room open -tour.lights storm
-  check_country dark-search-open-found 424
+  check_country dark-search-open-found 424 581 562
+  # Search with nothing typed: the storm's three schools saved, and three of the made-up list opened from it
+  # before (-tour.recent shown, Tour/TourSchools.swift), in both looks and in the open Duo's panel.
+  for mode in light dark; do
+    shoot "$mode" "$mode-search-saved" search diff -tour.schools storm -tour.recent shown
+  done
+  shoot light light-search-open-saved search diff -tour.schools storm -tour.recent shown -tour.room open -tour.lights storm
+  check_country light-search-open-saved 424 581 562
+  # Every other screen at the largest text size, light, with the system's own key for it (as
+  # light-myschool-closed-ax5, on the app jobs), each held to the words of its picture at the standard size
+  # and judged by eye for nothing cut and nothing overlapping. Here for the time this job has left.
+  # large <picture> <screen> [more launch arguments]: <picture>-ax5.
+  large() {
+    local name=$1 screen=$2; shift 2
+    WORDS_OF=$name
+    shoot light "$name-ax5" "$screen" diff ${1+"$@"} \
+      -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+    if [ "$screen" = map ]; then check_facts "$name-ax5"; fi
+    WORDS_OF=""
+  }
+  status_bar_at "8:02"
+  large light-pick-first myschool -tour.pick first
+  large light-pick myschool -tour.pick found
+  status_bar_at "6:55"
+  large light-search-saved search -tour.schools storm -tour.recent shown
+  large light-settings-saved settings -tour.schools two
+  large light-myschool-chance myschool -tour.fixture tour-chance-no-delay -tour.read live
+  large light-myschool-cant-reach myschool -tour.fixture tour-closed -tour.read unreached
+  large light-myschool-delayed myschool -tour.fixture tour-delayed
+  status_bar_at "10:12"
+  large light-myschool-nothing myschool -tour.fixture tour-nothing
+  status_bar_at "8:14"
+  large light-myschool-why myschool -tour.fixture tour-night -tour.read live -tour.why open
+  status_bar_at "6:55"
+  large light-map-lights map -tour.camera national -tour.lights storm
+  large light-map-chance map -tour.camera national -tour.lights chance
+  large light-myschool-opens myschool -tour.fixture tour-open
+  large light-map map -tour.camera national -tour.lights country
+  large light-map-unreached map -tour.camera national -tour.lights unreached
+  large light-map-card map -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
+  large light-map-saved map -tour.camera national -tour.lights storm -tour.schools storm
+  large light-school-page settings -tour.page tour-details
+  # What is outside now, at that size.
+  large light-map-now-saved map -tour.camera national -tour.lights storm -tour.schools storm -tour.weather shown
+  status_bar_at "8:14"
+  large light-myschool-now-closed myschool -tour.fixture tour-now-closed
+  large light-myschool-now-chance myschool -tour.fixture tour-now-chance -tour.read live
+  large light-myschool-now-why myschool -tour.fixture tour-now-chance -tour.read live -tour.why open
+  # There the weather lies under the bar, so it is pictured at the first of the accessibility sizes too, where the page
+  # is laid out in the same way: <picture>-ax1.
+  larger() {
+    local name=$1; shift
+    WORDS_OF=$name
+    shoot light "$name-ax1" myschool diff "$@" -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityM
+    WORDS_OF=""
+  }
+  larger light-myschool-now-closed -tour.fixture tour-now-closed
+  larger light-myschool-now-delayed -tour.fixture tour-now-delayed
+  larger light-myschool-now-chance -tour.fixture tour-now-chance -tour.read live
+  status_bar_at "10:12"
+  larger light-myschool-now-nothing -tour.fixture tour-now-nothing
+  exit $FAILED
+fi
+
+# The iPad list (TOUR_SET=ipad, the map job): every screen once, light, and six of them dark, each with the
+# launch arguments and the words file of its iPhone picture. The app's own line says the window it was given
+# and its insets, printed for each and judged nowhere: no drawing says them.
+if [ "$TOUR_SET" = ipad ]; then
+  # on_ipad <light|dark> <the iPhone picture's name after its look> <screen> [more launch arguments]
+  on_ipad() {
+    local mode=$1 of=$2 screen=$3 name="ipad-$1-$2"; shift 3
+    WORDS_OF=$mode-$of
+    shoot "$mode" "$name" "$screen" diff ${1+"$@"}
+    if [ "$screen" = map ]; then check_facts "$name"; fi
+    WORDS_OF=""
+    echo "--- $name on $SIM_DEVICE"
+    grep -h -o 'tour: geometry: .*' "$LOGS/$name.err" 2>/dev/null | tail -1 | cut -c1-600 \
+      || echo "(the app said no window)"
+  }
+  status_bar_at "8:02"
+  on_ipad light pick-first myschool -tour.pick first
+  on_ipad light pick myschool -tour.pick found
+  status_bar_at "8:14"
+  for mode in light dark; do
+    on_ipad "$mode" myschool-closed-next myschool -tour.fixture tour-closed-next
+  done
+  on_ipad light myschool-why myschool -tour.fixture tour-night -tour.read live -tour.why open
+  status_bar_at "6:55"
+  for mode in light dark; do
+    on_ipad "$mode" myschool-chance myschool -tour.fixture tour-chance-no-delay -tour.read live
+  done
+  on_ipad light myschool-cant-reach myschool -tour.fixture tour-closed -tour.read unreached
+  on_ipad light myschool-loading myschool -tour.fixture tour-closed -tour.read loading
+  for mode in light dark; do
+    on_ipad "$mode" map-lights map -tour.camera national -tour.lights storm
+    on_ipad "$mode" map map -tour.camera national -tour.lights country
+    on_ipad "$mode" map-unreached map -tour.camera national -tour.lights unreached
+  done
+  on_ipad light map-card map -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
+  on_ipad light search search
+  on_ipad light settings-saved settings -tour.schools two
+  on_ipad dark settings settings
+  on_ipad light school-page settings -tour.page tour-details
+  status_bar_at "8:20"
+  on_ipad light callit-first callit -tour.callit first
   exit $FAILED
 fi
 
@@ -469,7 +774,14 @@ fi
 # dark look, and the app on System.
 for mode in light dark; do
   for screen in myschool map callit settings search; do
-    shoot "$mode" "$mode-$screen" "$screen" diff
+    if [ "$screen" = map ]; then
+      # With no school picked the map is the whole country's, with its lights (Tour/TourMap.swift).
+      shoot "$mode" "$mode-map" map diff -tour.camera national -tour.lights country
+      # Not where there was no time for the picture.
+      if [ -f "$OUT/words/$mode-map.txt" ]; then check_facts "$mode-map"; fi
+    else
+      shoot "$mode" "$mode-$screen" "$screen" diff
+    fi
   done
 done
 # My School drawn from the tour's fixtures (M1 5.4), light and dark, each at the fixture's
@@ -487,6 +799,28 @@ status_bar_at "4:15"
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-tomorrow" myschool diff -tour.fixture tour-tomorrow
 done
+# What stands under a closed day, each fixture's own morning, the lights of a made-up town around the
+# school (tour-map-town): the day's forecast beside the big word, the next day's chance with its reason, its
+# night and its Why, the school year's strip and the schools around (tour-closed-next, at 8:14); a Friday,
+# whose next chance is not out yet and whose forecast was of ice (tour-closed-friday); a closing the first
+# of the year, so no strip, and a chance of 1% with no alert (tour-closed-first), light; and that closing with no snow and no ice forecast,
+# only how cold it feels at 7 AM (tour-closed-cold), light. Then the first
+# at the largest text size, light: judged by eye for nothing cut and nothing overlapping. And the first with
+# a delay in the closing's place (tour-delayed-next), light: a word with no room beside it for the forecast,
+# which goes under the day.
+status_bar_at "8:14"
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-closed-next" myschool diff -tour.fixture tour-closed-next
+done
+shoot light light-myschool-closed-next-ax5 myschool diff -tour.fixture tour-closed-next \
+  -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+shoot light light-myschool-delayed-next myschool diff -tour.fixture tour-delayed-next
+status_bar_at "6:55"
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-closed-friday" myschool diff -tour.fixture tour-closed-friday
+done
+shoot light light-myschool-closed-first myschool diff -tour.fixture tour-closed-first
+shoot light light-myschool-closed-cold myschool diff -tour.fixture tour-closed-cold
 # The chance on My School (route step 6), light and dark, sheet D's D1 and D1b, from the approved
 # chance page (myschool-chance-light.html): D1, the chance with no late start
 # (tour-chance-no-delay), and D1b, the chance with its late start's line under it (tour-chance).
@@ -508,6 +842,11 @@ for mode in light dark; do
   shoot "$mode" "$mode-myschool-late" myschool diff -tour.fixture tour-late -tour.read live
 done
 shoot light light-myschool-why-late myschool diff -tour.fixture tour-late -tour.read live -tour.why open
+# The Why page of a day right after a winter closing, by its forecast high, with a storm watch out for it
+# (tour-after): the longest reason the page can give.
+for mode in light dark; do
+  shoot "$mode" "$mode-myschool-why-after" myschool diff -tour.fixture tour-after -tour.read live -tour.why open
+done
 # The chance's details (R36, lane CHANCE), at the drafts' 8:14: a storm night (tour-night: the
 # badge, the cold, the countdown, the night's bars and the rows) and its Why page (-tour.why
 # open), light and dark; and a calm day (tour-calm: a small chance, no alert, no snow) and its
@@ -523,7 +862,7 @@ status_bar_at "6:55"
 # The first read and the update line (route step 8, sheet D's D5 and D6), light and dark, at
 # the drafts' 6:55, each tour-closed at a point of its reads (-tour.read): the first reads on
 # their way (D5 loading: the bones, no words); ended with no file (D5 can't reach: the
-# owner's line alone); and the files just read (D6: the closed page and the update line of
+# owner's line, what happens next and the button Try again); and the files just read (D6: the closed page and the update line of
 # its closings file at the panel's foot).
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-loading" myschool diff -tour.fixture tour-closed -tour.read loading
@@ -579,7 +918,7 @@ for mode in light dark; do
   shoot "$mode" "$mode-myschool-note" myschool diff -tour.fixture tour-note
 done
 status_bar_at "6:55"
-# The season card's other form, the site's own line (route step 14, sheet D's D7), light and dark.
+# The season card with a remote day, its line on two (route step 14), light and dark.
 for mode in light dark; do
   shoot "$mode" "$mode-myschool-season" myschool diff -tour.fixture tour-season
 done
@@ -593,14 +932,49 @@ done
 for mode in light dark; do
   shoot "$mode" "$mode-pick-first" myschool diff -tour.pick first
 done
-# Call it (R36): the game on a made-up book (Tour/TourCallIt.swift), with the status bar at the
-# draft's 8:20: Closed picked for Tuesday at 64%, light and dark; and a school closed today
-# with no chance on file, so no pick can be made, light.
-status_bar_at "8:20"
-for mode in light dark; do
-  shoot "$mode" "$mode-callit-picked" callit diff -tour.callit picked
+# Call it (R36): the game on a made-up book (Tour/TourCallIt.swift), every state in both looks. First one story: an
+# ordinary evening at 3%; the next day at 5:10, the chance at 64%: what the "?" opens and all its rules, Closed picked with the
+# amounts of flakes to choose from, 100 chosen, and the same day for a person whose twelve evenings are used up; at 8:20
+# the 100 put on and the chance up, and the same after they were sold; and the morning after, won. Then what else the page
+# can be: a school closed today with no chance on file, so no pick can be made; the winter break; Monday's wrong
+# Closed told, its card opened, and Monday given back; the question to the person where nothing was found; a person's first
+# evening; and a pick at 9:05 PM at the school, once picks have closed (10:05 on the reader's clock). Four of them once more at
+# the largest text size (the system's own key, as for light-myschool-closed-ax5 below), light.
+callit() {  # callit <state>...: each in both looks
+  local state mode
+  for state in "$@"; do
+    for mode in light dark; do
+      shoot "$mode" "$mode-callit-$state" callit diff -tour.callit "$state"
+    done
+  done
+}
+callit_largest() {  # callit_largest <state>
+  shoot light "light-callit-$1-ax5" callit diff -tour.callit "$1" \
+    -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+}
+status_bar_at "5:10"
+callit picked chosen how rules used
+callit_largest chosen
+callit_largest how
+# The friends of a made-up group on it (Tour/TourFriends.swift), the chance at 88%, when no flakes can go on: before a pick,
+# before the others' picks are looked at, looked at in both looks and at the largest text, a group of ten, and the
+# sheets: a group is made, its link, an invitation, and the same with a name that somebody in the group has. The same after 9 PM stands with the closed picks below.
+shoot light light-callit-friends-unpicked callit diff -tour.callit unpicked -tour.friends before
+for state in before looked ten make ready join refused; do
+  shoot light "light-callit-friends-$state" callit diff -tour.callit sure -tour.friends "$state"
 done
-shoot light light-callit-waits callit diff -tour.callit waits
+shoot dark dark-callit-friends-looked callit diff -tour.callit sure -tour.friends looked
+shoot light light-callit-friends-looked-ax5 callit diff -tour.callit sure -tour.friends looked \
+  -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+status_bar_at "8:20"
+callit free on sold waits told detail back asks first break
+callit_largest on
+callit_largest first
+status_bar_at "7:05"
+callit won
+status_bar_at "10:05"
+callit closed
+shoot light light-callit-friends-told callit diff -tour.callit closed -tour.friends told
 status_bar_at "6:55"
 # The largest text size (M1 6.4): the closed screen of tour-closed, light, with the reader's
 # text at Accessibility XXXL, the largest. Judged by eye for one thing: nothing cut, nothing
@@ -619,6 +993,8 @@ shoot light light-settings-dark-then-system settings diff -tour.appearance dark 
 # Settings with schools saved (R36d): the first two schools of a made-up name, kept in a store of
 # the tour's own (-tour.schools two, Tour/TourSchools.swift), the first the home school.
 shoot light light-settings-saved settings diff -tour.schools two
+# Settings of somebody in a group of friends, with the sheet over it that changes their name (Tour/TourFriends.swift).
+shoot light light-settings-rename settings diff -tour.friends rename
 # The negative sample of the pixel step's "no Outside screen row" run on an iPhone: the row
 # forced on for this one picture (tour.row shown, debug only). That run must find the row
 # here, so a picture known to be wrong is shown to fail it; its words are those of the

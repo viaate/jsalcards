@@ -18,7 +18,9 @@ import Foundation
 //      Updated 6:50 AM", in the same frame, and where no age can be told nothing is. A saved school's row and a
 //      card, which have no line for it, say it after what they tell.
 //   5. A copy never says that nothing is posted (`mayLead`), which is stricter than the site: something may
-//      have been posted since. The page says that the data cannot be reached, or waits.
+//      have been posted since. The page says that the data cannot be reached, or waits. Under the first it says how
+//      old the copy is, in the same words, which is when Snowlight last got through (`KeptPages.lastTime`); a row, a
+//      card and Call it do not.
 //   6. A status is of its own day: nothing here says which, the page's own functions do (Days/, Screens/), so
 //      yesterday's "Closed today" is gone at midnight.
 //   7. A copy from later than now is as none (`isAhead`): the clock was set back since, or was ahead then, and
@@ -164,10 +166,14 @@ enum KeptRules {
     /// The copies on the phone that are of a school no longer saved (rule 2).
     static func leftOver(_ onPhone: [KeptItem], saved: [HomeSchool]) -> [KeptItem] {
         return onPhone.filter { item in
-            if case .record(let school) = item {
+            switch item {
+            case .record(let school):
                 return !saved.contains(school)
+            case .live(.part(let part)):
+                return !saved.contains { LivePart(of: $0) == part }
+            case .live:
+                return false
             }
-            return false
         }
     }
 }

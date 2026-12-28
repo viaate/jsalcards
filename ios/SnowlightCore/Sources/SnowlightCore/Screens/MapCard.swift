@@ -28,6 +28,10 @@ public struct MapCardInput: Sendable {
     /// Whether the chances of the predictions file are over by the clock that only moves forward: its schools'
     /// clocks are still told from it.
     let chanceIsOver: Bool
+    /// What the schools that said they are open have said (`RootedRun.opens`); nil for nothing read.
+    public var opens: OpensWord?
+    /// The weather outside, for a saved school's row and a school's page; the card itself says none.
+    public var weather: OutsideWeather = OutsideWeather()
 
     /// `zone` is the phone's zone as the bytes of its name (the kit's DeviceClock); `settled`
     /// whether the first reads of the live files have ended; `saysNothing` whether what is held may say
@@ -60,9 +64,9 @@ public struct MapCardInput: Sendable {
         self.chanceIsOver = chanceIsOver
     }
 
-    /// The predictions file a chance may be told from.
+    /// The predictions file a chance may be told from: none while no closings file has come (`LiveHold.input`).
     var chances: PredictionsFile? {
-        return chanceIsOver ? nil : predictions
+        return chanceIsOver || closings == nil ? nil : predictions
     }
 
     /// The school's own clock, from the predictions file read or, where there is none of its directory, the
@@ -73,7 +77,7 @@ public struct MapCardInput: Sendable {
 
     /// My School's model of any school, from these files alone.
     func model(of record: SchoolRecord) -> MySchoolModel {
-        return mySchoolModel(MySchoolInput(
+        var input = MySchoolInput(
             closings: closings,
             predictions: chances,
             season: nil,
@@ -82,7 +86,10 @@ public struct MapCardInput: Sendable {
             schoolZone: clock(of: record),
             viewerZone: viewerZone,
             now: now
-        ))
+        )
+        input.opens = opens
+        input.weather = weather
+        return mySchoolModel(input)
     }
 
     /// What My School leads with, as far as it may be said yet: until the first reads have ended only a
@@ -101,7 +108,12 @@ public struct MapCardInput: Sendable {
 
     /// What the phone's copies say of a school now, and when that changes by the clock alone.
     func copy(of record: SchoolRecord) -> (page: MySchoolModel?, turn: Int64?) {
-        return kept?.said(of: record, viewerZone: viewerZone, at: LiveMoment(wall: now, monotonic: forward)) ?? (page: nil, turn: nil)
+        return kept?.said(of: record, viewerZone: viewerZone, weather: weather, at: LiveMoment(wall: now, monotonic: forward)) ?? (page: nil, turn: nil)
+    }
+
+    /// When Snowlight last got through, as far as the phone's copy of the closings file says.
+    var lastTime: ShownText? {
+        return kept?.lastTime(viewerZone: viewerZone, at: LiveMoment(wall: now, monotonic: forward))
     }
 
     /// A school's day, as a row or a card tells it.
@@ -210,8 +222,8 @@ public struct MapCard: Equatable, Sendable {
 
 /// What a card offers for its school: the home school opens My School; any other can be made the home
 /// school, in Search's own words, and saved while it is not and there is room, in the card's own
-/// ("Save this school", lead ruling R38: the card is of one school, already found). With no school picked yet, or with every saved one lost from the directory, Pick is
-/// what is seen and the first one saved would be the home school, so only that is offered.
+/// ("Save this school", lead ruling R38: the card is of one school, already found). With no school picked yet, or with every saved one lost from the directory, the first
+/// one saved would be the home school, so only that is offered.
 public struct MapCardOffers: Equatable, Sendable {
     /// Opens My School: the school is the home school.
     public let opens: ShownText?

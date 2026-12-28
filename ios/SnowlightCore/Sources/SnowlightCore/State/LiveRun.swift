@@ -11,15 +11,25 @@ import Foundation
 // What it holds to:
 //
 //   - with no school, nothing is read (LR-17); with one, only while the app is in front. The one
-//     exception is a map of the whole country seen with no school picked, behind Pick on the open
-//     iPhone Duo (R36f): the two live files it draws are then read, at their own pace, and nothing
-//     else is: not the season file, not the site's list, not a record;
+//     exception is a map of the whole country seen with no school picked, on the Map tab after "Not now"
+//     or behind Pick on the open iPhone Duo (R36f): the two live files it draws are then read, at their own
+//     pace, and nothing else is: not the site's list, not a record, and the season file only while a
+//     school's page is open over it;
 //   - the live files at the site's pace (State/LiveSchedule.swift), the first reads and what the
 //     screen says until then as the site's `settled` (State/LiveHold.swift);
+//   - one day's file, the fourth of the live files, is no concern of this run: State/DayRun.swift reads it, for the
+//     game alone, while a pick waits for that day; nor is the weather outside, which State/WeatherRun.swift reads and
+//     the pages are told beside the rest (`weather`); nor are the schools that said they are open;
 //   - a live file still not had, because its read brought nothing, is read again 1, 2, 4, 8 and
 //     16 s after (app/school.ts `readAgain`), beside its own pace; and again from the start when
 //     the app comes back to the front or the phone back online with nothing held (the app's
 //     rule: a person who turned the Wi-Fi on and came back sees the day at once);
+//   - the chance comes back with the closings (lead, Dec 25, 2026): with the phone back online, and on "Try
+//     again", every live file kept is asked for at once, held or not; so is, on coming to the front, each one
+//     whose last answer is older than its own pace, however lately a read of it failed; and once the closings
+//     file is had again after a read that failed, whatever else had failed with it. One read each: one on its
+//     way is that read, or is given up for it, a host that said "too many" is given its time, and one that
+//     brings nothing is tried again as one never had is;
 //   - the school's record, in up to three reads, each naming the next: the site's list of
 //     its files, the details index, the shard (Files/SiteFiles.swift, Files/DetailsFiles.swift).
 //     Until one try brings it the tries go on, 1 s after one fails, then twice as long each time,
@@ -75,7 +85,7 @@ import Foundation
 
 /// Where a read goes.
 public enum LiveSource: Equatable, Sendable {
-    /// One of the three live files.
+    /// One of the live files.
     case live(LiveFile)
     /// The site's list of its files; `again` for one read now, whatever list is kept.
     case files(again: Bool)
@@ -115,6 +125,16 @@ public struct LiveAsk: Equatable, Sendable {
             return PredictionsFile.decode(data).map { LiveBrought(what: .predictions($0)) }
         case .live(.season):
             return SeasonFile.decode(data).map { LiveBrought(what: .season($0)) }
+        case .live(.day(let day)):
+            return DayFile.decode(data, of: day).map { LiveBrought(what: .day($0)) }
+        case .live(.opens):
+            return OpensFile.decode(data).map { LiveBrought(what: .opens($0)) }
+        case .live(.weatherNow):
+            return WeatherNow.decode(data).map { LiveBrought(what: .weatherNow($0)) }
+        case .live(.busHour):
+            return BusHour.decode(data).map { LiveBrought(what: .busHour($0)) }
+        case .live(.part):
+            return nil
         case .list:
             return SiteFiles.decode(data).map { LiveBrought($0) }
         case .index:
@@ -134,6 +154,10 @@ public struct LiveBrought: Equatable, Sendable {
         case closings(ClosingsFile)
         case predictions(PredictionsFile)
         case season(SeasonFile)
+        case day(DayFile)
+        case opens(OpensFile)
+        case weatherNow(WeatherNow)
+        case busHour(BusHour)
         case list(SiteFiles)
         case index(DetailsIndex)
         /// A shard's directory, and the record of the school asked for; nil where it has none.
@@ -160,8 +184,21 @@ public enum LiveEnd: Equatable, Sendable {
     case unchanged
     /// The host said too many (a 429).
     case tooMany
-    /// Anything else: no answer, an error, or bytes that are not the file.
+    /// All of an answer came, and it is not the file.
+    case wrong
+    /// Anything else: no answer, an error, or one cut off.
     case failed
+}
+
+/// Who a run of the reads reads for.
+public enum LiveReader: Equatable, Sendable {
+    /// The app: the files of the whole country.
+    case app
+    /// A widget, which has moments to read in and little room: the school's own part of the chances, and no season file.
+    case widget
+    /// A live card in Messages: the same, for as long as the card is on the screen. Where the host has no such part it
+    /// goes by the whole file, so a card is never without its number for want of one.
+    case card
 }
 
 /// What there is to do at a moment.
@@ -189,6 +226,11 @@ public struct LiveRun {
     /// The first and the longest wait between looks for a new edition.
     static let editionWait: Int64 = 60_000
     static let editionWaitMost: Int64 = 600_000
+    /// How long the shapes of a page stand before it says that it is still loading: each of the two live roots has
+    /// then had its wait (LiveRoots.wait), so a network that blocks the first alone has most often brought the page by then.
+    static let slowAfter: Int64 = 2 * LiveRoots.wait
+    /// How long a try asked for by hand is shown at the least, and so how soon the next one may follow.
+    static let againWait: Int64 = 2_000
 
     /// A read on its way.
     private struct OnWay: Equatable {
@@ -199,7 +241,7 @@ public struct LiveRun {
     }
 
     /// A wait since a moment.
-    private struct Wait: Equatable {
+    struct Wait: Equatable {
         let since: LiveMoment
         let ms: Int64
 
@@ -209,6 +251,8 @@ public struct LiveRun {
         }
     }
 
+    /// The weather outside, as State/WeatherRun.swift has it: the pages say it, a widget (`told`) does not.
+    var weather = OutsideWeather()
     private var hold = LiveHold()
     /// The phone's copies of the live files, each until the network has answered for it.
     private var copies = KeptHold()
@@ -232,8 +276,12 @@ public struct LiveRun {
     /// Back after longer away than a closings file counts as live: the files held from before
     /// whose first read since has not ended.
     private var heldFromBefore: Set<LiveFile> = []
-    /// The files held that were asked for on coming back, with no answer yet.
+    /// The files held that were asked for at once, on coming back or by hand, with no answer yet.
     private var unanswered: Set<LiveFile> = []
+    /// When each file was last answered for, by itself or the word that it has not changed; and the files whose
+    /// last read brought nothing.
+    private var answered: [LiveFile: LiveMoment] = [:]
+    private var failed: Set<LiveFile> = []
     private var tickets = 0
     private var onWay: [LiveFile: OnWay] = [:]
     /// The next quick read of a file not had, and how many were made.
@@ -241,8 +289,11 @@ public struct LiveRun {
     private var quickMade: [LiveFile: Int] = [:]
 
     private var school: HomeSchool?
-    /// Whether the whole country's map is seen (`country`).
+    /// Whether the whole country's map is seen, and a school's page over it (`country`).
     private var seesCountry = false
+    private var opensPage = false
+    /// What the schools that said they are open have said: another run's reads (State/OpensRun.swift), for the page.
+    var opens: OpensWord?
     private var list: SiteFiles?
     private var index: DetailsIndex?
     private var recordHeld: SchoolRecord?
@@ -281,8 +332,28 @@ public struct LiveRun {
     /// was read again for.
     private var stale = false
     private var staleFor: [DirectoryStamp] = []
+    /// The last try asked for by hand (`again`), and whether it still waits for its closings file and its record.
+    private var askedAgain: Wait?
+    private var awaitsClosings = false
+    private var awaitsRecord = false
+    /// Since when the page has been only shapes, on the clock that only moves forward.
+    private var shapesSince: Int64?
 
-    public init() {}
+    /// Who it reads for (State/RootedRun.swift): the app alone has the season file.
+    private let reader: LiveReader
+
+    public init() {
+        reader = LiveReader.app
+    }
+
+    init(for reader: LiveReader) {
+        self.reader = reader
+    }
+
+    /// Whether its reading is over in moments, so the site's list and a record kept long are not read anew.
+    private var isShort: Bool {
+        return reader == LiveReader.widget
+    }
 
     /// The newest closings file taken, for the map and the game; nil before one comes.
     public var closings: ClosingsFile? {
@@ -307,20 +378,30 @@ public struct LiveRun {
     /// Whether this launch's first reads of the closings and predictions files have ended, as at the last step:
     /// what every other school's row, card and page goes by, whatever is still on its way for the home school.
     /// Not what leads My School, which may be told from the phone's copies while the reads are still on their
-    /// way. False with no school.
+    /// way. False with neither a school nor the country's map.
     public private(set) var filesSettled: Bool = false
+
+    /// Whether the closings file could not be read when it was last asked for, or a predictions file never had could
+    /// not: what the map lights by. Not from the network's return until a read since has failed too.
+    public var isCut: Bool {
+        return failed.contains(.closings) || (failed.contains(.predictions) && !has(.predictions))
+    }
 
     /// Whether they have, and the page they alone give of the school shown no longer waits for anything: what
     /// the game goes by, which is that school's. False with no school.
     public private(set) var settled: Bool = false
 
     /// What the phone's copies may say of any school, and the last files of the directory before, as at the last step
-    /// (State/KeptPages.swift); nil once the network has answered for them, or where there are none, and with no school.
+    /// (State/KeptPages.swift); nil once the network has answered for them, or where there are none, and with neither a
+    /// school nor the country's map.
     public private(set) var keptPages: KeptPages?
 
     /// Whether the chances of the predictions file held are over, as at the last step (`LiveHold.chanceIsOver`):
     /// what the other schools' rows, cards and pages go by too.
     public private(set) var chanceIsOver: Bool = false
+
+    /// Whether a try asked for by hand is on its way, as at the last step: the page's button waits for its end.
+    public private(set) var isTrying: Bool = false
 
     /// Whether a file held is of before a long time away, its first read since not ended: nothing held then says that
     /// nothing is on file, of the school shown (`shown`) or of any other (State/FilesFromBefore.swift).
@@ -370,6 +451,8 @@ public struct LiveRun {
         listAnew = false
         recordFailures = 0
         recordNext = nil
+        askedAgain = nil
+        shapesSince = nil
         // The list and the index are no school's own: a read of one goes on. A shard is.
         isKept = list != nil || index != nil
         switch recordOnWay?.ask.part {
@@ -387,15 +470,18 @@ public struct LiveRun {
         back = back.filter { lost.contains($0) }
     }
 
-    /// Whether a map of the whole country is seen, which has its lights with no school picked.
-    public mutating func country(_ now: Bool) {
+    /// Whether a map of the whole country is seen, which has its lights with no school picked; `page` while any
+    /// school's page is open over it, whose school year the season file tells.
+    public mutating func country(_ now: Bool, page: Bool = false) {
         seesCountry = now
+        opensPage = now && page
     }
 
-    /// The live files to keep reading: all of them for a school, the country's two for its map alone.
+    /// The live files to keep reading: all of them for a school, but for the season file where it is told a widget
+    /// or a card alone; the country's two for its map alone.
     private var kept: [LiveFile] {
-        if school != nil {
-            return LiveFile.allCases
+        if school != nil || opensPage {
+            return reader == LiveReader.app ? LiveFile.always : LiveHold.settling
         }
         return seesCountry ? LiveHold.settling : []
     }
@@ -424,15 +510,17 @@ public struct LiveRun {
         case (.record(let of), .record(let record)):
             guard of == school, recordHeld == nil, !gone else {
                 if of == school, isHanded {
-                    recordRenews = KeptRules.renews(held: found.copy.held, now: now.wall)
+                    recordRenews = !isShort && KeptRules.renews(held: found.copy.held, now: now.wall)
                 }
                 return false
             }
             recordHeld = record
             recordIsKept = true
-            // With a list or an index in hand the roots are known, and a school lost before is looked for in it.
-            listIsWanted = list == nil && index == nil
-            recordRenews = KeptRules.renews(held: found.copy.held, now: now.wall)
+            // With a list or an index in hand the roots are known, and a school lost before is looked for in it. A widget's
+            // short reading would be over before either came, each time anew: it reads the record again only where the
+            // files are of another directory, and goes by the two roots the app was built with.
+            listIsWanted = !isShort && list == nil && index == nil
+            recordRenews = !isShort && KeptRules.renews(held: found.copy.held, now: now.wall)
             lookForEdition()
             return true
         case (.live(let file), .closings), (.live(let file), .predictions), (.live(let file), .season):
@@ -515,6 +603,8 @@ public struct LiveRun {
             return hold.predictions?.directory
         case .season:
             return hold.season?.directory
+        case .day, .part, .opens, .weatherNow, .busHour:
+            return nil
         }
     }
 
@@ -525,7 +615,7 @@ public struct LiveRun {
             return hold.closings?.generatedAtMs
         case .predictions:
             return hold.predictions?.generatedAtMs
-        case .season:
+        case .season, .day, .part, .opens, .weatherNow, .busHour:
             return nil
         }
     }
@@ -551,6 +641,8 @@ public struct LiveRun {
                 return false
             }
             hold.hold(copy.held(at: now))
+        case .day, .part, .opens, .weatherNow, .busHour:
+            return false
         }
         return true
     }
@@ -569,30 +661,82 @@ public struct LiveRun {
             startAgain(givingUp: false)
         }
         if !now {
-            for file in LiveFile.allCases {
+            for file in LiveFile.always {
                 onWay[file]?.wasAway = true
             }
             recordOnWay?.wasAway = true
         }
     }
 
-    /// Whether the phone is online, as the system says. Coming back online, the closings file
-    /// is read at once whatever is left of its minute (LiveSchedule.online), and so is what was
-    /// never had; a read on its way is given up, as it may hang on the lost connection.
+    /// Whether the phone is online, as the system says. Coming back online, every live file is read at once
+    /// whatever is left of its wait (the closings file by LiveSchedule.online, as on the site; the others by the
+    /// app's rule), and so is what was never had; a read on its way is given up, as it may hang on the lost
+    /// connection.
     public mutating func online(_ now: Bool) {
         let returns = now && !hold.online
         hold.online = now
         if returns {
+            // What failed with no network says nothing of now, and every file is asked for below.
+            failed.removeAll()
             onWay[.closings] = nil
             schedule.online()
+            unanswered.formUnion(LiveFile.always.filter { has($0) && (schedule.refused[$0] ?? 0) == 0 })
             startAgain(givingUp: true)
         }
+    }
+
+    /// Whether the phone is in Low Data Mode: the live files are then read half as often. The first reads, those made
+    /// again after a failure and those of a phone back online are as ever; back in front, what is older than that longer
+    /// pace is read at once.
+    public mutating func saves(_ isSaving: Bool) {
+        schedule.isSaving = isSaving
+    }
+
+    /// A person asks for what is not had: all of it is read at once, and with it every live file held, which may be
+    /// as old. A read on its way is that read, a host that said "too many" is still given its time, and the tries the
+    /// run makes by itself of a file not had are neither more nor sooner for it.
+    /// False, and nothing asked for, while the last one asked for is on its way and for `againWait` from its
+    /// start, however often it is tapped; and where nothing is read.
+    @discardableResult
+    public mutating func again(at now: LiveMoment) -> Bool {
+        guard inFront, !kept.isEmpty, !tries(at: now) else {
+            return false
+        }
+        askedAgain = Wait(since: now, ms: LiveRun.againWait)
+        for file in kept where (schedule.refused[file] ?? 0) == 0 {
+            if onWay[file] == nil {
+                schedule.owe(file)
+            }
+            if has(file) {
+                unanswered.insert(file)
+            }
+        }
+        awaitsClosings = onWay[.closings] != nil || (schedule.refused[.closings] ?? 0) == 0
+        awaitsRecord = true
+        if lacksRecord {
+            recordNext = nil
+        }
+        return true
+    }
+
+    /// Whether the record is still to be had: none is, or a live file is of another directory than its.
+    private var lacksRecord: Bool {
+        return school != nil && !gone && (recordHeld == nil || stale)
+    }
+
+    /// Whether the try last asked for by hand goes on: until the reads a page needs have ended, the closings file's
+    /// and the record's, and for `againWait` where they end sooner.
+    private func tries(at now: LiveMoment) -> Bool {
+        guard let asked = askedAgain else {
+            return false
+        }
+        return asked.left(at: now) > 0 || (awaitsClosings && hold.closings == nil) || (awaitsRecord && lacksRecord)
     }
 
     /// The first tries again, for whatever was never had, and with the network back, for what was
     /// asked for on coming back to the app and not answered.
     private mutating func startAgain(givingUp: Bool) {
-        for file in LiveFile.allCases where givingUp ? isWanted(file) : !has(file) {
+        for file in LiveFile.always where givingUp ? isWanted(file) : !has(file) {
             quick[file] = nil
             quickMade[file] = 0
             if givingUp {
@@ -677,7 +821,7 @@ public struct LiveRun {
                 how = hold.take(predictions: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
             case .season(let next):
                 how = hold.take(season: next, at: now) ? ReadEnd.newer : ReadEnd.unchanged
-            case .list, .index, .shard:
+            case .day, .opens, .weatherNow, .busHour, .list, .index, .shard:
                 break
             }
         case .unchanged:
@@ -685,7 +829,7 @@ public struct LiveRun {
             how = has(file) ? ReadEnd.unchanged : ReadEnd.failed
         case .tooMany:
             how = ReadEnd.tooMany
-        case .failed:
+        case .failed, .wrong:
             break
         }
         if how == ReadEnd.unchanged {
@@ -702,11 +846,37 @@ public struct LiveRun {
             startsOver(file)
             return false
         }
+        if how == ReadEnd.newer || how == ReadEnd.unchanged {
+            answered[file] = now
+            if failed.remove(file) != nil, file == .closings {
+                isBackAgain()
+            }
+        }
         if asked || has(file) {
             closingsAnswered = closingsAnswered || file == .closings
             close(file, how, asked: asked, at: now)
         }
         return stands || how == ReadEnd.newer
+    }
+
+    /// The closings file is had again after a read of it that failed: what failed with it is asked for now, and not
+    /// up to five or ten minutes later at its own pace. One about to be tried again is left to that, and one on
+    /// its way, which may hang since before, is tried again soon where it fails.
+    private mutating func isBackAgain() {
+        for file in LiveFile.always where failed.contains(file) && quick[file] == nil && (schedule.refused[file] ?? 0) == 0 {
+            quickMade[file] = 0
+            if onWay[file] == nil {
+                schedule.owe(file)
+            }
+            if has(file) {
+                unanswered.insert(file)
+            }
+        }
+    }
+
+    /// Whether the last answer for a file held is older than the file's own pace.
+    private func isOld(_ file: LiveFile, at now: LiveMoment) -> Bool {
+        return has(file) && (answered[file].map { Wait(since: $0, ms: schedule.pace(file)).left(at: now) == 0 } ?? false)
     }
 
     /// A read of a live file is over: `asked` for the one last asked for, whose end counts for
@@ -724,9 +894,17 @@ public struct LiveRun {
             schedule.end(file, how)
             if how == ReadEnd.newer || how == ReadEnd.unchanged {
                 unanswered.remove(file)
+            } else if how == ReadEnd.failed, !(isLost && isWanted(file)) {
+                failed.insert(file)
+            } else if how == ReadEnd.tooMany, has(file) {
+                // A host that says so is given its time, and the file held stands meanwhile.
+                unanswered.remove(file)
             }
         }
         hold.ended(file)
+        if file == .closings {
+            awaitsClosings = false
+        }
         if !isWanted(file) {
             quick[file] = nil
             quickMade[file] = 0
@@ -743,6 +921,8 @@ public struct LiveRun {
             return hold.predictions != nil
         case .season:
             return hold.season != nil
+        case .day, .part, .opens, .weatherNow, .busHour:
+            return false
         }
     }
 
@@ -767,6 +947,7 @@ public struct LiveRun {
 
     /// The wait before the next try, twice as long each time; it starts from the list again.
     private mutating func waitForRecord(at now: LiveMoment) {
+        awaitsRecord = false
         listIsWanted = listIsWanted || seeks
         list = nil
         index = nil
@@ -1002,13 +1183,14 @@ public struct LiveRun {
     /// own clock, `zone`, the UTF-8 bytes of its zone's name), and when to look again.
     public mutating func step(at now: LiveMoment, zone: Data) -> LiveStep {
         let asks = begin(at: now)
+        isTrying = tries(at: now)
         let model = shown(at: now, zone: zone)
         return LiveStep(asks: asks, model: model, wake: wake(at: now, nextChange: model?.nextChange))
     }
 
     /// Starts what is due at `now`, with the reads past their timeouts given up first.
     private mutating func begin(at now: LiveMoment) -> [LiveAsk] {
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             if let read = onWay[file], left(of: read, at: now) == 0 {
                 if read.wasAway, isWanted(file) {
                     startsOver(file)
@@ -1038,6 +1220,18 @@ public struct LiveRun {
         lastInFront = now
         let isBack = returned
         returned = false
+        if isBack {
+            // A read of it that failed a moment ago says nothing of now.
+            for file in kept where onWay[file] == nil && isOld(file, at: now) && (schedule.refused[file] ?? 0) == 0 {
+                schedule.owe(file)
+            }
+            // One still on its way for a file as old is that file's read, and is tried again soon where it fails: the
+            // system may have cut it off meanwhile.
+            for file in kept where onWay[file] != nil && isOld(file, at: now) {
+                unanswered.insert(file)
+                quickMade[file] = 0
+            }
+        }
         var asks: [LiveAsk] = []
         for file in kept where onWay[file] == nil && untilRead(file, at: now) == 0 && opensIn(KeptItem.live(file), at: now) == 0 {
             if isBack, has(file) {
@@ -1088,38 +1282,62 @@ public struct LiveRun {
         return Wait(since: read.began, ms: Int64(read.ask.seconds * 1000)).left(at: now)
     }
 
-    /// What My School shows at `now`.
+    /// What My School shows at `now`: the page, and what stands under its shapes or its line while it waits
+    /// (Screens/WaitingModel.swift).
     private mutating func shown(at now: LiveMoment, zone: Data) -> MySchoolModel? {
+        let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
+        let page = self.page(at: now, viewerZone: viewer)
+        let isShapes = inFront && page?.lead == MySchoolModel.Lead.loading
+        shapesSince = isShapes ? shapesSince ?? now.monotonic : nil
+        return page?.waiting(Waiting(
+            online: hold.online,
+            isTrying: isTrying,
+            isSlow: slowIn(at: now) == 0,
+            last: keptPages?.lastTime(viewerZone: viewer, at: now)
+        ))
+    }
+
+    /// How long until the shapes have stood for `slowAfter`; nil with none.
+    private func slowIn(at now: LiveMoment) -> Int64? {
+        return shapesSince.map { max(0, LiveRun.slowAfter - (now.monotonic - $0)) }
+    }
+
+    private mutating func page(at now: LiveMoment, viewerZone viewer: String?) -> MySchoolModel? {
         settled = false
         filesSettled = false
         keptPages = nil
         chanceIsOver = hold.chanceIsOver(at: now)
-        guard school != nil else {
+        copyTurn = nil
+        guard school != nil || seesCountry else {
             return nil
         }
         hold.giveUp(at: now)
         filesSettled = hold.settled(at: now)
-        copyTurn = nil
         // Heard with no record of this school too: another school's may be on the phone.
         copies.listen(ended: closingsAnswered, began: hold.firstBegan[.closings], at: now)
         keptPages = KeptPages(hold, copies, at: now)
+        guard school != nil else {
+            // The country's map alone: no page, but its line and its cards go by these.
+            return nil
+        }
         guard let record = recordHeld else {
             // Nothing can be said of a school whose record is not had.
             settled = recordTried && filesSettled
             return waitingModel(nil, settled: settled)
         }
-        let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
         let own = ownPage(record, viewerZone: viewer, at: now)
         // A status posted for the day leads before the predictions file has come: the game still waits for it.
         settled = filesSettled && own.lead != MySchoolModel.Lead.loading
-        let told = keptPages?.said(of: record, viewerZone: viewer, at: now)
+        let told = keptPages?.said(of: record, viewerZone: viewer, weather: weather, at: now)
         copyTurn = told?.turn
         return told?.page ?? own
     }
 
     /// The page this launch's own reads give, the phone's copies aside.
     private mutating func ownPage(_ record: SchoolRecord, viewerZone viewer: String?, at now: LiveMoment) -> MySchoolModel {
-        let input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: [copies.predictions?.file].compactMap { $0 })
+        var input = hold.input(school: record.index, record: record, viewerZone: viewer, at: now, zones: [copies.predictions?.file].compactMap { $0 })
+        input.opens = opens
+        input.weather = weather
         let model = mySchoolModel(input)
         switch model.lead {
         case .loading:
@@ -1133,13 +1351,38 @@ public struct LiveRun {
         case .nothing:
             // What is held is of before the app was away: it says nothing of the day yet.
             let isRead = !heldFromBefore.contains(.closings)
-            return heldFromBefore.isEmpty ? model : waitingModel(record, settled: false, read: isRead ? model : nil)
+            guard heldFromBefore.isEmpty else {
+                return waitingModel(record, settled: false, read: isRead ? model : nil)
+            }
+            // The chance's file has not come in its minute: the page would look like one whose school has no chance.
+            return hold.predictions == nil && input.reads?.online != false ? model.stillWaits : model
         case .cantReach:
             // Or the record of the new directory is on its way for the first time.
             return waitingModel(record, settled: !(stale && recordFailures == 0))
         case .posted, .chance, .other, .held:
             return model
         }
+    }
+
+    /// What a widget is told from at `now` (Screens/Glance.swift): what the reads brought and, where one brought
+    /// nothing, the phone's copy of that file, by the rules every page goes by (State/KeptPages.swift). While the
+    /// site's directory changes, also the last closings file that has the school's place, for what it has posted alone
+    /// (`KeptRules`, rule 12). Nil with no record of the school.
+    func told(at now: LiveMoment, zone: Data) -> (page: MySchoolInput, postedAlone: Bool)? {
+        guard let record = recordHeld else {
+            return nil
+        }
+        let viewer = String(data: zone, encoding: .utf8).flatMap { MySchoolInput.viewerClock(phone: $0) }
+        let copy = hold.closings == nil ? copies.saidClosings(at: now) : nil
+        let last = hold.lastClosings(for: record, copy: copy)
+        let own = last?.school ?? record
+        var had = hold
+        let page = had.input(
+            school: own.index, record: own, viewerZone: viewer, at: now, closings: last?.file ?? copy,
+            predictions: hold.predictions == nil ? copies.saidPredictions(record.directory, at: now) : nil,
+            zones: [copies.predictions?.file].compactMap { $0 }
+        )
+        return (page: page, postedAlone: last != nil)
     }
 
     /// How long until the next step: the first of the next read, a read's timeout, the first
@@ -1152,12 +1395,15 @@ public struct LiveRun {
         for file in kept {
             waits.append(onWay[file].map { left(of: $0, at: now) } ?? max(untilRead(file, at: now), opensIn(KeptItem.live(file), at: now)))
         }
-        guard let wanted = school else {
-            return max(waits.min() ?? 0, 1)
+        if let left = askedAgain?.left(at: now), left > 0 {
+            waits.append(left)
+        }
+        if let left = slowIn(at: now), left > 0 {
+            waits.append(left)
         }
         if let read = recordOnWay {
             waits.append(left(of: read, at: now))
-        } else if recordPart(wanted) != nil {
+        } else if let wanted = school, recordPart(wanted) != nil {
             waits.append(max(recordNext?.left(at: now) ?? 0, opensIn(KeptItem.record(wanted), at: now)))
         }
         if !hold.settled(at: now), let left = hold.untilSettled(at: now) {

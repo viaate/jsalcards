@@ -7,6 +7,13 @@ import Foundation
 // A count is said only when the file holds it and still speaks for now: a file that does
 // not read, is for another directory, is emptied or is stale says nothing, and neither
 // does a school it does not list.
+//
+// The days behind the counts, for the season card's strip, are the app's alone: the site has
+// no use for them, and a reader that does not know the key passes it by. `marks` is one flat list:
+// for each school in the file's order, one whole number for each day counted for it, rising, the
+// number of days since `since` times four plus the status's code (0 closed, 1 delayed, 2 remote,
+// 3 early dismissal). They are read only where every school's days are those its four counts count.
+// A list that is not so, or none, gives no days, and never touches a count.
 
 /// The far west's lag behind UTC (PST): a day is over everywhere 8 hours after UTC midnight.
 private let westBehindMs: Int64 = 8 * hourMs
@@ -28,6 +35,8 @@ public struct SeasonFile: Equatable, Sendable {
     let delayed: [Int]
     let remote: [Int]
     let earlyDismissal: [Int]
+    /// The days counted, school by school as in `gaps`; nil where the file has none that hold.
+    let marks: [Int]?
 
     /// The file in a read's bytes, checked; nil for bytes the site would not read as one.
     public static func decode(_ data: Data) -> SeasonFile? {
@@ -41,6 +50,13 @@ struct SeasonDays: Equatable {
     let delayed: Int
     let remote: Int
     let earlyDismissal: Int
+}
+
+/// One day counted for a school, and as what.
+struct SeasonMark: Equatable {
+    /// YYYY-MM-DD.
+    let day: String
+    let status: ClosingStatus
 }
 
 /// What the panel's season line says for one school (season.ts `SchoolSeason`).
@@ -178,8 +194,35 @@ func parseSeason(_ value: JSONValue?) -> SeasonFile? {
         closed: closed,
         delayed: delayed,
         remote: remote,
-        earlyDismissal: early
+        earlyDismissal: early,
+        marks: checkedMarks(file["marks"], counts: [closed, delayed, remote, early], span: span)
     )
+}
+
+/// The days counted (`SeasonFile.marks`), or nil where one school's days are not those its counts
+/// count: each a day of the span after the one before it, and as many of each status as the count.
+private func checkedMarks(_ value: JSONValue?, counts: [[Int]], span: Int) -> [Int]? {
+    guard let marks = wholes(value, Double(span * 4 - 1)) else {
+        return nil
+    }
+    var at = 0
+    for row in 0..<(counts.first?.count ?? 0) {
+        let want = counts.map { element($0, row) ?? 0 }
+        var seen = [0, 0, 0, 0]
+        var last = -1
+        for _ in 0..<want.reduce(0, +) {
+            guard let mark = element(marks, at), mark / 4 > last else {
+                return nil
+            }
+            last = mark / 4
+            seen[mark % 4] += 1
+            at += 1
+        }
+        if seen != want {
+            return nil
+        }
+    }
+    return at == marks.count ? marks : nil
 }
 
 /// The last day over everywhere at `now` (YYYY-MM-DD): the newest day a file can count
@@ -197,20 +240,32 @@ func lastDayOver(_ now: Int64) throws -> String {
     return day
 }
 
+/// Whether the file says anything of the directory's schools at `now`: not one for another directory, nor one emptied or
+/// stale. It throws where `schoolSeason` does.
+private func seasonHolds(_ file: SeasonFile, directory: DirectoryStamp, now: Int64) throws -> Bool {
+    guard isSiteTime(now), file.contentSha256 != nil, sameStamp(file.directory, directory) else {
+        return false
+    }
+    return try file.through >= lastDayOver(now - seasonGraceMs)
+}
+
+/// The day since which the file has found nothing for a school it does not list, which is how it says so; nil where it
+/// lists the school, and where it says nothing of any (the app's own rule: the site has no line for such a school).
+func seasonNoneSince(_ file: SeasonFile, school: Int, directory: DirectoryStamp, now: Int64) throws -> String? {
+    guard try seasonHolds(file, directory: directory, now: now), school >= 0, school < directory.schools,
+          try schoolSeason(file, school: school, directory: directory, now: now) == nil else {
+        return nil
+    }
+    return file.since
+}
+
 /// The school's days this school year, from a checked file, or nil when the file is for
 /// another directory, emptied or stale at `now`, or does not list the school
 /// (season.ts `schoolSeason`). A `now` no JavaScript Date holds is the site's invalid
 /// date: nil. It throws where the site's does (an instant at the very edge of what a Date
 /// holds, an hour before which is not one).
 func schoolSeason(_ file: SeasonFile, school: Int, directory: DirectoryStamp, now: Int64) throws -> SchoolSeason? {
-    guard isSiteTime(now) else {
-        return nil
-    }
-    guard file.contentSha256 != nil, sameStamp(file.directory, directory) else {
-        return nil
-    }
-    let lastOver = try lastDayOver(now - seasonGraceMs)
-    if file.through < lastOver {
+    guard try seasonHolds(file, directory: directory, now: now) else {
         return nil
     }
     var index = -1
@@ -229,6 +284,35 @@ func schoolSeason(_ file: SeasonFile, school: Int, directory: DirectoryStamp, no
             let yearStart = String(file.season.prefix(4)) + "-07-01"
             return SchoolSeason(days: days, since: file.since > yearStart ? file.since : nil)
         }
+    }
+    return nil
+}
+
+/// The days counted for the school, first to last, exactly where the file says its counts
+/// (`schoolSeason`) and has the days behind them, and none for a school it has found nothing for; nil elsewhere. It throws where that throws.
+func seasonMarks(_ file: SeasonFile, school: Int, directory: DirectoryStamp, now: Int64) throws -> [SeasonMark]? {
+    guard let marks = file.marks, let first = siteDayStart(file.since) else {
+        return nil
+    }
+    guard try schoolSeason(file, school: school, directory: directory, now: now) != nil else {
+        return try seasonNoneSince(file, school: school, directory: directory, now: now) == nil ? nil : []
+    }
+    var index = -1
+    var at = 0
+    for row in 0..<file.gaps.count {
+        index += (element(file.gaps, row) ?? 0) + 1
+        let days = [file.closed, file.delayed, file.remote, file.earlyDismissal].map { element($0, row) ?? 0 }.reduce(0, +)
+        if index == school {
+            var found: [SeasonMark] = []
+            for mark in marks.dropFirst(at).prefix(days) {
+                guard let day = isoDay(first + Int64(mark / 4) * dayMs), let status = ClosingStatus(rawValue: mark % 4) else {
+                    return nil
+                }
+                found.append(SeasonMark(day: day, status: status))
+            }
+            return found
+        }
+        at += days
     }
     return nil
 }

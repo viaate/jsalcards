@@ -319,6 +319,24 @@ func pointOf(_ place: MapPlace, in view: MapView, width: Double, height: Double)
     )
 }
 
+/// Whether a view has the continental US inside the frame the national view fits it in, each side at most
+/// `slack` points past it.
+func holdsCountry(_ limits: ViewLimits, _ view: MapView, slack: Double) -> Bool {
+    let scale = tileSize * pow(2, view.zoom)
+    let x = mercatorXFromLng(view.lon)
+    let y = mercatorYFromLat(view.lat)
+    guard scale.isFinite, x.isFinite, y.isFinite else {
+        return false
+    }
+    let box = MapGround.usBox
+    let frame = limits.frame
+    // Each from the window's middle, in points.
+    return (box.x0 - x) * scale >= frame.dx - frame.width / 2 - slack
+        && (box.x1 - x) * scale <= frame.dx + frame.width / 2 + slack
+        && (box.y0 - y) * scale >= frame.dy - frame.height / 2 - slack
+        && (box.y1 - y) * scale <= frame.dy + frame.height / 2 + slack
+}
+
 /// The home view with a place near (the site's `viewLimits` with `near`): the area around it,
 /// centered in the frame, when it is on the continental US, else the national view.
 func homeNear(_ limits: ViewLimits, _ place: MapPlace) -> MapView {

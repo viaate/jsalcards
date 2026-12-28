@@ -9,8 +9,10 @@
 //
 // M1 has no outlook, so no line names what districts nearby said: the site's view gives
 // nothing there without one (school.ts `nearbySaid`). That comes with the predictions port.
-// Nor is there an "Open today" line: the site says it only where live/covered.json says the
-// school's closings were checked, and that file is not published (Days/SchoolDay.swift).
+// Nor is there an "Open today" among the status lines: the site says it only where live/covered.json
+// says the school's closings were checked, and that file is not published (Days/SchoolDay.swift). The
+// app says it where the school said so itself (Files/OpensFile.swift), in the place of the line that
+// nothing is posted (Screens/MySchoolModel.swift).
 //
 // Not public: no code outside SnowlightCore can name this table.
 
@@ -21,12 +23,12 @@ struct SchoolStatusLine: Equatable {
     let headline: ShownText
     /// The delay or the dismissal, for a delayed start or an early dismissal.
     let detail: ShownText?
-    /// "Confirmed by our team", the reason and when it was posted, with the site's dot.
+    /// "Checked by Snowlight", the reason and when it was posted, with the site's dot.
     let note: ShownText?
     /// The note's last part alone, "Posted 5:42 AM"; nil where the row has no time, or there is
     /// no viewer's clock.
     let posted: ShownText?
-    /// The note without it, "Confirmed by our team · Winter storm"; nil for neither.
+    /// The note without it, "Checked by Snowlight · Winter storm"; nil for neither.
     let remark: ShownText?
     /// The plain details its listings state.
     let said: ShownText?
@@ -38,6 +40,8 @@ struct SchoolStatusLine: Equatable {
     let later: Bool
     /// Told with its date, "Closed Fri, Nov 13" (`dated`).
     let dated: Bool
+    /// When the list gave it, for a clock of the reader's choosing (Words/ShareCard.swift); nil where the row has no time.
+    let announcedAt: Int64?
 }
 
 enum SchoolLines {
@@ -101,7 +105,7 @@ enum SchoolLines {
 
     /// A school's line for one of its days (school.ts `statusLine`, with no nearby reason):
     /// the status's line for today or tomorrow, the delay or dismissal, and the note of
-    /// "Confirmed by our team", the reason and "Posted ..." on the viewer's clock (`zone`).
+    /// "Checked by Snowlight", the reason and "Posted ..." on the viewer's clock (`zone`).
     /// With no viewer's clock (nil: the phone's zone is not on the app's list, route step
     /// 1c), the note says no time at all, where the site would tell it in UTC. It throws
     /// where a formatter of the site's throws.
@@ -147,7 +151,8 @@ enum SchoolLines {
             day: date,
             reason: reason,
             later: false,
-            dated: false
+            dated: false,
+            announcedAt: row.announcedAt
         )
     }
 
@@ -164,7 +169,8 @@ enum SchoolLines {
             day: line.day,
             reason: line.reason,
             later: true,
-            dated: line.dated
+            dated: line.dated,
+            announcedAt: line.announcedAt
         )
     }
 
@@ -206,7 +212,8 @@ enum SchoolLines {
                 day: line.day,
                 reason: line.reason,
                 later: true,
-                dated: true
+                dated: true,
+                announcedAt: line.announcedAt
             ))
         }
         return lines
@@ -263,8 +270,16 @@ enum SchoolLines {
         guard let city = record.city else {
             return nil
         }
-        let cased = String(decoding: WrittenName.cased(Array(city.utf16)), as: UTF16.self)
-        return ShownText(cased + townComma + record.state)
+        return ShownText(cased(city) + townComma + record.state)
+    }
+
+    /// The same with no state, "Sampleton", for a sentence about the town (Words/OutsideLines.swift).
+    static func townAlone(_ record: SchoolRecord) -> ShownText? {
+        return record.city.map { ShownText(cased($0)) }
+    }
+
+    private static func cased(_ city: String) -> String {
+        return String(decoding: WrittenName.cased(Array(city.utf16)), as: UTF16.self)
     }
 
     /// Between a town and its state.
@@ -289,30 +304,38 @@ enum SchoolLines {
         return try? SeasonWords.line(found.days, since: found.since)
     }
 
-    /// The school's season card, or nil exactly where the site has no season line
-    /// (`seasonLine`). It throws where `seasonLine` throws.
+    /// The school's season card: the site's counts (`seasonLine`), or for a school the file has nothing for, that
+    /// nothing was found since it began to count, which the site's panel does not say. Nil where the file says nothing
+    /// that holds now. It throws where `seasonLine` throws.
     static func seasonCard(_ file: SeasonFile?, record: SchoolRecord, now: Int64) throws -> MySchoolModel.Season? {
         guard let season = file,
               let found = try schoolSeason(season, school: record.index, directory: record.directory, now: now) else {
-            return nil
+            guard let empty = file, let since = try seasonNoneSince(empty, school: record.index, directory: record.directory, now: now) else {
+                return nil
+            }
+            return MySchoolModel.Season(key: SeasonWords.key, counts: AppFormat.seasonNone, since: try AppFormat.seasonSince(since), isNone: true)
         }
         return seasonCard(found.days, since: found.since)
     }
 
-    /// The season card for a school's days (M1 4.2a, RD-10 as the lead ruled): the draft's
-    /// form, "2 closed · 1 delayed " and "since Oct 27", when the school has closed or
-    /// delayed days, no remote and no early-dismissal day, and a since; for every other count
-    /// the site's own line, cut after its key "This school year"; nil where the site's
-    /// formatter refuses the counts, which gives the site no line.
+    /// The season card for a school's days: "This school year", then "2 closed · 1 delayed · 1 remote "
+    /// and "since Oct 27", each count above 0 in the site's order; the counts alone where no since is
+    /// named. The lead had ruled this form for closed and delayed days alone, and the site's own
+    /// sentence for every other count (RD-10, M1 4.2a); since December 2026 every count takes it. nil
+    /// where the site's formatter refuses the counts or the since, which gives the site no line.
     static func seasonCard(_ days: SeasonDays, since: String?) -> MySchoolModel.Season? {
-        guard let cut = try? SeasonWords.parts(days, since: since) else {
+        guard (try? SeasonWords.line(days, since: since)) != nil,
+              let counts = try? AppFormat.seasonCounts(days, beforeSince: since != nil) else {
             return nil
         }
-        if days.remote == 0, days.earlyDismissal == 0, days.closed > 0 || days.delayed > 0, let day = since,
-           let counts = try? AppFormat.seasonCounts(days), let from = try? AppFormat.seasonSince(day) {
-            return MySchoolModel.Season.drawn(key: cut.key, counts: counts, since: from)
+        var from: ShownText?
+        if let day = since {
+            guard let told = try? AppFormat.seasonSince(day) else {
+                return nil
+            }
+            from = told
         }
-        return MySchoolModel.Season.site(key: cut.key, rest: cut.rest)
+        return MySchoolModel.Season(key: SeasonWords.key, counts: counts, since: from, isNone: false)
     }
 
     // Names ----------------------------------------------------------------------------

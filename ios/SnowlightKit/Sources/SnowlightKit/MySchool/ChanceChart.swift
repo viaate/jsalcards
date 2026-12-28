@@ -4,8 +4,8 @@
 // starts, where it fits, and 7 AM. Where the bars are and how tall is the model's (ChanceDetails.Night, 0 to 1);
 // no bar says an amount, as in the draft.
 //
-// The draft's rule is "the bus hour"; no bus time is known, so it is the 7 AM the site's own
-// chart ends at. An hour of a short night is wider than the draft's half hours, so a bar has a
+// The draft's rule is "the bus hour"; no school's own bus time is known, so it is the 7 AM the site's own
+// chart ends at, with a bus before it: the same hour for every school, as the Why page says. An hour of a short night is wider than the draft's half hours, so a bar has a
 // widest size and stands in the middle of its hour.
 //
 // VoiceOver reads the chart as one element, in the site's own sentence.
@@ -60,23 +60,18 @@ struct ChanceChart: View {
         }
     }
 
-    /// One hour's bar: the ramp's lowest color, and over it the chance's as strongly as the hour
-    /// is heavy (JS:257, a mix by height).
+    /// One hour's bar, in the middle of its hour.
     private func bar(_ bar: ChanceDetails.Bar, start: CGFloat, length: CGFloat, height: CGFloat) -> some View {
         let from = start + CGFloat(bar.from) * length
         let to = start + CGFloat(bar.to) * length
         let wide = max(CGFloat(ChanceBands.barRadius), min(CGFloat(ChanceBands.barMost), to - from - CGFloat(ChanceBands.barGap)))
         let tall = max(CGFloat(ChanceBands.barLeast), CGFloat(bar.height) * height)
-        let shape = RoundedRectangle(cornerRadius: CGFloat(ChanceBands.barRadius), style: RoundedCornerStyle.circular)
-        return ZStack {
-            shape.fill(Color.token(.chanceLo))
-            shape.fill(Color.token(.chance).opacity(bar.height))
-        }
-        .frame(width: wide, height: tall)
-        .position(x: (from + to) / 2, y: height - tall / 2)
+        return NightBar(height: bar.height, radius: CGFloat(ChanceBands.barRadius))
+            .frame(width: wide, height: tall)
+            .position(x: (from + to) / 2, y: height - tall / 2)
     }
 
-    private static func dashed(_ dash: [Double]) -> StrokeStyle {
+    static func dashed(_ dash: [Double]) -> StrokeStyle {
         StrokeStyle(lineWidth: CGFloat(ChanceBands.lineWidth), dash: dash.map { part in CGFloat(part) })
     }
 
@@ -86,7 +81,7 @@ struct ChanceChart: View {
         if let snow = night.snow, !textSize.isAccessibilitySize {
             ChartTimes(place: CGFloat(snow.place)) {
                 time(night.now, Color.token(.ink))
-                time(night.end, Color.token(.ink))
+                BusHourTime(time: night.end, style: TypeStyle.tick)
                 ViewThatFits(in: Axis.Set.horizontal) {
                     time(snow.label, Color.token(.ink3))
                     Color.clear
@@ -97,7 +92,7 @@ struct ChanceChart: View {
             HStack(alignment: .top, spacing: CGFloat(ChanceBands.rowRoom)) {
                 time(night.now, Color.token(.ink))
                 Spacer(minLength: 0)
-                time(night.end, Color.token(.ink))
+                BusHourTime(time: night.end, style: TypeStyle.tick)
             }
         }
     }
@@ -106,6 +101,50 @@ struct ChanceChart: View {
         ShownLabel(said)
             .typeStyle(.tick)
             .foregroundStyle(color)
+    }
+}
+
+/// 7 AM at a night's end with the bus before it, in ink.
+struct BusHourTime: View {
+    let time: ShownText
+    let style: TypeStyle
+    var weight: Font.Weight = Font.Weight.medium
+
+    @ScaledMetric(relativeTo: .footnote) private var sign: CGFloat = CGFloat(ChanceBands.busSign)
+
+    init(time: ShownText, style: TypeStyle, weight: Font.Weight = Font.Weight.medium) {
+        self.time = time
+        self.style = style
+        self.weight = weight
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: CGFloat(ChanceBands.busSignGap)) {
+            SymbolName.bus.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: sign, height: sign)
+            time.text
+                .fontWeight(weight)
+                .typeStyle(style)
+        }
+        .foregroundStyle(Color.token(.ink))
+    }
+}
+
+/// An hour of new snow: the ramp's lowest color, and over it the chance's as strongly as the hour is
+/// heavy (JS:257, a mix by height). It fills the room it is given.
+struct NightBar: View {
+    /// How heavy, over 0 to 1.
+    let height: Double
+    let radius: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: RoundedCornerStyle.circular)
+        ZStack {
+            shape.fill(Color.token(.chanceLo))
+            shape.fill(Color.token(.chance).opacity(height))
+        }
     }
 }
 

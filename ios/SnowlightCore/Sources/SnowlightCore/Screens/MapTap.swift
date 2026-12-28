@@ -142,13 +142,15 @@ extension MapLive {
         func across(_ radius: Double) -> Double {
             return (MapMarks.reach + radius) / scale * 360
         }
+        // Tomorrow's chances, on the map that shows them, are the same lights.
+        let lit = chances.map { (places: $0.places, schools: $0.schools) } + lights.map { (places: $0.places, schools: $0.schools) }
         // The last group of lights is drawn over the others, and the chosen school's marker over all.
         if let own = school {
-            look(own.index, at: own.place, radius: MapMarks.radius(MapMarks.chosen, at: zoom), drawn: lights.count)
+            look(own.index, at: own.place, radius: MapMarks.radius(MapMarks.chosen, at: zoom), drawn: lit.count)
         }
         let light = MapMarks.radius(MapMarks.light, at: zoom)
         let near = across(light)
-        for (rank, group) in lights.enumerated().reversed() {
+        for (rank, group) in lit.enumerated().reversed() {
             for (place, index) in zip(group.places, group.schools) where abs(place.lon - spot.lon) <= near {
                 look(index, at: place, radius: light, drawn: rank)
             }

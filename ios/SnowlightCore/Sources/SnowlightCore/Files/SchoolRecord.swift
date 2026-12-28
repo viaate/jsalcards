@@ -93,6 +93,11 @@ public struct SchoolRecord: Equatable, Sendable {
     /// closed as the most closed property, and `recordOf` below calls it.
     fileprivate var otherPlaces: [SchoolPlace] = []
 
+    /// The school it is of.
+    public var home: HomeSchool {
+        return HomeSchool(id: id)
+    }
+
     /// Its place in the directory it is of.
     private var place: SchoolPlace {
         return SchoolPlace(directory: directory, school: index, district: district)

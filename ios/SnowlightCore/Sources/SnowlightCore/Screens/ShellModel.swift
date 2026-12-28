@@ -39,9 +39,12 @@ public struct TabsModel: Equatable, Sendable {
     }
 }
 
-/// A screen that shows its name and nothing else yet.
+/// My School, Map or Call it with no school picked: its name, one line on what it will show, and the
+/// button that opens Pick. In a window with no room for its panel the tab shows the name alone.
 public struct PlainScreenModel: Equatable, Sendable {
     public let title: ShownText
+    public let line: ShownText
+    public let pick: ShownText
 }
 
 /// The search screen: the prompt in its empty field, and the words of what makes a school the home
@@ -142,12 +145,15 @@ public struct SavedSchoolsSection: Equatable, Sendable {
     }
 }
 
-/// The Settings screen: its title, the Saved schools section once a school is picked, the
-/// Appearance section, and on an iPhone Duo the Outside screen section under it.
+/// The Settings screen: its title, the Saved schools section once a school is picked or the row that opens
+/// Pick before that, the Appearance section, and on an iPhone Duo the Outside screen section under it.
 public struct SettingsModel: Equatable, Sendable {
     public let title: ShownText
     /// The saved schools; nil until a school is picked.
     public let savedSchools: SavedSchoolsSection?
+    /// "Pick your school", in that section's place while none is picked; nil once one is, and where the schools
+    /// are not told (a launch of the picture tour that names none).
+    public let pick: ShownText?
     public let heading: ShownText
     /// The line beside the heading. Present only while System is chosen.
     public let followsPhone: ShownText?
@@ -183,7 +189,8 @@ public struct ShellModel: Equatable, Sendable {
 
     /// `outsideScreen` is the kept Outside screen choice on a phone with an outside screen
     /// (the iPhone Duo), and nil on any other phone, whose Settings has no such row. `schools`
-    /// are the schools picked on the phone, nil or empty before the first is picked.
+    /// are the schools picked on the phone, empty before the first is picked; nil where they are not told, and
+    /// Settings then says nothing of schools.
     public init(appearance: AppearanceChoice, outsideScreen: OutsideScreenChoice? = nil, schools: ChosenSchools? = nil) {
         tabs = TabsModel(
             mySchool: TabModel(id: .mySchool, title: AppWords.mySchool),
@@ -191,9 +198,9 @@ public struct ShellModel: Equatable, Sendable {
             callIt: TabModel(id: .callIt, title: AppWords.callIt),
             settings: TabModel(id: .settings, title: AppWords.settings)
         )
-        mySchool = PlainScreenModel(title: AppWords.mySchool)
-        map = PlainScreenModel(title: AppWords.map)
-        callIt = PlainScreenModel(title: AppWords.callIt)
+        mySchool = PlainScreenModel(title: AppWords.mySchool, line: AppWords.mySchoolShows, pick: AppWords.pickYourSchool)
+        map = PlainScreenModel(title: AppWords.map, line: AppWords.mapShows, pick: AppWords.pickYourSchool)
+        callIt = PlainScreenModel(title: AppWords.callIt, line: AppWords.callItShows, pick: AppWords.pickYourSchool)
         var options: [AppearanceOption] = []
         for choice in AppearanceChoice.allCases {
             options.append(
@@ -207,6 +214,7 @@ public struct ShellModel: Equatable, Sendable {
         settings = SettingsModel(
             title: AppWords.settings,
             savedSchools: schools.flatMap { SavedSchoolsSection($0) },
+            pick: schools.flatMap { $0.home == nil ? AppWords.pickYourSchool : nil },
             heading: AppWords.appearance,
             followsPhone: appearance == .system ? AppWords.followsYourPhone : nil,
             options: options,

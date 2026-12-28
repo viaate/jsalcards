@@ -17,6 +17,22 @@ let liveFreshMs: Int64 = 20 * minuteMs
 /// from a live root, and the app reads from the live root, as the deployed site does.
 let liveLeadMs: Int64 = 2 * minuteMs
 
+/// Whether a file is called live on a phone that is online: no older than `withinMs` by the clock, no further ahead of
+/// it than the lead, and held no longer, whatever the clock says. The game's prices stand by it too (State/CallIt.swift).
+func isLive(generated: Int64, now: Int64, heldMs: Int64, withinMs: Int64 = liveFreshMs) -> Bool {
+    let age = now - generated
+    return age >= -liveLeadMs && age <= withinMs && heldMs <= withinMs
+}
+
+/// The moment a file called live stops being called so, one millisecond on, as the site's
+/// UpdateTime sets its timers: twenty minutes after it was made, or after the app took it,
+/// whichever comes first.
+func liveEnds(generatedAt: Int64, heldMs: Int64, now: Int64) -> Int64 {
+    let byHold = now + max(0, liveFreshMs - heldMs) + 1
+    let byAge = generatedAt + liveFreshMs + 1
+    return byAge > now ? min(byHold, byAge) : byHold
+}
+
 /// The update line, and whether it calls the file live (freshness.ts `UpdateState`).
 struct UpdateState: Equatable {
     let text: ShownText
@@ -36,8 +52,7 @@ func updateState(generatedAt: String, online: Bool, zone: String, now: Int64, he
         let text = try SiteFormat.offline(generated, zone: zone, now: now)
         return UpdateState(text: text, live: false)
     }
-    let age = now - generated
-    if age >= -liveLeadMs && age <= liveWithinMs && heldMs <= liveWithinMs {
+    if isLive(generated: generated, now: now, heldMs: heldMs, withinMs: liveWithinMs) {
         let text = try SiteFormat.liveAt(generated, zone: zone)
         return UpdateState(text: text, live: true)
     }

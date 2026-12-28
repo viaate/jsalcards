@@ -5,7 +5,8 @@ import Foundation
 // the phone, and kept only there (lead ruling R36: the search on the Pick screen, State/
 // ChosenSchools.swift); no school is built into the app.
 //
-// With no school the app reads no live file at all: no request for one leaves the phone.
+// With no school the app reads no live file but the two of the whole country's map, where that is seen
+// (`LiveRun.country`).
 
 /// A school the app may show: an id the site's check takes.
 public struct HomeSchool: Equatable, Hashable, Sendable {

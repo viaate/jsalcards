@@ -1,6 +1,7 @@
 // The chance's details, as values (R36, lane CHANCE): what approved draft 3's chance page and
 // its Why page (design/app/premium/d3t/myschool-chance-light.html, why-chance-light.html) show
-// beside the big number, wherever the site itself gives the fact today. A part the site has no
+// beside the big number, wherever the site itself gives the fact today. A chance beside a posted
+// status has them too: its Why page is the same one, and its card draws a shorter night. A part the site has no
 // fact for is nil or left out, never filled in, so a calm day's page holds one row and its why.
 //
 // Every word comes from Words/ChanceDetailLines.swift, which makes this model; this file holds
@@ -13,6 +14,9 @@ public struct ChanceDetails: Equatable, Sendable {
     public let badge: ShownText?
     /// How cold it feels at the bus stop, where the chance's own sum states it.
     public let cold: Cold?
+    /// The temperature forecast for 7 AM of the day, in the cold's place: nil where that is said, so that a page never has
+    /// two temperatures, and where the app does not have it.
+    public let busHour: BusHour?
     /// "Snow forecast in" and how long, where the night's chart shows and its snow is ahead.
     public let countdown: Countdown?
     /// "Up from 41% at 5 PM": what the chance was at the run before (`chanceFormat.moved`).
@@ -37,6 +41,16 @@ public struct ChanceDetails: Equatable, Sendable {
         public let spoken: ShownText
     }
 
+    /// "19°" and "Bus hour, 7 AM".
+    public struct BusHour: Equatable, Sendable {
+        public let value: ShownText
+        public let title: ShownText
+        /// "19 degrees", read by VoiceOver in place of the value.
+        public let spoken: ShownText
+        /// The day has an inch of snow or more in its forecast: the sign is then the snow cloud.
+        public let snows: Bool
+    }
+
     /// "Snow forecast in ", its space with it, and "4h 46m": one line in two weights.
     public struct Countdown: Equatable, Sendable {
         public let lead: ShownText
@@ -54,6 +68,22 @@ public struct ChanceDetails: Equatable, Sendable {
         /// An hour of new snow a bar: how much the site's chart grows in that hour.
         public let bars: [Bar]
         /// The chart in a sentence, for VoiceOver (`chanceFormat.nightSummary`).
+        public let spoken: ShownText
+    }
+
+    /// The night in the card of a chance beside a posted status (`MySchoolModel.ChanceCard`): from two
+    /// hours before the snow starts, or from now where that is later, at 0, to 7 AM on the day, at 1.
+    public struct CardNight: Equatable, Sendable {
+        /// "9 PM", where the snow starts; nil where it has started.
+        public let snow: Mark?
+        /// "2 AM", halfway from there, or from now, to the end; nil with fewer than four hours to go.
+        /// It is drawn where it touches neither of the other two.
+        public let middle: Mark?
+        /// "7 AM", at the end.
+        public let end: ShownText
+        /// An hour of new snow a bar, as `Night.bars`: its height is against the whole night's tallest.
+        public let bars: [Bar]
+        /// The night in a sentence, for VoiceOver (`chanceFormat.nightSummary`).
         public let spoken: ShownText
     }
 
@@ -102,16 +132,16 @@ public struct ChanceDetails: Equatable, Sendable {
         public let back: ShownText
         /// The active alert, in a card over the page; nil on a day with none, or whose alert is over.
         public let alert: Alert?
-        /// The one plain reason (`PlainWhyView.headline`), or nil where none is true to say.
+        /// The first sentence of the one plain reason (`PlainWhyView.headline`), or nil where none is true to say.
         public let sentence: ShownText?
+        /// The sentences after it, which a tap on it opens; nil where it is all of the reason.
+        public let rest: ShownText?
         /// What comes, first to last: now, the snow, the cold, the day's own call.
         public let moments: [Moment]
         /// The start, then each part that moved the chance: they add up to it.
         public let parts: [Part]
-        /// "All together", "64%".
+        /// "All together", "64%"; its sentences are of the parts that did not move it.
         public let total: Part
-        /// The parts that did not move it, in one quiet line, or nil.
-        public let still: ShownText?
     }
 
     /// The day's alert.
@@ -130,6 +160,8 @@ public struct ChanceDetails: Equatable, Sendable {
         public let title: ShownText
         public let line: ShownText?
         public let value: ShownText?
+        /// What a tap on the row opens: what the bus hour is, and nil on every other row.
+        public let more: ShownText?
     }
 
     public enum MomentKind: Equatable, Hashable, Sendable, CaseIterable {
@@ -139,7 +171,8 @@ public struct ChanceDetails: Equatable, Sendable {
         case call
     }
 
-    /// A part of the sum: "About 5.6 inches of snow by 1 PM", its sentence, "+12".
+    /// A part of the sum: "About 5.6 inches of snow by 1 PM", its sentence, "+12". Its title and its value alone stand on the
+    /// page; a tap on the row opens its sentence and its pieces.
     public struct Part: Equatable, Sendable {
         public let title: ShownText
         public let line: ShownText?

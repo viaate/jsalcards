@@ -2,15 +2,26 @@ import type { Plugin } from 'vite';
 
 import { copy } from '../src/copy.ts';
 import { legalCopy, type LegalDocName } from '../src/copy-legal.ts';
+import { supportCopy } from '../src/copy-support.ts';
 
 /**
- * privacy.html and terms.html in a build without the waitlist (since go-live, the site's own
+ * privacy.html, terms.html and support.html in a build without the waitlist (since go-live, the site's own
  * build): each a small page that sends the visitor to the map's own page for it (?privacy,
- * ?terms; src/app/legal.ts shows the owner's approved words there), so an older link to either
- * address still answers. The waitlist's build writes its own privacy.html (tools/waitlist.ts), so
+ * ?terms, ?support; src/app/legal.ts shows the words there), so an older link to either
+ * address still answers, and the App Store's page of the app can name /support. The waitlist's build writes its own privacy.html (tools/waitlist.ts), so
  * this one writes nothing there.
  */
-export const LEGAL_PAGES: readonly LegalDocName[] = ['privacy', 'terms'];
+export const LEGAL_PAGES: readonly ShortPage[] = ['privacy', 'terms', 'support'];
+
+/** A page with a short address of its own. */
+export type ShortPage = LegalDocName | 'support';
+
+/** Each page's title. */
+export const SHORT_TITLES: Readonly<Record<ShortPage, string>> = {
+  privacy: legalCopy.pages.privacy.title,
+  terms: legalCopy.pages.terms.title,
+  support: supportCopy.title,
+};
 
 /** `&`, `<`, `>` and `"` as HTML writes them, for words put in the page. */
 function escapeHtml(text: string): string {
@@ -22,8 +33,8 @@ function escapeHtml(text: string): string {
 }
 
 /** The page for `name` in a build whose base path is `base`. */
-export function legalPageHtml(name: LegalDocName, base: string): string {
-  const title = escapeHtml(legalCopy.pages[name].title);
+export function legalPageHtml(name: ShortPage, base: string): string {
+  const title = escapeHtml(SHORT_TITLES[name]);
   const site = escapeHtml(copy.appName);
   const to = escapeHtml(`${base}?${name}`);
   return [
@@ -50,7 +61,7 @@ export function legalPageHtml(name: LegalDocName, base: string): string {
   ].join('\n');
 }
 
-/** The Vite plugin: writes both pages beside index.html, only when `on` (no waitlist). */
+/** The Vite plugin: writes the pages beside index.html, only when `on` (no waitlist). */
 export function legalPages(on: boolean): Plugin {
   let base = '/';
   return {

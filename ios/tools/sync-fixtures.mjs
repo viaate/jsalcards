@@ -55,22 +55,214 @@ const FILES = [
   'schemas/examples/synthetic-directory-edition.json',
   'live/golden/*',
   'predict/golden/late_alert_predictions.json',
+  'predict/golden/watch_predictions.json',
   'predict/golden/synthetic_predictions.json',
 ];
 
 /** The tour's word files, and where the ones the core tests hold are copied. */
 const WORDS_SOURCE = join(REPO, 'ios', 'tools', 'tour-words');
 const WORDS_TARGET = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'tour-words');
-/** Those word files, named from ios/tools/tour-words/. TourWordsTests.swift names each. */
+/** Those word files, named from ios/tools/tour-words/. TourWordsTests.swift holds each to the model, or a dark one to its light one. */
 const TOUR_WORDS = [
+  'dark-myschool-cant-reach.txt',
   'dark-myschool-late.txt',
   'dark-pick-first.txt',
   'duo/light-myschool-pick-first.txt',
   'duo/light-myschool-why.txt',
+  'light-myschool-cant-reach-named.txt',
+  'light-myschool-cant-reach.txt',
+  'light-myschool-closed-cold.txt',
   'light-myschool-late.txt',
+  // What is outside the school now.
+  'light-myschool-now-chance.txt',
+  'light-myschool-now-closed.txt',
+  'light-myschool-now-delayed.txt',
+  'light-myschool-now-nothing.txt',
+  'light-myschool-now-why.txt',
+  'light-myschool-now-why-rows.txt',
+  'light-search-now-saved.txt',
+  'light-myschool-open-town.txt',
+  'light-myschool-slow.txt',
   'light-myschool-why-late.txt',
+  'light-myschool-why-after.txt',
+  'dark-myschool-why-after.txt',
   'light-pick-first.txt',
+  'light-pick-town.txt',
+  // The map of tomorrow's chances, a school open by its own word, and the share cards.
+  'light-map-chance.txt',
+  'dark-map-chance.txt',
+  'light-myschool-opens.txt',
+  'dark-myschool-opens.txt',
+  'light-myschool-opens-chance.txt',
+  'light-card-closed-story.txt',
+  'light-card-closed-post.txt',
+  'light-card-delayed-story.txt',
+  'light-card-delayed-post.txt',
+  'light-card-night-story.txt',
+  'light-card-night-post.txt',
+  // Call it's, every state of -tour.callit.
+  'light-callit-free.txt',
+  'dark-callit-free.txt',
+  'light-callit-picked.txt',
+  'dark-callit-picked.txt',
+  'duo/light-callit-picked.txt',
+  'light-callit-chosen.txt',
+  'dark-callit-chosen.txt',
+  'light-callit-chosen-ax5.txt',
+  'light-callit-on.txt',
+  'dark-callit-on.txt',
+  'light-callit-on-ax5.txt',
+  'light-callit-sold.txt',
+  'dark-callit-sold.txt',
+  'light-callit-won.txt',
+  'dark-callit-won.txt',
+  'light-callit-closed.txt',
+  'dark-callit-closed.txt',
+  'light-callit-waits.txt',
+  'dark-callit-waits.txt',
+  'light-callit-told.txt',
+  'dark-callit-told.txt',
+  'light-callit-asks.txt',
+  'dark-callit-asks.txt',
+  'light-callit-first.txt',
+  'dark-callit-first.txt',
+  'light-callit-first-ax5.txt',
+  'light-callit-used.txt',
+  'dark-callit-used.txt',
+  'light-callit-how.txt',
+  'dark-callit-how.txt',
+  'light-callit-how-ax5.txt',
+  'light-callit-rules.txt',
+  'dark-callit-rules.txt',
+  'light-callit-detail.txt',
+  'dark-callit-detail.txt',
+  'light-callit-back.txt',
+  'dark-callit-back.txt',
+  'light-callit-break.txt',
+  'dark-callit-break.txt',
+  'light-callit-town.txt',
+  'dark-callit-town.txt',
+  // The friends on it, every state of -tour.friends.
+  'light-callit-friends-unpicked.txt',
+  'light-callit-friends-before.txt',
+  'light-callit-friends-looked.txt',
+  'dark-callit-friends-looked.txt',
+  'light-callit-friends-looked-ax5.txt',
+  'light-callit-friends-told.txt',
+  'light-callit-friends-ten.txt',
+  'light-callit-friends-make.txt',
+  'light-callit-friends-ready.txt',
+  'light-callit-friends-join.txt',
+  'light-callit-friends-refused.txt',
+  'light-settings-rename.txt',
+  'light-search-saved.txt',
+  'light-search.txt',
+  // Dark pictures and their light ones, whose words are the same.
+  'dark-callit.txt',
+  'light-callit.txt',
+  'dark-map-lights.txt',
+  'light-map-lights.txt',
+  'dark-map-now-saved.txt',
+  'light-map-now-saved.txt',
+  'dark-map-offline.txt',
+  'light-map-offline.txt',
+  'dark-map-quiet.txt',
+  'light-map-quiet.txt',
+  'dark-map-saved.txt',
+  'light-map-saved.txt',
+  'dark-map-unreached.txt',
+  'light-map-unreached.txt',
+  'dark-map-updated.txt',
+  'light-map-updated.txt',
+  'dark-map.txt',
+  'light-map.txt',
+  'dark-myschool-beside.txt',
+  'light-myschool-beside.txt',
+  'dark-myschool-chance-delay.txt',
+  'light-myschool-chance-delay.txt',
+  'dark-myschool-chance.txt',
+  'light-myschool-chance.txt',
+  'dark-myschool-closed-friday.txt',
+  'light-myschool-closed-friday.txt',
+  'dark-myschool-closed-next.txt',
+  'light-myschool-closed-next.txt',
+  'dark-myschool-closed.txt',
+  'light-myschool-closed.txt',
+  'dark-myschool-days.txt',
+  'light-myschool-days.txt',
+  'dark-myschool-delayed.txt',
+  'light-myschool-delayed.txt',
+  'dark-myschool-details.txt',
+  'light-myschool-details.txt',
+  'dark-myschool-early-posted.txt',
+  'light-myschool-early-posted.txt',
+  'dark-myschool-early.txt',
+  'light-myschool-early.txt',
+  'dark-myschool-evening.txt',
+  'light-myschool-evening.txt',
+  'dark-myschool-live.txt',
+  'light-myschool-live.txt',
+  'dark-myschool-loading.txt',
+  'light-myschool-loading.txt',
+  'dark-myschool-map.txt',
+  'light-myschool-map.txt',
+  'dark-myschool-night.txt',
+  'light-myschool-night.txt',
+  'dark-myschool-note.txt',
+  'light-myschool-note.txt',
+  'dark-myschool-nothing.txt',
+  'light-myschool-nothing.txt',
+  'dark-myschool-now-chance.txt',
+  'dark-myschool-now-closed.txt',
+  'dark-myschool-now-delayed.txt',
+  'dark-myschool-now-nothing.txt',
+  'dark-myschool-now-others.txt',
+  'light-myschool-now-others.txt',
+  'dark-myschool-now-why.txt',
+  'dark-myschool-now-why-rows.txt',
+  'dark-myschool-open-closed.txt',
+  'light-myschool-open-closed.txt',
+  'dark-myschool-others.txt',
+  'light-myschool-others.txt',
+  'dark-myschool-remote.txt',
+  'light-myschool-remote.txt',
+  'dark-myschool-season.txt',
+  'light-myschool-season.txt',
+  'dark-myschool-tomorrow.txt',
+  'light-myschool-tomorrow.txt',
+  'dark-myschool-why.txt',
+  'light-myschool-why.txt',
+  'dark-myschool.txt',
+  'light-myschool.txt',
+  'dark-pick.txt',
+  'light-pick.txt',
+  'dark-search-now-saved.txt',
+  'dark-search-saved.txt',
+  'dark-search.txt',
+  'dark-settings.txt',
+  'light-settings.txt',
 ];
+
+/** The server's examples of a group of friends and its list of made-up names, held to the app's own (FriendsBookTests.swift). */
+const FRIENDS_TARGET = join(REPO, 'ios', 'SnowlightCore', 'Tests', 'SnowlightCoreTests', 'Fixtures', 'friends');
+const FRIENDS = [['api/test/friends-golden.json', 'golden.json'], ['api/src/friend-names.json', 'names.json']];
+
+/**
+ * The copies of the server's two files that differ. The server's part for friends (api/src/friends.ts) is joined on a branch
+ * of its own: until it is here with them, there is nothing to hold the copies to, and that is said.
+ */
+function friendsDiffering(copies) {
+  if (!existsSync(join(REPO, 'api', 'src', 'friends.ts'))) {
+    say("fixtures: the server's part for friends is not on this branch, so its two copies are not compared");
+    return [];
+  }
+  return FRIENDS.filter(([from, to]) => {
+    const source = readFileSync(join(REPO, ...from.split('/')));
+    const copy = join(FRIENDS_TARGET, to);
+    if (copies) writeFileSync(copy, source);
+    return !existsSync(copy) || !source.equals(readFileSync(copy));
+  }).map(([from, to]) => `friends/${to} is not a copy of ${from}`);
+}
 
 function say(line) {
   process.stdout.write(`${line}\n`);
@@ -241,7 +433,9 @@ function main(argv) {
     if (!tourSame) {
       say(`The tour's fixtures and ${TOUR_FILE} differ. Write it again (node ios/tools/sync-fixtures.mjs); it is never edited by hand.`);
     }
-    if (differing.size > 0 || !tourSame) return 1;
+    const friends = friendsDiffering(false);
+    for (const line of friends) say(`differs: ${line}. Copy it again (node ios/tools/sync-fixtures.mjs).`);
+    if (differing.size > 0 || !tourSame || friends.length > 0) return 1;
     say(`fixtures: ${site.names.length} copies match the pipeline's files, ${words.names.length} the tour's word files; ${TOUR_FILE} matches Fixtures/tour/ (${tourCount} files: ${tourNames.join(', ')})`);
     return 0;
   }
@@ -259,6 +453,7 @@ function main(argv) {
       writeFileSync(copy, readFileSync(join(source, ...name.split('/'))));
     }
   }
+  friendsDiffering(true);
   writeFileSync(join(REPO, ...TOUR_FILE.split('/')), tour);
   say(`fixtures: copied ${site.names.length + words.names.length} files${removed > 0 ? `, removed ${removed}` : ''}; wrote ${TOUR_FILE} (${tourCount} files: ${tourNames.join(', ')})`);
   return 0;

@@ -36,6 +36,20 @@ final class PanelPlaceTests: XCTestCase {
         )
     }
 
+    /// The map's credit has the callout's whole width on an iPhone, under the marker; on the closed Duo, whose
+    /// marker is as near the panel as 30, it stands beside it.
+    func testTheRoomOfTheMapsCredit() throws {
+        for rest in [MySchoolModel.PanelRest.statusOnly, .details, .chance] {
+            let phone = try XCTUnwrap(panelPlace(shape: .bottomBar, rest: rest, windowHeight: 874, bottomInset: 83, safeWidth: 402))
+            XCTAssertEqual(phone.creditRoom, 370, "\(rest)")
+            for shape in [PanelShape.outsideBeside, .outsideUnder] {
+                let duo = try XCTUnwrap(panelPlace(shape: shape, rest: rest, windowHeight: 678, bottomInset: 34, safeWidth: 382))
+                XCTAssertEqual(duo.creditRoom, 170, "\(rest) \(shape)")
+                XCTAssertLessThan(duo.markerX + 17, duo.calloutTo - duo.creditRoom, "\(rest) \(shape)")
+            }
+        }
+    }
+
     func testTheClosedDuoRestsWhereTheMockUpsDrawIt() {
         // Beside the map, status only: DUO:68 (140), DUO:125 (87); DUO:76 (16); DCSS:18; DJS pinIn.
         XCTAssertEqual(

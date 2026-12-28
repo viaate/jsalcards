@@ -20,6 +20,8 @@ final class MapBandsTests: XCTestCase {
         XCTAssertEqual(keyBottom - at(.keyHeight), 722) // :18 .legend { top: 722px; }
         // A screen with no bar at its top (the closed Duo) keeps the pill off the edge.
         XCTAssertEqual(MapBands.pillTop(safeTop: 0), 8)
+        XCTAssertEqual(MapBands.pillTop(safeTop: 20), 28, "clear of the dots of an iPad's window")
+        XCTAssertEqual(MapBands.pillTop(safeTop: 47), 43, "the smallest top of a phone with a notch")
     }
 
     func testEveryLengthIsTheDrawings() {

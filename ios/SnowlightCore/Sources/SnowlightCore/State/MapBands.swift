@@ -128,8 +128,13 @@ public enum MapBands {
         }
     }
 
-    /// The pill's top, from the window's top, where the safe area starts at `safeTop`.
+    /// The pill's top, from the window's top, where the safe area starts at `safeTop`. Where that is a mere bar, 20 on a
+    /// phone with a Home button and about that in an iPad's window, whose three dots hang a little under it, the pill
+    /// stands as far under it as My School's callout.
     public static func pillTop(safeTop: Double) -> Double {
+        if safeTop > 0 && safeTop < 40 {
+            return safeTop + length(MapBand.pillLeastTop)
+        }
         return max(length(MapBand.pillLeastTop), safeTop - length(MapBand.pillAboveSafeTop))
     }
 }

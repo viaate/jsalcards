@@ -1,7 +1,7 @@
 // Settings' Saved schools, as approved draft 3 draws the section (settings-light.html): the
 // heading with how many are saved beside it, a row for each school with the home school first,
-// marked with the app's own school glyph, and "Add a school" with how many more there is room
-// for. The draft's school logos are left out: the app holds none.
+// and "Add a school" with how many more there is room for. Nothing stands beside a school's name: the draft's
+// logos and its mark of the home school are left out.
 //
 // The rows are the system's own list, so that they move and go as in every other app: held and
 // dragged, a school changes its place, and the first is the home school; swiped, it offers the
@@ -24,6 +24,8 @@ struct SavedSchoolsActions {
     let move: (IndexSet, Int) -> Void
     /// "Add a school".
     let add: () -> Void
+    /// "Pick your school", with none picked yet.
+    let pick: () -> Void
 }
 
 struct SavedSchoolsList: View {
@@ -36,10 +38,17 @@ struct SavedSchoolsList: View {
     @ScaledMetric(relativeTo: .headline) private var drawnHeight: CGFloat = 58
     @Environment(\.dynamicTypeSize) private var textSize
 
-    /// A row's height now: half as high again at the accessibility text sizes, where the name and
-    /// the line under it take two lines each (SavedSchoolLabel).
-    private var rowHeight: CGFloat {
-        textSize.isAccessibilitySize ? drawnHeight * 1.5 : drawnHeight
+    /// How tall each school's words are, as the accessibility text sizes lay them out.
+    @State private var words: [HomeSchool: CGFloat] = [:]
+
+    /// A row's height now: as drawn, or at the accessibility text sizes, where the name and the line under
+    /// it take all the lines they need (SavedSchoolLabel), what they take and 8 over and under them. The list
+    /// does not scroll, so its own height is the sum. Half as high again until they are laid out.
+    private func height(of row: SavedSchoolRow) -> CGFloat {
+        guard textSize.isAccessibilitySize else {
+            return drawnHeight
+        }
+        return max(drawnHeight, words[row.school].map { tall in tall + 16 } ?? drawnHeight * 1.5)
     }
 
     var body: some View {
@@ -47,14 +56,27 @@ struct SavedSchoolsList: View {
             heading
             List {
                 ForEach(section.rows, id: \.school) { row in
-                    Button {
-                        actions.open(row.school)
-                    } label: {
-                        SavedSchoolLabel(row: row)
-                            .frame(height: rowHeight)
+                    HStack(alignment: .center, spacing: 0) {
+                        RowPicture(school: row.school)
+                        Button {
+                            actions.open(row.school)
+                        } label: {
+                            SavedSchoolLabel(row: row)
+                                .onGeometryChange(for: CGFloat.self) { room in
+                                    room.size.height
+                                } action: { tall in
+                                    words[row.school] = tall
+                                }
+                                .frame(height: height(of: row))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(row.isHome ? .isSelected : [])
+                        PicturePicker(school: row.school)
+                        SymbolName.grip.image
+                            .font(.system(size: 14, weight: .regular))
+                            .foregroundStyle(Color.token(.ring))
+                            .accessibilityHidden(true)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(row.isHome ? .isSelected : [])
                     .overlay(alignment: .top) {
                         if row.school != section.rows.first?.school {
                             Hairline()
@@ -79,7 +101,7 @@ struct SavedSchoolsList: View {
             .scrollContentBackground(Visibility.hidden)
             .scrollDisabled(true)
             .environment(\.defaultMinListRowHeight, 1)
-            .frame(height: rowHeight * CGFloat(section.rows.count))
+            .frame(height: section.rows.reduce(CGFloat(0)) { sum, row in sum + height(of: row) })
             if let title = section.add {
                 AddSchoolRow(title: title, left: section.left, height: 52, add: actions.add)
                     .padding(.horizontal, 20)
@@ -95,12 +117,15 @@ struct SavedSchoolsList: View {
     }
 }
 
-/// "Add a school" and how many more there is room for, under a list of the saved schools.
+/// "Add a school" and how many more there is room for, under a list of the saved schools; and "Pick your school"
+/// in Settings while none is picked.
 struct AddSchoolRow: View {
     let title: ShownText
     let left: ShownText?
     /// The row's least height, as its list's drawing has it.
     let height: CGFloat
+    /// Whether it stands under other rows, which its line parts it from.
+    var isUnderRows: Bool = true
     let add: () -> Void
 
     @Environment(\.onGlass) private var onGlass
@@ -136,12 +161,14 @@ struct AddSchoolRow: View {
         }
         .buttonStyle(.plain)
         .overlay(alignment: .top) {
-            Hairline()
+            if isUnderRows {
+                Hairline()
+            }
         }
     }
 }
 
-/// One saved school: its name, the home school's glyph beside it, its line and its grip.
+/// One saved school: its name, its line and its grip.
 struct SavedSchoolLabel: View {
     let row: SavedSchoolRow
 
@@ -150,34 +177,24 @@ struct SavedSchoolLabel: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 6) {
-                    if let name = row.name {
-                        // One line, as drawn; two at the accessibility text sizes, whose rows
-                        // have the height for them, as the line under it.
-                        ShownLabel(name)
-                            .typeStyle(.textStrong)
-                            .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
-                    }
-                    if row.isHome {
-                        GlyphName.schoolFill.decorative
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 16, height: 16)
-                    }
+                if let name = row.name {
+                    // One line, as drawn; all of it at the accessibility text sizes, whose rows
+                    // are as high as it is, as the line under it.
+                    ShownLabel(name)
+                        .typeStyle(.textStrong)
+                        .foregroundStyle(Color.token(.ink))
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundStyle(Color.token(.ink))
                 if let line = row.line {
                     ShownLabel(line)
                         .typeStyle(.sub)
                         .foregroundStyle(Color.token(.ink2))
-                        .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
-            SymbolName.grip.image
-                .font(.system(size: 14, weight: .regular))
-                .foregroundStyle(Color.token(.ring))
-                .accessibilityHidden(true)
         }
         .contentShape(Rectangle())
     }

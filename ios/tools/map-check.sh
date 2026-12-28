@@ -1,6 +1,6 @@
 #!/bin/bash
 # The map's checks (M3): the app's map files, made from the site's own, against what the
-# site would make now. Run on Linux by iOS core (a failure) and by the iOS words watch (a
+# site would make now, and the picture tour's town. Run on Linux by iOS core (a failure) and by the iOS words watch (a
 # warning until testers hold the app). Each check runs under two odd zones (none reads a
 # clock; the zones prove it), and its time is printed, so a check that grows toward the
 # watch's five minutes is seen.
@@ -20,6 +20,9 @@
 #                              byte; the font-faces ranges are the package's own unicode.json's
 #                              (the export's home cut, measured with those advances, is part
 #                              of export-style.mjs --check)
+#   make-tour-town.mjs --check the four street tiles of the picture tour's made-up town (the
+#                              map behind My School on <look>-myschool-map), as that tool
+#                              draws them; once, since no zone could change it
 #
 # Bash 3.2 too: no associative arrays, no mapfile.
 set -euo pipefail
@@ -49,4 +52,10 @@ for zone in America/St_Johns Pacific/Kiritimati; do
     failed=1
   fi
 done
+if node "$HERE/make-tour-town.mjs" --check; then
+  echo "The picture tour's town is as its tool draws it."
+else
+  echo "::error::A street tile of the picture tour's town is not what ios/tools/make-tour-town.mjs draws: see above."
+  failed=1
+fi
 exit "$failed"

@@ -27,6 +27,9 @@ esac
 # other scripts that resolve the packages (tools/pin.sh says why).
 # shellcheck source-path=SCRIPTDIR source=pin.sh
 . "$(dirname "$0")/pin.sh"
+# no_tour: what no release may hold, shared with tools/store.sh.
+# shellcheck source-path=SCRIPTDIR source=release-check.sh
+. "$(dirname "$0")/release-check.sh"
 
 LOG="$RUNNER_TEMP/xcodebuild.log"
 PRETTY=cat
@@ -92,97 +95,15 @@ if [ ! -d "$RAPP" ]; then
   exit 1
 fi
 du -sh "$RAPP" || true
-# The keys looked for (M3 5.1): every "tour. literal in the tour's own code, so a key the
-# tour adds is looked for with no edit here. The check fails if the list is empty or has
-# no tour.name, so it cannot pass by finding nothing.
-TOUR_CODE=ios/SnowlightKit/Sources/SnowlightKit/Tour
-KEYS=$(grep -rhoE '"tour\.[A-Za-z]+"' "$TOUR_CODE" | tr -d '"' | LC_ALL=C sort -u || true)
-KEY_COUNT=$(printf '%s\n' "$KEYS" | grep -c . || true)
-if [ "$KEY_COUNT" -eq 0 ] || ! printf '%s\n' "$KEYS" | grep -qxF tour.name; then
-  echo "::error::The tour's launch keys could not be read from $TOUR_CODE (found $KEY_COUNT, tour.name among them: no), so the Release app could not be looked at for them."
-  exit 1
-fi
-echo "The tour's launch keys, from the \"tour. literals in $TOUR_CODE ($KEY_COUNT): $(printf '%s\n' "$KEYS" | tr '\n' ' ')"
-HELD=0
-while IFS= read -r KEY; do
-  if grep -r -a -l -F -e "$KEY" "$RAPP"; then
-    echo "::error::The Release app holds the picture tour's launch key $KEY (the files above): debug code reached a release build."
-    HELD=1
-  fi
-done <<< "$KEYS"
-if [ "$HELD" -ne 0 ]; then
-  exit 1
-fi
-echo "The Release app holds none of the $KEY_COUNT launch keys."
-# Nor any of the tour's fixtures: every file under Fixtures/tour/, at any depth and of every
-# kind (M3 5.1). The app holds them only in the debug tour, each as the base64 text of its
-# source file on one line (Tour/TourFixtures.swift, which sync-fixtures.mjs writes from
-# Fixtures/tour/), never as a resource. Each fixture's whole text is looked for; its name
-# (without its extension) too, but only when the file is named tour-*: other names, such as
-# a bare tile number, are in the Release app anyway, in the bundled lines and the styles.
-# The Debug app is searched too, and only reported, so the log shows the search finds a
-# fixture where one is.
-FIXTURES=ios/SnowlightCore/Tests/SnowlightCoreTests/Fixtures/tour
-COUNT=0
-while IFS= read -r FIXTURE; do
-  [ -f "$FIXTURE" ] || continue
-  COUNT=$((COUNT + 1))
-  REL=${FIXTURE#"$FIXTURES"/}
-  BASE=$(basename "$FIXTURE")
-  NAME=${BASE%.*}
-  TEXT=$(base64 < "$FIXTURE" | tr -d '\n')
-  if grep -rqaF -e "$TEXT" "$RAPP"; then
-    echo "::error::The Release app holds the tour fixture $REL (its whole base64 text): debug code reached a release build."
-    HELD=1
-  fi
-  case "$BASE" in
-    tour-*)
-      if grep -rqaF -e "$NAME" "$RAPP"; then
-        echo "::error::The Release app holds the name of the tour fixture $REL ($NAME): debug code reached a release build."
-        HELD=1
-      fi
-      ;;
-  esac
-  if grep -rqaF -e "$TEXT" "$APP"; then
-    echo "The Debug app holds the tour fixture $REL (${#TEXT} base64 characters)."
-  else
-    echo "The Debug app does not hold the tour fixture $REL's base64 text."
-  fi
-done < <(find "$FIXTURES" -type f | LC_ALL=C sort)
-if [ "$COUNT" -eq 0 ]; then
-  echo "::error::No tour fixture was found in $FIXTURES, so the Release app could not be looked at for one."
-  exit 1
-fi
-if [ "$HELD" -ne 0 ]; then
-  exit 1
-fi
-echo "The Release app holds no trace of the picture tour: none of its $KEY_COUNT launch keys and none of its $COUNT fixtures."
+# No trace of the picture tour in it (tools/release-check.sh).
+no_tour "$RAPP" "$APP"
 
-# On the macos-26 job: the Release app once more, for a generic iPhone rather than the
-# simulator, unsigned (no certificate, no team, no profile): so the code only a real phone
-# runs is compiled on every push. Shell/ThisPhone.swift reads the phone's model with
-# sysctlbyname on a phone and the simulator's environment on the simulator; without this
-# build the phone's branch would never be compiled. Nothing runs it.
+# On the macos-26 job: the app once more as the App Store gets it, for an iPhone rather than the
+# simulator, but unsigned (no certificate, no team, no profile), with every check its upload makes
+# before it signs (tools/store.sh). So a fault there shows on every push, not on the day of an upload;
+# and the code only a real phone runs is compiled on every push: Shell/ThisPhone.swift reads the
+# phone's model with sysctlbyname on a phone and the simulator's environment on the simulator, so
+# without this build the phone's branch would never be compiled. Nothing runs it.
 if [ "${SIM_OS_PREFIX:-}" = "iOS 26." ]; then
-  PLOG="$RUNNER_TEMP/xcodebuild-iphoneos.log"
-  if ! xcodebuild build \
-    -project ios/Snowlight.xcodeproj -scheme Snowlight -configuration Release \
-    -destination 'generic/platform=iOS' \
-    -derivedDataPath "$RUNNER_TEMP/dd" \
-    CODE_SIGNING_ALLOWED=NO \
-    ONLY_ACTIVE_ARCH=YES ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
-    2>&1 | tee "$PLOG" | "$PRETTY"; then
-    echo "::error::The unsigned Release build for a generic iPhone failed. The last 80 lines of its raw log follow."
-    tail -80 "$PLOG"
-    exit 1
-  fi
-  echo "[$SECONDS s] the iPhone build is done"
-  PAPP="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/Snowlight.app"
-  if [ ! -d "$PAPP" ]; then
-    echo "::error::The iPhone build passed but left no app at $PAPP."
-    ls -R "$RUNNER_TEMP/dd/Build/Products" | head -60 || true
-    exit 1
-  fi
-  du -sh "$PAPP" || true
-  echo "The Release app for a generic iPhone was built, unsigned ($(plutil -extract DTPlatformName raw "$PAPP/Info.plist" 2>/dev/null || true) $(plutil -extract DTPlatformVersion raw "$PAPP/Info.plist" 2>/dev/null || true))."
+  bash "$(dirname "$0")/store.sh" archive
 fi

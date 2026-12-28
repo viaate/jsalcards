@@ -66,6 +66,13 @@ final class KeptScroll {
     var more: CGFloat = 0
     /// Whether a finger has the panel, or has only just let it go: the grabber under it is not tapped.
     var isHeld = false
+    /// How far down the page (`PanelPage`) ends what its taps bring, with the room it wants under it; 0 for nothing.
+    var foot: CGFloat = 0
+}
+
+/// The page in a panel's scroll view, from its first line down, however far it is scrolled: what is on it is measured in this.
+enum PanelPage: Hashable {
+    case whole
 }
 
 /// The two, as the scroll view tells them.
@@ -78,25 +85,45 @@ private struct PageStartKey: EnvironmentKey {
     static let defaultValue = 0
 }
 
+private struct PageShowsKey: EnvironmentKey {
+    static let defaultValue = 0
+}
+
 extension EnvironmentValues {
     /// Counts the times a page asks to be seen from its beginning, for the scroll view of its panel.
     var pageStart: Int {
         get { self[PageStartKey.self] }
         set { self[PageStartKey.self] = newValue }
     }
+
+    /// Counts the taps on a page that may bring something it has no room for (`KeptScroll.foot`), for the same scroll
+    /// view: it goes up then until all of that is seen.
+    var pageShows: Int {
+        get { self[PageShowsKey.self] }
+        set { self[PageShowsKey.self] = newValue }
+    }
 }
 
 /// Starts a scroll view where the page was left, and keeps where it goes. Each new `toTop` takes it
-/// back to its beginning, and so does the page itself (`pageStart`).
+/// back to its beginning, and so does the page itself (`pageStart`). In a panel it also goes up for what a tap on the page
+/// brought (`pageShows`).
 struct KeepsScroll: ViewModifier {
     private let kept: KeptScroll
     private let toTop: Int
+    private let room: CGFloat
+    private let top: CGFloat
     @Environment(\.pageStart) private var pageStart
+    @Environment(\.pageShows) private var pageShows
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position: ScrollPosition
 
-    init(_ kept: KeptScroll, toTop: Int = 0) {
+    /// `room` is how far down the scroll view a page is seen, to the tab bar's top edge where there is one; `top` how far
+    /// it lifts its panel to the top of the screen. A page outside a panel gives neither, and never goes up by itself.
+    init(_ kept: KeptScroll, toTop: Int = 0, room: CGFloat = CGFloat.infinity, top: CGFloat = 0) {
         self.kept = kept
         self.toTop = toTop
+        self.room = room
+        self.top = top
         let start: ScrollPosition = kept.offset > 0 ? ScrollPosition(y: kept.offset) : ScrollPosition()
         _position = State(initialValue: start)
     }
@@ -119,6 +146,27 @@ struct KeepsScroll: ViewModifier {
             .onChange(of: pageStart) {
                 position.scrollTo(edge: Edge.top)
             }
+            .onChange(of: pageShows) {
+                // Once the page is laid out with what the tap brought, and has said where that ends.
+                Task { @MainActor in
+                    show()
+                }
+            }
+    }
+
+    private func show() {
+        let way = PanelHeights.showing(
+            foot: Double(kept.foot),
+            room: Double(room),
+            scrolled: Double(kept.offset),
+            top: Double(min(top, kept.more))
+        )
+        guard let way else {
+            return
+        }
+        withAnimation(MovesPanel.settling(reduceMotion)) {
+            position.scrollTo(y: CGFloat(way))
+        }
     }
 }
 
@@ -250,12 +298,13 @@ private struct FloatingPanel<Content: View>: View {
                     tall = height
                     holds(height)
                 }
+                .coordinateSpace(.named(PanelPage.whole))
         }
         .scrollBounceBehavior(.basedOnSize)
         // Inside a navigation stack (Pick's, whose bar holds Continue) the panel's top lies under the stack's
         // empty bar, and iOS faded the title there as it does what scrolls under a bar: the panel has none.
         .scrollEdgeEffectHidden(true, for: Edge.Set.all)
-        .modifier(KeepsScroll(kept, toTop: toTop))
+        .modifier(KeepsScroll(kept, toTop: toTop, room: room))
         // Another page on the panel (Why over My School) has a scroll view of its own.
         .id(ObjectIdentifier(kept))
         .frame(width: width, height: tall > 0 ? min(tall, room) : most)

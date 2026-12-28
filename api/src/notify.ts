@@ -197,36 +197,43 @@ export async function getNotify(env: Env, request: Request, now: number): Promis
   });
 }
 
-/** PATCH /v1/me/notify: changes any of the settings; anything out of range refuses the whole change. */
-export async function patchNotify(env: Env, request: Request, now: number): Promise<Response> {
-  const { user } = await requireSession(env, request, now);
-  const body = await readBody(request);
-  const next = await readSettings(env, user.id);
+/** The settings with a request's changes made, or null when anything is unknown or out of range. */
+export function changedSettings(
+  from: Readonly<NotifySettings>,
+  body: Record<string, unknown>,
+): NotifySettings | null {
+  const next = { ...from };
   const known = new Set(Object.keys(DEFAULTS));
-  for (const field of Object.keys(body))
-    if (!known.has(field)) throw new HttpError(400, 'bad_settings');
+  for (const field of Object.keys(body)) if (!known.has(field)) return null;
   for (const field of ['status', 'chance', 'night_before'] as const) {
     const value = body[field];
     if (value === undefined) continue;
-    if (typeof value !== 'boolean') throw new HttpError(400, 'bad_settings');
+    if (typeof value !== 'boolean') return null;
     next[field] = value;
   }
   if (body.threshold !== undefined) {
-    if (!(THRESHOLDS as readonly unknown[]).includes(body.threshold))
-      throw new HttpError(400, 'bad_settings');
+    if (!(THRESHOLDS as readonly unknown[]).includes(body.threshold)) return null;
     next.threshold = body.threshold as NotifySettings['threshold'];
   }
   if (body.night_time !== undefined) {
-    if (typeof body.night_time !== 'string' || !HALF_HOUR.test(body.night_time))
-      throw new HttpError(400, 'bad_settings');
+    if (typeof body.night_time !== 'string' || !HALF_HOUR.test(body.night_time)) return null;
     next.night_time = body.night_time;
   }
   for (const field of ['quiet_from', 'quiet_to'] as const) {
     const value = body[field];
     if (value === undefined) continue;
-    if (typeof value !== 'string' || !HOUR.test(value)) throw new HttpError(400, 'bad_settings');
+    if (typeof value !== 'string' || !HOUR.test(value)) return null;
     next[field] = value;
   }
+  return next;
+}
+
+/** PATCH /v1/me/notify: changes any of the settings; anything out of range refuses the whole change. */
+export async function patchNotify(env: Env, request: Request, now: number): Promise<Response> {
+  const { user } = await requireSession(env, request, now);
+  const body = await readBody(request);
+  const next = changedSettings(await readSettings(env, user.id), body);
+  if (next === null) throw new HttpError(400, 'bad_settings');
   await env.DB.prepare(
     `INSERT INTO notify_settings
        (user_id, status, chance, threshold, night_before, night_time, quiet_from, quiet_to, updated_at)

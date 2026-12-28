@@ -121,6 +121,25 @@ extension PanelPlace {
     }
 }
 
+extension PanelPlace {
+    /// How far the map's credit stands over the panel's top edge.
+    public static let creditGap: Double = 6.0
+    /// Its two lines at the largest size they grow to.
+    private static let creditTall = 60.0
+    /// The school's marker at its widest, the chance's ring, and a gap beside it.
+    private static let creditBeside = 21.0
+
+    /// How wide the map's credit over the panel may be: it ends at `calloutTo`, and where it has no
+    /// room under the school's marker (the closed Duo) it stands beside it.
+    public var creditRoom: Double {
+        let under = rest - markerY - PanelPlace.creditBeside - PanelPlace.creditGap
+        if floating != nil || under >= PanelPlace.creditTall {
+            return calloutTo - calloutFrom
+        }
+        return max(0, calloutTo - markerX - PanelPlace.creditBeside)
+    }
+}
+
 /// The least room over the callout, in points: ours. The draft's own is 10 (H:15, the details
 /// form on the iPhone 17 Pro: the callout at 72 under a safe area from 62).
 private let leastOverCallout = 8.0

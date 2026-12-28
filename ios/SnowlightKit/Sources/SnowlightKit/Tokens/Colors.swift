@@ -32,6 +32,11 @@ extension UIColor {
 }
 
 extension Color {
+    /// A color that is no token: one of the draft's own, or the snow hill's: a color that never changes.
+    static func fixed(_ color: TokenColor) -> Color {
+        Color(uiColor: UIColor.fixed(color))
+    }
+
     /// A token as a color that follows the look.
     static func token(_ token: Token) -> Color {
         Color(uiColor: UIColor.token(token))

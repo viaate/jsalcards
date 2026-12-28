@@ -34,7 +34,8 @@
 // and value read must also be a line or a listed word of the system.
 //
 // The hero's word ("Closed") is never read: VoiceOver reads the site's own line, the
-// model's spoken "Closed today", in its place (M1 6.1). The panel's grabber is read by what a
+// model's spoken "Closed today", in its place (M1 6.1). The callout's chip says the same
+// after the school's name, or what its chance is of, "62% chance of no school Tuesday". The panel's grabber is read by what a
 // double tap on it does, "Lower the panel" (SnowlightCore's PanelGrip), no word of the page's model.
 // The application's own element, the
 // root of what is read, is left out: its label is the app's name from its settings file.
@@ -80,8 +81,8 @@ final class MySchoolTextTests: XCTestCase {
     }
 
     // The chance (route step 6, sheet D's D1 and D1b): the callout with the chance's chip, the
-    // header, and the chance read as one element, "62%" in place of the number and its sign,
-    // then its line and, under D1b, the late start; then, its files just read, the line that says
+    // header, and the chance read as one element, "62% chance of no school Tuesday" in place of
+    // the number, its sign and its line, then, under D1b, the late start; then, its files just read, the line that says
     // nothing is posted yet and how new they are (lead R39), as one more.
 
     @MainActor
@@ -107,7 +108,7 @@ final class MySchoolTextTests: XCTestCase {
     // The first read and the update line (route step 8, sheet D's D5 and D6), each tour-closed
     // at a point of its reads (-tour.read): while the first reads are on their way only the
     // tab bar's names and "Loading" are read (the word of the bones, which are drawn without one);
-    // with no file, the owner's line alone; with the files just read, the closed screen's
+    // with no file, the owner's line, what happens next and the button Try again; with the files just read, the closed screen's
     // elements and the update line as one more.
 
     @MainActor

@@ -2042,7 +2042,7 @@ Owner decision, Nov 9: each school's panel says how many days it was closed, del
 
 **The file**, `live/season.json` under the mode's prefix (schema `schemas/live-season.schema.json`): the school year, `since`, `through`, the directory stamp and content digest, and one row per school with a day counted, in school order (`gaps` as in closings.json, then the four counts), and the days behind the counts. It goes up with an upload when its bytes differ from the last one published under the prefix: once a day as `through` moves on, and when a day's counts change. Every blank (an edition change, the emergency stop) publishes it empty (`content_sha256` null), and the next upload after the blank or the release puts it back.
 
-**The days behind the counts** (`marks`, optional): one flat list, for each school in the file's order one whole number for each day counted, rising: the days since `since` times 4, plus the status (0 closed, 1 delayed, 2 remote, 3 early dismissal). They are for the iPhone app, which draws a school's year from them once its own part (`Files/SeasonFile.swift`) is in; the site and older apps read the file as before and leave them alone. They come from the same ledger days as the counts, back to `since`, so the first upload after a run starts on this code holds every day; the ledger's form did not change. The schema refuses a list that is not the days counted. Should the days of any school not make its counts, the list is left out whole, the log says so, and the file goes up with its counts. A blank has none. They are written in `live/publish.py` (`season_marks`), not in `live/season.py`: a change to that file starts a new version of the stored readings, which can turn a delay into a closing. To take them away, revert that one commit, at any hour (where the revert stops on the two fingerprint files, `schemas/fingerprint.json` and `web/src/types/generated/fingerprint.ts`, because a later commit changed another schema: take either side, then run `python -m snowlight.schemas` in `pipeline/` and `npm run gen:types` in `web/`): the next upload writes the file without them, and nothing stored holds them.
+**The days behind the counts** (`marks`, optional): one flat list, for each school in the file's order one whole number for each day counted, rising: the days since `since` times 4, plus the status (0 closed, 1 delayed, 2 remote, 3 early dismissal). The iPhone app draws a school's year from them (`Files/SeasonFile.swift`); the site and older apps read the file as before and leave them alone. They come from the same ledger days as the counts, back to `since`, so the first upload after a run starts on this code holds every day; the ledger's form did not change. The schema refuses a list that is not the days counted. Should the days of any school not make its counts, the list is left out whole, the log says so, and the file goes up with its counts. A blank has none. They are written in `live/publish.py` (`season_marks`), not in `live/season.py`: a change to that file starts a new version of the stored readings, which can turn a delay into a closing. To take them away, revert that one commit, at any hour (where the revert stops on the two fingerprint files, `schemas/fingerprint.json` and `web/src/types/generated/fingerprint.ts`, because a later commit changed another schema: take either side, then run `python -m snowlight.schemas` in `pipeline/` and `npm run gen:types` in `web/`): the next upload writes the file without them, and nothing stored holds them.
 
 **Sizes.** On the public final archives of Oct 26 to Nov 6 (one edition, 10 final days, 293 final school-days with a status): 155 schools listed, 1,954 B raw and 445 B gzip, built in under 1 ms, the same bytes on a rebuild. 113 of the 293 school-days ended dark and are not counted, 41 of them taken down after 3 PM on the school's clock. With synthetic counts: 15,000 schools listed, 154 KB raw and 38 KB gzip; every school of the directory, 1.18 MB raw and 191 KB gzip. With `marks`, the live file of Dec 23 (4,396 schools, 5,029 school-days) goes from 45 KB to 65 KB raw and from 3.4 to 4.9 KB gzip; 15,000 synthetic schools with 12 days each, from 154 to 849 KB raw and 25 to 124 KB gzip. The ledger (synthetic NCES ids drawn at random, which compress worse than a district's run of ids): one day of 15,000 schools is 225 KB raw and 94 KB gzip, 30 such days 6.8 MB raw and 2.8 MB gzip in the packed state.
 
@@ -2313,7 +2313,8 @@ school's light, `closings.ts litStatus`), and the school panel's own today and t
 
 ## Where files go
 
-Public, on the live host. These hold school indexes, days, codes and times only.
+Public, on the live host. These hold school indexes, days, codes and times only; the two weather
+files hold a temperature and a snow bit for every school.
 
 - `v1/live/closings.json`.
 - `v1/live/opens.json`: explicit "school is open" statements, for the prediction model. A row whose own words also say closed, delayed, remote or early dismissal, or whose open words are about someone else ("Governors School on time"), never writes or sources one (withheld `carve_out`); it darkens a status as any open statement does.
@@ -2322,7 +2323,65 @@ Public, on the live host. These hold school indexes, days, codes and times only.
 - `v1/live/hold.json`: the hold, a flag and two times. The web never reads it.
 - `v1/live/season.json`: each school's closed, delayed, remote and early-dismissal days this school year ([The season counts](#the-season-counts)). Written by the reader only, when it changes.
 
+- `v1/weather/now.json` and `v1/weather/bus-hour.json`: the weather beside the school ([The weather files](#the-weather-files)). Written by the forecast pass, in the commit of the chances, never by the reader; only with its own switch on.
+
 The files go up in this order: closings, opens, day timelines, season file, index.
+
+### The weather files
+
+For the iPhone app: the temperature outside now, where snow is falling, and the temperature at
+7 AM. One file for every phone, with a value for every school in the order of
+`live/closings.json`, so no phone says which school it asks about. **Both are off**: each has its
+own switch in `pipeline/config/weather-now.yaml`, `now` and `bus_hour`, in quotes: `"off"`,
+`"shadow"` (the file goes up under `v1-shadow/`, where no app reads it) or `"on"`. A forecast run
+reads them once at its start (a run lasts up to 320 minutes).
+
+- `weather/now.json`: `at` (the map's time), `temp` (base64, one byte a school: whole °F + 100,
+  255 for none), `snow_at` (the radar picture's time) and `snow` (base64, one bit a school, lowest
+  bit first). `snow_at` null: snow was not read, and `snow` is `""`. **A bit that is not set says
+  nothing: it never means that no snow falls.**
+- `weather/bus-hour.json`: `run_at` (when the forecast was issued) and `days`, at most two, each a
+  `day` and its `temp` at 7 AM on the school's own clock. Only days a chance is given for, and only
+  a 7 AM still to come: a school whose 7 AM is past, or whose clock is not known, has 255.
+- Both name the `directory` they were made for, and a file for another one is not used. The app
+  stops using `temp` 100 minutes after `at`, `snow` 60 minutes after `snow_at`, and a bus hour at
+  7 AM of its day or 6 hours after `run_at`. The model is `snowlight.schemas.weather`; it is not in
+  the registry, as the site reads neither file and base64 text cannot pass the scan for names.
+
+**Where the numbers come from** (`snowlight.predict.weather_now`), all free and public:
+
+| Part | Source | What is read |
+|---|---|---|
+| Temperature now | NOAA's 15 minute map, RTMA rapid update (`noaa-rtma-pds`) | one message by its byte range, 6.1 MB of an 85 MB file, at each school's own 2.5 km square |
+| Snow: the radar | MRMS precipitation type (`noaa-mrms-pds`), a picture every 2 minutes | 0.2 MB |
+| Snow: the stations | the newest report of every weather station (aviationweather.gov, as Flights) | 0.3 MB |
+| 7 AM | the National Weather Service's hourly forecast, NDFD (`noaa-ndfd-pds`) | the messages of the four or five hours that are 7 AM somewhere, about 1 MB each, at most once an hour |
+
+A school's snow bit is set only when all of this holds: the radar shows snow at the school, one of
+the 3 nearest stations with a report, at most 20 miles away, says snow is falling there (not snow
+in the wind, not rain mixed with snow), and the map is 39°F or colder at the school. A map more
+than 5 degrees off the stations at the middle one, or with no value for over 1% of the schools, is
+left out whole.
+
+**How right it is** (Dec 26, 2026). The map is 1 to 1.5 degrees off the stations at the middle one,
+and 10 degrees or more off at about 1 in 500: cold air in a valley, a wind off the mountains, the
+first hour of sun, or a station that reads wrong. NOAA draws the map from many of the same
+stations, so this flatters it. At eleven winter moments of 2026, five of them in one storm, each
+station was left out and judged by the others: where the rule says snow, the station itself said
+snow in 88% (674 of the 768 that name any weather), and the rule finds about a third of the
+stations where snow fell.
+
+**It cannot touch the chances.** The reads run in a process of their own beside the pass, with 10
+seconds for everything, the lowest claim on the processor and none of the run's secrets. The pass
+starts it once it has the directory, and when its own file goes up it takes what is ready, without
+waiting. What is late, broken or odd is left out, and the file already up stands until it is too
+old. If the host refuses the commit that carries them, the pass's file goes up in its second try
+without them, as it does without its parts, and the two rest for an hour. Nothing of it is in
+`predictions/latest.json`, its digest, or when a pass uploads. The pass's log says what each part
+came to (`predict: weather: ...`).
+
+**To take it back:** set the switch to `"off"`. The files stay on the host and get too old by
+themselves; the app then shows what it shows without them. `predict blank` leaves them too.
 
 ### When a network blocks the live host
 
@@ -2334,11 +2393,12 @@ first root is the owner's own, as it serves that one alone). It is a read-only p
 project (`status/shared/live-proxy.ts`, `status/page/functions/api/live/v1/[[path]].ts`, under
 `/api/` so the page's Function routes are as they were): GET or HEAD of `live/closings.json`,
 `predictions/latest.json`, one of its 127 parts (`predictions/parts/0.json` to `126.json`, and no
-other name there: docs/predict.md, "The parts"), `live/season.json` or
-`live/days/<YYYY-MM-DD>.json` (allowed, though nothing on the page reads
-a day file through it yet) answers with the live host's file, its
-status, type, ETag and Last-Modified, kept at the edge for a minute at most; the browser is told
-to ask again before each use (`max-age=0`), so its keeping never adds to the edge's minute.
+other name there: docs/predict.md, "The parts"), `live/season.json`, `live/opens.json`,
+`weather/now.json`, `weather/bus-hour.json` (these three for the iPhone app) or
+`live/days/<YYYY-MM-DD>.json` (the iPhone app reads one while a pick of its game waits for that
+day, ios/README.md "Call it (R36)"; nothing on the page reads a day file yet) answers with the live
+host's file, its status, type, ETag and Last-Modified, kept at the edge for a minute at most;
+the browser is told to ask again before each use (`max-age=0`), so its keeping never adds to the edge's minute.
 Any other path is a 404 that never reaches the live host; a browser page on any other origin
 than the site's is a 403 that never reaches it either; a live host that fails, moves the file or
 takes over 5 s is a 502 that nothing keeps; any other answer that is not the file (a 404 for a
@@ -2586,7 +2646,7 @@ runs `snowlight live overrides`:
    from its branch, and GitHub builds a branch about 10 times an hour at most; a 5-minute
    heartbeat beside predict.yml's commits would hold builds back, a take-down with them). Each row is a status with no weather reason,
    posted at the time the admin set it, and marked in the day's `manual` column (row positions);
-   the school panel leads its note with "Confirmed by our team" and never names a list or a
+   the school panel leads its note with "Checked by Snowlight" and never names a list or a
    station. A closings file written before the column existed reads as having no manual rows.
    The private provenance line says `source_type` `admin`. Overrides that
    light nothing (ids not in the directory, days after tomorrow) write nothing while the public
@@ -2604,7 +2664,10 @@ After the `publish` job, the `notify` job sends status notifications from the pu
 (docs/notify.md): one line and nothing else while no browser gets notifications, and nothing
 from a file older than 20 minutes or for another directory. A status that only leaves the file
 (a held source, a blank) is never sent as lifted; only an open statement lifts one. The job
-never turns the run red.
+never turns the run red. The `phones` job runs beside it, for iPhone alerts and the storm card
+(docs/notify.md, "iPhones"): at most 4 minutes, skipped while its switches are off (the `watch`
+job reads them at its end), and no other job waits for it. A run ends when its last job does, so a long pass of either one can
+hold the next run back to the reader's next check, 5 minutes on.
 
 Both `predict.yml` and `live-ingest.yml` commit to `viaate/snowlight-live`. A commit that loses
 the race (the other moved the branch first) is built again on the new head, keeping the other's

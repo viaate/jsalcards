@@ -7,13 +7,16 @@ compatibility_date = "2026-08-01"
 workers_dev = true
 preview_urls = false
 
-# Once a day (08:23 UTC): deletes expired sessions and expired username holds.
+# Once a day (08:23 UTC): deletes what is past its time (src/index.ts daily, docs/accounts.md).
 [triggers]
 crons = ["23 8 * * *"]
 
 [vars]
 ADMIN_USERNAME = "Olivia"
 ALLOWED_ORIGINS = "https://snowlightmap.com,https://www.snowlightmap.com"
+# iPhone alerts and friends in Call it (docs/accounts.md, Phones and friends). Only "on" is on.
+PHONES = "off"
+FRIENDS = "off"
 
 [[d1_databases]]
 binding = "DB"

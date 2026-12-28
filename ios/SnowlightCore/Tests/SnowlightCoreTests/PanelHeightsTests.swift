@@ -153,6 +153,27 @@ final class PanelHeightsTests: XCTestCase {
         XCTAssertEqual(lands(0, 55, -4), 55)
     }
 
+    /// What a tap brought on the page of an iPhone 17 Pro, whose tab bar begins 791 points down and whose panel is at the
+    /// top of the screen 220 up: over the bar it stays, else the page goes up so far that it is.
+    func testWhatATapBringsIsShownWhole() {
+        func goes(_ foot: Double, _ scrolled: Double = 0, room: Double = 791, top: Double = 220) -> Double? {
+            return PanelHeights.showing(foot: foot, room: room, scrolled: scrolled, top: top)
+        }
+        XCTAssertNil(goes(739))
+        XCTAssertNil(goes(791))
+        XCTAssertEqual(goes(861), 220, "to the top of the screen, never between")
+        XCTAssertNil(goes(861, 220), "and there it stays")
+        XCTAssertNil(goes(861, 70))
+        XCTAssertEqual(goes(861, 40), 220)
+        XCTAssertEqual(goes(1200), 409, "as far as it takes")
+        XCTAssertEqual(goes(1200, 220), 409)
+        XCTAssertNil(goes(1200, 640), "a page scrolled past it stays too")
+        XCTAssertEqual(goes(861, top: 90), 90, "a short page goes to its end")
+        XCTAssertEqual(goes(700, room: 653, top: 0), 47, "a panel that floats stands where it is")
+        XCTAssertNil(goes(0), "nothing was brought")
+        XCTAssertNil(goes(900, room: Double.infinity, top: 0), "a page that never asks")
+    }
+
     func testTheGrabbersWords() {
         XCTAssertEqual(PanelGrip.label(lowers: true).drawnString, "Lower the panel")
         XCTAssertEqual(PanelGrip.label(lowers: false).drawnString, "Raise the panel")

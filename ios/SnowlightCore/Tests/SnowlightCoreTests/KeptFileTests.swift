@@ -88,7 +88,7 @@ final class KeptFileTests: XCTestCase {
         XCTAssertNil(KeptCopy(item: .record(id), held: 5, made: nil, tag: nil, body: fixtures.bytes(try fixtures.tour("tour-closed", "closings"))).decode())
         for (file, name) in [(LiveFile.closings, "closings"), (LiveFile.predictions, "predictions"), (LiveFile.season, "season")] {
             let body = fixtures.bytes(try fixtures.tour(name == "predictions" ? "tour-chance" : "tour-closed", name))
-            for other in LiveFile.allCases {
+            for other in LiveFile.always {
                 let brought = KeptCopy(item: .live(other), held: 5, made: 4, tag: nil, body: body).decode()
                 XCTAssertEqual(brought != nil, other == file, "\(name) as \(other)")
             }

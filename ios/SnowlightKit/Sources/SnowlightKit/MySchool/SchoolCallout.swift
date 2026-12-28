@@ -3,7 +3,8 @@
 // as the lead ruled: the system's Liquid Glass, not the draft's imitation of it).
 //
 // The capsule is 38 high and rounded 19, its two words 8 apart, with 14 before the name
-// (the draft's own form with no crest, JS:178), 1 after it (CSS:243) and 5 after the chip
+// (the draft's own form with no crest, JS:178; with a picture a person added in Settings, that 26 high, 7 in and 8 before
+// the name), 1 after it (CSS:243) and 5 after the chip
 // (CSS:240). The name is drawn in `mapInk` (CSS:175). The chip is 26 high, rounded 13, 10
 // in from each side, its word in `closedOn` on `closedChip` (CSS:244-245). Neither word
 // wraps (`white-space: nowrap`). A delay, remote learning and an early dismissal have the same chip
@@ -20,8 +21,9 @@
 // Where nothing lights the school (route step 9, sheet D's D3), there is no chip, and the name
 // ends 14 from the capsule's end (JS:177).
 //
-// VoiceOver reads it as one element: the name, then the chip's word (M1 6.1). It is not a
-// button in M1.
+// VoiceOver reads it as one element: the name, then what the chip says of the day, "Closed today" or
+// "62% chance of no school Tuesday" (`Callout.said`), for the chip's color and pie are not read. It is
+// not a button in M1.
 //
 // At the largest text sizes, which the draft does not draw (lead ruling R24 X2): its text
 // stops growing at the largest size that is not an accessibility size (xxxLarge), the cap
@@ -29,7 +31,7 @@
 // full size); the capsule's 38 is its least height, so it grows with its text up to that
 // cap; and when the callout is wider than the room it is kept in, the name stays one line
 // and ends in an ellipsis, so the chip is always whole and on screen. VoiceOver still reads
-// the whole name and the chip's word. At the standard size nothing of this shows: the
+// the whole name and what the chip says. At the standard size nothing of this shows: the
 // callout is drawn at its own width, in the draft's own form.
 //
 // Its place (JS:181-185): centred over the dot, its bottom 30 above the dot, and kept
@@ -41,6 +43,19 @@ import SwiftUI
 
 struct SchoolCallout: View {
     let callout: MySchoolModel.Callout
+
+    @ObservedObject private var pictures = SchoolPictures.shared
+
+    /// The side of a person's own picture of the school in the capsule, whose round end its corners keep clear of.
+    static let picture: CGFloat = 26
+
+    init(callout: MySchoolModel.Callout) {
+        self.callout = callout
+    }
+
+    private var hasPicture: Bool {
+        callout.school.flatMap { school in pictures.picture(of: school) } != nil
+    }
 
     var body: some View {
         // At its own width the first form is drawn, the draft's: neither word wraps
@@ -68,6 +83,7 @@ struct SchoolCallout: View {
                     .foregroundStyle(Color.following(light: light.word, dark: dark.word))
                     .lineLimit(1)
                     .fixedSize()
+                    .accessibilityLabel((callout.said ?? word).text)
                     .padding(.horizontal, CGFloat(Bands.length(Band.chipPadding)))
                     .frame(height: CGFloat(Bands.length(Band.chipHeight)))
                     .background {
@@ -87,6 +103,7 @@ struct SchoolCallout: View {
                         .foregroundStyle(Color.following(light: light.word, dark: dark.word))
                         .lineLimit(1)
                         .fixedSize()
+                        .accessibilityLabel((callout.said ?? word).text)
                 }
             }
             .padding(.leading, CGFloat(Bands.length(Band.chipChanceLeading)))
@@ -105,6 +122,20 @@ struct SchoolCallout: View {
 
     /// The name and the chip in the capsule of glass.
     private func capsule(narrowed: Bool) -> some View {
+        HStack(spacing: 0) {
+            SchoolPicture(school: callout.school, size: SchoolCallout.picture, gap: 8)
+            words(narrowed: narrowed)
+        }
+        .padding(.leading, hasPicture ? 7 : CGFloat(Bands.length(Band.calloutLeading)))
+        .padding(.trailing, CGFloat(Bands.length(callout.chip == nil ? Band.calloutTrailingNoChip : Band.calloutTrailing)))
+        .frame(minHeight: CGFloat(Bands.length(Band.calloutHeight)))
+        .glassEffect(
+            Glass.regular,
+            in: RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.calloutRadius)), style: RoundedCornerStyle.circular)
+        )
+    }
+
+    private func words(narrowed: Bool) -> some View {
         HStack(spacing: CGFloat(Bands.length(Band.calloutGap))) {
             if narrowed {
                 ShownLabel(callout.name)
@@ -124,13 +155,6 @@ struct SchoolCallout: View {
             }
             chip
         }
-        .padding(.leading, CGFloat(Bands.length(Band.calloutLeading)))
-        .padding(.trailing, CGFloat(Bands.length(callout.chip == nil ? Band.calloutTrailingNoChip : Band.calloutTrailing)))
-        .frame(minHeight: CGFloat(Bands.length(Band.calloutHeight)))
-        .glassEffect(
-            Glass.regular,
-            in: RoundedRectangle(cornerRadius: CGFloat(Bands.length(Band.calloutRadius)), style: RoundedCornerStyle.circular)
-        )
     }
 }
 

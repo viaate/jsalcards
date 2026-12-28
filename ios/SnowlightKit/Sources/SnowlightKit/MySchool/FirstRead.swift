@@ -10,7 +10,10 @@
 //   name's, 80% wide and 26 high, each rounded 6 and filled `fill` (D5:71-73, :85-86). It draws
 //   no word; VoiceOver reads the two bones as one element, "Loading" (lead ruling R36d).
 // - Can't reach (D5R): the owner's line in draft 3's page-title type (CSS:272 `.title`, 700
-//   34/40), in `ink`, as the panel's first line (D5R:80), wrapping at its 40 point line box.
+//   34/40), in `ink`, as the panel's first line (D5R:80), wrapping at its 40 point line box. Under it, which
+//   no drawing has, what happens next and the button that has it tried at once, both as on Pick where the
+//   phone refuses its place (Pick/PickRows.swift). While it tries, the system's spinner is in the word's place.
+// - Slow: one line under the shapes once they have stood for 8 seconds, in the same grey line's type.
 // - The update line (D6): one quiet line centred at the foot of the panel's content, in draft
 //   3's tick type (500 12/15, `ink3`), 17 under what is above it (D6:74, :96), on every page
 //   that draws the school.
@@ -20,6 +23,25 @@
 
 import SnowlightCore
 import SwiftUI
+
+private struct TryAgainKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Reads at once what is not had (Shell/RootView.swift); nil on a launch that reads nothing.
+    var tryAgain: (() -> Void)? {
+        get { self[TryAgainKey.self] }
+        set { self[TryAgainKey.self] = newValue }
+    }
+}
+
+/// The room over what stands under the line and under the shapes, and between the words and the button.
+private enum WaitingLength {
+    static let next: CGFloat = 8
+    static let button: CGFloat = 12
+    static let slow: CGFloat = 14
+}
 
 /// My School while it waits (Screens/WaitingModel.swift): D5's own page where nothing of the school is
 /// had, and with its name had, the name in its place on every page, and under it the shape of what is to
@@ -37,21 +59,47 @@ struct WaitingDay: View {
                 // One column, so the gap over it is over its first line alone.
                 VStack(alignment: .leading, spacing: 0) {
                     if let line = cantReach {
-                        CantReachLine(line: line)
+                        told(line)
                     } else if let freshness = model.freshness {
                         NumberBones()
+                        slow
                         UpdateLine(line: freshness)
                     } else {
                         NextBones()
+                        slow
                     }
                 }
                 .padding(.top, CGFloat(Bands.length(Band.chanceHeroGap)))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        } else if let line = cantReach {
-            CantReachLine(line: line)
         } else {
-            LoadingBones()
+            VStack(alignment: .leading, spacing: 0) {
+                if let line = cantReach {
+                    told(line)
+                } else {
+                    LoadingBones()
+                    slow
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The line that says the data cannot be reached, and what stands under it.
+    @ViewBuilder
+    private func told(_ line: ShownText) -> some View {
+        CantReachLine(line: line)
+        if let retry = model.retry {
+            TryAgainBlock(line: line, retry: retry)
+        }
+    }
+
+    /// That it is still loading, under the shapes.
+    @ViewBuilder
+    private var slow: some View {
+        if let line = model.slow {
+            QuietLine(line: line)
+                .padding(.top, WaitingLength.slow)
         }
     }
 
@@ -138,6 +186,62 @@ struct CantReachLine: View {
             .foregroundStyle(Color.token(.ink))
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A grey line under the page's own.
+private struct QuietLine: View {
+    let line: ShownText
+
+    var body: some View {
+        ShownLabel(line)
+            .typeStyle(.text)
+            .foregroundStyle(Color.token(.ink2))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What happens next, and the button that has it tried at once. The button waits while it tries, with its place
+/// and its size kept, and VoiceOver hears that it loads and, where nothing came, the page's line again.
+private struct TryAgainBlock: View {
+    let line: ShownText
+    let retry: MySchoolModel.Retry
+
+    @Environment(\.tryAgain) private var tryAgain
+    @Environment(\.onGlass) private var onGlass
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: WaitingLength.button) {
+            QuietLine(line: retry.next)
+            Button {
+                tryAgain?()
+            } label: {
+                ShownLabel(retry.again)
+                    .typeStyle(.subStrong)
+                    .foregroundStyle(Color.token(.ink))
+                    .opacity(retry.isTrying ? 0 : 1)
+                    .overlay {
+                        if retry.isTrying {
+                            ProgressView()
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background {
+                        Capsule()
+                            .fill(Color.panelFill(onGlass: onGlass))
+                    }
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(retry.isTrying)
+            .accessibilityLabel(retry.isTrying ? MySchoolModel.loading.text : retry.again.text)
+        }
+        .padding(.top, WaitingLength.next)
+        .onChange(of: retry.isTrying) {
+            sayAloud(retry.isTrying ? MySchoolModel.loading : line)
+        }
     }
 }
 

@@ -2,13 +2,16 @@
 // home school, saves it, or closes; a tap between several zooms the map in and opens none; a tap on
 // empty map closes a card; and a drag opens nothing. And the sheet of saved schools over the same map (lead
 // R39): it says each one's day, goes down and up, and a tap on a row opens that school's page and changes
-// no school.
+// no school. And My School over the map's plain ground, with no live map to move: a tap there, or on the card of the
+// schools around, opens the Map tab. The live map there is moved in MapMoveTests.
 //
-// Each test starts the app once with the made-up storm on the Map tab at the site's home view
+// Two tests start with no school saved, on Pick, and tap "Not now"; each starts the app a second time with what the
+// first start kept (-tour.schools kept: Tour/TourSchools.swift). Each other test but the last starts the app once with the made-up storm on the Map tab at the site's home view
 // (-tour.camera national, -tour.lights storm: Tour/TourMap.swift), and with two made-up schools
 // saved in a settings store of the tour's own (-tour.schools two), so nothing is read or sent. No day is
 // known of those two, so the map has no sheet there but the one with -tour.schools storm: three of the
-// storm's own schools (Tour/TourDays.swift).
+// storm's own schools (Tour/TourDays.swift). The last starts on My School with a made-up closed day
+// (-tour.fixture tour-closed-next), over the map's plain ground.
 //
 // These tests tap places on the screen, since a light is no element: a school's light is where the
 // home view of the phone the job runs, the iPhone 17 Pro, puts it. The school is the storm's fiftieth,
@@ -31,6 +34,10 @@ final class MapTapTests: XCTestCase {
     private static let closer = CGVector(dx: 269.8, dy: 542)
     /// The Pacific, far from every light.
     private static let empty = CGVector(dx: 40, dy: 560)
+    /// Where a finger that starts there drags the map to: past how far the map may go, so one side of the country leaves its room.
+    private static let moved = CGVector(dx: 190, dy: 560)
+    /// The ground over My School's panel, left of the school's marker and under its callout.
+    private static let behind = CGVector(dx: 50, dy: 200)
 
     override func setUp() {
         super.setUp()
@@ -63,6 +70,112 @@ final class MapTapTests: XCTestCase {
         let mySchool = button("My School", in: app)
         expect(mySchool, "and the app goes on")
         XCTAssertTrue(mySchool.isSelected, "to My School")
+        app.terminate()
+    }
+
+    /// "Not now" on Pick (lead, Dec 25, 2026): the whole country's map with its lights and no school, My School and
+    /// Call it with the button back to Pick, a tapped school's card, that school as the home school, and a second
+    /// start with it, which opens to My School as ever.
+    @MainActor
+    func testNotNowOpensTheCountryAndASchoolIsPickedThere() throws {
+        let app = notNow("ui-map-not-now", lights: "country")
+        let title = saying("Pick your school", in: app)
+        expect(saying("Map of weather school closings", in: app), "the map is there")
+        expect(saying(startingWith: "Tuesday, January 12", in: app), "with its day")
+        let back = button("Show the whole country", in: app)
+        XCTAssertFalse(back.exists, "and no button back to the whole country, which is in view")
+        XCTAssertFalse(app.buttons["Show my area"].exists, "nor to a school's area")
+        spot(MapTapTests.empty, in: app).press(forDuration: 0.05, thenDragTo: spot(MapTapTests.moved, in: app))
+        expect(back, "the map moved, the button is there")
+        XCTAssertTrue(back.isHittable, "and can be tapped")
+        back.tap()
+        expectGone(back, "it goes back to the whole country, and is gone")
+        let map = button("Map", in: app)
+        XCTAssertTrue(map.isSelected, "it is the Map tab")
+
+        for tab in ["My School", "Call it"] {
+            button(tab, in: app).tap()
+            expect(button("Pick your school", in: app), "\(tab) offers Pick")
+        }
+        button("Pick your school", in: app).tap()
+        expect(button("Continue", in: app), "which opens it again")
+        button("Not now", in: app).tap()
+        expectGone(button("Continue", in: app), "and is left")
+        button("Settings", in: app).tap()
+        let pick = button("Pick your school", in: app)
+        expect(pick, "Settings offers Pick too")
+        XCTAssertTrue(pick.isHittable, "where it can be tapped")
+        pick.tap()
+        expect(button("Continue", in: app), "which opens it from there")
+        button("Not now", in: app).tap()
+        expectGone(button("Continue", in: app), "and is left again")
+        XCTAssertTrue(map.isSelected, "for the map")
+
+        let card = openCard(in: app)
+        tap(MapTapTests.light, in: app)
+        expect(card, "a tap on a light opens its school")
+        button("Make this my home school", in: app).tap()
+        expectGone(card, "as the home school the card is done")
+        let mySchool = button("My School", in: app)
+        expect(mySchool, "and the app goes on")
+        XCTAssertTrue(mySchool.isSelected, "to My School")
+        XCTAssertFalse(title.exists, "which has its school")
+        app.terminate()
+
+        let again = startAgain("ui-map-not-now-again", lights: "storm")
+        expect(button("My School", in: again), "a second start")
+        XCTAssertTrue(button("My School", in: again).isSelected, "opens to My School")
+        XCTAssertFalse(button("Continue", in: again).exists, "and Pick is not there")
+        XCTAssertFalse(saying("Pick your school", in: again).exists, "nor asked for")
+        again.terminate()
+    }
+
+    /// The start after "Not now", with no network: the map at once, no Pick, and the line that says why no school
+    /// is on it.
+    @MainActor
+    func testAStartOfflineAfterNotNow() throws {
+        notNow("ui-map-later", lights: "country").terminate()
+        let app = startAgain("ui-map-later-offline", lights: "offline")
+        expect(saying("You\u{2019}re offline", in: app), "the map says that the phone is offline")
+        XCTAssertTrue(button("Map", in: app).isSelected, "the app opens on the Map tab")
+        XCTAssertFalse(button("Continue", in: app).exists, "Pick does not come back")
+        tap(MapTapTests.light, in: app)
+        XCTAssertFalse(button("Close", in: app).waitForExistence(timeout: 3), "no school is lit, and none opens")
+        app.terminate()
+    }
+
+    /// The layers button: its menu has the two maps, the closings' ticked, and the roads. Tomorrow's chances change the day
+    /// over the map and the key under it; the roads go off and on; and the map's credit stays where it is.
+    @MainActor
+    func testTheLayersMenu() throws {
+        let app = start("ui-map-layers")
+        let layers = button("Map layers", in: app)
+        let credit = button("Map attribution", in: app)
+        expect(layers, "the layers button is there")
+        expect(credit, "and the map's credit")
+        expect(saying(startingWith: "Delayed", in: app), "the key says the closings' statuses")
+        XCTAssertLessThan(layers.frame.maxY, button("Show my area", in: app).frame.minY, "the layers button stands over the other two")
+
+        layers.tap()
+        let chance = button("Chance for tomorrow", in: app)
+        expect(chance, "its menu has tomorrow's chances")
+        XCTAssertTrue(button("Closings today", in: app).exists, "the closings")
+        XCTAssertTrue(button("Roads", in: app).exists, "and the roads")
+        chance.tap()
+        expect(saying(startingWith: "Wednesday, January 13", in: app), "the day is tomorrow")
+        expect(saying("30%+", in: app), "and the key says the chances' steps")
+        expectGone(saying(startingWith: "Delayed", in: app), "in the statuses' place")
+        XCTAssertTrue(credit.exists, "the credit is still there")
+
+        layers.tap()
+        let roads = button("Roads", in: app)
+        expect(roads, "the menu opens again")
+        roads.tap()
+        expect(layers, "with the roads off the map is there")
+        layers.tap()
+        expect(button("Closings today", in: app), "and the menu again")
+        button("Closings today", in: app).tap()
+        expect(saying(startingWith: "Delayed", in: app), "the closings are back")
         app.terminate()
     }
 
@@ -161,6 +274,33 @@ final class MapTapTests: XCTestCase {
         XCTAssertFalse(close.exists, "and no page over it")
         app.terminate()
     }
+
+    /// The whole map is one tap away from My School, on the ground over its panel or on the card of the schools
+    /// around.
+    @MainActor
+    func testTheMapBehindMySchoolOpensTheMapTab() throws {
+        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        let app = XCUIApplication()
+        app.launchArguments = ["-tour.screen", "myschool", "-tour.name", "ui-map-behind", "-tour.fixture", "tour-closed-next"]
+        app.launchAndDraw()
+        let mySchool = button("My School", in: app)
+        let map = button("Map", in: app)
+        expect(map, "the tabs are there")
+        XCTAssertTrue(mySchool.isSelected, "with My School shown")
+
+        tap(MapTapTests.behind, in: app)
+        comes("a tap on the ground behind My School opens the Map tab") { map.isSelected }
+
+        mySchool.tap()
+        comes("and My School is where it was") { mySchool.isSelected }
+        let around = button(startingWith: "Nearby", in: app)
+        app.swipeUp()
+        comes("its page goes up to the schools around") { around.exists && around.isHittable }
+        XCTAssertTrue(around.label.contains("11 closed"), "which it counts: \(around.label)")
+        around.tap()
+        comes("and a tap on their card opens the Map tab too") { map.isSelected }
+        app.terminate()
+    }
 }
 
 extension MapTapTests {
@@ -177,6 +317,41 @@ extension MapTapTests {
             .matching(NSPredicate(format: "label == %@", "Map of weather school closings")).firstMatch
         expect(map, "the map is there")
         return app
+    }
+
+    /// The app started on Pick with no school saved and the map's lights as named, and "Not now" tapped.
+    @MainActor
+    @discardableResult
+    private func notNow(_ name: String, lights: String) -> XCUIApplication {
+        let app = launch(name, schools: "none", lights: lights)
+        let leave = button("Not now", in: app)
+        expect(leave, "with no school saved the app opens to Pick, which can be left")
+        expectTappable(leave, "Not now can be tapped")
+        leave.tap()
+        expectGone(button("Continue", in: app), "Not now closes Pick")
+        return app
+    }
+
+    /// The app started again on what the last start kept.
+    @MainActor
+    private func startAgain(_ name: String, lights: String) -> XCUIApplication {
+        launch(name, schools: "kept", lights: lights)
+    }
+
+    @MainActor
+    private func launch(_ name: String, schools: String, lights: String) -> XCUIApplication {
+        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-tour.screen", "myschool", "-tour.name", name, "-tour.camera", "national", "-tour.lights", lights, "-tour.schools", schools,
+        ]
+        app.launchAndDraw()
+        return app
+    }
+
+    @MainActor
+    private func saying(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: XCUIElement.ElementType.any).matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
     /// The card: the one element that says the school's name.
@@ -235,6 +410,19 @@ extension MapTapTests {
     @MainActor
     private func expect(_ element: XCUIElement, _ what: String) {
         let holds = element.waitForExistence(timeout: MapTapTests.patience)
+        print("ui-read\tmap-tap\t\(what): \(holds ? "yes" : "no")")
+        if !holds {
+            XCUIApplication().tell(what, [("what was waited for", element)])
+        }
+        XCTAssertTrue(holds, "not so: \(what)")
+    }
+
+    /// XCTest asks the app what lies under the button's middle and takes a slow answer for a no, so one no is not the end: it
+    /// is asked again within the time every other step has. A button that something covers stays a no, and fails.
+    @MainActor
+    private func expectTappable(_ element: XCUIElement, _ what: String) {
+        let free = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element)
+        let holds = element.isHittable || XCTWaiter().wait(for: [free], timeout: MapTapTests.patience) == XCTWaiter.Result.completed
         print("ui-read\tmap-tap\t\(what): \(holds ? "yes" : "no")")
         if !holds {
             XCUIApplication().tell(what, [("what was waited for", element)])

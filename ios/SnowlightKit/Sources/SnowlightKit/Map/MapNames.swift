@@ -26,6 +26,8 @@ enum MapNames {
     static let darkStyle = "Styles/dark.json"
     /// The pale map's style (the site's Daylight), below Map/.
     static let lightStyle = "Styles/light.json"
+    /// The night map of the Home Screen's widget, a picture's (Map/NightPictures.swift), below Map/.
+    static let nightStyle = "Styles/night.json"
     /// An archive of no school, below Map/: what the style names until the site's list of files
     /// gives the real one.
     static let noSchools = "Styles/no-schools.pmtiles"
@@ -43,6 +45,11 @@ enum MapNames {
     /// The property of a point of either that says its light: the closings file's code, 0 to 3,
     /// or another number for none.
     static let light = "light"
+
+    /// The street tiles' roads, from the widest to the smallest, and their names: what the menu's "Roads" is.
+    static let roadLayers = [
+        "ofm-road-tunnel", "ofm-road-casing", "ofm-road", "ofm-bridge-casing", "ofm-bridge", "ofm-label-street", "ofm-label-major-road",
+    ]
 
     /// The credit's links, as the site's are.
     static let openFreeMap = "https://openfreemap.org"

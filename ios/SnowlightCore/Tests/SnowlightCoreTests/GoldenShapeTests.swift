@@ -86,7 +86,7 @@ final class GoldenShapeTests: XCTestCase {
 
     func testChanceView() throws {
         try checkShape(GoldenFile.family("chance-view"), ["directory": 2, "file": 5, "answer": 3, "case": 9])
-        try checkShape(GoldenFile.family("chance-details"), ["directory": 2, "file": 5, "answer": 3, "case": 8])
+        try checkShape(GoldenFile.family("chance-details"), ["directory": 2, "viewers": 3, "file": 5, "answer": 3, "case": 9])
     }
 
     func testLateAlert() throws {

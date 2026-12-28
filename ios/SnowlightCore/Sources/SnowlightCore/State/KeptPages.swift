@@ -38,12 +38,25 @@ public struct KeptPages: Equatable, Sendable {
         return [copies.predictions?.file].compactMap { $0 } + hold.clocksBefore
     }
 
+    /// When Snowlight last got through, as far as the phone's copy of the closings file says, where this launch's
+    /// reads have brought none: how old that copy is, in the update line's own words and never "Live". It stands
+    /// under a page that says its data cannot be reached, and says nothing of a school. From when the copy may
+    /// speak (`KeptRules`, rules 3 and 7).
+    func lastTime(viewerZone: String?, at now: LiveMoment) -> ShownText? {
+        guard hold.closings == nil, let copy = copies.saidClosings(at: now), let zone = viewerZone else {
+            return nil
+        }
+        let state = try? updateState(generatedAt: copy.generatedAt, online: hold.online, zone: zone, now: now.wall, heldMs: KeptRules.heldMs(0, isCopy: true))
+        return state?.text
+    }
+
     /// The page told from the copies of the closings and predictions files, where this launch's reads have
     /// brought none: by the very model of every page, with an age that is never "Live"; no page where they may
     /// say nothing, and then the school's page is as if there were none. `turn` is when the clock alone may
     /// change what they say, or have them say something. While the directory changes, also the page told from the last
     /// closings file that has the school's place (`KeptRules`, rule 12).
-    func said(of record: SchoolRecord, viewerZone: String?, at now: LiveMoment) -> (page: MySchoolModel?, turn: Int64?) {
+    /// `weather` is what is outside now, which no copy tells: it is read by this launch or not had.
+    func said(of record: SchoolRecord, viewerZone: String?, weather: OutsideWeather = OutsideWeather(), at now: LiveMoment) -> (page: MySchoolModel?, turn: Int64?) {
         let copy = hold.closings == nil ? copies.saidClosings(at: now) : nil
         let last = hold.lastClosings(for: record, copy: copy)
         let school = last?.school ?? record
@@ -58,6 +71,7 @@ public struct KeptPages: Equatable, Sendable {
             closings: closings, season: copies.season?.file, predictions: predictions, zones: [copies.predictions?.file].compactMap { $0 }
         )
         input.reads = had.reads(at: now).asCopy
+        input.weather = weather
         let page = mySchoolModel(input)
         if last != nil {
             guard KeptRules.tellsPosted(page) else {

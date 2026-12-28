@@ -23,7 +23,7 @@ enum LivePace {
     /// How often the season file is read while the screen is in front: the site's
     /// `SEASON_READ_MS` (data/season.ts:36), the time one read of it serves every panel opened
     /// after it (`readSeason`). The site itself reads the file only as a panel opens
-    /// (app/school.ts:1301-1303) and never again while it is open: reading it again at this
+    /// (app/school.ts:1499-1504) and never again while it is open: reading it again at this
     /// pace, with the closings file's timeout (`timeout(_:)`), is the app's rule (the route's
     /// "season 10 min"), as the back-off below is.
     static let seasonEvery: Int64 = 600_000
@@ -38,6 +38,9 @@ enum LivePace {
     /// six of `LIVE_SIDE_POLL_MS`). The site itself has no rule for a 429 (PLAN 3.3 asks for
     /// one): this one is the app's.
     static let backOffMost: Int64 = 6
+    /// How many times its pace a file waits while the phone is in Low Data Mode: half as many reads (the app's
+    /// rule; the site cannot know).
+    static let savingTimes: Int64 = 2
 }
 
 /// The closings file to keep (data/live.ts `newerClosings`): `next` when its generated_at is
@@ -99,14 +102,30 @@ public struct LiveMoment: Equatable, Sendable {
     }
 }
 
-/// A file the screen reads.
-public enum LiveFile: Equatable, Hashable, CaseIterable, Sendable {
+/// A live file the app reads: three it reads again and again; one day's, only while a pick of the game waits for that
+/// day (State/DayRun.swift); and three that a run of their own may read beside those: the schools that said they are
+/// open, and the weather outside, now and at the bus hour. Nothing here waits for one of them.
+public enum LiveFile: Equatable, Hashable, Sendable {
     /// live/closings.json
     case closings
     /// predictions/latest.json
     case predictions
     /// live/season.json
     case season
+    /// live/opens.json
+    case opens
+    /// weather/now.json
+    case weatherNow
+    /// weather/bus-hour.json
+    case busHour
+    /// live/days/<day>.json
+    case day(LiveDay)
+    /// predictions/parts/<number>.json: a school's own part of the predictions file, read in its place by a widget
+    /// (State/RootedRun.swift). To the run of the reads it is the predictions file.
+    case part(LivePart)
+
+    /// The three read for every school, in the order the screen asks for them. A day's is never one of them.
+    static let always: [LiveFile] = [.closings, .predictions, .season]
 }
 
 /// How a read of a file ended.
@@ -135,26 +154,39 @@ struct LiveSchedule: Equatable {
     private(set) var began: [LiveFile: LiveMoment] = [:]
     /// How many reads of each file in a row the host answered "too many".
     private(set) var refused: [LiveFile: Int] = [:]
+    /// Whether the phone is in Low Data Mode on the network it is on, as the system says.
+    var isSaving = false
+
+    /// How often a file is read now: half as often in Low Data Mode.
+    func pace(_ file: LiveFile) -> Int64 {
+        return LiveSchedule.every(file) * (isSaving ? LivePace.savingTimes : 1)
+    }
 
     /// How often a file is read.
     static func every(_ file: LiveFile) -> Int64 {
         switch file {
         case .closings:
             return LivePace.closingsEvery
-        case .predictions:
+        case .predictions, .part:
+            return LivePace.chancesEvery
+        case .day:
+            // The live run writes a day's file again about every five minutes.
+            return LivePace.chancesEvery
+        case .opens, .weatherNow, .busHour:
+            // Written with the closings file and with the chances: read as often as the chances are.
             return LivePace.chancesEvery
         case .season:
             return LivePace.seasonEvery
         }
     }
 
-    /// How long one read of a file may take; the season file's is the closings file's (the
-    /// app's rule: the site's season read has no timeout of its own).
+    /// How long one read of a file may take; the season file's, a day's and the three the app
+    /// alone reads are the closings file's (the app's rule: the site's season read has no timeout of its own).
     static func timeout(_ file: LiveFile) -> Int64 {
         switch file {
-        case .closings, .season:
+        case .closings, .season, .day, .opens, .weatherNow, .busHour:
             return LivePace.closingsTimeout
-        case .predictions:
+        case .predictions, .part:
             return LivePace.chancesTimeout
         }
     }
@@ -162,7 +194,7 @@ struct LiveSchedule: Equatable {
     /// How long after its last read began a file is read again: its pace, doubled for each
     /// "too many" in a row, at most `backOffMost` times its pace.
     func period(_ file: LiveFile) -> Int64 {
-        let pace = LiveSchedule.every(file)
+        let pace = pace(file)
         var wait = pace
         for _ in 0..<(refused[file] ?? 0) where wait < pace * LivePace.backOffMost {
             wait *= 2
@@ -184,7 +216,7 @@ struct LiveSchedule: Equatable {
 
     /// The files to read at `now`, in the order the screen asks for them.
     func reads(at now: LiveMoment) -> [LiveFile] {
-        return LiveFile.allCases.filter { untilDue($0, at: now) == 0 }
+        return LiveFile.always.filter { untilDue($0, at: now) == 0 }
     }
 
     /// A read of a file began.
@@ -208,15 +240,16 @@ struct LiveSchedule: Equatable {
     /// through it (`closingsReader`'s `renew`, :574-581, which also gives up a read of it on its
     /// way: that is the caller's to do). The predictions file keeps its own pace: the site's
     /// read on coming back passes the panel's five-minute gate and the reader's own
-    /// (app/school.ts:1256-1272, data/live.ts:715-719), which coming back opens neither of. The
+    /// (app/school.ts:1380-1404, data/live.ts:715-719), which coming back opens neither of. The
     /// season file keeps its own too: the site reads it only as a panel opens. A run of "too
-    /// many" is kept: a 429 again stretches the closings file's period further.
+    /// many" is kept: a 429 again stretches the closings file's period further. That is the site's rule: the app
+    /// asks for the other two then as well (`LiveRun.online`, by `owe`).
     mutating func online() {
         owe(.closings)
     }
 
-    /// A file is owed a read at once, whatever is left of its period (State/LiveRun.swift: a
-    /// file never had, when the app comes back to the front or the phone back online).
+    /// A file is owed a read at once, whatever is left of its period (State/LiveRun.swift:
+    /// when the app comes back to the front, the phone back online, or a person asks for it).
     mutating func owe(_ file: LiveFile) {
         began[file] = nil
     }
@@ -227,7 +260,7 @@ struct LiveSchedule: Equatable {
     /// again too, as the site's poll does.
     func nextWake(nextChange: Int64?, now: LiveMoment) -> Int64 {
         var first: Int64?
-        for file in LiveFile.allCases {
+        for file in LiveFile.always {
             let left = untilDue(file, at: now)
             if first.map({ left < $0 }) ?? true {
                 first = left

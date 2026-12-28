@@ -4,14 +4,19 @@
 // high, its name at 17 points, semibold, and under it at 14 the status's shape, 9 across, and 6 beside it
 // the site's line, semibold in the status's ink, with when it was posted after a dot in grey; and "Add a
 // school" with how many more there is room for. The same rows, but the home school's, stand at My School's
-// foot (lead ruling R39).
+// foot (lead ruling R39), and in Search while nothing is typed, where the schools last searched have them with
+// their towns (Shell/SearchStartList.swift).
 //
-// How they differ from the drawing: the crests and the weather are left out, as everywhere in the app; the
-// home school has the glyph Settings marks it with; a chance has its pie in the shape's place; and a line
+// At the row's end stands what is outside the school now, its sign and "28°", where that is known, in the middle of
+// the row's height; under the day at the accessibility sizes.
+//
+// How they differ from the drawing: where a crest is
+// drawn there is nothing, and the name begins at the edge; a chance has its pie in the shape's place; and a line
 // that is longer than its room, as a late start's, goes on under itself, so no word of a day is ever cut. So
-// does a name, on a second line: it ends with the campus, by which alone two schools of one name differ.
+// does a name, on a second line, and at the accessibility sizes on as many as it takes: it ends with the
+// campus, by which alone two schools of one name differ.
 //
-// VoiceOver reads a row as one element: the name, then the day. Every word is SnowlightCore's
+// VoiceOver reads a row as one element: the name, the day, then "28 degrees, Snow in Sampleton". Every word is SnowlightCore's
 // (Screens/SavedDays.swift).
 
 import SnowlightCore
@@ -73,34 +78,71 @@ private struct MeasuresPart: ViewModifier {
 private struct SavedDayLabel: View {
     let row: SavedDayRow
 
+    @Environment(\.dynamicTypeSize) private var textSize
     /// A row's height as drawn, which grows with the text.
     @ScaledMetric(relativeTo: .headline) private var height: CGFloat = CGFloat(MapSheetPlace.row)
     /// The line box of the day's first line, which its mark is centred on.
     @ScaledMetric(relativeTo: .footnote) private var lineBox: CGFloat = CGFloat(Bands.length(Band.bandLine))
 
+    /// The side of the sign of what is outside.
+    @ScaledMetric(relativeTo: .headline) private var sign: CGFloat = CGFloat(ClosedBands.rowWeatherSign)
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 6) {
-                if let name = row.name {
-                    // One line, as drawn, where it fits.
-                    ShownLabel(name)
-                        .typeStyle(.textStrong)
-                        .lineLimit(2)
+        content
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var content: some View {
+        if let weather = row.weather {
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    told
+                    outside(weather)
                 }
-                if row.isHome {
-                    GlyphName.schoolFill.decorative
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 16, height: 16)
+            } else {
+                HStack(alignment: .center, spacing: CGFloat(ClosedBands.weatherRoom)) {
+                    told
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    outside(weather)
+                        .fixedSize()
                 }
             }
-            .foregroundStyle(Color.token(.ink))
+        } else {
+            told
+        }
+    }
+
+    /// The sign of what is outside now, and its degrees.
+    private func outside(_ weather: MySchoolModel.Weather) -> some View {
+        HStack(alignment: .center, spacing: CGFloat(ClosedBands.rowWeatherSignGap)) {
+            weather.symbol.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: weather.signWidth(sign), height: sign)
+                .accessibilityHidden(true)
+            ShownLabel(weather.value)
+                .typeStyle(.textStrong)
+                .accessibilityLabel(weather.said.text)
+        }
+        .foregroundStyle(Color.token(.ink))
+    }
+
+    /// The name, and the day under it.
+    private var told: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let name = row.name {
+                // One line, as drawn, where it fits; the whole name at the accessibility text sizes. Nothing stands
+                // beside it, for the home school neither: it is the first.
+                ShownLabel(name)
+                    .typeStyle(.textStrong)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                    .foregroundStyle(Color.token(.ink))
+            }
             day
         }
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var day: some View {

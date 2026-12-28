@@ -9,6 +9,21 @@
 //                                 -tour.room open and no camera, on Pick or Search: the same
 //                                 lights on the whole country behind the panel (R36f)
 //
+//     -tour.lights quiet          the same on a day with no school lit (tour-map-quiet)
+//
+//     -tour.lights chance         the same map of tomorrow's chances of no school, made up round the storm
+//
+//     -tour.lights town           with -tour.fixture and no camera: My School's own map behind its
+//                                 panel, the made-up town round the fixture's school: its lights, from
+//                                 the fixture's closings at the places of tour-map-town, over four
+//                                 made-up street tiles (tools/make-tour-town.mjs)
+//
+//                                 The Map tab has a map too, of the same lights, once it is opened.
+//                                 A tap on a light opens that school's card, from made-up records
+//
+//     -tour.moved <down>,<left>   with -tour.lights town: that map as a finger leaves it that has
+//                                 gone so many points down and to the left
+//
 //     -tour.card <lat>,<lon>      with -tour.lights: the card of the school lit there is open, as a
 //                                 tap on its light opens it. With -tour.lights a tap by hand opens
 //                                 one too. The schools' records are the fixture tour-map-shard's,
@@ -28,24 +43,155 @@ extension Tour {
         guard Tour.makesMap, let name = UserDefaults.standard.string(forKey: "tour.lights") else {
             return nil
         }
-        guard name == "storm", let input = Tour.stormInput else {
-            Tour.note("there is no tour map lights named " + name + ", or its fixture does not read")
+        if Tour.showsTown {
+            return Tour.townLights
+        }
+        guard let input = Tour.stormInput else {
+            Tour.note("the fixture of the tour's map lights does not read")
             return nil
         }
-        return mapLive(input)
+        switch name {
+        case "storm", "quiet":
+            return mapLive(input)
+        case "chance":
+            return Tour.chanceLights
+        case "country":
+            return mapLive(input.ofTheCountry)
+        case "offline":
+            return mapLive(input.unread(online: false))
+        case "updated":
+            return mapLive(input.unread(online: false, kept: true))
+        case "unreached":
+            return mapLive(input.unread(online: true))
+        default:
+            Tour.note("there is no tour map lights named " + name)
+            return nil
+        }
     }()
 
-    /// The storm's files, for the page of a school (TourDays.swift).
-    static var stormFiles: SchoolPageInput? {
-        Tour.stormInput?.forPage
+    /// Tomorrow's chances round the same storm, made up from its places.
+    private static let chanceLights: MapLive? = {
+        guard let chances = Tour.stormInput?.ofTomorrowsChances else {
+            Tour.note("the storm's places give no chances")
+            return nil
+        }
+        return mapChance(chances, over: mapLive(chances))
+    }()
+
+    /// What the Map tab shows once a layer is chosen in its menu, as a UI test does.
+    static func lights(of layer: MapLayer) -> MapLive? {
+        layer == MapLayer.chance && Tour.mapLights != nil ? Tour.chanceLights : Tour.mapLights
     }
 
-    private static let stormInput: MapLiveInput? = TourFixtures.bytes(named: "tour-map-lights").flatMap { MapLiveInput.decode($0) }
+    /// The lights of the made-up town around the school of a My School fixture, on a launch that names one:
+    /// the fixture's own closings at the places of tour-map-town, read as the app makes its lights. Nil on
+    /// every other launch, and for a fixture of another directory than the town's.
+    static let townLights: MapLive? = Tour.townInput.map { files in mapLive(files) }
+
+    private static let townInput: MapLiveInput? = {
+        guard let input = TourPlan.ofThisLaunch?.fixture?.input,
+              let town = TourFixtures.bytes(named: "tour-map-town") else {
+            return nil
+        }
+        return MapLiveInput.around(input, town: town)
+    }()
+
+    /// The records of the town's twenty schools, a shard of the school details made up here: "Synthetic Town
+    /// School 0" and on, in the directory's order.
+    private static let townShard: Data = {
+        let rows: [String] = (0..<20).map { index in
+            let id = String(format: "9999990001%02d", index)
+            return "[\"" + id + "\", \"Synthetic Town School " + String(index) + "\", 0, 0, \"9999900\", \"Synthetic District One\", null, "
+                + "\"SAMPLETON\", \"GA\", null, null, \"06\", \"08\", null, null, []]"
+        }
+        let head = "{\"schema_version\": 1, \"directory\": {\"generated_on\": \"2026-09-24\", \"schools\": 20, \"districts\": 2}, \"first\": 0, \"rows\": ["
+        // The names as they are shown: a card has no name without them.
+        let shown: [String] = (0..<20).map { index in "[\"Synthetic Town School " + String(index) + "\", \"Synthetic District One\"]" }
+        return Data((head + rows.joined(separator: ", ") + "], \"shown\": [" + shown.joined(separator: ", ") + "]}").utf8)
+    }()
+
+    /// How far a finger has moved the town's map on a launch that asks for it.
+    static let mapWay: CGSize? = {
+        guard Tour.showsTown, let asked = UserDefaults.standard.string(forKey: "tour.moved") else {
+            return nil
+        }
+        let numbers: [Double] = asked.split(separator: ",").compactMap { Double($0) }
+        guard numbers.count == 2 else {
+            Tour.note("tour.moved names no way down and to the left: " + asked)
+            return nil
+        }
+        return CGSize(width: -numbers[1], height: numbers[0])
+    }()
+
+    /// True on a launch that has that town behind My School.
+    static var showsTown: Bool {
+        TourPlan.ofThisLaunch?.showsTown == true
+    }
+
+    /// The street tiles round the town's school, made up like it (ios/tools/make-tour-town.mjs): zoom, column
+    /// and row, as the style asks for them.
+    private static let townTiles: [[String]] = [
+        ["11", "550", "827"],
+        ["11", "550", "828"],
+        ["11", "551", "827"],
+        ["11", "551", "828"],
+    ]
+
+    /// Puts those tiles where the style of a tour launch looks for its street tiles.
+    static func writeTown(in streets: URL) throws {
+        for tile in Tour.townTiles {
+            guard let bytes = TourFixtures.bytes(named: "tiles/town-" + tile.joined(separator: "-") + ".mvt") else {
+                Tour.note("there is no tour fixture of the street tile " + tile.joined(separator: "/"))
+                continue
+            }
+            let row = streets
+                .appendingPathComponent(tile[0], isDirectory: true)
+                .appendingPathComponent(tile[1], isDirectory: true)
+            try FileManager.default.createDirectory(at: row, withIntermediateDirectories: true, attributes: nil)
+            try bytes.write(to: row.appendingPathComponent(tile[2], isDirectory: false))
+        }
+    }
+
+    /// The schools around, for My School's card of them, counted from those lights as the app counts them.
+    static let around: Nearby? = {
+        guard let lights = Tour.townLights, let model = Tour.school else {
+            return nil
+        }
+        return nearby(lights, under: model)
+    }()
+
+    /// The home school's name over its marker on that map.
+    static var homeName: MySchoolModel.Callout? {
+        Tour.mapLights?.school == nil || Tour.showsTown ? nil : Tour.stormInput?.homeName
+    }
+
+    /// The storm's files, for the page of a school (TourDays.swift), with the weather outside its schools where a launch
+    /// asks for it.
+    static let stormFiles: SchoolPageInput? = {
+        guard let files = Tour.stormInput?.forPage else {
+            return nil
+        }
+        guard UserDefaults.standard.string(forKey: "tour.weather") == "shown" else {
+            return files
+        }
+        guard let weather = TourFixtures.bytes(named: "tour-map-weather").flatMap({ OutsideWeather.decode($0) }) else {
+            Tour.note("the storm's weather does not read")
+            return files
+        }
+        return files.with(weather)
+    }()
+
+    private static let stormInput: MapLiveInput? = {
+        let isQuiet: Bool = UserDefaults.standard.string(forKey: "tour.lights") == "quiet"
+        return TourFixtures.bytes(named: isQuiet ? "tour-map-quiet" : "tour-map-lights").flatMap { MapLiveInput.decode($0) }
+    }()
 
     /// The card a tap opens on a launch with those lights, in place of the map feed's; nil on every
     /// other.
     @MainActor static let cards: MapCards? = {
-        guard Tour.mapLights != nil, let input = Tour.stormInput, let shard = TourFixtures.bytes(named: "tour-map-shard") else {
+        let made: MapLiveInput? = Tour.showsTown ? Tour.townInput : Tour.stormInput
+        let records: Data? = Tour.showsTown ? Tour.townShard : TourFixtures.bytes(named: "tour-map-shard")
+        guard Tour.mapLights != nil, let input = made, let shard = records else {
             return nil
         }
         let cards = MapCards()
@@ -76,8 +222,11 @@ extension Tour {
         if let map = panel {
             map.tapped = { [weak map] spot, zoom, model in
                 if let map = map {
-                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model), on: MapHost.Place.panel, of: map)
+                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model, skipsHome: map.isAtSchool), on: MapHost.Place.panel, of: map)
                 }
+            }
+            map.opensThere = { [weak tab] middle, zoom in
+                tab?.open(at: middle, zoom: zoom)
             }
             cards.watch(map)
         }
@@ -93,7 +242,7 @@ extension Tour {
             Tour.note("no school is lit at " + asked)
             return
         }
-        cards.tap(school, on: tab == nil ? MapHost.Place.panel : MapHost.Place.tab)
+        cards.tap(school, on: Tour.makesPanelMap ? MapHost.Place.panel : MapHost.Place.tab)
     }
 
     /// The open card's words and what it offers, for the words of the picture; none with no card.

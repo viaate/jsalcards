@@ -1,0 +1,267 @@
+{
+  "add": {
+    "method": "POST",
+    "path": "/v1/phones",
+    "send": {
+      "token": "0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d",
+      "env": "production",
+      "schools": [
+        {
+          "id": "130000000001",
+          "name": "Lincoln High"
+        }
+      ],
+      "settings": {
+        "status": true,
+        "chance": true,
+        "threshold": 50,
+        "night_before": false,
+        "night_time": "20:00",
+        "quiet_from": "22:00",
+        "quiet_to": "05:00"
+      },
+      "card": {
+        "on": true,
+        "start_token": "4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b"
+      }
+    },
+    "status": 201,
+    "answer": {
+      "id": "Zk3vQ8sT1nYb6RwXe0LmPg",
+      "secret": "u2Jf9KcVx7Ha4TqLz0WmBn5RsYd8GpEo1Ni6XbQv3Mk"
+    }
+  },
+  "add_bad": {
+    "method": "POST",
+    "path": "/v1/phones",
+    "send": {
+      "token": "0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d",
+      "env": "production",
+      "schools": [],
+      "settings": {
+        "status": true,
+        "chance": true,
+        "threshold": 50,
+        "night_before": false,
+        "night_time": "20:00",
+        "quiet_from": "22:00",
+        "quiet_to": "05:00"
+      },
+      "card": {
+        "on": true,
+        "start_token": "4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b"
+      }
+    },
+    "status": 400,
+    "answer": {
+      "error": "bad_phone"
+    }
+  },
+  "still_here": {
+    "method": "PUT",
+    "path": "/v1/phones/me",
+    "send": {
+      "token": "0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d",
+      "env": "production",
+      "schools": [
+        {
+          "id": "130000000001",
+          "name": "Lincoln High"
+        }
+      ],
+      "settings": {
+        "status": true,
+        "chance": true,
+        "threshold": 50,
+        "night_before": false,
+        "night_time": "20:00",
+        "quiet_from": "22:00",
+        "quiet_to": "05:00"
+      },
+      "card": {
+        "on": true,
+        "start_token": "4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b"
+      }
+    },
+    "status": 200,
+    "answer": {
+      "ok": true
+    }
+  },
+  "change": {
+    "method": "PUT",
+    "path": "/v1/phones/me",
+    "send": {
+      "token": "0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d",
+      "env": "sandbox",
+      "schools": [
+        {
+          "id": "130000000001",
+          "name": "Lincoln High"
+        },
+        {
+          "id": "130000000002",
+          "name": "Maple Grove Middle"
+        }
+      ],
+      "settings": {
+        "status": true,
+        "chance": true,
+        "threshold": 30,
+        "night_before": true,
+        "night_time": "19:30",
+        "quiet_from": "22:00",
+        "quiet_to": "05:00"
+      },
+      "card": {
+        "on": false,
+        "start_token": null
+      }
+    },
+    "status": 200,
+    "answer": {
+      "ok": true
+    }
+  },
+  "change_bad": {
+    "method": "PUT",
+    "path": "/v1/phones/me",
+    "send": {
+      "token": "0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d",
+      "env": "test",
+      "schools": [
+        {
+          "id": "130000000001",
+          "name": "Lincoln High"
+        }
+      ],
+      "settings": {
+        "status": true,
+        "chance": true,
+        "threshold": 50,
+        "night_before": false,
+        "night_time": "20:00",
+        "quiet_from": "22:00",
+        "quiet_to": "05:00"
+      },
+      "card": {
+        "on": true,
+        "start_token": "4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b"
+      }
+    },
+    "status": 400,
+    "answer": {
+      "error": "bad_phone"
+    }
+  },
+  "delete": {
+    "method": "DELETE",
+    "path": "/v1/phones/me",
+    "send": null,
+    "status": 204,
+    "answer": null
+  },
+  "no_phone": {
+    "method": "PUT",
+    "path": "/v1/phones/me",
+    "send": {
+      "token": "0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d",
+      "env": "production",
+      "schools": [
+        {
+          "id": "130000000001",
+          "name": "Lincoln High"
+        }
+      ],
+      "settings": {
+        "status": true,
+        "chance": true,
+        "threshold": 50,
+        "night_before": false,
+        "night_time": "20:00",
+        "quiet_from": "22:00",
+        "quiet_to": "05:00"
+      },
+      "card": {
+        "on": true,
+        "start_token": "4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b"
+      }
+    },
+    "status": 404,
+    "answer": {
+      "error": "no_phone"
+    }
+  },
+  "delete_again": {
+    "method": "DELETE",
+    "path": "/v1/phones/me",
+    "send": null,
+    "status": 404,
+    "answer": {
+      "error": "no_phone"
+    }
+  },
+  "add_slow_down": {
+    "method": "POST",
+    "path": "/v1/phones",
+    "send": {
+      "token": "0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d",
+      "env": "production",
+      "schools": [
+        {
+          "id": "130000000001",
+          "name": "Lincoln High"
+        }
+      ],
+      "settings": {
+        "status": true,
+        "chance": true,
+        "threshold": 50,
+        "night_before": false,
+        "night_time": "20:00",
+        "quiet_from": "22:00",
+        "quiet_to": "05:00"
+      },
+      "card": {
+        "on": true,
+        "start_token": "4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b"
+      }
+    },
+    "status": 429,
+    "answer": {
+      "error": "slow_down",
+      "retry_after": 7140
+    }
+  },
+  "add_full": {
+    "method": "POST",
+    "path": "/v1/phones",
+    "send": {
+      "token": "0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d0a1b2c3d",
+      "env": "production",
+      "schools": [
+        {
+          "id": "130000000001",
+          "name": "Lincoln High"
+        }
+      ],
+      "settings": {
+        "status": true,
+        "chance": true,
+        "threshold": 50,
+        "night_before": false,
+        "night_time": "20:00",
+        "quiet_from": "22:00",
+        "quiet_to": "05:00"
+      },
+      "card": {
+        "on": true,
+        "start_token": "4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b4e5f6a7b"
+      }
+    },
+    "status": 503,
+    "answer": {
+      "error": "full"
+    }
+  }
+}

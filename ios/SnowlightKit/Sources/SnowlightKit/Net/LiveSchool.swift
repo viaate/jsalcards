@@ -6,16 +6,20 @@
 // to the front or leaves it and each change of the phone's network is handed to the run and is the
 // next step.
 //
-// The files are read by Net/LiveFetcher.swift (the three live ones) and Net/SiteFetcher.swift
+// The files are read by Net/LiveFetcher.swift (the four live ones) and Net/SiteFetcher.swift
 // (the site's own), and turned from bytes into checked files off the main thread; the screens
 // get only what SnowlightCore made of them. The tag of each live file held is kept here, and goes
 // back with the next read of that file. What the reads bring is kept on the phone too, with its tag, and
 // read from it as the first school is shown (Net/KeptFiles.swift, lead ruling R39).
 //
+// A widget has one of its own too, for as long as it takes to read (ios/Widget/WidgetReads.swift), and so has each
+// school a card in Messages is of, for as long as the card is on the screen (ios/Card/CardReads.swift).
+//
 // This is the one caller of the live fetcher (tools/check-ios.mjs, rule net.caller), and the
 // root view makes the one LiveSchool: with no school chosen, and on every launch of the picture
-// tour or a UI test, it is shown none and makes no request (LR-17); but behind Pick on the open
-// iPhone Duo, whose map of the country has its lights before a school is picked (`country`, R36f).
+// tour or a UI test, it is shown none and makes no request (LR-17); but for the map of the country, which
+// has its lights before a school is picked, behind Pick on the open iPhone Duo and once Pick was put off
+// (`country`, R36f).
 
 import Combine
 import Foundation
@@ -29,6 +33,12 @@ final class LiveSchool: ObservableObject {
     @Published private(set) var closings: ClosingsFile?
     @Published private(set) var predictions: PredictionsFile?
     @Published private(set) var season: SeasonFile?
+    /// What is known of the days the game asked for (`want`).
+    @Published private(set) var days = DayWords()
+    /// What the schools that said they are open have said, for the rows, cards and pages of the other schools.
+    @Published private(set) var opens: OpensWord?
+    /// The weather outside every school, for the other schools' rows and pages.
+    @Published private(set) var outside = OutsideWeather()
     /// The record of the school shown; nil until it is read.
     @Published private(set) var record: SchoolRecord?
     /// What the site's directory says of the saved schools: that it does not have the one shown, or
@@ -50,8 +60,16 @@ final class LiveSchool: ObservableObject {
     /// Whether the chances of `predictions` are over, by the run's own count.
     @Published private(set) var chanceIsOver: Bool = false
 
+    /// Whether what the map lights by could not be read when it was last asked for, for the map's own line.
+    @Published private(set) var isCut: Bool = false
+
     /// Whether the phone is online, for the map's own update line.
     @Published private(set) var online: Bool = true
+
+    /// What a widget would say of the school shown, by what has been read; nil before the first reads have ended.
+    /// Told only where somebody is to hear it (`tellsWidgets`).
+    @Published private(set) var glance: Glance?
+    var tellsWidgets = false
 
     /// Called at the end of each step, also one that changed nothing the screens are handed: whatever is told by
     /// the clock is then told anew, as `model` was in it (Map/MapFeed.swift).
@@ -61,24 +79,43 @@ final class LiveSchool: ObservableObject {
 
     private let site: SiteFetcher
     private let live = LiveFetcher()
-    private var run = RootedRun()
+    private var run: RootedRun
     /// The tag of each live file held, and of each the phone has a copy of.
     private var tags: [LiveFile: LiveFetcher.Tag] = [:]
     /// The requests on their way, by the run's number for each.
     private var onWay: [Int: Task<Void, Never>] = [:]
     /// The sleep until the next step.
     private var sleeping: Task<Void, Never>?
-    /// The copies the phone keeps: read for a school chosen, and written of what the reads bring, the two files of
-    /// the country's map with no school chosen too, and the other saved schools' records.
-    private let phone = KeptFiles()
+    /// The copies the phone keeps: read for a school chosen or the country's map with none, and written of what the
+    /// reads bring, and the other saved schools' records.
+    private let phone: KeptFiles
     /// The school last shown, and whether the live files kept have been read from the phone, once a run.
     private var shown: HomeSchool?
     private var hasOpened = false
     /// The watch of the phone's network, from the first school on.
     private var watching: Task<Void, Never>?
 
-    init(site: SiteFetcher) {
+    /// A widget makes one of these for each of its readings: the look at the network ends with it.
+    deinit {
+        watching?.cancel()
+    }
+
+    /// A widget (ios/Widget) and a card in Messages (ios/Card) read the small files alone, the school's own part of the
+    /// chances in the place of the country's. A widget keeps its copies in the folder shared with the app.
+    init(site: SiteFetcher, for reader: LiveReader = LiveReader.app) {
         self.site = site
+        run = RootedRun(for: reader)
+        phone = KeptFiles(in: reader == LiveReader.widget ? KeptFiles.Place.shared : KeptFiles.Place.own)
+    }
+
+    /// A widget's faces from now on, by what is had, over the schools around it.
+    func glances(on ground: NightGround?) -> GlancePlan {
+        run.glances(of: shown, on: ground, online: online, at: LiveSchool.moment(), zone: DeviceClock.zone())
+    }
+
+    /// Waits until the copies of what was read are kept.
+    func finished() async {
+        await phone.finished()
     }
 
     /// The school to show; nil for none, and then nothing is read.
@@ -90,8 +127,8 @@ final class LiveSchool: ObservableObject {
                 if let record = had?(next) {
                     run.handed(record)
                 }
-                open([KeptItem.record(next)] + (hasOpened ? [] : KeptItem.files))
-                hasOpened = true
+                open([KeptItem.record(next)])
+                openFiles()
             }
         }
         shown = school
@@ -128,6 +165,30 @@ final class LiveSchool: ObservableObject {
         run.closingsHeld(at: LiveSchool.moment())
     }
 
+    /// Whether a try a person asked for is on its way, as at the last step.
+    var isTrying: Bool {
+        run.isTrying
+    }
+
+    /// A person asks for what is not had: it is read at once. False where that asks for nothing, as while the last
+    /// such try goes on.
+    @discardableResult
+    func again() -> Bool {
+        guard run.again(at: LiveSchool.moment()) else {
+            return false
+        }
+        look()
+        return true
+    }
+
+    /// Reads the live files the phone kept, once a run.
+    private func openFiles() {
+        if !hasOpened {
+            hasOpened = true
+            open(run.copies)
+        }
+    }
+
     /// Reads copies the phone kept; what each brings is a step of its own.
     private func open(_ items: [KeptItem]) {
         run.opens(items, at: LiveSchool.moment())
@@ -154,14 +215,30 @@ final class LiveSchool: ObservableObject {
         run.look(for: lost)
     }
 
-    /// Whether the map of the whole country is seen with no school picked, behind Pick on the open
-    /// iPhone Duo: the two live files it draws are then read, and nothing of a school.
-    func country(_ seen: Bool) {
-        run.country(seen)
+    /// Whether the map of the whole country is seen with no school to show, behind Pick on the open
+    /// iPhone Duo or once Pick was put off: the two live files it draws are then read, and nothing of a school;
+    /// with a school's page open over it (`page`), the season file too.
+    func country(_ seen: Bool, page: Bool) {
+        run.country(seen, page: page)
         if seen {
             watchNetwork()
+            openFiles()
         }
         look()
+    }
+
+    /// The days a pick of the game waits for: the file of each is read, and of no other.
+    func want(_ wanted: [LiveDay]) {
+        if run.want(wanted, at: LiveSchool.moment()) {
+            look()
+        }
+    }
+
+    /// Whether the open page of a school shows a chance: the temperature at its bus hour is then read.
+    func chance(onPage now: Bool) {
+        if run.chance(onPage: now) {
+            look()
+        }
     }
 
     /// The scene is active or not: files are read only while it is.
@@ -212,6 +289,15 @@ final class LiveSchool: ObservableObject {
         if season != run.season {
             season = run.season
         }
+        if days != run.dayWords {
+            days = run.dayWords
+        }
+        if opens != run.opens {
+            opens = run.opens
+        }
+        if outside != run.outside {
+            outside = run.outside
+        }
         if record != run.record {
             record = run.record
         }
@@ -224,8 +310,16 @@ final class LiveSchool: ObservableObject {
         if chanceIsOver != run.chanceIsOver {
             chanceIsOver = run.chanceIsOver
         }
+        if isCut != run.isCut {
+            isCut = run.isCut
+        }
         if keptPages != run.keptPages {
             keptPages = run.keptPages
+        }
+        let told: Glance? = tellsWidgets && run.filesSettled && shown != nil
+            ? run.glance(of: shown, online: online, at: LiveSchool.moment(), zone: DeviceClock.zone()) : nil
+        if glance != told {
+            glance = told
         }
         if directory != run.directory {
             directory = run.directory
@@ -293,16 +387,17 @@ final class LiveSchool: ObservableObject {
             return
         }
         watching = Task { [weak self] in
-            for await online in PhoneOnline.changes() {
-                self?.heard(online: online)
+            for await word in PhoneOnline.changes() {
+                self?.heard(word)
             }
         }
     }
 
-    private func heard(online: Bool) {
-        run.online(online)
-        if self.online != online {
-            self.online = online
+    private func heard(_ word: PhoneOnline.Word) {
+        run.saves(word.isSaving)
+        run.online(word.isOnline)
+        if online != word.isOnline {
+            online = word.isOnline
         }
         look()
     }
@@ -352,10 +447,7 @@ final class LiveSchool: ObservableObject {
     /// A read's bytes read and checked, in a task of its own, never on the main thread.
     private nonisolated static func decoded(_ data: Data, for request: LiveRequest) async -> LiveEnd {
         let task = Task<LiveEnd, Never>.detached(priority: .userInitiated) {
-            guard let brought = request.decode(data) else {
-                return LiveEnd.failed
-            }
-            return LiveEnd.brought(brought)
+            request.end(of: data)
         }
         return await task.value
     }

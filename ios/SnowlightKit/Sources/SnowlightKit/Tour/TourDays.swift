@@ -7,6 +7,8 @@
 //                                 on file. With -tour.lights storm the Map tab has the sheet of them, or in
 //                                 the open Duo's room the panel; their pages stand on the storm's files. My
 //                                 School has the second and the third at its foot
+//     -tour.weather shown         with it: what is outside those schools now is known too, 21 degrees with snow
+//                                 falling at the first, 24 at the second, and nothing for the third
 //     -tour.page <fixture>        the page of the school a My School fixture is of is open over the screen
 //                                 named, as if it were not the home school (TourFixtures.swift). With
 //                                 -tour.fixture as well, My School is shown alone at first, and the page is
@@ -96,6 +98,16 @@ extension Tour {
             return []
         }
         return shownTexts(in: days).map { $0.drawnString }
+    }
+
+    /// The words of Search with nothing typed: its saved schools and their days, those opened from it before
+    /// and the row that asks where the phone is. None where a name is typed.
+    @MainActor static var searchLines: [String] {
+        guard TourPlan.ofThisLaunch?.screen == ScreenID.search, !Tour.showsFind else {
+            return []
+        }
+        let start = SearchStart(schools: TourSchools.kept, days: Tour.days?.days, recent: TourSchools.recent)
+        return shownTexts(in: start).map { $0.drawnString }
     }
 
     /// The words of the other saved schools' days at My School's foot; none where it has none.

@@ -9,8 +9,8 @@
 // map in toward several (lead ruling R38), its close button, or leaving the page closes it. It is kept
 // nowhere, and says nothing to anyone.
 //
-// What a tap does to the map behind the panels is told here too (`zoomed`), for what the pages draw over
-// it: the home school's marker, the pins of the schools found.
+// What a tap does to the country behind the panels is told here too (`zoomed`), for what the pages draw over
+// it: the pins of the schools found.
 
 import Combine
 import Foundation
@@ -45,8 +45,8 @@ final class MapCards: ObservableObject {
     private var waking: Task<Void, Never>?
 
     /// A tap on a map: it opens the one school it means, or zooms in toward several and opens none, or
-    /// means none, which closes the open card, or, with none open, puts a map behind a panel that a tap
-    /// has zoomed in back where it stood.
+    /// means none, which closes the open card, or, with none open, puts the country behind a panel that a tap
+    /// has zoomed in back where it stood, and does what the page over a phone's panel has it do.
     func take(_ action: MapTapAction, on page: MapHost.Place, of map: MapHost) {
         switch action {
         case .open(let school):
@@ -59,6 +59,7 @@ final class MapCards: ObservableObject {
         case .nothing:
             if open == nil {
                 map.standAgain()
+                map.tappedEmpty()
             } else {
                 close()
             }
@@ -128,6 +129,16 @@ final class MapCards: ObservableObject {
         } else {
             stop()
         }
+    }
+
+    /// The phone is back online: a record that is not had is read now, and not at the next try.
+    func online() {
+        guard open != nil, record == nil else {
+            return
+        }
+        stop()
+        failed = false
+        start()
     }
 
     private func stop() {

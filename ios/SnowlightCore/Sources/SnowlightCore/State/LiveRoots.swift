@@ -24,7 +24,10 @@
 // page has none, so the site takes it for no answer at all. The app reads the same header. And
 // the site's worker may give a kept copy, which the app has none of.
 //
-// Four rules are the app's own, for a phone (`front`, `online`, `begin`; LiveRootsTests):
+// Six rules are the app's own, for a phone (`front`, `online`, `again`, `begin`, `counts`; LiveRootsTests):
+//   - a read of the weather outside (State/WeatherRun.swift) goes where the others go and is remembered for neither
+//     root: no page waits for those two files, so one that is not there or does not come never turns the school's
+//     status to another root;
 //   - a read the app was put away during says nothing of either root: the system may have cut it
 //     off. It asks no second root when it fails, and one still on its way waits anew from the
 //     return;
@@ -33,6 +36,7 @@
 //   - a change of the phone's network (the system's word, Net/PhoneOnline.swift) is a new start:
 //     what was remembered was of the network before, as a tab opened anew forgets it too. So a
 //     phone that leaves a school's Wi-Fi reads the live host again with its next read;
+//   - a person who taps "Try again" has a second root left alone tried again too;
 //   - the quick reads of a file the app wants and has not got (State/LiveRun.swift: 1, 2, 4, 8 and
 //     16 s after one that brought nothing) ask the second root though it is left alone. The site's
 //     page has its worker's copy to show meanwhile; the app has nothing, and one request lost on a
@@ -145,6 +149,10 @@ struct LiveRoots: Equatable {
     private struct Read: Equatable {
         let file: LiveFile
         let pair: LiveRootPair
+        /// Whether how it goes says something of the roots: not for the weather outside.
+        var counts: Bool {
+            return !WeatherRun.files.contains(file)
+        }
         /// The root read first.
         let lead: RootPlace
         /// Whether the first root alone is read: there is no second, or it is left alone.
@@ -210,6 +218,12 @@ struct LiveRoots: Equatable {
     /// The phone is on a network, another one maybe than before.
     mutating func online() {
         startAnew()
+    }
+
+    /// A person asks for what is not had: a second root left alone is tried again. What it gave stands, since its
+    /// answers count against a limit.
+    mutating func again() {
+        offSince = nil
     }
 
     private mutating func startAnew() {
@@ -336,8 +350,10 @@ struct LiveRoots: Equatable {
         }
         if said != .nothing {
             read.verdict = .took(place)
-            if read.pair == pair {
+            if read.pair == pair, read.counts {
                 took(read.file, place, said, at: now)
+            } else if read.pair == pair, place == .second {
+                given[read.file] = Given(at: now.wall, said: said)
             }
             return
         }
@@ -363,8 +379,20 @@ struct LiveRoots: Equatable {
         }
     }
 
+    /// Whether a file's reads say which root to read from. The one of the open schools does not: it is read beside the
+    /// others, and a host that lacks it alone must not turn them to the other root, or off it.
+    private static func tells(_ file: LiveFile) -> Bool {
+        return file != .opens
+    }
+
     /// The root whose answer is taken is remembered (`took`, and the second's 404 or 410).
     private mutating func took(_ file: LiveFile, _ place: RootPlace, _ said: RootSaid, at now: LiveMoment) {
+        guard LiveRoots.tells(file) else {
+            if place == .second {
+                given[file] = Given(at: now.wall, said: said)
+            }
+            return
+        }
         switch place {
         case .first:
             // The live host's error is its answer, and says nothing of where to read.
@@ -389,7 +417,7 @@ struct LiveRoots: Equatable {
         }
         read.isSecondOut = true
         // Nothing is remembered of a read the app was put away during, or of other roots than these.
-        guard !read.wasAway, read.pair == pair else {
+        guard !read.wasAway, read.pair == pair, read.counts, LiveRoots.tells(read.file) else {
             return
         }
         secondSince = nil

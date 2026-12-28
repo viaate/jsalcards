@@ -68,14 +68,18 @@ public struct PickState: Equatable, Sendable {
     private var reading = false
     /// The phone does not let the app know where it is, and was asked by a tap.
     private var refused = false
+    /// The newest question is which schools are near the phone.
+    private var near = false
     /// The school tapped.
     public private(set) var chosen: PickRow?
 
     public init() {}
 
-    /// A question asked: gives its number, which its answer hands back.
-    public mutating func ask() -> Int {
+    /// A question asked: gives its number, which its answer hands back. `nearPhone` where it is which
+    /// schools are near the phone, and not what is typed.
+    public mutating func ask(nearPhone: Bool = false) -> Int {
         refused = false
+        near = nearPhone
         asked += 1
         return asked
     }
@@ -84,6 +88,7 @@ public struct PickState: Equatable, Sendable {
     /// shown, and no answer on its way will be.
     public mutating func withdraw() {
         refused = false
+        near = false
         asked += 1
         answered = asked
         list = nil
@@ -107,6 +112,17 @@ public struct PickState: Equatable, Sendable {
     /// Whether the screen says that the phone does not let the app know where it is.
     public var isRefused: Bool {
         return refused
+    }
+
+    /// Whether what is shown, or looked for, is of the phone's place: also that the phone does not give it.
+    public var isNear: Bool {
+        return near || refused
+    }
+
+    /// Whether nothing is asked, so that Search has its own page (Screens/SearchStart.swift): also while the
+    /// list of schools is on its way or did not come.
+    public var isAtRest: Bool {
+        return list == nil && asked == answered && !refused
     }
 
     /// An answer to question `number`: shown unless a newer one's is, or it was withdrawn. The
@@ -241,6 +257,8 @@ public struct PickModel: Equatable, Sendable {
     /// The wordmark over the map's ground.
     public let brand: ShownText
     public let title: ShownText
+    /// The button that puts it off: the app goes on to its map, with no school.
+    public let notNow: ShownText
     /// The line under the title: the drawing's, or that the picked school has left the list.
     public let lede: ShownText
     /// The empty field's prompt, the site's own.
@@ -255,6 +273,7 @@ public struct PickModel: Equatable, Sendable {
     public init(_ state: PickState, gone: Bool = false) {
         brand = SiteWords.appName
         title = AppWords.pickYourSchool
+        notNow = AppWords.notNow
         lede = gone ? AppWords.schoolGone : AppWords.opensToItEveryTime
         prompt = SiteWords.searchPlaceholder
         useMyLocation = AppWords.useMyLocation

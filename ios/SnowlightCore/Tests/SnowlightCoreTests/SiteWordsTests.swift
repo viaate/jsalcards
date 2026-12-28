@@ -26,6 +26,10 @@ final class SiteWordsTests: XCTestCase {
         XCTAssertEqual(SiteWords.mapLabel.drawnString, try siteCopy(["map", "label"]))
     }
 
+    func testOpenToday() throws {
+        XCTAssertEqual(SiteWords.openToday.drawnString, try siteCopy(["open", "today"]))
+    }
+
     func testStatusNames() throws {
         let names: [(ClosingStatus, String)] = [(.closed, "closed"), (.delayed, "delayed"), (.remote, "remote"), (.earlyDismissal, "earlyDismissal")]
         for (status, key) in names {

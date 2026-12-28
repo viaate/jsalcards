@@ -3,3 +3,5 @@ Map
 Call it
 Settings
 Call it
+Guess if your school will close, and see if you’re right.
+Pick your school

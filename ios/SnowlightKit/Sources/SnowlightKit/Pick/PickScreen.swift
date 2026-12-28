@@ -27,6 +27,10 @@
 // (Panel/PanelDrag.swift). The panel of the open iPhone Duo has one height, which frames the
 // country, and so no grabber.
 //
+// "Not now", in plain grey at the right of the title, goes on to the map with no school (lead, Dec 25, 2026). It
+// is in the title's own line, so nothing under it moves, and stands in the sheet, so it is there while a name is
+// typed too; where the two have no room beside each other, it has a line over the title.
+//
 // The screen covers the whole window, tab bar included (Shell/RootView.swift shows it over the
 // tabs). It is laid out from the room the window gives and nothing about the device.
 
@@ -45,6 +49,8 @@ struct PickScreen: View {
     /// Called with whether that map is seen: on the open Duo alone, and no more once it is folded
     /// or the screen is gone.
     let seesCountry: (Bool) -> Void
+    /// Called when "Not now" is tapped.
+    let notNow: () -> Void
     /// Called with the picked school when Continue is tapped.
     let choose: (PickRow) -> Void
 
@@ -57,6 +63,8 @@ struct PickScreen: View {
     /// Whether the sheet was taken up by hand, and where a finger has its top edge; nil while none does.
     @State private var isUp = false
     @State private var dragged: CGFloat?
+    /// How tall Continue is with its fade: 102 as drawn, taller where its word is.
+    @State private var goOnHeight: CGFloat = 102
     /// How far the results are scrolled, kept over a fold.
     @State private var kept = KeptScroll()
     /// The safe area's top on an iPhone Duo, without the navigation stack's own bar.
@@ -72,6 +80,7 @@ struct PickScreen: View {
         country: MapHost?,
         live: MapLive,
         seesCountry: @escaping (Bool) -> Void,
+        notNow: @escaping () -> Void,
         choose: @escaping (PickRow) -> Void
     ) {
         self.search = search
@@ -79,6 +88,7 @@ struct PickScreen: View {
         self.country = country
         self.live = live
         self.seesCountry = seesCountry
+        self.notNow = notNow
         self.choose = choose
         _query = State(initialValue: query)
     }
@@ -272,10 +282,7 @@ struct PickScreen: View {
     /// The sheet's words, its field, the schools found and their rings, on the column's margin.
     private func column(_ model: PickModel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ShownLabel(model.title)
-                .typeStyle(.titlePage)
-                .foregroundStyle(Color.token(.ink))
-                .accessibilityAddTraits(.isHeader)
+            titleLine(model)
             ShownLabel(model.lede)
                 .typeStyle(.text)
                 .foregroundStyle(Color.token(.ink2))
@@ -298,13 +305,56 @@ struct PickScreen: View {
         .padding(.top, 24)
     }
 
+    /// The title, and "Not now" at its right; or over it, where the title needs the whole line.
+    private func titleLine(_ model: PickModel) -> some View {
+        ViewThatFits(in: Axis.Set.horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                title(model)
+                    .fixedSize()
+                Spacer(minLength: 0)
+                notNowButton(model)
+            }
+            VStack(alignment: .trailing, spacing: 0) {
+                notNowButton(model)
+                    .padding(.top, -10)
+                title(model)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func title(_ model: PickModel) -> some View {
+        ShownLabel(model.title)
+            .typeStyle(.titlePage)
+            .foregroundStyle(Color.token(.ink))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// A word and no more, with 44 points to touch, which take no room of the line: under them is the title's own
+    /// ground and the sheet's.
+    private func notNowButton(_ model: PickModel) -> some View {
+        Button(action: notNow) {
+            ShownLabel(model.notNow)
+                .typeStyle(.text)
+                .foregroundStyle(Color.token(.ink2))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.vertical, 12)
+                .padding(.horizontal, 8)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -12)
+        .padding(.horizontal, -8)
+    }
+
     /// The room under the last row: it clears Continue and its fade, where Continue lies over the
     /// sheet; at the side, only the window's foot, which the sheet runs on to.
     private func under(foot: CGFloat) -> CGFloat {
         if typing {
             return 16
         }
-        return hasSideControls ? 16 + foot : 116
+        return hasSideControls ? 16 + foot : goOnHeight + 14
     }
 
     private func sheet(_ model: PickModel, foot: CGFloat, heights: PanelHeights) -> some View {
@@ -333,6 +383,11 @@ struct PickScreen: View {
         .overlay(alignment: .bottom) {
             if !typing && !hasSideControls {
                 goOn(model)
+                    .onGeometryChange(for: CGFloat.self) { room in
+                        room.size.height
+                    } action: { tall in
+                        goOnHeight = tall
+                    }
             }
         }
         // At the side Continue leaves the sheet's foot free, so the rows run on to the window's.
@@ -359,62 +414,19 @@ struct PickScreen: View {
             .ignoresSafeArea(.all, edges: isUnder ? [Edge.Set.bottom, Edge.Set.trailing] : Edge.Set.bottom)
     }
 
-    /// "Use my location", and that it is never sent. The one tap that asks for it. Where the phone
-    /// cannot say where it is, the field takes the keyboard: the other way to find a school. Where
-    /// the app may not have it, a line says so, with a button to the app's page in iOS Settings
+    /// "Use my location", and that it is never sent (Pick/PlaceRow.swift). The one tap that asks for it.
+    /// Where the phone cannot say where it is, the field takes the keyboard: the other way to find a school.
+    /// Where the app may not have it, a line says so, with a button to the app's page in iOS Settings
     /// (Pick/PickRows.swift); the field is as it was, a tap away.
     private func place(_ model: PickModel) -> some View {
-        Button {
+        // Between it and what is found, a line: with nothing there, none.
+        PlaceRow(title: model.useMyLocation, neverSent: model.neverSent, hasLine: model.results.isDrawn) {
             typing = false
             search.askPlace {
                 typing = true
             }
             query = SearchQuery()
-        } label: {
-            HStack(alignment: .center, spacing: 12) {
-                SymbolName.location.image
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 22)
-                    .accessibilityHidden(true)
-                // On one line, as drawn; one under the other where the text is too large for it.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 0) {
-                        ShownLabel(model.useMyLocation)
-                            .typeStyle(.textStrong)
-                        Spacer(minLength: 20)
-                        neverSent(model)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        ShownLabel(model.useMyLocation)
-                            .typeStyle(.textStrong)
-                        neverSent(model)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
-                }
-            }
-            .foregroundStyle(Color.token(.ink))
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .overlay(alignment: .bottom) {
-            // Between it and what is found: with nothing there, none.
-            if model.results.isDrawn {
-                Hairline()
-            }
-        }
-    }
-
-    private func neverSent(_ model: PickModel) -> some View {
-        HStack(alignment: .center, spacing: 5) {
-            SymbolName.lock.image
-                .font(.system(size: 11, weight: .semibold))
-                .accessibilityHidden(true)
-            ShownLabel(model.neverSent)
-                .typeStyle(.sub)
-        }
-        .foregroundStyle(Color.token(.ink2))
     }
 
     /// Continue on an iPhone Duo: the system's own round button among its side controls.
@@ -449,6 +461,7 @@ struct PickScreen: View {
             ShownLabel(model.goOn)
                 .typeStyle(.textStrong)
                 .foregroundStyle(Color.token(word))
+                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 56)
                 .background {
@@ -529,7 +542,7 @@ struct PickField: View {
 
 /// A label as it is drawn, a little paler only while a finger is on it: the plain style also pales
 /// the whole of a button that waits, whose own colors already say so.
-private struct AsDrawnButtonStyle: ButtonStyle {
+struct AsDrawnButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.75 : 1)

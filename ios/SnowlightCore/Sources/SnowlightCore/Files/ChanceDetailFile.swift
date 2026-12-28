@@ -9,7 +9,8 @@ import Foundation
 //
 // Read here: `previous`, `night`, `why` (its base, its reasons, `alert_out`, `alert_from`,
 // `alert_over`, what the forecast step read) and the record, with `buses_at` and `hours` for the
-// checks across parts. `alert_from` changes the day's words alone, so one that does not read is
+// checks across parts, and `feels_7am`, the cold said beside a posted day's word, which stands apart
+// from the sum: it is in no chance and no reason. `alert_from` changes the day's words alone, so one that does not read is
 // left out and the rest of the sum stands. Not read:
 // `announces_at` and `events` (the site's timeline, which no drawing of the app has), the
 // record of few days (`thin`, which nothing says), and the night-before outlook's line
@@ -50,6 +51,26 @@ struct LateStart: Equatable {
     let at: Int64
 }
 
+/// The watches a day can name (`WatchKind`).
+enum WatchAlert: String, Equatable, CaseIterable {
+    case winterStormWatch = "winter_storm_watch"
+    case extremeColdWatch = "extreme_cold_watch"
+}
+
+/// The watch out for a day with no alert of its own (`WatchDetail`): which, and when it starts.
+struct WatchOut: Equatable {
+    let alert: WatchAlert
+    let at: Int64
+}
+
+/// What was out over the days off just before a first school day back (`DaysOffStorm`).
+enum DaysOffStorm: String, Equatable, CaseIterable {
+    case advisory
+    case winterStormWarning = "winter_storm_warning"
+    case iceStormWarning = "ice_storm_warning"
+    case blizzardWarning = "blizzard_warning"
+}
+
 /// Where the districts of a pooled base are, around the district (`PoolScope`).
 enum PoolScope: String, Equatable, CaseIterable {
     case nearby
@@ -84,6 +105,13 @@ enum BaseKind: Equatable {
     case pooled(PoolScope)
     /// A state's own school records: Missouri's, the one state that has them (`RECORD_STATES`).
     case stateRecord(after: Bool, floor: RecordFloor?)
+    /// The day right after a winter closing by its forecast high, in whole degrees F, or nil where
+    /// it was not read; `lower`: the school's state starts lower than Missouri, whose own school
+    /// records the rule is counted from. With an alert or a weather, a day of that class, which
+    /// starts no lower than this chance.
+    case afterHigh(high: Int?, lower: Bool)
+    /// The first school day after days off that a winter storm was out over, in Missouri's records.
+    case daysOff(DaysOffStorm)
     /// A storm-class day: the class's level for districts like this one.
     case stormClass(ClassStanding)
 }
@@ -190,6 +218,9 @@ struct ChanceWhy: Equatable {
     /// With `alertOut`: the alert that is out starts on this very day, at 9 AM or later on the
     /// school's clock, so it does not count for it. Nil: none does, or the file does not say.
     let alertFrom: LateStart?
+    /// A winter storm watch or an extreme cold watch is out for this day, which has no alert that
+    /// counts. It moves no chance. Nil: none is out, or the file does not say.
+    let watch: WatchOut?
     /// The alert the base names for this day is over, though it still counts for the day: it was
     /// out, and is never said to be out.
     let alertOver: Bool
@@ -244,6 +275,10 @@ struct ForecastDetail: Equatable {
     let why: ChanceWhy?
     let record: StormRecord?
     let night: NightSnow?
+    /// How cold it is forecast to feel at 7 AM of the day, on the district's clock, in whole degrees F
+    /// (`feels_7am`). The file gives it only for a day a school of the district is closed on. Nil: not given,
+    /// or not a whole number from -80 to 130. It is no part of the chance or of why.
+    let feelsAtSeven: Int?
 }
 
 /// What a forecast is read against (`DetailContext`).
@@ -399,6 +434,30 @@ private func chanceBase(_ value: JSONValue?) -> ChanceBase? {
         return recordBase(base, made: { kind, alert, weather, lent in
             made(kind, alert: alert, weather: weather, borrowed: lent)
         }, alert: alert, alertGiven: alertGiven, weather: weather, borrowed: borrowed, live: live)
+    case "after_high":
+        // The day's own name, its alert or its weather or none; a day held up by the chance of its
+        // high has one.
+        guard let lower = flag(base["lower"]), !borrowed, !live, !alertGiven || (alert.map { dayAfterAlerts.contains($0) } ?? false),
+              alert == nil || weather == nil else {
+            return nil
+        }
+        var high: Int?
+        if !absent(base["high"]) {
+            guard let read = wholeValue(base["high"], -70, 135) else {
+                return nil
+            }
+            high = read
+        }
+        if high == nil, alert != nil || weather != nil {
+            return nil
+        }
+        return made(BaseKind.afterHigh(high: high, lower: lower), alert: alert, weather: weather, borrowed: false)
+    case "days_off":
+        guard base["state"] == JSONValue.string("MO"), let storm = base["storm"]?.text.flatMap({ DaysOffStorm(rawValue: $0) }),
+              !borrowed, !live else {
+            return nil
+        }
+        return made(BaseKind.daysOff(storm), alert: nil, weather: nil, borrowed: false)
     case "class":
         let named = absent(base["standing"]) ? "usual" : base["standing"]?.text
         guard let standing = named.flatMap({ ClassStanding(rawValue: $0) }), ofRead,
@@ -422,6 +481,10 @@ private func chanceBase(_ value: JSONValue?) -> ChanceBase? {
     }
 }
 
+/// The alerts a day right after a closing names where it starts no lower than the day after
+/// (`DAY_AFTER_ALERTS`): a class of one alert kind, else it names its weather.
+private let dayAfterAlerts: [DayAlert] = [.winterStormWarning, .iceStormWarning, .blizzardWarning]
+
 /// A base over a state's own school records (`baseOf`, `state_record`).
 private func recordBase(
     _ base: [String: JSONValue],
@@ -434,12 +497,11 @@ private func recordBase(
     if base["floor"] == JSONValue.string(RecordFloor.dayAfter.rawValue) {
         // An alert day right after a winter closing at the record of the day after: one name for
         // the day, its alert or its weather, never a later day's flag.
-        let known: [DayAlert] = [.winterStormWarning, .iceStormWarning, .blizzardWarning]
         guard absent(base["after"]) || base["after"] == JSONValue.bool(false) else {
             return nil
         }
         if alertGiven {
-            guard let named = alert, known.contains(named), weather == nil else {
+            guard let named = alert, dayAfterAlerts.contains(named), weather == nil else {
                 return nil
             }
         } else if weather == nil {
@@ -629,6 +691,17 @@ private func lateStart(_ value: JSONValue?, _ context: DetailContext) -> LateSta
     return LateStart(alert: alert, at: at)
 }
 
+/// The watch out for the day (`watchOf`), or nil for one that is not what the contract says:
+/// another alert, or a start once the day's hours are over. The rest of the why stands.
+private func watchOut(_ value: JSONValue?, _ context: DetailContext) -> WatchOut? {
+    guard let watch = value?.fields, let alert = watch["alert"]?.text.flatMap({ WatchAlert(rawValue: $0) }),
+          let at = parseInstant(watch["at"]), let wall = wallTime(at, context.timeZone),
+          wall.day < context.day || (wall.day == context.day && wall.minute < alertCountsUntilMinute) else {
+        return nil
+    }
+    return WatchOut(alert: alert, at: at)
+}
+
 /// The sum's parts, all of them read, or nil (`whyOf`).
 private func chanceWhy(_ value: JSONValue?, _ context: DetailContext, busesAt: Int64?, hours: HourlySeries?) -> ChanceWhy? {
     guard let why = value?.fields, let base = chanceBase(why["base"]) else {
@@ -667,15 +740,15 @@ private func chanceWhy(_ value: JSONValue?, _ context: DetailContext, busesAt: I
         return nil
     }
     // The test step is last, on a district's storm-class day or an alert day from a state's own
-    // list, never with a line that says school is on.
+    // list or by its forecast high, never with a line that says school is on.
     if let step = kinds.firstIndex(of: "trial") {
         var stormy = false
         switch base.kind {
         case .stormClass:
             stormy = !base.privateSchools
-        case .stateRecord:
+        case .stateRecord, .afterHigh:
             stormy = base.alert != nil || base.weather != nil
-        case .alert, .dayAfter, .similarDays, .pooled:
+        case .alert, .dayAfter, .similarDays, .pooled, .daysOff:
             stormy = false
         }
         guard stormy, step == kinds.count - 1, !kinds.contains("said_open") else {
@@ -694,9 +767,13 @@ private func chanceWhy(_ value: JSONValue?, _ context: DetailContext, busesAt: I
     guard let over = flag(why["alert_over"]), !over || (!out && named) else {
         return nil
     }
+    var storm = false
+    if case .stormClass = base.kind {
+        storm = true
+    }
     return ChanceWhy(
         base: base, reasons: reasons, alertOut: out, alertFrom: out && !named ? lateStart(why["alert_from"], context) : nil,
-        alertOver: over, read: forecastRead(why)
+        watch: named || storm ? nil : watchOut(why["watch"], context), alertOver: over, read: forecastRead(why)
     )
 }
 
@@ -864,7 +941,8 @@ func forecastDetail(_ value: JSONValue, _ context: DetailContext) -> ForecastDet
         busesAt: busesAt,
         why: chanceWhy(forecast["why"], context, busesAt: busesAt, hours: hourlySeries(forecast["hours"], busesAt: busesAt)),
         record: stormRecord(forecast["record"], day: context.day),
-        night: nightSnow(forecast["night"], context)
+        night: nightSnow(forecast["night"], context),
+        feelsAtSeven: wholeValue(forecast["feels_7am"], -80, 130)
     )
 }
 

@@ -38,6 +38,96 @@ extension MapLiveInput {
               let record = recordOf(chosen["row"], index: index, directory: directory, shown: nil, districtShown: nil) else {
             return nil
         }
+        guard let points = placesOf(numbers, directory: directory, districts: Array(repeating: -1, count: directory.schools)) else {
+            return nil
+        }
+        return MapLiveInput(
+            closings: parseClosings(closings),
+            predictions: parsePredictions(fields["predictions"]),
+            points: points,
+            record: record,
+            zone: Data(zone.utf8),
+            now: now,
+            online: true,
+            heldMs: 0
+        )
+    }
+
+    /// The same map with no home school, as after "Not now" on Pick.
+    public var ofTheCountry: MapLiveInput {
+        return MapLiveInput(closings: closings, predictions: predictions, points: points, record: nil,
+                            zone: Data((viewerZone ?? "").utf8), now: now, online: true, heldMs: 0)
+    }
+
+    /// That map with nothing on it and why: with the phone `online`, the files could not be reached; with it not, nothing
+    /// was ever read, or the closings file `kept` from before was.
+    public func unread(online: Bool, kept: Bool = false) -> MapLiveInput {
+        return MapLiveInput(closings: kept ? closings : nil, predictions: kept ? predictions : nil, points: nil, record: nil,
+                            zone: Data((viewerZone ?? "").utf8), now: now, online: online, heldMs: 0, settled: true, isCut: true)
+    }
+
+    /// Tomorrow's chances round the same storm, made up from the places alone: as high as 88% in its middle, and lower with
+    /// the way from there; the evening before the storm's lights, with nothing posted yet.
+    public var ofTomorrowsChances: MapLiveInput? {
+        guard let held = points, let read = closings, let today = localDay(now, viewerZone ?? String()), let tomorrow = siteNextDay(today) else {
+            return nil
+        }
+        let outlooks = (0...99).map { percent -> Forecast in
+            percent == 0 ? Forecast.noThreat(raw: JSONValue.null)
+                : Forecast.forecast(DayForecast(noSchool: Double(percent) / 100, delay: 0, reasons: [], busesAt: nil, raw: JSONValue.null))
+        }
+        let schools = (0..<held.count).compactMap { index -> SchoolForecast? in
+            guard let place = held.place(of: index) else {
+                return nil
+            }
+            // Longer from west to east, as a front lies.
+            let east = (place.lon + 84.6) / 5.2
+            let north = (place.lat - 42.4) / 1.9
+            let percent = Int(max(0, 88 * exp(-(east * east + north * north))))
+            return SchoolForecast(school: index, zone: 0, days: [0, percent])
+        }
+        let file = PredictionsFile(
+            generatedAt: read.generatedAt, generatedAtMs: read.generatedAtMs, directory: held.directory, days: [today, tomorrow],
+            districts: [], schools: schools, outlooks: outlooks, zones: [viewerZone ?? String()], raw: JSONValue.null
+        )
+        return MapLiveInput(closings: nil, predictions: file, points: held, record: record, zone: Data((viewerZone ?? String()).utf8),
+                            now: now, online: true, heldMs: 0, settled: true)
+    }
+
+    /// The map behind a My School fixture: what the files of `input` put on it, with the schools at the
+    /// places of `town`, the bytes of a fixture such as tour-map-town.json. That is one JSON object with these
+    /// keys, every school of it made up:
+    ///
+    ///   directory   the stamp of the My School fixture's files;
+    ///   places      every school's longitude and latitude, as above;
+    ///   districts   every school's district, by its position, or -1 for none.
+    ///
+    /// nil where the town does not read, or is of another directory than the page's school.
+    public static func around(_ input: MySchoolInput, town: Data) -> MapLiveInput? {
+        guard let fields = JSONValue.read(town)?.fields,
+              let directory = parseStamp(fields["directory"]), sameStamp(directory, input.record.directory),
+              let numbers = fields["places"]?.items, numbers.count == 2 * directory.schools,
+              let listed = fields["districts"]?.items, listed.count == directory.schools else {
+            return nil
+        }
+        let districts = listed.compactMap { $0.numeric.flatMap { Int32(exactly: $0) } }
+        guard districts.count == listed.count, let points = placesOf(numbers, directory: directory, districts: districts) else {
+            return nil
+        }
+        return MapLiveInput(
+            closings: input.closings,
+            predictions: input.predictions,
+            points: points,
+            record: input.record,
+            zone: Data((input.viewerZone ?? "").utf8),
+            now: input.now,
+            online: true,
+            heldMs: 0
+        )
+    }
+
+    /// The schools' places from their longitudes and latitudes in turn, whole millionths of a degree.
+    static func placesOf(_ numbers: [JSONValue], directory: DirectoryStamp, districts: [Int32]) -> SchoolPoints? {
         var longitudes: [Int32] = []
         var latitudes: [Int32] = []
         for (at, number) in numbers.enumerated() {
@@ -50,21 +140,6 @@ extension MapLiveInput {
                 latitudes.append(whole)
             }
         }
-        let points = SchoolPoints(
-            directory: directory,
-            longitudes: longitudes,
-            latitudes: latitudes,
-            districts: Array(repeating: -1, count: longitudes.count)
-        )
-        return MapLiveInput(
-            closings: parseClosings(closings),
-            predictions: parsePredictions(fields["predictions"]),
-            points: points,
-            record: record,
-            zone: Data(zone.utf8),
-            now: now,
-            online: true,
-            heldMs: 0
-        )
+        return SchoolPoints(directory: directory, longitudes: longitudes, latitudes: latitudes, districts: districts)
     }
 }

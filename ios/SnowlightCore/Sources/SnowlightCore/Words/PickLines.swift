@@ -76,6 +76,11 @@ enum PickLines {
         return joined([number(count), AppWords.of, number(SavedSchools.most)])
     }
 
+    /// "Clear Recently searched": what VoiceOver says of a button that is only "Clear" beside its heading.
+    static func clears(_ heading: ShownText) -> ShownText {
+        return joined([AppWords.clear, heading])
+    }
+
     /// "3 left": how many more schools can be saved.
     static func left(_ count: Int) -> ShownText {
         return joined([number(count), AppWords.left])
@@ -102,6 +107,11 @@ enum PickLines {
     /// A small whole number (at most two digits here, so no mark between thousands).
     private static func number(_ value: Int) -> ShownText {
         return ShownText(String(value))
+    }
+
+    /// "Synthetic Middle School, Tarnby, MO", a line of the widget's editor where another school has the same name.
+    static func chosen(_ name: ShownText, _ place: ShownText) -> ShownText {
+        return ShownText(name.drawnString + ", " + place.drawnString)
     }
 
     private static func joined(_ pieces: [ShownText]) -> ShownText {

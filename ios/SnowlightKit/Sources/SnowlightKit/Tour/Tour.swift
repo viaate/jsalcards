@@ -37,21 +37,31 @@
 //                                 closings file just taken (D6, its update line); or what the
 //                                 phone keeps (lead ruling R39): named, the first reads on
 //                                 their way with the school's record had, or kept, no network
-//                                 and the page told from the phone's copies. Without it
+//                                 and the page told from the phone's copies; or slow, the first
+//                                 reads on their way for longer than 8 seconds; or cut, no
+//                                 network and copies that say nothing of the day: the name, D5's
+//                                 line and when Snowlight last got through. Without it
 //                                 the fixture is handed as it is: settled, no update line
 //     -tour.pick <state>          the Pick screen over the tabs: found, a name typed and the
-//                                 first school found picked, over the made-up list of schools,
-//                                 or first, as the app first opens, with nothing typed
-//                                 (TourPick.swift); no other tour launch shows it, but
-//                                 -tour.schools none
-//     -tour.schools <state>       schools saved in a store of the tour's own, none, two, lost, five or
+//                                 first school found picked, over the made-up list of schools;
+//                                 town, the same with a town typed, whose list goes on to the
+//                                 schools near it and has no count; or first, as the app first
+//                                 opens, with nothing typed (TourPick.swift); no other tour
+//                                 launch shows it, but -tour.schools none
+//     -tour.schools <state>       schools saved in a store of the tour's own, none, later, two, lost, five or
 //                                 storm, and Pick and Search over the made-up list
-//                                 (TourSchools.swift): the UI tests on them, one picture of Settings,
+//                                 (TourSchools.swift): the UI tests on them, two pictures of Settings,
 //                                 and with storm the pictures of the Map tab's sheet (TourDays.swift)
+//     -tour.weather shown         with -tour.schools storm: the weather outside those schools (TourDays.swift)
+//     -tour.alerts <state>, -tour.storm <state>, -tour.notice <kind>
+//                                 the switch for alerts, a storm card and an alert (TourAlerts.swift)
+//     -tour.recent shown          with -tour.schools: schools were opened from Search before (TourSchools.swift)
 //     -tour.page <fixture>        the page of any school open over the screen named, from a My School
 //                                 fixture (TourDays.swift); over -tour.fixture, once the app is back
 //     -tour.find found            with -tour.screen search only: the same name typed in Search
 //                                 and the schools found (TourPick.swift)
+//     -tour.shared story          with -tour.fixture only: the share card of that page alone, story or post (TourShare.swift)
+//     -tour.picture made          the school shown has a person's own picture, a made-up one (TourShare.swift)
 //     -tour.why open              with -tour.fixture only: open the chance's Why page
 //                                 (Tour/TourChance.swift)
 //     -tour.room open             the app laid out in the open iPhone Duo's room on this phone
@@ -67,6 +77,14 @@
 //                                 the key, the pill and the buttons (Tour/TourMap.swift); with
 //                                 -tour.room open and no camera: make the map behind Pick or
 //                                 Search instead, the whole country with the same lights
+//     -tour.lights quiet          the same on a day with no school lit
+//     -tour.lights chance         the map of tomorrow's chances round the same storm
+//     -tour.lights country        with -tour.camera: the same storm with no home school, as after "Not now"
+//     -tour.lights offline        with -tour.camera: no light, and the line that says why; offline with
+//                                 nothing ever read, updated with a file from before, unreached online
+//     -tour.lights town           with -tour.fixture and no camera: make the map behind My School's
+//                                 panel, a made-up town round the fixture's school (Tour/TourMap.swift);
+//                                 with -tour.screen callit and -tour.callit town: behind Call it's
 //     -tour.camera state          the same, then set by the tour to zoom 6 with Kansas's
 //                                 own state-name point at the middle of the area between
 //                                 the Map tab's insets (M3 2.3: the picture that proves the
@@ -76,7 +94,10 @@
 //                                 bar's own selection: the one view the host makes is shown
 //                                 in the Map tab's page (M3 2.4 item 2, lead ruling MV-1)
 //     -tour.callit <state>        with -tour.screen callit only: the Call it game on a made-up
-//                                 book and fixture (TourCallIt.swift): picked or waits
+//                                 book and fixture (TourCallIt.swift): free, unpicked, sure, picked, chosen, on, sold,
+//                                 won, closed, waits, told, asks, first or town
+//     -tour.friends <state>       with a state of -tour.callit, or on Settings: a made-up group of friends (TourFriends.swift):
+//                                 before, looked, told, ten, make, ready or join
 //     -tour.install ends          Settings says when this copy of the app stops opening, a made-up
 //                                 end (TourInstall.swift); no other launch of the tour has one
 //     -tour.measure parse         with -tour.screen myschool only, and no fixture, camera,
@@ -86,8 +107,8 @@
 //                                 words (route step 3, LR-3; TourMeasure.swift)
 //
 // Only a launch with -tour.camera or -tour.thenTab map makes the Map tab's map view, and only one
-// with -tour.lights in the open Duo's room the one behind the panels (M3 MC-B15): every other
-// launch shows the Map tab as M0a's plain tab, with no map in it, and the panels over plain ground.
+// with -tour.lights and no camera the one behind the panels (M3 MC-B15): every other
+// launch shows the Map tab with no map in it (Shell/NoSchoolTab.swift, or the plain tab with a school saved), and the panels over plain ground.
 //
 // On such a launch the app:
 //
@@ -199,17 +220,23 @@ struct TourPlan: Sendable {
     let camera: TourCamera?
     /// The tab to select in code after the first frame, or nil (-tour.thenTab).
     let thenTab: ScreenID?
-    /// True when the launch makes the map behind Pick or Search, the whole country with the
-    /// tour's lights, in the open Duo's room (-tour.lights with -tour.room open).
+    /// True when the launch makes the map behind the panels: behind Pick or Search, the whole country
+    /// with the tour's lights, in the open Duo's room (-tour.lights with -tour.room open), or behind My
+    /// School drawn from a fixture, the made-up town round the school (-tour.lights town).
     let behindPanel: Bool
     /// True when the launch measures the read of a predictions file of today's size in
     /// place of writing the screen's words (-tour.measure parse).
     let measures: Bool
 
     /// True when the launch makes a map view (M3 MC-B15): it names a camera, asks to switch to
-    /// the Map tab, or asks for the country behind a panel.
+    /// the Map tab, or asks for the map behind a panel.
     var makesMap: Bool {
         camera != nil || thenTab == ScreenID.map || behindPanel
+    }
+
+    /// True when that map is the made-up town behind My School.
+    var showsTown: Bool {
+        behindPanel && fixture != nil
     }
 
     /// The screen of the shell to open on, or nil when the launch shows the probe.
@@ -254,8 +281,9 @@ struct TourPlan: Sendable {
         }
         var fixture: TourFixture?
         if let fixtureName = defaults.string(forKey: "tour.fixture") {
-            guard screenName == "myschool" else {
-                Tour.note("tour.fixture is read only with the screen myschool, not " + screenName)
+            let isTown = screenName == "callit" && defaults.string(forKey: "tour.lights") == "town"
+            guard screenName == "myschool" || isTown else {
+                Tour.note("tour.fixture is read only with the screen myschool, or callit over the town, not " + screenName)
                 return nil
             }
             guard TourPlan.isPlainName(fixtureName) else {
@@ -279,6 +307,10 @@ struct TourPlan: Sendable {
                     read = TourRead.named
                 case "kept":
                     read = TourRead.kept
+                case "slow":
+                    read = TourRead.slow
+                case "cut":
+                    read = TourRead.cut
                 default:
                     Tour.note("there is no tour read named " + readName)
                     return nil
@@ -296,8 +328,9 @@ struct TourPlan: Sendable {
         }
         var camera: TourCamera?
         if let cameraName = defaults.string(forKey: "tour.camera") {
-            guard screenName == "map" else {
-                Tour.note("tour.camera is read only with the screen map, not " + screenName)
+            // With the schools of a UI test the app may start on another screen, and go to the map from there.
+            guard screenName == "map" || (screenName == "myschool" && defaults.string(forKey: "tour.schools") != nil && fixture == nil) else {
+                Tour.note("tour.camera is read only with the screen map, or myschool with tour.schools and no fixture, not " + screenName)
                 return nil
             }
             switch cameraName {
@@ -325,8 +358,10 @@ struct TourPlan: Sendable {
         var behindPanel = false
         if defaults.string(forKey: "tour.lights") != nil && camera == nil {
             let isPick = defaults.string(forKey: "tour.pick") != nil
-            guard defaults.string(forKey: "tour.room") == "open", thenTab == nil, screenName == "search" || isPick else {
-                Tour.note("tour.lights is read only with tour.camera, or in the open Duo's room on Pick or Search")
+            let isCountry = defaults.string(forKey: "tour.room") == "open" && (screenName == "search" || isPick)
+            let isTown = defaults.string(forKey: "tour.lights") == "town" && fixture != nil
+            guard thenTab == nil, isCountry || isTown else {
+                Tour.note("tour.lights is read only with tour.camera, in the open Duo's room on Pick or Search, or as town with a fixture")
                 return nil
             }
             behindPanel = true
@@ -472,6 +507,10 @@ enum TourRead: Sendable {
     case named
     /// No network, the page told from the phone's copies (R39).
     case kept
+    /// The first reads on their way for longer than 8 seconds.
+    case slow
+    /// No network, and the phone's copies say nothing of the school's day.
+    case cut
 }
 
 /// A My School fixture a launch names, the viewer's zone the launch gives for it, and where
@@ -502,9 +541,9 @@ struct TourFixture: Sendable {
             return decoded.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
         case .some(.live):
             return decoded.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0))
-        case .some(.named):
+        case .some(.named), .some(.slow):
             return decoded.reading(LiveReads(settled: false, online: true, closingsHeldMs: 0))
-        case .some(.kept):
+        case .some(.kept), .some(.cut):
             return decoded.reading(LiveReads(settled: true, online: false, closingsHeldMs: 0))
         }
     }
@@ -514,10 +553,18 @@ struct TourFixture: Sendable {
         guard let input = self.input else {
             return nil
         }
-        if case .some(.named) = read {
+        switch read {
+        case .some(.named):
             return waitingModel(input, settled: false)
+        case .some(.unreached):
+            return waitingModel(input, named: false, settled: true)
+        case .some(.slow):
+            return waitingModel(input, named: false, settled: false, isSlow: true)
+        case .some(.cut):
+            return waitingModel(input, settled: true)
+        case .none, .some(.loading), .some(.live), .some(.kept):
+            return mySchoolModel(input)
         }
-        return mySchoolModel(input)
     }
 
     /// The words of a note that name the viewer's zone the launch gave, or none, and where
@@ -540,6 +587,10 @@ struct TourFixture: Sendable {
             note += ", its first reads on their way and its record kept"
         case .some(.kept):
             note += ", its files kept and no network"
+        case .some(.slow):
+            note += ", its first reads on their way for long"
+        case .some(.cut):
+            note += ", its files kept with nothing of the day to say, and no network"
         }
         return note
     }
@@ -575,12 +626,18 @@ struct TourStage: ViewModifier {
                         .frame(width: 0, height: 0)
                 }
             }
+            .overlay {
+                if let shape = Tour.cardShape {
+                    TourShare(shape: shape)
+                }
+            }
             .environment(\.placeholderGround, TourPlan.ofThisLaunch?.proofGround == true ? Token.chance : Token.page)
             .onAppear {
                 guard let plan = TourPlan.ofThisLaunch, Tour.begin() else {
                     return
                 }
                 UIView.setAnimationsEnabled(false)
+                Tour.addPicture()
                 Tour.note("showing " + plan.screenName + " for the picture " + plan.name)
                 let store = appearance
                 let layout = outside
@@ -654,6 +711,9 @@ enum Tour {
         }
         if let fixture = plan.fixture {
             Tour.note("read the My School fixture " + fixture.name + fixture.zoneNote + " for the picture " + plan.name)
+        }
+        Task { @MainActor in
+            TourAlerts.begin()
         }
         if plan.makesMap {
             // The map's files the tour hands the style, written at launch, before the map.
@@ -745,6 +805,69 @@ enum Tour {
         note("a panel let go: \(way) pt from where it was taken, \(speed) pt a second, \(stood) s after its last move")
     }
 
+    /// Writes that a touch on a panel began or ended, and where, or with no place that the system took it back; and
+    /// that its grabber heard a tap (Panel/PanelDrag.swift). Where a test's tap did nothing, these say whether the app
+    /// was told of it.
+    static func noteTouch(down: Bool, at place: CGPoint?, made: TimeInterval) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        let said: String = place.map { at in "\(at.x), \(at.y)" } ?? "no place: the system took it back"
+        note("a panel's touch: \(down ? "down" : "up") at \(said); \(late(made))")
+    }
+
+    /// How long after a finger's move the app heard of it: a busy app hears late, and of many at once.
+    private static func late(_ made: TimeInterval) -> String {
+        "heard \(Int((ProcessInfo.processInfo.systemUptime - made) * 1000)) ms late"
+    }
+
+    /// The same for a map (Map/MapTaps.swift): a finger down on it, and what its drag came to there: that it
+    /// was taken for one, how many moves the app heard of, and that it is over.
+    static func noteMapTouch(at place: CGPoint, made: TimeInterval) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        mapMoves = 0
+        note("a map's touch: down at \(place.x), \(place.y); \(late(made))")
+    }
+
+    private static var mapMoves = 0
+
+    static func noteMapDrag(_ pan: UIPanGestureRecognizer) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        let at: CGPoint = pan.location(in: nil)
+        switch pan.state {
+        case UIGestureRecognizer.State.began:
+            note("a map's touch: a drag, from \(at.x), \(at.y)")
+        case UIGestureRecognizer.State.changed:
+            mapMoves += 1
+        case UIGestureRecognizer.State.ended, UIGestureRecognizer.State.cancelled:
+            let speed: CGPoint = pan.velocity(in: nil)
+            let end: String = pan.state == UIGestureRecognizer.State.ended ? "let go" : "taken back by the system"
+            note("a map's touch: the drag was \(end) at \(at.x), \(at.y), after \(mapMoves) moves, at \(Int(speed.x)), \(Int(speed.y)) points a second")
+        default:
+            note("a map's touch: the drag came to state \(pan.state.rawValue)")
+        }
+    }
+
+    /// Where the Map tab's map came to rest, whether a hand had moved it, and whether the whole country is in
+    /// view there (Map/MapHost.swift).
+    static func noteMapRest(_ map: MLNMapView, byHand: Bool, isWhole: Bool) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        note("the map rests: " + cameraLine(map) + "; by a hand: \(byHand); the whole country in view: \(isWhole)")
+    }
+
+    static func noteGrabberTap(lowers: Bool, isHeld: Bool) {
+        guard TourPlan.ofThisLaunch != nil else {
+            return
+        }
+        note("a panel's touch: a tap on the grabber, which \(lowers ? "lowers" : "raises") it; held by a finger: \(isHeld)")
+    }
+
     /// Writes where the whole country stands beside a panel, in points (Pick/CountryMap.swift).
     static func noteCountry(_ place: CountryPlace) {
         guard TourPlan.ofThisLaunch != nil else {
@@ -787,14 +910,19 @@ enum Tour {
             Tour.write(shownTexts(in: PickModel(Tour.pickState)).map { $0.drawnString }, for: plan)
             return
         }
+        // The share card of a fixture's page (-tour.shared, TourShare.swift): its own lines.
+        if let lines = Tour.cardWords {
+            Tour.write(lines, for: plan)
+            return
+        }
         // The My School screen drawn from a fixture: the model the root view draws.
-        if screen == ScreenID.mySchool, let school = Tour.school {
-            Tour.write(shownTexts(in: school).map { $0.drawnString } + MainActor.assumeIsolated { Tour.otherDayLines }, for: plan)
+        if screen == ScreenID.mySchool, let lines = Tour.schoolLines {
+            Tour.write(lines, for: plan)
             return
         }
         // The Call it screen on a launch that asks for the game.
-        if screen == ScreenID.callIt, let game = TourCallIt.game?.model {
-            Tour.write(shownTexts(in: game).map { $0.drawnString }, for: plan)
+        if screen == ScreenID.callIt, TourCallIt.game != nil, let lines = MainActor.assumeIsolated({ TourCallIt.lines }) {
+            Tour.write(lines, for: plan)
             return
         }
         // The same model the root view draws: with the Outside screen row only on a phone
@@ -807,7 +935,22 @@ enum Tour {
             let foot: SettingsFoot = MainActor.assumeIsolated { ThisInstall.shared.foot }
             texts += shownTexts(in: foot)
         }
-        Tour.write(texts.map { $0.drawnString }, for: plan)
+        let search: [String] = MainActor.assumeIsolated { Tour.searchLines }
+        let friends: [String] = screen == ScreenID.settings ? MainActor.assumeIsolated { TourFriends.section } : []
+        Tour.write(texts.map { $0.drawnString } + search + friends, for: plan)
+    }
+
+    /// The words of My School drawn from a fixture, on the main thread: the page's, those of its card of
+    /// the schools around, and the other saved schools' days; nil on a launch that names no fixture.
+    private static var schoolLines: [String]? {
+        guard let school = Tour.school else {
+            return nil
+        }
+        var shown: [ShownText] = shownTexts(in: school)
+        if let around = Tour.around {
+            shown += shownTexts(in: around)
+        }
+        return shown.map { $0.drawnString } + MainActor.assumeIsolated { Tour.otherDayLines }
     }
 
     /// Writes the words file of a picture, Documents/tour/<picture>.txt.
@@ -876,8 +1019,9 @@ enum Tour {
 
     /// The addresses the style's placeholders are replaced with on a tour launch (M3 2.2 rows
     /// 3 and 5, 5.1): the tour's school archive, written once from TourFixtures.swift into the
-    /// app's temporary folder, and its street-tile folder there (empty in M3 part 1, whose
-    /// cameras are all below the street tiles' zoom 7), both as file:// URLs.
+    /// app's temporary folder, and its street-tile folder there, which holds the made-up town's four
+    /// tiles (TourMap.swift) and no other: every other camera is below the street tiles' zoom 7 or far
+    /// from there. Both as file:// URLs.
     static let mapSources: MapSources = {
         let files = FileManager.default
         let tiles = files.temporaryDirectory
@@ -893,6 +1037,7 @@ enum Tour {
             } else {
                 Tour.note("there is no tour fixture tiles/tour-map-schools.pmtiles")
             }
+            try Tour.writeTown(in: streets)
         } catch {
             Tour.note("the tour's map files could not be written: " + String(describing: error))
         }
@@ -983,6 +1128,10 @@ enum Tour {
         note("made the map view (" + String(mapViewsMade) + " made on this launch)")
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(Tour.mapLimit)) {
             if !Tour.mapWritten {
+                // This word itself is due at the limit. Late, it tells that the app had no turn on its main
+                // thread meanwhile, so that the Mac stood still and the map had not the whole limit to draw in.
+                let late: TimeInterval = ProcessInfo.processInfo.systemUptime - Tour.mapMadeAt - TimeInterval(Tour.mapLimit)
+                Tour.note("the limit's end was heard " + String(format: "%.1f", late) + " s late")
                 Tour.note("the map did not render in full and go idle within " + String(Tour.mapLimit) + " s")
             }
             Tour.finishMap(idle: false)
@@ -1110,6 +1259,15 @@ enum Tour {
             seconds = at - mapMadeAt
         }
         writeMapFacts(mapFactLines(idle: idle, seconds: seconds), for: plan)
+        // The words over the made-up town are the page's own: Call it's with the game, or My School's.
+        if plan.showsTown, plan.screen == ScreenID.callIt, let lines = MainActor.assumeIsolated({ TourCallIt.lines }) {
+            write(lines, for: plan)
+            return
+        }
+        if plan.showsTown, let lines = Tour.schoolLines {
+            write(lines, for: plan)
+            return
+        }
         // The words behind a panel: the page's own model, what is found in it, and the live map's.
         if plan.behindPanel {
             write(countryLines(for: plan), for: plan)
@@ -1146,10 +1304,12 @@ enum Tour {
             shown += shownTexts(in: ShellModel(appearance: store.choice).screen(screen))
             shown += shownTexts(in: PickResults(Tour.findState))
         }
+        var lines: [String] = shown.map { $0.drawnString }
+        lines += MainActor.assumeIsolated { Tour.searchLines }
         if let live = Tour.mapLights {
-            shown += shownTexts(in: live)
+            lines += shownTexts(in: live).map { $0.drawnString }
         }
-        return shown.map { $0.drawnString }
+        return lines
     }
 
     /// A log level's name in the facts file.

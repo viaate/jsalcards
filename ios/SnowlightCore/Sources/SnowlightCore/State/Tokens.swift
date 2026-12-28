@@ -346,3 +346,19 @@ public enum Tokens {
         }
     }
 }
+
+/// The lights of the Home Screen's widget, the night map: the deep color round each light, under the token's own bright
+/// one, and the grays of what is not lit. One look, for its ground is black in every one.
+public enum NightInk {
+    public static let deepClosed: TokenColor = TokenColor(0x2896EB)
+    public static let deepDelayed: TokenColor = TokenColor(0xE68214)
+    public static let deepRemote: TokenColor = TokenColor(0x7B5CF0)
+    public static let deepEarly: TokenColor = TokenColor(0x1F9A63)
+    public static let deepChance: TokenColor = TokenColor(0x18B29C)
+    /// A lit school's middle.
+    public static let core: TokenColor = TokenColor(0xF2F9FF)
+    /// A school with nothing posted, and the word and the mark of what is too old.
+    public static let dot: TokenColor = TokenColor(0xDEE2EA)
+    public static let gone: TokenColor = TokenColor(0xA8ABB5)
+    public static let oldWord: TokenColor = TokenColor(0xBEC1CA)
+}

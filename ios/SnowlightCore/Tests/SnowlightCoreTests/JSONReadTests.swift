@@ -73,7 +73,11 @@ final class JSONReadTests: XCTestCase {
             let made = try XCTUnwrap(parseShard(JSONValue.read(data)), path)
             XCTAssertEqual(made, parseShard(JSONDecoderRead.read(data)), path)
         }
-        for path in tour where path != "tour/tour-map-lights.json" && path != "tour/tour-map-shard.json" {
+        // A group of friends (Tour/TourFriends.swift) is no school's file: each is read as the book it is.
+        for path in tour where path.hasPrefix("tour/tour-friends-") {
+            XCTAssertNotNil(FriendsBook.decode(try FixtureFile.data(path)), path)
+        }
+        for path in tour where !path.hasPrefix("tour/tour-map-") && !path.hasPrefix("tour/tour-friends-") {
             let data = try FixtureFile.data(path)
             let made = try XCTUnwrap(MySchoolInput.decode(data, viewerZone: nil), path)
             let judged = try XCTUnwrap(MySchoolInput.decode(read: JSONDecoderRead.read(data), viewerZone: nil), path)

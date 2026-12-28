@@ -21,7 +21,7 @@ final class MapTapTests: XCTestCase {
             },
             pill: nil,
             key: MapLive.empty.key,
-            school: home.map { MapLive.School(index: $0.0, place: $0.1, status: nil) },
+            school: home.map { MapLive.School(id: "999999000001", index: $0.0, place: $0.1, status: nil) },
             directory: directory ?? stamp,
             nextChange: nil
         )
@@ -427,7 +427,7 @@ final class MapTapTests: XCTestCase {
     /// The card says what My School leads with, for every fixture of the tour.
     func testTheCardSaysWhatMySchoolLeadsWith() throws {
         var kinds: Set<String> = []
-        for path in try FixtureFiles.paths(under: "tour") where !path.hasPrefix("tour/tour-map-") {
+        for path in try FixtureFiles.paths(under: "tour") where !path.hasPrefix("tour/tour-map-") && !path.hasPrefix("tour/tour-friends-") {
             let input = try XCTUnwrap(MySchoolInput.decode(try FixtureFile.data(path), viewerZone: nil), path)
             let zone = Data((input.viewerZone ?? "").utf8)
             let card = mapCard(input.record, at: middle, MapCardInput(

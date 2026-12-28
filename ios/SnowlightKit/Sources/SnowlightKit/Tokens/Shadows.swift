@@ -10,11 +10,6 @@ import SwiftUI
 import UIKit
 
 extension Color {
-    /// One of the draft's literal colors, in one look: a color that never changes.
-    static func fixed(_ color: TokenColor) -> Color {
-        Color(uiColor: UIColor.fixed(color))
-    }
-
     /// Two of the draft's literal colors, one for each look, as a color that follows the
     /// look of the window it is drawn in, as a token does.
     static func following(light: TokenColor, dark: TokenColor) -> Color {
