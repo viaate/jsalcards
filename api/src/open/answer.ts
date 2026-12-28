@@ -85,16 +85,21 @@ function walk(
   each: (run: number, position: number, row: number, shift: number) => void,
 ): void {
   const { gaps, statuses } = day;
+  const rows = gaps.length;
   let run = 0;
   let position = -1;
   let shifted = 0;
-  for (let row = 0; row < gaps.length; row++) {
+  let start = from[0] ?? Infinity;
+  for (let row = 0; row < rows; row++) {
     position += gaps[row]! + 1;
     const status = statuses[row];
     const shift = status === 1 || status === 3 ? shifted++ : -1;
+    // Most rows are of other states: one comparison and on.
+    if (position < start) continue;
     while (run < to.length && to[run]! <= position) run++;
     if (run === to.length) return;
-    if (from[run]! <= position) each(run, position, row, shift);
+    start = from[run]!;
+    if (start <= position) each(run, position, row, shift);
   }
 }
 

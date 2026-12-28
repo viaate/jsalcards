@@ -262,7 +262,7 @@ describe('the answers', () => {
       ],
     };
     const failing: Record<string, World['host']['closings']> = {
-      too_many_today: ' '.repeat(98_305),
+      too_many_today: ' '.repeat(81_921),
       updating: closings(READ, SNOW, { ...STAMP, generated_on: '2026-12-01' }),
       no_fresh_data: closings('2027-01-12T08:00:41Z', SNOW),
       try_again: 502,
@@ -664,16 +664,16 @@ describe('the closings', () => {
     }
   });
 
-  it('are as large as fits: a state up to 98,304 bytes, a school up to 196,608', async () => {
+  it('are as large as fits: a state up to 81,920 bytes, a school up to 196,608', async () => {
     const at = ms('2027-02-06T15:00:00Z');
     const text = JSON.stringify(closings(quiet.generated(at), {}));
     const sized = (bytes: number) => text + ' '.repeat(bytes - text.length);
     let now = at;
     const who = await world.asker(at);
     for (const [bytes, question, status] of [
-      [98_304, 'state=mi', 200],
-      [98_305, 'state=mi', 503],
-      [98_305, `school=${PINE[0]}`, 200],
+      [81_920, 'state=mi', 200],
+      [81_921, 'state=mi', 503],
+      [81_921, `school=${PINE[0]}`, 200],
       [196_608, 'district=2699990', 200],
       [196_609, 'district=2699990', 503],
       [196_609, 'state=mi', 503],
