@@ -2269,7 +2269,7 @@ const FAMILIES = [
         litRadius: (zoom) => sizeAt(TAP_LIGHT, zoom),
         schoolDotRadius: (zoom) => sizeAt(TAP_DOT, zoom),
         schoolDotOpacity: (zoom) => (zoom >= TAP_DOT[0][0] ? 1 : 0),
-        // The app draws no dust, and no school's name.
+        // The app takes no tap on the dust, the faint dots further out than the archive's, and draws no school's name.
         schoolDustOpacity: () => 0,
         schoolNameOpacity: () => 0,
       };

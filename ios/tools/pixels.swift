@@ -58,8 +58,9 @@
 //       - light-map-lights and dark-map-lights (R36): the lights of a made-up storm, the key,
 //         the pill and the buttons over the national view; one point, the core of the chosen
 //         school's marker, in the look's closed color.
-//       - light-map-dots and dark-map-dots: every school a dot on a quiet day (Map/SchoolDots.swift), over the same
-//         view: some dot in a box inside Colorado, clear of its borders, and the ground of the Atlantic beside.
+//       - light-map-dots and dark-map-dots: a quiet day with every school of a made-up country on the map
+//         (Map/SchoolDots.swift), over the same view, where none is a dot: bare land in all of two boxes inside Colorado
+//         and Texas, clear of their borders; the ground of the Atlantic; and a state's line and the nation's.
 //       - dark-map-archive: the dots of a school archive read over the network (tools/archive.sh), at zoom 10: the one
 //         in the middle of the free part, in the dots' own color, and the ground beside it.
 //       - light-map-saved and dark-map-saved (lead R39): the saved schools' days in the panel over the same
@@ -238,6 +239,8 @@ enum Wanted {
     /// `mapBg`, the map's ground: CSS:50, :102.
     static let mapBgLight = Shade(red: 0xe6, green: 0xeb, blue: 0xf2)
     static let mapBgDark = Shade(red: 0x00, green: 0x00, blue: 0x00)
+    /// The light map's land at the national view: light.json's `us-land`.
+    static let mapLandLight = Shade(red: 0xee, green: 0xf0, blue: 0xf2)
     /// The closed marker's core: `closed` by day (CSS:234), #7fd4ff at night (CSS:230).
     static let markerLight = Shade(red: 0x1d, green: 0x9b, blue: 0xe6)
     static let markerDark = Shade(red: 0x7f, green: 0xd4, blue: 0xff)
@@ -1634,12 +1637,17 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
         points.append(NamedPoint(x: 70, y: 45, expect: .near(closed, 12), what: "the chosen school's marker, its core in the closed color " + closed.hex, judged: placesMeasuredHere))
     }
     if picture == "light-map-dots" || picture == "dark-map-dots" {
-        // Colorado lies from x 27% to 39% and y 46% to 50% in the home view above; its dots are the made-up schools of
-        // tools/make-tour-schools.mjs, the city's in the middle. No light and no line of the map is in the box.
+        // Colorado lies from x 27% to 39% and y 46% to 50% in the home view above, and the box in Texas from Dallas to
+        // the coast's cities. Of the made-up schools of tools/make-tour-schools.mjs 637 are in the one and 1,296 in the
+        // other (SchoolDotsTests), and no light and no line of the map: with a dot for each,
+        // at least 690 and 1,455 pixels there are 30 or more from the land. The site draws none so far out (dots.ts).
         let ground = picture == "light-map-dots" ? Wanted.mapBgLight : Wanted.mapGroundDark
-        points.append(NamedPoint(x: 32, y: 46, expect: .awayFrom(ground, 60), what: "the schools of the country, its dots: one somewhere in the box to x 37%, 48%", judged: placesMeasuredHere,
-                                 runTo: 48, run: .someAwayFrom(ground, 60), runAcrossTo: 37))
-        points.append(NamedPoint(x: 91, y: 52, expect: .near(ground, 8), what: "no school in the Atlantic: the map's ground " + ground.hex, judged: placesMeasuredHere))
+        let land = picture == "light-map-dots" ? Wanted.mapLandLight : Wanted.mapGroundDark
+        points.append(NamedPoint(x: 28, y: 46, expect: .near(land, 2), what: "no school of Colorado is a dot: the land " + land.hex + " in all of the box to x 38%, 49%", judged: placesMeasuredHere,
+                                 runTo: 49, run: .allNear(land, 2), runAcrossTo: 38))
+        points.append(NamedPoint(x: 42, y: 54, expect: .near(land, 2), what: "no school of Texas is a dot: the land " + land.hex + " in all of the box to x 51%, 57%", judged: placesMeasuredHere,
+                                 runTo: 57, run: .allNear(land, 2), runAcrossTo: 51))
+        points.append(NamedPoint(x: 91, y: 52, expect: .near(ground, 8), what: "the Atlantic: the map's ground " + ground.hex, judged: placesMeasuredHere))
     }
     if picture == "dark-map-archive" {
         // The archive's own school in the middle of the free part, at 201, 426.5 pt, 2.4 in radius at zoom 10.
@@ -1829,7 +1837,8 @@ func settingsFootBoxes(for picture: String) -> [ShadeBox] {
     return boxes
 }
 
-/// The boxes of a picture: the national outline's on dark-map-national-quiet (M3 2.5), those at the foot of
+/// The boxes of a picture: the national outline's on dark-map-national-quiet (M3 2.5) and, with a state's line, on
+/// light-map-dots and dark-map-dots, those at the foot of
 /// Settings, and two of Pick's panel in the open Duo's room (`openPoints` says how the room is drawn).
 func shadeBoxes(for picture: String) -> [ShadeBox] {
     let parts = picture.split(separator: "-").map { String($0) }
@@ -1858,6 +1867,15 @@ func shadeBoxes(for picture: String) -> [ShadeBox] {
         // export-style.mjs pageHairline), opacity 1 below zoom 5.5, drawing only the
         // land-simple features.
         return [ShadeBox(what: "the national outline on the Rio Grande (us-outline-simple #8f8f8f, 0.6 pt): its farthest shade at least 24 from " + Wanted.mapGroundDark.hex, top: 518, bottom: 526, left: 174, right: 182, from: Wanted.mapGroundDark, least: 24)]
+    }
+    if picture == "light-map-dots" || picture == "dark-map-dots" {
+        // The same box of the nation's outline, and one of the line between Colorado and Kansas, at 157.7 pt: in the
+        // pictures of the quiet day before the map had dots, 134 and 68 from the land by day, 143 and 77 at night.
+        let land = picture == "light-map-dots" ? Wanted.mapLandLight : Wanted.mapGroundDark
+        return [
+            ShadeBox(what: "the nation's outline on the Rio Grande (us-outline-simple): its farthest shade at least 24 from the land", top: 518, bottom: 526, left: 174, right: 182, from: land, least: 24),
+            ShadeBox(what: "Colorado's line with Kansas (us-states-simple): its farthest shade at least 24 from the land", top: 416, bottom: 424, left: 154, right: 162, from: land, least: 24),
+        ]
     }
     return []
 }

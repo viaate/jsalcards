@@ -3,9 +3,9 @@ import Foundation
 // What a tap on the map does: it opens a school, or it zooms the map in toward several. The site's
 // rule, with the site's numbers (web/src/map/school-taps.ts `tapAction`, `drillView`).
 //
-// What the map shows of a school is its light, when it is lit, at every zoom, and its own dot from
-// zoom 9 on; the chosen school has its marker besides. A mark is in reach of a finger within 16
-// points of its edge. The lights are found from the data they are drawn from, as the site finds them,
+// What a tap can mean of a school is its light, when it is lit, at every zoom, and its own dot from
+// zoom 9 on (further out that is a small faint one, and from zoom 5 out none is drawn); the chosen
+// school has its marker besides. A mark is in reach of a finger within 16 points of its edge. The lights are found from the data they are drawn from, as the site finds them,
 // not by asking the engine what it has painted: four shapes hold them all, and a school's place in the
 // directory, by which every published file names it, comes with each. A school counts once, by its
 // nearest mark.
