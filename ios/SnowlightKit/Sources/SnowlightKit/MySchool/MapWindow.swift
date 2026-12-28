@@ -7,7 +7,7 @@
 //
 // It is the one full-bleed surface (R15 rule 2): it runs to every edge of the window,
 // under the status bar, the system's bars and, on the closed iPhone Duo, its side column
-// (M1 2.5, D2). A hand moves the live map as it does the Map tab's (Map/MapHost.swift): on the open Duo right
+// (M1 2.5, D2). A hand moves the live map (Map/MapHost.swift): on the open Duo right
 // here, and over a panel at the window's foot through that page's scroll (Map/MapPad.swift). The map then carries the
 // school's marker, its stem and its callout as they are drawn here, in the very frame (Map/MapCarried.swift), and one
 // round button takes it back. All but that button and the callout is hidden from VoiceOver (M1 6.1).
@@ -115,7 +115,7 @@ struct MapWindow: View {
                     // Whose streets these are, also over the country, before the school's place is known: a tap
                     // can zoom it in to them.
                     if !hasMore {
-                        UnderMapCard(page: MapHost.Place.panel) {
+                        UnderMapCard {
                             MapCreditLines()
                         }
                         .frame(
@@ -127,7 +127,7 @@ struct MapWindow: View {
                     }
                     if let host = mapBehind, !hasMore {
                         // The panel floats at the map's side: its lower edge is the window's own.
-                        UnderMapCard(page: MapHost.Place.panel) {
+                        UnderMapCard {
                             MapBackButton(
                                 host: host,
                                 place: place,
@@ -136,7 +136,7 @@ struct MapWindow: View {
                             )
                         }
                     }
-                    MapCardLayer(page: MapHost.Place.panel, place: card(in: window.size))
+                    MapCardLayer(place: card(in: window.size))
                 }
             }
         }

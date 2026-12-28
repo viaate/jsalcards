@@ -1,4 +1,4 @@
-// What the Map tab is made from (M3 SPEC r6 4.1), its first part: the resolved look's inputs
+// What the map is made from (M3 SPEC r6 4.1), its first part: the resolved look's inputs
 // (the appearance and the pairing, read through `mapLook(for:pairing:)`) and the window the map
 // is laid out in, with its insets. All passed in; nothing is read from the device (PLAN 2.1).
 // Part 2 adds the closings file, the directory, the zones, the two tables, the moment, the

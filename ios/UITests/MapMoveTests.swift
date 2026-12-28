@@ -219,6 +219,43 @@ final class MapMoveTests: XCTestCase {
         app.terminate()
     }
 
+    /// On the open Duo the app may take the map from a finger that is still on it, as a second finger does that opens Search. Once
+    /// the engine's gestures were switched off under a finger it never told of a move again: so the map is taken, given back,
+    /// and then moves and comes back as ever. My School starts anew, and its button back is always there; behind Call it the
+    /// map stays where it was left, and the button comes and goes.
+    @MainActor
+    func testTheMapTakenFromAFingerMovesAgain() throws {
+        for (screen, more, says) in [("myschool", [], nil), ("callit", ["-tour.callit", "picked"], "Synthetic Middle School B, 64%")] as [(String, [String], String?)] {
+            let app = start("ui-move-taken-" + screen, ["-tour.screen", screen, "-tour.room", "open", "-tour.row", "shown", "-tour.takes", "search"] + more)
+            let comes: Bool = says != nil
+            let callout = says.map { words in saying(words, in: app) } ?? self.callout(app)
+            XCTAssertTrue(callout.waitForExistence(timeout: 20), "\(screen): the map stands at the school")
+            let start: CGFloat = stillTop(callout)
+            let place = emptyWhenOpen(callout.frame)
+            let finger = spot(place, in: app)
+            finger.press(forDuration: 0.1, thenDragTo: finger.withOffset(CGVector(dx: -20, dy: 60)), withVelocity: XCUIGestureVelocity(40), thenHoldForDuration: 3)
+            XCTAssertTrue(callout.waitForExistence(timeout: 20), "\(screen): back there, the finger gone")
+            if comes {
+                XCTAssertGreaterThan(stillTop(callout) - start, 10, "\(screen): the map is where the finger left it")
+                back(app).tap()
+                goes(back(app), "\(screen): the button took it back, and is gone")
+            }
+            XCTAssertEqual(stillTop(callout), start, accuracy: 1, "\(screen): the map is at the school")
+
+            for turn in ["once", "twice"] {
+                drag(from: place, by: CGVector(dx: -20, dy: 60), in: app)
+                XCTAssertTrue(back(app).waitForExistence(timeout: 20), "\(screen): the button back is there, \(turn)")
+                XCTAssertGreaterThan(stillTop(callout) - start, 35, "\(screen): a finger moves it, \(turn)")
+                back(app).tap()
+                if comes {
+                    goes(back(app), "\(screen): and is gone, \(turn)")
+                }
+                XCTAssertEqual(stillTop(callout), start, accuracy: 1, "\(screen): and takes it back, \(turn)")
+            }
+            app.terminate()
+        }
+    }
+
     /// Whoever leaves My School finds its page up again and the map at the school. Behind Call it the same map is moved
     /// by the same finger, past a panel that stays, and is back by the same button.
     @MainActor
@@ -320,8 +357,8 @@ extension MapMoveTests {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(place)
     }
 
-    /// Slower than the 100 points a second from which the map glides on after the finger has gone, as the Map tab's
-    /// does: so it goes as far as the finger and no farther. That XCTest holds the finger before letting go does
+    /// Slower than the 100 points a second from which the map glides on after the finger has gone:
+    /// so it goes as far as the finger and no farther. That XCTest holds the finger before letting go does
     /// not take its speed away.
     @MainActor
     private func drag(from place: CGVector, by way: CGVector, in app: XCUIApplication) {

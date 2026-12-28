@@ -1,5 +1,4 @@
 My School
-Map
 Call it
 Settings
 Tuesday, January 12
@@ -14,4 +13,5 @@ Remote
 18
 Early
 14
+Pick your school
 Map of weather school closings

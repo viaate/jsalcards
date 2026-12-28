@@ -37,9 +37,8 @@ enum MapNames {
     static let streetTiles = "\"tiles\":[\"snowlight-tiles:/{z}/{x}/{y}\"]"
     static let streetAddress = "\"url\":\"https://tiles.openfreemap.org/planet\""
 
-    /// The lights' source, which the app fills, and the chosen school's (row 6).
+    /// The lights' source, which the app fills (row 6).
     static let lights = "lights"
-    static let chosenSchool = "chosen-school"
     /// The source of the ring round the school whose card is open, which the app fills too.
     static let tappedSchool = "tapped-school"
     /// Every school's dot (row 7): the source and its layer, both of this name, and the layer right over it.

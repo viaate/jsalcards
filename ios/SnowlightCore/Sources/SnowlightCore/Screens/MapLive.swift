@@ -2,7 +2,7 @@ import Foundation
 
 // What the live files put on the map: a light at every school that is closed, delayed, remote
 // or leaves early on the day its own clock shows, the key's counts of them, the day pill, and
-// the chosen school's place. The same model is drawn on the Map tab and behind My School.
+// the chosen school's place. The same model is drawn wherever the map is.
 //
 // The lights are the site's (web/src/data/closings.ts `lightAndSee`, `countStatuses`), so a
 // school's light here is always the big status of its My School page: its row on its map day
@@ -192,8 +192,7 @@ public struct MapLive: Equatable, Sendable {
 /// The words of the buttons over the map, the menu the first one opens and the credit the last one does. They are the
 /// same whatever the live files say.
 public struct MapControls: Equatable, Sendable {
-    /// The locate button's VoiceOver label: the site's `copy.map.locate`, or with no school on the map, when the
-    /// button goes back to the whole country, that.
+    /// The round button's VoiceOver label: back to the school, or with no school on the map to the whole country.
     public let locate: ShownText
     /// The credit button's VoiceOver label: the site's `copy.map.attribution`.
     public let creditButton: ShownText
@@ -217,8 +216,7 @@ public struct MapControls: Equatable, Sendable {
         return AppWords.roads
     }
 
-    public static let standard: MapControls = MapControls(locate: SiteWords.mapLocate, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
-    /// The same on the map behind My School and Call it, whose one button is there once a hand has moved it.
+    /// On the map behind My School and Call it.
     public static let behind: MapControls = MapControls(locate: AppWords.backToSchool, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)
     /// The same with no school on the map.
     public static let country: MapControls = MapControls(locate: AppWords.wholeCountry, creditButton: SiteWords.mapAttribution, credit: MapWords.credit)

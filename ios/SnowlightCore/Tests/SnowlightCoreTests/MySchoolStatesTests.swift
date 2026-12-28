@@ -186,7 +186,7 @@ final class MySchoolStatesTests: XCTestCase {
         return shownTexts(in: mySchoolModel(input)).map { $0.drawnString }
     }
 
-    private let tabs = ["My School", "Map", "Call it", "Settings"]
+    private let tabs = ["My School", "Call it", "Settings"]
     private let school = "Synthetic Middle School B"
     private let district = "Synthetic District One · Grades\u{00A0}6–8"
     private let season = ["This school year", "2 closed · 1 delayed ", "since Oct 27"]
@@ -205,7 +205,7 @@ final class MySchoolStatesTests: XCTestCase {
         // Its file has the closed day's snow, and the next day's cold and the run before; its sum is not
         // the chance's, so there is no why, and no reason in the card.
         let weather = ["6 to 9\u{00A0}in", "Snow forecast", "6 to 9 inches"]
-        XCTAssertEqual(try words("tour-beside"), Array(closed[..<9]) + weather + Array(closed[9...]) + [
+        XCTAssertEqual(try words("tour-beside"), Array(closed[..<8]) + weather + Array(closed[8...]) + [
             "41", "%", "Chance of no school Wednesday", "23% chance of a late start instead", "41%",
             "\u{2212}8°", "Cold at the bus stop", "8 degrees below zero", "Up from 30% last night", "Wednesday", "Chance of no school",
         ] + season)

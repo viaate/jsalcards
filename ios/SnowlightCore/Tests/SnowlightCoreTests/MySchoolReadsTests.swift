@@ -35,7 +35,7 @@ final class MySchoolReadsTests: XCTestCase {
         return shownTexts(in: model).map { $0.drawnString }
     }
 
-    private let tabs = ["My School", "Map", "Call it", "Settings"]
+    private let tabs = ["My School", "Call it", "Settings"]
 
     /// The same input with no reads: the fixture as it is, for the next change it has alone.
     private func unread(_ input: MySchoolInput) -> MySchoolInput {
@@ -411,7 +411,7 @@ final class MySchoolReadsTests: XCTestCase {
         XCTAssertEqual(words(mySchoolModel(own.reading(LiveReads(settled: false, online: true, closingsHeldMs: 0)))), tabs)
         XCTAssertEqual(words(mySchoolModel(own.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))), tabs + ["Snowlight can’t reach its data right now."])
         let live = mySchoolModel(own.reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
-        XCTAssertEqual(words(live), ["My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "Closed", "Synthetic District One · Grades\u{00A0}6–8", "Synthetic Middle School B", "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today", "This school year", "2 closed · 1 delayed ", "since Oct 27", "Live · 6:50\u{00A0}AM"])
+        XCTAssertEqual(words(live), ["My School", "Call it", "Settings", "Synthetic Middle School B", "Closed", "Synthetic District One · Grades\u{00A0}6–8", "Synthetic Middle School B", "Closed", "Tuesday, January 12", "Posted 5:42\u{00A0}AM", "Closed today", "This school year", "2 closed · 1 delayed ", "since Oct 27", "Live · 6:50\u{00A0}AM"])
         XCTAssertEqual(live.held, [])
         XCTAssertEqual(live.rest, .statusOnly)
     }

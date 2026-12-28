@@ -1,4 +1,4 @@
-// The model of the Map tab (M3 SPEC r6 4.2), its first part: which style the map draws,
+// The model of the map (M3 SPEC r6 4.2), its first part: which style the map draws,
 // where it opens, how far it zooms and pans, and the map view's VoiceOver label. The home
 // view, the zoom limits, the area box and the nearest allowed camera are the site's
 // viewLimits and constrainView for the window (Screens/MapView.swift).
@@ -8,11 +8,11 @@
 // fields in their order; this model's only word is `mapLabel`. What the live files put on the
 // map, and the words of the controls over it, are models of their own (Screens/MapLive.swift).
 
-/// What the Map tab shows.
+/// What the map shows.
 public struct MapModel: Equatable, Sendable {
     /// Which style the map draws: the dark map or the pale one.
     public let look: MapLook
-    /// The camera's home view: where the Map tab opens and goes back to.
+    /// The camera's home view: where the map opens with no school picked, and goes back to.
     public let home: MapView
     /// How far the map zooms out and in.
     public let limits: ZoomLimits

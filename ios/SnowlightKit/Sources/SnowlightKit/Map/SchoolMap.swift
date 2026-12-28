@@ -1,8 +1,8 @@
 // The map behind My School's panel and Call it's, which draws the same window
-// (Panel/PanelStage.swift), and on the open iPhone Duo Settings': the app's second map view
-// (Map/MapHost.swift), the same styles and the same lights as the Map tab's, standing with the
+// (Panel/PanelStage.swift), and on the open iPhone Duo Settings': the app's one map view
+// (Map/MapHost.swift), standing with the
 // chosen school where the panel's drawing puts its marker (SnowlightCore's PanelPlace). The one view is handed from page to page: the
-// page shown holds it and says where it stands (MapSlotView). A hand moves it as it does the Map tab's, and a tap
+// page shown holds it and says where it stands (MapSlotView). A hand moves it, and a tap
 // on a school's light or dot opens that school's card; VoiceOver passes over it. On the open iPhone Duo, where it
 // fills the display, it hears the fingers itself. On a phone the page's scroll lies over it, whose empty top hands
 // them on (Map/MapPad.swift). It reaches a little below the panel's top edge, so the

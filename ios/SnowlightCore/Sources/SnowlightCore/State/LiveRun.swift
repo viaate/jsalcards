@@ -11,7 +11,7 @@ import Foundation
 // What it holds to:
 //
 //   - with no school, nothing is read (LR-17); with one, only while the app is in front. The one
-//     exception is a map of the whole country seen with no school picked, on the Map tab after "Not now"
+//     exception is a map of the whole country seen with no school picked, on My School after "Not now"
 //     or behind Pick on the open iPhone Duo (R36f): the two live files it draws are then read, at their own
 //     pace, and nothing else is: not the site's list, not a record, and the season file only while a
 //     school's page is open over it;

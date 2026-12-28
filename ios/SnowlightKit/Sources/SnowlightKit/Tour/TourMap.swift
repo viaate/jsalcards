@@ -1,4 +1,4 @@
-// The picture tour's live map (R36): the Map tab with the lights of a made-up storm, the key,
+// The picture tour's live map (R36): My School's map with the lights of a made-up storm, the key,
 // the day pill, the buttons and the chosen school's marker, drawn from a fixture in place of
 // the live files. One launch argument:
 //
@@ -18,11 +18,10 @@
 //                                 the fixture's closings at the places of tour-map-town, over four
 //                                 made-up street tiles (tools/make-tour-town.mjs)
 //
-//                                 The Map tab has a map too, of the same lights, once it is opened.
 //                                 A tap on a light opens that school's card, from made-up records
 //
 //     -tour.moved <down>,<left>   with -tour.lights town: that map as a finger leaves it that has
-//                                 gone so many points down and to the left
+//                                 gone so many points down and to the left, and the panel let down by it
 //
 //     -tour.dots shown            with a map: every school of a made-up country is a dot under the lights, as every school
 //                                 there is on the app's own maps (Map/SchoolDots.swift): 30,000 places strewn round the
@@ -82,7 +81,7 @@ extension Tour {
         return mapChance(chances, over: mapLive(chances))
     }()
 
-    /// What the Map tab shows once a layer is chosen in its menu, as a UI test does.
+    /// What the map shows once a layer is chosen in its menu, as a UI test does.
     static func lights(of layer: MapLayer) -> MapLive? {
         layer == MapLayer.chance && Tour.mapLights != nil ? Tour.chanceLights : Tour.mapLights
     }
@@ -176,9 +175,32 @@ extension Tour {
         return nearby(lights, under: model)
     }()
 
-    /// The home school's name over its marker on that map.
-    static var homeName: MySchoolModel.Callout? {
-        Tour.mapLights?.school == nil || Tour.showsTown ? nil : Tour.stormInput?.homeName
+    /// The page of the storm's own school, which its lights have as the home school, on a launch with a camera and those
+    /// lights; nil with no school saved, where the launch has saved schools of its own.
+    static func stormSchool(among saved: ChosenSchools?) -> MySchoolModel? {
+        TourSchools.store == nil || saved?.home != nil ? Tour.stormPage : nil
+    }
+
+    private static let stormPage: MySchoolModel? = {
+        guard TourPlan.ofThisLaunch?.camera != nil, let lights = UserDefaults.standard.string(forKey: "tour.lights"),
+              ["storm", "quiet", "chance"].contains(lights), let own = Tour.stormSchools.first else {
+            return nil
+        }
+        return Tour.stormInput?.page(of: own.record)
+    }()
+
+    /// The same school as a list of schools has it, for its town in the row; nil where that page is not shown.
+    static func stormRow(among saved: ChosenSchools?) -> PickRow? {
+        Tour.school == nil && Tour.stormSchool(among: saved) != nil ? Tour.stormSchools.first?.row : nil
+    }
+
+    /// The words of the one row of My School's panel let down: the school's name, its gray line and its big word, or what asks
+    /// for a school.
+    @MainActor static var rowLines: [String] {
+        let saved: ChosenSchools? = TourSchools.kept
+        let page: MySchoolModel? = Tour.school ?? Tour.stormSchool(among: saved)
+        let kept: PickRow? = Tour.stormRow(among: saved) ?? saved.flatMap { schools in schools.home.flatMap { home in schools.row(of: home) } }
+        return shownTexts(in: schoolRow(page, kept: kept, offline: Tour.mapLights?.pill?.connection)).map { $0.drawnString }
     }
 
     /// The storm's files, for the page of a school (TourDays.swift), with the weather outside its schools where a launch
@@ -220,29 +242,20 @@ extension Tour {
         return cards
     }()
 
-    /// Has the launch's own maps open its cards, and opens the one it asks for.
-    @MainActor static func hearTaps(on tab: MapHost?, _ panel: MapHost?) {
+    /// Has the launch's own map open its cards, and opens the one it asks for.
+    @MainActor static func hearTaps(on map: MapHost) {
         guard let cards = Tour.cards, let live = Tour.mapLights else {
             return
         }
-        cards.ring = { page, place in
-            (page == MapHost.Place.tab ? tab : panel)?.ring(place)
+        cards.ring = { [weak map] place in
+            map?.ring(place)
         }
-        if let map = tab {
-            map.tapped = { [weak map] spot, zoom, model in
-                if let map = map {
-                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model), on: MapHost.Place.tab, of: map)
-                }
+        map.tapped = { [weak map] spot, zoom, model in
+            if let map = map {
+                cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model, skipsHome: map.skipsHome), of: map)
             }
         }
-        if let map = panel {
-            map.tapped = { [weak map] spot, zoom, model in
-                if let map = map {
-                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model, skipsHome: map.skipsHome), on: MapHost.Place.panel, of: map)
-                }
-            }
-            cards.watch(map)
-        }
+        cards.watch(map)
         guard let asked = UserDefaults.standard.string(forKey: "tour.card") else {
             return
         }
@@ -255,7 +268,7 @@ extension Tour {
             Tour.note("no school is lit at " + asked)
             return
         }
-        cards.tap(school, on: Tour.makesPanelMap ? MapHost.Place.panel : MapHost.Place.tab)
+        cards.tap(school)
     }
 
     /// The open card's words and what it offers, for the words of the picture; none with no card.

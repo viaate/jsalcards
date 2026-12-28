@@ -119,7 +119,7 @@ struct MapChrome: View {
     /// The key and the credit, over an edge at `edge`.
     private var foot: some View {
         let keyFoot = CGFloat(place.keyFoot(over: Double(MapChrome.edge)))
-        return UnderMapCard(page: MapHost.Place.panel) {
+        return UnderMapCard {
             ZStack(alignment: .topLeading) {
                 MapKey(key: live.key)
                     .allowsHitTesting(false)

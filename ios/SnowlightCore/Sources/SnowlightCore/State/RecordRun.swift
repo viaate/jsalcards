@@ -1,7 +1,7 @@
 import Foundation
 
 // Which school's record to read next, for every school whose day is shown besides the home school's:
-// the other saved schools in the Map tab's sheet and at My School's foot, and the school whose page is
+// the other saved schools in My School's list of them and at its foot, and the school whose page is
 // open. All of it is a function of what happened and when, on the phone's two clocks (`LiveMoment`),
 // as State/LiveRun.swift is for the home school; the kit's Net/SchoolRecords.swift only does what each
 // step says. Held on fake clocks (RecordRunTests).

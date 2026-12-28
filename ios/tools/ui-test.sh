@@ -3,7 +3,7 @@
 # (ios-app.yml), one group each, after the job has resolved the packages into
 # $RUNNER_TEMP/spm. ios/UITests/MySchoolTextTests.swift starts the app once for each of My
 # School's ten iPhone pictures and reads the label and value of every element on the
-# screen; ios/UITests/MapTextTests.swift (M3 step 3a2) does the same on the Map tab, and
+# screen; ios/UITests/MapTextTests.swift (M3 step 3a2) does the same on the map, and
 # ios/UITests/CallItTapTests.swift (R36) plays the Call it game with a finger, and
 # ios/UITests/SchoolsTapTests.swift (R36d) picks, saves, crowds out and removes made-up schools on Pick,
 # Search and Settings, says that the location is refused, and folds the phone with Search open and with a

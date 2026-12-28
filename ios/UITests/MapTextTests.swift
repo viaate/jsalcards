@@ -1,7 +1,7 @@
-// The on-screen words of the Map tab, read (M3 6.2; PLAN 5 lock 4), as MySchoolTextTests.swift
+// The on-screen words of the map with no school picked, read (M3 6.2; PLAN 5 lock 4), as MySchoolTextTests.swift
 // reads My School's.
 //
-// It starts the app once with dark-map-national-quiet's launch arguments (the Map tab, the one
+// It starts the app once with dark-map-national-quiet's launch arguments (My School with no school, the one
 // map view in it at the site's home view), in the dark look, and reads the label and the
 // value of every element the app shows, as VoiceOver and the system's other readers are given
 // them. Every one it reads is printed, one line each, starting "ui-read".
@@ -10,13 +10,11 @@
 // reference in the test bundle, ios/project.yml):
 //
 // - tour-words/ui/dark-map-national-quiet.txt, the grouping file: one line per element: the
-//   four tab names and the map's VoiceOver label, "Map of weather school closings" (the
-//   site's copy.map.label, the Map model's mapLabel). Each line must be read once. If the
-//   map engine's own label leaked ("Map", MLNMapView.mm:701 at ios-v7.1.0), "Map" would be
-//   read twice, the tab's and the map view's, and the test fails.
+//   three tab names, Search's, the row that asks for a school and the map's VoiceOver label, "Map of weather school closings" (the
+//   site's copy.map.label, the Map model's mapLabel). Each line must be read once. 
 // - tour-words/dark-map-national-quiet.txt, the model's words: a label or value that holds a
 //   model word but is no line fails.
-// - The map engine's own words (M3 2.1), as examples: a label or value equal to "Zoom",
+// - The map engine's own words (M3 2.1), as examples: a label or value equal to "Map" (its own label, MLNMapView.mm:701 at ios-v7.1.0), "Zoom",
 //   "Compass", "N", "About this map" or "Mapbox", or that starts with "Zoom ", "Places
 //   visible" or "Shows credits", or ends with "road(s) visible." or "annotation(s) visible.",
 //   fails, whatever else holds. The list is not whole; the real guard is the map view hidden
@@ -55,7 +53,7 @@ extension MapTextTests {
     /// How many times the screen is read before the test gives up on a line: once a second.
     private static let tries = 60
     /// Words of the map engine that equal a whole label or value (M3 2.1: examples).
-    private static let engineWords = ["Zoom", "Compass", "N", "About this map", "Mapbox"]
+    private static let engineWords = ["Map", "Zoom", "Compass", "N", "About this map", "Mapbox"]
     /// Starts of the map engine's words (its zoom, places and credits button hint).
     private static let engineStarts = ["Zoom ", "Places visible", "Shows credits"]
     /// Ends of the map engine's words (its roads and annotations).

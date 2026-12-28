@@ -13,7 +13,7 @@
 // takes the touches there. Over the live map they are the map's (Map/MapPad.swift): a hand moves the map, a tap opens the
 // school under it, and one where none is is the page's to use. On My School all three let the panel down to its one row
 // (Panel/PanelStand.swift); on Call it they leave it where it is. Over the plain ground, with no map, a drag is the panel's or the scroll's, and every tap the page's.
-// The card of a school tapped there stands over the panel's own foot, as on the Map tab over its sheet.
+// The card of a school tapped there stands over the panel's own foot.
 //
 // Between the map and the scroll view lies the panel's ground once more, `sheet` in the
 // panel's own outline from its top edge to the window's bottom edge (lead ruling R21, B2):
@@ -265,7 +265,7 @@ private struct RestingPanel<Content: View>: View {
                 )
             }
             if let host = mapBehind {
-                MapCardLayer(page: MapHost.Place.panel, place: card) { edge in
+                MapCardLayer(place: card) { edge in
                     // Over a panel at its rest the card is clear of the map, and the map stays.
                     if isLow {
                         host.keepClear(above: edge)
@@ -352,7 +352,7 @@ private struct RestingPanel<Content: View>: View {
             // Whose streets these are, over the panel's top edge wherever that stands, and under the page's
             // scroll: where the page goes up, it covers this with the map.
             if mapBehind != nil && mapKnowsSchool && !(one != nil && isLow) {
-                UnderMapCard(page: MapHost.Place.panel, gives: isLow) {
+                UnderMapCard(gives: isLow) {
                     MapCreditLines()
                 }
                 .frame(maxWidth: CGFloat(place.creditRoom), alignment: .trailing)
@@ -363,7 +363,7 @@ private struct RestingPanel<Content: View>: View {
                 )
                 .transition(.opacity)
             }
-            RestingPanel.backing()
+            PanelBacking()
                 .frame(width: width, height: max(0, size.height - ground(top)))
                 .padding(.top, ground(top))
             scroll(top: top, heights: heights)
@@ -373,14 +373,14 @@ private struct RestingPanel<Content: View>: View {
             }
             if let one = one {
                 if let place = list, let saved = one.saved {
-                    UnderMapCard(page: MapHost.Place.panel) {
+                    UnderMapCard {
                         savedSchools(saved, at: place, one: one)
                             .frame(width: CGFloat(place.width), height: max(0, size.height - top))
                             .padding(.top, top)
                     }
                     .modifier(PanelPart(heights: heights, part: PanelStop.list, top: top))
                 }
-                UnderMapCard(page: MapHost.Place.panel) {
+                UnderMapCard {
                     SchoolRowView(
                         row: one.row,
                         leading: insets.leading + CGFloat(place.margin),
@@ -421,6 +421,11 @@ private struct RestingPanel<Content: View>: View {
         .onChange(of: ObjectIdentifier(kept), initial: true) {
             stand.page = kept
         }
+        #if DEBUG
+        .onChange(of: list, initial: true) {
+            Tour.noteMapSheet(list)
+        }
+        #endif
     }
 
     /// The saved schools and their days. What is in view ends a little over the tab bar, whole; from there down lies the panel's
@@ -449,7 +454,7 @@ private struct RestingPanel<Content: View>: View {
             }
             .accessibilityHidden(true)
         }
-        .clipShape(RestingPanel.outline)
+        .clipShape(PanelBacking.outline)
         .accessibilityElement(children: .contain)
     }
 
@@ -459,10 +464,8 @@ private struct RestingPanel<Content: View>: View {
         under > 0 ? top + under + CGFloat(Bands.length(Band.panelCorner)) : top
     }
 
-    /// The panel's ground stops at the side column Beside the map, and runs on under it
-    /// everywhere else (M1 2.5, D8); its content keeps inside the safe area either way.
     private var width: CGFloat {
-        shape == PanelShape.outsideBeside ? size.width - insets.trailing : size.width
+        PanelBacking.width(shape: shape, window: size, insets: insets)
     }
 
     /// From the ground's trailing edge to what it holds.
@@ -493,7 +496,7 @@ private struct RestingPanel<Content: View>: View {
                         .frame(height: top)
                         .overlay(alignment: .topLeading) {
                             if one == nil {
-                                UnderMapCard(page: MapHost.Place.panel, gives: isLow) {
+                                UnderMapCard(gives: isLow) {
                                     MapBackButton(host: host, place: place, creditFoot: top - CGFloat(PanelPlace.creditGap), top: insets.top)
                                 }
                             }
@@ -580,16 +583,24 @@ private struct RestingPanel<Content: View>: View {
             turn: { stand.settle(isLow ? PanelStop.page : PanelStop.row) }
         )
     }
+}
 
-    /// The panel's ground behind the scroll view (R21, B2): `sheet` in the panel's outline,
-    /// its two top corners rounded (CSS:220, border-radius: 38px 38px 0 0). A drawing only.
-    private static func backing() -> some View {
-        outline
+/// The panel's ground at the window's foot, behind what it shows (R21, B2): `sheet` in the panel's outline,
+/// its two top corners rounded (CSS:220, border-radius: 38px 38px 0 0). A drawing only.
+struct PanelBacking: View {
+    var body: some View {
+        PanelBacking.outline
             .fill(Color.token(.sheet))
             .accessibilityHidden(true)
     }
 
-    private static var outline: UnevenRoundedRectangle {
+    /// It stops at the side column Beside the map, and runs on under it
+    /// everywhere else (M1 2.5, D8); its content keeps inside the safe area either way.
+    static func width(shape: PanelShape, window: CGSize, insets: EdgeInsets) -> CGFloat {
+        shape == PanelShape.outsideBeside ? window.width - insets.trailing : window.width
+    }
+
+    static var outline: UnevenRoundedRectangle {
         let corner = CGFloat(Bands.length(Band.panelCorner))
         return UnevenRoundedRectangle(
             topLeadingRadius: corner,

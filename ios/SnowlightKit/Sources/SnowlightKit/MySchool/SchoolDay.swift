@@ -26,7 +26,7 @@ struct SchoolDay: View {
     var corner: CGFloat?
     /// The schools around, on My School alone; nil where no light stands near.
     var nearby: Nearby?
-    /// Opens the Map tab.
+    /// Lets the panel down, so the map is to be seen.
     var openMap: () -> Void = {}
     /// Asks for the chance's Why page.
     let openWhy: () -> Void

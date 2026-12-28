@@ -294,16 +294,16 @@ const MAP_RESOURCES = `${MAP_DIR}MapResources.swift`;
 const RESOURCE_TEXT_FORM = /^String\s*\(\s*contentsOf\s*:\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*encoding\s*:\s*\.\s*utf8\s*\)/;
 /**
  * (g) Where a map is made in a build a person installs (rule map.host, R36): the feed makes the
- * app's two hosts, the Map tab's and the one behind My School, and a host its one view. Anywhere
+ * app's one host, the map behind its pages' panels, and a host its one view. Anywhere
  * else only debug code makes one (the picture tour's host, in the root view). The root view
- * starts the feed, which is what reads the site's files and makes the hosts, in one form: with
+ * starts the feed, which is what reads the site's files and makes the host, in one form: with
  * a school chosen, or while the country's map is to have its lights with none (`readsCountry`: behind
  * Pick's panel on the open iPhone Duo, R36f, and once Pick was put off), and never on a launch of the picture tour or of a UI test.
  */
 const MAP_FEED = `${MAP_DIR}MapFeed.swift`;
 const MAP_HOST = `${MAP_DIR}MapHost.swift`;
 const MAP_FEED_START = /(?<![A-Za-z0-9_])maps\s*\.\s*start\s*\(/;
-const MAP_FEED_START_FORM = /if RootView\.readsLive, schools\.chosen\.home != nil \|\| readsCountry \{\s*maps\.start\(site: site, school: live, atOnce: isOpen \|\| readsCountry\)\s*\}/;
+const MAP_FEED_START_FORM = /if RootView\.readsLive, schools\.chosen\.home != nil \|\| readsCountry \{\s*maps\.start\(site: site, school: live\)\s*\}/;
 const MAP_HOST_CALL = /(?<![A-Za-z0-9_])(?:MapHost|SnowlightMapView)\s*(?:\.\s*init\s*)?\(/;
 /**
  * (g) The addresses Map/MapNames.swift may hold (rule map.address), each as it is written there
@@ -3206,11 +3206,11 @@ function checkMapHost(path, swift, hit) {
     const call = found.text.replace(/\s+/g, '');
     const host = call.startsWith('MapHost');
     if (path !== (host ? MAP_FEED : MAP_HOST)) {
-      hit('map.host', path, found.line, `${call}...) outside ${host ? 'Map/MapFeed.swift, which makes the two hosts' : 'Map/MapHost.swift, which makes the one view of a host'}, and outside #if DEBUG`);
+      hit('map.host', path, found.line, `${call}...) outside ${host ? 'Map/MapFeed.swift, which makes the one host' : 'Map/MapHost.swift, which makes the one view of a host'}, and outside #if DEBUG`);
       continue;
     }
     made += 1;
-    if (made > (host ? 2 : 1)) hit('map.host', path, found.line, `${call}...) a ${host ? 'third' : 'second'} time: the app has ${host ? 'two hosts' : 'one view a host'}`);
+    if (made > 1) hit('map.host', path, found.line, `${call}...) a second time: the app has ${host ? 'one host' : 'one view a host'}`);
   }
   const starts = matches(swift.code, MAP_FEED_START);
   if (starts.length === 0) return;
@@ -3969,7 +3969,7 @@ const MAP_TOUR = 'ios/SnowlightKit/Sources/SnowlightKit/Tour/SampleMap.swift';
 const MAP_FILE = 'ios/SnowlightKit/Sources/SnowlightKit/Map/Sample.swift';
 const ROOT_VIEW = 'ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift';
 /** The clean root view: the map's host as the tour makes it, and the one live school, shown a school in its one form. */
-const ROOT_VIEW_CLEAN = 'import SwiftUI\nstruct RootView: View {\n    init() {\n        let reader = SiteFetcher()\n        _live = StateObject(wrappedValue: LiveSchool(site: reader))\n    }\n    private var readsCountry: Bool {\n        seesCountry || (schools.chosen.hasNone && (opensLink || !showsPick))\n    }\n    private static var readsLive: Bool {\n        #if DEBUG\n        return TourPlan.ofThisLaunch == nil\n        #else\n        return true\n        #endif\n    }\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            MapHost(sources: Tour.mapSources)\n            #else\n            Color.clear\n            #endif\n        }\n        .onChange(of: schools.chosen, initial: true) {\n            live.show(RootView.readsLive ? schools.chosen.home : nil)\n            live.country(RootView.readsLive && readsCountry, page: opensPage)\n            if RootView.readsLive, schools.chosen.home != nil || readsCountry {\n                maps.start(site: site, school: live, atOnce: isOpen || readsCountry)\n            }\n        }\n        .onChange(of: scenePhase, initial: true) {\n            live.front(scenePhase == ScenePhase.active)\n        }\n    }\n}\n';
+const ROOT_VIEW_CLEAN = 'import SwiftUI\nstruct RootView: View {\n    init() {\n        let reader = SiteFetcher()\n        _live = StateObject(wrappedValue: LiveSchool(site: reader))\n    }\n    private var readsCountry: Bool {\n        seesCountry || (schools.chosen.hasNone && (opensLink || !showsPick))\n    }\n    private static var readsLive: Bool {\n        #if DEBUG\n        return TourPlan.ofThisLaunch == nil\n        #else\n        return true\n        #endif\n    }\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            MapHost(sources: Tour.mapSources)\n            #else\n            Color.clear\n            #endif\n        }\n        .onChange(of: schools.chosen, initial: true) {\n            live.show(RootView.readsLive ? schools.chosen.home : nil)\n            live.country(RootView.readsLive && readsCountry, page: opensPage)\n            if RootView.readsLive, schools.chosen.home != nil || readsCountry {\n                maps.start(site: site, school: live)\n            }\n        }\n        .onChange(of: scenePhase, initial: true) {\n            live.front(scenePhase == ScenePhase.active)\n        }\n    }\n}\n';
 const KIT_MANIFEST = `// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(\n    name: "SnowlightKit",\n    dependencies: [\n        .package(path: "../SnowlightCore"),\n        // .package(url: "https://example.com/other", exact: "1.0.0"),\n        ${MAP_PACKAGE_LINE}\n    ]\n)\n`;
 const CORE_FILE = 'ios/SnowlightCore/Sources/SnowlightCore/Days/Sample.swift';
 const SCREEN_FILE = 'ios/SnowlightCore/Sources/SnowlightCore/Screens/Sample.swift';
@@ -4532,9 +4532,9 @@ const LOCATION_CLEAN = [
   '}',
   '',
 ].join('\n');
-/** (g) The map engine's settings, a feed that makes the two hosts, and a host that makes its view. */
+/** (g) The map engine's settings, a feed that makes the one host, and a host that makes its view. */
 const MAP_ENGINE_CLEAN = `import Foundation\nimport MapLibre\nenum MapEngine {\n    static let prepared: Bool = {\n${MAP_ENGINE_LINES.map((line) => `        ${line}`).join('\n')}\n        return true\n    }()\n}\n${MAP_ENGINE_PLAIN.join('\n')}\n`;
-const MAP_FEED_CLEAN = 'final class MapFeed {\n    private let records = SchoolRecords()\n    func make() {\n        let forTab = MapHost(sources: sources, place: MapHost.Place.tab)\n        let behind = MapHost(sources: sources, place: MapHost.Place.panel)\n    }\n    func start() {\n        records.start(site: site)\n    }\n}\n';
+const MAP_FEED_CLEAN = 'final class MapFeed {\n    private let records = SchoolRecords()\n    func make() {\n        let host = MapHost(sources: sources)\n    }\n    func start() {\n        records.start(site: site)\n    }\n}\n';
 const MAP_HOST_CLEAN = 'import MapLibre\nfinal class MapHost {\n    func view(_ text: String) -> SnowlightMapView {\n        SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n    }\n}\n';
 
 /** A tree that every rule must pass: the allowed forms, side by side. */
@@ -4647,7 +4647,7 @@ const CLEAN = new Map([
   [STORE_SCRIPT_PATH, 'xcodebuild archive CODE_SIGNING_ALLOWED=NO\nxcodebuild -exportArchive -allowProvisioningUpdates\n'],
   [SITE_PAGES_SITE, LEGAL_TS_CLEAN],
   // (g) The map a build a person installs has: its addresses beside the site's, the one link,
-  // the engine's settings, the two hosts and a host's one view.
+  // the engine's settings, the one host and its one view.
   ['web/src/map/basemap/openfreemap.ts', MAP_ADDRESSES.filter((one) => one.site !== null && one.site[0].endsWith('openfreemap.ts')).map((one) => one.site[1]).join('\n')],
   ['web/src/map/basemap/attribution.ts', MAP_ADDRESSES.filter((one) => one.site !== null && one.site[0].endsWith('attribution.ts')).map((one) => one.site[1]).join('\n')],
   [MAP_ENGINE, MAP_ENGINE_CLEAN],
@@ -5088,7 +5088,7 @@ SAMPLES.push(
 
 // (g) The map's names, resources, host and location (M3 2.4), from step 3a2.
 const MAP_STYLES_FILE = `${MAP_DIR}MapStyles.swift`;
-const MAP_SCREEN = `${MAP_DIR}MapScreen.swift`;
+const MAP_CHROME = `${MAP_DIR}MapChrome.swift`;
 const MAP_HOST_FILE = `${MAP_DIR}MapHost.swift`;
 const mapNames = (...lines) => `enum MapNames {\n${lines.map((line) => `    ${line}`).join('\n')}\n}\n`;
 SAMPLES.push(
@@ -5102,12 +5102,12 @@ SAMPLES.push(
   { name: 'String(describing: text) in Map/MapResources.swift (another String( in the right file)', rules: ['map.resources', 'words.system'], files: [[MAP_RESOURCES, 'import Foundation\nenum MapResources {\n    static func said(_ text: Int) -> String {\n        String(describing: text)\n    }\n}\n']] },
   { name: 'MapHost( in Shell/RootView.swift outside #if DEBUG', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    var body: some View {\n        ZStack {\n            MapHost(sources: sources)\n        }\n    }\n}\n']] },
   { name: 'MapHost( in the #else of an #if DEBUG in Shell/RootView.swift', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    var body: some View {\n        ZStack {\n            #if DEBUG\n            Color.clear\n            #else\n            MapHost(sources: sources)\n            #endif\n        }\n    }\n}\n']] },
-  { name: 'MapHost( in Map/MapScreen.swift outside #if DEBUG', rules: ['map.host'], files: [[MAP_SCREEN, 'import SwiftUI\nstruct MapScreen: View {\n    var body: some View {\n        MapHost(sources: sources)\n    }\n}\n']] },
+  { name: 'MapHost( in Map/MapChrome.swift outside #if DEBUG', rules: ['map.host'], files: [[MAP_CHROME, 'import SwiftUI\nstruct MapChrome: View {\n    var body: some View {\n        MapHost(sources: sources)\n    }\n}\n']] },
   { name: 'a second map view in Map/MapHost.swift', rules: ['map.host'], files: [[MAP_HOST, MAP_HOST_CLEAN.replace('    }\n}\n', '    }\n    func other(_ text: String) -> SnowlightMapView {\n        SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n    }\n}\n')]] },
-  { name: 'SnowlightMapView( in Map/MapScreen.swift', rules: ['map.host'], files: [[MAP_SCREEN, 'import SwiftUI\nfunc made(_ text: String) -> SnowlightMapView {\n    SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n}\n']] },
-  { name: 'a third map host in Map/MapFeed.swift', rules: ['map.host'], files: [[MAP_FEED, MAP_FEED_CLEAN.replace('    func start', '    let third = MapHost(sources: sources)\n    func start')]] },
-  { name: 'the map feed started on every launch', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    func show() {\n        maps.start(site: site, school: live, atOnce: isOpen)\n    }\n}\n']] },
-  { name: 'the map feed started in another view', rules: ['map.host'], files: [[VIEW, view('if RootView.readsLive, schools.chosen.home != nil || readsCountry {\n        maps.start(site: site, school: live, atOnce: isOpen || readsCountry)\n    }')]] },
+  { name: 'SnowlightMapView( in Map/MapChrome.swift', rules: ['map.host'], files: [[MAP_CHROME, 'import SwiftUI\nfunc made(_ text: String) -> SnowlightMapView {\n    SnowlightMapView(frame: CGRect.zero, styleJSON: text)\n}\n']] },
+  { name: 'a second map host in Map/MapFeed.swift', rules: ['map.host'], files: [[MAP_FEED, MAP_FEED_CLEAN.replace('    func start', '    let second = MapHost(sources: sources)\n    func start')]] },
+  { name: 'the map feed started on every launch', rules: ['map.host'], files: [[ROOT_VIEW, 'import SwiftUI\nstruct RootView: View {\n    func show() {\n        maps.start(site: site, school: live)\n    }\n}\n']] },
+  { name: 'the map feed started in another view', rules: ['map.host'], files: [[VIEW, view('if RootView.readsLive, schools.chosen.home != nil || readsCountry {\n        maps.start(site: site, school: live)\n    }')]] },
   { name: 'another host for the street tiles in Map/MapNames.swift', rules: ['map.address'], files: [[MAP_NAMES, mapNames('static let streets = "https://tiles.example.com/planet"')]] },
   { name: 'the tiles address moved on the site', rules: ['map.address'], files: [['web/src/map/basemap/openfreemap.ts', "const TILEJSON_URL = 'https://tiles.example.com/planet';\n"]] },
   { name: 'an address in Map/MapStyles.swift', rules: ['words.literal', 'view.network'], files: [[MAP_STYLES_FILE, 'enum MapStyles {\n    static let streets = "https://tiles.openfreemap.org/planet"\n}\n']] },

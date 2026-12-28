@@ -309,23 +309,23 @@ measure() {
   echo "[$SECONDS s] --- $name (printed, never judged)"; cat "$OUT/words/$name.txt"
 }
 
-# check_facts <picture>: a map picture's facts file (M3 2.4 item 1), printed and checked.
+# check_facts <picture> [<place>]: a map picture's facts file (M3 2.4 item 1), printed and checked.
 # It fails the tour when it is missing, or when:
 #   - the number of map views made is not 1;
 #   - the number of network requests is not 0;
 #   - the map did not go idle after a full render within the app's limit (Tour.mapLimit);
-#   - the tab shown is not map;
+#   - the tab shown is not myschool, or its panel does not stand at <place>: down, to its one row, or list;
 #   - the map view's own content inset is not 0 on all four sides;
 #   - its accessibility line is not: element true, the label the last line of the picture's
 #     committed words file (the Map model's mapLabel, M3 5.3), value empty, 0 elements,
 #     and the one trait allowsDirectInteraction (MC-B18);
-#   - on the iPhone 17 Pro (SIM_DEVICE), the Map tab's window and insets are not the iPhone
+#   - on the iPhone 17 Pro (SIM_DEVICE), the window and insets are not the iPhone
 #     17 Pro row of ios/tools/map-windows.json within 0.5 pt (on any other device they are
 #     printed and not judged, MC-B14).
 # Its other lines (the seconds to idle, the camera, the framework's version, the engine's
 # messages) are printed only.
 check_facts() {
-  local name=$1 facts="$OUT/words/$1.facts.txt" label want line row seen
+  local name=$1 stands=${2:-down} facts="$OUT/words/$1.facts.txt" label want line row seen
   if [ ! -f "$facts" ]; then
     echo "::error::The map picture '$name' has no facts file."
     FAILED=1
@@ -344,8 +344,12 @@ check_facts() {
     echo "::error::'$name': the map did not go idle after a full render."
     FAILED=1
   fi
-  if ! grep -qxF "tab shown: map" "$facts"; then
-    echo "::error::'$name': the facts do not say the Map tab was shown."
+  if ! grep -qxF "tab shown: myschool" "$facts"; then
+    echo "::error::'$name': the facts do not say My School was shown."
+    FAILED=1
+  fi
+  if ! grep -qxF "panel: $stands" "$facts"; then
+    echo "::error::'$name': the facts do not say its panel stands there ($stands)."
     FAILED=1
   fi
   line=$(grep '^content inset: ' "$facts" | head -1 || true)
@@ -368,10 +372,10 @@ check_facts() {
     echo "::error::'$name': no window line to hold to the $SIM_DEVICE row of ios/tools/map-windows.json (seen '$line', row '$row')."
     FAILED=1
   elif ! awk -v a="$seen" -v b="$row" 'BEGIN { n = split(a, x, " "); m = split(b, y, " "); if (n != 6 || m != 6) exit 1; for (i = 1; i <= 6; i++) { d = x[i] - y[i]; if (d < 0) d = -d; if (d > 0.5) exit 1 } }'; then
-    echo "::error::'$name': the Map tab's window and insets ($seen) are not the $SIM_DEVICE row of ios/tools/map-windows.json ($row) within 0.5 pt."
+    echo "::error::'$name': the window and insets ($seen) are not the $SIM_DEVICE row of ios/tools/map-windows.json ($row) within 0.5 pt."
     FAILED=1
   else
-    echo "'$name': the Map tab's window and insets ($seen) are the $SIM_DEVICE row of ios/tools/map-windows.json ($row) within 0.5 pt"
+    echo "'$name': the window and insets ($seen) are the $SIM_DEVICE row of ios/tools/map-windows.json ($row) within 0.5 pt"
   fi
 }
 
@@ -416,15 +420,12 @@ check_country() {
 
 # The map list (TOUR_SET=map, the map job): M3 part 1's map pictures (M3 2.4, 2.5, 5.3),
 # all dark, on the iPhone 17 Pro, each with its facts checked as above:
-#   - dark-map-national-quiet: the Map tab as it opens, at the site's home view, the whole
+#   - dark-map-national-quiet: the map with no school picked, at the site's home view, the whole
 #     country (-tour.camera national);
-#   - dark-map-from-myschool: My School first, its page over the map, then the Map tab
-#     selected in code after the first frame (-tour.thenTab map): the same one map view,
-#     moved with the tab (its facts: one view made, the tab shown map);
-#   - dark-map-state: the Map tab at zoom 6 with Kansas's own state-name point at the middle
+#   - dark-map-state: the same at zoom 6 with Kansas's own state-name point at the middle
 #     of the area between the insets (-tour.camera state, M3 2.3): the bundled city names
 #     drawn in the map's own fonts (Wichita's ink line, pixels.swift).
-# Their words are the tab bar's names and the map's VoiceOver label, the Map model's.
+# Their words are the tab bar's names, the row's and the map's VoiceOver label, the Map model's.
 # And the open iPhone Duo's layout, which no simulator here can be opened to show: My School in the
 # open Duo's room, 951 x 669 pt with its regular size classes, drawn small on this iPhone
 # (-tour.room open, Tour/TourOpen.swift): a closed day in both looks, and the chance. The app's own
@@ -468,13 +469,13 @@ if [ "$TOUR_SET" = map ]; then
     done
   done
   status_bar_at "8:14"
-  # The same map moved by a finger (-tour.moved, down and to the left), with the round button that takes it back: by
+  # The same map moved by a finger (-tour.moved, down and to the left), the panel let down to its row, with the round button that takes it back: by
   # day a little, the school's marker and callout gone with it; at night so far that the school is out of sight.
   shoot light light-myschool-moved myschool diff -tour.fixture tour-closed-next -tour.lights town -tour.moved 36,70
   shoot dark dark-myschool-away myschool diff -tour.fixture tour-closed-next -tour.lights town -tour.moved 43,249
   for name in light-myschool-moved dark-myschool-away; do
     echo "--- $name.facts.txt"; cat "$OUT/words/$name.facts.txt" 2>/dev/null || true
-    for want in "map views made: 1" "network requests: 0" "map: idle"; do
+    for want in "map views made: 1" "network requests: 0" "map: idle" "panel: down"; do
       if ! grep -qxF "$want" "$OUT/words/$name.facts.txt" 2>/dev/null; then
         echo "::error::'$name': the facts do not say '$want'."
         FAILED=1
@@ -484,8 +485,6 @@ if [ "$TOUR_SET" = map ]; then
   status_bar_at "6:55"
   shoot dark dark-map-national-quiet map diff -tour.camera national
   check_facts dark-map-national-quiet
-  shoot dark dark-map-from-myschool myschool diff -tour.thenTab map
-  check_facts dark-map-from-myschool
   shoot dark dark-map-state map diff -tour.camera state
   check_facts dark-map-state
   # The live map (R36), in both looks: the lights of a made-up storm of 291 schools, the key with
@@ -505,13 +504,13 @@ if [ "$TOUR_SET" = map ]; then
   shoot light light-myschool-opens myschool diff -tour.fixture tour-open
   shoot dark dark-myschool-opens myschool diff -tour.fixture tour-open
   shoot light light-myschool-opens-chance myschool diff -tour.fixture tour-open-chance -tour.read live
-  # A person's own picture of a school, everywhere one stands: the page's header, the saved rows, the map's name and
+  # A person's own picture of a school, everywhere one stands: the page's header, the saved rows and
   # Call it. The words are those of the same screen with none.
   WORDS_OF=light-myschool-closed-next; shoot light light-myschool-picture myschool diff -tour.fixture tour-closed-next -tour.picture made
   WORDS_OF=dark-myschool-closed-next; shoot dark dark-myschool-picture myschool diff -tour.fixture tour-closed-next -tour.picture made
   WORDS_OF=light-settings-saved; shoot light light-settings-picture settings diff -tour.schools two -tour.picture made
-  WORDS_OF=light-map-saved; shoot light light-map-picture map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.picture made
-  check_facts light-map-picture
+  WORDS_OF=light-map-saved; shoot light light-map-picture map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.stands list -tour.picture made
+  check_facts light-map-picture list
   WORDS_OF=""
   # "How cooked are you" (-tour.habit, Tour/TourHabit.swift), at both ends of the scale and in the middle, on a storm night; on
   # a closed day; on another school's page; its button turned into the two shapes, and the two pictures alone; and the row the
@@ -604,28 +603,16 @@ if [ "$TOUR_SET" = map ]; then
   # ring round its light, and the two things the card offers, with two made-up schools saved.
   shoot light light-map-card map diff -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
   check_facts light-map-card
-  # Every saved school's day at a glance (lead R39), on the same map: three of the storm's own schools in the
-  # sheet over the tab bar, both looks, and in the open Duo's room in the panel (-tour.schools storm,
-  # Tour/TourDays.swift). The app must say that the sheet stands where all of it is over the tab bar: the
+  # Every saved school's day at a glance (lead R39), on the same map: three of the storm's own schools in My School's
+  # panel, which stands at the list of them, both looks (-tour.schools storm, -tour.stands list,
+  # Tour/TourDays.swift). The app must say that the list stands where all of it is over the tab bar: the
   # title, the three schools and Add a school (SnowlightCore's MapSheetPlace).
   for mode in light dark; do
-    shoot "$mode" "$mode-map-saved" map diff -tour.camera national -tour.lights storm -tour.schools storm
-    check_facts "$mode-map-saved"
-    if ! grep -q "the map's sheet stands at 461.0, let down at 709.0; 402.0 wide; its map down to 461.0" "$LOGS/$mode-map-saved.err" 2>/dev/null; then
+    shoot "$mode" "$mode-map-saved" map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.stands list
+    check_facts "$mode-map-saved" list
+    if ! grep -q "the map's sheet stands at 461.0, let down at 697.0; 402.0 wide; its map down to 461.0" "$LOGS/$mode-map-saved.err" 2>/dev/null; then
       grep -h -o -E "tour: the map's sheet .*" "$LOGS/$mode-map-saved.err" 2>/dev/null | tail -2 || true
-      echo "::error::'$mode-map-saved': the app did not say its sheet of saved schools stands at 461 of 874."
-      FAILED=1
-    fi
-  done
-  # The open room's own window and safe area, too, as My School measures them there: the panel's place counts
-  # from the window, and a layer that told the screen its own height would move what is measured (as the
-  # card's did in version 3's first Mac run).
-  shoot light light-map-saved-open map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.room open
-  grep '^window: ' "$OUT/words/light-map-saved-open.facts.txt" 2>/dev/null || true
-  for want in "map views made: 1" "network requests: 0" "map: idle" \
-    "window: 951.0 x 669.0 pt; insets top 0.0 leading 0.0 bottom 0.0 trailing 84.0"; do
-    if ! grep -qxF "$want" "$OUT/words/light-map-saved-open.facts.txt" 2>/dev/null; then
-      echo "::error::'light-map-saved-open': the facts do not say '$want'."
+      echo "::error::'$mode-map-saved': the app did not say its list of saved schools stands at 461 of 874."
       FAILED=1
     fi
   done
@@ -671,7 +658,7 @@ if [ "$TOUR_SET" = map ]; then
   done
   # What is outside the school now (the weather lane): a closed day with snow falling there, a late start whose wide
   # word leaves room for the short title alone, a day with nothing posted, a chance with the bus hour's temperature and
-  # its Why page, and the saved schools' rows with theirs, in the Map tab's sheet, at My School's foot and in
+  # its Why page, and the saved schools' rows with theirs, in the panel's list, at My School's foot and in
   # Search (-tour.weather shown, Tour/TourDays.swift), each in both looks. Here for the time this job has left.
   status_bar_at "8:14"
   for mode in light dark; do
@@ -690,8 +677,8 @@ if [ "$TOUR_SET" = map ]; then
   done
   status_bar_at "6:55"
   for mode in light dark; do
-    shoot "$mode" "$mode-map-now-saved" map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.weather shown
-    check_facts "$mode-map-now-saved"
+    shoot "$mode" "$mode-map-now-saved" map diff -tour.camera national -tour.lights storm -tour.schools storm -tour.stands list -tour.weather shown
+    check_facts "$mode-map-now-saved" list
     shoot "$mode" "$mode-myschool-now-others" myschool diff -tour.fixture tour-closed -tour.schools storm -tour.weather shown
     shoot "$mode" "$mode-search-now-saved" search diff -tour.schools storm -tour.recent shown -tour.weather shown
   done
@@ -731,7 +718,9 @@ if [ "$TOUR_SET" = map ]; then
     WORDS_OF=$name
     shoot light "$name-ax5" "$screen" diff ${1+"$@"} \
       -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
-    if [ "$screen" = map ]; then check_facts "$name-ax5"; fi
+    if [ "$screen" = map ]; then
+      case " $* " in *" -tour.stands list "*) check_facts "$name-ax5" list ;; *) check_facts "$name-ax5" ;; esac
+    fi
     WORDS_OF=""
   }
   status_bar_at "8:02"
@@ -754,10 +743,10 @@ if [ "$TOUR_SET" = map ]; then
   large light-map map -tour.camera national -tour.lights country
   large light-map-unreached map -tour.camera national -tour.lights unreached
   large light-map-card map -tour.camera national -tour.lights storm -tour.schools two -tour.card 41.743650,-88.014706
-  large light-map-saved map -tour.camera national -tour.lights storm -tour.schools storm
+  large light-map-saved map -tour.camera national -tour.lights storm -tour.schools storm -tour.stands list
   large light-school-page settings -tour.page tour-details
   # What is outside now, at that size.
-  large light-map-now-saved map -tour.camera national -tour.lights storm -tour.schools storm -tour.weather shown
+  large light-map-now-saved map -tour.camera national -tour.lights storm -tour.schools storm -tour.stands list -tour.weather shown
   status_bar_at "8:14"
   large light-myschool-now-closed myschool -tour.fixture tour-now-closed
   large light-myschool-now-chance myschool -tour.fixture tour-now-chance -tour.read live
@@ -827,10 +816,10 @@ if [ "$TOUR_SET" = ipad ]; then
   exit $FAILED
 fi
 
-# Ten pictures: each of the five screens with the simulator in its light look and in its
-# dark look, and the app on System.
+# Eight pictures: My School with no school picked, over the whole country, and the three other screens, with the
+# simulator in its light look and in its dark look, and the app on System.
 for mode in light dark; do
-  for screen in myschool map callit settings search; do
+  for screen in map callit settings search; do
     if [ "$screen" = map ]; then
       # With no school picked the map is the whole country's, with its lights (Tour/TourMap.swift).
       shoot "$mode" "$mode-map" map diff -tour.camera national -tour.lights country

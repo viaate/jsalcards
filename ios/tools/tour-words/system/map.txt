@@ -11,7 +11,7 @@
 #
 # Read by the UI test on dark-map-national-quiet in iOS app run 46230019987 (ui job
 # 141243521052; iPhone 17 Pro on iOS 26.5, Xcode 26.6), on Nov 29, 2026, and the same in run
-# 46234361752 (ui job 141256988319): the four names in the bar are the model's, and the map's
+# 46234361752 (ui job 141256988319): the names in the bar are the model's, and the map's
 # one element carries the model's label; iOS's own words are the search tab's button "Search"
 # and the bar's own element "Tab Bar". No element on this screen groups words of its own, so
 # the joiner is the system's, as the same test read it on My School (tour-words/system/

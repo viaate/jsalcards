@@ -13,7 +13,7 @@
 # 132768739412; iPhone 17 Pro on iOS 26.5, Xcode 26.6), on Nov 15, 2026. The same words on
 # all six: the joiner ", " on every grouped element; the search tab's button "Search"; the
 # bar's own element "Tab Bar"; the panel's scroll view's two scroll bars, each "Vertical
-# scroll bar, 1 page" with the value "0%". The four names in the bar are the model's. The
+# scroll bar, 1 page" with the value "0%". The names in the bar are the model's. The
 # status bar above is the phone's, not the app's, and is not read.
 joiner	", "
 Search

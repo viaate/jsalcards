@@ -1,4 +1,4 @@
-// What floats over the Map tab's map, as the approved draft-3 map draws it
+// What floats over My School's map while its panel is down, as the approved draft-3 map draws it
 // (design/app/premium/d3t/map-full-light.html, in both looks by its tokens): the day pill at
 // the top, the round buttons under it at the trailing edge, and the key above the tab bar, each
 // in the system's own glass. Each length is SnowlightCore's (State/MapBands.swift), each color a
@@ -389,48 +389,6 @@ struct MapLayersMenu: View {
     }
 }
 
-/// The round buttons: the map's layers, back to the school's own area, or to the whole country with none, and whose map
-/// data is drawn.
-struct MapButtons: View {
-    @Binding var layer: MapLayer
-    @Binding var hasRoads: Bool
-    /// Whether the map has a school to go back to.
-    let hasSchool: Bool
-    /// Whether the whole country is in view.
-    let country: WholeCountry
-    let goHome: () -> Void
-
-    @State private var showsCredit = false
-
-    var body: some View {
-        let words: MapControls = hasSchool ? MapControls.standard : MapControls.country
-        VStack(spacing: CGFloat(MapBands.length(MapBand.buttonGap))) {
-            MapLayersMenu(words: words, layer: $layer, hasRoads: $hasRoads)
-            if hasSchool {
-                Button(action: goHome) {
-                    MapButtonFace(symbol: SymbolName.locate)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(words.locate.text)
-            }
-            Button {
-                showsCredit = true
-            } label: {
-                MapButtonFace(symbol: SymbolName.credit)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(words.creditButton.text)
-            .popover(isPresented: $showsCredit) {
-                MapCreditList(credit: words.credit)
-                    .presentationCompactAdaptation(.popover)
-            }
-            if !hasSchool {
-                CountryButton(words: words, country: country, goHome: goHome)
-            }
-        }
-    }
-}
-
 /// Back to the school from where a hand has moved the map behind a panel (SnowlightCore's MapBack), there only once
 /// one has: over the credit at the map's trailing edge, and over the school's callout where that has come to rest there; it
 /// stays while the map moves. Laid out over the map, whose leading and top edges are its own.
@@ -501,7 +459,7 @@ struct MapBackButton: View {
 }
 
 /// Back to the whole country, on a map with no school. While all of it is in view there is nothing to go back
-/// to and no button. It stands under the credit's, so none is missed there and none moves, and its place stays. The one view that hears of
+/// to and no button. Its place stays, so nothing moves. The one view that hears of
 /// it, so the map's page is not made again.
 struct CountryButton: View {
     let words: MapControls
@@ -545,12 +503,12 @@ struct MapButtonFace: View {
 
 /// Whose streets are drawn behind a page's panel, in sight with no tap: the two names the owners of the
 /// street map ask for (README, "The map behind My School"), one under the other or on one line. It takes no
-/// touch: a tap there is the page's, and the links are behind the Map tab's credit button.
+/// touch: a tap there is the page's, and the links are behind the credit of My School's map with its panel down.
 struct MapCreditLines: View {
     var onOneLine: Bool = false
 
     var body: some View {
-        let credit: MapCredit = MapControls.standard.credit
+        let credit: MapCredit = MapControls.behind.credit
         Group {
             if onOneLine {
                 HStack(spacing: 4) {

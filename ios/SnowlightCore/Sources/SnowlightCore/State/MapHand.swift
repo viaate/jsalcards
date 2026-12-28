@@ -1,6 +1,5 @@
-// Whether the Map tab's map stands where a person has put it, or at its home view, the area around the
-// home school: a window measured anew, or the school's place read anew, moves the map home only in the
-// second case (Map/MapHost.swift in the kit).
+// Whether the map of the whole country, on which no school stands, is where a person has put it, or at its home view: a
+// window measured anew moves the map home only in the second case (Map/MapHost.swift in the kit).
 //
 // The engine tells of a gesture when it is over, and a glide after one is part of it. Sending the map
 // home ends a glide that is still running, and the engine tells of that end first, from within the very

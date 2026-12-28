@@ -89,6 +89,12 @@ struct MySchoolScreen: View {
                     .onChange(of: place, initial: true) {
                         Tour.notePanel(window: size, insets: insets, shape: shape, place: place)
                     }
+                    .onChange(of: insets, initial: true) {
+                        Tour.noteMapWindow(window: size, insets: insets)
+                    }
+                    .onChange(of: size) {
+                        Tour.noteMapWindow(window: size, insets: insets)
+                    }
                 #endif
             } else {
                 // The plain tab, given back the safe area this screen lays itself out over.

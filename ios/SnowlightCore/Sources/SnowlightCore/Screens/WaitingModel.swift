@@ -23,7 +23,7 @@
 /// chance the page that follows says something else, seconds later.
 func waitingModel(_ record: SchoolRecord?, settled: Bool, read: MySchoolModel? = nil) -> MySchoolModel {
     return MySchoolModel(
-        tabs: [AppWords.mySchool, AppWords.map, AppWords.callIt, AppWords.settings],
+        tabs: [AppWords.mySchool, AppWords.callIt, AppWords.settings],
         callout: nil,
         header: record.flatMap { waitingHeader($0) },
         bands: [],

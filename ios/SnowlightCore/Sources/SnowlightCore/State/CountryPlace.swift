@@ -9,7 +9,7 @@
 // always beside the panel, and over the key at the foot, on the middle of the country's own room.
 // Under the key, in the room it keeps from the window's foot or the keyboard, stands the map's credit, at the
 // trailing end of the room beside the panel: no pin, no name, no card and no panel ever comes there.
-// The lines' and the key's heights are the drawing's of the open Duo's Map tab
+// The lines' and the key's heights are the drawing's of the map on the open Duo
 // (duo/html/land-map-light.html).
 //
 // The open display's corners are about 54 round (Apple's panel, 8 in from the edges with corners
@@ -77,8 +77,8 @@ extension PanelPlace {
     }
 }
 
-/// The Map tab's own room, for the country and all that is measured by it: the window less the system's bar or
-/// side controls, less the sheet of saved schools, whose top edge is at `sheetTop`, or the panel that floats at
+/// The room of My School's map, for the country and all that is measured by it: the window less the system's bar or
+/// side controls, less the panel at the window's foot, whose top edge is at `sheetTop`, or the panel that floats at
 /// the left and ends at `panelEnd`. Beside a panel the country keeps as far from it and from the side controls
 /// as behind Pick and Search.
 public func mapTabLayout(windowWidth: Double, windowHeight: Double, top: Double, leading: Double, bottom: Double, trailing: Double,

@@ -51,7 +51,7 @@
 //     -tour.schools <state>       schools saved in a store of the tour's own, none, later, two, lost, five or
 //                                 storm, and Pick and Search over the made-up list
 //                                 (TourSchools.swift): the UI tests on them, two pictures of Settings,
-//                                 and with storm the pictures of the Map tab's sheet (TourDays.swift)
+//                                 and with storm the pictures of My School's list of them (TourDays.swift)
 //     -tour.weather shown         with -tour.schools storm: the weather outside those schools (TourDays.swift)
 //     -tour.alerts <state>, -tour.storm <state>, -tour.notice <kind>
 //                                 the switch for alerts, a storm card and an alert (TourAlerts.swift)
@@ -74,7 +74,10 @@
 //                                 touch the panel there
 //     -tour.camera national       with -tour.screen map only: make the map view (M3 2.4,
 //                                 Map/MapHost.swift) and show it at the site's home view,
-//                                 the whole country, as the Map tab opens (M3 2.5)
+//                                 the whole country (M3 2.5): with a school as if a hand had moved
+//                                 the map there, so the arrow back to it stands on it
+//     -tour.stands list           with that camera and -tour.schools storm: the panel stands at the list of
+//                                 the saved schools, not at its one row, and the country in the room over it
 //     -tour.lights storm          with -tour.camera: the lights of a made-up storm on it, with
 //                                 the key, the pill and the buttons (Tour/TourMap.swift); with
 //                                 -tour.room open and no camera: make the map behind Pick or
@@ -89,20 +92,18 @@
 //                                 with -tour.screen callit and -tour.callit town: behind Call it's
 //     -tour.camera state          the same, then set by the tour to zoom 6 with Kansas's
 //                                 own state-name point at the middle of the area between
-//                                 the Map tab's insets (M3 2.3: the picture that proves the
+//                                 the window's insets (M3 2.3: the picture that proves the
 //                                 map's fonts draw place names)
 //     -tour.camera near           the same place at zoom 10
 //     -tour.dots shown            with a map: every school of a made-up country is a dot on it, from a list as the
 //                                 site's (Tour/TourMap.swift)
 //     -tour.archive <address>     with -tour.camera: the map reads the school archive there, over the network as the app
 //                                 on a phone does; the script serves it (tools/archive-server.mjs)
-//     -tour.thenTab map           make the map's host with the screen shown, then select the
-//                                 Map tab in code after the first frame, through the tab
-//                                 bar's own selection: the one view the host makes is shown
-//                                 in the Map tab's page (M3 2.4 item 2, lead ruling MV-1)
 //     -tour.thenTab back          with -tour.fixture and no map: after the first frame select Settings in code, and
 //                                 0.6 seconds later My School again, the words 0.6 seconds after that: iOS can leave the
 //                                 chosen tab dark on dark glass when the ground under the bar changes on such a way
+//     -tour.takes search          for a UI test: a second after a finger first drags the map Search is selected in code, with the
+//                                 finger still on the map, and a second later the screen that was shown before
 //     -tour.callit <state>        with -tour.screen callit only: the Call it game on a made-up
 //                                 book and fixture (TourCallIt.swift): free, unpicked, sure, picked, chosen, on, sold,
 //                                 won, closed, waits, told, asks, first or town
@@ -116,9 +117,10 @@
 //                                 write the seconds and the memory it took in place of the
 //                                 words (route step 3, LR-3; TourMeasure.swift)
 //
-// Only a launch with -tour.camera or -tour.thenTab map makes the Map tab's map view, and only one
-// with -tour.lights and no camera the one behind the panels (M3 MC-B15): every other
-// launch shows the Map tab with no map in it (Shell/NoSchoolTab.swift, or the plain tab with a school saved), and the panels over plain ground.
+// The screen map is My School with its panel let down over the map, and the screen myschool the same with its page up. Which school
+// it has goes by the lights: with storm, quiet or chance the made-up storm's own, else none, and a row that asks for one.
+//
+// Only a launch with -tour.camera or -tour.lights makes the map view (M3 MC-B15): on every other the panels stand over plain ground.
 //
 // On such a launch the app:
 //
@@ -148,8 +150,8 @@
 // of the shell, and its file holds two facts about the machine instead (MetalProbe.swift).
 //
 // A launch that makes the map view writes its words only once the map is drawn (M3 2.4 item
-// 5): once the map has rendered in full and, after the camera is set for the measured Map
-// tab, gone idle (and, with -tour.thenTab, the tab has been switched), or after the limit of
+// 5): once the map has rendered in full and, after the camera is set for the measured
+// window, gone idle, or after the limit of
 // mapLimit seconds. The engine says it has rendered in full only once for a style, when it
 // has loaded (Map::Impl::onDidFinishRenderingMap at ios-v7.1.0 calls it only while the map
 // is loading), and that can come before the camera is set, as when My School is shown first;
@@ -195,10 +197,10 @@ enum TourShow: Sendable {
 
 /// The camera a map picture asks for (-tour.camera).
 enum TourCamera: Sendable {
-    /// The site's home view: the whole country, as the Map tab opens (M3 2.5).
+    /// The site's home view: the whole country (M3 2.5).
     case national
-    /// Zoom 6 with Kansas's own state-name point at the middle of the area between the Map
-    /// tab's insets (M3 2.3, step 3b2): the bundled city names drawn in the map's fonts.
+    /// Zoom 6 with Kansas's own state-name point at the middle of the area between the
+    /// window's insets (M3 2.3, step 3b2): the bundled city names drawn in the map's fonts.
     case state
     /// The same place at zoom 10, where the school archive has its dots.
     case near
@@ -242,8 +244,10 @@ struct TourPlan: Sendable {
     let fixture: TourFixture?
     /// The camera the map picture asks for, or nil when it names none (-tour.camera).
     let camera: TourCamera?
-    /// The tab to select in code after the first frame, or nil (-tour.thenTab).
-    let thenTab: ScreenID?
+    /// True when My School's panel is let down (-tour.screen map); and then whether to the list of the saved schools
+    /// (-tour.stands list) and not to the one row.
+    let lowers: Bool
+    let standsAtList: Bool
     /// True when the launch goes to Settings and back to My School in code before its words (-tour.thenTab back).
     let comesBack: Bool
     /// True when the launch makes the map behind the panels: behind Pick or Search, the whole country
@@ -254,10 +258,9 @@ struct TourPlan: Sendable {
     /// place of writing the screen's words (-tour.measure parse).
     let measures: Bool
 
-    /// True when the launch makes a map view (M3 MC-B15): it names a camera, asks to switch to
-    /// the Map tab, or asks for the map behind a panel.
+    /// True when the launch makes the map view (M3 MC-B15): it names a camera, or asks for the map behind a panel.
     var makesMap: Bool {
-        camera != nil || thenTab == ScreenID.map || behindPanel
+        camera != nil || behindPanel
     }
 
     /// True when that map is the made-up town behind My School.
@@ -371,7 +374,6 @@ struct TourPlan: Sendable {
                 return nil
             }
         }
-        var thenTab: ScreenID?
         var comesBack = false
         if let tabName = defaults.string(forKey: "tour.thenTab") {
             guard case .shell = show else {
@@ -379,8 +381,6 @@ struct TourPlan: Sendable {
                 return nil
             }
             switch tabName {
-            case "map":
-                thenTab = ScreenID.map
             case "back":
                 let switches = defaults.string(forKey: "tour.then") != nil || defaults.string(forKey: "tour.outsideThen") != nil
                 guard screenName == "myschool", fixture != nil, camera == nil, defaults.string(forKey: "tour.lights") == nil, !switches else {
@@ -389,7 +389,7 @@ struct TourPlan: Sendable {
                 }
                 comesBack = true
             default:
-                Tour.note("tour.thenTab is read only as map or back, not " + tabName)
+                Tour.note("tour.thenTab is read only as back, not " + tabName)
                 return nil
             }
         }
@@ -398,13 +398,21 @@ struct TourPlan: Sendable {
             let isPick = defaults.string(forKey: "tour.pick") != nil
             let isCountry = defaults.string(forKey: "tour.room") == "open" && (screenName == "search" || isPick)
             let isTown = defaults.string(forKey: "tour.lights") == "town" && fixture != nil
-            guard thenTab == nil, isCountry || isTown else {
+            guard isCountry || isTown else {
                 Tour.note("tour.lights is read only with tour.camera, in the open Duo's room on Pick or Search, or as town with a fixture")
                 return nil
             }
             behindPanel = true
         }
-        if camera != nil || thenTab != nil || behindPanel {
+        var standsAtList = false
+        if let stands = defaults.string(forKey: "tour.stands") {
+            guard stands == "list", camera == TourCamera.national, screenName == "map", defaults.string(forKey: "tour.schools") == "storm" else {
+                Tour.note("tour.stands is read only as list, with the screen map, the camera national and the schools storm")
+                return nil
+            }
+            standsAtList = true
+        }
+        if camera != nil || behindPanel {
             // A map picture writes its words once the map is drawn; it makes no look or
             // layout switch of its own (M3 part 1).
             if defaults.string(forKey: "tour.then") != nil || defaults.string(forKey: "tour.outsideThen") != nil {
@@ -419,7 +427,7 @@ struct TourPlan: Sendable {
                 return nil
             }
             let switches = defaults.string(forKey: "tour.then") != nil || defaults.string(forKey: "tour.outsideThen") != nil
-            guard screenName == "myschool", fixture == nil, camera == nil, thenTab == nil, !behindPanel, !switches else {
+            guard screenName == "myschool", fixture == nil, camera == nil, !comesBack, !behindPanel, !switches else {
                 Tour.note("tour.measure is read only with the screen myschool, and no fixture, camera, tab or switch")
                 return nil
             }
@@ -439,7 +447,8 @@ struct TourPlan: Sendable {
             proofGround: TourPlan.proofGround(in: defaults),
             fixture: fixture,
             camera: camera,
-            thenTab: thenTab,
+            lowers: screenName == "map",
+            standsAtList: standsAtList,
             comesBack: comesBack,
             behindPanel: behindPanel,
             measures: measures
@@ -451,7 +460,7 @@ struct TourPlan: Sendable {
         case "myschool":
             return .shell(.mySchool)
         case "map":
-            return .shell(.map)
+            return .shell(.mySchool)
         case "callit":
             return .shell(.callIt)
         case "settings":
@@ -640,8 +649,7 @@ struct TourFixture: Sendable {
 /// the launch asked for, if any, and has the words of the screen's model written; all the
 /// while, the window's measure goes to the log. On the one launch that asks for the probe,
 /// it shows the probe in place of the shell. On a launch that makes the map view, the words
-/// wait for the map (Tour.beginMap), and a switch to the Map tab is made through the tab
-/// bar's own selection.
+/// wait for the map (Tour.beginMap).
 struct TourStage: ViewModifier {
     /// The app's appearance choice: the same object the Settings tiles change.
     let appearance: AppearanceStore
@@ -649,6 +657,8 @@ struct TourStage: ViewModifier {
     let outside: OutsideScreenStore
     /// The tab shown: the same selection the tab bar changes.
     let selection: Binding<ScreenID>
+    /// Where My School's panel stands.
+    let stand: PanelStand
 
     func body(content: Content) -> some View {
         if let plan = TourPlan.ofThisLaunch, plan.showsProbe {
@@ -683,8 +693,10 @@ struct TourStage: ViewModifier {
                 Tour.note("showing " + plan.screenName + " for the picture " + plan.name)
                 let store = appearance
                 let layout = outside
+                Tour.lower(stand, for: plan)
+                Tour.takeMap(through: selection)
                 if plan.makesMap {
-                    Tour.beginMap(for: plan, shownWith: store, layout: layout, selection: selection)
+                    Tour.beginMap(for: plan, shownWith: store, layout: layout)
                     return
                 }
                 if plan.measures {
@@ -796,8 +808,6 @@ enum Tour {
         switch screen {
         case .mySchool:
             return "myschool"
-        case .map:
-            return "map"
         case .callIt:
             return "callit"
         case .settings:
@@ -894,10 +904,14 @@ enum Tour {
         let at: CGPoint = pan.location(in: nil)
         switch pan.state {
         case UIGestureRecognizer.State.began:
+            mapIsHeld = true
+            takesMap?()
+            takesMap = nil
             note("a map's touch: a drag, from \(at.x), \(at.y)")
         case UIGestureRecognizer.State.changed:
             mapMoves += 1
         case UIGestureRecognizer.State.ended, UIGestureRecognizer.State.cancelled:
+            mapIsHeld = false
             let speed: CGPoint = pan.velocity(in: nil)
             let end: String = pan.state == UIGestureRecognizer.State.ended ? "let go" : "taken back by the system"
             note("a map's touch: the drag was \(end) at \(at.x), \(at.y), after \(mapMoves) moves, at \(Int(speed.x)), \(Int(speed.y)) points a second; the map's pace changed \(mapPaces) times")
@@ -906,7 +920,7 @@ enum Tour {
         }
     }
 
-    /// Where the Map tab's map came to rest, whether a hand had moved it, and whether the whole country is in
+    /// Where the map came to rest, whether a hand had moved it, and whether the whole country is in
     /// view there (Map/MapHost.swift).
     static func noteMapRest(_ map: MLNMapView, byHand: Bool, isWhole: Bool) {
         guard TourPlan.ofThisLaunch != nil else {
@@ -1059,15 +1073,84 @@ enum Tour {
         TourPlan.ofThisLaunch?.makesMap == true
     }
 
-    /// Which of the app's two it makes, read by the root view: the one behind the panels, or the Map
-    /// tab's.
-    static var makesPanelMap: Bool {
-        TourPlan.ofThisLaunch?.behindPanel == true
+    /// Lets My School's panel down on a launch that asks for it, or has its map moved, once the page has said how it stands.
+    @MainActor static func lower(_ stand: PanelStand, for plan: TourPlan) {
+        panelStand = stand
+        guard plan.lowers || Tour.mapWay != nil else {
+            return
+        }
+        DispatchQueue.main.async {
+            if stand.floats {
+                stand.lower()
+            } else {
+                stand.settle(plan.standsAtList ? PanelStop.list : PanelStop.row)
+            }
+        }
     }
 
-    static var makesTabMap: Bool {
-        Tour.makesMap && !Tour.makesPanelMap
+    private static weak var panelStand: PanelStand?
+
+    /// What a finger that drags the map sets off, once, on a launch that asks for it (-tour.takes search).
+    private static var takesMap: (() -> Void)?
+
+    static func takeMap(through selection: Binding<ScreenID>) {
+        guard UserDefaults.standard.string(forKey: "tour.takes") == "search" else {
+            return
+        }
+        takesMap = {
+            for (seconds, screen) in [(1.0, ScreenID.search), (2.0, selection.wrappedValue)] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+                    selection.wrappedValue = screen
+                    Tour.note("selected the tab " + Tour.name(of: screen) + " in code, a finger on the map: " + (mapIsHeld ? "yes" : "no"))
+                }
+            }
+        }
     }
+
+    private static var mapIsHeld = false
+
+    /// Where that panel stands, as the facts of a map picture have it.
+    @MainActor private static var panelPlace: String {
+        switch panelStand?.stop {
+        case .some(.page):
+            return "page"
+        case .some(.list):
+            return "list"
+        case .some(.row):
+            return "down"
+        case .none:
+            return "none"
+        }
+    }
+
+    /// Where the map opens as if a hand had moved it there, on a launch with the panel down over a school's map: at the whole
+    /// country, in the room over the list where the panel stands there, once that is measured. Nil on every other.
+    static func opening(on model: MapModel, in layout: MapLayout) -> MapView? {
+        guard let plan = TourPlan.ofThisLaunch, plan.lowers, plan.camera == TourCamera.national else {
+            return nil
+        }
+        guard plan.standsAtList else {
+            return model.home
+        }
+        guard let top = mapSheetTop else {
+            return nil
+        }
+        let room = mapTabLayout(
+            windowWidth: layout.width,
+            windowHeight: layout.height,
+            top: layout.top,
+            leading: layout.leading,
+            bottom: layout.bottom,
+            trailing: layout.trailing,
+            panelEnd: nil,
+            sheetTop: top
+        )
+        return SnowlightCore.mapModel(MapInput(appearance: ResolvedAppearance.light, pairing: Pairing.standard, layout: room)).home
+    }
+
+    /// Where the list of the saved schools begins, once it is laid out; and who hears of it.
+    static var mapSheetTop: Double?
+    static var sheetMoved: (() -> Void)?
 
     /// The limit L (M3 2.4 item 5): how long a map picture waits, from the map view's making,
     /// for the map to render in full and go idle before its facts are written anyway, and
@@ -1111,7 +1194,7 @@ enum Tour {
     static var mapViewsMade = 0
 
     /// What the map's facts are read from, as the map reports it (Map/MapHost.swift,
-    /// Map/MapScreen.swift, Shell/RootView.swift).
+    /// MySchool/MySchoolScreen.swift, MySchool/NoSchoolMap.swift, Shell/RootView.swift).
     private static weak var mapView: MLNMapView?
     private static weak var mapElement: UIView?
     private static var mapMadeAt: TimeInterval = 0
@@ -1123,7 +1206,6 @@ enum Tour {
     private static var mapIdleAt: TimeInterval?
     /// Whether every school's dot is on the map, on a launch that has them (-tour.dots).
     private static var mapDotsPut = Tour.dots == nil
-    private static var mapTabReady = false
     private static var mapWritten = false
     private static var mapWindow: CGSize?
     private static var mapInsets: EdgeInsets?
@@ -1160,10 +1242,9 @@ enum Tour {
     }()
 
     /// On a launch that makes the map view, once the shell has appeared: keeps what the words
-    /// are written from, switches to the Map tab after the first frame if the launch asks
-    /// (through the tab bar's own selection), and waits for the map. If no map view has been
+    /// are written from, and waits for the map. If no map view has been
     /// made within the limit, the facts are written as they stand, and fail the picture.
-    static func beginMap(for plan: TourPlan, shownWith store: AppearanceStore, layout: OutsideScreenStore, selection: Binding<ScreenID>) {
+    static func beginMap(for plan: TourPlan, shownWith store: AppearanceStore, layout: OutsideScreenStore) {
         mapPlan = plan
         mapStore = store
         mapLayoutStore = layout
@@ -1173,19 +1254,7 @@ enum Tour {
                 Tour.finishMap(idle: false)
             }
         }
-        guard let tab = plan.thenTab else {
-            Tour.mapTabReady = true
-            Tour.maybeFinishMap()
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            selection.wrappedValue = tab
-            Tour.note("selected the tab " + Tour.name(of: tab) + " in code, through the tab bar's own selection")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                Tour.mapTabReady = true
-                Tour.maybeFinishMap()
-            }
-        }
+        Tour.maybeFinishMap()
     }
 
     /// Goes to Settings and back to My School, through the tab bar's own selection, and writes the words there.
@@ -1204,8 +1273,8 @@ enum Tour {
     }
 
     /// The map view was made (Map/MapHost.swift), with the one element VoiceOver finds over
-    /// it, none for the one behind the panels: counted, its clock started, and the limit set.
-    static func noteMapMade(_ map: MLNMapView, element: UIView?) {
+    /// it: counted, its clock started, and the limit set.
+    static func noteMapMade(_ map: MLNMapView, element: UIView) {
         mapViewsMade += 1
         mapView = map
         mapElement = element
@@ -1250,12 +1319,12 @@ enum Tour {
     }
 
     /// Kansas's own state-name point, which the "state" camera puts at the middle of the area
-    /// between the Map tab's insets (M3 2.3): the site's (namedStates, state-names.ts:141,
+    /// between the window's insets (M3 2.3): the site's (namedStates, state-names.ts:141,
     /// probe-cut.out), as the export writes it into Map/Styles/us-state-names.json (feature 13).
     static let kansasLon = -98.322
     static let kansasLat = 38.181
 
-    /// The "state" camera for the Map tab's insets (M3 2.3), and the "near" one: its zoom, 6 or 10, Kansas's point at the
+    /// The "state" camera for the window's insets (M3 2.3), and the "near" one: its zoom, 6 or 10, Kansas's point at the
     /// middle of the area between the insets, as the site's own viewLimits places a near place
     /// at the frame's center (limits.ts:248). The map view's content inset is held at zero
     /// (Map/MapHost.swift), so the camera is the window's middle, and the point lies half the
@@ -1275,7 +1344,7 @@ enum Tour {
     }
 
     /// Sets the tour's own camera on a launch that names one (-tour.camera state or near), once the host
-    /// has set its camera and the Map tab's insets are measured, and again for a new window.
+    /// has set its camera and the window's insets are measured, and again for a new window.
     /// The idle that finishes the picture must come after it.
     private static func setTourCamera() {
         guard let zoom = TourPlan.ofThisLaunch?.camera?.zoom, mapCameraSet, let map = mapView, let insets = mapInsets else {
@@ -1295,6 +1364,7 @@ enum Tour {
     /// launch names one; and every school's dot is on the map, where it has them.
     private static var cameraReady: Bool {
         mapCameraSet && mapDotsPut && (TourPlan.ofThisLaunch?.camera?.zoom == nil || tourCameraSet != nil)
+            && (TourPlan.ofThisLaunch?.standsAtList != true || mapSheetTop != nil)
     }
 
     /// The map has rendered in full. On the frame that finishes the loading this comes just
@@ -1318,7 +1388,7 @@ enum Tour {
         note("the map did not load: " + String(describing: error))
     }
 
-    /// The Map tab's window and content insets (Map/MapScreen.swift).
+    /// The window the map lies in, and its safe area's insets (MySchool/MySchoolScreen.swift, MySchool/NoSchoolMap.swift).
     static func noteMapWindow(window: CGSize, insets: EdgeInsets) {
         mapWindow = window
         mapInsets = insets
@@ -1333,9 +1403,9 @@ enum Tour {
         }
     }
 
-    /// The facts and the words, once the map is drawn and the tab is the one asked for.
+    /// The facts and the words, once the map is drawn.
     private static func maybeFinishMap() {
-        if mapTabReady && mapRenderedFully && cameraReady && mapIdleAt != nil {
+        if mapPlan != nil && mapRenderedFully && cameraReady && mapIdleAt != nil {
             finishMap(idle: true)
         }
     }
@@ -1357,7 +1427,9 @@ enum Tour {
             return
         }
         if plan.showsTown, let lines = Tour.schoolLines {
-            write(lines, for: plan)
+            // With the map moved the panel is down, and its row says the school.
+            let row: [String] = Tour.mapWay == nil ? [] : MainActor.assumeIsolated { Tour.rowLines }
+            write(lines + row, for: plan)
             return
         }
         // The words behind a panel: the page's own model, what is found in it, and the live map's.
@@ -1365,7 +1437,7 @@ enum Tour {
             write(countryLines(for: plan), for: plan)
             return
         }
-        // The words: the tab bar's names, from the same shell model the root view draws, and
+        // The words: the tab bar's names, from the same shell model the root view draws, the row's, and
         // the Map model's.
         var lines: [String] = []
         if let store = mapStore {
@@ -1377,10 +1449,12 @@ enum Tour {
         if let live = Tour.mapLights {
             lines += shownTexts(in: live).map { $0.drawnString }
         }
-        // The saved schools' days, in the sheet over it or the panel.
+        // The saved schools' days, in the panel's list.
         lines += MainActor.assumeIsolated { Tour.dayLines }
         // The open card's, and what it offers.
         lines += MainActor.assumeIsolated { Tour.cardLines }
+        // The one row's of the panel let down.
+        lines += MainActor.assumeIsolated { Tour.rowLines }
         if let model = mapModel {
             lines += shownTexts(in: model).map { $0.drawnString }
         }
@@ -1490,7 +1564,7 @@ enum Tour {
 
     /// The facts of a map picture, in this order (M3 2.4 item 1): the map views made; the
     /// network requests; idle after a full render or not within the limit, and the seconds
-    /// from the view's making to that idle; the tab shown; the Map tab's window and content
+    /// from the view's making to that idle; the tab shown, and where My School's panel stands; the window and the content
     /// insets; the map view's own content inset; the accessibility (element, label, value,
     /// children, traits) of the one element over the map (lead ruling MV-2); the map's
     /// camera; the background color of the map view and of each view it lies in, up to the
@@ -1510,6 +1584,7 @@ enum Tour {
             lines.append("seconds to idle: " + String(format: "%.2f", seconds))
         }
         lines.append("tab shown: " + (tabShown.map { Tour.name(of: $0) } ?? "none"))
+        lines.append("panel: " + MainActor.assumeIsolated { Tour.panelPlace })
         if let window = mapWindow, let insets = mapInsets {
             lines.append("window: \(window.width) x \(window.height) pt; insets top \(insets.top) leading \(insets.leading) bottom \(insets.bottom) trailing \(insets.trailing)")
         } else {

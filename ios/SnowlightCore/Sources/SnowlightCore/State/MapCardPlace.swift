@@ -1,7 +1,7 @@
 // Where the card of a school tapped on the map stands (lead R37): at the foot of the map, over the
 // tab bar, in the place of the key, as wide as the map's free room up to the width of the panel that
 // floats on the open iPhone Duo. It never covers what stands above it, the map's two round buttons
-// on the Map tab or the school's own marker behind My School's panel: it is no taller than the room
+// or the school's own marker over My School's panel: it is no taller than the room
 // under them, and longer words scroll inside it. The system's side controls on an iPhone Duo and the
 // panel on the open one are outside its room.
 

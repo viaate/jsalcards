@@ -59,8 +59,6 @@ struct SymbolName {
     static let country = SymbolName(name: "globe.americas")
     /// The map's layers button.
     static let layers = SymbolName(name: "square.3.layers.3d")
-    /// The map's credit button.
-    static let credit = SymbolName(name: "info")
 
     // The chance's details and its Why page (MySchool/ChanceBlock.swift, WhyPage.swift).
     static let snow = SymbolName(name: "snowflake")
@@ -158,11 +156,9 @@ struct GlyphName {
         Image(decorative: name, bundle: .module)
     }
 
-    // The four tabs: filled when the tab is chosen, line when it is not.
+    // The three tabs: filled when the tab is chosen, line when it is not.
     static let schoolFill = GlyphName(name: "glyph.school.fill")
     static let schoolLine = GlyphName(name: "glyph.school.line")
-    static let mapFill = GlyphName(name: "glyph.map.fill")
-    static let mapLine = GlyphName(name: "glyph.map.line")
     static let pickFill = GlyphName(name: "glyph.pick.fill")
     static let pickLine = GlyphName(name: "glyph.pick.line")
     static let gearFill = GlyphName(name: "glyph.gear.fill")

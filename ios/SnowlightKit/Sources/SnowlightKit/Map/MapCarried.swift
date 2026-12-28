@@ -1,6 +1,6 @@
 // What a page draws over the map at the chosen school, carried by the map itself: under a hand it stands still ON THE MAP,
 // not one frame behind. My School and Call it have their marker, its stem, its callout and the friends round it here
-// (MySchool/MapWindow.swift), and the Map tab the school's name over the marker the map draws there (Map/MapHomeName.swift).
+// (MySchool/MapWindow.swift).
 //
 // The page draws as before, in SwiftUI, at its own point for the school. That drawing lies in a view of its own, and the
 // map moves the view: as the engine starts to draw a frame, on the main thread, the host says where the school stands in
@@ -27,7 +27,7 @@ class MapRider: UIView {
     weak var host: MapHost?
 
     /// The school stands at `point` in the frame that is drawn now, from the map's top leading corner; `rest` is where the
-    /// page that has the map now has the school, nil on the Map tab.
+    /// page that has the map now has the school, nil where it has none.
     func goes(to point: CGPoint, from rest: CGPoint?) {}
 
     /// Its page comes into the window: the map may have moved since, behind another one.

@@ -3,17 +3,17 @@
 // A screen model arranges words; it cannot type one. This folder holds no text in
 // quotes: every word here is a `ShownText` handed over by `Words/`. SwiftUI draws the
 // model and nothing else, and the words of a screen are read off its model with
-// `shownTexts(in:)`, in declaration order: the four tab titles, then the screen's own
+// `shownTexts(in:)`, in declaration order: the three tab titles, then the screen's own
 // fields. Nobody keeps that list by hand, so it cannot fall behind the model.
 //
 // Rule for every later screen model, stated now: a model that shows a time or a day takes
 // the school's zone and the viewer's zone as two parameters. Times a person reads are
 // told on the viewer's clock, days on the school's. The shell shows neither.
 
-/// The five screens of the shell: the four tabs in the order the owner ruled, then search.
+/// The four screens of the shell: the three tabs in the order the owner ruled, then search. The map is My School's own ground
+/// (the lead's design of the one screen, Dec 27, 2026).
 public enum ScreenID: Equatable, Hashable, Sendable, CaseIterable {
     case mySchool
-    case map
     case callIt
     case settings
     case search
@@ -25,25 +25,24 @@ public struct TabModel: Equatable, Sendable {
     public let title: ShownText
 }
 
-/// The four tabs of the bar, declared in the order they are shown. The search button
+/// The three tabs of the bar, declared in the order they are shown. The search button
 /// beside them is the system's and has no word of ours.
 public struct TabsModel: Equatable, Sendable {
     public let mySchool: TabModel
-    public let map: TabModel
     public let callIt: TabModel
     public let settings: TabModel
 
-    /// The four tabs, first to last.
+    /// The three tabs, first to last.
     public var inOrder: [TabModel] {
-        [mySchool, map, callIt, settings]
+        [mySchool, callIt, settings]
     }
 }
 
-/// My School, Map or Call it with no school picked: its name, one line on what it will show, and the
-/// button that opens Pick. In a window with no room for its panel the tab shows the name alone.
+/// My School or Call it with no school picked: its name, on Call it one line on what it will show, and the words that open
+/// Pick. In a window with no room for its panel the tab shows the name alone.
 public struct PlainScreenModel: Equatable, Sendable {
     public let title: ShownText
-    public let line: ShownText
+    public let line: ShownText?
     public let pick: ShownText
 }
 
@@ -171,7 +170,7 @@ public enum ScreenContent: Equatable, Sendable {
     case search(SearchModel)
 }
 
-/// Everything one screen shows: the bar's four tabs, then the screen's own fields.
+/// Everything one screen shows: the bar's three tabs, then the screen's own fields.
 public struct ScreenModel: Equatable, Sendable {
     public let tabs: TabsModel
     public let content: ScreenContent
@@ -182,7 +181,6 @@ public struct ScreenModel: Equatable, Sendable {
 public struct ShellModel: Equatable, Sendable {
     public let tabs: TabsModel
     public let mySchool: PlainScreenModel
-    public let map: PlainScreenModel
     public let callIt: PlainScreenModel
     public let settings: SettingsModel
     public let search: SearchModel
@@ -194,12 +192,10 @@ public struct ShellModel: Equatable, Sendable {
     public init(appearance: AppearanceChoice, outsideScreen: OutsideScreenChoice? = nil, schools: ChosenSchools? = nil) {
         tabs = TabsModel(
             mySchool: TabModel(id: .mySchool, title: AppWords.mySchool),
-            map: TabModel(id: .map, title: AppWords.map),
             callIt: TabModel(id: .callIt, title: AppWords.callIt),
             settings: TabModel(id: .settings, title: AppWords.settings)
         )
-        mySchool = PlainScreenModel(title: AppWords.mySchool, line: AppWords.mySchoolShows, pick: AppWords.pickYourSchool)
-        map = PlainScreenModel(title: AppWords.map, line: AppWords.mapShows, pick: AppWords.pickYourSchool)
+        mySchool = PlainScreenModel(title: AppWords.mySchool, line: nil, pick: AppWords.pickYourSchool)
         callIt = PlainScreenModel(title: AppWords.callIt, line: AppWords.callItShows, pick: AppWords.pickYourSchool)
         var options: [AppearanceOption] = []
         for choice in AppearanceChoice.allCases {
@@ -229,8 +225,6 @@ public struct ShellModel: Equatable, Sendable {
         switch id {
         case .mySchool:
             return ScreenModel(tabs: tabs, content: .plain(mySchool))
-        case .map:
-            return ScreenModel(tabs: tabs, content: .plain(map))
         case .callIt:
             return ScreenModel(tabs: tabs, content: .plain(callIt))
         case .settings:

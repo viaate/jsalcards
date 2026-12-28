@@ -10,6 +10,8 @@ import SwiftUI
 
 struct SchoolRowView: View {
     let row: SchoolRow
+    /// Whether the panel's grabber stands over it.
+    var hasGrabber = true
     /// From the window's edges to the words.
     let leading: CGFloat
     let trailing: CGFloat
@@ -50,7 +52,7 @@ struct SchoolRowView: View {
                 .frame(maxWidth: .infinity, minHeight: CGFloat(PanelRow.box), alignment: .leading)
                 .padding(.leading, leading)
                 .padding(.trailing, trailing)
-                .contentShape(UnderGrabber())
+                .contentShape(UnderGrabber(over: hasGrabber ? CGFloat(PanelRow.tap - PanelRow.above) : 0))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(row.spoken.text)
@@ -113,8 +115,9 @@ struct SchoolRowView: View {
 
 /// The row less what of it lies under the grabber's own button.
 private struct UnderGrabber: Shape {
+    let over: CGFloat
+
     func path(in rect: CGRect) -> Path {
-        let over = CGFloat(PanelRow.tap - PanelRow.above)
-        return Path(CGRect(x: rect.minX, y: rect.minY + over, width: rect.width, height: max(0, rect.height - over)))
+        Path(CGRect(x: rect.minX, y: rect.minY + over, width: rect.width, height: max(0, rect.height - over)))
     }
 }

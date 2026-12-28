@@ -1,5 +1,4 @@
 My School
-Map
 Call it
 Settings
 You’re offline
@@ -8,4 +7,5 @@ Closed
 Delayed
 Remote
 Early
+Pick your school
 Map of weather school closings

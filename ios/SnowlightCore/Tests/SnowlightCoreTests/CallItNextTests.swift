@@ -323,7 +323,7 @@ final class CallItNextTests: XCTestCase {
             (try moment("2027-01-08", 19), ["Synthetic Middle School B"], ["No pick tonight", "No pick tonight", "Come back Sunday", "Come back Sunday"]),
         ] {
             XCTAssertEqual(shownTexts(in: try model(Place(), now: now)).map { $0.drawnString }, [
-                "My School", "Map", "Call it", "Settings",
+                "My School", "Call it", "Settings",
             ] + callout + ["Call it", "How it works", "1,000", "1,000 flakes", "0", "Streak 0", "Synthetic Middle School B"] + line)
         }
     }

@@ -1042,7 +1042,7 @@ final class CallItTests: XCTestCase {
         let evening = try monday()
         let fresh = callItModel(CallItBook(), evening)
         XCTAssertEqual(words(fresh), [
-            "My School", "Map", "Call it", "Settings", "Synthetic Middle School B", "64%", "Call it", "How it works", "1,000", "1,000 flakes", "0", "Streak 0",
+            "My School", "Call it", "Settings", "Synthetic Middle School B", "64%", "Call it", "How it works", "1,000", "1,000 flakes", "0", "Streak 0",
             "Synthetic Middle School B", "Closed or open Tuesday?", "Closed", "64", "%", "64% chance of no school.", "Open", "36", "%", "36%.",
             "Picks close at 10\u{00A0}PM", "Picks close at 10\u{00A0}PM.",
         ])
@@ -1195,7 +1195,7 @@ final class CallItTests: XCTestCase {
         }
         let newYork = Data("America/New_York".utf8)
         XCTAssertNil(reads(nil).input(phoneZone: newYork, now: evening.now, closingsHeldMs: 0))
-        let own = ["My School", "Map", "Call it", "Settings", "Call it", "How it works", "900", "900 flakes", "0", "Streak 0"]
+        let own = ["My School", "Call it", "Settings", "Call it", "How it works", "900", "900 flakes", "0", "Streak 0"]
         XCTAssertEqual(words(callItModel(book, reads(nil, settled: false))), own)
         XCTAssertEqual(words(callItModel(book, reads(nil))), own + ["Can’t get the closings. Still trying.", "Can’t get the closings. Still trying."])
         let input = try XCTUnwrap(reads(evening.record).input(phoneZone: newYork, now: evening.now, closingsHeldMs: 0))
@@ -1241,7 +1241,7 @@ final class CallItTests: XCTestCase {
         let loading = callItModel(CallItBook(), evening.withNoLiveFile().reading(LiveReads(settled: false, online: true, closingsHeldMs: 0)))
         XCTAssertNil(loading.question)
         XCTAssertNil(loading.line)
-        let own = ["My School", "Map", "Call it", "Settings", "Call it", "How it works", "1,000", "1,000 flakes", "0", "Streak 0", "Synthetic Middle School B"]
+        let own = ["My School", "Call it", "Settings", "Call it", "How it works", "1,000", "1,000 flakes", "0", "Streak 0", "Synthetic Middle School B"]
         XCTAssertEqual(words(loading), own)
         let gone = callItModel(CallItBook(), evening.withNoLiveFile().reading(LiveReads(settled: true, online: true, closingsHeldMs: 0)))
         XCTAssertEqual(words(gone), own + ["Can’t get the closings. Still trying.", "Can’t get the closings. Still trying."])

@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import SnowlightCore
 
-/// The Map tab's map of tomorrow's chances (Screens/MapChance.swift).
+/// The map of tomorrow's chances (Screens/MapChance.swift).
 final class MapChanceTests: XCTestCase {
     private typealias Object = [String: Any]
 
@@ -154,8 +154,8 @@ final class MapChanceTests: XCTestCase {
 
     /// The menu's words.
     func testTheMenu() {
-        XCTAssertEqual(MapLayer.allCases.map { MapControls.standard.layer($0).drawnString }, ["Closings today", "Chance for tomorrow"])
-        XCTAssertEqual(MapControls.standard.roads.drawnString, "Roads")
+        XCTAssertEqual(MapLayer.allCases.map { MapControls.behind.layer($0).drawnString }, ["Closings today", "Chance for tomorrow"])
+        XCTAssertEqual(MapControls.behind.roads.drawnString, "Roads")
         XCTAssertEqual(MapControls.country.layers.drawnString, "Map layers")
     }
 }

@@ -1,5 +1,5 @@
-// The card a tap on the map has opened: which school it is of, on which map, and what it says
-// (SnowlightCore's MapTap and MapCard). Both maps tell it of a tap (Map/MapHost.swift), the pages
+// The card a tap on the map has opened: which school it is of, and what it says
+// (SnowlightCore's MapTap and MapCard). The map tells it of a tap (Map/MapHost.swift), the pages
 // draw it (Map/MapCardView.swift), and the map feed hands it the files it stands on and reads the
 // school's record for it (Map/MapFeed.swift): the details index and the one shard the school is in,
 // as for My School. A record that does not come is asked for again while the card is open, after 1
@@ -20,8 +20,6 @@ import SnowlightCore
 final class MapCards: ObservableObject {
     /// An open card.
     struct Open: Equatable {
-        /// The map it was opened on.
-        let page: MapHost.Place
         let school: TappedSchool
         var card: MapCard
     }
@@ -34,10 +32,10 @@ final class MapCards: ObservableObject {
     var input: (() -> MapCardInput?)?
     /// Reads a school's record; `again` for the site's list of files read anew.
     var read: ((TappedSchool, Bool) async -> SchoolRecord?)?
-    /// Draws the ring round the school of a map, or takes it away.
-    var ring: ((MapHost.Place, MapPlace?) -> Void)?
+    /// Draws the ring round the school on the map, or takes it away.
+    var ring: ((MapPlace?) -> Void)?
 
-    /// The map behind the panels.
+    /// The map.
     private weak var behind: MapHost?
     private var record: SchoolRecord?
     private var failed = false
@@ -47,11 +45,11 @@ final class MapCards: ObservableObject {
     /// A tap on a map: it opens the one school it means, or zooms in toward several and opens none, or
     /// means none, which closes the open card, or, with none open, puts the country behind a panel that a tap
     /// has zoomed in back where it stood, and does what the page over a phone's panel has it do.
-    func take(_ action: MapTapAction, on page: MapHost.Place, of map: MapHost) {
+    func take(_ action: MapTapAction, of map: MapHost) {
         switch action {
         case .open(let school):
             map.letDown()
-            tap(school, on: page)
+            tap(school)
         case .zoom(let view):
             close()
             map.letDown()
@@ -86,24 +84,24 @@ final class MapCards: ObservableObject {
     }
 
     /// A tap on a school.
-    func tap(_ tapped: TappedSchool, on page: MapHost.Place) {
-        if let now = open, now.school == tapped, now.page == page {
+    func tap(_ tapped: TappedSchool) {
+        if let now = open, now.school == tapped {
             return
         }
         close()
-        open = Open(page: page, school: tapped, card: MapCard.waiting(failed: false))
-        ring?(page, tapped.place)
+        open = Open(school: tapped, card: MapCard.waiting(failed: false))
+        ring?(tapped.place)
         start()
     }
 
     func close() {
-        guard let now = open else {
+        guard open != nil else {
             return
         }
         stop()
         record = nil
         failed = false
-        ring?(now.page, nil)
+        ring?(nil)
         open = nil
     }
 

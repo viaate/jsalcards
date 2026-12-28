@@ -2,7 +2,7 @@
 // the system's scroll view, which fills the window, and its empty top is what a finger on the map meets, not
 // the map view behind it. So that piece is this clear view, and the map hears its fingers here: the engine's
 // own recognizers, and the app's tap (Map/MapTaps.swift), are handed to it as a finger comes down
-// (MapHost.hear), so a drag, a pinch and a double tap do just what they do on the Map tab.
+// (MapHost.hear), so a drag, a pinch and a double tap do just what they do on the map itself.
 //
 // A finger that starts here is the map's to the end: no drag of the scroll view, nor of the panel
 // (Panel/PanelDrag.swift), may begin with it. One that starts on the panel never meets this view.

@@ -1,5 +1,4 @@
 My School
-Map
 Call it
 Settings
 Tuesday, January 12
@@ -23,4 +22,7 @@ Synthetic Middle School 49
 Sampleton, IN
 Make this my home school
 Save this school
+Synthetic Middle School B
+Tuesday, January 12
+Closed
 Map of weather school closings

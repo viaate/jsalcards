@@ -26,13 +26,13 @@ private struct TourScreen {
 
 final class IPadTests: XCTestCase {
     private static let patience: TimeInterval = 20
-    private static let tabs: [String] = ["My School", "Map", "Call it", "Settings", "Search"]
+    private static let tabs: [String] = ["My School", "Call it", "Settings", "Search"]
     private static let screens: [TourScreen] = [
         TourScreen(name: "pick-first", arguments: ["-tour.screen", "myschool", "-tour.pick", "first"], title: "Pick your school", buttons: ["Not now", "Use my location"]),
         TourScreen(name: "my-school", arguments: ["-tour.screen", "myschool", "-tour.fixture", "tour-closed-next"], title: "Closed today", buttons: tabs),
         TourScreen(
             name: "map", arguments: ["-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "storm"],
-            title: "Tuesday, January 12", buttons: tabs + ["Show my area"]
+            title: "Tuesday, January 12", buttons: tabs + ["Back to your school", "Map attribution"]
         ),
         TourScreen(
             name: "country", arguments: ["-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "country"],

@@ -14,7 +14,7 @@ import SwiftUI
 
 struct NearbyCard: View {
     let nearby: Nearby
-    /// Opens the Map tab.
+    /// Lets the panel down, so the map is to be seen.
     let openMap: () -> Void
 
     var body: some View {

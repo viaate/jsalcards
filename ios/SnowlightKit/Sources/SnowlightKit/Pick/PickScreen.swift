@@ -4,7 +4,7 @@
 // my location", the schools found and Continue, which makes the picked one the home school.
 //
 // Left out of the drawing, each as the lead ruled it (R36): the map picture and its pins (the
-// ground is M1's plain one; the map engine is the Map tab's), the school logos and the grades; and
+// ground is M1's plain one; the map engine is My School's), the school logos and the grades; and
 // the app's icon beside the wordmark, which no asset of the kit holds.
 //
 // On an iPhone Duo, Continue is the phone's own round glass button with the draft's chevron (the

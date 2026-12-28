@@ -12,10 +12,10 @@
 # exclamation mark, no em dash and no emoji. A word marked pending has not been approved by
 # the owner yet: it is shown in builds that stay inside the team and is asked about before
 # any build leaves it.
-approved	owner ruling: the four tabs and their order	My School
-approved	owner ruling: the four tabs and their order	Map
-approved	owner ruling: the four tabs and their order	Call it
-approved	owner ruling: the four tabs and their order	Settings
+approved	owner ruling: the tabs and their order	My School
+approved	owner ruling: the map's name, once a tab's, now on the card of the schools nearby and the widgets' foot	Map
+approved	owner ruling: the tabs and their order	Call it
+approved	owner ruling: the tabs and their order	Settings
 approved	owner request, Nov 10 2026: the look can be changed in Settings	Appearance
 approved	owner request, Nov 10 2026: follow the phone by default	System
 approved	owner request, Nov 10 2026: Settings offers System, Light and Dark	Light
@@ -178,8 +178,6 @@ pending	PENDING OWNER: the key of the card that counts the schools around	Nearby
 pending	PENDING OWNER: after those counts	within 10 miles
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Pick your school
 approved	the lead, Dec 25, 2026: the quiet button at the top right of Pick, which goes on to the map	Not now
-pending	PENDING OWNER: under the tab's name while no school is picked: My School	See if your school is closed, and the chance of no school.
-pending	PENDING OWNER: under the tab's name while no school is picked: the Map tab	See schools closing across the country, live.
 pending	PENDING OWNER: under the tab's name while no school is picked: Call it	Guess if your school will close, and see if you’re right.
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Snowlight opens to it every time.
 approved	the owner-approved draft 3, onboarding-pick-light.html (R36)	Use my location

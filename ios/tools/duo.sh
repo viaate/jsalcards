@@ -15,7 +15,7 @@
 #   - The app starts on the outer screen, the phone closed. The app itself reports a
 #     window of 466 x 678 pt with the safe area's right inset 84, compact width and
 #     regular height, and the system's tab bar moved to a column on the right (x 397,
-#     69 wide), its four tabs in a bottom-aligned platter, icons only, and the search
+#     69 wide), its three tabs in a bottom-aligned platter, icons only, and the search
 #     button apart below it.
 #   - The phone cannot be opened on this image: simctl has no fold, hinge or posture
 #     command, neither have CoreSimulator, SimulatorKit or the Duo's profile, the image
@@ -63,7 +63,7 @@
 #      button at the sheet's foot; and the same screen as a new user meets it, with nothing typed
 #      and that button waiting (-tour.pick first: duo-closed-light-myschool-pick-first), light;
 #   4d. then what version 4 added (lead R39), light only, Beside the map: the saved schools' days in
-#      the Map tab's sheet over the made-up storm (-tour.schools storm: duo-closed-light-map-saved),
+#      My School's panel over the made-up storm (-tour.schools storm, -tour.stands list: duo-closed-light-map-saved),
 #      whose facts are printed and not judged; and
 #      any school's page in the system's sheet over Settings (-tour.page: duo-closed-light-settings-page);
 #   5. then the Outside screen setting, light and dark: Settings with Under the controls
@@ -398,7 +398,7 @@ again() {
 # cant-reach and live (tour-closed at a point of its reads, -tour.read, Beside the map),
 # route step 8, of which the tour takes the first two in light only until route step 2 (R35);
 # pick (Pick your school, a name typed and the first school picked) and pick-first (the same with
-# nothing typed); the Map tab's saved (the storm's lights and three of its schools saved);
+# nothing typed); the map's saved (the storm's lights and three of its schools saved);
 # Settings' page (a school's page over it); and Call it's picked (the tour's own game, a side
 # picked, Beside the map).
 # 1 when the tour must
@@ -423,7 +423,7 @@ closed() {
     live) set -- -tour.outside beside -tour.fixture tour-closed -tour.read live ;;
     pick) set -- -tour.outside beside -tour.pick found ;;
     pick-first) set -- -tour.outside beside -tour.pick first ;;
-    saved) set -- -tour.outside beside -tour.camera national -tour.lights storm -tour.schools storm ;;
+    saved) set -- -tour.outside beside -tour.camera national -tour.lights storm -tour.schools storm -tour.stands list ;;
     page) set -- -tour.outside beside -tour.page tour-details ;;
     picked) set -- -tour.outside beside -tour.callit picked ;;
     chose-under) set -- -tour.outsideThen under ;;
@@ -506,7 +506,7 @@ closed() {
   fi
   if [ "$screen" = map ]; then
     say "$name: $(grep -h -o -E "tour: the map's sheet .*" "$LOGS/$name.err" 2>/dev/null | tail -1)"
-    grep -E '^(map: |map views made|network requests|window: )' "$DATA/Documents/tour/$name.facts.txt" 2>/dev/null | sed "s/^/$name: /" || true
+    grep -E '^(map: |map views made|network requests|panel: |window: )' "$DATA/Documents/tour/$name.facts.txt" 2>/dev/null | sed "s/^/$name: /" || true
   fi
   # The sheet of a school's page may take the tab bar's place, and the Why page covers the tabs.
   if [ "$screen" = search ] || [ "$variant" = page ] || [ "$variant" = why ]; then judged=no; fi
