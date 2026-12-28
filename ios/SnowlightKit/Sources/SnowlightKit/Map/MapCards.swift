@@ -50,9 +50,11 @@ final class MapCards: ObservableObject {
     func take(_ action: MapTapAction, on page: MapHost.Place, of map: MapHost) {
         switch action {
         case .open(let school):
+            map.letDown()
             tap(school, on: page)
         case .zoom(let view):
             close()
+            map.letDown()
             if let zoomed = map.zoomIn(to: view) {
                 self.zoomed = zoomed
             }

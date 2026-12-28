@@ -8,7 +8,7 @@
 //
 // The cards stand in one order on every page (the Closed screen's plan): the other posted days, the next
 // day's chance or when it shows, this school year, the schools around. The last is My School's alone, since a
-// tap on it opens the Map tab, which stands at the home school.
+// tap on it lets the panel down from the map, which stands at the home school.
 //
 // It draws the model it is given and holds nothing: the panel, the scrolling, the map behind and
 // the chance's Why page belong to the screen it stands on, which `openWhy` asks for that page.

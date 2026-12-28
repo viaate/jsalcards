@@ -117,6 +117,11 @@ public struct MapLive: Equatable, Sendable {
         public let update: ShownText?
         /// The same after the day, on one line: " · Live 6:55 AM".
         public let updateAfterDay: ShownText?
+        /// The pill's line where it tells of the connection, and of no day; nil elsewhere. My School's one row then says the
+        /// school's town (`schoolRow`).
+        public var connection: ShownText? {
+            return day == AppWords.youreOffline || day == AppWords.cantReach ? day : nil
+        }
     }
 
     /// The key: the four statuses, each with how many schools the map lights in it.

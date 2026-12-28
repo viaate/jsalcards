@@ -39,9 +39,10 @@
 //
 // That place is kept with the school (`ChosenSchools.spot`), so on every phone and at every launch the map
 // behind My School stands there from the start: it is the strip around one school, and waits neither for
-// the site's list of files nor for the places of all its schools. A hand moves it as it does the Map tab's. A tap
-// on it opens the school under the finger, or else the Map tab, at the same place, as the card of the schools
-// around opens it where it was; the whole map is made there, and not before.
+// the site's list of files nor for the places of all its schools. A hand moves it as it does the Map tab's,
+// and lets the page's panel down to one row, so that the map is whole. A tap on it opens the school under the finger, or
+// else lets the panel down, as the card of the schools around does (Panel/PanelStand.swift). Whoever leaves My School
+// finds the page up again, and the map at the school.
 //
 // Until a school is picked on this phone (Shell/SchoolStore.swift), the Pick screen lies over
 // the whole window, tab bar included (Pick/PickScreen.swift); Continue makes the picked school
@@ -154,7 +155,6 @@ public struct RootView: View {
         #endif
         _selection = State(initialValue: RootView.firstScreen(saved.chosen))
         #if DEBUG
-        // Over the made-up town a tap goes on to the Map tab, whose map is made there and not before.
         let host: MapHost? = Tour.makesTabMap || Tour.showsTown ? MapHost(sources: Tour.mapSources) : nil
         let behind: MapHost? = Tour.makesPanelMap ? MapHost(sources: Tour.mapSources, place: MapHost.Place.panel) : nil
         if let lights = Tour.mapLights {
@@ -226,8 +226,12 @@ public struct RootView: View {
             .onChange(of: selection, initial: true) {
                 days.show(selection)
             }
-            .onChange(of: selection) {
+            .onChange(of: selection) { before, now in
                 countryMap?.standAgain()
+                if before == ScreenID.mySchool || now == ScreenID.mySchool {
+                    // The page up, and the map at the school, for whoever comes back.
+                    maps.stand.reset()
+                }
                 if selection != ScreenID.mySchool {
                     schools.forgetTakenOff()
                 }
@@ -333,7 +337,7 @@ public struct RootView: View {
         // Also where it is the very same school, which is no change of the saved ones: the live
         // school then looks for it anew (LiveRun.show).
         showSchool()
-        selection = ScreenID.mySchool
+        showHome()
     }
 
     /// Pick's "Not now": the app goes on with no school, to the map of the whole country, and opens there until one is
@@ -374,7 +378,7 @@ public struct RootView: View {
             return panelHost
         }
         #endif
-        return knowsPlace || isOpen ? maps.panel : nil
+        return maps.panel
     }
 
     /// Whether the home school's place on the map is known: from its record, or as the phone keeps it
@@ -641,14 +645,15 @@ public struct RootView: View {
 
     /// The system's tab view: the four tabs and the search tab.
     private var tabs: some View {
-        TabView(selection: $selection) {
+        TabView(selection: tab) {
             Tab(value: ScreenID.mySchool) {
                 if let shown = school, !schools.chosen.allLost {
                     MySchoolScreen(
                         model: shown,
                         plain: model.mySchool,
                         nearby: around,
-                        openMap: { selection = ScreenID.map },
+                        one: oneScreen(shown),
+                        days: days,
                         lost: topLines,
                         takenOff: schools.takenOff
                     )
@@ -731,11 +736,59 @@ public struct RootView: View {
     /// Opens a school's page; the home school's is My School.
     private func openPage(_ school: HomeSchool, row: PickRow? = nil) {
         if school == schools.chosen.home && !schools.chosen.allLost {
-            days.close()
-            selection = ScreenID.mySchool
+            showHome()
         } else {
             days.open(school, row: row)
         }
+    }
+
+    /// The home school's page, up over its own map.
+    private func showHome() {
+        days.close()
+        maps.stand.raise()
+        selection = ScreenID.mySchool
+    }
+
+    /// The tab shown; My School's, tapped once more with its panel down, brings the page back.
+    private var tab: Binding<ScreenID> {
+        Binding(
+            get: { selection },
+            set: { next in
+                if next == ScreenID.mySchool && selection == next && maps.stand.stop != PanelStop.page {
+                    maps.stand.raise()
+                }
+                selection = next
+            }
+        )
+    }
+
+    /// What My School has over its map besides the page.
+    private func oneScreen(_ shown: MySchoolModel?) -> OneScreen {
+        let home: HomeSchool? = schools.chosen.home
+        return OneScreen(
+            stand: maps.stand,
+            row: schoolRow(shown, kept: home.flatMap { school in schools.chosen.row(of: school) }, offline: mapLights?.pill?.connection),
+            days: days,
+            live: mapLights,
+            layer: $maps.layer,
+            hasRoads: $maps.hasRoads,
+            open: { school in
+                openPage(school)
+            },
+            add: {
+                selection = ScreenID.search
+            }
+        )
+    }
+
+    /// What the lights on My School's map are, by what its layers button says.
+    private var mapLights: MapLive? {
+        #if DEBUG
+        if panelHost != nil {
+            return Tour.lights(of: maps.layer)
+        }
+        #endif
+        return maps.panel == nil ? nil : maps.shown
     }
 
     /// A person asks for what is not had: the live files and the records, all in one try.
@@ -772,8 +825,7 @@ public struct RootView: View {
                 openPage(school)
             },
             openHome: {
-                days.close()
-                selection = ScreenID.mySchool
+                showHome()
             },
             makeHome: { row in
                 makeHome(row)
@@ -798,7 +850,7 @@ public struct RootView: View {
             cards: cards,
             schools: schools.chosen,
             openHome: {
-                selection = ScreenID.mySchool
+                showHome()
             },
             makeHome: makeHome,
             save: { row in
@@ -853,6 +905,9 @@ public struct RootView: View {
         // The map behind My School's panel and Call it's, and whether it stands at the school.
         .environment(\.mapBehind, schoolMap)
         .environment(\.mapKnowsSchool, schoolMap == nil || knowsPlace)
+        .onChange(of: selection, initial: true) {
+            maps.stand.isShown = selection == ScreenID.mySchool
+        }
         // The card of a school tapped on a map, on the Map tab and behind the open Duo's panels.
         .environment(\.mapCardDesk, cardDesk(opensPage: true) { row in
             makeHome(row)

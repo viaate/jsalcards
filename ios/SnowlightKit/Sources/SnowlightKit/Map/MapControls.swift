@@ -358,7 +358,7 @@ struct StatusMark: View {
 }
 
 /// The menu of the layers button: one of the two maps, ticked, and under a line whether the roads are drawn.
-private struct MapLayersMenu: View {
+struct MapLayersMenu: View {
     let words: MapControls
     @Binding var layer: MapLayer
     @Binding var hasRoads: Bool
@@ -480,10 +480,13 @@ struct MapBackButton: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(MapControls.behind.locate.text)
-                .padding(.bottom, max(0, creditFoot - CGFloat(back.foot)))
+                // No padding: VoiceOver would take that for the button too, and a test taps its middle.
+                .offset(y: -max(0, creditFoot - CGFloat(back.foot)))
                 .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.2), value: back.isAside)
             }
             .frame(width: CGFloat(place.calloutTo), height: max(0, creditFoot))
+            // Without this the card it lies in gives its one button the whole room as its frame.
+            .accessibilityElement(children: .contain)
         }
     }
 
@@ -500,7 +503,7 @@ struct MapBackButton: View {
 /// Back to the whole country, on a map with no school. While all of it is in view there is nothing to go back
 /// to and no button. It stands under the credit's, so none is missed there and none moves, and its place stays. The one view that hears of
 /// it, so the map's page is not made again.
-private struct CountryButton: View {
+struct CountryButton: View {
     let words: MapControls
     @ObservedObject var country: WholeCountry
     let goHome: () -> Void
@@ -523,7 +526,7 @@ private struct CountryButton: View {
 }
 
 /// A round button's face: its glyph in a round of the system's glass.
-private struct MapButtonFace: View {
+struct MapButtonFace: View {
     let symbol: SymbolName
 
     var body: some View {
@@ -578,7 +581,7 @@ struct MapCreditLines: View {
 }
 
 /// Whose map data is drawn, one link a line.
-private struct MapCreditList: View {
+struct MapCreditList: View {
     let credit: MapCredit
 
     var body: some View {

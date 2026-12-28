@@ -52,6 +52,12 @@ final class MapFeed: ObservableObject {
     @Published private(set) var live: MapLive = MapLive.empty
     /// What the Map tab's map shows: the same, or tomorrow's chances over them, once those are made (`layer`).
     @Published private(set) var shown: MapLive = MapLive.empty
+    /// Whether the roads and their names are drawn, on My School's map; chosen in the same menu.
+    @Published var hasRoads = true
+    /// Where My School's panel stands over its map.
+    let stand = PanelStand()
+    /// Whether the map behind the panels has been told of tomorrow's chances last.
+    private var gives = MapLive.empty
     /// What a person has chosen in the menu of the Map tab's layers button; the closings at every start.
     @Published var layer = MapLayer.closings {
         didSet {
@@ -95,8 +101,6 @@ final class MapFeed: ObservableObject {
     private var countedFor: MySchoolModel?
     /// Where the school archive is, once the site's list has said it.
     private var sources = MapSources(schools: nil, tiles: nil)
-    /// Where the Map tab's map is to open, where that was said before it was made.
-    private var asked: (middle: MapPlace, zoom: Double)?
     /// The home school the map was last told of.
     private var standsFor: HomeSchool?
     /// When the model was last asked for, on the phone's two clocks.
@@ -441,10 +445,6 @@ final class MapFeed: ObservableObject {
         host.tapped = { [weak self] spot, zoom, model in
             self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.tab)
         }
-        if let place = asked {
-            host.open(at: place.middle, zoom: place.zoom)
-            asked = nil
-        }
         tab = host
     }
 
@@ -455,27 +455,18 @@ final class MapFeed: ObservableObject {
         }
         let host = MapHost(sources: sources, place: MapHost.Place.panel)
         host.show(live)
+        gives = live
         if let points = points {
             host.know(points)
         }
         host.tapped = { [weak self] spot, zoom, model in
             self?.tap(at: spot, zoom: zoom, model: model, on: MapHost.Place.panel)
         }
-        host.opensThere = { [weak self] middle, zoom in
-            self?.openTab(at: middle, zoom: zoom)
+        stand.changed = { [weak self] in
+            self?.handOver()
         }
         cards.watch(host)
         panel = host
-    }
-
-    /// A tap on the map behind My School opens the Map tab, whose map then opens at the same place: also where it
-    /// is made only now, or later.
-    private func openTab(at middle: MapPlace, zoom: Double) {
-        guard let host = tab else {
-            asked = (middle: middle, zoom: zoom)
-            return
-        }
-        host.open(at: middle, zoom: zoom)
     }
 
     // A tap -------------------------------------------------------------------------------
@@ -488,8 +479,8 @@ final class MapFeed: ObservableObject {
         guard let map = page == MapHost.Place.tab ? tab : panel else {
             return
         }
-        let atSchool: Bool = page == MapHost.Place.panel && map.isAtSchool
-        let tapped = page == MapHost.Place.tab ? shown : live
+        let atSchool: Bool = page == MapHost.Place.panel && map.skipsHome
+        let tapped = page == MapHost.Place.tab ? shown : gives
         cards.take(tapped.tap(at: spot, zoom: zoom, among: points, on: model, skipsHome: atSchool), on: page, of: map)
     }
 
@@ -670,6 +661,17 @@ final class MapFeed: ObservableObject {
             shown = made
             tab?.show(made)
         }
+        handOver()
+    }
+
+    /// What the map behind the panels shows: what the menu of its layers says where My School has more of it in sight than the
+    /// strip over the page, and the closings everywhere else.
+    private func handOver() {
+        let next: MapLive = stand.showsMap && layer == MapLayer.chance ? shown : live
+        if next != gives {
+            gives = next
+            panel?.show(next)
+        }
     }
 
     /// Counts the schools around the home school, for its page as it is now.
@@ -696,7 +698,6 @@ final class MapFeed: ObservableObject {
     private func take(_ made: MapLive) {
         if made != live {
             live = made
-            panel?.show(made)
             count()
         }
         show()

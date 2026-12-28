@@ -238,11 +238,8 @@ extension Tour {
         if let map = panel {
             map.tapped = { [weak map] spot, zoom, model in
                 if let map = map {
-                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model, skipsHome: map.isAtSchool), on: MapHost.Place.panel, of: map)
+                    cards.take(live.tap(at: spot, zoom: zoom, among: nil, on: model, skipsHome: map.skipsHome), on: MapHost.Place.panel, of: map)
                 }
-            }
-            map.opensThere = { [weak tab] middle, zoom in
-                tab?.open(at: middle, zoom: zoom)
             }
             cards.watch(map)
         }

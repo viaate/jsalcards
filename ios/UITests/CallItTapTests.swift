@@ -227,7 +227,7 @@ final class CallItTapTests: XCTestCase {
         let closed = CallItTapTests.tile("Closed", in: app)
         CallItTapTests.wait { closed.exists }
         XCTAssertTrue(closed.exists, "the Closed tile is not on the screen")
-        let bar = app.buttons["Map"].firstMatch.frame
+        let bar = app.buttons["Settings"].firstMatch.frame
         closed.tap()
         let amount = app.buttons["250 flakes"]
         CallItTapTests.wait { amount.exists && amount.frame.maxY <= bar.minY }
@@ -405,7 +405,7 @@ final class CallItTapTests: XCTestCase {
     /// Takes the page up until all of something stands over the tab bar.
     @MainActor
     private static func bring(_ element: XCUIElement, in app: XCUIApplication) {
-        let bar = app.buttons["Map"].firstMatch.frame.minY
+        let bar = app.buttons["Settings"].firstMatch.frame.minY
         for _ in 0..<8 where element.frame.maxY > bar - 8 {
             app.swipeUp(velocity: XCUIGestureVelocity.slow)
         }

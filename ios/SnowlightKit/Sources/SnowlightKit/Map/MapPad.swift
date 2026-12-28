@@ -18,6 +18,10 @@ struct MapPad: UIViewRepresentable {
     let host: MapHost
     /// What a tap where no school is does; nil for nothing.
     let tapped: (() -> Void)?
+    /// Lets the panel down, as the map begins to move under a hand; nil where it stays.
+    var letsDown: (() -> Void)?
+    /// Has the map fill the window, before the finger that has just come down moves anything; nil where it does or need not.
+    var opens: (() -> Void)?
 
     func makeUIView(context: Context) -> MapPadView {
         let pad = MapPadView(frame: CGRect.zero)
@@ -29,19 +33,29 @@ struct MapPad: UIViewRepresentable {
     func updateUIView(_ pad: MapPadView, context: Context) {
         pad.host = host
         pad.tapped = tapped
+        pad.letsDown = letsDown
+        pad.opens = opens
     }
 }
 
 final class MapPadView: UIView {
     weak var host: MapHost?
     var tapped: (() -> Void)?
+    var letsDown: (() -> Void)?
+    var opens: (() -> Void)?
 
     /// Asked as a finger comes down, before anything is told of it.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit: UIView? = super.hitTest(point, with: event)
         if hit === self {
             host?.hear(on: self)
-            host?.emptyTap = MapEmptyTap(middle: CGPoint(x: bounds.midX, y: bounds.midY), act: tapped)
+            host?.finger = MapFinger(act: tapped, letsDown: letsDown)
+            if event?.type == UIEvent.EventType.touches, let act = opens {
+                // Nothing may be published while a hit is looked for.
+                Task { @MainActor in
+                    act()
+                }
+            }
         }
         return hit
     }

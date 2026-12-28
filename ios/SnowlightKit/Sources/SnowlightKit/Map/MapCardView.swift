@@ -132,12 +132,15 @@ private struct MapCardGap<Content: View>: View {
     let gives: Bool
     let content: Content
 
+    @Environment(\.partIsAway) private var isAway
+
     var body: some View {
         let isUnder: Bool = gives && cards.open?.page == page
         content
             .opacity(isUnder ? 0 : 1)
             .allowsHitTesting(!isUnder)
-            .accessibilityHidden(isUnder)
+            // Said here, it would bring back what a part that is out of sight has hidden.
+            .accessibilityHidden(true, isEnabled: isUnder || isAway)
     }
 }
 
