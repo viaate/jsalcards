@@ -14,15 +14,17 @@ interface Part {
   readonly used: number;
   readonly limit: number;
 }
-interface Account {
+interface AccountOf {
   readonly user_id: string;
   readonly username: string | null;
   readonly join_number: number | null;
-  readonly used: number;
-  readonly limit: number;
-  readonly last_month: number;
   readonly keys: readonly OwnKey[];
 }
+/** The admin's own account has no limit, and nothing of it is counted. */
+type Month =
+  | { readonly limit: number; readonly used: number; readonly last_month: number }
+  | { readonly limit: null; readonly used: null; readonly last_month: null };
+type Account = AccountOf & Month;
 export interface Use {
   readonly today: { readonly asks: Part; readonly finds: Part; readonly changes: Part };
   readonly accounts: number;
@@ -47,6 +49,9 @@ export async function showUse(box: HTMLElement, call: Call): Promise<void> {
     );
 
   function keyRow(account: Account, key: OwnKey): HTMLElement {
+    const about = format.key(key.name, key.hint, key.used);
+    // The admin's own keys are deleted above, not stopped.
+    if (account.limit === null) return make('div', 'key', make('div', 'about small', about));
     let stopped = key.stopped;
     const state = make('span', 'warn', stopped ? words.stopped : '');
     const act = button(stopped ? words.start : words.stop, 'quiet', () => {
@@ -66,12 +71,7 @@ export async function showUse(box: HTMLElement, call: Call): Promise<void> {
           act.disabled = false;
         });
     });
-    return make(
-      'div',
-      'key',
-      make('div', 'about small', format.key(key.name, key.hint, key.used), ' ', state),
-      act,
-    );
+    return make('div', 'key', make('div', 'about small', about, ' ', state), act);
   }
 
   const accountRow = (account: Account): HTMLElement =>
@@ -79,7 +79,13 @@ export async function showUse(box: HTMLElement, call: Call): Promise<void> {
       'li',
       '',
       make('strong', '', format.who(account.username, account.join_number)),
-      make('small', '', format.month(account.used, account.limit, account.last_month)),
+      make(
+        'small',
+        '',
+        account.limit === null
+          ? words.noLimit
+          : format.month(account.used, account.limit, account.last_month),
+      ),
       ...account.keys.map((key) => keyRow(account, key)),
     );
 

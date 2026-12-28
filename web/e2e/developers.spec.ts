@@ -16,6 +16,7 @@ import { build } from 'vite';
 import { developersCopy } from '../src/copy-developers';
 import { developersKeysCopy as words } from '../src/copy-developers-keys';
 import { developersUseCopy as useWords } from '../src/copy-developers-use';
+import { openApiOn } from '../tools/developers-page';
 import { DEVELOPERS_API, FakeApi, SESSION } from './developers-api';
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -146,8 +147,10 @@ const button = (at: Locator, name: string): Locator =>
 const row = (page: Page, name: string): Locator =>
   page.locator('#keys .key').filter({ has: page.getByText(name, { exact: true }) });
 
-test('is not there while the API is off', () => {
-  expect(readdirSync(hidden)).toEqual([]);
+test('is there once the API is on, and not before', () => {
+  // The Worker's own switch. Either way passes, so that turning it is one line and nothing else.
+  expect(readdirSync(hidden).includes('developers')).toBe(openApiOn());
+  if (!openApiOn()) expect(readdirSync(hidden)).toEqual([]);
 });
 
 test('says all of it to someone who is not logged in, and asks nobody', async ({ page }) => {
@@ -351,7 +354,7 @@ test('shows everyone’s use to the admin alone', async ({ page }) => {
   await page.reload();
   const use = page.locator('#use');
   await expect(use.getByRole('heading')).toHaveText(useWords.heading);
-  await expect(use).toContainText('420 of 1,500');
+  await expect(use).toContainText('420 of 1,000');
   await expect(use).toContainText('sledhill');
   await expect(use).toContainText('#0041');
   await expect(use).toContainText('64 of 100 calls this month, 80 last month');
@@ -364,6 +367,22 @@ test('shows everyone’s use to the admin alone', async ({ page }) => {
   await expect(button(key, useWords.stop)).toBeVisible();
   await expect(key).not.toContainText(useWords.stopped);
   expect(api.asked.filter((each) => each.startsWith('POST'))).toHaveLength(2);
+});
+
+test('tells the admin that their own account has no limit', async ({ page }) => {
+  api.role = 'admin';
+  const keys = await open(page);
+  await keys.getByLabel(words.name).fill('My board');
+  await button(keys, words.make).click();
+  await expect(page.locator('.fresh code')).toHaveText(/^snow_/u);
+  await expect(keys.locator('.month')).toHaveText(`${words.noLimit}${words.notCounted}`);
+  await expect(row(page, 'My board')).not.toContainText('calls');
+  await expect(row(page, 'My board')).toContainText(`Ends in ${api.keys[0]?.hint ?? ''}`);
+  // In the list of everyone too, and no Stop there: it is deleted above.
+  const own = page.locator('#use .people > li').filter({ hasText: 'snowfan' });
+  await expect(own).toContainText(useWords.noLimit);
+  await expect(own).toContainText('My board, ends in w3rk');
+  await expect(own.getByRole('button')).toHaveCount(0);
 });
 
 test('copies the first call, or marks it where the clipboard is shut', async ({

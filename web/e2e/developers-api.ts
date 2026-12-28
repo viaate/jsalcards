@@ -22,6 +22,7 @@ export interface Answer {
 export class FakeApi {
   keys: OwnKey[] = [];
   used = 14;
+  /** The admin's own account has no limit, and nothing it asks is counted. */
   role: 'user' | 'admin' = 'user';
   /** Set, every question about keys gets this answer; 'down' lets none through. */
   no: Answer | 'down' | null = null;
@@ -30,7 +31,8 @@ export class FakeApi {
 
   /** Puts a key there as if it had been made before. */
   add(name: string, more: Partial<OwnKey> = {}): void {
-    const key = { slot: this.keys.length + 1, name, hint: this.newKey().slice(-4), used: 0 };
+    const used = this.role === 'admin' ? null : 0;
+    const key = { slot: this.keys.length + 1, name, hint: this.newKey().slice(-4), used };
     this.keys.push({ ...key, made_at: '2027-01-04T15:00:00Z', stopped: false, ...more });
   }
 
@@ -47,7 +49,7 @@ export class FakeApi {
     const body = (sent === '' ? {} : JSON.parse(sent)) as { name?: string; terms?: number };
     const [, slot, what] = /^\/open\/v1\/keys\/(\d)(\/replace)?$/u.exec(path) ?? [];
     const key = this.keys.find((each) => String(each.slot) === slot);
-    const fresh = (status: number, name: string, at: number, used: number): Answer => {
+    const fresh = (status: number, name: string, at: number, used: number | null): Answer => {
       const made = this.newKey();
       const entry = { slot: at, name, hint: made.slice(-4), made_at: '2027-01-12T17:00:00Z' };
       this.keys = [
@@ -60,6 +62,13 @@ export class FakeApi {
       case 'GET /v1/me':
         return { status: 200, body: { user: { role: this.role, username: 'snowfan' } } };
       case 'GET /open/v1/keys':
+        if (this.role === 'admin') {
+          const none = { limit: null, used: null, left: null, starts_over: null };
+          return {
+            status: 200,
+            body: { plan: 'owner', calls: none, finds: none, keys: this.keys },
+          };
+        }
         return {
           status: 200,
           body: {
@@ -78,7 +87,12 @@ export class FakeApi {
         if (body.terms !== 1) return no(400, 'terms');
         if (body.name === undefined || body.name === '') return no(400, 'bad_name');
         if (this.keys.length >= 2) return no(409, 'two_keys');
-        return fresh(201, body.name, this.keys.some((each) => each.slot === 1) ? 2 : 1, 0);
+        return fresh(
+          201,
+          body.name,
+          this.keys.some((each) => each.slot === 1) ? 2 : 1,
+          this.role === 'admin' ? null : 0,
+        );
       case 'GET /open/v1/admin/use?page=1':
         return this.role === 'admin' ? { status: 200, body: this.use() } : no(403, 'forbidden');
       case `POST /open/v1/admin/keys/${SOMEONE}/1/stop`:
@@ -97,7 +111,7 @@ export class FakeApi {
   }
 
   private use(): unknown {
-    const key = (slot: number, name: string, hint: string, used: number): OwnKey => ({
+    const key = (slot: number, name: string, hint: string, used: number | null): OwnKey => ({
       ...{ slot, name, hint, used },
       made_at: '2027-01-04T15:00:00Z',
       stopped: false,
@@ -105,11 +119,11 @@ export class FakeApi {
     const day = (date: string, asks: number) => ({ day: date, asks, finds: 3, changes: 1 });
     return {
       today: {
-        asks: { used: 420, limit: 1500 },
-        finds: { used: 31, limit: 500 },
-        changes: { used: 2, limit: 100 },
+        asks: { used: 420, limit: 1000 },
+        finds: { used: 31, limit: 300 },
+        changes: { used: 2, limit: 50 },
       },
-      accounts: 2,
+      accounts: 3,
       max_accounts: 300,
       days: [day('2027-01-12', 420), day('2027-01-11', 1), day('2027-01-10', 96)],
       list: [
@@ -122,6 +136,11 @@ export class FakeApi {
           ...{ user_id: 'f'.repeat(32), username: null, join_number: 41, plan: 'free' },
           ...{ used: 3, limit: 100, last_month: 0, finds_today: 0 },
           keys: [key(1, 'My website', 'p9ce', 3)],
+        },
+        {
+          ...{ user_id: '1'.repeat(32), username: 'snowfan', join_number: 1, plan: 'owner' },
+          ...{ used: null, limit: null, last_month: null, finds_today: null },
+          keys: [key(1, 'My board', 'w3rk', null)],
         },
       ],
       page: 1,

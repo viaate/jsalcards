@@ -3,8 +3,6 @@
  * (src/developers/keys.ts); the page's own are in copy-developers.ts. The same rules hold here as in
  * src/copy.ts, and `npm run lint:copy` reads this file as the site's copy (scripts/check-copy.mjs
  * COPY_MODULES).
- *
- * PENDING OWNER: the words. The page is built only once the API is switched on.
  */
 
 /** Recursively freezes an object graph so no string can be changed at runtime. */
@@ -22,6 +20,10 @@ export const developersKeysCopy = /* @__PURE__ */ deepFreeze({
   loading: 'Getting your keys',
   failed: 'Your keys didn’t load.',
   again: 'Try again',
+
+  /** The admin's own account, in place of the month's calls. */
+  noLimit: 'No limit',
+  notCounted: 'Your calls aren’t counted.',
 
   name: 'Name this key',
   example: 'My website',
@@ -77,8 +79,7 @@ export const developersKeysFormat = /* @__PURE__ */ deepFreeze({
   month: (used: number, limit: number): string =>
     `${number(used)} of ${number(limit)} calls used this month`,
   startsOver: (iso: string): string => `They start over on ${day(iso)}.`,
-  /** What tells a key from the other: "Ends in k4x2". */
-  ends: (hint: string): string => `Ends in ${hint}`,
-  /** What one key used: "14 calls this month". */
-  used: (n: number): string => `${calls(n)} this month`,
+  /** What tells a key from the other, and what it used if that is counted: "Ends in k4x2 · 14 calls this month". */
+  about: (hint: string, used: number | null): string =>
+    `Ends in ${hint}${used === null ? '' : ` · ${calls(used)} this month`}`,
 });

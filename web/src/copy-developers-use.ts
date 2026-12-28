@@ -5,7 +5,7 @@
  * file as the site's copy (scripts/check-copy.mjs COPY_MODULES).
  */
 
-import { developersKeysFormat } from './copy-developers-keys.ts';
+import { developersKeysCopy, developersKeysFormat } from './copy-developers-keys.ts';
 
 const { number, calls } = developersKeysFormat;
 
@@ -17,6 +17,8 @@ export const developersUseCopy = Object.freeze({
   accounts: 'Accounts with a key',
   days: 'Day by day',
   none: 'No one has a key yet.',
+  /** The admin's own account, in place of its month. */
+  noLimit: developersKeysCopy.noLimit,
   failed: 'This didn’t load.',
   again: 'Try again',
   more: 'Show more',
@@ -35,7 +37,7 @@ export const developersUseFormat = Object.freeze({
   /** "64 of 100 calls this month, 80 last month". */
   month: (used: number, limit: number, last: number): string =>
     `${number(used)} of ${number(limit)} calls this month, ${number(last)} last month`,
-  /** A key: its name, its last four characters and what it used. */
-  key: (name: string, hint: string, used: number): string =>
-    `${name}, ends in ${hint}, ${calls(used)}`,
+  /** A key: its name, its last four characters and what it used, if that is counted. */
+  key: (name: string, hint: string, used: number | null): string =>
+    `${name}, ends in ${hint}${used === null ? '' : `, ${calls(used)}`}`,
 });

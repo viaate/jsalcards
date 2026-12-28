@@ -198,6 +198,28 @@ describe('the keys on the page', () => {
   });
 });
 
+describe('the admin’s own account', () => {
+  it('has no limit, and no numbers that nobody counts', async () => {
+    const none = { limit: null, used: null, starts_over: null } as const;
+    logIn(ANN);
+    asked.mockResolvedValueOnce(answer({ plan: 'owner', calls: none, keys: [] }));
+    show();
+    await vi.waitFor(() => {
+      expect(box.querySelector('.month')?.textContent).toBe(words.noLimit + words.notCounted);
+    });
+    const field = box.querySelector('input');
+    if (field !== null) field.value = 'My board';
+    const made = { slot: 1, name: 'My board', hint: 'k4x2', made_at: '2027-01-04T15:00:00Z' };
+    asked.mockResolvedValueOnce(answer({ key: 'snow_x', ...made }, 201));
+    press(words.make);
+    await vi.waitFor(() => {
+      expect(box.querySelector('.key')?.textContent).toContain('Ends in k4x2');
+    });
+    expect(box.querySelector('.key')?.textContent).not.toContain('calls');
+    expect(box.querySelector('.month')?.textContent).toBe(words.noLimit + words.notCounted);
+  });
+});
+
 describe('what happened out of sight', () => {
   const seen = async (text: string): Promise<void> => {
     await vi.waitFor(() => {
@@ -258,5 +280,7 @@ describe('the numbers', () => {
     expect(format.day('2026-12-31')).toBe('Dec 31');
     expect(format.calls(1)).toBe('1 call');
     expect(format.month(1200, 5000)).toBe('1,200 of 5,000 calls used this month');
+    expect(format.about('k4x2', 1)).toBe('Ends in k4x2 · 1 call this month');
+    expect(format.about('k4x2', null)).toBe('Ends in k4x2');
   });
 });

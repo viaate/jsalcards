@@ -23,11 +23,15 @@ export interface OwnKey {
   readonly name: string;
   readonly hint: string;
   readonly made_at: string;
-  readonly used: number;
+  /** Null for the admin's own: nothing it asks is counted. */
+  readonly used: number | null;
   readonly stopped: boolean;
 }
 export interface OwnKeys {
-  readonly calls: { readonly limit: number; readonly used: number; readonly starts_over: string };
+  /** All null for the admin's own account, which has no limit. */
+  readonly calls:
+    | { readonly limit: number; readonly used: number; readonly starts_over: string }
+    | { readonly limit: null; readonly used: null; readonly starts_over: null };
   readonly keys: readonly OwnKey[];
 }
 /** Where to write to us, as words.stopped says it (copy-legal.ts). */
@@ -150,7 +154,8 @@ export function showKeys({ box, said, root, terms, loggedIn }: KeysParts): () =>
   function takeNew(answer: unknown): void {
     const { key, ...made } = answer as NewKey;
     const before = own?.keys ?? [];
-    const used = before.find(({ slot }) => slot === made.slot)?.used ?? 0;
+    const none = own?.calls.limit === null ? null : 0;
+    const used = before.find(({ slot }) => slot === made.slot)?.used ?? none;
     keep([...before.filter(({ slot }) => slot !== made.slot), { ...made, used, stopped: false }]);
     fresh = { key, ...made };
     render('.fresh .button');
@@ -281,7 +286,7 @@ export function showKeys({ box, said, root, terms, loggedIn }: KeysParts): () =>
         'div',
         'about',
         name,
-        make('p', 'small', `${format.ends(key.hint)} · ${format.used(key.used)}`),
+        make('p', 'small', format.about(key.hint, key.used)),
         key.stopped ? stoppedLine() : null,
       ),
       key.stopped || what !== null
@@ -321,16 +326,19 @@ export function showKeys({ box, said, root, terms, loggedIn }: KeysParts): () =>
         : keys.length >= MOST_KEYS
           ? [make('p', 'small said', words.most)]
           : [newKey()];
-    const month = make(
-      'div',
-      'month',
-      make('p', '', format.month(calls.used, calls.limit)),
-      bar(calls.used, calls.limit),
-      make('p', 'small', format.startsOver(calls.starts_over)),
-    );
+    const month =
+      calls.limit === null
+        ? make('div', 'month', make('p', '', words.noLimit), make('p', 'small', words.notCounted))
+        : make(
+            'div',
+            'month',
+            make('p', '', format.month(calls.used, calls.limit)),
+            bar(calls.used, calls.limit),
+            make('p', 'small', format.startsOver(calls.starts_over)),
+          );
     put(
       [
-        ...(keys.length > 0 || calls.used > 0 ? [month] : []),
+        ...(keys.length > 0 || calls.used !== 0 ? [month] : []),
         ...(fresh === null ? [] : [freshKey(fresh)]),
         ...(keys.length > 0 ? [make('ul', 'keys-made', ...keys.map(row))] : []),
         ...more,
