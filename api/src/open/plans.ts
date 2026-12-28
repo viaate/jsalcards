@@ -121,8 +121,8 @@ export const MAX_ACCOUNTS = 300;
 
 /**
  * The largest live/closings.json, unpacked, that a whole state, and one school or district, are
- * answered from: more does not fit in the 10 ms of computing a request has. Dec 15, 2026, the
- * biggest day so far, was 26,860 bytes.
+ * answered from: more does not fit in the 10 ms of computing a request has (measured in
+ * docs/open-api.md, How big a storm can be). Dec 15, 2026, the biggest day so far, was 26,860 bytes.
  */
-export const STATE_BYTES = 98_304;
+export const STATE_BYTES = 81_920;
 export const ONE_BYTES = 196_608;
