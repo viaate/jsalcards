@@ -3759,7 +3759,10 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   the circles are, until the light is there.
 - *The app's own, where the site has nothing to copy.* **One closed school alone by day**: the site's flat steps leave next to nothing of it over
   the whole country, so there it has a small round mark from far out, which gives way as its light gets as big (zoom 5.5 to 9). The
-  shader looks at the light on four sides of the school, so in a town or a storm there is none. **Tomorrow's chances**: the site
+  shader looks at the light on four sides of the school, so in a town or a storm there is none. A thin storm shows the site's light in
+  specks and patches only, and the schools between them have the mark too: there it is as pale as the patches, or the storm's edge
+  would be its loudest part, as it was on the first pictures of the whole app. A mark is strong where nothing else is lit round its own town
+  and pale from six lit places on, squares of some 30 kilometers, so a town closed alone counts as alone (`GlowCompany`). **Tomorrow's chances**: the site
   draws no such map. Each step has its color from the key and gives light as a status of that color would (a low one twice that, or
   one school of it would not be found), and however many schools have it, a step stays below the next. The first try gave every
   step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.

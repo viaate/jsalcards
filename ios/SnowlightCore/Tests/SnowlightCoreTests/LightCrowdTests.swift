@@ -56,18 +56,18 @@ final class LightCrowdTests: XCTestCase {
 
     /// Every list counts for every other: a delayed school in a closed town is one of many.
     func testTheListsCountTogether() {
-        // Each list with its type said: in one line, Swift 6.3 on GitHub's Macs gives up on it.
-        let town: [MapPlace] = [MapPlace](repeating: MapPlace(lat: 41, lon: -80), count: 7)
-        let delayed: [MapPlace] = [MapPlace(lat: 41, lon: -80), MapPlace(lat: 35, lon: -100)]
-        let expected: [[Int]] = [[6, 6, 6, 6, 6, 6, 6], [6, 0]]
-        XCTAssertEqual(LightCrowd.near([town, delayed]), expected)
+        let town = [MapPlace](repeating: MapPlace(lat: 41, lon: -80), count: 7)
+        XCTAssertEqual(LightCrowd.near([town, [MapPlace(lat: 41, lon: -80), MapPlace(lat: 35, lon: -100)]]), [[6, 6, 6, 6, 6, 6, 6], [6, 0]])
     }
 
     /// The whole country at once, as a map of chances can be: the kit asks for it off the main thread, and the test
     /// holds the answer, not a time.
     func testTheWholeCountryAtOnce() {
-        let places = (0..<120_000).map { at in
-            MapPlace(lat: 26 + Double((at * 7_919) % 22_000) / 1_000, lon: -124 + Double((at * 104_729) % 56_000) / 1_000)
+        // Step by step: in one line the Swift of the app's own Xcode gives up on it.
+        let places = (0..<120_000).map { (at: Int) -> MapPlace in
+            let north = Double((at * 7_919) % 22_000)
+            let east = Double((at * 104_729) % 56_000)
+            return MapPlace(lat: 26 + north / 1_000, lon: -124 + east / 1_000)
         }
         let numbers = near(places)
         XCTAssertEqual(numbers.count, places.count)

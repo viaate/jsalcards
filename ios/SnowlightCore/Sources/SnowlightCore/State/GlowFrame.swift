@@ -288,8 +288,9 @@ public struct GlowFrame: Sendable {
 
     /// By day a school whose light the map does not show, or only as a speck, has a small round mark from far out: one closed
     /// school has to be found on a map of the whole country, where the site's flat steps leave next to nothing of it. The
-    /// shader tells which those are, from the light itself. Points; it gives way as the light of one school gets as big, and there
-    /// is none by night, whose light shows every school.
+    /// shader tells which those are, from the light itself, and draws one in company as pale as the light beside it
+    /// (`GlowCompany`). Points; it gives way as the light of one school gets as big, and there is none by night, whose light shows
+    /// every school.
     private static let loneRadii: GlowNumbers.Stops = [(2, 2.6), (4, 2.9), (5.5, 2.9), (7, 2.4)]
     private static let loneShown: GlowNumbers.Stops = [(5.5, 1), (7, 0.6), (9, 0)]
 

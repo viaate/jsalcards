@@ -327,12 +327,13 @@ struct Mark {
     float4 at [[position]];
     float across [[point_size]];
     float alpha [[flat]];
+    float tone [[flat]];
     float reach [[flat]];
     float radius [[flat]];
     int status [[flat]];
 };
 
-static Mark marked(Packed light, float alone, constant GlowPlace &place, constant GlowMarks &look) {
+static Mark marked(Packed light, float alone, float tone, constant GlowPlace &place, constant GlowMarks &look) {
     float2 beat = pulse(light.what.x, place);
     int status = int(light.what.y);
     // The app's own: a school's that stands alone by day is round, whatever its status, and so is every chance's.
@@ -345,6 +346,7 @@ static Mark marked(Packed light, float alone, constant GlowPlace &place, constan
     out.at = placed(light, across, place);
     out.across = sprite(across);
     out.alpha = alpha;
+    out.tone = tone;
     out.reach = reach;
     out.radius = radius;
     out.status = round ? 4 + status : status;
@@ -353,10 +355,12 @@ static Mark marked(Packed light, float alone, constant GlowPlace &place, constan
 
 vertex Mark glow_mark_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]],
                              constant GlowPlace &place [[buffer(1)]], constant GlowMarks &look [[buffer(2)]]) {
-    return marked(lights[id], 1.0, place, look);
+    return marked(lights[id], 1.0, 1.0, place, look);
 }
 
 // The app's own: by day, a mark for each school that the light leaves bare on every side, or shows as no more than a speck.
+// Strong where it stands alone and has to be found by itself; in company it is as pale as the light beside it, so that the edge
+// of a storm is no louder than its middle.
 vertex Mark glow_lone_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]], constant GlowPlace &place [[buffer(1)]],
                              constant GlowMarks &look [[buffer(2)]], constant GlowLaying &laying [[buffer(3)]],
                              texture2d<float> cores [[texture(0)]], texture2d<float> spread [[texture(1)]]) {
@@ -366,7 +370,8 @@ vertex Mark glow_lone_vertex(uint id [[vertex_id]], const device Packed *lights 
         float2 beside = float2(0.5 + at.x, 0.5 - at.y) + float2(look.kind.y, look.kind.z) * RING[i];
         v = max(v, brightest(toned(shown_light(beside, cores, spread, laying), laying)));
     }
-    return marked(lights[id], 1.0 - smoothstep(LONE_FROM, 1.0, v / laying.steps.x), place, look);
+    float tone = mix(1.0, laying.tones.x, lights[id].what.z);
+    return marked(lights[id], 1.0 - smoothstep(LONE_FROM, 1.0, v / laying.steps.x), tone, place, look);
 }
 
 fragment float4 glow_mark_fragment(Mark in [[stage_in]], float2 at [[point_coord]], constant GlowMarks &look [[buffer(0)]]) {
@@ -387,7 +392,7 @@ fragment float4 glow_mark_fragment(Mark in [[stage_in]], float2 at [[point_coord
     float cover = look.shape.w > 0.0 ? clamp(0.5 - (d - look.shape.w), 0.0, 1.0) : fill;
     int status = in.status % 4;
     float3 color = status == 0 ? look.color0.xyz : status == 1 ? look.color1.xyz : status == 2 ? look.color2.xyz : look.color3.xyz;
-    return float4(color * fill + look.outline.xyz * (cover - fill), cover) * in.alpha;
+    return float4(color * fill * in.tone + look.outline.xyz * (cover - fill), fill * in.tone + cover - fill) * in.alpha;
 }
 
 // The app's own: the ground over a lit school's plain dot, which the site leaves out.
