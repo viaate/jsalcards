@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Browser, BrowserContext, Page, Request, Route } from '@playwright/test';
 import sharp from 'sharp';
 
@@ -31,6 +31,7 @@ import {
   US_STATES_FILE,
 } from '../src/map/basemap/us-geo';
 import { FLIGHTS_SWITCH } from '../tools/flights-switch';
+import { test } from './streets';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 

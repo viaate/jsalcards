@@ -8,10 +8,13 @@
  * folder, which these checks answer for: every chance, FAA program, record, usual flight and
  * waiver in them is SYNTHETIC, made up here and living only in this test. The airports are the
  * site's own (public/flights/airports.json).
+ *
+ * The street tiles are the tests' own (streets.ts), so none of this needs the network but the
+ * test of the tags among the place names, which wants the real map's.
  */
 import { readFileSync } from 'node:fs';
 
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 
@@ -19,6 +22,7 @@ import { flightsCopy } from '../src/copy-flights';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { OFFSHORE_OPEN_ZOOM } from '../src/modes/flights/us-offshore';
 import { contrastOf } from './contrast';
+import { test } from './streets';
 import { fontsReady } from './waits';
 
 /** Schools' layers on the shared map (src/modes/schools-layers.ts SCHOOL_LAYER_IDS). */
@@ -2456,8 +2460,10 @@ test('a Flights link never shows Schools first, and a round trip leaves Schools 
 
 test('keeps every place name of the basemap, each giving way to the tags, never under one', async ({
   page,
+  streets,
 }) => {
-  // A storm over the Midwest: a crowd of tags over a crowd of names.
+  // A storm over the Midwest: a crowd of tags over a crowd of names, the real map's towns.
+  await streets.fromOutside();
   await serveFlights(page, {
     generatedAt: new Date(Date.now() - 5 * 60_000),
     extra: [
