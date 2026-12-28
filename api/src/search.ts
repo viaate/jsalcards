@@ -64,10 +64,12 @@ export function idKey(id: string): string {
   return id.slice(0, /^\d{12}$/u.test(id) ? 7 : 5);
 }
 
-export async function searchSchools(
+/** The first `most` schools of a state by name, without their status and chance. */
+export async function schoolsNamed(
   query: string,
   state: string,
-  fetcher: Fetcher = (url) => fetch(url),
+  fetcher: Fetcher,
+  most: number,
 ): Promise<SchoolFound[]> {
   const wanted = [plainName(query), plainName(query.replace(/^the\s+/iu, ''))];
   const lines = await nameLines(fetcher, state, wanted[1] ?? wanted[0] ?? '');
@@ -83,8 +85,17 @@ export async function searchSchools(
     seen.add(url);
     const id = /-([0-9A-Za-z]{8,12})\/$/u.exec(url)?.[1] ?? null;
     found.push({ name, city, grades, kind, url, id, status: null, chance: null });
-    if (found.length >= SEARCH_LIMIT) break;
+    if (found.length >= most) break;
   }
+  return found;
+}
+
+export async function searchSchools(
+  query: string,
+  state: string,
+  fetcher: Fetcher = (url) => fetch(url),
+): Promise<SchoolFound[]> {
+  const found = await schoolsNamed(query, state, fetcher, SEARCH_LIMIT);
   const files = new Map<string, Promise<string | null>>();
   return Promise.all(
     found.map(async (school) => {

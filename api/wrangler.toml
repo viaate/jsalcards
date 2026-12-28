@@ -14,6 +14,8 @@ crons = ["23 8 * * *"]
 [vars]
 ADMIN_USERNAME = "Olivia"
 ALLOWED_ORIGINS = "https://snowlightmap.com,https://www.snowlightmap.com"
+# The API for other people's programs (docs/open-api.md). Only "on" is on.
+OPEN_API = "off"
 
 [[d1_databases]]
 binding = "DB"
