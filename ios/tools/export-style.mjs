@@ -468,15 +468,36 @@ function radiusOfAsMuchLight(radius, softness) {
   return Number(((0.5 + Math.sqrt(at ** 2 + (wide ** 2 - 1) / 20)) / PAGE_SCALE).toFixed(2));
 }
 
-/** What `color`, that strong, gives on `ground`: both as #rrggbb, or it stops. */
-function mixed(ground, color, strength, where) {
-  const parts = (value) => {
-    const found = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
-    if (found === null) throw new Stop(EXIT_DIFFERS, `${where}: a color that is not #rrggbb: ${JSON.stringify(value)}`);
-    return found.slice(1).map((part) => parseInt(part, 16));
+/** The three channels of a color, each 0 to 255: of #rrggbb, or it stops. */
+function channels(value, where) {
+  const found = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
+  if (found === null) throw new Stop(EXIT_DIFFERS, `${where}: a color that is not #rrggbb: ${JSON.stringify(value)}`);
+  return found.slice(1).map((part) => parseInt(part, 16));
+}
+
+/**
+ * Row 7: the color of a dot on the land by zoom, as [zoom, #rrggbb] stops, as the site's two layers give it. Its dust lays a
+ * dot on black by night and on white by day, and keeps the brighter, by day the darker, of that and the map (web/src/map/glow/
+ * dust.ts): on the day's land, which is not white, a dot shows only once it is darker than the land, a little past the first
+ * zoom, and is lighter than one laid on the land. From `tilesFrom` in the site's tiles draw it too, laid on the land. Channel
+ * by channel; and a stop more where each channel leaves the land's.
+ */
+function dotOnLand({ land, dust, byDay, strengths, strengthAt, tilesFrom }) {
+  const [ground, dot] = [channels(land, 'row 7'), channels(dust, 'row 7')];
+  const under = byDay ? 255 : 0;
+  const kept = byDay ? Math.min : Math.max;
+  const leaves = ground.map((part, at) => (under - part) / (under - dot[at])).filter((strength) => strength > 0 && strength < strengthAt(tilesFrom));
+  const zoomOf = (strength) => {
+    const at = strengths.findIndex(([, value]) => value >= strength);
+    const [[z0, v0], [z1, v1]] = [strengths[at - 1], strengths[at]];
+    return Number((z0 + ((z1 - z0) * (strength - v0)) / (v1 - v0)).toFixed(2));
   };
-  const under = parts(ground);
-  return `#${parts(color).map((part, at) => Math.round(under[at] + (part - under[at]) * strength).toString(16).padStart(2, '0')).join('')}`;
+  const zooms = [...new Set([...strengths.map(([zoom]) => zoom), ...leaves.map(zoomOf)])].sort((a, b) => a - b);
+  return zooms.map((zoom) => {
+    const laid = (part, on) => on + (part - on) * strengthAt(zoom);
+    const parts = dot.map((part, at) => kept(laid(part, under), zoom < tilesFrom ? ground[at] : laid(part, ground[at])));
+    return [zoom, `#${parts.map((part) => Math.round(part).toString(16).padStart(2, '0')).join('')}`];
+  });
 }
 
 /** Holds a table of SnowlightCore's State/MapMarks.swift to a mark's radius and ring as drawn, from the first zoom it is drawn at. */
@@ -658,7 +679,7 @@ const REPLACE = {
    * radius is a little more than the site's where the site's edge is softer than this engine can draw it (up to zoom 9).
    *
    * Where dots lie on each other the site keeps the strongest, and this engine would add them up: a city's middle came
-   * out white. So a dot is not a see-through one in the dust's color but a whole one in the color that gives on the
+   * out white. So a dot is not a see-through one in the dust's color but a whole one in the color that gives on the site's
    * land, and any number of them is no stronger than one. Only right after its first zoom is it see-through, while its
    * color is still the land's: over water nothing comes all at once. The archive's own dots come in from nothing at the
    * site's own first zoom to whole where the site's are whole, and no dot jumps as its tile comes.
@@ -672,7 +693,8 @@ const REPLACE = {
     if (SCHOOL_DUST_FROM < 5) throw new Stop(EXIT_DIFFERS, `row 7: the site's dots begin at zoom ${SCHOOL_DUST_FROM}, where one of the engine's tiles holds more of them than it draws`);
     const dust = token('--map-dust', dots.paint['circle-color']);
     const land = layerOf(style, 'us-land', row.row).paint['fill-color'];
-    const onLand = (color, strength) => mixed(land, color, strength, 'row 7');
+    const strengthAt = (zoom) => dotAt(SCHOOL_DOT_OPACITY, zoom);
+    const colors = dotOnLand({ land, dust, byDay: token('--map-dust-blend', 'max') === 'min', strengths: SCHOOL_DOT_OPACITY, strengthAt, tilesFrom: dots.minzoom });
     const last = Object.keys(style.sources).at(-1);
     addSourceAfter(style, last, source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     style.layers.splice(style.layers.indexOf(below), 0, {
@@ -682,7 +704,7 @@ const REPLACE = {
       minzoom: SCHOOL_DUST_FROM,
       paint: {
         'circle-radius': byZoom(...SCHOOL_DOT_RADIUS.flatMap(([zoom, radius]) => [zoom, radiusOfAsMuchLight(radius, dotAt(SCHOOL_DOT_SOFTNESS, zoom))])),
-        'circle-color': byZoom(...SCHOOL_DOT_OPACITY.flatMap(([zoom, strength]) => [zoom, onLand(dust, strength)])),
+        'circle-color': byZoom(...colors.flat()),
         'circle-opacity': byZoom(SCHOOL_DUST_FROM, 0, SCHOOL_DUST_FROM + DUST_WHOLE_AFTER, 1),
         'circle-pitch-alignment': 'map',
       },
