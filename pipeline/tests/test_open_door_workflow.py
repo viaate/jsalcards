@@ -2,8 +2,9 @@
 
 It runs when the door's own files change, on the live branch only, reads the repository and
 nothing more, fails dark without the Cloudflare secrets, and deploys to the Pages project
-snowlight-open with api.snowlightmap.com attached. Its last two steps are run here against a
-made-up Cloudflare: while the DNS record is missing they end green and name the one record to add.
+snowlight-open with api.snowlightmap.com attached. Its steps are run here against a made-up
+Cloudflare: the first run makes the project, and while the DNS record is missing the last two end
+green and name the one record to add.
 The door itself is tested in web/tests/open-door.test.ts.
 """
 
@@ -21,6 +22,7 @@ import yaml  # type: ignore[import-untyped, unused-ignore]
 REPO_ROOT = Path(__file__).resolve().parents[1].parent
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "open-door.yml"
 SECRETS = "Are the Cloudflare secrets set"
+PROJECT = "Find or make the Pages project"
 ATTACH = "Attach api.snowlightmap.com"
 CHECK = "Check the door and say where it is"
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -116,6 +118,16 @@ def test_it_runs_when_the_door_changes_on_the_live_branch(workflow: dict[object,
     assert workflow["permissions"] == {"contents": "read"}
 
 
+def test_the_check_has_time_to_say_that_nothing_answers(workflow: dict[object, object]) -> None:
+    (step,) = [s for s in _steps(workflow) if s.get("name") == CHECK]
+    run = str(step["run"])
+    (tries,) = re.findall(r"for _ in ([\d ]+); do", run)
+    (asks,) = re.findall(r"--max-time (\d+)", run)
+    (rest,) = re.findall(r"sleep (\d+)", run)
+    longest = len(tries.split()) * (2 * int(asks) + int(rest))
+    assert longest + 180 <= 60 * cast("int", _job(workflow)["timeout-minutes"])
+
+
 def test_every_step_after_the_secrets_check_waits_for_them(
     workflow: dict[object, object],
 ) -> None:
@@ -160,6 +172,29 @@ def test_it_deploys_to_its_own_project_with_the_status_page_s_wrangler(
     assert runs.count("wrangler") == runs.count(f"npx --yes wrangler@{pinned} ") == 2
     config = (REPO_ROOT / "open-door" / "wrangler.toml").read_text(encoding="utf-8")
     assert 'name = "snowlight-open"\npages_build_output_dir = "public"\n' in config
+
+
+@pytest.mark.parametrize(
+    ("code", "npx", "ends"),
+    [("200", 0, 0), ("404", 0, 0), ("404", 1, 1), ("403", 0, 1)],
+)
+def test_the_first_run_makes_the_project_and_a_token_that_may_not_is_told_what_to_add(
+    workflow: dict[object, object], tmp_path: Path, code: str, npx: int, ends: int
+) -> None:
+    env = _cloudflare(tmp_path, None, OFF)
+    (tmp_path / "project").write_text(code, encoding="utf-8")
+    wrangler = tmp_path / "bin" / "npx"
+    wrangler.write_text(
+        f'#!/bin/bash\necho "$*" >> "$MADE_UP/calls"\nexit {npx}\n', encoding="utf-8"
+    )
+    wrangler.chmod(0o755)
+    result = _run(workflow, PROJECT, tmp_path, env)
+    assert result.returncode == ends
+    calls = (tmp_path / "calls").read_text(encoding="utf-8")
+    assert ("pages project create snowlight-open --production-branch main" in calls) == (
+        code == "404"
+    )
+    assert ("Account / Cloudflare Pages / Edit" in result.stdout) == (ends == 1)
 
 
 @needs_node
