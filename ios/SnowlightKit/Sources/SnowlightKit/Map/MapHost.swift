@@ -1175,7 +1175,12 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         let lights = next.drawn != live.drawn
         let school = next.school != live.school
         live = next
-        if lights {
+        #if DEBUG
+        let isTried: Bool = MainActor.assumeIsolated { TourSights.holdsLights }
+        #else
+        let isTried = false
+        #endif
+        if lights && !isTried {
             glow.show(next)
         }
         // A school's place moved by its record: what is drawn there goes to it, once the map has gone too.
@@ -1236,6 +1241,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             #if DEBUG
             if self != nil {
                 Tour.noteMapDots()
+                TourSights.dotsArePut(points, on: self?.map, glow: self?.glow)
             }
             #endif
         }
@@ -1414,6 +1420,9 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         }
         #if DEBUG
         Tour.noteMapIdle()
+        MainActor.assumeIsolated {
+            TourSights.idle()
+        }
         #endif
         guard !hasRested else {
             return
@@ -1468,6 +1477,17 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             Tour.noteMapCamera(map, model: model)
         }
     }
+
+    #if DEBUG
+    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool, renderingStats: MLNRenderingStats) {
+        let encoding: Double = renderingStats.encodingTime
+        let rendering: Double = renderingStats.renderingTime
+        let calls = Int(renderingStats.numDrawCalls)
+        MainActor.assumeIsolated {
+            TourSights.drew(encoding: encoding, rendering: rendering, calls: calls)
+        }
+    }
+    #endif
 
     func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
         Tour.noteMapRendered(fully: fullyRendered)
