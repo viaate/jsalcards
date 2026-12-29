@@ -37,6 +37,7 @@ import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
 import { copy } from '../src/copy';
+import { answerCopy } from '../src/copy-answer';
 import { chanceFormat } from '../src/copy-chance';
 import { pagesFormat } from '../src/copy-pages';
 import { test } from './streets';
@@ -923,6 +924,14 @@ test('with no predictions file, as the site is today, there is no chance, no num
   await expect(panel).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
   await expect(panel.locator('button.school')).toHaveCount(6);
   await expect(panel.locator('.number, .meaning, .why, .chart')).toHaveCount(0);
+  // What the page says of itself, in its heading and in words (index.html), names the chances the
+  // site gives, and no number; every other word on the page is read without it.
+  const own = page.locator('#words, h1 > .sr-only');
+  await expect(own).toHaveCount(2);
+  for (const words of await own.allTextContents()) expect(words).not.toMatch(/enough data|%/iu);
+  await own.evaluateAll((parts) => {
+    for (const part of parts) part.setAttribute('hidden', '');
+  });
   const text = await page.locator('body').innerText();
   expect(text).not.toMatch(/enough data|chance|%/iu);
   expect(problems).toEqual([]);
@@ -1392,7 +1401,7 @@ test.describe('the wordmark', () => {
     await expect(panelOf(page)).toBeVisible();
     const wordmark = wordmarkOf(page);
     const heading = page.locator('h1.wordmark');
-    await expect(heading).toHaveText(copy.appName);
+    await expect(heading).toHaveText(`${copy.appName}: ${answerCopy.headline}`);
     expect(await wordmark.evaluate((element) => getComputedStyle(element).cursor)).toBe('pointer');
     // Reached with Tab, as the first thing on the page.
     await page.locator('body').focus();

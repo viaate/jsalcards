@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 import { describe, expect, it } from 'vitest';
 
-import { listFormat, pagesCopy } from '../src/copy-pages';
+import { listFormat, pagesCopy, stateFormat } from '../src/copy-pages';
 import { copy, STATUS_KEYS } from '../src/copy';
 import { buildPages, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
@@ -71,9 +71,15 @@ const allOf = (html: string): string[] => lines(mainOf(html).split('<section cla
 /** A list's rows for the days something is posted for, with the headings of the days. */
 const postedOf = (html: string): string[] => {
   const top = topOf(html);
-  // Under the name of the page, its sentence, the time and, on a state's page, the button.
-  return top.slice(top.includes('Show my area') ? 4 : 3);
+  // Under the name of the page, its sentence, the time, a state's few lines (stateLines) and the
+  // button, which every state's page has.
+  const button = top.indexOf('Show my area');
+  return top.slice(button === -1 ? 3 : button + 1);
 };
+
+/** A state's own lines under its time (render.ts stateLines), which have a test of their own. */
+const STATE_LINE =
+  / closed .*, posted by |^Nothing posted so far |^More can be |^Highest snow day /u;
 
 /** Two districts of three schools (one online) and two, and a private school, all in Kansas. */
 const SMALL: World = {
@@ -121,9 +127,11 @@ describe('a state’s page says what is closed', () => {
   it('is one sentence, its time, the button and what it folds away where nothing is posted', () => {
     const files = small({});
     expect(lines(mainOf(htmlOf(files, KANSAS)))).toEqual([
-      'School closings in Kansas',
+      'School closings and delays in Kansas',
       'No closings or delays posted for Tue, Dec 1.',
       'Updated Tue, Dec 1, 6:00 AM CST',
+      'More can be posted at any time.',
+      'Highest snow day chance in Kansas: 60% Tue, Dec 1, in Alder Valley.',
       'Show my area',
       'All districts, 2',
       alone('Alder Valley'),
@@ -141,6 +149,15 @@ describe('a state’s page says what is closed', () => {
       expect(htmlOf(files, file)).not.toMatch(/<h2|class=day/u);
   });
 
+  it('names a district for the highest chance, and none for a low one, which is much the same all over', () => {
+    expect(stateFormat.highest('Kansas', 0.64, '2026-12-02', 'Alder Valley')).toBe(
+      'Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley.',
+    );
+    expect(stateFormat.highest('Kansas', 0.01, '2026-12-02', null)).toBe(
+      'Highest snow day chance in Kansas: 1% Wed, Dec 2.',
+    );
+  });
+
   it('gives each district and private school with its status and its page, by day', () => {
     const files = small({
       [TODAY]: [
@@ -156,10 +173,14 @@ describe('a state’s page says what is closed', () => {
     });
     const html = htmlOf(files, KANSAS);
     expect(topOf(html)).toEqual([
-      'School closings in Kansas',
+      'School closings and delays in Kansas',
       '2 districts and 1 private school have closings or other changes Tue, Dec 1. ' +
         '1 district has a closing and an early dismissal Wed, Dec 2.',
       'Updated Tue, Dec 1, 6:00 AM CST',
+      '1 district closed and 1 delayed Tue, Dec 1, posted by 6:00 AM CST. A district counts when at least half of its schools have it.',
+      'Nothing posted so far for the other schools and districts in Kansas. More can be posted at any time.',
+      // Of a day it is not closed for: Tuesday is decided.
+      'Highest snow day chance in Kansas: 30% Wed, Dec 2, in Alder Valley.',
       'Show my area',
       'Tue, Dec 1',
       // The online school of it is not counted: the closing is the whole district's.
@@ -309,8 +330,12 @@ describe('a state’s page says what is closed', () => {
       { builtAt: new Date('2026-12-01T13:31:00Z') },
     ]) {
       const files = build({ ...inputs, ...change });
-      expect(lines(mainOf(htmlOf(files, KANSAS)))).toEqual([
-        'School closings in Kansas',
+      // With a chance to give all the same, where that file could be read.
+      const top = lines(mainOf(htmlOf(files, KANSAS)));
+      const chance = top.filter((line) => line.startsWith('Highest snow day chance in Kansas: '));
+      expect(chance.length).toBe('closings' in change ? 1 : 0);
+      expect(top.filter((line) => !chance.includes(line))).toEqual([
+        'School closings and delays in Kansas',
         'Show my area',
         'See what’s closed on the live map',
         'All districts, 2',
@@ -352,9 +377,11 @@ describe('a state’s page says what is closed', () => {
       }),
     );
     expect(topOf(htmlOf(friday, KANSAS))).toEqual([
-      'School closings in Kansas',
+      'School closings and delays in Kansas',
       'No closings or delays posted for Fri, Dec 4. 1 private school has a closing Mon, Dec 7.',
       'Updated Fri, Dec 4, 6:00 AM CST',
+      'Nothing posted so far for the other schools and districts in Kansas. More can be posted at any time.',
+      'Highest snow day chance in Kansas: 60% Fri, Dec 4, in Alder Valley.',
       'Show my area',
       'Mon, Dec 7',
       'Cedar Hill Academy, Exampleton, Closed',
@@ -366,6 +393,7 @@ describe('a state’s page says what is closed', () => {
     expect(topOf(htmlOf(saturday, KANSAS)).slice(1)).toEqual([
       'No closings or delays posted for Mon, Dec 7.',
       'Updated Sat, Dec 5, 12:00 PM CST',
+      'Nothing posted so far for the other schools and districts in Kansas. More can be posted at any time.',
       'Show my area',
       'Wed, Dec 9',
       'Cedar Hill Academy, Exampleton, Delayed',
@@ -589,7 +617,9 @@ describe('a state’s page says what is closed', () => {
     };
     const at = (builtAt: string, some: Parameters<typeof small>[0] = days): string[] => {
       const html = htmlOf(build(madeInputs(SMALL, builtAt, some)), KANSAS);
-      return topOf(html).filter((line) => !/^(?:School closings|Updated|Show my)/u.test(line));
+      return topOf(html).filter(
+        (line) => !/^(?:School closings|Updated|Show my)/u.test(line) && !STATE_LINE.test(line),
+      );
     };
     // 2:59 PM in Kansas, and 3:00.
     expect(at('2026-12-01T20:59:00Z')).toEqual([
@@ -894,6 +924,11 @@ describe('the list of states says what is closed in each', () => {
       // Over how to find a school, which every one of them ends with (tests/plain-readers.test.ts).
       .slice(0, -7)
       .filter((line) => line !== 'Show my area' && line !== pagesCopy.nearYouLine);
+  /** The country's answer with nothing posted, both states with a chance over 5%. */
+  const LIKELY =
+    'No closings or delays are posted yet for Tue, Dec 1. The snow day chance is over 5% in 2 states: Kansas (up to 60%) and Missouri (up to 60%): open the state’s page. Every school in every other state on the map: no closing, delay or remote day posted for Tue, Dec 1, snow day chance 5% or less.';
+  const REST =
+    'Every school in every other state on the map: no closing, delay or remote day posted for';
 
   it('puts those with something posted first, by day, counted as each one’s own page does', () => {
     const files = road({
@@ -907,7 +942,10 @@ describe('the list of states says what is closed in each', () => {
       [TOMORROW]: [{ school: 7, status: 3 }],
     });
     const html = htmlOf(files, 'schools/index.html');
+    // It opens with the count by state: a district once, a school outside one on its own.
+    const count = `Closings or delays are posted for Tue, Dec 1 in 1 state: Kansas (4). Closings or delays are posted for Wed, Dec 2 in 1 state: Missouri (1). More can come in these 2: open the state’s page. ${REST} Tue, Dec 1 or Wed, Dec 2, snow day chance 5% or less.`;
     expect(rowsOf(html)).toEqual([
+      count,
       'Updated Tue, Dec 1, 7:00 AM EST',
       'Tue, Dec 1',
       'Kansas, 2 closed, 1 delayed, 1 remote',
@@ -926,14 +964,15 @@ describe('the list of states says what is closed in each', () => {
     expect(html).toContain('<ul class="rows go" role=list><li><a href=/schools/ks/>');
     // The time stands over the button, as on a state's page.
     expect(topOf(html)).toEqual([
-      'School closings near you',
-      'See which schools near you are closed, delayed or remote.',
+      'School closings and delays near you',
+      count,
       'Updated Tue, Dec 1, 7:00 AM EST',
       'Show my area',
     ]);
     // A state with nothing posted goes under the others, by its name alone.
     const one = htmlOf(road({ [TODAY]: [{ school: 7, status: 0 }] }), 'schools/index.html');
     expect(rowsOf(one)).toEqual([
+      `Closings or delays are posted for Tue, Dec 1 in 1 state: Missouri (1). More can come in this state and in Kansas: open the state’s page. ${REST} Tue, Dec 1, snow day chance 5% or less.`,
       'Updated Tue, Dec 1, 7:00 AM EST',
       'Tue, Dec 1',
       'Missouri, 1 closed',
@@ -945,7 +984,7 @@ describe('the list of states says what is closed in each', () => {
   it('says so where nothing is posted, with the day and the time it was read', () => {
     const html = htmlOf(road({}), 'schools/index.html');
     expect(rowsOf(html)).toEqual([
-      'No closings or delays posted for Tue, Dec 1.',
+      LIKELY,
       'Updated Tue, Dec 1, 7:00 AM EST',
       'Schools by state',
       'Kansas',
@@ -958,8 +997,8 @@ describe('the list of states says what is closed in each', () => {
       'Missouri',
     ]);
     expect(topOf(html)).toEqual([
-      'School closings near you',
-      'No closings or delays posted for Tue, Dec 1.',
+      'School closings and delays near you',
+      LIKELY,
       'Updated Tue, Dec 1, 7:00 AM EST',
       'Show my area',
     ]);
@@ -981,7 +1020,7 @@ describe('the list of states says what is closed in each', () => {
         }),
       );
       return rowsOf(htmlOf(files, 'schools/index.html')).filter(
-        (line) => !line.startsWith('Updated'),
+        (line) => !line.startsWith('Updated') && !line.includes(REST),
       );
     };
     expect(at('2026-12-01T21:10:00Z', { [TODAY]: today, [TOMORROW]: tomorrow })).toEqual([
@@ -998,12 +1037,8 @@ describe('the list of states says what is closed in each', () => {
       'Missouri',
     ]);
     // Over in every state; and where the first of them alone is past it, nothing being posted.
-    const none = [
-      'No closings or delays posted for Wed, Dec 2.',
-      'Schools by state',
-      'Kansas',
-      'Missouri',
-    ];
+    const none = ['Schools by state', 'Kansas', 'Missouri'];
+    // (What it opens with has the day's count to 6 PM in the east: `at` leaves it out.)
     expect(at('2026-12-01T22:10:00Z', { [TODAY]: today })).toEqual(none);
     expect(at('2026-12-01T21:10:00Z', {})).toEqual(none);
   });
@@ -1432,11 +1467,13 @@ describe('titles and first sentences answer the question', () => {
 
   it('says the words people type on the states’ pages and on /schools/, with no date in any title', () => {
     const state = storm.get('schools/ks/index.html') ?? '';
-    expect(head(state, 'title')).toBe('School closings in Kansas today and tomorrow | Snowlight');
-    expect(head(state, 'h1')).toBe('School closings in Kansas');
+    expect(head(state, 'title')).toBe(
+      'School closings and delays in Kansas today and tomorrow | Snowlight',
+    );
+    expect(head(state, 'h1')).toBe('School closings and delays in Kansas');
     const list = storm.get('schools/index.html') ?? '';
-    expect(head(list, 'title')).toBe('School closings near you, state by state | Snowlight');
-    expect(head(list, 'h1')).toBe('School closings near you');
+    expect(head(list, 'title')).toBe('School closings and delays near you, by state | Snowlight');
+    expect(head(list, 'h1')).toBe('School closings and delays near you');
     for (const [file, html] of storm) {
       if (file.endsWith('.html')) expect(head(html, 'title'), file).not.toMatch(/Dec|202\d/u);
     }

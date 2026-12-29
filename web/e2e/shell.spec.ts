@@ -20,6 +20,7 @@ import type { Browser, BrowserContext, Page, Request, Route } from '@playwright/
 import sharp from 'sharp';
 
 import { STATUS_KEYS, copy } from '../src/copy';
+import { answerCopy } from '../src/copy-answer';
 import { nearCopy } from '../src/copy-pages';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import {
@@ -673,7 +674,9 @@ test.describe('first paint, before any script', () => {
       expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
         'rgb(0, 0, 0)',
       );
-      await expect(page.locator('h1.wordmark')).toHaveText(copy.appName);
+      await expect(page.locator('h1.wordmark')).toHaveText(
+        `${copy.appName}: ${answerCopy.headline}`,
+      );
       await expect(page.locator('input.search-input')).toHaveAttribute(
         'placeholder',
         copy.search.placeholder,
@@ -792,7 +795,7 @@ test.describe('first paint, before any script', () => {
       expect(legend.x + legend.width, where).toBeLessThanOrEqual(viewport.width - 16 - 28 - 8);
 
       // The words for a reader without scripts: one scroll below that screen, no wider than it.
-      const words = await box(page, '.plain-words');
+      const words = await box(page, '#words');
       expect(words.y, where).toBe(viewport.height);
       expect(words.x + words.width, where).toBeLessThanOrEqual(viewport.width);
       const room = await page.evaluate(() => ({
@@ -1066,7 +1069,8 @@ test.describe('handover to the WebGL map', () => {
       await expect(page.locator('main.stage')).toHaveCount(1);
       await expect(page.locator('[data-static-shell]')).toHaveCount(0);
       await expect(page.locator('svg.still')).toHaveCount(1);
-      // With it went the words for a reader without scripts, which never showed.
+      // The map in words stays, for a screen reader, without the lines for a reader without scripts.
+      await expect(page.locator('#words')).toHaveClass('sr-only');
       await expect(page.locator('.plain-words')).toHaveCount(0);
       const before = await gray(await page.screenshot());
 

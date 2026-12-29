@@ -57,6 +57,18 @@ describe('the page’s canonical address', () => {
     }
   });
 
+  it('takes over the front page’s own, which index.html serves', () => {
+    const served = document.createElement('link');
+    served.rel = 'canonical';
+    served.href = 'https://snowlightmap.com/';
+    served.dataset.front = '';
+    document.head.append(served);
+    stops.push(startPageLink());
+    expect(canonical()).toBe('https://snowlightmap.com/');
+    stops.push(panelPageShown(SCHOOL));
+    expect(canonical()).toBe(`https://snowlightmap.com${SCHOOL}`);
+  });
+
   it('leaves a page served with one of its own as it is, and takes its own out when stopped', () => {
     const served = document.createElement('link');
     served.rel = 'canonical';

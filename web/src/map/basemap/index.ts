@@ -14,6 +14,7 @@ import { DATA_FILES } from 'virtual:snowlight/data-files';
 import { DATA_PATHS, createDataFiles, dataRootFor } from '../../data/files';
 import { mercatorXFromLng, mercatorYFromLat } from '../glow/mercator';
 import { collapsedAttribution, TERRAIN_ATTRIBUTION } from './attribution';
+import { addMapStyle } from './map-parts';
 import { mapLocale } from './locale';
 import { prepareCanvas, warmFirstPrograms, warmTilePrograms, withCanvas } from './warm-up';
 import { workerCount } from './workers';
@@ -702,6 +703,7 @@ export async function createBasemap({
   await yieldToMain();
   const staged = stageStyle(style, (start ?? limits.home).zoom);
   await yieldToMain();
+  addMapStyle();
   // Its canvas and WebGL context first, in tasks of their own, then the map (warm-up.ts).
   const canvas = await prepareCanvas(size(), window.devicePixelRatio);
   await yieldToMain();

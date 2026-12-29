@@ -4,7 +4,8 @@
  * visitor can see, read from a build of the commit before the switch and kept in
  * e2e/fixtures/schools-base.json. A change to Schools' own code that hides a layer, a control
  * or a word, or adds one, shows here, where a check of this build against itself cannot see it.
- * Only the mode switch itself is left out.
+ * Only the mode switch itself is left out, and what came since is named here: the main heading's
+ * second half and the map in words, both for whoever hears the page (index.html).
  *
  * To read the fixture again from a build of the base commit served at a URL:
  *   SCHOOLS_BASE_URL=http://127.0.0.1:4590/ SCHOOLS_BASE_WRITE=1 npx playwright test e2e/schools-base.spec.ts
@@ -14,7 +15,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
+import { answerCopy } from '../src/copy-answer';
+import { pagesCopy } from '../src/copy-pages';
+
 const FIXTURE = new URL('./fixtures/schools-base.json', import.meta.url);
+
+/** The heading as it is now, and the map in words after everything else on the page. */
+const HEADING = ['h1|||Snowlight', `h1|||Snowlight: ${answerCopy.headline}`] as const;
+const WORDS = [`h2|||${answerCopy.heading}`, `a|||${pagesCopy.schoolsByState}`];
 
 interface SchoolsState {
   layers: string[];
@@ -63,8 +71,11 @@ async function schoolsState(page: Page): Promise<SchoolsState> {
  */
 async function expectSchoolsAsBefore(page: Page, project: string): Promise<void> {
   const all = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Record<string, SchoolsState>;
-  const before = all[project];
-  if (before === undefined) throw new Error(`no Schools kept for ${project}`);
+  const kept = all[project];
+  if (kept === undefined) throw new Error(`no Schools kept for ${project}`);
+  expect(kept.controls).toContain(HEADING[0]);
+  const controls = kept.controls.map((control) => (control === HEADING[0] ? HEADING[1] : control));
+  const before = { layers: kept.layers, controls: [...controls, ...WORDS] };
   expect(before.layers.length).toBeGreaterThan(0);
   await expect.poll(() => schoolsState(page), { timeout: 60_000 }).toEqual(before);
   await page.waitForFunction(

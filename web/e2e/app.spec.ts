@@ -51,6 +51,7 @@ import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
 import { STATUS_KEYS, copy } from '../src/copy';
+import { answerCopy } from '../src/copy-answer';
 import { chanceCopy, chanceFormat } from '../src/copy-chance';
 import { diagCopy, diagFormat } from '../src/copy-diag';
 import { frontLinksCopy } from '../src/copy-front-links';
@@ -890,7 +891,7 @@ test.describe('with no data shipped', () => {
   }) => {
     await page.goto('/');
     await expect(page.locator('h1.wordmark')).toHaveAttribute('data-brand', '');
-    await expect(page.locator('h1.wordmark')).toHaveText(copy.appName);
+    await expect(page.locator('h1.wordmark')).toHaveText(`${copy.appName}: ${answerCopy.headline}`);
     await expect(page.locator('input.search-input')).toHaveAttribute(
       'placeholder',
       copy.search.placeholder,
@@ -3521,7 +3522,12 @@ test.describe('with data staged', () => {
     const menu = page.locator('aside.menu');
     await expect(menu).toBeVisible();
     await arrived(menu);
-    await expect(menu.locator('h2')).toHaveText([copy.menu.today, copy.menu.kinds]);
+    // The map in words is at its foot, in a build with school pages.
+    await expect(menu.locator('h2')).toHaveText([
+      copy.menu.today,
+      copy.menu.kinds,
+      answerCopy.heading,
+    ]);
     // Today's schools as the live file lights them: one closed, one delayed.
     const counted = async (): Promise<string[][]> =>
       menu
@@ -3725,8 +3731,15 @@ test.describe('with data staged', () => {
           // The menu's counts are Tuesday's, and headed so: never Today.
           await page.locator('button.menu-button').click();
           const menu = page.locator('aside.menu');
-          await expect(menu.locator('h2'), name).toHaveText(['Tuesday', copy.menu.kinds]);
-          await expect(menu.locator('h2', { hasText: copy.menu.today }), name).toHaveCount(0);
+          await expect(menu.locator('h2'), name).toHaveText([
+            'Tuesday',
+            copy.menu.kinds,
+            answerCopy.heading,
+          ]);
+          await expect(
+            menu.getByRole('heading', { name: copy.menu.today, exact: true }),
+            name,
+          ).toHaveCount(0);
           await page.locator('button.menu-button').click();
           await expect(menu, name).toHaveCount(0);
           // A tap on Blue Valley's light: its panel says the closing the light shows is tomorrow's.
@@ -3755,7 +3768,11 @@ test.describe('with data staged', () => {
           // The menu's counts are today's, and headed so.
           await page.locator('button.menu-button').click();
           const menu = page.locator('aside.menu');
-          await expect(menu.locator('h2'), name).toHaveText([copy.menu.today, copy.menu.kinds]);
+          await expect(menu.locator('h2'), name).toHaveText([
+            copy.menu.today,
+            copy.menu.kinds,
+            answerCopy.heading,
+          ]);
           await page.locator('button.menu-button').click();
           await expect(menu, name).toHaveCount(0);
         }
@@ -3880,7 +3897,11 @@ test.describe('with data staged', () => {
       await expect(line, name).toHaveText(mixed ?? '');
       await page.locator('button.menu-button').click();
       const menu = page.locator('aside.menu');
-      await expect(menu.locator('h2'), name).toHaveText([both ?? '', copy.menu.kinds]);
+      await expect(menu.locator('h2'), name).toHaveText([
+        both ?? '',
+        copy.menu.kinds,
+        answerCopy.heading,
+      ]);
       await page.locator('button.menu-button').click();
       await expect(menu, name).toHaveCount(0);
       // 3:30 PM in Kansas City, with no reload: its schools on Tuesday, which has no row for
@@ -3903,7 +3924,11 @@ test.describe('with data staged', () => {
       await expect(counts.nth(0).locator('.count'), name).toHaveText(format.number(2));
       await expect(counts.nth(1).locator('.count'), name).toHaveCount(0);
       await page.locator('button.menu-button').click();
-      await expect(menu.locator('h2'), name).toHaveText(['Tuesday', copy.menu.kinds]);
+      await expect(menu.locator('h2'), name).toHaveText([
+        'Tuesday',
+        copy.menu.kinds,
+        answerCopy.heading,
+      ]);
       expect(problems, name).toEqual([]);
       await context.close();
     }

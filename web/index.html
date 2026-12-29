@@ -13,6 +13,14 @@
     <title>%copy.meta.title%</title>
     <meta name="description" content="%copy.meta.description%" />
     <!--
+      The front page's own address, for the front page alone: a school's link (?school=) is served
+      this same page, and says none until the app names the school's page (src/app/page-link.ts).
+    -->
+    <link rel="canonical" href="https://snowlightmap.com/" data-front />
+    <script>
+      if (location.search) document.querySelector('[data-front]').remove();
+    </script>
+    <!--
       What a phone shows when the link is texted. The picture before this one, share-card.v1.png,
       stays in public/: messages already sent point at it (scripts/build-share-card.mjs).
     -->
@@ -405,7 +413,9 @@
       :root[data-mode] .stage > .later-key,
       :root[data-mode] .stage > .locate,
       :root[data-mode] .stage > .detail,
-      :root[data-mode] .stage > .menu {
+      :root[data-mode] .stage > .menu,
+      :root[data-mode] .wordmark > .sr-only,
+      :root[data-mode] #words {
         display: none !important;
       }
 
@@ -712,19 +722,6 @@
         color: var(--text-1);
         outline: 1px solid var(--text-2);
         outline-offset: 2px;
-      }
-
-      /* The menu has the map show less than everything (ui/MenuHost.svelte): a dot on its button says so. */
-      .stage[data-filtered] .menu-button::before {
-        position: absolute;
-        top: 20%;
-        right: 20%;
-        width: 6px;
-        height: 6px;
-        content: '';
-        background: var(--text-1);
-        border-radius: 50%;
-        box-shadow: 0 0 0 2px var(--surface-2);
       }
 
       /* Its two lines, drawn as the other icons are: 1.5px, round ends, in a 16px square. */
@@ -1062,24 +1059,6 @@
       }
 
       /*
-        The statuses the menu keeps off the map, while it shows one alone (ui/MenuHost.svelte):
-        their marks step back, and their counts with them.
-      */
-      .stage[data-status='0'] .legend li:not(:nth-child(1)) .glyph,
-      .stage[data-status='1'] .legend li:not(:nth-child(2)) .glyph,
-      .stage[data-status='2'] .legend li:not(:nth-child(3)) .glyph,
-      .stage[data-status='3'] .legend li:not(:nth-child(4)) .glyph {
-        opacity: 0.4;
-      }
-
-      .stage[data-status='0'] .legend li:not(:nth-child(1)) .count,
-      .stage[data-status='1'] .legend li:not(:nth-child(2)) .count,
-      .stage[data-status='2'] .legend li:not(:nth-child(3)) .count,
-      .stage[data-status='3'] .legend li:not(:nth-child(4)) .count {
-        color: var(--text-2);
-      }
-
-      /*
         A phone: with their counts, the keys in two lines of two, the lower
         line level with the attribution button across from it.
       */
@@ -1174,7 +1153,9 @@
         is 83 KB, almost all of it for controls Snowlight does not show). They
         are here with the rest, so the map's code links no stylesheet of its
         own: one arriving as the map starts would have the browser style and
-        lay out the whole page again, in a long task of its own.
+        lay out the whole page again, in a long task of its own. What nothing needs before
+        there is a map, the pointer over it and its one control, comes with the map's code, as text
+        it carries (src/map/basemap/map-parts.css).
       */
       .maplibregl-map {
         overflow: hidden;
@@ -1198,147 +1179,6 @@
         outline: none;
       }
 
-      .maplibregl-canvas-container.maplibregl-interactive {
-        cursor: grab;
-        user-select: none;
-      }
-
-      .maplibregl-canvas-container.maplibregl-interactive.maplibregl-track-pointer {
-        cursor: pointer;
-      }
-
-      .maplibregl-canvas-container.maplibregl-interactive:active {
-        cursor: grabbing;
-      }
-
-      .maplibregl-canvas-container.maplibregl-touch-zoom-rotate,
-      .maplibregl-canvas-container.maplibregl-touch-zoom-rotate .maplibregl-canvas {
-        touch-action: pan-x pan-y;
-      }
-
-      .maplibregl-canvas-container.maplibregl-touch-drag-pan,
-      .maplibregl-canvas-container.maplibregl-touch-drag-pan .maplibregl-canvas {
-        touch-action: pinch-zoom;
-      }
-
-      .maplibregl-canvas-container.maplibregl-touch-zoom-rotate.maplibregl-touch-drag-pan,
-      .maplibregl-canvas-container.maplibregl-touch-zoom-rotate.maplibregl-touch-drag-pan
-        .maplibregl-canvas {
-        touch-action: none;
-      }
-
-      /* The one corner that holds a control (src/map/basemap/index.ts addControl). */
-      .maplibregl-ctrl-bottom-right {
-        position: absolute;
-        right: 0;
-        bottom: 0;
-        z-index: 2;
-        pointer-events: none;
-      }
-
-      .maplibregl-ctrl {
-        clear: both;
-        pointer-events: auto;
-        transform: translate(0, 0);
-      }
-
-      .maplibregl-ctrl-bottom-right .maplibregl-ctrl {
-        float: right;
-        margin: 0 calc(var(--inset-right) + var(--edge)) calc(var(--inset-bottom) + var(--edge)) 0;
-      }
-
-      /* Attribution: a small glass button that opens to one line of credits. */
-
-      /*
-        Closed, a hairline ring on the map, as bare as the key across from it;
-        open, a solid chip under its line of credits (no backdrop blur over the
-        moving WebGL map, which makes some GPUs flicker).
-      */
-      .maplibregl-ctrl.maplibregl-ctrl-attrib {
-        position: relative;
-        min-width: 28px;
-        max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge));
-        min-height: 28px;
-        padding: 0;
-        color: var(--text-2);
-        /* Black on the black ground, and over the streets a soft shadow like the key's. */
-        background: rgb(var(--veil) / 0.72);
-        border: 1px solid var(--border-2);
-        border-radius: 14px;
-        box-shadow: 0 0 12px 4px rgb(var(--veil) / 0.6);
-        transition: border-color 120ms linear;
-      }
-
-      .maplibregl-ctrl.maplibregl-ctrl-attrib:hover,
-      .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact-show {
-        border-color: var(--text-3);
-      }
-
-      .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact-show {
-        background: var(--surface-2);
-      }
-
-      .maplibregl-attrib-empty {
-        display: none;
-      }
-
-      .maplibregl-ctrl-attrib-button {
-        position: absolute;
-        top: -1px;
-        right: -1px;
-        display: block;
-        width: 28px;
-        height: 28px;
-        list-style: none;
-        cursor: pointer;
-        border-radius: 14px;
-        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23a3a3a3'%3E%3Ccircle cx='8' cy='4.75' r='1.05'/%3E%3Crect x='7.3' y='6.9' width='1.4' height='4.9' rx='.7'/%3E%3C/svg%3E")
-          center / 16px 16px no-repeat;
-      }
-
-      /* Its credits open over the legend's line at the foot of the screen: the legend steps aside meanwhile. */
-      .stage:has(.maplibregl-compact-show) .legend {
-        visibility: hidden;
-      }
-
-      /* A fingertip's worth of target around the small button. */
-      .maplibregl-ctrl-attrib-button::after {
-        position: absolute;
-        inset: -8px;
-        content: '';
-      }
-
-      .maplibregl-ctrl-attrib-button::-webkit-details-marker,
-      .maplibregl-ctrl-attrib-button::marker {
-        display: none;
-        content: '';
-      }
-
-      .maplibregl-ctrl-attrib-button:focus-visible {
-        outline: 1px solid var(--text-2);
-        outline-offset: 2px;
-      }
-
-      .maplibregl-ctrl-attrib-inner {
-        display: none;
-      }
-
-      .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
-        display: block;
-        padding: 5px 34px 5px 12px;
-      }
-
-      .maplibregl-ctrl-attrib a {
-        color: var(--text-2);
-        text-decoration: none;
-      }
-
-      .maplibregl-ctrl-attrib a:hover,
-      .maplibregl-ctrl-attrib a:focus-visible {
-        color: var(--text-1);
-        text-decoration: underline;
-      }
-
       @media (prefers-reduced-motion: reduce) {
         .still,
         .search,
@@ -1347,8 +1187,7 @@
         .menu-button,
         .menu-lines::before,
         .menu-lines::after,
-        .locate,
-        .maplibregl-ctrl.maplibregl-ctrl-attrib {
+        .locate {
           transition: none;
         }
 
@@ -1363,11 +1202,22 @@
       }
 
       /*
-        The front page's words (at the end of the static shell): shown only where no script can
-        run, under the map, which keeps the whole first screen.
+        The map in words (#words, under the app): what a screen reader reads after the map, and
+        what the menu shows at its foot (ui/MenuPanel.svelte). A keyboard on one of its links
+        brings it into sight; where no script runs it is on the page under the map, which keeps the
+        whole first screen.
       */
-      .plain-words {
-        display: none;
+      #words.sr-only:focus-within {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 9;
+        width: auto;
+        height: auto;
+        padding: 16px;
+        margin: 0;
+        white-space: normal;
+        background: var(--surface-1);
+        clip-path: none;
       }
 
       @media (scripting: none) {
@@ -1378,22 +1228,17 @@
         .stage {
           position: relative;
           height: 100vh;
-          overflow: visible;
         }
 
-        .plain-words {
-          position: absolute;
-          inset: 100% 0 auto;
-          display: block;
+        #words {
           max-width: 44rem;
           margin: auto;
-          padding: 0 var(--edge) 40px;
-          line-height: 1.5;
+          padding: 16px;
         }
+      }
 
-        .plain-words a {
-          color: inherit;
-        }
+      #words a {
+        color: inherit;
       }
     </style>
     <!-- waitlist:on:start -->
@@ -2735,7 +2580,15 @@
           ><!-- geo:still:end -->
         </div>
         <header class="bar">
+          <!-- The one main heading: the name everyone sees, and what the page is, for whoever hears it. -->
+          <!-- waitlist:off:start -->
+          <h1 class="wordmark" data-brand>
+            %copy.appName%<span class="sr-only">: %copy.links.headline%</span>
+          </h1>
+          <!-- waitlist:off:end -->
+          <!-- waitlist:on:start -->
           <h1 class="wordmark" data-brand>%copy.appName%</h1>
+          <!-- waitlist:on:end -->
           <form class="search" role="search">
             <svg class="search-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
               <circle cx="7" cy="7" r="4.75" />
@@ -2780,33 +2633,49 @@
             <path d="M13.25 2.75L2.75 7.1l4.6 1.55 1.55 4.6z" />
           </svg>
         </button>
-        <!-- waitlist:off:start -->
-        <!--
-          What the site is and how to find a school, for a reader that runs no script: an AI
-          assistant, a plain page reader, or a person with scripts off, who sees it under the
-          map (.plain-words, above). With scripts on it is never shown and never read aloud, and it
-          goes with this static shell as the app starts (src/shell/static-shell.ts), so a search
-          engine that runs the page keeps the page it had. No number stands in its text: nothing
-          shown before the live files load may look like data (e2e/shell.spec.ts).
-        -->
-        <section class="plain-words" data-nosnippet>
-          <p>%copy.links.what%</p>
-          <p>
-            %copy.links.page%
-            <a href="/schools/ca/hollywood-senior-high-062271003088/">%copy.links.pageOne%</a>
-          </p>
-          <p>%copy.links.find% <a href="/schools/">%copy.links.schools%</a></p>
-          <p>%copy.links.byName% <a href="/schools/ca/names/ho.txt">%copy.links.byNameOne%</a></p>
-          <p>%copy.links.byId% <a href="/schools/ids/0622710.txt">%copy.links.byIdOne%</a></p>
-          <p>
-            <a href="/about/">%copy.links.about%</a>
-            <a href="/llms.txt">%copy.links.guide%</a>
-          </p>
-        </section>
-        <!-- waitlist:off:end -->
       </main>
     </div>
     <!-- waitlist:off:start -->
+    <!--
+      The map in words: whether schools are closed today or tomorrow and the chance of a snow day,
+      then what the site is and how to find a school. The build writes the answer in the marker's
+      place, with its time (tools/front-answer.ts), and the running map keeps it current from the
+      live files (src/app/words.ts). It is one text for everyone: a screen reader reads it after
+      the map, the menu shows it, and a reader that runs no script (a plain page reader, an AI
+      assistant, a person with scripts off) has it in the page. .plain-words is for the last alone:
+      how other tools find a school.
+
+      The script sets it apart for a screen reader and takes those last out where scripts run, and the answer where it is older than it may be
+      (src/data/answer.ts ANSWER_FRESH_MS): the page the service worker keeps has the words of the
+      day it was kept, and offline nothing newer comes. Its paragraph stays, empty, for the map.
+    -->
+    <section id="words">
+      <h2>%copy.links.answerHeading%</h2>
+      <!-- answer -->
+      <p>%copy.links.what%</p>
+      <p>%copy.links.find% <a href="/schools/">%copy.links.schools%</a></p>
+      <div class="plain-words" data-nosnippet>
+        <p>
+          %copy.links.page%
+          <a href="/schools/ca/hollywood-senior-high-062271003088/">%copy.links.pageOne%</a>
+        </p>
+        <p>%copy.links.byName% <a href="/schools/ca/names/ho.txt">%copy.links.byNameOne%</a></p>
+        <p>%copy.links.byId% <a href="/schools/ids/0622710.txt">%copy.links.byIdOne%</a></p>
+        <p>
+          <a href="/about/">%copy.links.about%</a>
+          <a href="/llms.txt">%copy.links.guide%</a>
+        </p>
+      </div>
+    </section>
+    <script>
+      (function () {
+        var words = document.getElementById('words');
+        var answer = words.querySelector('[data-at]');
+        words.className = 'sr-only';
+        words.lastElementChild.remove();
+        if (answer && Date.now() - Date.parse(answer.dataset.at) > 54e5) answer.textContent = '';
+      })();
+    </script>
     <!--
       The front page's own links, in the page as it is served, so a reader with no script open
       finds them too. The menu (ui/MenuPanel.svelte) shows them as its last rows while it is

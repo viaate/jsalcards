@@ -43,6 +43,7 @@ import sharp from 'sharp';
 import { build } from 'vite';
 
 import { copy } from '../src/copy';
+import { answerCopy } from '../src/copy-answer';
 import { format } from '../src/copy-format';
 import { hashedOnStaging, hashedPath } from '../src/data/paths';
 import {
@@ -607,7 +608,7 @@ async function expectOfflineShell(page: Page, site: Site, context: BrowserContex
   await page.reload();
   await expect(page).toHaveTitle(copy.meta.title);
   await expect(page.locator('main.stage')).toBeVisible();
-  await expect(page.locator('h1.wordmark')).toHaveText(copy.appName);
+  await expect(page.locator('h1.wordmark')).toHaveText(`${copy.appName}: ${answerCopy.headline}`);
   await expect(page.locator('input.search-input')).toBeVisible();
   await expect(page.locator('svg.still, canvas.maplibregl-canvas').first()).toBeAttached();
 

@@ -30,7 +30,7 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   schools: 'Schools',
   schoolsByState: 'Schools by state',
   /** The list of states' own heading, and the line under it, over the button to /?near. */
-  nearYou: 'School closings near you',
+  nearYou: 'School closings and delays near you',
   nearYouLine: 'See which schools near you are closed, delayed or remote.',
   liveMap: 'Live map',
   privacy: 'Privacy',
@@ -279,11 +279,6 @@ function answer(name: string, days: readonly AnswerDay[]): string {
     .join(' ');
 }
 
-/** "School closings in California". */
-function closingsIn(state: string): string {
-  return `School closings in ${state}`;
-}
-
 /** "Private school closings in California". */
 function privateClosingsIn(state: string): string {
   return `Private school closings in ${state}`;
@@ -314,19 +309,9 @@ function districtTitle(name: string, place: string): string {
   return `${name}, ${place}: ${closings} today and tomorrow, snow day chance | ${copy.appName}`;
 }
 
-/** "School closings in California today and tomorrow | Snowlight". */
-function stateTitle(state: string): string {
-  return `${closingsIn(state)} today and tomorrow | ${copy.appName}`;
-}
-
 /** "Private school closings in California today and tomorrow | Snowlight". */
 function privateTitle(state: string): string {
   return `${privateClosingsIn(state)} today and tomorrow | ${copy.appName}`;
-}
-
-/** The list of states' title: "School closings near you, state by state | Snowlight". */
-function indexTitle(): string {
-  return `${pagesCopy.nearYou}, state by state | ${copy.appName}`;
 }
 
 /** A school page's description: lasting facts only, never a status or a chance. */
@@ -364,7 +349,6 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   posted,
   nothingPosted,
   answer,
-  closingsIn,
   privateClosingsIn,
   someSchools,
   nothingNear,
@@ -379,9 +363,7 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   allSchools,
   schoolTitle,
   districtTitle,
-  stateTitle,
   privateTitle,
-  indexTitle,
   schoolDescription,
   districtDescription,
   stateDescription,
@@ -502,3 +484,68 @@ function dayClear(day: string, privates: boolean): string {
  * pagesFormat for the same reason: a school's page shows none of them.
  */
 export const listFormat = /* @__PURE__ */ deepFreeze({ counted, someOf, dayPosted, dayClear });
+
+/** "School closings and delays in California". */
+function stateHeading(state: string): string {
+  return `School closings and delays in ${state}`;
+}
+
+/** "School closings and delays in California today and tomorrow | Snowlight". */
+function stateTitle(state: string): string {
+  return `${stateHeading(state)} today and tomorrow | ${copy.appName}`;
+}
+
+/** The list of states' title: "School closings and delays near you, by state | Snowlight". */
+function indexTitle(): string {
+  return `${pagesCopy.nearYou}, by state | ${copy.appName}`;
+}
+
+/**
+ * How many of a state's districts are closed or delayed, by when, in one line somebody can quote,
+ * and how they are counted: "12 districts closed and 4 delayed Tue, Dec 1, posted by 6:40 AM CST. A
+ * district counts when at least half of its schools have it." Never "all": more can come.
+ */
+function stateDistricts(said: {
+  readonly closed: number;
+  readonly delayed: number;
+  readonly day: string;
+  readonly at: Date;
+  readonly timeZone: string;
+}): string {
+  const { closed, delayed, day, at, timeZone } = said;
+  const districts = (n: number): string => (n === 1 ? 'district' : 'districts');
+  const counts = [
+    closed > 0 ? `${format.number(closed)} ${districts(closed)} closed` : '',
+    delayed > 0
+      ? `${format.number(delayed)} ${closed > 0 ? '' : `${districts(delayed)} `}delayed`
+      : '',
+  ].filter((part) => part !== '');
+  // The time alone where it was read on the day itself, else its day too.
+  const read = moment(at, timeZone);
+  const by = format.localDay(at, timeZone) === day ? read.split(', ').at(-1) : read;
+  return `${counts.join(' and ')} ${format.day(day)}, posted by ${by ?? read}. A district counts when at least half of its schools have it.`;
+}
+
+/** What nothing posted yet does not rule out. */
+const MORE_CAN = 'More can be posted at any time.';
+
+/** Under it, of everyone else in the state. */
+function stateOthers(state: string): string {
+  return `Nothing posted so far for the other schools and districts in ${state}. ${MORE_CAN}`;
+}
+
+/** "Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley."; `where` null names no one. */
+function stateHighest(state: string, noSchool: number, day: string, where: string | null): string {
+  return `Highest snow day chance in ${state}: ${format.chance(noSchool)} ${format.day(day)}${where === null ? '' : `, in ${where}`}.`;
+}
+
+/** The words of the states' pages and their list alone, apart from pagesFormat as listFormat is. */
+export const stateFormat = /* @__PURE__ */ deepFreeze({
+  heading: stateHeading,
+  title: stateTitle,
+  indexTitle,
+  districts: stateDistricts,
+  others: stateOthers,
+  more: MORE_CAN,
+  highest: stateHighest,
+});

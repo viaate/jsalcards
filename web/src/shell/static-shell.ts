@@ -14,7 +14,10 @@ export interface StaticShell {
   readonly still: SVGSVGElement | null;
   /** Text typed into the static search field. */
   readonly query: string;
-  /** Removes the static shell and moves focus to the live search field if it had it. */
+  /**
+   * Moves the main heading's second half, read but not shown, to the live one, removes the static
+   * shell and moves focus to the live search field if it had it.
+   */
   retire(root: ParentNode): void;
 }
 
@@ -34,7 +37,9 @@ export function takeStaticShell(root: ParentNode): StaticShell | null {
     still,
     query,
     retire(liveRoot) {
+      const said = shell.querySelector('h1 > span');
       shell.remove();
+      liveRoot.querySelector('h1')?.append(said ?? '');
       if (!focused) return;
       const live = liveRoot.querySelector<HTMLInputElement>(SEARCH_SELECTOR);
       if (live === null) return;

@@ -411,6 +411,20 @@ export function countSays(entries: readonly DayEntry[]): Said[] {
     .map(({ status, count }) => ({ status, text: listFormat.counted(count, status) }));
 }
 
+/** How many of a day's entries are districts with at least half their schools closed, or delayed. */
+export function districtsWith(entries: readonly DayEntry[]): {
+  readonly closed: number;
+  readonly delayed: number;
+} {
+  const having = (status: StatusKey): number =>
+    entries.filter(
+      ({ unit, posts }) =>
+        unit.kind === 'district' &&
+        posts.some((post) => post.status === status && post.count * 2 >= post.of),
+    ).length;
+  return { closed: having('closed'), delayed: having('delayed') };
+}
+
 /**
  * What of a state's list its page's lastmod counts as a change (changes.ts): who has what posted
  * for each day, as its row says it. A day with nothing says nothing new, and neither does the

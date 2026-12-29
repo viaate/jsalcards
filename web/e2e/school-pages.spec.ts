@@ -32,6 +32,7 @@ import { build, preview } from 'vite';
 import type { Plugin, PreviewServer } from 'vite';
 
 import { copy } from '../src/copy';
+import { answerCopy } from '../src/copy-answer';
 import { aboutCopy } from '../src/copy-about';
 import { frontLinksCopy } from '../src/copy-front-links';
 import { nearCopy, pagesCopy } from '../src/copy-pages';
@@ -457,7 +458,7 @@ test.describe('the open site', () => {
     // A person meets the live map first, then the states, above the lines for tools.
     await expect(still.locator('main a')).toHaveText(['Live map', 'Schools by state']);
     await still.getByRole('link', { name: 'Schools by state' }).click();
-    await expect(still.locator('h1')).toHaveText('School closings near you');
+    await expect(still.locator('h1')).toHaveText(pagesCopy.nearYou);
     await expect(still).toHaveURL(`${site}/schools/`);
     await still.goBack();
     expect(still.url()).toBe(`${site}${guess}`);
@@ -520,7 +521,7 @@ test.describe('the open site', () => {
     await expect(page.locator('h1')).toHaveText(pagesCopy.nearYou);
     await expect(page).toHaveURL(`${site}/schools/`);
     await page.getByRole('link', { name: /^Kansas\b/u }).click();
-    await expect(page.locator('h1')).toHaveText('School closings in Kansas');
+    await expect(page.locator('h1')).toHaveText('School closings and delays in Kansas');
     await expect(page).toHaveURL(`${site}/schools/ks/`);
     been.length = 0;
     await page.locator('summary', { hasText: pagesCopy.districts }).click();
@@ -555,6 +556,102 @@ test.describe('the open site', () => {
     await page.goto(`${site}${EAST}`);
     await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
     expect(page.url()).toBe(`${site}${EAST}`);
+    await context.close();
+  });
+
+  test('the front page answers in words: as served, after its scripts, in the menu and by the keyboard', async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    const html = await (await request.get(`${site}/`)).text();
+    // As a reader with no script gets it: the day's words with their time, and its own address.
+    expect(html).toMatch(
+      /<link rel="?canonical"? href="?https:\/\/snowlightmap\.com\/"? data-front/u,
+    );
+    const words = /<p data-at=([^>]+)>(.+?)<\/p>/u.exec(html);
+    expect(Date.parse(words?.[1] ?? '')).toBeGreaterThan(Date.parse(made) - 60_000);
+    const served = (words?.[2] ?? '').replace(/<[^>]+>/gu, '').replace(/\u00a0/gu, ' ');
+    // The one district's school is closed, or its day is over: said either way, never the school open.
+    expect(served).toMatch(/^\w{3}, \w{3} \d+, \d{4}, \d+:\d\d [AP]M E[SD]T\. /u);
+    expect(served).toMatch(/snow day chance/iu);
+    expect(served).not.toMatch(/\b(?:is|are) open\b/u);
+
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      serviceWorkers: 'block',
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    });
+    const page = await context.newPage();
+    await page.route(`${LIVE}**`, async (route) => {
+      if (!route.request().url().includes('live/closings.json')) return route.abort();
+      return route.fulfill({
+        headers: { 'access-control-allow-origin': '*' },
+        json: {
+          ...(liveFiles(Date.now()).closings as Record<string, unknown>),
+          generated_at: new Date().toISOString().replace(/\.\d+/u, ''),
+        },
+      });
+    });
+    await page.goto(`${site}/`);
+    const answer = page.locator('#words [data-at]');
+    // The map has rewritten them from the live file, newer than the build's.
+    await expect
+      .poll(async () => Date.parse((await answer.getAttribute('data-at')) ?? ''), {
+        timeout: 90_000,
+      })
+      .toBeGreaterThan(Date.parse(words?.[1] ?? ''));
+    await expect(answer).toContainText(/snow day chance/iu);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      `${copy.appName}: ${answerCopy.headline}`,
+    );
+    await expect(page.getByRole('heading', { name: answerCopy.heading })).toHaveCount(1);
+    // It is out of sight on the map, and nothing scrolls for it.
+    expect((await page.locator('#words').boundingBox())?.width).toBeLessThanOrEqual(1);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+    ).toBeLessThanOrEqual(0);
+    // The keyboard on one of its links brings it into sight.
+    await page.locator('#words a').last().focus();
+    await expect(page.locator('#words')).toBeInViewport({ ratio: 1 });
+    expect((await page.locator('#words').boundingBox())?.width).toBe(1280);
+    // The menu shows the very same words at its foot, and gives them back.
+    await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
+    const menu = page.locator('aside.menu');
+    await expect(menu.getByRole('heading', { name: answerCopy.heading })).toBeVisible();
+    await expect(menu.locator('[data-at]')).toHaveText((await answer.textContent()) ?? '');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('body > #words')).toHaveClass('sr-only');
+    // A school's link is served the same page: it never says it is the front page.
+    await page.goto(`${site}/?school=201164001574`, { waitUntil: 'commit' });
+    const canonical = page.locator('link[rel="canonical"]');
+    await expect(canonical).toHaveAttribute('href', `https://snowlightmap.com${EAST}`, {
+      timeout: 90_000,
+    });
+    await context.close();
+  });
+
+  test('a returning visitor who is offline never finds an old answer', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({ viewport: { width: 393, height: 851 } });
+    const page = await context.newPage();
+    await page.goto(`${site}/`);
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, {
+      timeout: 120_000,
+    });
+    const answer = page.locator('#words [data-at]');
+    await context.setOffline(true);
+    // At once, while its words are true, the page the worker keeps has them.
+    await page.reload();
+    await expect(answer).not.toHaveText('');
+    // The next day they are gone before anything else runs, and nothing brings them back.
+    await page.clock.setFixedTime(Date.now() + 86_400_000);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(answer).toHaveText('');
+    await expect(page.locator('.maplibregl-map')).toBeVisible({ timeout: 90_000 });
+    await expect(answer).toHaveText('');
+    await expect(page.locator('#words')).toContainText(frontLinksCopy.find);
     await context.close();
   });
 

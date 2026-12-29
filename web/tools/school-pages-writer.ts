@@ -47,6 +47,7 @@ export interface PagesInputs {
   readonly seen?: unknown;
   readonly keep?: (seen: object, changed: readonly Changed[]) => void;
   readonly over?: () => boolean;
+  readonly front?: (markup: string) => void;
 }
 
 export interface PagesBuilder {
@@ -97,7 +98,9 @@ export const SITE_BYTES_MOST = 950_000_000;
 export const SEEN_FILE = 'seen.json';
 
 /** What the writer sends the build: the counts for its log, or why it stopped. */
-export type PagesReply = { readonly summary: object } | { readonly error: string };
+export type PagesReply =
+  | { readonly summary: object; /** The front page's paragraph. */ readonly front: string }
+  | { readonly error: string };
 
 function readJson(file: string): unknown {
   return JSON.parse(readFileSync(file, 'utf8')) as unknown;
@@ -219,8 +222,8 @@ async function loadBuilder(root: string): Promise<PagesBuilder> {
   return (await import(url)) as PagesBuilder;
 }
 
-/** Writes the pages `job` asks for, the style sheet first; the counts for the build's log. */
-async function writePages(job: PagesJob): Promise<object> {
+/** Writes the pages `job` asks for, the style sheet first; the reply: the counts and the front's words. */
+async function writePages(job: PagesJob): Promise<{ summary: object; front: string }> {
   const builder = await loadBuilder(job.root);
   const read = pagesInputs(
     job.dataDir,
@@ -233,6 +236,7 @@ async function writePages(job: PagesJob): Promise<object> {
   write(read.css.slice(1), builder.PAGE_CSS);
   const most = job.mostBytes ?? SITE_BYTES_MOST;
   let siteBytes = 0;
+  let front = '';
   const inputs: PagesInputs = {
     ...read,
     ...(job.live === undefined ? {} : { live: job.live }),
@@ -252,9 +256,12 @@ async function writePages(job: PagesJob): Promise<object> {
       siteBytes = bytesUnder(job.outDir);
       return siteBytes > most;
     },
+    front: (markup) => {
+      front = markup;
+    },
   };
   const summary = builder.buildPages(inputs, write);
-  if (siteBytes <= most) return { ...summary, siteBytes };
+  if (siteBytes <= most) return { summary: { ...summary, siteBytes }, front };
   const now = summary.nearLeftOut ? bytesUnder(job.outDir) : siteBytes;
   const done = summary.nearLeftOut
     ? `so this build's school pages have no "Near here": it is now ${megabytes(now)}${now > most ? ', still over' : ''}`
@@ -262,7 +269,7 @@ async function writePages(job: PagesJob): Promise<object> {
   process.stdout.write(
     `::warning::school pages: the site came to ${megabytes(siteBytes)}, over ${megabytes(most)}, ${done}\n`,
   );
-  return { ...summary, siteBytes: now };
+  return { summary: { ...summary, siteBytes: now }, front };
 }
 
 // Run by the build as a process of its own (tools/school-pages.ts runWriter): the job is its one
@@ -270,7 +277,7 @@ async function writePages(job: PagesJob): Promise<object> {
 if (import.meta.main) {
   let reply: PagesReply;
   try {
-    reply = { summary: await writePages(JSON.parse(process.argv[2] ?? '') as PagesJob) };
+    reply = await writePages(JSON.parse(process.argv[2] ?? '') as PagesJob);
   } catch (error) {
     reply = { error: error instanceof Error ? (error.stack ?? error.message) : String(error) };
     process.exitCode = 1;
