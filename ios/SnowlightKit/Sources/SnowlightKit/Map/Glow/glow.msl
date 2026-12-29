@@ -332,6 +332,14 @@ fragment float4 glow_night_fragment(Whole in [[stage_in]], texture2d<float> core
     return float4(clamp(c + (dither(in.at.xy) - 0.5) / 255.0, float3(0.0), float3(1.0)), hidden);
 }
 
+// Never drawn, and not to be taken out: it holds the black map to the last bit. A compiler builds a function with one caller into it and
+// joins its sums another way, and then a number of the night here and there is another by 1 of 255 (33 of 755 million, on a Mac). The
+// flat light by day was the other caller of `shown_light` and `toned` until there was water.
+fragment float4 glow_never_fragment(Whole in [[stage_in]], texture2d<float> cores [[texture(0)]], texture2d<float> spread [[texture(1)]],
+                                    constant GlowLaying &look [[buffer(0)]]) {
+    return float4(toned(shown_light(in.uv, cores, spread, look), look), 1.0);
+}
+
 // The light by day: water ------------------------------------------------------------------------------------------------------
 
 // The app's own (State/GlowWater.swift has its numbers, ios/README.md why it is not the site's). Every lit school is a drop, and drops
@@ -437,11 +445,17 @@ static float4 water(Whole in, float land, texture2d<float> near, texture2d<float
     float film = mix(mix(1.0, mix(smoothstep(0.0, 0.45, L), 1.0, smoothstep(0.3, 0.95, turn)), land), 1.0, gap);
     inside = max(fills, inside);
 
-    // Beyond the coast no pool goes on: there is a school's own bead, and only where one stands at the very shore.
+    // Beyond the coast no pool goes on: there is a school's own bead, and only where one stands at the very shore. A drop on its own
+    // stays whole there, be it one school's or that of three in one yard.
     if (land < 1.0) {
         float steep = length(rises) + 1e-6;
-        float alone = 1.0 - smoothstep(1.3, 2.1, v / pow(n, s2 / (w * w)));
-        float own = min(from_shore(log(n / (low * 1.1)), steep, s2), half_width * mix(0.5, 1.1, alone) - steep * s2);
+        // How far off the spot is, if all that is lit here is lit at one spot, and how many times more is lit round it than that spot
+        // alone would give: once for a drop, twice where two run together, and four times and more in a full pool and between two.
+        float off = steep * s2;
+        float more = v / (n * exp(0.5 * off * off * (1.0 / s2 - 1.0 / (w * w))));
+        float alone = 1.0 - smoothstep(1.3, 2.1, more);
+        float own = min(from_shore(log(n / (low * 1.1)), steep, s2), half_width * (mix(0.5, 1.1, alone) - smoothstep(2.1, 3.0, more)) - off);
+        own = max(own, D - 4.0 * half_width * (1.0 - alone));
         inside = max(clamp(own * pixels + 0.5, 0.0, 1.0), inside * share);
         // Its middle looks as it would on land, for what covers a lit school's plain dot has the land's color.
         float bead = own * mix(3.0, 1.0, alone);
