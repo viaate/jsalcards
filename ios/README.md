@@ -386,8 +386,9 @@ change rarely.
 **A notice of iOS's own over a picture.** Some minutes after a simulator's first start iOS lays "Ready for Apple
 Intelligence" over the app for some seconds. In run 51870381920 it stood over `light-myschool-closed`, and its
 shadow darkened the school's marker. The tours (`tools/tour.sh`, `tools/duo.sh`) look at each picture for the
-notice's icon (`tools/notice.mjs`), say so in the log, and take the picture again until the notice is gone
-(`tools/notice.sh`); no color is held to less for it. No setting that keeps the notice away is known. The first
+notice's icon (`tools/notice.mjs`, in both looks: the icon without its edge, where the notice's own ground shows),
+say so in the log, and take the picture again until the notice is gone (`tools/notice.sh`); no color is held to
+less for it. No setting that keeps the notice away is known. The first
 time a run meets one, the log has what SpringBoard says of it. The iPad's pictures of the UI tests are only looked at.
 
 **A map picture that was "not idle after 20 s"** can be a Mac that stood still. In run 51849156237 the app's own
