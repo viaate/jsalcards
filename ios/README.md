@@ -3768,7 +3768,7 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.
   What is posted covers the chances under it, or a closed school's blue would be mixed with their green.
 - *Measured* in the simulator, an iPhone 17 Pro with iOS 27 on a runner of GitHub, against the site's own build at the same places, zooms and
-  looks, on the same made-up lights (runs 52341236510, 52357418885 and 52372897708 of `side/dots-proof`, Dec 28, 2026). What the lights add to the
+  looks, on the same made-up lights (runs 52341236510, 52357418885, 52372897708 and 52412633733 of `side/dots-proof`, Dec 28, 2026). What the lights add to the
   map, all of it and how wide the brighter half of it is, as the site has it and as the app has it:
 
   | | zoom 2.3 | 3 | 4 | 5 | 6 | 7 | 9 |
@@ -3776,20 +3776,20 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   | a storm by night, light | 2401, 2469 | 7153, 7294 | 30003, 30497 | 50369, 50699 | 51639, 51752 | 49060, 49457 | 29295, 28314 |
   | wide, points | 48, 49 | 83, 84 | 170, 173 | 254, 255 | 256, 256 | 231, 231 | 166, 164 |
   | a town by night, light | 579, 574 | 1799, 1797 | 9214, 9215 | 6590, 6528 | 5605, 5598 | 6983, 6968 | 17998, 17409 |
-  | a storm by day, light | 941, 982 | 2900, 2985 | 13246, 13735 | 24959, 25599 | 18040, 19296 | 7477, 8050 | 4837, 4930 |
+  | a storm by day, light | 941, 982 | 2900, 2985 | 13246, 13735 | 24959, 25539 | 18040, 18625 | 7477, 7570 | 4837, 4930 |
 
   From zoom 3 to 9 the two pictures by night are 1 to 3.4 of 255 apart where there is light (the circles were 35 to 60; at 2.3 the site's camera
-  stops at an edge of its own, a little to the side), and up to zoom 7 the state lines stand out of a storm by 43 to 60 on both. By day the 7 or 8 of
-  100 more at zoom 6 and 7 are the marks of schools alone. At zoom 11 and 13 the marks are the site's; where two overlap, the other one can lie on
+  stops at an edge of its own, a little to the side), and up to zoom 7 the state lines stand out of a storm by 43 to 60 on both. By day the app
+  has 1 to 4 of 100 more, at zoom 6 and 7 the pale marks between the patches. At zoom 11 and 13 the marks are the site's; where two overlap, the other one can lie on
   top. One lone school by night: 53, 98, 111 and 45 on both at zoom 2.3, 3, 4 and 6.
 - *The simulator cannot read the picture back*, which the light does by day to keep off the lakes and the sea, so there it lies over them. Every
   iPhone with iOS 26 can. The storm's numbers by day above come from the app's own painter run on the runner's own graphics, over the
   simulator's pictures of the empty map (`proof/dots/native` on that branch): there it keeps off them as on the site.
 - *Time.* In a pinch from the country to zoom 6 and back out and drags over the storm, the screen's turns were 16.67 ms apart, the middle one and the
-  95th of 100, with the light, with the circles and with neither. The graphics took 0.15 to 0.18 ms a frame for 6,251 lights and 0.14 to 0.19 for
-  23,379 chances (95 of 100 under 0.45), the circles 0.06 to 0.09, a map with no light the same. The main thread took 1.8 to 2.5 ms a frame (95
-  of 100 under 7.6) against 1.4 to 1.8 (under 6.4). Chances with posted schools among them are two lights in one frame: 0.27 to 0.36 ms, and
-  2.5 to 3.5 on the main thread (95 of 100 under 8 to 19). New lights cost the main thread once: 4 ms for a storm, 13 for the chances, to name the
+  95th of 100, with the light, with the circles and with neither. The graphics took 0.15 to 0.20 ms a frame for 6,251 lights and 0.14 to 0.21 for
+  23,379 chances (95 of 100 under 0.47), the circles 0.06 to 0.10, a map with no light the same. The main thread took 1.8 to 2.6 ms a frame (95
+  of 100 under 8.4) against 1.4 to 2.0 (under 6.7). Chances with posted schools among them are two lights in one frame: 0.27 to 0.36 ms, and
+  2.4 to 3.5 on the main thread (95 of 100 under 8 to 19). New lights cost the main thread once: 4 ms for a storm, 13 for the chances, to name the
   lit schools to the plain dots' layer; the packing is off it. The programs take 0.6 to 2.8 s the first time. At rest no frame was drawn.
   The app's memory was within 2 MB of the circles' for a storm and 13 to 27 MB under it for the chances; the light's pictures, some 20 MB by
   their size, are the graphics' own and may not be in that count.
