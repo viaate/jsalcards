@@ -1,3 +1,28 @@
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/MySchool/SeasonCard.swift b/ios/SnowlightKit/Sources/SnowlightKit/MySchool/SeasonCard.swift
+index cec476a8d..9fcb3b7ca 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/MySchool/SeasonCard.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/MySchool/SeasonCard.swift
+@@ -87,7 +87,7 @@ struct PanelCard: ViewModifier {
+                 CardGround(look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light, onGlass: onGlass)
+             }
+             .padding(.horizontal, onGlass ? -CGFloat(FloatingPlace.cardReach) : 0)
+-        if let joins = joins {
++        if let joins = joins ?? (BarTry.joins ? true : nil) {
+             card
+                 .accessibilityElement(children: joins ? AccessibilityChildBehavior.combine : AccessibilityChildBehavior.contain)
+         } else {
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Schools/SavedDaysList.swift b/ios/SnowlightKit/Sources/SnowlightKit/Schools/SavedDaysList.swift
+index 09208c424..b99c32730 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/Schools/SavedDaysList.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Schools/SavedDaysList.swift
+@@ -92,6 +92,7 @@ private struct SavedDayLabel: View {
+             .padding(.vertical, 8)
+             .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+             .contentShape(Rectangle())
++            .modifier(BarTryJoins())
+     }
+ 
+     @ViewBuilder private var content: some View {
 diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift b/ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift
 index 6421408e5..d1d70a9e1 100644
 --- a/ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift
@@ -12,10 +37,10 @@ index 6421408e5..d1d70a9e1 100644
          #endif
 diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift b/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift
 new file mode 100644
-index 000000000..1afd5206e
+index 000000000..0a4f996b9
 --- /dev/null
 +++ b/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,190 @@
 +// A try, on one branch only: at a word of the test, what the app finds at a place of the window, for VoiceOver and for a finger, and how
 +// long the app stood still.
 +
@@ -23,6 +48,22 @@ index 000000000..1afd5206e
 +
 +import SwiftUI
 +import UIKit
++
++/// "-try.way joined": the words of a card or a row that is a button are joined once more inside it, as they were.
++@MainActor enum BarTry {
++    static let joins: Bool = UserDefaults.standard.string(forKey: "try.way") == "joined"
++}
++
++struct BarTryJoins: ViewModifier {
++    @ViewBuilder func body(content: Content) -> some View {
++        if BarTry.joins {
++            content
++                .accessibilityElement(children: .combine)
++        } else {
++            content
++        }
++    }
++}
 +
 +struct BarTryEar: UIViewRepresentable {
 +    func makeUIView(context: Context) -> BarTryView {
@@ -45,7 +86,7 @@ index 000000000..1afd5206e
 +        guard window != nil, let out = ProcessInfo.processInfo.environment["SPEAK_OUT"] else {
 +            return
 +        }
-+        ear = Task.detached(priority: .background) { [weak self] in
++        ear = Task.detached(priority: .userInitiated) { [weak self] in
 +            while !Task.isCancelled {
 +                if let asked = try? String(contentsOfFile: out + ".at", encoding: .utf8) {
 +                    try? FileManager.default.removeItem(atPath: out + ".at")
@@ -134,7 +175,10 @@ index 000000000..1afd5206e
 +        let frame: String = String(describing: one.accessibilityFrame)
 +        let isOne: String = one.isAccessibilityElement ? "an element" : "no element"
 +        let hides: String = one.accessibilityElementsHidden ? "hides" : ""
-+        return [kind, "'\(label)'", "at", frame, isOne, hides].joined(separator: " ")
++        let traits: String = one.accessibilityTraits.contains(.button) ? "a button" : "no button"
++        let hint: String = one.accessibilityHint ?? "no hint"
++        let who: String = String(UInt(bitPattern: ObjectIdentifier(one).hashValue) % 100_000)
++        return [kind, "'\(label)'", "at", frame, isOne, traits, hint, who, hides].joined(separator: " ")
 +    }
 +
 +    private static func scrolls(_ view: UIView, _ lines: inout [String]) {

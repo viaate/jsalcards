@@ -1,6 +1,6 @@
 #!/bin/bash
-# A try, on one branch only: run.sh 26. The tab bar over the page as the app has it, and two steps of the UI tests over and over, idle and with the machine
-# at work. The pictures and notes are in out/.
+# A try, on one branch only: run.sh 26. The tab bar over the page as the app has it, and a step of the UI tests over and over, with a card's words joined once more inside its
+# button and without. The pictures and notes are in out/.
 set -uo pipefail
 PART=${1:?26 or 27}
 PHONE="iPhone 17 Pro"
@@ -40,20 +40,12 @@ prove() {  # prove <mark> <look> <test> [turns]
     -derivedDataPath "$RUNNER_TEMP/dd" "-only-testing:BarProof/BarProof/$3" > "out/$1$2-$3.log" 2>&1
   echo "[$SECONDS s] $1 $2 $3: $?"
   grep -E "error:|Test Case" "out/$1$2-$3.log" | cut -c1-400
-  [ -f "out/$1notes.txt" ] && grep -E "^(turn|flick)|finger on" "out/$1notes.txt"
+  [ -f "out/$1notes.txt" ] && grep -E "^(joined|plain|all)|beside the bar" "out/$1notes.txt"
 }
 prove "" light testTheBar
 prove "" dark testTheBar
-prove idle- light testTheCardAround 24
-prove idleflick- light testTheFlick 14
-LOAD=""
-for one in 1 2 3 4 5 6; do
-  yes > /dev/null &
-  LOAD="$LOAD $!"
-done
-prove busy- light testTheCardAround 14
-prove busyflick- light testTheFlick 14
-kill $LOAD
+prove around- light testTheCardAround 80
+prove rows- light testTheRows 16
 small=$(make com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation) || exit 0
 xcrun simctl shutdown "$UDID"
 UDID=$small

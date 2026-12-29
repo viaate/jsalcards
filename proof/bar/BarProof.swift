@@ -33,16 +33,12 @@ final class BarProof: XCTestCase {
     /// The look, the picture's name, the words of the launch, whether Settings is looked at first, and whether the page is pulled up too.
     private static let screens: [(look: String, name: String, words: [String], visits: Bool, pulls: Bool)] = [
         ("dark", "dark-next", next, false, true),
-        ("dark", "dark-cooked-1", night + ["-tour.habit", "1"], true, true),
-        ("dark", "dark-friday", ["-tour.screen", "myschool", "-tour.fixture", "tour-closed-friday"], false, false),
-        ("dark", "dark-cooked-closed", next + ["-tour.read", "live", "-tour.habit", "1"], false, false),
-        ("dark", "dark-cooked-5", night + ["-tour.habit", "5"], false, false),
-        ("dark", "dark-callit-detail", ["-tour.screen", "callit", "-tour.callit", "detail"], false, false),
-        ("light", "light-cooked-1-xxxl", night + ["-tour.habit", "1"] + large, true, true),
-        ("light", "light-cooked-1", night + ["-tour.habit", "1"], false, true),
-        ("light", "light-cooked-3", night + ["-tour.habit", "3"], false, false),
+        ("dark", "dark-cooked-1", night + ["-tour.habit", "1"], true, false),
+        ("light", "light-cooked-1-xxxl", night + ["-tour.habit", "1"] + large, true, false),
         ("light", "light-cooked-1-ax5", night + ["-tour.habit", "1"] + largest, false, false),
-        ("light", "light-next", next, false, false),
+    ]
+    private static let list = [
+        "-tour.screen", "map", "-tour.camera", "national", "-tour.lights", "storm", "-tour.schools", "storm", "-tour.stands", "list",
     ]
 
     @MainActor private func pull(_ way: CGFloat) {
@@ -72,6 +68,21 @@ final class BarProof: XCTestCase {
                     shot("\(one.name)-up\(turn)")
                 }
             }
+        }
+        // The list of the saved schools, the one row and the page, one after another, with the list still in the window.
+        for made in [false, true] {
+            let name = look + (made ? "-pictured" : "-saved")
+            start(BarProof.list + (made ? ["-tour.picture", "made"] : []) + ["-tour.appearance", look])
+            sleep(2)
+            shot(name + "-list")
+            note(name + " under the list, beside the bar: " + asked(CGPoint(x: 6, y: app.frame.maxY - 14)))
+            button("Lower the panel").tap()
+            sleep(3)
+            shot(name + "-row")
+            button("Raise the panel").tap()
+            sleep(3)
+            shot(name + "-page")
+            note(name + " under the page, beside the bar: " + asked(CGPoint(x: 6, y: app.frame.maxY - 14)))
         }
         app.terminate()
     }
@@ -135,106 +146,100 @@ final class BarProof: XCTestCase {
         return lines.joined(separator: "\n")
     }
 
-    /// My School's page let down, brought back by a tap on its row and swiped up: whether the card of the schools around is found in reach.
+    /// The elements that are no button but say what a button says, in its place.
+    @MainActor private func twins(_ words: String) -> Int {
+        guard let root = try? app.snapshot() else {
+            return -1
+        }
+        var count = 0
+        func look(_ node: any XCUIElementSnapshot, _ over: (any XCUIElementSnapshot)?) {
+            if let over = over, over.elementType == .button, node.elementType != .button, over.label.hasPrefix(words), node.label == over.label, node.frame == over.frame {
+                count += 1
+            }
+            for child in node.children {
+                look(child, node)
+            }
+        }
+        look(root, nil)
+        return count
+    }
+
+    /// My School's page let down, brought back by a tap on its row and swiped up: whether the card of the schools around is found in reach,
+    /// with its words joined once more inside the button, as they were, and without.
     @MainActor func testTheCardAround() {
         XCUIDevice.shared.appearance = .light
         let turns = Int(ProcessInfo.processInfo.environment["TURNS"] ?? "10") ?? 10
-        let waits: [TimeInterval] = [1, 0, 1, 0.3, 1, 0.6]
         let row = button("Synthetic Middle School B"), around = button("Nearby"), raise = button("Raise the panel"), lower = button("Lower the panel")
+        var told: [String: Int] = [:]
         for turn in 0..<turns {
-            app.launchArguments = ["-tour.name", "ui-try"] + BarProof.next
+            let way = turn % 2 == 0 ? "joined" : "plain"
+            app.launchArguments = ["-tour.name", "ui-try", "-try.way", way] + BarProof.next
             app.launchEnvironment = ["SPEAK_OUT": ear]
             app.launch()
             _ = app.windows.firstMatch.waitForExistence(timeout: 60)
             _ = comes(lower)
-            let ground = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: 200))
-            for cycle in 0..<3 {
-                let wait = waits[(turn + cycle) % waits.count]
-                let mine = "turn \(turn) cycle \(cycle) wait \(wait)"
-                if cycle == 0 {
-                    ground.tap()
-                }
-                guard comes(raise), comes(row) else {
-                    note("\(mine): the panel did not go down")
-                    shot("around-\(turn)-\(cycle)-down")
-                    break
-                }
-                Thread.sleep(forTimeInterval: wait)
-                row.tap()
-                guard comes(lower) else {
-                    note("\(mine): the panel did not come up")
-                    shot("around-\(turn)-\(cycle)-up")
-                    break
-                }
-                Thread.sleep(forTimeInterval: 1)
-                app.swipeUp()
-                let isFound = comes(around, 6)
-                guard around.exists else {
-                    note("\(mine): the card is not there")
-                    shot("around-\(turn)-\(cycle)-none")
-                    break
-                }
-                let middle = CGPoint(x: around.frame.midX, y: around.frame.midY)
-                note("\(mine): \(isFound ? "in reach" : "NOT IN REACH") at \(around.frame)")
-                if !isFound || (turn < 2 && cycle == 0) {
-                    note(asked(middle))
-                    note(seen(middle))
-                    shot("around-\(turn)-\(cycle)")
-                }
-                if !isFound {
-                    note("    asked again: \(around.isHittable), its words \(around.staticTexts.firstMatch.isHittable)")
-                    for part in [0.1, 0.3, 0.7, 0.9] as [CGFloat] {
-                        let place = CGPoint(x: middle.x, y: around.frame.minY + around.frame.height * part)
-                        note("    at \(place): " + (asked(place).split(separator: "\n").first.map(String.init) ?? ""))
-                    }
-                }
-                if !isFound && turn % 2 == 1 {
-                    XCTExpectFailure("what XCTest says of it", options: XCTExpectedFailure.Options.nonStrict()) {
-                        around.tap()
-                    }
-                } else {
-                    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: middle.x, dy: middle.y)).tap()
-                }
-                let isDown = comes(raise, 10)
-                if !isFound || !isDown {
-                    note("    a finger on its middle let the panel down: \(isDown)")
-                }
-                guard isDown else {
-                    break
-                }
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: 200)).tap()
+            guard comes(raise), comes(row) else {
+                note("\(way) \(turn): the panel did not go down")
+                continue
             }
+            Thread.sleep(forTimeInterval: 1)
+            row.tap()
+            guard comes(lower) else {
+                note("\(way) \(turn): the panel did not come up")
+                continue
+            }
+            Thread.sleep(forTimeInterval: 1)
+            app.swipeUp()
+            let isFound = comes(around, 6)
+            guard around.exists else {
+                note("\(way) \(turn): the card is not there")
+                shot("around-\(turn)-none")
+                continue
+            }
+            let middle = CGPoint(x: around.frame.midX, y: around.frame.midY)
+            let twin = twins("Nearby")
+            note("\(way) \(turn): \(isFound ? "in reach" : "NOT IN REACH"), twins \(twin), '\(around.label)' at \(around.frame)")
+            let kind = "\(way) \(isFound) \(twin)"
+            told[kind, default: 0] += 1
+            if (told[kind] ?? 0) <= 2 {
+                note(asked(middle))
+                note(seen(middle))
+            }
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: middle.x, dy: middle.y)).tap()
+            note("    a finger on its middle let the panel down: \(comes(raise, 10))")
         }
         app.terminate()
+        note("all: \(told)")
     }
 
-    /// A quick flick to the left on a saved school's row in Settings, as a test's: whether Delete comes.
-    @MainActor func testTheFlick() {
+    /// The rows of the saved schools' list, the same two ways.
+    @MainActor func testTheRows() {
         XCUIDevice.shared.appearance = .light
         let turns = Int(ProcessInfo.processInfo.environment["TURNS"] ?? "10") ?? 10
         for turn in 0..<turns {
-            app.launchArguments = ["-tour.name", "ui-try", "-tour.screen", "settings", "-tour.schools", "lost"]
-            app.launchEnvironment = ["SPEAK_OUT": ear, "SPEAK_PULSE": "1"]
+            let way = turn % 2 == 0 ? "joined" : "plain"
+            app.launchArguments = ["-tour.name", "ui-try", "-try.way", way] + BarProof.list
+            app.launchEnvironment = ["SPEAK_OUT": ear]
             app.launch()
             _ = app.windows.firstMatch.waitForExistence(timeout: 60)
-            let lost = button("Brackenfell Middle"), delete = app.buttons.matching(NSPredicate(format: "label == %@", "Delete")).firstMatch
-            guard comes(lost) else {
-                note("flick \(turn): no row")
-                continue
-            }
-            let middle = CGPoint(x: lost.frame.midX, y: lost.frame.midY)
-            for again in 0..<3 {
-                let from = Date()
-                lost.swipeLeft()
-                let took = Date().timeIntervalSince(from)
-                let isThere = comes(delete, 8)
-                note(String(format: "flick %d.%d: %@ (%.2f s)", turn, again, isThere ? "Delete" : "NOTHING", took))
-                if !isThere || turn < 2 {
-                    note(asked(middle))
-                    shot("flick-\(turn)-\(again)")
+            let lower = button("Lower the panel"), raise = button("Raise the panel")
+            for part in ["list", "again"] {
+                for name in ["Synthetic Middle School B", "Synthetic Middle School 49", "Synthetic Middle School 10"] {
+                    let row = button(name)
+                    let isFound = comes(row, 10)
+                    note("\(way) \(turn) \(part): \(isFound ? "in reach" : "NOT IN REACH"), twins \(twins(name)), '\(row.exists ? row.label : "not there")'")
                 }
-                if isThere {
+                guard part == "list", comes(lower) else {
                     break
                 }
+                lower.tap()
+                _ = comes(raise)
+                Thread.sleep(forTimeInterval: 1)
+                // From the one row up to the list, held at the end.
+                let grabber = raise.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                grabber.press(forDuration: 0.1, thenDragTo: grabber.withOffset(CGVector(dx: 0, dy: -236)), withVelocity: XCUIGestureVelocity(150), thenHoldForDuration: 0.5)
+                Thread.sleep(forTimeInterval: 1)
             }
         }
         app.terminate()

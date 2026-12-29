@@ -74,7 +74,7 @@ private struct MeasuresPart: ViewModifier {
     }
 }
 
-/// One school and its day.
+/// One school and its day: what the row's button shows, which reads it as one.
 private struct SavedDayLabel: View {
     let row: SavedDayRow
 
@@ -92,7 +92,6 @@ private struct SavedDayLabel: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
             .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var content: some View {
