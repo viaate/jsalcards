@@ -1,5 +1,5 @@
 // The face of a live update (Screens/LiveCard.swift): which sky, how much of the snowflake is lit, and the few words in the
-// snow, the same on the bubble, on the card over the chat and on the picture that is sent.
+// snow, the same on the bubble and on the card over the chat.
 //
 // It says the same as the card's own lines, in fewer words, and those lines are what VoiceOver reads. What the face has no
 // room for is when it was read. So
@@ -26,7 +26,7 @@ public struct CardHill: Equatable, Sendable {
     public let day: ShownText?
     /// The line under it in its forms, the longest first.
     public let line: [ShownText]
-    /// The same in two rows, for large text, and for the picture that is sent at every size.
+    /// The same in two rows, for large text.
     public let rows: [[ShownText]]
     /// "Tap to see this.", in the big thing's place.
     public let sentence: ShownText?
@@ -47,11 +47,6 @@ public struct CardHill: Equatable, Sendable {
         self.rows = rows
         self.sentence = sentence
         self.isTold = isTold
-    }
-
-    /// Whether it has its words in two rows alone, at every text size: the picture that is sent.
-    public var isTwoRows: Bool {
-        return line.isEmpty && !rows.isEmpty
     }
 
     /// What a room too low for the card has of it: the big thing, or the whole sentence, and the line under it. Never empty.
@@ -166,27 +161,6 @@ extension CardTeller {
         }
     }
 
-    /// The face of the picture that is sent, which never changes: it has the date and no "tomorrow", and in its second row
-    /// when it was so.
-    func sent(_ word: CardWord, at time: ShownText?) -> CardHill {
-        let last = [time].compactMap { $0 }
-        switch word.kind {
-        case .chance(let value):
-            return CardHill(
-                .chance(value), level: min(value, mostOfAChance), name: name, word: try? SiteFormat.chanceNumber(value), sign: AppWords.percent, day: date,
-                rows: [[SiteWords.chanceNoSchool], last]
-            )
-        case .posted(let row):
-            let key = statusKey(row.status)
-            let hours = CardLines.hours(row)
-            return CardHill(
-                .posted(key, isNew: true), name: name, word: CardLines.short(key), rows: [CardLines.after(date, hours), last]
-            )
-        case .nothing, .waiting:
-            return CardHill(.plain, name: name, word: AppWords.notPosted, rows: [CardLines.after(date, [AppWords.noClosingOnFile]), last])
-        }
-    }
-
     /// The next midnight of the reader or of the school, when a "tomorrow" may turn into a "today".
     var midnight: Int64? {
         let turns = [viewer, zone].compactMap { $0 }.filter { isTimeZone($0) }.compactMap { clock in
@@ -210,6 +184,6 @@ extension CardTeller {
 
     /// "Tue, Jan 12".
     private var date: ShownText {
-        return (try? SiteFormat.day(link.day)) ?? AppWords.over
+        return CardLines.date(link.day)
     }
 }

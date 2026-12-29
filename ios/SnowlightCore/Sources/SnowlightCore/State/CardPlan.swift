@@ -43,10 +43,9 @@ public struct CardPlan: Sendable {
     public let lineAt: Double
     public let lineStep: Double
 
-    /// The height a card asks for. `grown` is how much larger than usual the phone's text is; `hasRows` for a picture that
-    /// has two lines at every size.
-    public static func height(width: Double, grown: Double, hasRows: Bool = false) -> Double {
-        let plan = CardPlan(width: width, grown: grown, hasRows: hasRows)
+    /// The height a card asks for. `grown` is how much larger than usual the phone's text is.
+    public static func height(width: Double, grown: Double) -> Double {
+        let plan = CardPlan(width: width, grown: grown)
         return plan.height
     }
 
@@ -71,31 +70,31 @@ public struct CardPlan: Sendable {
     /// The card in a room it is given. A bubble that is too low for the text the phone has now takes the largest it has
     /// room for, and one that is too low for the card itself has all of it smaller; one that is higher has more sky.
     /// With no room at all, as in a first layout, it is the usual card.
-    public init(width: Double, height: Double, grown: Double, hasRows: Bool = false) {
+    public init(width: Double, height: Double, grown: Double) {
         guard width >= 1, height >= 1 else {
-            self.init(width: CardPlan.usualWidth, grown: 1, hasRows: hasRows)
+            self.init(width: CardPlan.usualWidth, grown: 1)
             return
         }
         let steps = Int(((max(grown, 1) - 1) / 0.05).rounded(.up))
         // A point to spare: Messages rounds the height it is given.
         let text = (0 ... max(steps, 0)).lazy.map { max(1, max(grown, 1) - 0.05 * Double($0)) }.first {
-            CardPlan.height(width: width, grown: $0, hasRows: hasRows) <= height + 1
+            CardPlan.height(width: width, grown: $0) <= height + 1
         }
         if let fits = text {
-            let needs = CardPlan.height(width: width, grown: fits, hasRows: hasRows)
-            self.init(width: width, grown: fits, hasRows: hasRows, unit: width / CardPlan.usualWidth, sky: max(0, height - needs))
+            let needs = CardPlan.height(width: width, grown: fits)
+            self.init(width: width, grown: fits, unit: width / CardPlan.usualWidth, sky: max(0, height - needs))
         } else {
-            let usual = CardPlan.height(width: CardPlan.usualWidth, grown: 1, hasRows: hasRows)
-            self.init(width: width, grown: 1, hasRows: hasRows, unit: height / usual, sky: 0)
+            let usual = CardPlan.height(width: CardPlan.usualWidth, grown: 1)
+            self.init(width: width, grown: 1, unit: height / usual, sky: 0)
         }
     }
 
-    private init(width: Double, grown: Double, hasRows: Bool) {
-        self.init(width: width, grown: grown, hasRows: hasRows, unit: width / CardPlan.usualWidth, sky: 0)
+    private init(width: Double, grown: Double) {
+        self.init(width: width, grown: grown, unit: width / CardPlan.usualWidth, sky: 0)
     }
 
-    private init(width: Double, grown: Double, hasRows: Bool, unit u: Double, sky: Double) {
-        let rows = hasRows || grown > 1.5
+    private init(width: Double, grown: Double, unit u: Double, sky: Double) {
+        let rows = grown > 1.5
         // The text's own growth; on a card narrower than usual all of it is that much smaller first.
         func text(_ most: Double) -> Double {
             return u < 1 ? u * min(grown, most) : max(u, min(grown, most))

@@ -291,7 +291,7 @@ private struct CardInBubble: View {
     let open: () -> Void
 
     var body: some View {
-        LiveCardView(card: card, isPicture: hasIcon)
+        LiveCardView(card: card, hasIcon: hasIcon)
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture(perform: open)
