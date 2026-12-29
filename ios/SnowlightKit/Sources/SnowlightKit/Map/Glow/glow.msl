@@ -65,6 +65,7 @@ struct GlowFew {
     float4 share;
     float4 dot;
     float4 turn;
+    float4 kept;
     float4 ground;
 };
 
@@ -394,21 +395,27 @@ vertex Mark glow_lone_vertex(uint id [[vertex_id]], const device Packed *lights 
                              texture2d<float> cores [[texture(0)]], texture2d<float> spread [[texture(1)]]) {
     float2 at = placed(lights[id], 1.0, place).xy / place.origin.zw * 0.5;
     float v = 0.0;
+    float round = 0.0;
     for (int i = 0; i < 8; i += 2) {
         float2 beside = float2(0.5 + at.x, 0.5 - at.y) + float2(look.kind.y, look.kind.z) * RING[i];
-        v = max(v, brightest(toned(shown_light(beside, cores, spread, laying), laying)));
+        float lit = brightest(toned(shown_light(beside, cores, spread, laying), laying));
+        v = max(v, lit);
+        round += lit * 0.25;
     }
     float bare = 1.0 - smoothstep(LONE_FROM, 1.0, v / laying.steps.x);
-    float shown = smoothstep(0.0, 0.1, bare);
     float still = smoothstep(few.turn.x, few.turn.y, own[id].few.x);
-    float dot = max(few.share.y, few.share.w * smoothstep(0.0, 0.25, bare)) * still;
+    // Two side by side light one side of each other, at one zoom and not at the next, and in a group some stand so: they keep their
+    // dots, all alike. In a town closed alone there is light all round, and the site's shows it well.
+    float kept = still * max(1.0 - smoothstep(few.kept.x, few.kept.y, round / laying.steps.x), own[id].few.z);
+    float shown = max(smoothstep(0.0, 0.1, bare), kept);
+    float dot = max(few.share.y, few.share.w * max(smoothstep(0.0, 0.25, bare), kept)) * still;
     float laid = laid_flat(own[id], few);
     float dotted = smoothstep(0.0, 0.2, dot);
-    // The rims go as the flat light comes, or they would cut it to pieces.
+    // The rims go as the flat light comes, or they would cut it to pieces; those of dots that are kept stay under them.
     bool under = few.dot.w > 0.5;
-    float rim = 1.0 - smoothstep(0.0, 0.5, laid);
+    float rim = max(1.0 - smoothstep(0.0, 0.5, laid), few.share.w * kept);
     float tone = mix(mix(1.0, laying.tones.x, lights[id].what.z), mix(own[id].few.w, 1.0, few.dot.y), dotted);
-    Mark out = marked(lights[id], under ? dotted * rim : max(bare, dotted * smoothstep(0.0, 0.8, still)), tone, place, look);
+    Mark out = marked(lights[id], under ? dotted * rim : max(bare, dotted * few.share.w * smoothstep(0.0, 0.8, still)), tone, place, look);
     if (dot > 0.0) {
         // As a storm grows a dot fades into its flat light, a little smaller, and never is a speck in it; closer in it shrinks into
         // the light's own point. A mark on bare ground stays.
@@ -416,7 +423,7 @@ vertex Mark glow_lone_vertex(uint id [[vertex_id]], const device Packed *lights 
         out.radius *= mix(size * few.share.y * mix(0.7, 1.0, still), mix(1.0, size, dot), shown) * mix(1.0, few.dot.z, still);
         out.alpha = min(out.alpha * mix(1.0, 1.0 / max(look.shape.y, 0.001), dotted), 1.0);
         out.solid = dotted;
-        out.rim = under ? 2.0 : shown * (1.0 - dot * few.share.z);
+        out.rim = under ? 2.0 : shown * (1.0 - dot * few.share.z) * (1.0 - few.share.w * kept);
     }
     return out;
 }

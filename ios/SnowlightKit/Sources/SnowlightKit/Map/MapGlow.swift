@@ -104,9 +104,9 @@ final class MapGlow {
         }
     }
 
-    /// The engine compiles programs too, on the main thread, for its first picture, and the graphics make one after the other: while
-    /// the light's were under way the map stood still under a finger. So the engine has its first picture before, but no longer
-    /// than this, or a map that waits for the network would have no light.
+    /// The engine too compiles programs, on the main thread, for its first picture. While the light's were made at the same time, its
+    /// longest frame took 146 ms in the middle of 16 starts and once 5 seconds; 77 ms with the light's after it, 40 with none. So the
+    /// engine has its first picture before, but no longer than this, or a map that waits for the network would have no light.
     private static let head = Duration.seconds(1)
 
     /// Makes ready to draw: called once, as the map is made.
@@ -236,24 +236,16 @@ final class MapGlow {
         choose()
     }
 
-    /// Nil where the phone's graphics refuse one of the programs. They are made behind all a person waits for; a task's own priority
-    /// would not do, which is raised to the main thread's as soon as something there waits for the task.
+    /// Nil where the phone's graphics refuse one of the programs.
     private static func works(on device: any MTLDevice, for surface: GlowSurface) async -> GlowWorks? {
         #if DEBUG
         if TouchWatch.how == "never" {
             return nil
         }
-        if TouchWatch.how == "user" {
-            return await Task.detached(priority: TaskPriority.userInitiated) {
-                works(device, surface)
-            }.value
-        }
         #endif
-        return await withCheckedContinuation { (made: CheckedContinuation<GlowWorks?, Never>) in
-            DispatchQueue.global(qos: .utility).async {
-                made.resume(returning: works(device, surface))
-            }
-        }
+        return await Task.detached(priority: TaskPriority.userInitiated) {
+            works(device, surface)
+        }.value
     }
 
     private static func works(_ device: any MTLDevice, _ surface: GlowSurface) -> GlowWorks? {

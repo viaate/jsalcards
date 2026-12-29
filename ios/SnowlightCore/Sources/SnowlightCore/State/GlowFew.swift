@@ -145,8 +145,8 @@ extension GlowFrame {
     private static let fewByNight: GlowNumbers.Stops = [(3, 1), (5.5, 0)]
     private static let dotsByDay: GlowNumbers.Stops = [(6, 1), (7.5, 0)]
     private static let bareByDay: GlowNumbers.Stops = [(5, 1), (6.5, 0)]
-    /// So long a dot with no flat light round it stays solid, and shrinks to the size of the light's own point, which takes its place.
-    private static let solidByDay: GlowNumbers.Stops = [(8.2, 1), (9, 0)]
+    /// So long a dot stays solid, and shrinks to the size of the light's own point, which then takes its place.
+    private static let solidByDay: GlowNumbers.Stops = [(8, 1), (8.6, 0)]
     private static let pointSize: GlowNumbers.Stops = [(6.5, 1), (8, 0.58)]
     /// How many times stronger one of few shines by night: where there is no storm on the map, and beside one.
     private static let stronger = (calm: 6.0, beside: 12.0)
@@ -156,6 +156,10 @@ extension GlowFrame {
     /// By day the flat light comes back under the dots first, and only then the dots shrink away: between these shares of few.
     private static let flatLight = (none: 0.7, all: 0.3)
     private static let dots = (none: 0.0, all: 0.5)
+    /// Closer in a dot goes where there is light all round it, as in a town closed alone; two schools side by side light only one side
+    /// of each other, and keep theirs: between so many first flat steps of light, the mean of its four sides. A group's keep theirs
+    /// anyway, all alike.
+    private static let kept = (all: 1.6, none: 3.0)
     /// A group's dot against a lone school's mark.
     private static let dotSize: GlowNumbers.Stops = [(2, 0.66), (3, 0.72), (4.5, 1)]
 
@@ -179,6 +183,7 @@ extension GlowFrame {
             // Over the greens of tomorrow's chances what is posted is never pale.
             dot: SIMD4(Float(GlowCurves.at(GlowFrame.dotSize, view.zoom)), look.isOver ? 1 : 0, Float(GlowCurves.at(GlowFrame.pointSize, view.zoom)), isRim ? 1 : 0),
             turn: SIMD4(Float(GlowFrame.dots.none), Float(GlowFrame.dots.all), Float(GlowFrame.flatLight.all), Float(GlowFrame.flatLight.none)),
+            kept: SIMD4(Float(GlowFrame.kept.all), Float(GlowFrame.kept.none), 0, 0),
             ground: SIMD4(SIMD3<Float>(look.ground.display), 1)
         )
     }
