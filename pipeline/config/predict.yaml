@@ -622,9 +622,9 @@ cold_start:
   rare: {first: 0.80, after: 0.96}
   rare_until: 0.8
   # One that gets often_from or more: what schools in North Dakota did (4,499 school days, winters
-  # ending 2017 to 2025, looked at once). Between the two: the straight line, and we say that we
-  # don't know. North Dakota showed no number of its own for the day after a closing, so it is its
-  # first day's.
+  # ending 2017 to 2026 but for March 2020 to May 2021, looked at once). Between the two: the
+  # straight line, and we say that we don't know. North Dakota showed no number of its own for the
+  # day after a closing, so it is its first day's.
   often_from: 2.0
   often: nd
   states:

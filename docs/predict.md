@@ -2924,9 +2924,9 @@ and signed before the outcome of any cold day in North Dakota was read.
   (North Dakota's 6%, 5%, 4%, 4% against the 6% or 7% of before).
 
 **What the look said** (once, Dec 29, 2026; counted again by a second program, equal; state counts only).
-North Dakota's own school calendars, winters ending 2017 to 2025: 4,499 school days of 168 districts
-under a cold warning alone, 45 dates in 21 cold spells. Open 2,983, a late start 85, closed 207, at home
-32, not known 1,192.
+North Dakota's own school calendars, winters ending 2017 to 2026 without the days of March 2020 to May
+2021: 4,499 school days of 168 districts under a cold warning alone, 45 dates in 21 cold spells. Open
+2,983, a late start 85, closed 207, at home 32, not known 1,192.
 
 | Kind of day | Strict: days, no school | Loose: days, no school |
 |---|---|---|
