@@ -2578,7 +2578,7 @@ sends, one call after another, and keeps the book; `FriendsPart.swift` is the pa
 - *What is sent.* Without a group, nothing. In one: the pick for the group's school alone, the streak, the right picks of the school year and
   of how many, and the flakes, under the name the person goes by and a color; never the school, which stands in the link and stays on the phones. A
   name a person gives a friend stays on their phone too, and stands over the friend's own.
-- *The name.* A person types it. The field starts with a made-up one, chosen whole as the keyboard comes up, so the first key takes its place, and "Pick
+- *The name.* A person types it, under the word "Nickname" and over "Use a nickname, not your full name.": it asks for no real name. The field starts with a made-up one, chosen whole as the keyboard comes up, so the first key takes its place, and "Pick
   another" puts the next one in; a name that was typed goes on at its end. Letter and button follow each key; the color is the person's, by chance, and
   stays. The field takes twenty letters and one line: a letter too many is not taken, of a longer text put in the start stays, with the mark behind it,
   and an empty field has the name again that it was given. Nothing more is judged on the phone.
