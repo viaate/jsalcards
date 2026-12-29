@@ -2983,7 +2983,8 @@ without one (most are charter districts) takes its county's: with those Minnesot
 - *A run rests on the spread alone* outside North Dakota, where the shares it gives are close to what
   was seen (6%, 6%, 2%, 0% against 6%, 5%, 4%, 4%).
 - *Late starts* keep their 11% of the days with school. None of this looked at them.
-- *Private schools* take the number at their county. No record of them stands behind it.
+- *Private schools* take the number at their county, Missouri's too. No record of them stands behind it.
+  A run of cold days does not lower it: nothing proves that such a school held classes.
 
 **The rest of the rule.**
 
