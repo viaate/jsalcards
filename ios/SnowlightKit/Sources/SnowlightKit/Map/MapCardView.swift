@@ -136,6 +136,8 @@ private struct MapCardGap<Content: View>: View {
             .allowsHitTesting(!isUnder)
             // Said here, it would bring back what a part that is out of sight has hidden.
             .accessibilityHidden(true, isEnabled: isUnder || isAway)
+            // And handed on: a button that comes into the page under an open card is found all the same, but for one that knows.
+            .environment(\.partIsAway, isUnder || isAway)
     }
 }
 
