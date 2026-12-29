@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { NOT_FOUND_FINDER } from '../src/pages/site-files';
 import { buildPages, PAGE_CSS } from '../src/pages/build';
 import type { RawInputs } from '../src/pages/build';
 import { REFRESH_MS, readLive, refresh, start } from '../src/pages/live';
@@ -106,7 +107,10 @@ describe('the page names the script (tools/school-pages.ts, src/pages/render.ts)
 
   it('nowhere in a build without one, whose pages are as before', () => {
     for (const [file, html] of pages()) {
-      expect(html, file).not.toContain('<script src=');
+      // The page for a wrong address has its finder, which no other page has.
+      const own =
+        file === '404.html' ? html.replace(`<script src="${NOT_FOUND_FINDER}" defer>`, '') : html;
+      expect(own, file).not.toContain('<script src=');
       expect(html, file).not.toContain('data-live');
     }
   });

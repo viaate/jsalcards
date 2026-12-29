@@ -391,6 +391,35 @@ test.describe('the open site', () => {
     await plain.close();
   });
 
+  test('an address with no id: the 404 page goes to the one of that name, or offers the likely ones', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    await page.goto(`${site}/schools/kansas/`);
+    await expect(page).toHaveURL(`${site}/schools/ks/`);
+    // Near a name, not one: what is most like it, under the heading and over the page's own words.
+    await page.goto(`${site}/schools/KS/shawnee-mission-east/`);
+    const offer = page.getByRole('status');
+    await expect(offer.getByRole('heading')).toHaveText(/^Did you mean /u);
+    await expect(page.locator('h1')).toHaveText('Page not found');
+    const first = offer.getByRole('link').first();
+    await expect(first).toHaveAttribute('href', EAST);
+    await expect(first).toContainText('Shawnee Mission East High');
+    expect(await offer.getByRole('link').count()).toBeLessThanOrEqual(5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    // The whole name, with no id: straight there, which opens the map at the school.
+    const been = addressesOf(page);
+    await page.goto(`${site}/schools/ks/shawnee-mission-east-high/`);
+    await expect.poll(() => been.some((address) => address.endsWith(EAST))).toBe(true);
+    await context.close();
+  });
+
   test("a school's guessed address: the 404 page says how to find it, and with a script opens the school in the map", async ({
     browser,
     request,

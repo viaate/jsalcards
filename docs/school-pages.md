@@ -8,13 +8,13 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 
 | Address | What it is |
 |---|---|
-| `/schools/` | "School closings near you": the button "Show my area" to `/?near` (below), then every state, those with something posted first (below) |
+| `/schools/` | "School closings near you": the button "Show my area" to `/?near` (below), then every state, those with something posted first, and at its foot how to find a school (below) |
 | `/schools/<st>/` | a state: what is closed (below) and the same button, then, folded, its districts (and any public school outside one) |
 | `/schools/<st>/private/` | a state's private schools: what is closed among them, then, folded, all of them |
 | `/schools/<st>/<name>-<NCES id>/` | a school |
 | `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it |
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
-| `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
+| `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap); one whose `<key>` has a letter is there with it small too |
 | `/about/` | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
 | `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/about/` and, once it is there, `/developers/`), the names search engines have read since Dec 1 |
@@ -117,7 +117,9 @@ row there leads to the live map.
 `/schools/` lists the states with something posted first, under the first such day of each that is
 not over there, with its counts ("60 closed", "12 delayed"); the others follow as names alone. Where
 no state has anything, a sentence at the top says so. Its `Updated` time is over the button, as on a
-state's page, whenever the file was read.
+state's page, whenever the file was read. It ends with "How to find a school" (`findSchool`), three
+short paragraphs with one school's page, its name list and `/llms.txt` as links: a tool that keeps a
+page's sentences read nothing in the lists of links above them.
 
 A row that opens a page has an arrow to the right, one that unfolds an arrow down; the closings' own
 rows have none. Folding is the browser's own `<details>`, with no script, and every link is in the
@@ -206,7 +208,21 @@ while its page said it was closed for a power outage. So the open site now has:
   (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
   (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest
   private one 112,661 B. With them the site is 695,337,557 B in 166,537 files, under Pages' 1 GB.
-- **The way in for a person.** The front page's HTML holds three links (`index.html` `#links`, words
+  GitHub Pages tells capitals from small letters, and people and tools write a private school's
+  letter either way, so a file whose key has a letter is written a second time with it small
+  (`a1234.txt`): 253 files, 5.1 MB. A school's own page has one address alone, as its id is written.
+- **Words on the front page for a reader that runs no script** (`index.html` `.plain-words`, from
+  `src/copy-front-links.ts`): what the site is, what a school's page gives, and the three ways to
+  find one (the list of states, the name lists, the id files), each with a link to follow. Before
+  them such a reader got some 16 words there. They are in the static shell, which goes as the app
+  starts, and are shown only under `@media (scripting: none)`, below the still map: with scripts
+  nobody sees or hears them, and a search engine that runs the page keeps the page it had
+  (`data-nosnippet` keeps them out of its snippets). They hold no digit, as nothing on that page may
+  look like data. Their room in the page's 16,000 B comes from its markup written shorter
+  (`tools/page-comments.ts`, `tools/lean-lines.ts`, `shortRules` in `src/theme/page.ts`).
+  `web/tests/plain-readers.test.ts` reads every kind of page as such a reader does and fails where
+  one has too few words.
+- **The way in for a person.** The front page's HTML holds three links for the menu (`index.html` `#links`, words
   in `src/copy-front-links.ts`): `/schools/`, `/?how` and `/about/`. The menu shows those same
   elements as its last rows. A person who opens a school's or a district's page goes on into the map. The
   lists (`/schools/`, a state's, its private schools) keep everyone, wherever they came from: they
@@ -235,15 +251,22 @@ while its page said it was closed for a power outage. So the open site now has:
   the directory of Dec 27 the address the panels give is a page the build writes for all 118,211
   schools and all 18,227 districts. `node scripts/crawler-view.mjs <dist>` prints what a crawler
   finds at each kind of address of a finished build: title, canonical address and links.
-- **`/404.html`** (`site-files.ts` `notFoundPage`, 1,740 B), which GitHub Pages serves for every
+- **`/404.html`** (`site-files.ts` `notFoundPage`, some 1,900 B), which GitHub Pages serves for every
   address with no file. Its markup says how to find a school: first, for a person, the live map
   and then the states (`/schools/`), each a link; under "For apps and other tools:", by name
-  through `/schools/<st>/names/<ab>.txt` and by NCES id through `/schools/ids/<key>.txt`. Its one
-  inline script, for a visitor or tool with JavaScript on at
-  `/schools/<st>/<anything>-<id>/` (or `/schools/<st>/<id>/`), with a 12-digit public id or an
-  8-character private one, reads the id's file and goes to the page its line names. It is not
-  indexed, carries no credit line, and is written apart from `index.html` and the map's scripts.
-- **`/llms.txt`** names the id files beside the name lists, and says: "Never guess a page's
+  through `/schools/<st>/names/<ab>.txt`, small letters only, and by NCES id through
+  `/schools/ids/<key>.txt`. It has two scripts, for a visitor or tool with JavaScript on. The
+  inline one, at `/schools/<st>/<anything>-<id>/` (or `/schools/<st>/<id>/`), with a 12-digit public
+  id or an 8-character private one, reads the id's file and goes to the page its line names. The
+  other, `/pages/not-found.js` (`notFoundFinder`, written by hand, 5.6 KB), is for an address with no
+  right id. A state by its name or in capitals (`/schools/missouri/`, `/schools/MO/`) goes to its
+  page. A school's name is looked up in the state's name list, with and without "The", and a
+  district's (`/districts/<st>/<name>/`) in the state's page. Where exactly one has exactly that
+  name it goes there; else "Did you mean one of these?" offers up to five that are most like it,
+  or nothing. It reads this site's own files and sends nothing anywhere. The page is not indexed,
+  carries no credit line, and is written apart from `index.html` and the map's scripts.
+- **`/llms.txt`** names the id files beside the name lists, says where a capital letter matters, and
+  says: "Never guess a page's
   address; take it from the name lists or the id files."
 
 ## When a page last changed

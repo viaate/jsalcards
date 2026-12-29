@@ -1,6 +1,9 @@
 import { minifySync } from 'vite';
 import type { Plugin } from 'vite';
 
+import { tight } from '../src/pages/tight.ts';
+import { leanLines } from './lean-lines.ts';
+
 /**
  * The map's built page without what is there for its readers alone: index.html explains itself in
  * HTML comments and in its inline scripts' comments, and sets its markup and those scripts in by
@@ -17,6 +20,9 @@ const SCRIPT =
 const FACTS = /(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/gu;
 /** What keeps its lines: a script, a style sheet, and text shown or kept as it is written. */
 const WHOLE = /(<(script|style|pre|textarea|template)\b[\s\S]*?<\/\2\s*>)/giu;
+/** The same, to split by: every second part is one of them. */
+const WHOLE_SPLIT =
+  /(<(?:script|style|pre|textarea|template)\b[\s\S]*?<\/(?:script|style|pre|textarea|template)\s*>)/giu;
 /** A line's end with the space around it, which HTML reads as one space. */
 const LINE = /[ \t]*\n\s*/gu;
 
@@ -47,6 +53,47 @@ export function joinLines(html: string): string {
   return out + html.slice(from).replace(LINE, ' ');
 }
 
+/** The state lines of the still map, a path that is only stroked (.still-state). */
+const STATE_LINES = /(<path\b[^>]*\bclass="still-state"[^>]*\bd=")([^"]+)(")/gu;
+/** A tag of the page's markup: none of its attributes holds a ">". */
+const TAG = /<[a-z][^>]*>/giu;
+/**
+ * What Lightning CSS writes beside `color-scheme` for light-dark(), which this page does not use.
+ */
+const SCHEME_VARS = '--lightningcss-light: ;--lightningcss-dark:initial;';
+
+/**
+ * A tag without the space before its end and the quotes it can do without. One that closes itself
+ * ("/>", a shape of the still) keeps the space, or the slash would be the last value's.
+ */
+function leanTag(tag: string): string {
+  return tight(tag.replace(/\s*\/>$/u, ' />').replace(/\s+>$/u, '>'));
+}
+
+/**
+ * The body with nothing in it that says nothing: no space before a tag's end, no quotes around a
+ * value that needs none, as on the school pages (src/pages/tight.ts), and the still's state lines in
+ * fewer characters (lean-lines.ts). Every element keeps its end tag and every space between two.
+ */
+export function leanBody(html: string): string {
+  const start = html.indexOf('<body');
+  if (start < 0) return html;
+  const body = html
+    .slice(start)
+    .replace(STATE_LINES, (_all, open: string, d: string, close: string) =>
+      [open, leanLines(d), close].join(''),
+    )
+    .split(WHOLE_SPLIT)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(TAG, leanTag)))
+    .join('');
+  return html.slice(0, start) + body;
+}
+
+/** The page's own style without SCHEME_VARS, where nothing reads them. */
+export function leanStyle(html: string): string {
+  return html.includes('var(--lightningcss-') ? html : html.replaceAll(SCHEME_VARS, '');
+}
+
 /** The page without its comments, its markers kept. */
 export function dropComments(html: string): string {
   return html
@@ -69,7 +116,9 @@ export function pageComments(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler(html, context) {
-        return context.path === '/index.html' ? joinLines(dropComments(html)) : html;
+        return context.path === '/index.html'
+          ? leanStyle(leanBody(joinLines(dropComments(html))))
+          : html;
       },
     },
   };

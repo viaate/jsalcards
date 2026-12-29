@@ -1852,7 +1852,11 @@ describe('sitemaps, links and titles', () => {
     const written = new Set(HTML(files).map(([file]) => `/${file.replace(/index\.html$/u, '')}`));
     for (const [file, html] of HTML(files)) {
       for (const [, href = ''] of html.matchAll(/<a href="?([^">]+)"?>/gu)) {
-        if (href.startsWith('/schools/') || href.startsWith('/districts/')) {
+        if (href.endsWith('.txt')) {
+          // The lists for tools, at the foot of /schools/ alone.
+          expect(file).toBe('schools/index.html');
+          expect(files.has(href.slice(1)), href).toBe(true);
+        } else if (href.startsWith('/schools/') || href.startsWith('/districts/')) {
           expect(written.has(href), `${file} ${href}`).toBe(true);
           const from = linked.get(href) ?? new Set<string>();
           from.add(`/${file.replace(/index\.html$/u, '')}`);

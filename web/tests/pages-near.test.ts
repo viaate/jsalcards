@@ -62,6 +62,9 @@ const mainOf = (html: string): string => /<main[^>]*>.*<\/main>/u.exec(html)?.[0
 /** What a list page says above what it folds away at its end. */
 const topOf = (html: string): string[] => lines(mainOf(html).split('<section class=all>')[0] ?? '');
 
+/** A row of a name alone in a state's long lists: it ends with a pause nobody sees (nameRow). */
+const alone = (name: string): string => `${name}, `;
+
 /** What it folds away there. */
 const allOf = (html: string): string[] => lines(mainOf(html).split('<section class=all>')[1] ?? '');
 
@@ -123,8 +126,8 @@ describe('a state’s page says what is closed', () => {
       'Updated Tue, Dec 1, 6:00 AM CST',
       'Show my area',
       'All districts, 2',
-      'Alder Valley',
-      'Birch Creek',
+      alone('Alder Valley'),
+      alone('Birch Creek'),
       'Private schools, 1',
     ]);
     expect(lines(mainOf(htmlOf(files, KANSAS_PRIVATE)))).toEqual([
@@ -229,7 +232,7 @@ describe('a state’s page says what is closed', () => {
     );
     expect(allOf(htmlOf(evening, KANSAS))).toEqual([
       'All districts, 2',
-      'Alder Valley',
+      alone('Alder Valley'),
       'Birch Creek, Wed, Dec 2, Delayed',
       'Private schools, 1',
     ]);
@@ -311,8 +314,8 @@ describe('a state’s page says what is closed', () => {
         'Show my area',
         'See what’s closed on the live map',
         'All districts, 2',
-        'Alder Valley',
-        'Birch Creek',
+        alone('Alder Valley'),
+        alone('Birch Creek'),
         'Private schools, 1',
       ]);
       expect(lines(mainOf(htmlOf(files, KANSAS_PRIVATE)))).toEqual([
@@ -723,8 +726,8 @@ describe('a state’s page says what is closed', () => {
     const all = /<section class=all>.*<\/section>/u.exec(htmlOf(files, KANSAS))?.[0] ?? '';
     expect(lines(all)).toEqual([
       'All districts, 2',
-      'Alder Valley',
-      'Birch Creek',
+      alone('Alder Valley'),
+      alone('Birch Creek'),
       'Private schools, 1',
       'Other public schools, 1',
       'Prairie State School, Fernside',
@@ -888,6 +891,8 @@ describe('the list of states says what is closed in each', () => {
   const rowsOf = (html: string): string[] =>
     lines(mainOf(html))
       .slice(1)
+      // Over how to find a school, which every one of them ends with (tests/plain-readers.test.ts).
+      .slice(0, -7)
       .filter((line) => line !== 'Show my area' && line !== pagesCopy.nearYouLine);
 
   it('puts those with something posted first, by day, counted as each one’s own page does', () => {

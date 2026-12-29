@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import indexHtml from '../index.html?raw';
 import { MIDNIGHT_BAR } from '../src/theme/engine';
 import { THEME_RETRY, THEME_STORAGE_KEY } from '../src/theme/event';
-import { PAGE_THEMES_ID } from '../src/theme/page';
+import { PAGE_THEMES_ID, readPageThemes, shortRules } from '../src/theme/page';
 import { THEMES } from '../src/theme/themes';
 import { PAGE_THEMES_BLOCK, pageThemes, pageThemesJson, shownThemes } from '../tools/themes';
 
@@ -155,5 +155,23 @@ describe("index.html's first script", () => {
     expect(pageThemesJson({ daylight: { rules: ['</script>'], color: '#fff' } })).not.toContain(
       '</',
     );
+  });
+});
+
+describe('the rules the page carries, each theme’s own root short', () => {
+  it('are whole again for the engine', () => {
+    const themes = pageThemes(shownThemes('all'), FONTS, {});
+    const json = pageThemesJson(themes);
+    const doc = { getElementById: () => ({ textContent: json }) };
+    expect(readPageThemes(doc)).toEqual(themes);
+    // Each root is written once.
+    expect(json.match(/data-theme='daylight'/gu)).toHaveLength(1);
+    // A page with whole rules reads as it did.
+    const whole = { getElementById: () => ({ textContent: JSON.stringify(themes) }) };
+    expect(readPageThemes(whole)).toEqual(themes);
+  });
+
+  it('are refused where one has the short name for something else', () => {
+    expect(() => shortRules('daylight', ['a{&:hover{color:red}}'])).toThrow(/stands for its root/u);
   });
 });

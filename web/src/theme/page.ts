@@ -12,6 +12,30 @@ import type { ThemeId } from './themes.ts';
 export const PAGE_THEMES_ID = 'sl-themes';
 
 /**
+ * What stands for a theme's own root (themeRoot) in the rules the page carries, which name it some
+ * ten times each: every visit downloads them. index.html's first script and readPageThemes write
+ * the theme's `root` in its place.
+ */
+const THEME_ROOT = '&';
+
+/** The root with the theme `id` on, which each of its rules starts from (theme/css.ts). */
+function themeRoot(id: string): string {
+  return `:root[data-theme='${id}']`;
+}
+
+/** A theme's root and rules as the page carries them. No rule may have the "&" for a use of its own. */
+export function shortRules(
+  id: string,
+  rules: readonly string[],
+): { readonly root: string; readonly rules: readonly string[] } {
+  const root = themeRoot(id);
+  if (rules.some((rule) => rule.includes(THEME_ROOT))) {
+    throw new Error(`themes: a rule of ${id} has "${THEME_ROOT}", which stands for its root`);
+  }
+  return { root, rules: rules.map((rule) => rule.replaceAll(root, THEME_ROOT)) };
+}
+
+/**
  * One theme as the page carries it: its CSS in the page itself, or, for a
  * theme whose rules are a look of their own (Snowball's), the address of its
  * own style sheet, fetched only where it goes on (tools/themes.ts).
@@ -38,7 +62,7 @@ export type PageTheme = {
 
 export type PageThemes = Readonly<Partial<Record<ThemeId, PageTheme>>>;
 
-function isPageTheme(value: unknown): value is PageTheme {
+function isPageTheme(value: unknown): value is PageTheme & { readonly root?: unknown } {
   if (typeof value !== 'object' || value === null) return false;
   const theme = value as {
     rules?: unknown;
@@ -70,7 +94,15 @@ export function readPageThemes(doc: ThemedPage): PageThemes {
   try {
     const parsed: unknown = JSON.parse(doc.getElementById(PAGE_THEMES_ID)?.textContent ?? '{}');
     if (typeof parsed !== 'object' || parsed === null) return {};
-    return Object.fromEntries(Object.entries(parsed).filter(([, theme]) => isPageTheme(theme)));
+    return Object.fromEntries(
+      Object.entries(parsed).flatMap(([id, theme]: [string, unknown]) => {
+        if (!isPageTheme(theme)) return [];
+        const { root, ...whole } = theme;
+        if (whole.rules === undefined || typeof root !== 'string') return [[id, whole]];
+        const rules = whole.rules.map((rule) => rule.replaceAll(THEME_ROOT, root));
+        return [[id, { ...whole, rules }]];
+      }),
+    );
   } catch {
     return {};
   }

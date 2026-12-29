@@ -209,12 +209,12 @@ function notFoundTitle(): string {
 
 /** How the 404 page says to find a school by its name, at `site`. */
 function notFoundByName(site: string): string {
-  return `By name: ${site}/schools/<state>/names/<first two letters of the name>.txt, with the state’s two letters and the name’s first two letters or digits, all lower case. Each line ends with the school’s page.`;
+  return `By name: ${site}/schools/<state>/names/<first two letters of the name>.txt, with the state’s two letters and the name’s first two letters or digits. Use small letters only, like ${site}/schools/ca/names/ho.txt. Each line ends with the school’s page.`;
 }
 
 /** How the 404 page says to find a school by its NCES id, at `site`. */
 function notFoundById(site: string): string {
-  return `By NCES id: ${site}/schools/ids/<first 7 digits of the id>.txt, or for a private school’s id, its first 5 characters. Each line gives the school’s latest status and snow day chance, and ends with its page.`;
+  return `By NCES id: ${site}/schools/ids/<first 7 digits of the id>.txt, or for a private school’s id, its first 5 characters, where a letter can be capital or small. Each line gives the school’s latest status and snow day chance, and ends with its page.`;
 }
 
 /** "Open Hollywood Senior High on the live map". */
@@ -402,6 +402,30 @@ export const lookupFormat = /* @__PURE__ */ deepFreeze({
   notFoundByName,
   notFoundById,
 });
+
+/**
+ * How to find a school, at the foot of /schools/ (render.ts indexPage), and what the 404 page's
+ * finder offers (site-files.ts notFoundFinder). Apart from pagesCopy, which every school page's
+ * live refresh bundles: a word more there would give all 118,000 of them another script to name.
+ */
+export const findCopy = /* @__PURE__ */ deepFreeze({
+  heading: 'How to find a school',
+  pick: 'Pick a state, then a district, to see its schools. Each school has its own page, with its latest status and its chance of no school.',
+  address: 'A school’s address ends with an id number, so take it from a list and never guess it.',
+  tools:
+    'Apps and other tools can find it in a plain list, by the state and the first two letters of the name. Here are one school, one such list and the guide:',
+  guide: 'Guide for apps and other tools',
+  /** Over the pages the finder offers, and over one alone. */
+  mean: 'Did you mean one of these?',
+  meanOne: 'Did you mean this one?',
+});
+
+/** The list of names shown as the example at the foot of /schools/: "Schools in California that start with “ho”". */
+function findListIn(state: string, start: string): string {
+  return `Schools in ${state} that start with “${start}”`;
+}
+
+export const findFormat = /* @__PURE__ */ deepFreeze({ listIn: findListIn });
 
 /** What each status is called where districts and schools with it are counted: "10 closed". */
 const COUNTED: Readonly<Record<StatusKey, string>> = {

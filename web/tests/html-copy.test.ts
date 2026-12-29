@@ -39,6 +39,13 @@ describe('renderHtmlCopy', () => {
     expect(
       [...rendered.matchAll(/<a href="(\/[^"]*)">([^<]*)<\/a>/gu)].map((link) => link.slice(1)),
     ).toEqual([
+      // For a reader that runs no script (tests/plain-readers.test.ts).
+      ['/schools/ca/hollywood-senior-high-062271003088/', frontLinksCopy.pageOne],
+      ['/schools/', 'Schools by state'],
+      ['/schools/ca/names/ho.txt', frontLinksCopy.byNameOne],
+      ['/schools/ids/0622710.txt', frontLinksCopy.byIdOne],
+      ['/about/', 'What is Snowlight Map?'],
+      ['/llms.txt', frontLinksCopy.guide],
       ['/schools/', 'Schools by state'],
       ['/?how', 'How Snowlight guesses'],
       ['/about/', 'What is Snowlight Map?'],

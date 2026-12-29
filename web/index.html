@@ -1227,33 +1227,13 @@
         touch-action: none;
       }
 
-      .maplibregl-ctrl-top-left,
-      .maplibregl-ctrl-top-right,
-      .maplibregl-ctrl-bottom-left,
+      /* The one corner that holds a control (src/map/basemap/index.ts addControl). */
       .maplibregl-ctrl-bottom-right {
         position: absolute;
+        right: 0;
+        bottom: 0;
         z-index: 2;
         pointer-events: none;
-      }
-
-      .maplibregl-ctrl-top-left {
-        top: 0;
-        left: 0;
-      }
-
-      .maplibregl-ctrl-top-right {
-        top: 0;
-        right: 0;
-      }
-
-      .maplibregl-ctrl-bottom-left {
-        bottom: 0;
-        left: 0;
-      }
-
-      .maplibregl-ctrl-bottom-right {
-        right: 0;
-        bottom: 0;
       }
 
       .maplibregl-ctrl {
@@ -1265,11 +1245,6 @@
       .maplibregl-ctrl-bottom-right .maplibregl-ctrl {
         float: right;
         margin: 0 calc(var(--inset-right) + var(--edge)) calc(var(--inset-bottom) + var(--edge)) 0;
-      }
-
-      .maplibregl-ctrl-bottom-left .maplibregl-ctrl {
-        float: left;
-        margin: 0 0 calc(var(--inset-bottom) + var(--edge)) calc(var(--inset-left) + var(--edge));
       }
 
       /* Attribution: a small glass button that opens to one line of credits. */
@@ -1333,12 +1308,6 @@
         content: '';
       }
 
-      .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib-button,
-      .maplibregl-ctrl-top-left .maplibregl-ctrl-attrib-button {
-        right: auto;
-        left: -1px;
-      }
-
       .maplibregl-ctrl-attrib-button::-webkit-details-marker,
       .maplibregl-ctrl-attrib-button::marker {
         display: none;
@@ -1357,10 +1326,6 @@
       .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
         display: block;
         padding: 5px 34px 5px 12px;
-      }
-
-      .maplibregl-ctrl-bottom-left .maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
-        padding: 5px 12px 5px 34px;
       }
 
       .maplibregl-ctrl-attrib a {
@@ -1394,6 +1359,40 @@
         .locate.is-locating svg {
           animation: none;
           opacity: 0.5;
+        }
+      }
+
+      /*
+        The front page's words (at the end of the static shell): shown only where no script can
+        run, under the map, which keeps the whole first screen.
+      */
+      .plain-words {
+        display: none;
+      }
+
+      @media (scripting: none) {
+        body {
+          overflow: auto;
+        }
+
+        .stage {
+          position: relative;
+          height: 100vh;
+          overflow: visible;
+        }
+
+        .plain-words {
+          position: absolute;
+          inset: 100% 0 auto;
+          display: block;
+          max-width: 44rem;
+          margin: auto;
+          padding: 0 var(--edge) 40px;
+          line-height: 1.5;
+        }
+
+        .plain-words a {
+          color: inherit;
         }
       }
     </style>
@@ -2312,7 +2311,8 @@
           } else {
             var style = document.createElement('style');
             style.id = 'sl-theme';
-            style.textContent = theme.rules.join('');
+            // "&" stands for the theme's own root (src/theme/page.ts THEME_ROOT).
+            style.textContent = theme.rules.join('').split('&').join(theme.root);
             document.head.appendChild(style);
           }
           document.documentElement.setAttribute('data-theme', id);
@@ -2780,6 +2780,30 @@
             <path d="M13.25 2.75L2.75 7.1l4.6 1.55 1.55 4.6z" />
           </svg>
         </button>
+        <!-- waitlist:off:start -->
+        <!--
+          What the site is and how to find a school, for a reader that runs no script: an AI
+          assistant, a plain page reader, or a person with scripts off, who sees it under the
+          map (.plain-words, above). With scripts on it is never shown and never read aloud, and it
+          goes with this static shell as the app starts (src/shell/static-shell.ts), so a search
+          engine that runs the page keeps the page it had. No number stands in its text: nothing
+          shown before the live files load may look like data (e2e/shell.spec.ts).
+        -->
+        <section class="plain-words" data-nosnippet>
+          <p>%copy.links.what%</p>
+          <p>
+            %copy.links.page%
+            <a href="/schools/ca/hollywood-senior-high-062271003088/">%copy.links.pageOne%</a>
+          </p>
+          <p>%copy.links.find% <a href="/schools/">%copy.links.schools%</a></p>
+          <p>%copy.links.byName% <a href="/schools/ca/names/ho.txt">%copy.links.byNameOne%</a></p>
+          <p>%copy.links.byId% <a href="/schools/ids/0622710.txt">%copy.links.byIdOne%</a></p>
+          <p>
+            <a href="/about/">%copy.links.about%</a>
+            <a href="/llms.txt">%copy.links.guide%</a>
+          </p>
+        </section>
+        <!-- waitlist:off:end -->
       </main>
     </div>
     <!-- waitlist:off:start -->
