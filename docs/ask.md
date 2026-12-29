@@ -112,6 +112,9 @@ running copy of the Worker alone, as a question never writes to the database, an
 start new ones. So they are a brake, not a wall. A refused request still counts toward the 100,000. If somebody
 does harm, switch it off.
 
+An IPv6 network is counted by its /48, as one connection can have all of that. Somebody with five networks can still use
+up everybody's day in one copy.
+
 An AI service asks for all its users from a few networks. If its users are refused, raise the first two.
 
 ## Where things are
