@@ -108,6 +108,7 @@ export const COPY_MODULES = [
   'src/copy-trips.ts',
   'src/copy-pages.ts',
   'src/copy-post.ts',
+  'src/copy-habit.ts',
 ];
 
 /** The waitlist page's words (src/copy-waitlist.ts), filled into pages under copy.waitlist. */
@@ -313,9 +314,9 @@ export const IOS_NAMES = [
 
 /**
  * Names that keep their capitals only as the whole name: the agency whose forecast the chance's
- * forecast step reads, named apart from the test step's (DECISIONS2 12), and the two states whose
- * districts' calendars the How page names (src/copy-how.ts; North Dakota's the panel's cold warning
- * days too). "Weather", "Service", "Island" or "North" alone is still Title Case.
+ * forecast step reads, named apart from the test step's (DECISIONS2 12), and the states whose
+ * own lists the How page names (src/copy-how.ts). "Weather", "Service", "Island" or "Dakota"
+ * alone is still Title Case.
  */
 export const WHOLE_NAMES = ['National Weather Service', 'Rhode Island', 'North Dakota'];
 

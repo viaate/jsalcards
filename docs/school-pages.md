@@ -28,15 +28,17 @@ in the school's own time zone). Where the live files could not be read, are for 
 directory, are more than 90 minutes old, or the school has no time zone, the page says the status
 or the chance is on the live map instead. Under the chance is the one plain reason the school
 panel shows for it (`chanceView`'s why headline, from the same predictions file and the standing
-file it names, which `fetch-live.mjs` fetches too), and none where the panel shows none or its
-reason points at the panel's rows; then, only where there is a chance, one sentence on which
-school it is for, so nobody takes it for another of the same name: "This chance is for Shawnee
-Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208." (each part where
-the directory gives it). Under the page's build time a person reads "The live map may be newer
-than this page."; how an AI tool asks for a new copy (`?t=`) is in `/llms.txt` alone
-(`LLMS_FRESH`). No page carries a credit, source or license line: the credit request is in
-`/llms.txt` alone (the owner's ruling of Nov 30). `/about/` alone says where the closings and the
-chance come from, in general words and naming no list's owner: that question is what it is for.
+file it names, which `fetch-live.mjs` fetches too), and none where the panel shows none, where its
+reason points at the panel's rows, or where it is how often the district had no school before
+(`web/src/data/habit.ts`: no page's build reads those counts); then, only where there is a chance,
+one sentence on which school it is for, so nobody takes it for another of the same name: "This
+chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS
+66208." (each part where the directory gives it). Under the page's build time a person reads "The
+live map may be newer than this page."; how an AI tool asks for a new copy (`?t=`) is in
+`/llms.txt` alone (`LLMS_FRESH`). No page carries a credit, source or license line: the credit
+request is in `/llms.txt` alone (the owner's ruling of Nov 30). `/about/` alone says where the
+closings and the chance come from, in general words and naming no list's owner: that question is
+what it is for.
 A school's page opens with its build time and that line; both are marked `data-nosnippet`, so a
 search engine's result never quotes them.
 
@@ -57,10 +59,11 @@ Under the map link, a school's page and its district's page have a section heade
 (`history.ts`): what that standing file says of the district (a private school's own row), in the
 words the school panel's why gives it (`app/steps.ts`): for each kind of alert (winter advisory,
 storm warning, cold warning), how often it comes here and the snow usual on its days (the place
-row's title and count, and the snow row's usual), then the district's past days of the kind (the
-habit box's title, key, lead and text). The parts that speak of a day's chance (the place row's
-last sentence, the habit box's ending) are left out, so the section reads the same from build to
-build until the predictions file names a new standing file. It gives pages that otherwise differ
+row's title and count, and the snow row's usual), then the district's past days of the kind: a
+title, the days with no school, with school at home and with school, and how many days with none the
+districts near it had. They are plain counts, with no verdict on the district. The part that speaks
+of a day's chance (the place row's last sentence) is left out, so the section reads the same from
+build to build until the predictions file names a new standing file. It gives pages that otherwise differ
 only in their names and addresses facts of their own (Search Console's "Crawled - currently not
 indexed", Dec 5). There is no section where the standing file could not be read, is for another
 directory than the predictions file's (or that file for another than the pages'), or says
@@ -346,7 +349,7 @@ back"); GitHub fires none for the watch's own runs, so they are not built twice.
 
 On the open site built with a live root (as deployed), each school page also names
 `/pages/<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
-roots and the directory's stamp; about 62 kB, 21 kB gzipped, and `web/tests/pages-live-size.test.ts`
+roots and the directory's stamp; about 53 kB, 18 kB gzipped, and `web/tests/pages-live-size.test.ts`
 keeps it there: of the panel's words it takes single ones alone). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
@@ -383,7 +386,7 @@ for the map's code, the directory and the whole chances file. It now opens in th
    school's, a district's or a ZIP code's: the day may be called off, and a chance alone would say
    it is not. The file is asked for again after 1, 2, 4, 8 and 16 seconds.
    On a storm's day the standing file, which changes the numbers of the chance's rows, is read with
-   the answer; on any other day it waits with the rest.
+   the answer; on any other day no panel asks for it.
 2. **The map around it**, made at the place where its small file said in time where that is
    (`web/src/app/near-tiles.ts` asks for its street tiles as the last of the map's code comes);
    else it starts on the country and goes there, as before.

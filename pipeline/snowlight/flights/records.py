@@ -18,7 +18,7 @@ all the same way (:func:`line_test`):
 - at least :data:`MIN_UNTIED` untied counted days,
 - the number of BETTER among them far from its exact law had the airport cancelled at its peers'
   share each day (each day's own chance of BETTER given untied, never 1 in 2), two-sided under the
-  habit box's luck (``HABIT_LUCK``, as in ``web/src/app/steps.ts``),
+  box's luck (``HABIT_LUCK``),
 - its cancels over all matched days far from its peers' same-day shares at its departures, with
   the day-to-day spread (:func:`clustered_p`), under the same luck, and
 - the pooled shares over the matched days (the airport's, and the peers' at its departures each

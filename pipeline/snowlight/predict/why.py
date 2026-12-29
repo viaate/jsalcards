@@ -45,6 +45,7 @@ from snowlight.schemas.predictions import (
     AfterHighBase,
     AlertBase,
     AlertKind,
+    AlertRecordState,
     Base,
     ClassBase,
     ColdStartBase,
@@ -116,7 +117,8 @@ lake effect snow warning, or a tropical one, the record counts nothing: no base.
 
 RECORD_WEATHERS: Final[frozenset[str]] = frozenset({"advisory", "cold"})
 """The weathers a state's record names its alert days by (:data:`WEATHER_NAME`'s of the classes
-``model.alert_levels`` may serve that mix codes)."""
+``model.alert_levels`` may serve that mix codes); another state's own level is lake effect snow
+warning days' too (:mod:`snowlight.predict.state_levels`)."""
 FLOOR_ALERTS: Final[frozenset[str]] = frozenset({"ice_storm_warning", "blizzard_warning"})
 """The alerts whose days start no lower than a state record's advisory days (the class order
 inside the state: :data:`snowlight.predict.serve.FLOORED_RECORD`)."""
@@ -177,7 +179,7 @@ def base_for(  # noqa: PLR0913 - the counted days, the chance, where it comes fr
     whole: bool = False,
     thin: bool = False,
     after: RecordState | None = None,
-    alert_record: tuple[RecordState, bool] | None = None,
+    alert_record: tuple[AlertRecordState, bool] | None = None,
     record_floor: bool = False,
     lent: bool = False,
     after_floor: bool = False,
@@ -344,16 +346,18 @@ def cold_start_base(day: Situation, p_no_school: float, cold: ColdDay) -> ColdSt
 
 
 def _record_base(
-    asked: Situation, points: int, alert_record: tuple[RecordState, bool], *, floor: bool
+    asked: Situation, points: int, alert_record: tuple[AlertRecordState, bool], *, floor: bool
 ) -> StateRecordBase:
     """A state record's alert day (:func:`base_for` ``alert_record``): it names the alert, or
     the weather of a class that mixes codes; with ``floor``, an ice storm or blizzard warning
     day at the record's advisory days' chance."""
     record_alert = ALERT_KIND.get(asked.weather)
     record_weather = WEATHER_NAME.get(asked.weather) if record_alert is None else None
-    if record_alert is None and record_weather not in RECORD_WEATHERS:
-        raise ValueError("only a state's own record of an alert class is an alert record base")
     state, later = alert_record
+    # A state's own level is one for every storm warning, a lake effect snow warning's too.
+    named = RECORD_WEATHERS if state == "MO" else RECORD_WEATHERS | {"lake_snow"}
+    if record_alert is None and record_weather not in named:
+        raise ValueError("only a state's own record of an alert class is an alert record base")
     if floor:
         if record_alert not in FLOOR_ALERTS:
             raise ValueError("only an ice storm or blizzard warning day takes the advisory floor")
@@ -444,7 +448,7 @@ def why_for(  # noqa: PLR0913 - as base_for
     usual: float | None = None,
     tropical: bool = False,
     after: RecordState | None = None,
-    alert_record: tuple[RecordState, bool] | None = None,
+    alert_record: tuple[AlertRecordState, bool] | None = None,
     record_floor: bool = False,
     lent: bool = False,
     after_floor: bool = False,

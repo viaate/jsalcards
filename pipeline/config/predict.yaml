@@ -211,6 +211,11 @@ serve:
   reasons_gate_override: ""   # names the lead who signed off on serving terms whose backtest v2 gate failed; empty: refused
   neighbors_max_age_minutes: 60  # a closings file older than this says nothing of the districts next door
   feels_7am: true             # how cold it feels at 7 AM, only on days a school of the district is closed; moves no chance. Off: no day says it (docs/predict.md, "How cold it feels at 7 AM")
+  # docs/predict.md, "How easily a school closes": the habit files (predictions/habits/<k>.json) and
+  # their stamp in the predictions file. Their rows stand ready made in own_part's file, so it needs
+  # own_part.sha256 (serve 0 there is fine). Off, no file is made or named, byte for byte as before;
+  # it moves no chance either way.
+  habits: false
   # predict-next LIVE-READS (docs/predict.md, "The live proof"): after each pass, the shipped
   # morning record's proofs per district of a class morning, shadow only (one counts line per new
   # version and mark; nothing served or frozen reads them). Off: no view, no request.
@@ -322,6 +327,26 @@ each_school:                    # each-school 10.4, pre-registered and public: h
   ky_gap_points: 1.0            # the mean-chance gap bound
   starts: {}                    # each piece's live start date
   go: {p7y_unarmed: false}      # the lead's go values: outside the hash
+
+# Each district's own history in its chance (docs/predict.md, "Each district's own history"): how a
+# district's own record of storm days moves its chance on a snow or ice alert day. The numbers come
+# from the states' own school records and stand in data/records/own/, pinned here by the SHA-256 of
+# their uncompressed bytes. Off (serve 0): no chance reads a file and every public byte is what it
+# was. No hash above or below holds this block. The way back is serve: 0. The strengths are what the
+# proof of Dec 26, 2026 gave, by bars set before it ("How it is proven"); any other number is a new
+# decision, never a tuning.
+own_part:
+  serve: 0.0                      # 0 to 1: what every strength below is multiplied by
+  up: {default: 0.5}              # a raise on an advisory day; a state's own number: states: {oh: 0.5}
+  # A lowering on an advisory day. Half of the 0.5 in every state where it is not shown that nearly
+  # all closings posted elsewhere are on the state's file too; Missouri has a second record.
+  down: {default: 0.5, states: {il: 0.25, nd: 0.25, oh: 0.25, ri: 0.25, sc: 0.25}}
+  warnings: {default: 0.25}       # a storm, ice, blizzard or lake effect warning day, never over the same direction's above
+  state_level: {}                 # the days a state's own records give the level itself (own-levels-ed1.csv), e.g. {oh: {advisory: [first]}}
+  edition: 1
+  sha256: 67a3f29201e77a7e09d82c99a335abb0b1dfad6ba535968ce5131560402af4ac         # own-ed1.csv.gz, its uncompressed bytes
+  levels_sha256: b3c6c1cdcce3340c215de38f5f10927e2d896ee341dc8e3c292e7b89bdc1416b  # own-levels-ed1.csv
+  a_changed: null                 # the last day before the A served now (switched on or taken back), for the fair board (docs/competitor.md)
 
 live_score:
   read:                           # a district is read on a school morning when one of its sources...
