@@ -48,10 +48,10 @@ Sunday, Jan 3." The words are the panel's own (`app/chance.ts` `waitsForNextDay`
 `copy-chance.ts` `chanceFormat.waiting`), said at the file's own time and with its `Updated` time
 under them, with one difference: in the hours after midnight before that first pass, a panel says
 "later today", and a page, which is read later, names the day (`dated`). Where something is
-posted for the school, its panel gives no such line and its page points to the live map; so does a
-district's page where every school of it has a status for one of its days. Where only some have, the
-page still says when the next chance shows, which stays true of the others (the panel, which lists
-them, leaves its place empty).
+posted for the school, its panel gives no such line, but its page still does: a school closed on a
+day of the break gets its next chance when the others do. Only where the posted day is the very day
+the next chance is for does the page point to the live map; a district's page does so where every
+school of it has a status for that day.
 
 Under the map link, a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the

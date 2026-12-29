@@ -8,7 +8,7 @@
  * A block is left out (null), and the page points to the live map instead, when its file was
  * not read, is for another directory, is more than PREDICTIONS_FRESH_MS older than the build
  * (or stamped ahead of it), or the school has no time zone in the predictions file; the chance
- * also where a status posted for the school leaves no day to give one for.
+ * also where a status posted for the school decides each day there would be one for.
  *
  * Where the file is read and only holds no school day ahead yet (from 7:30 AM on a Friday, through
  * a weekend or a break), the chance's place says when the next one shows, in the words and by the
@@ -39,12 +39,12 @@ import {
   NO_STATUS,
   PREDICTIONS_AHEAD_MS,
   PREDICTIONS_FRESH_MS,
-  postedAny,
   sameStamp,
   schoolOutlook,
   schoolStatus,
 } from '../data/school-day.ts';
 import type { Outlook, SchoolStatus, StatusRow } from '../data/school-day.ts';
+import { nextChance } from '../data/school-calendar.ts';
 import type { UnitPosts } from './posted.ts';
 import { parseInstant } from '../state/instant.ts';
 import { Status } from '../types/generated/index.ts';
@@ -57,6 +57,8 @@ import type {
 } from '../types/generated/index.ts';
 
 const DOT = ' · ';
+/** No posted status decides a day: whether the file has a chance ahead at all (waitsForNextDay). */
+const NONE_DECIDED = { today: false, tomorrow: false } as const;
 
 /** The live files a build read, checked, and when it was built. */
 export interface LiveInputs {
@@ -425,10 +427,10 @@ export function nextDay(day: LocalDate): LocalDate {
  * district's schools have posted: as in its panel, no chance is given for a day every school of it
  * has a status for.
  *
- * Where no day of the file is a school day ahead yet and no posted status decides a day, the block
- * is when the next chance shows (`waits`), in the panels' words. As for a chance, a district's day
- * is decided only where every school of it has a status for it: one school's early closing on a
- * Friday takes nothing from what is true of the others.
+ * Where no day of the file is a school day ahead yet, the block is when the next chance shows
+ * (`waits`), in the panels' words, also where something is posted for the days before it: a school
+ * closed in a break still gets its next chance when the others do. Only a status posted for the very
+ * day that chance is for leaves none to come; a district's, only where every school of it has one.
  */
 export function chanceBlock(
   context: LiveContext,
@@ -467,8 +469,16 @@ export function chanceBlock(
     };
     const forecast = headlineDay(outlook, decided, at);
     if (forecast === null) {
-      const posted = posts === null ? postedAny(status) : posts.settled.any;
-      if (posted || !waitsForNextDay(outlook, decided, at)) return null;
+      // Something posted for these days leaves the wait as it is; for the very day the next chance
+      // is for, there is none to come.
+      if (!waitsForNextDay(outlook, NONE_DECIDED, at)) return null;
+      const today = format.localDay(at, outlook.timeZone);
+      const next = nextChance(today).day;
+      const taken =
+        posts === null
+          ? postedRows(status, today).some(({ day }) => day === next)
+          : posts.settled.days.includes(next);
+      if (taken) return null;
       return {
         lines: [waitLine(outlook, at, true)],
         at,

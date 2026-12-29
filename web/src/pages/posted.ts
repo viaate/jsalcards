@@ -52,8 +52,12 @@ export interface UnitPosts {
   readonly today: LocalDate;
   /** By day, then in the statuses' order; empty where nothing is posted. */
   readonly posts: readonly Posted[];
-  /** Whether every school of it has a status today, tomorrow, and on any one day it has posts for. */
-  readonly settled: { readonly today: boolean; readonly tomorrow: boolean; readonly any: boolean };
+  /** Whether every school of it has a status today and tomorrow, and all the days for which every one has. */
+  readonly settled: {
+    readonly today: boolean;
+    readonly tomorrow: boolean;
+    readonly days: readonly LocalDate[];
+  };
 }
 
 /** The one value they all give, or null. */
@@ -120,7 +124,7 @@ export function unitPosts(
       settled: {
         today: all(today),
         tomorrow: all(nextDay(today)),
-        any: [...found.keys()].some(all),
+        days: [...found.keys()].filter(all),
       },
     };
   } catch {
