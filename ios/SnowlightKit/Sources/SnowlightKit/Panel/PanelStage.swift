@@ -375,7 +375,7 @@ private struct RestingPanel<Content: View>: View {
                 if let place = list, let saved = one.saved {
                     UnderMapCard {
                         savedSchools(saved, at: place, one: one)
-                            .frame(width: CGFloat(place.width), height: max(0, size.height - top))
+                            .frame(width: CGFloat(place.width), height: max(0, end - top))
                             .padding(.top, top)
                     }
                     .modifier(PanelPart(heights: heights, part: PanelStop.list, top: top))
@@ -430,13 +430,16 @@ private struct RestingPanel<Content: View>: View {
 
     /// The saved schools and their days. What is in view ends a little over the tab bar, whole; from there down lies the panel's
     /// own color, so that no row shows through the bar's glass, and a row that is not seen is not tapped.
+    /// Its scroll view ends where the page's does (`end`), and the ground under the bar goes on from there: the bar's glass is one shade
+    /// at each of the panel's places.
     private func savedSchools(_ saved: SavedDays, at place: MapSheetPlace, one: OneScreen) -> some View {
-        ScrollView(.vertical) {
+        let cover: CGFloat = CGFloat(place.cover) - (size.height - end)
+        return ScrollView(.vertical) {
             SavedDaysColumn(days: saved, open: one.open, add: one.add, measures: { part, height in parts[part] = height })
                 .readableColumn()
                 .padding(.leading, insets.leading + CGFloat(place.margin))
                 .padding(.trailing, CGFloat(place.trailing))
-                .padding(.bottom, CGFloat(place.cover))
+                .padding(.bottom, cover)
         }
         .scrollBounceBehavior(.basedOnSize)
         .modifier(KeepsScroll(stand.list, toTop: stand.listToTop))
@@ -450,7 +453,7 @@ private struct RestingPanel<Content: View>: View {
                 .frame(height: CGFloat(MapSheetPlace.fade))
                 .allowsHitTesting(false)
                 Color.token(.sheet)
-                    .frame(height: CGFloat(place.cover))
+                    .frame(height: cover)
             }
             .accessibilityHidden(true)
         }
