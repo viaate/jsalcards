@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import {
   CLOSINGS,
+  NAMES,
   PARTS,
   STAMP,
   closings,
@@ -402,6 +403,26 @@ describe('two questions at once', () => {
     } finally {
       globalThis.fetch = real;
     }
+  });
+});
+
+describe('another build of the site', () => {
+  it('is looked for when a school’s file is gone, though another one is still kept', async () => {
+    await told('q=Sunny+Valley+High&state=ca');
+    const names = Object.entries(NAMES).map(([name, file]) => [name, file.replace(/\.0/, '.9')]);
+    world.host.rebuild(Object.fromEntries(names) as typeof NAMES);
+    world.host.look();
+    // The same minute: the site's list of files is still believed.
+    const at = new Date(ms(AT) + (minute - 1) * 120_000 + 1_000).toISOString();
+    const { body } = await search('q=Harbor+Light+Academy+Sunny+Valley&state=ca', at);
+    assert.equal(body.match, 'one');
+    // The first question after a deploy, where the site has no such files yet.
+    for (const name of world.host.files.keys())
+      if (name.includes('/schools/find/')) world.host.files.delete(name);
+    world.host.look();
+    await told('q=pinne+holow+quiett+lakke+uppper+rivvers+valeyy+suny&state=mi');
+    assert.ok(world.host.look().length <= 50);
+    world.host.rebuild(NAMES);
   });
 });
 
