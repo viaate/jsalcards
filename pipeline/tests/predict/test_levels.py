@@ -158,7 +158,13 @@ def test_the_earlier_anchor_is_the_one_before_dec_22_on_the_same_live_labels(
     assert found.fits["advisory"].rows > 0
     for key in ("advisory", "warning"):  # and the labels moved both, each from its own start
         assert float(found.fits[key].level(0.0)) < float(now.fits[key].level(0.0))
-    assert served(found.fits["cold"]) == served(now.fits["cold"])
+    # A cold day starts at the class level there, which no ruling of Dec 22 moved, and never on
+    # the line of its own (docs/predict.md, "Where an extreme cold warning day starts").
+    unlined = serving_anchor(world.cold_start_off(ON), world.model(), folder=folder)
+    assert unlined is not None
+    assert (found.settings.cold, unlined.settings.cold) == (None, None)
+    assert now.settings.cold is not None
+    assert served(found.fits["cold"]) == served(unlined.fits["cold"])
 
 
 def test_the_block_is_whole_or_refused_and_the_same_levels_need_no_second_model() -> None:

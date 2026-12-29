@@ -2377,7 +2377,7 @@ def test_the_shadow_refreshes_after_the_freeze_so_no_frozen_day_waits_on_it(
         monkeypatch.setattr(cli, name, lambda *_args: ())
     made = SimpleNamespace(generated_at=datetime(2026, 11, 16, 19, 35, tzinfo=UTC))
     built = SimpleNamespace(
-        made=made, after=None, forecasts=None, noted=None, adjusted=None, maker=None
+        made=made, after=None, forecasts=None, noted=None, adjusted=None, maker=None, cold=None
     )
     run = SimpleNamespace(
         frozen=Path("unused"), es=Refreshing(), anchor=None, config=SimpleNamespace(

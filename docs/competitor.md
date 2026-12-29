@@ -524,7 +524,8 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    districts (the lead's ruling of Dec 25, 2026: `decides` says so), and under `beside` the verdict of
    the boards' own rows, which decides nothing. For each of the two (`fair`, `board`) it holds the
    counts, the floors still `missing`, both Brier scores with the change and its range, and the days
-   said at 50% or more. A choice short of a floor says counts alone. Where the two verdicts differ the
+   said at 50% or more. Rows of cold warning days are left out of it (the lead's ruling of Dec 29,
+   2026). A choice short of a floor says counts alone. Where the two verdicts differ the
    log has a warning line. The fair choice's sums by day and region stay in it (`days`: no district,
    school or ZIP code), as the host lets go of its days. From those sums a score could be worked out
    by hand before the floors are met; nothing does, and nobody should. Nothing served, no switch and
@@ -1050,7 +1051,7 @@ when there are any): the pass serves C only in a state with 3 alert days and an 
 
 | key on the live host | written by | content |
 |---|---|---|
-| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at`, C's blend `cycle` and the pair's (`pair_cycle`), the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A as published, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning and `a_read`, the A that C read (files from before Dec 22, 2026 have no `a_read`: C read their A); an empty list on a calm issue, which reads no blend of C's own (its `cycle` the newest C would read) |
+| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at`, C's blend `cycle` and the pair's (`pair_cycle`), the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A as published, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning, `a_read`, the A that C read (files from before Dec 22, 2026 have no `a_read`: C read their A), and `class`, the class of the day's alert, `advisory`, `warning` or `cold` (none in files from before Dec 29, 2026); an empty list on a calm issue, which reads no blend of C's own (its `cycle` the newest C would read) |
 | `v1/competitor/trial/index.json` | `competitor run` | every C file made (with its active districts) and every issue that never gets one, with why |
 | `v1/competitor/trial/fits.json` | `competitor score` | every in-season fit, append-only |
 | `v1/competitor/trial/switch.json` | `competitor score` | the switch state and its history, and the newest parity verdicts (`parity`, never part of the rule) |

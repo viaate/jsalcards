@@ -3,8 +3,11 @@ rule (docs/predict.md, "The levels of Dec 22": "Going back" and "Going back: how
 
 Each C file says two chances for every district under an alert: ``a``, as published, and
 ``a_read``, the same chance at the levels before Dec 22. From Jan 4, 2027 on, outside Missouri, both
-are scored on the same rows, one row a district and issue, each of weight 1. The rows are chosen in
-two ways:
+are scored on the same rows, one row a district and issue, each of weight 1. Rows of cold warning
+days are left out of the check of the Dec 22 levels: where such a day starts is a rule of its own
+(docs/predict.md, "Where an extreme cold warning day starts"), and no level of Dec 22 moved it. A
+row of a file made before the rows said their class is read as before. The rows are chosen in two
+ways:
 
 * ``fair``, districts chosen before the day (:mod:`snowlight.competitor.fair`): it decides
   (:data:`DECIDES`), by the lead's ruling of Dec 25, 2026, before any day counted here;
@@ -84,9 +87,11 @@ DAYS: Final = "days"
 
 
 def class_of(row: CRow) -> str:
-    """A row's class, from what the C file says: ``warning`` by its flag (lake effect snow too),
-    ``advisory`` where the chance now is over the one before, else ``cold``, whose level did not
-    move."""
+    """A row's class: the one the C file says, else (a file made before it said one) ``warning`` by
+    its flag (lake effect snow too), ``advisory`` where the chance now is over the one before, else
+    ``cold``, whose level did not move."""
+    if row.klass:
+        return row.klass
     if row.warning:
         return "warning"
     return "advisory" if row.a > row.a_read else "cold"
@@ -123,7 +128,7 @@ def day_of(
     for cf in filter(has_both, holding):
         for row in cf.rows:
             region = REGION_OF.get(row.state)
-            if region is None or row.state == MISSOURI:
+            if region is None or row.state == MISSOURI or row.klass == "cold":
                 continue
             alert.add(region)
             y = outcome(cf, row)

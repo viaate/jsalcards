@@ -68,6 +68,16 @@ from snowlight.predict.artifact import (
     Settings,
 )
 from snowlight.predict.calendar import forecast_days, is_school_day
+from snowlight.predict.cold_start import (
+    NO_COLD,
+    Before,
+    ColdBefore,
+    ColdDay,
+    Rests,
+    middle,
+    share,
+)
+from snowlight.predict.cold_start import Starts as ColdStarts
 from snowlight.predict.config import DayAfterHigh, LabelSettings, PredictConfig
 from snowlight.predict.exposure import CLASS_OF_WEATHER, CLASSES
 from snowlight.predict.forecast_values import NO_FORECASTS, NO_HIGHS, Forecasts, Highs
@@ -136,6 +146,7 @@ from snowlight.schemas.predictions import (
     AfterHighBase,
     AlertFrom,
     ClassBase,
+    ColdStartBase,
     DaysOffBase,
     DaysOffStorm,
     DayWatch,
@@ -436,6 +447,9 @@ class PrivateServe:
     tropical: npt.NDArray[np.bool_] = field(default_factory=lambda: np.zeros(0, dtype=np.bool_))
     """Per school, whether its county's exposure holds a tropical storm or hurricane warning
     day (:meth:`~snowlight.predict.exposure.Exposure.has_tropical`); empty: none does."""
+    cold: ColdStarts | None = None
+    """Where each school's extreme cold warning days start, by its county's days
+    (:mod:`snowlight.predict.cold_start`); ``None``: at the class level."""
 
     def __len__(self) -> int:
         return int(self.positions.size)
@@ -700,6 +714,10 @@ class ServeModel:
     """Where a state's record serves (``alert_record``), the same model at the class levels:
     a no-alert day's raise is capped at the advisory chance they give (:func:`_no_alert`), so
     the record moves no day with no alert class. ``None``: no district takes a record."""
+    cold: ColdStarts | None = None
+    """Where each deployed district's extreme cold warning days start
+    (:mod:`snowlight.predict.cold_start`, ``config/predict.yaml`` ``cold_start``); ``None``: at the
+    class level, as where the switch is off."""
     earlier_model: "ServeModel | None" = None
     """The same model at the class levels before Dec 22, 2026 (``live_score.earlier_levels``,
     :func:`with_earlier`), which two parts are still worked out on: every no-alert day (its rise
@@ -1496,6 +1514,13 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
     usual_cause = np.full((rows.size, len(SITUATION_KEYS)), -1, dtype=np.int8)
     recorded = np.zeros(rows.size, dtype=np.bool_)
     recorded[sorted(alert_record)] = True
+
+    def before_line(table: Floats) -> Floats | None:
+        """The deployed districts' levels as they would be without the cold start's line."""
+        if unit_rates is None or unit_rates.before is None:
+            return None
+        return _before_line(table, unit_rates, unit_rates.before)[rows]
+
     usual_snow, snow_usual, adjust_check = _usual_snow(
         anchor,
         p[rows],
@@ -1504,6 +1529,7 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
         Grid(settings.floor, settings.ceiling),
         usual_cause,
         recorded if alert_record else None,
+        before_line(p),
     )
     at_class: _AtClass | None = None
     if class_rate is not None:
@@ -1521,6 +1547,8 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
             zones,
             Grid(settings.floor, settings.ceiling),
             class_cause,
+            None,
+            before_line(class_p),
         )
         if _failing(adjust_check) != _failing(class_check):
             alert_record = {}
@@ -1566,9 +1594,12 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
             alert_record, rows, p, usual_snow, snow_usual
         )
         try:
+            steps_anchor, steps_rates = anchor.at_class_levels(unit_rates)
+            if unit_rates.before is not None:
+                steps_p = _before_line(steps_p, unit_rates, unit_rates.before, ("cold",))
             standing_built = _steps(
-                anchor, unit_rates, units, rows, position, pseudo, served, artifact, deployed,
-                mixed, eligible, climate_places, zones, steps_p, steps_usual, steps_alone,
+                steps_anchor, steps_rates, units, rows, position, pseudo, served, artifact,
+                deployed, mixed, eligible, climate_places, zones, steps_p, steps_usual, steps_alone,
                 settings, directory, full or {},
             )  # fmt: skip
         except Exception as error:  # the why's steps only: never the chances
@@ -1576,6 +1607,13 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
     after = after_records(
         deployed, q_rate[rows][:, SITUATION_POSITION["none_after"]], config, settings
     )
+    starts = (
+        None if anchor is None or unit_rates is None else cold_starts(anchor, unit_rates, units)
+    )
+    if starts is not None and private is not None:
+        private = replace(
+            private, cold=starts.take(np.array([position[u] for u in pseudo], dtype=np.int64))
+        )
     model = ServeModel(
         directory=directory,
         artifact=artifact,
@@ -1623,6 +1661,7 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
         ),
         alert_record=alert_record,
         record_check=record_check,
+        cold=None if starts is None else starts.take(rows),
     )
     if at_class is not None:
         model.class_model = replace(
@@ -1638,6 +1677,47 @@ def build_model(  # noqa: PLR0912, PLR0913, PLR0915 - the steps of one model, in
             record_check=None,
         )
     return model
+
+
+HALF_A_POINT: Final = 0.005
+"""What rounding to the published hundredth moves a chance at most."""
+
+
+def cold_starts(anchor: Anchor, rates: UnitRates, units: Sequence[Unit]) -> ColdStarts | None:
+    """Where each unit's extreme cold warning days start (``None``: ``cold_start`` is off): a first
+    day at the class's rate as the anchor gives it (the line, the live labels, a state set by hand,
+    the limit a winter), and the day after a closing on its own line, moved as far on the log-odds
+    as those moved the first. The first is kept before its rounding (the published hundredth where
+    the limit lowered it), so that a run of cold days falls from the line's own number. A district
+    whose state's own record serves its cold days, and a unit whose cold days a winter are not
+    known, take none."""
+    line = anchor.settings.cold
+    if line is None or rates.lined is None:
+        return None
+    j = CLASSES.index("cold")
+    count = len(units)
+    first, after = np.zeros(count), np.zeros(count)
+    raw = rates.p if rates.raw is None else rates.raw
+    usual = rates.p[:, j] if rates.before is None else rates.before.p[:, j]
+    rests: list[Rests | None] = [None] * count
+    made: dict[tuple[float, float, str | None], tuple[float, Rests]] = {}
+    for i in np.flatnonzero(rates.lined).tolist():
+        unit = units[i]
+        days = anchor.exposure.of(unit.leaid, unit.county)[0]
+        if days is None:
+            continue
+        said, unrounded = float(rates.p[i, j]), float(raw[i, j])
+        first[i] = unrounded if abs(unrounded - said) <= HALF_A_POINT else said
+        key = (days[j], float(first[i]), unit.state)
+        if key not in made:
+            moved = middle(key[1]) - line.first(days[j], unit.state)
+            by_hand = unit.state in line.settings.by_hand
+            made[key] = (
+                share(line.after(days[j], unit.state) + moved),
+                "winter" if by_hand else line.rests(days[j], unit.state),
+            )
+        after[i], rests[i] = made[key]
+    return ColdStarts(line, first, after, usual, tuple(rests), np.full(count, rates.q[j]))
 
 
 def with_earlier(
@@ -1710,6 +1790,24 @@ def _class_columns(
             copied[picked, warning] = table[picked, ice]
         found.append(copied)
     return found_p, found[0], found[1]
+
+
+def _before_line(
+    p: Floats, rates: UnitRates, before: UnitRates, classes: Sequence[str] = CLASSES
+) -> Floats:
+    """``p`` (units by situation, as published) with these ``classes`` as they would be without the
+    line extreme cold warning days start on (``before``, :attr:`UnitRates.before`): the cold days
+    at their class level, and the few levels that the limit of closures a winter then holds no
+    lower. A cell served from anything but its class (a state's own record) stays."""
+    found = np.array(p, copy=True)
+    for k, situation in enumerate(SITUATIONS):
+        klass = CLASS_OF_WEATHER.get(int(situation.weather))
+        if klass is None or klass not in classes:
+            continue
+        j = CLASSES.index(klass)
+        moved = np.isclose(p[:, k], rates.p[:, j]) & ~np.isclose(before.p[:, j], rates.p[:, j])
+        found[moved, k] = before.p[moved, j]
+    return found
 
 
 def _steps(  # noqa: PLR0913, PLR0917 - what build_model holds, in its order
@@ -1811,7 +1909,7 @@ class AdjustCheck:
         return text
 
 
-def _usual_snow(  # noqa: PLR0913, PLR0915, PLR0917 - each class's solve, then the check
+def _usual_snow(  # noqa: PLR0913, PLR0917 - what build_model holds, in its order
     anchor: Anchor | None,
     p: Floats,
     places: Sequence[forecast_adjust.Place],
@@ -1819,6 +1917,7 @@ def _usual_snow(  # noqa: PLR0913, PLR0915, PLR0917 - each class's solve, then t
     grid: Grid,
     cause: npt.NDArray[np.int8] | None = None,
     recorded: npt.NDArray[np.bool_] | None = None,
+    before: Floats | None = None,
 ) -> tuple[Floats, Floats, AdjustCheck | None]:
     """Each deployed district's usual snow per situation (:func:`snowlight.predict.
     forecast_adjust.usual_snow`): the forecast at which its adjusted chance is the situation's
@@ -1851,8 +1950,90 @@ def _usual_snow(  # noqa: PLR0913, PLR0915, PLR0917 - each class's solve, then t
     (the why's ``fc``)."""
     if anchor is None or anchor.climate is None or anchor.adjust is None:
         return np.zeros((0, 0)), np.zeros((0, 0)), None
-    settings = anchor.adjust
-    climate = anchor.climate
+    solved = _solve_usual(anchor, anchor.climate, anchor.adjust, p, places, zones, grid, recorded)
+    found, alone, level, mean, days = (
+        solved.usual,
+        solved.alone,
+        solved.level,
+        solved.mean,
+        solved.days,
+    )
+    limit = anchor.settings.plausibility.district_max
+    if before is not None:
+        # A cold day counts at the level it had before the cold start (docs/predict.md, "Where an
+        # extreme cold warning day starts"): its own start never takes the forecast from a
+        # district's snow days, nor gives it back.
+        cold = [k for k, s in enumerate(SITUATIONS) if anchor.class_of(s.key) == "cold"]
+        level[:, CLASSES.index("cold")] = mean[:, CLASSES.index("cold")] = before[:, cold].max(
+            axis=1
+        )
+    over = solved.over(limit)
+    if before is not None:
+        others = [
+            k for k, s in enumerate(SITUATIONS) if anchor.class_of(s.key) not in {None, "cold"}
+        ]
+        lower = np.flatnonzero((before[:, others] != p[:, others]).any(axis=1))
+        if lower.size:
+            # The few districts whose snow days the limit now holds lower: as it was for them too.
+            picked = lower.tolist()
+            was = _solve_usual(
+                anchor, anchor.climate, anchor.adjust, before[lower],
+                [places[i] for i in picked], [zones[i] for i in picked], grid,
+                None if recorded is None else recorded[lower],
+            )  # fmt: skip
+            over[lower] |= was.over(limit)
+    if cause is not None:
+        cause[:] = np.where(solved.cause >= 0, solved.cause, cause)
+    found[over, :] = np.nan
+    alone[over, :] = np.nan
+    back, check = _hold_back(
+        anchor, np.where(over[:, None], level, mean), level, days, int(over.sum())
+    )
+    found[back, :] = np.nan
+    alone[back, :] = np.nan
+    if cause is not None:
+        cause[over[:, None] & (cause >= 0)] = 4
+        cause[back[:, None] & (cause >= 0)] = 5
+    return found, alone, check
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _Solved:
+    """Each district's usual snow per situation, and what its days come to with the forecast."""
+
+    usual: Floats
+    alone: Floats
+    """The usual snow alone, its ice days as quiet."""
+    level: Floats
+    """(districts, classes): each class's level, at its highest situation."""
+    mean: Floats
+    """The same with the forecast's adjustment, over the district's own days of the class."""
+    days: Floats
+    """Its days a winter of each class (NaN: not known)."""
+    cause: npt.NDArray[np.int8]
+    """(districts, situations): 0, 8 or 9 (:func:`_usual_snow`'s ``cause``), -1 not adjusted."""
+
+    def over(self, limit: float) -> npt.NDArray[np.bool_]:
+        """The districts whose days come to more than ``limit`` closures a winter with the
+        forecast, and to more than at their levels."""
+        implied = np.nansum(self.days * self.mean, axis=1)
+        return (implied > limit + 1e-9) & (
+            implied > np.nansum(self.days * self.level, axis=1) + 1e-9
+        )
+
+
+def _solve_usual(  # noqa: PLR0913, PLR0917 - each class's solve
+    anchor: Anchor,
+    climate: forecast_adjust.Climate,
+    settings: forecast_adjust.AdjustSettings,
+    p: Floats,
+    places: Sequence[forecast_adjust.Place],
+    zones: Sequence[str],
+    grid: Grid,
+    recorded: npt.NDArray[np.bool_] | None,
+) -> _Solved:
+    """Each class's solve for :func:`_usual_snow`, before any limit."""
+    cause = np.full(p.shape, -1, dtype=np.int8)
     found = np.full(p.shape, np.nan)
     alone = np.full(p.shape, np.nan)
     scale = np.array([climate.scale(zone) for zone in zones])
@@ -1954,9 +2135,8 @@ def _usual_snow(  # noqa: PLR0913, PLR0915, PLR0917 - each class's solve, then t
         mean[:, j] = np.where(counted, np.maximum(mean[:, j], days), mean[:, j])
         found[:, k] = usual
         alone[:, k] = np.where(np.isfinite(usual), snow_alone[key], np.nan)
-        if cause is not None:
-            empty = counts[klass].sum(axis=1) <= 0
-            cause[:, k] = np.where(np.isfinite(usual), 0, np.where(empty, 8, 9))
+        empty = counts[klass].sum(axis=1) <= 0
+        cause[:, k] = np.where(np.isfinite(usual), 0, np.where(empty, 8, 9))
     level = np.where(np.isfinite(level), level, np.nan)
     mean = np.where(np.isfinite(mean), mean, np.nan)
     days = np.array(
@@ -1966,20 +2146,7 @@ def _usual_snow(  # noqa: PLR0913, PLR0915, PLR0917 - each class's solve, then t
         ],
         dtype=np.float64,
     ).reshape(len(places), len(CLASSES))
-    limit = anchor.settings.plausibility.district_max
-    implied = np.nansum(days * mean, axis=1)
-    over = (implied > limit + 1e-9) & (implied > np.nansum(days * level, axis=1) + 1e-9)
-    found[over, :] = np.nan
-    alone[over, :] = np.nan
-    back, check = _hold_back(
-        anchor, np.where(over[:, None], level, mean), level, days, int(over.sum())
-    )
-    found[back, :] = np.nan
-    alone[back, :] = np.nan
-    if cause is not None:
-        cause[over[:, None] & (cause >= 0)] = 4
-        cause[back[:, None] & (cause >= 0)] = 5
-    return found, alone, check
+    return _Solved(found, alone, level, mean, days, cause)
 
 
 def _hold_back(
@@ -2097,11 +2264,18 @@ def _classed_rates(  # noqa: PLR0913, PLR0917 - the anchor, the places and their
     tropical[:] = [anchor.exposure.has_tropical(unit.leaid, unit.county) for unit in units]
     pull = np.zeros(places.size, dtype=np.bool_)
     pull[rows] = True
-    served = anchor.rates(units, pull=pull, grid=grid, on_top=on_top[0])
-    for less in on_top[1:]:
-        if not served.plausible.pull.failing:
-            break
-        served = anchor.rates(units, pull=pull, grid=grid, on_top=less)
+
+    def rates_of(anchor: Anchor) -> UnitRates:
+        found = anchor.rates(units, pull=pull, grid=grid, on_top=on_top[0])
+        for less in on_top[1:]:
+            if not found.plausible.pull.failing:
+                break
+            found = anchor.rates(units, pull=pull, grid=grid, on_top=less)
+        return found
+
+    served = rates_of(anchor)
+    if served.lined is not None:
+        served = replace(served, before=rates_of(anchor.without_line()))
     for k, situation in enumerate(SITUATIONS):
         klass = anchor.class_of(situation.key)
         if klass is None:
@@ -2697,10 +2871,31 @@ _WEATHER_OF_ALERT: Final = {alert: weather for weather, alert in ALERT_KIND.item
 _WEATHER_OF_NAME: Final = {name: weather for weather, name in WEATHER_NAME.items()}
 
 
+COLD_START: Final = "cold_start"
+COLD_UNREAD: Final = "cold_unread"
+"""What :func:`_class_base` calls an extreme cold warning day that starts by ``cold_start``, with
+its morning's feel read and not."""
+
+
+def _cold_moved(last: tuple[str, int] | None, now: ColdDay | None, weather: WeatherClass) -> bool:
+    """Whether a cold warning day's chance moved for another reason than its weather: onto its
+    start from the class level or off it to there (a deploy, the switch), or a forecast of the
+    morning that was read and is not, or the other way."""
+    was = None if last is None else last[0]
+    if now is None:
+        return was in {COLD_START, COLD_UNREAD} and weather is WeatherClass.COLD
+    return was == "cold" or (
+        was in {COLD_START, COLD_UNREAD} and (was == COLD_UNREAD) != (now.felt == "unread")
+    )
+
+
 def _class_base(item: Forecast) -> tuple[str, int] | None:
     """The storm class a forecast's class base names (by its alert or its weather) and the
-    base's points; ``None`` for any other base."""
+    base's points, with a name of its own for a cold start (:data:`COLD_START`); ``None`` for any
+    other base."""
     base = item.why.base
+    if isinstance(base, ColdStartBase):
+        return COLD_UNREAD if base.felt == "unread" else COLD_START, base.points
     if not isinstance(base, ClassBase):
         return None
     weather = (
@@ -2722,7 +2917,7 @@ def _earlier(item: Forecast, at: datetime) -> Earlier:
         item.p_no_school,
         item.previous,
         at,
-        item.why.base.kind == "class",
+        item.why.base.kind in {"class", COLD_START},
         bool(item.reasons),
         any(reason.kind != TRIAL_KIND for reason in item.why.reasons),
     )
@@ -3019,6 +3214,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     alert_over: AlertsOver = NO_ALERTS_OVER,
     alert_from: AlertsFrom = NO_ALERTS_FROM,
     watches: Watches = NO_WATCHES,
+    cold: ColdBefore = NO_COLD,
 ) -> PredictionsFile:
     """The predictions file of one pass (see the module docstring): every district, and with
     ``private_classes`` (from :func:`unit_classes`) every served private school; ``fit``: what
@@ -3136,6 +3332,13 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     named, then without the late alerts named, then with no alert said to be over either, where
     they alone overflow the table.
 
+    ``cold``: what came before each day's extreme cold warning, how cold its morning is forecast to
+    feel and the other alerts out beside one (:mod:`snowlight.predict.cold_days`). Read only where
+    the model holds the cold starts (``model.cold``: the switch is on). Such a day starts there, no
+    lower than the day after a closing's floors; where a stronger alert, or an advisory, is out too,
+    the greater of the two chances is the day's, with that one's base. The A that C reads knows
+    none of it (``model.earlier_model`` holds none).
+
     Raises:
         TableError: the private schools' outlooks are more than the file may hold.
         EarlierModelError: the model at the earlier levels failed on a no-alert day.
@@ -3196,17 +3399,20 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     if trial is not None and trial.served and trial_guard.count() != faults:
         raise TrialReadError("a reader of A failed on the last file's trial steps")
 
-    def day_call(  # noqa: PLR0913, PLR0917 - the model, the cell and what it keeps and notes
+    def day_call(  # noqa: PLR0913, PLR0917, PLR0912, PLR0915 - the model, the cell and what it keeps and notes
         of: ServeModel,
         index: int,
         d: int,
         day: date,
         kept_now: Kept,
         noted_now: dict[tuple[int, date], Noted] | None,
+        served_as: WeatherClass | None = None,
     ) -> functools.partial[Forecast]:
         """One district's school day from ``of`` (the served model, or the one at the earlier
-        levels), as the file makes it: the day's forecast, made when called."""
-        weather = WeatherClass(int(classes[index, d]))
+        levels), as the file makes it: the day's forecast, made when called. ``served_as``: as a
+        day of this class, one that is out too, not of its strongest (the winter advisory beside a
+        cold warning)."""
+        weather = WeatherClass(int(classes[index, d])) if served_as is None else served_as
         serving = _on_day(of, index, day)
         follows = index in alerted_sets[day]
         by_high = (
@@ -3295,19 +3501,32 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         if floored is not None:
             moved_by, forecast_read, read = None, None, None
             alert_level = floored
+        # Where an extreme cold warning day starts (its switch on): on such a day, or beside a
+        # stronger alert, whose day it then starts no lower than.
+        beside = (index, d) in cold.beside
+        cold_now = (
+            _cold_day(
+                serving.cold, cold, (index, d), index in after_sets[day], serving.artifact.settings
+            )
+            if serving.cold is not None
+            and line is None
+            and (weather is WeatherClass.COLD or beside)
+            else None
+        )
+        own_cold = None if beside else cold_now
         # The day after a winter closing (the lead's ruling of Dec 19, 2026): an alert class
         # day right after a day the district had no school under a winter alert class, by
         # the record's own calendar, starts no lower than its record of the day after, own
         # or borrowed (none where nothing is lent: model.day_after_lent), as an ice storm or
         # blizzard warning day starts no lower than above.
         after_floor = (
-            _after_floor(serving, index, k, alert_level, moved_by)
+            _after_floor(serving, index, k, own_cold or alert_level, moved_by)
             if weather is not WeatherClass.NONE and follows and line is None
             else None
         )
         # ... nor than its forecast high gives such a day, where that says more still.
         high_floor = (
-            _high_floor(serving, index, k, alert_level, moved_by, day_high(index, day))
+            _high_floor(serving, index, k, own_cold or alert_level, moved_by, day_high(index, day))
             if weather is not WeatherClass.NONE and follows and line is None
             else None
         )
@@ -3316,7 +3535,36 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         if after_floor is not None or high_floor is not None:
             moved_by, forecast_read, read = None, None, None
             alert_level, record = None, after_floor
-        cell = (
+        if cold_now is not None:
+            other = (
+                high_floor.p
+                if high_floor is not None
+                else after_floor.p
+                if after_floor is not None
+                else None
+                if own_cold is not None
+                else moved_by.p_no_school
+                if moved_by is not None
+                else alert_level.p
+                if alert_level is not None
+                else float(serving.p[index, k])
+            )
+            if other is not None and percent(other) > percent(cold_now.p):
+                cold_now = None
+            else:
+                moved_by, forecast_read, read = None, None, None
+                alert_level = record = after_floor = by_high = high_floor = None
+        if own_cold is not None and (index, d) in cold.advisories:
+            # A winter advisory is out too: the day is that one's where its chance is greater.
+            as_advisory = functools.partial(
+                day_call, of, index, d, day, kept_now, served_as=WeatherClass.ADVISORY
+            )
+            floored_at = high_floor or after_floor
+            shown = own_cold.p if floored_at is None else floored_at.p
+            if percent(as_advisory(noted_now=None)().p_no_school) > percent(shown):
+                return as_advisory(noted_now=noted_now)
+        cell = _cold_cell(cold_now, situation) if cold_now is not None else None
+        cell = cell or (
             _alert_cell(alert_level, situation, floor=floored is not None)
             if alert_level is not None
             else None
@@ -3381,7 +3629,12 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             last_read=read_last is not None and (index, day) in read_last,
             level_moved=_level_moved(moved, bases.get((index, day)), weather),
             read=read,
-            record_moved=(
+            record_moved=_cold_moved(
+                bases.get((index, day)), cold_now.day if cold_now is not None else None, weather
+            )
+            # Onto a cold start from a state's record or a day after's floor, or a start that moved.
+            or (cold_now is not None and (restood or (index, day) in alerted_last))
+            or (
                 weather is WeatherClass.NONE
                 and (index, day) not in bases
                 and (
@@ -3409,7 +3662,12 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             )
             or (alert_level is not None and forecast_read is not None and restood),
             alert_out=weather is WeatherClass.NONE and index in alert_out.districts,
-            alert_over=(index, d) in alert_over.districts,
+            alert_over=(index, d)
+            in (
+                cold.other_over
+                if served_as is not None or (beside and cold_now is not None)
+                else alert_over.districts
+            ),
             alert_from=alert_from.districts.get((index, d)),
             watch=watches.districts.get((index, d)),
         )
@@ -3525,6 +3783,9 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             bases=school_bases,
             moved=moved,
             alert_out=alert_out.schools,
+            cold=cold,
+            settings=model.artifact.settings,
+            restood=restood,
         )
         # An alert that is over, and the name and start of a late one or of a watch, tell two
         # outlooks apart: they never cost the file a school. The watch goes first (its day has no
@@ -3602,6 +3863,9 @@ def _with_trial(  # noqa: PLR0913, PLR0917 - the file's days, the plan and what 
     for index, a_k, c_k in zip(ks.tolist(), a.tolist(), c.tolist(), strict=True):
         if c_k == a_k or trial.held_at(index):
             continue  # a held district carries no trial step: its day is A's
+        a_now = entries[index].days[d]
+        if isinstance(a_now, Forecast) and isinstance(a_now.why.base, ColdStartBase):
+            continue  # C was fitted before a cold warning day started there: its day is A's
         same = (index, trial.day) in lined and regime == trial.regime
         made = calls[index](trial=(c_k, index, trial.line), trial_moved=not same)
         night = nights.get(trial.day, index) if nights is not None else None
@@ -4237,6 +4501,9 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     alert_over: frozenset[tuple[int, int]] = frozenset(),
     alert_from: Mapping[tuple[int, int], AlertFrom] | None = None,
     watches: Mapping[tuple[int, int], DayWatch] | None = None,
+    cold: ColdBefore = NO_COLD,
+    settings: Settings | None = None,
+    restood: bool = False,
 ) -> tuple[tuple[SchoolForecast, ...], tuple[Forecast | NoThreat, ...], tuple[str, ...]]:
     """Every served private school's days, and the distinct outlooks and time zones they name,
     each in the order first named; ``records``: with the record days under own bases;
@@ -4247,7 +4514,10 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     position) a winter alert is out for now, whose days with no alert class say so;
     ``alert_over``: the days (by the school's order here and the day's) whose alert is over;
     ``alert_from``: the late alert of each day that has one, by the same two; ``watches``: the
-    watch out for each day that has one, the same way.
+    watch out for each day that has one, the same way; ``cold``: how cold each morning is forecast
+    to feel and the other alerts beside a cold warning (read with ``private.cold`` only, with
+    ``settings``, the published floor and ceiling), as the districts' days take them; ``restood``:
+    the levels moved since the last file.
 
     Raises:
         TableError: more outlooks or time zones than the file may hold, found before any
@@ -4268,10 +4538,22 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
                 outlook = NoThreat(state="no_threat")
             else:
                 weather = WeatherClass(int(classes[i, d]))
-                situation = Situation.of(weather, position in after_sets[day])
+                closed = position in after_sets[day]
+                started = (
+                    _private_cold(private, cold, (i, d), weather, closed, settings)
+                    if private.cold is not None and settings is not None
+                    else None
+                )
+                if isinstance(started, WeatherClass):  # the advisory beside a cold warning
+                    weather, started, other = started, None, True
+                else:
+                    other = started is not None and (i, d) in cold.schools_beside
+                situation = Situation.of(weather, closed)
                 k = SITUATION_POSITION[situation.key]
                 outlook = _forecast(
-                    _Cell(
+                    _cold_cell(started, situation, "private_schools")
+                    if started is not None
+                    else _Cell(
                         p=float(private.p[i, k]),
                         q=float(private.q[i, k]),
                         own=bool(private.own[i, k]),
@@ -4293,8 +4575,14 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
                     generated,
                     said_open=said.school(day, position),
                     level_moved=_level_moved(moved, last_bases.get((position, day)), weather),
+                    record_moved=_cold_moved(
+                        last_bases.get((position, day)),
+                        started.day if started is not None else None,
+                        weather,
+                    )
+                    or (started is not None and restood),
                     alert_out=weather is WeatherClass.NONE and position in alert_out,
-                    alert_over=(i, d) in alert_over,
+                    alert_over=(i, d) in (cold.schools_other_over if other else alert_over),
                     alert_from=late.get((i, d)),
                     watch=watched.get((i, d)),
                 )
@@ -4312,8 +4600,38 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     return entries, tuple(table), tuple(zones)
 
 
+def _private_cold(  # noqa: PLR0913, PLR0917 - the unit, its day and what is known of both
+    private: PrivateServe,
+    cold: ColdBefore,
+    cell: tuple[int, int],
+    weather: WeatherClass,
+    closed: bool,
+    settings: Settings,
+) -> "ColdPublished | WeatherClass | None":
+    """A private school's day under an extreme cold warning, as a district's (:func:`forecast_file`,
+    ``cold``): where it starts; ``ADVISORY`` where a winter advisory is out too and its chance is
+    greater; ``None`` where the day is its class's (no cold warning, or a stronger alert whose
+    chance is greater)."""
+    beside = cell in cold.schools_beside
+    if private.cold is None or not (weather is WeatherClass.COLD or beside):
+        return None
+    i = cell[0]
+    found = _published_cold(
+        private.cold.day(i, Before(closed=closed), cold.school_feels.get(cell)), settings
+    )
+    if found is None:
+        return None
+    other = weather if beside else WeatherClass.ADVISORY
+    if not beside and cell not in cold.schools_advisories:
+        return found
+    theirs = float(private.p[i, SITUATION_POSITION[Situation.of(other, closed).key]])
+    if percent(theirs) <= percent(found.p):
+        return found
+    return None if beside else other
+
+
 def possible_outlooks(
-    private: PrivateServe, days: Sequence[date]
+    private: PrivateServe, days: Sequence[date], settings: Settings | None = None
 ) -> frozenset[Forecast | NoThreat]:
     """Every outlook a pass with no previous chance for private schools
     (:attr:`Fit.NO_PRIVATE_PREVIOUS`) can give them on ``days``: each school in every
@@ -4322,7 +4640,10 @@ def possible_outlooks(
     alert over or not on a day with one, and the no-threat day. Such a pass's shared table is a
     subset once no late alert and no watch is named in it (``why.alert_from``, ``why.watch``: a
     start can be any minute, so :func:`forecast_file` makes a table that overflows again without
-    them), so while there are no more than :data:`MAX_OUTLOOKS` that step never overflows."""
+    them), so while there are no more than :data:`MAX_OUTLOOKS` that step never overflows.
+    ``settings``: the published floor and ceiling, for the extreme cold warning days that start by
+    ``cold_start`` (``private.cold``): each school's, at each feel of the morning, after a closing
+    or not, and beside each stronger alert."""
     generated = datetime(2000, 1, 1, tzinfo=UTC)
     found: set[Forecast | NoThreat] = {NoThreat(state="no_threat")}
     for k, situation in enumerate(SITUATIONS):
@@ -4372,7 +4693,38 @@ def possible_outlooks(
                                 alert_out=says and calm, alert_over=says and not calm,
                             )
                         )  # fmt: skip
+    if private.cold is not None and settings is not None:
+        found |= _possible_cold(private.cold, days, generated, settings)
     return frozenset(found)
+
+
+def _possible_cold(
+    starts: ColdStarts, days: Sequence[date], generated: datetime, settings: Settings
+) -> set[Forecast | NoThreat]:
+    """The outlooks of :func:`possible_outlooks` on an extreme cold warning day."""
+    found: set[Forecast | NoThreat] = set()
+    full, none = starts.line.settings.feels_full, starts.line.settings.feels_none
+    named = [w for w in WeatherClass if w not in {WeatherClass.NONE, WeatherClass.ADVISORY}]
+    kinds = {
+        (float(starts.first[i]), float(starts.after[i]), float(starts.usual[i]), rests): i
+        for i, rests in enumerate(starts.rests)
+        if rests is not None
+    }
+    for i in kinds.values():
+        for closed in (False, True):
+            for feels in (None, *range(full, none + 1)):
+                day = _published_cold(starts.day(i, Before(closed=closed), feels), settings)
+                assert day is not None  # noqa: S101
+                for weather in named:
+                    cell = _cold_cell(day, situation := Situation.of(weather, closed))
+                    for over, said_open in ((False, False), (True, False), (False, True)):
+                        found.add(
+                            _forecast(
+                                cell, situation, days[0], None, generated, said_open=said_open,
+                                alert_over=over,
+                            )
+                        )  # fmt: skip
+    return found
 
 
 @dataclass(frozen=True, slots=True)
@@ -4426,6 +4778,59 @@ class _Cell:
     by_high: HighStart | None = None
     """The rates are the ones the day's forecast high gives a day right after a winter closing
     (its base says so: :func:`~snowlight.predict.why.after_high_base`)."""
+    cold: ColdDay | None = None
+    """The rates are where the day's extreme cold warning starts it (its base says so:
+    :func:`~snowlight.predict.why.cold_start_base`)."""
+
+
+@dataclass(frozen=True, slots=True)
+class ColdPublished:
+    """An extreme cold warning day (:class:`~snowlight.predict.cold_start.ColdDay`) with its
+    chance and late start as published."""
+
+    day: ColdDay
+    p: float
+    q: float
+
+
+def _cold_day(
+    starts: ColdStarts,
+    cold: ColdBefore,
+    cell: tuple[int, int],
+    closed: bool,
+    settings: Settings,
+) -> ColdPublished | None:
+    """A deployed district's extreme cold warning day (``cell``: its index and the day's place in
+    the file), ``closed``: it had no school the school day before; ``None`` where the district
+    takes no start (:func:`cold_starts`)."""
+    kind = Before(closed=True) if closed else cold.districts.get(cell, Before())
+    return _published_cold(starts.day(cell[0], kind, cold.feels.get(cell)), settings)
+
+
+def _published_cold(day: ColdDay | None, settings: Settings) -> ColdPublished | None:
+    if day is None:
+        return None
+    p, q = publish_rates(
+        np.array([day.level]), np.array([day.q_rate]), settings.floor, settings.ceiling
+    )
+    return ColdPublished(day, float(p[0]), float(q[0]))
+
+
+def _cold_cell(found: ColdPublished, situation: Situation, of: Of = "districts") -> _Cell:
+    """An extreme cold warning day where it starts, named by the day's own class (a stronger
+    alert's, where one is out beside the cold)."""
+    return _Cell(
+        p=found.p,
+        q=found.q,
+        q_rate=found.day.q_rate,
+        own=False,
+        scope="state",
+        counted=situation,
+        live=False,
+        records={},
+        of=of,
+        cold=found.day,
+    )
 
 
 def _record_floor(  # noqa: PLR0913, PLR0917 - the model, the cell and what the forecast made
@@ -4461,7 +4866,7 @@ def _after_floor(
     model: ServeModel,
     index: int,
     k: int,
-    level: AlertLevel | None,
+    level: "AlertLevel | ColdPublished | None",
     moved: Moved | None,
 ) -> AfterRecord | None:
     """An alert class day's floor right after a winter closing (the lead's ruling of Dec 19,
@@ -4494,7 +4899,7 @@ def _high_floor(  # noqa: PLR0913, PLR0917 - as _after_floor, and the day's high
     model: ServeModel,
     index: int,
     k: int,
-    level: AlertLevel | None,
+    level: "AlertLevel | ColdPublished | None",
     moved: Moved | None,
     high: int | None,
 ) -> HighStart | None:
@@ -4688,7 +5093,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         unread_change = arrived or lost
         if (
             last_at >= generated
-            or (last_classed != cell.classed and last_stormy and storm)
+            or (last_classed != (cell.classed or cell.cold is not None) and last_stormy and storm)
             or (cell.classed and last_classed and storm and unread_change)
             or (follow and unread_change)
         ):
@@ -4735,6 +5140,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         after_floor=cell.after_floor,
         days_off=cell.days_off,
         by_high=None if cell.by_high is None else (cell.by_high.high, cell.by_high.lower),
+        cold=cell.cold,
     )
     if lines is not None:
         why = Why(base=why.base, reasons=lines.reasons)

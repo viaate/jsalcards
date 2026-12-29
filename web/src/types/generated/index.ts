@@ -1637,6 +1637,7 @@ export type Base =
   | SimilarDaysBase
   | PooledBase
   | ClassBase
+  | ColdStartBase
   | StateRecordBase
   | DaysOffBase
   | AfterHighBase;
@@ -1693,6 +1694,43 @@ export interface ColdReason {
   readonly kind: 'cold';
   readonly points: Points;
   readonly feels_like: Fahrenheit;
+}
+
+/**
+ * An extreme cold warning day (``config/predict.yaml`` ``cold_start``; docs/predict.md, "Where
+ * an extreme cold warning day starts"): its chance is about ``points`` in 100, and ``rests``
+ * names what stands behind it. Named by the day's own ``alert`` or ``weather``: ``cold``, or the
+ * stronger alert that is out for the day beside the cold warning, whose own chance is lower.
+ * A kind of its own, so a reader that does not know it shows the chance with no words for
+ * it.
+ */
+export interface ColdStartBase {
+  readonly kind: 'cold_start';
+  readonly points: Percent;
+  /**
+   * What the start rests on. three_states: the place gets few such days, and the start is what
+   * schools in Illinois, Ohio and Missouri did on theirs. between: it gets more, and nobody has
+   * counted how often schools close there on such days. often: it gets many, and the start is what
+   * schools in North Dakota did. own: the district is in North Dakota, and the start is its own
+   * state's. winter: the state's start was set by hand after this winter's own days.
+   */
+  readonly rests: 'three_states' | 'between' | 'often' | 'own' | 'winter';
+  /** The district had no school on the school day before, which raises the start. */
+  readonly after?: boolean;
+  readonly alert?: AlertKind | null;
+  /**
+   * Why the start does not count in full: the morning's forecast is not cold enough for all of it
+   * (part) or for any of it (none), or no forecast of the morning was read (unread). Absent: it
+   * counts in full.
+   */
+  readonly felt?: 'part' | 'none' | 'unread' | null;
+  /**
+   * The extreme cold warning days in a row just before this one on which the district is known to
+   * have had school (9: 9 or more), which lower the start. Absent: a first such day, or it is not
+   * known. Never with after.
+   */
+  readonly run?: number | null;
+  readonly weather?: CountedWeather | null;
 }
 
 /**

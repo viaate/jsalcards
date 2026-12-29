@@ -76,9 +76,12 @@ from typing import Final, Literal
 import numpy as np
 import numpy.typing as npt
 
+from snowlight.predict.cold_start import ColdNote, hand_shift
+from snowlight.predict.cold_start import Line as ColdLine
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.exposure import CLASSES, Exposure, Tally
 from snowlight.predict.forecast_adjust import AdjustSettings, Climate
+from snowlight.predict.geography import STATE_BY_FIPS
 from snowlight.predict.pool import level_supported
 
 type Floats = npt.NDArray[np.float64]
@@ -87,6 +90,8 @@ type Standing = Literal["usual", "more", "fewer"]
 type LabelKind = Literal["no_school", "delayed", "unnamed"]
 type RampRule = Literal["capped_storms", "off"]
 
+COLD: Final = "cold"
+"""The class of an extreme cold or wind chill warning."""
 CHAIN: Final = "chain"
 """A situation ``live_score.classes`` leaves on the served chain."""
 EARLIER_READERS: Final = ("no_alert", "trial")
@@ -239,6 +244,15 @@ class AnchorSettings:
     between them are one storm."""
     date_cap: Mapping[str, float]
     """Each class's ``supply.<class>.max_date_share``, read as the most one storm may hold."""
+    cold: ColdLine | None = None
+    """Where a cold warning day starts (:mod:`snowlight.predict.cold_start`), in the place of its
+    class level: ``cold_start``, on top of the registered block (:func:`with_cold_start`)."""
+    cold_grid: tuple[float, float, int] | None = None
+    """With ``cold``: its own grid of ``alpha``, as its line reaches higher than ``grid``."""
+
+    def grid_of(self, key: str) -> tuple[float, float, int]:
+        """A class's grid of ``alpha``."""
+        return self.cold_grid if key == COLD and self.cold_grid is not None else self.grid
 
     @classmethod
     def of(cls, config: PredictConfig) -> "AnchorSettings":
@@ -306,6 +320,21 @@ class AnchorSettings:
             storm_gap=storm_gap,
             date_cap=date_cap,
         )
+
+
+def with_cold_start(settings: AnchorSettings, line: ColdLine | None) -> AnchorSettings:
+    """``settings`` with the cold class on ``line`` (``None``: as they are): its start is the rare
+    place's first day, with the line's own spread and grid. Every other class is untouched."""
+    if line is None:
+        return settings
+    found = line.settings
+    start = Prior(found.rare.first, line.base, found.alpha_sd)
+    return replace(
+        settings,
+        priors={**settings.priors, COLD: start},
+        cold=line,
+        cold_grid=found.alpha_grid,
+    )
 
 
 def _priors(block: Mapping[str, object], name: str) -> dict[str, Prior]:
@@ -422,6 +451,10 @@ class LiveRow:
     lists hides fewer closings than one list's sensitivity says, if their misses are
     independent; the trials cannot tell, since they condition on a list having named the
     district). Counted for the private report (:attr:`ClassFit.multi_list`)."""
+    cold: ColdNote | None = None
+    """On a cold warning day: what it was served with (:mod:`snowlight.predict.cold_days`). With
+    :attr:`AnchorSettings.cold`, only a true first day on which the start counted in full says
+    anything of where such a day starts."""
 
     @property
     def market_day(self) -> tuple[date, str]:
@@ -994,7 +1027,7 @@ def fit_class(  # noqa: PLR0913 - the class, its rows, their lookups and the ram
     delayed = sum(1 for row in used if row.label == "delayed")
     unnamed = len(used) - closed - delayed
     nodes = _nodes(settings.nodes)
-    lo, hi, count = settings.grid
+    lo, hi, count = settings.grid_of(key)
     alpha = np.linspace(lo, hi, count)
     step = float(alpha[1] - alpha[0])
     clusters = _clusters(used, offset_of, s_of, step)
@@ -1360,7 +1393,7 @@ def said_standing(claimed: npt.NDArray[np.int8], p: Floats, level: Floats) -> np
     alerts: under it; "fewer": over it), so "so it closes on a smaller share of them" is true of
     the number shown; else usual."""
     shown = np.round(p * 100)
-    usual = np.round(level * 100)[None, :]
+    usual = np.round(np.atleast_2d(level) * 100)
     more = (claimed == STANDINGS.index("more")) & (shown < usual)
     fewer = (claimed == STANDINGS.index("fewer")) & (shown > usual)
     return np.where(
@@ -1375,6 +1408,14 @@ class Unit:
     leaid: str | None
     county: str | None
     region: str | None
+
+    @property
+    def state(self) -> str | None:
+        """Its state in lower case, by its district's number or its county's (``None``: outside
+        the contiguous 48, and the districts of the Bureau of Indian Education)."""
+        named = self.leaid if self.leaid is not None else self.county
+        found = None if named is None else STATE_BY_FIPS.get(named[:2])
+        return None if found is None else found.lower()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1404,6 +1445,10 @@ class Pull:
     counted: Mapping[str, float] = field(default_factory=dict)
     """The national figures the clauses were judged on (:meth:`OnTop.counted`), where something
     is served on top of the levels (empty: nothing is)."""
+
+    def with_stages(self, district: Floats | None, national: Floats | None) -> "Pull":
+        """The same with these chances at its two stages."""
+        return replace(self, district_stage=district, national_stage=national)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1507,6 +1552,12 @@ class UnitRates:
     """Each class's served alpha (after any shrink)."""
     shrunk_clauses: tuple[str, ...] = ()
     """The clauses that made the shrink act (empty: none)."""
+    lined: npt.NDArray[np.bool_] | None = None
+    """With :attr:`AnchorSettings.cold`: the units whose cold days start on the line (the others'
+    are at their class level, or their state's record's)."""
+    before: "UnitRates | None" = None
+    """With it, the same units' rates without the line (:meth:`Anchor.without_line`), as serving
+    works them out beside it (``None``: not worked out, or no line)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1552,9 +1603,26 @@ class Anchor:
                 if borrowed or abs(moved) <= STANDING_ODDS
                 else STANDINGS.index("more" if moved < 0 else "fewer")
             )
+        if self.settings.cold is not None:
+            j = CLASSES.index(COLD)
+            offsets[j], lined = self._cold_offset(unit, offsets[j], days)
+            standing[j] = 0 if lined else standing[j]
         return tuple(offsets), tuple(standing), days
 
-    def rates(
+    def _cold_offset(
+        self, unit: Unit, moved: float, days: tuple[float, ...] | None
+    ) -> tuple[float, bool]:
+        """A unit's offset on the cold class under :attr:`AnchorSettings.cold`, and whether its
+        days start on the line. A district whose state's own record serves its cold days, and a
+        unit whose cold days a winter are not known, keep the class level they had (``moved``
+        from it): the line says nothing of them."""
+        line = self.settings.cold
+        assert line is not None  # noqa: S101
+        if days is None or (unit.leaid is not None and line.keeps_record(unit.state)):
+            return line.usual_at + moved - line.base, False
+        return line.first(days[CLASSES.index(COLD)], unit.state) - line.base, True
+
+    def rates(  # noqa: PLR0915 - the shrink, the guard and the lined units
         self,
         units: Sequence[Unit],
         *,
@@ -1578,6 +1646,8 @@ class Anchor:
         offsets = np.zeros((count, len(CLASSES)))
         deltas = np.zeros((count, len(CLASSES)))
         claimed = np.zeros((count, len(CLASSES)), dtype=np.int8)
+        line = self.settings.cold
+        lined = np.zeros(count, dtype=np.bool_)
         days = np.zeros((count, len(CLASSES)))
         known = np.zeros(count, dtype=np.bool_)
         for i, unit in enumerate(units):
@@ -1588,6 +1658,11 @@ class Anchor:
             if f is not None:
                 days[i] = f
                 known[i] = True
+                lined[i] = line is not None and not (
+                    unit.leaid is not None and line.keeps_record(unit.state)
+                )
+        if line is not None:
+            offsets[:, CLASSES.index(COLD)] += self._by_hand(units, offsets, lined)
         mask = known if pull is None else (known & pull)
         rules = self.settings.plausibility
 
@@ -1603,10 +1678,21 @@ class Anchor:
                 level[j] = float(fit.level(0.0, alpha))
             return p, level
 
+        def base(p: Floats, level: Floats) -> Floats:
+            """What the pull moves each unit toward: the class levels, and on the cold line the
+            unit's own start (so only the limit a winter lowers it, and nothing raises it) or,
+            off it, the class level it had."""
+            if line is None:
+                return level
+            j = CLASSES.index(COLD)
+            found = np.repeat(level[None, :], count, axis=0)
+            found[:, j] = np.where(lined, p[:, j], self._cold_before(line))
+            return found
+
         p, level = at({})
         raw = p.copy()
         before = implied_summary(p if grid is None else grid.round(p), days, mask)
-        result = plausibility_pull(p, level, days, known, mask, rules, grid, on_top)
+        result = plausibility_pull(p, base(p, level), days, known, mask, rules, grid, on_top)
         shrunk: dict[str, float] = {}
         shrunk_clauses = result.failing
         if result.failing:
@@ -1620,7 +1706,9 @@ class Anchor:
                 shrunk = dict.fromkeys(named, w)
                 p, level = at(shrunk)
                 raw = p.copy()
-                result = plausibility_pull(p, level, days, known, mask, rules, grid, on_top)
+                result = plausibility_pull(
+                    p, base(p, level), days, known, mask, rules, grid, on_top
+                )
                 if not result.failing:
                     break
         alphas = tuple(
@@ -1633,20 +1721,99 @@ class Anchor:
         return UnitRates(
             p=p,
             q=tuple(self.fits[k].q for k in CLASSES),
-            standing=said_standing(claimed, p, level),
+            standing=said_standing(claimed, p, base(raw, level)),
             plausible=Plausible(
                 before=before,
                 after=implied_summary(p, days, mask),
                 pull=result,
                 shrunk=shrunk,
-                levels={k: float(level[j]) for j, k in enumerate(CLASSES)},
+                levels={
+                    k: float(level[j]) if line is None or k != COLD else self._cold_before(line)
+                    for j, k in enumerate(CLASSES)
+                },
             ),
             raw=raw,
             offsets=offsets,
             deltas=deltas,
             alpha=alphas,
             shrunk_clauses=shrunk_clauses if shrunk else (),
+            lined=lined if line is not None else None,
         )
+
+    def _cold_before(self, line: ColdLine) -> float:
+        """The cold class's level at the usual place as it was before the line, moved as the live
+        days moved it: what a unit off the line is served from."""
+        return float(self.fits[COLD].level(line.usual_at - line.base))
+
+    def without_line(self) -> "Anchor":
+        """The anchor as if every unit's cold days were at the class level again, moved as far on
+        the log-odds as the live days moved the line (itself, without one)."""
+        line = self.settings.cold
+        if line is None:
+            return self
+        moved = line.usual_at - line.base
+        fit = self.fits[COLD]
+        start = replace(fit.prior, alpha_mean=fit.prior.alpha_mean + moved)
+        settings = replace(
+            self.settings, priors={**self.settings.priors, COLD: start}, cold=None, cold_grid=None
+        )
+        found = replace(fit, alpha=fit.alpha + moved, prior=start)
+        return replace(self, settings=settings, fits={**self.fits, COLD: found})
+
+    def at_class_levels(self, rates: UnitRates) -> "tuple[Anchor, UnitRates]":
+        """The anchor and its rates with the cold class's columns as they would be without the line
+        (:attr:`UnitRates.before`), which is what the standing file says of the class
+        (:mod:`snowlight.predict.standing`): the days that start on the line have a base of their
+        own and read no step of it."""
+        before = rates.before
+        if before is None:
+            return self, rates
+        j = CLASSES.index(COLD)
+
+        def with_cold(mine: Floats | None, theirs: Floats | None) -> Floats | None:
+            if mine is None or theirs is None:
+                return None
+            found = mine.copy()
+            found[:, j] = theirs[:, j]
+            return found
+
+        p = with_cold(rates.p, before.p)
+        assert p is not None  # noqa: S101
+        raw = with_cold(rates.raw, before.raw)
+        offsets = with_cold(rates.offsets, before.offsets)
+        alpha = (*rates.alpha[:j], before.alpha[j], *rates.alpha[j + 1 :])
+        mine, theirs = rates.plausible, before.plausible
+        pull = mine.pull.with_stages(
+            with_cold(mine.pull.district_stage, theirs.pull.district_stage),
+            with_cold(mine.pull.national_stage, theirs.pull.national_stage),
+        )
+        return self.without_line(), replace(
+            rates,
+            p=p,
+            raw=raw,
+            offsets=offsets,
+            alpha=alpha,
+            plausible=replace(mine, pull=pull),
+        )
+
+    def _by_hand(
+        self, units: Sequence[Unit], offsets: Floats, lined: npt.NDArray[np.bool_]
+    ) -> Floats:
+        """The step each unit's cold start takes for a state set by hand (``cold_start.by_hand``):
+        one for all of the state's units, which puts the mean of its districts at the number."""
+        steps = np.zeros(len(units))
+        line = self.settings.cold
+        if line is None or not line.settings.by_hand:
+            return steps
+        fit = self.fits[COLD]
+        at = fit.alpha + offsets[:, CLASSES.index(COLD)]
+        states = [unit.state for unit in units]
+        for state, wanted in line.settings.by_hand.items():
+            mine = np.array([s == state for s in states], dtype=np.bool_) & lined
+            district = np.array([unit.leaid is not None for unit in units], dtype=np.bool_)
+            if (mine & district).any():
+                steps[mine] = hand_shift(at[mine & district].tolist(), wanted, fit.tau)
+        return steps
 
     def summary(self) -> dict[str, object]:
         """The private report (``anchor.json``)."""
@@ -1845,9 +2012,11 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
        the national clauses of steps 3 are judged on the published chances throughout, with
        what serving puts ``on_top`` of them (:class:`OnTop`), so they still hold as served.
 
+    ``level`` is one row for every unit, or a row for each.
+
     A national clause the class levels themselves fail is left to the caller
     (:meth:`Anchor.rates` shrinks the class toward its prior)."""
-    base = logit(level)[None, :]
+    base = np.atleast_2d(logit(level))
     own = logit(p) - base
     step = rules.step
     count = round(1.0 / step)
@@ -1858,7 +2027,8 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
     total = (p * days).sum(axis=1)
     over = np.flatnonzero(guard & (total > limit))
     if over.size:
-        tried = sigmoid(base[:, None, :] + steps[None, :, None] * own[over][:, None, :])
+        mine = base if base.shape[0] == 1 else base[over]
+        tried = sigmoid(mine[:, None, :] + steps[None, :, None] * own[over][:, None, :])
         implied = (tried * days[over][:, None, :]).sum(axis=2)
         passing = implied <= limit
         reached = passing.any(axis=1)
@@ -1906,6 +2076,14 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
     )
 
 
+def _teaches(row: LiveRow, line: ColdLine | None) -> bool:
+    """Whether a live cold warning day teaches its class: every one without the line."""
+    if line is None:
+        return True
+    note = row.cold
+    return note is not None and line.teaches(first=note.first, feels=note.feels)
+
+
 def fit(
     settings: AnchorSettings,
     exposure: Exposure,
@@ -1931,12 +2109,21 @@ def fit(
         rows = [
             row
             for row in labels.rows
-            if settings.class_of.get(row.weather) == klass and row.day >= settings.fit_from
+            if settings.class_of.get(row.weather) == klass
+            and row.day >= settings.fit_from
+            and (klass != COLD or _teaches(row, settings.cold))
         ]
 
-        def offset_of(leaid: str, j: int = j) -> float:
+        def offset_of(leaid: str, j: int = j, klass: str = klass) -> float:
             county, region = places.get(leaid, (None, None))
-            return stub.offsets(Unit(leaid, county, region))[0][j]
+            unit = Unit(leaid, county, region)
+            if klass == COLD and settings.cold is not None:
+                # Every district's day teaches the line at its own place on it, one of a state
+                # that is served from its record too.
+                days = exposure.of(leaid, county)[0]
+                if days is not None:
+                    return settings.cold.first(days[j], unit.state) - settings.cold.base
+            return stub.offsets(unit)[0][j]
 
         fits[klass] = (
             ramped(klass, rows, offset_of, labels.trials, settings)

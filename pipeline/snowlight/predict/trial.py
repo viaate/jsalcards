@@ -75,6 +75,9 @@ STATE_RECORD: Final = "state_record"
 AFTER_HIGH: Final = "after_high"
 """A base from the forecast high of a day after a closing (``model.day_after_high``): an alert
 day held up by it where it names an alert or a weather."""
+COLD_START: Final = "cold_start"
+"""The base of a cold warning day that starts by ``config/predict.yaml`` ``cold_start``: a day of
+its class as it was on the class's level, so C applies to it as before (it reads its own A)."""
 EVENING_UTC: Final = time(3, 0)
 MORNING_UTC: Final = time(11, 0)
 JULY: Final = 7
@@ -480,7 +483,7 @@ def alert_base(kind: str | None, weather: str | None, alert: str | None) -> bool
     which names the alert or the weather. A state's record of the day after names neither, and so
     does a day after a closing that follows its forecast high: that day has no alert class. An
     alert day either holds up names its own."""
-    return kind == "class" or (
+    return kind in {"class", COLD_START} or (
         kind in {STATE_RECORD, AFTER_HIGH} and (weather or alert) is not None
     )
 

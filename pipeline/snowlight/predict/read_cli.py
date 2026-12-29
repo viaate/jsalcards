@@ -177,7 +177,7 @@ PUBLISHED_MARK: Final = "published.json"
 are never labeled again nor dropped from a rewritten audit."""
 
 
-def read_once(run: ReadLabelsRun) -> int:
+def read_once(run: ReadLabelsRun) -> int:  # noqa: PLR0912
     """One run: label the new days, then publish the audit when a day was added (or the host
     holds none). 0 done, 1 an error (the record and the host as they were; days already
     written stay, frozen). A host audit that does not read is an error: nothing is labeled
@@ -258,6 +258,8 @@ def read_once(run: ReadLabelsRun) -> int:
             f"{live_read.ReadRule.of(run.config).recent_days} days before (they read with no "
             "second list: condition 4)"
         )
+    for line in cold_notes_lines(run):
+        _out(f"predict read-labels: {line}")
     # The private report comes after the public audit, so a run the step's time limit cuts
     # off in the report has still published the days it labeled.
     if not _publish(run, key, held, audit) or (report := _report(run, audit, lists_now)) is None:
@@ -601,6 +603,49 @@ def _after_gap(lit: Mapping[str, datetime], slots: Mapping[datetime, Any]) -> bo
     start = moment.replace(minute=moment.minute // 30 * 30, second=0, microsecond=0)
     begin = start - timedelta(minutes=GAP_MINUTES)
     return not any(begin <= when < start and source in slot.reads for when, slot in slots.items())
+
+
+COLD_NOTE_DAYS: Final = 14
+"""How many of the last labeled days are looked at for a cold warning day with no note yet."""
+
+
+def cold_notes_lines(run: ReadLabelsRun) -> Iterator[str]:
+    """Keep what each labeled extreme cold warning day was served with beside its rows
+    (:mod:`snowlight.predict.cold_notes`), from the frozen record: the evening before's row (9:30
+    PM), else the morning's. Only with ``cold_start`` on. It never raises: a day it cannot keep
+    teaches nothing of where such a day starts."""
+    from snowlight.predict import cold_notes, frozen  # noqa: PLC0415
+    from snowlight.predict.cold_start import ColdNote  # noqa: PLC0415
+    from snowlight.predict.situations import WeatherClass  # noqa: PLC0415
+
+    found = run.config.cold_start
+    if found is None or found.serve != "on" or run.frozen is None:
+        return
+    cold = int(WeatherClass.COLD)
+    try:
+        for day in sorted(live_read.labeled_days(run.folder))[-COLD_NOTE_DAYS:]:
+            if cold_notes.note_path(run.folder, day).is_file():
+                continue
+            read = live_read.read_day(run.folder, day)
+            wanted = {row.district for row in read.rows if row.weather == cold} if read else set()
+            if not wanted:
+                continue
+            kept = frozen.rows(day, day, run.frozen).get(day)
+            notes: dict[str, ColdNote] = {}
+            for row in kept.rows if kept is not None else ():
+                if row.leaid not in wanted or row.cold is None or not row.served:
+                    continue
+                if row.freeze == "d1_2130" or row.leaid not in notes:
+                    notes[row.leaid] = row.cold
+            if kept is not None:
+                cold_notes.write_notes(run.folder, day, notes)
+            first = sum(note.first for note in notes.values())
+            yield (
+                f"cold start: {day.isoformat()}: {len(wanted)} districts read on a cold warning "
+                f"day, {len(notes)} with what they were served, {first} on a first day"
+            )
+    except Exception as error:  # the labels never wait for it
+        yield f"cold start: {type(error).__name__}: no more days are kept this run"
 
 
 def _served(folder: Path | None, day: date) -> frozenset[str]:

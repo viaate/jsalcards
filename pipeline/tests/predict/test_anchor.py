@@ -34,6 +34,7 @@ from predict import world
 from snowlight.predict import anchor as an
 from snowlight.predict import anchor_labels, exposure, live_read
 from snowlight.predict.anchor_labels import read_labels, serving_anchor
+from snowlight.predict.cold_start import line_of
 from snowlight.predict.config import CONFIG_PATH, LearnSettings, PredictConfig
 from snowlight.predict.exposure import CLASSES, Exposure, Tally
 from snowlight.predict.forecast_adjust import ROUNDED
@@ -691,8 +692,16 @@ def test_with_no_label_the_committed_exposure_holds_some_districts_and_does_not_
     found = anchor.rates(units).plausible
     assert found.passes
     assert (found.pull.pulled, found.pull.capped, dict(found.shrunk)) == (0, 89, {})
-    assert most == 100
+    assert most == 120
     assert not found.warns(most)
+    # Cold days that start at 80% where they are rare bring some more to the limit, still under the
+    # registered count.
+    line = line_of(PredictConfig.load(), anchor.exposure.f_ref["cold"])
+    cold = an.fit(an.with_cold_start(SETTINGS, line), anchor.exposure, an.NO_LABELS, {})
+    held = cold.rates(units).plausible
+    assert held.passes
+    assert (held.pull.pulled, held.pull.capped, dict(held.shrunk)) == (0, 97, {})
+    assert not held.warns(most)
     assert found.warns(88)  # more held than allowed: said
     assert replace(found, shrunk={"advisory": 0.5}).warns(most)  # a class shrunk: said
     assert replace(found, pull=replace(found.pull, failing=("advisory_mean",))).warns(most)

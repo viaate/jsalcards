@@ -44,6 +44,7 @@ from snowlight.output import write_bytes_atomic
 from snowlight.predict import alert_levels, trial_guard
 from snowlight.predict.alerts_live import LiveEvent
 from snowlight.predict.calendar import is_school_day
+from snowlight.predict.cold_start import NO_COLD, Before, ColdBefore, ColdDay, ColdNote
 from snowlight.predict.config import PIPELINE_ROOT
 from snowlight.predict.exposure import CLASS_OF_WEATHER, CLASSES
 from snowlight.predict.forecast_adjust import AdjustSettings
@@ -68,6 +69,7 @@ from snowlight.predict.why import ALERT_KIND, DAYS_OFF_STORM
 from snowlight.schemas.predictions import (
     AfterHighBase,
     ClassBase,
+    ColdStartBase,
     DaysOffBase,
     Forecast,
     PredictionsFile,
@@ -131,6 +133,10 @@ ROW_KEYS: Final[Mapping[str, str]] = {
     "read; only on a day right after a winter closing served by it",
     "o": "the exposure offset of the district in its class (log odds)",
     "rs": "the reasons shown: [kind, points] each",
+    "cd": "an extreme cold warning day with cold_start on: [1 on a true first day else 0, the days "
+    "of its run with school held, 1 after a day with no school else 0, the feel at 7 AM it was "
+    "served with (null: none read), where the day started before that feel (null: its state's "
+    "record serves it)]",
     "sa": "1 when the district said school is on",
     "fr": "the forecast adjustment's read: none, read or kept (or before, in older rows: until "
     "the change of Dec 21, 2026 a class day waited for its 9 PM snapshot); "
@@ -473,6 +479,10 @@ class PassInputs:
     """Stage 3: A's own day of each cell of the file that took the trial's step, as the pass made
     it before the step (empty while switch.json says A): each row's A fields are read from here,
     never from the day shown."""
+    cold: ColdBefore = NO_COLD
+    """What came before each extreme cold warning day and how cold its morning is forecast to
+    feel, as the pass served it (:mod:`snowlight.predict.cold_days`); read only where the model
+    holds the cold starts."""
 
 
 class EsArms(Protocol):
@@ -748,6 +758,21 @@ def _terms_read(value: object) -> Mapping[str, Any] | None:
     }
 
 
+def _cold_fields(
+    inputs: PassInputs, model: ServeModel, cell: tuple[int, int], day: date
+) -> tuple[ColdDay | None, list[object]]:
+    """An extreme cold warning day as the pass started it (``None``: its state's record serves it,
+    or nothing is known of the place), and its row's ``cd``."""
+    starts, cold = model.cold, inputs.cold
+    assert starts is not None  # noqa: S101 - asked only where the model holds them
+    closed = cell[0] in inputs.after.get(day, frozenset())
+    kind = Before(closed=True, first=False) if closed else cold.districts.get(cell, Before())
+    feels = cold.feels.get(cell)
+    found = starts.day(cell[0], kind, feels)
+    start = None if found is None else _r(found.start)
+    return found, [int(kind.first), kind.went, int(closed), feels, start]
+
+
 def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, each where it applies
     inputs: PassInputs,
     i: int,
@@ -790,6 +815,13 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
     if hidden is not None:
         row["why"] = hidden
     weather = WeatherClass(int(inputs.classes[i, d]))
+    started: ColdDay | None = None
+    if model.cold is not None and (
+        weather is WeatherClass.COLD or isinstance(item.why.base, ColdStartBase)
+    ):
+        started, row["cd"] = _cold_fields(inputs, model, (i, d), day)
+        if getattr(item.why.base, "weather", None) == "advisory":
+            weather = WeatherClass.ADVISORY  # the winter advisory beside the cold gave the chance
     # A day served from a state's record of the day after is one, by the record's calendar; an
     # alert day served from a state's record is a later day as its base says; an alert day at the
     # day after's floor is its class's day, after a day off as the site's calendar says. A day
@@ -810,6 +842,13 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
         else None
     )
     p_raw, q_raw = _unrounded(model, i, k, item, detail, kinds) if regular else (None, None)
+    if regular and isinstance(base, ColdStartBase) and "said_open" not in kinds:
+        # A cold start's own share (:meth:`ColdDay.level`), not its class's rate at the place.
+        p_raw, q_raw = (
+            (None, None)
+            if started is None
+            else (started.level, (1.0 - item.p_no_school) * started.q_rate)
+        )
     klass = CLASS_OF_WEATHER.get(int(weather), "none")
     row.update(p=item.p_no_school, q=item.p_delay, pr=_r(p_raw), qr=_r(q_raw))
     row.update(sit=situation.key, c=klass, ak=ALERT_KIND.get(weather), b=item.why.base.kind)
@@ -1576,6 +1615,9 @@ class FrozenRow:
     high: int | None = None
     """The forecast high a day right after a winter closing follows (base ``after_high``); ``None``
     on any other day, and where it was not read."""
+    cold: ColdNote | None = None
+    """On an extreme cold warning day served with ``cold_start`` on: whether it was a true first
+    day, its feel, and where it started (``cd``), with the chance as published."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1645,7 +1687,21 @@ def _make_row(header: Mapping[str, Any], row: Mapping[str, Any]) -> FrozenRow:
         heights=row.get("h") == 1,
         watch=row.get("wa"),
         variants=dict(row.get("v") or {}),
+        cold=_cold_read(row.get("cd"), row.get("p")),
         switch=dict(header.get("switch") or {}),
+    )
+
+
+def _cold_read(value: object, said: object) -> ColdNote | None:
+    """A row's ``cd``, with ``said`` its chance as published; ``None`` where it has none."""
+    if not isinstance(value, list) or len(value) != 5:  # noqa: PLR2004 - its five fields
+        return None
+    first, _held, _closed, feels, start = value
+    return ColdNote(
+        first=first == 1,
+        feels=None if feels is None else int(feels),
+        start=_float(start),
+        said=_float(said),
     )
 
 

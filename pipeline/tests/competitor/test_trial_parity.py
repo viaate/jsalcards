@@ -346,7 +346,8 @@ def test_a_state_record_s_alert_day_is_an_alert_day_for_c_and_its_day_after_is_n
     # trial's step; its record of the day after a closing names neither and is no alert day. So
     # is each read where the record is lent to another state (model.day_after_lent on): an alert
     # day at its floor, and its day after. A day by its forecast high (model.day_after_high) is
-    # read alike: the alert day it holds up is one, the day after with no alert is none.
+    # read alike: the alert day it holds up is one, the day after with no alert is none. An extreme
+    # cold warning day that starts by cold_start is one too, by itself or beside a stronger alert.
     for base, warning in (
         ({"kind": "state_record", "points": 39, "state": "MO", "weather": "advisory"}, 0.0),
         (
@@ -372,6 +373,14 @@ def test_a_state_record_s_alert_day_is_an_alert_day_for_c_and_its_day_after_is_n
         ),
         ({"kind": "after_high", "points": 49, "high": 25, "weather": "advisory"}, 0.0),
         ({"kind": "after_high", "points": 49, "high": 25, "alert": "winter_storm_warning"}, 1.0),
+        ({"kind": "cold_start", "points": 80, "rests": "three_states", "weather": "cold"}, 0.0),
+        (
+            {
+                "kind": "cold_start", "points": 80, "rests": "three_states",
+                "alert": "winter_storm_warning",
+            },
+            1.0,
+        ),
     ):  # fmt: skip
         lined = _predictions(p_no_school=0.70)
         entry = lined["districts"][0]["days"][0]
@@ -861,11 +870,45 @@ def test_a_c_file_from_before_dec_22_reads_its_a_as_the_a_it_was_made_on() -> No
     world, pair, found, inputs, cycle = _base()
     made = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
     body = json.loads(trial_issue.to_bytes(made))
-    assert body["columns"][-1] == "a_read"
-    old = {
-        **body,
-        "columns": body["columns"][:-1],
-        "districts": [row[:-1] for row in body["districts"]],
-    }
+    assert body["columns"][-2:] == ["a_read", "class"]
+
+    def without(last: int) -> dict[str, Any]:
+        rows = [row[:-last] for row in body["districts"]]
+        return {**body, "columns": body["columns"][:-last], "districts": rows}
+
+    old = without(2)
     assert old["columns"] == list(trial_issue.FIRST_COLUMNS)
-    assert trial_issue.from_bytes(json.dumps(old).encode()).rows == made.rows
+    bare = tuple(replace(row, klass="") for row in made.rows)
+    assert trial_issue.from_bytes(json.dumps(old).encode()).rows == bare
+    # One made after it and before the rows said their class: the A that C read, and no class.
+    later = without(1)
+    assert later["columns"] == list(trial_issue.READ_COLUMNS)
+    read = trial_issue.from_bytes(json.dumps(later).encode())
+    assert read.has_reads
+    assert read.rows == bare
+    # Stored again as it was read, it reads the same.
+    assert trial_issue.from_bytes(trial_issue.to_bytes(read)) == read
+    assert trial_issue.from_bytes(json.dumps(body).encode()).rows == made.rows
+
+
+def test_a_c_file_s_row_says_the_class_of_the_day_s_alert() -> None:
+    def of(warning: bool = False, **base: object) -> str:
+        return trial_issue.class_of({"why": {"base": base}}, warning=warning)
+
+    assert of(kind="class", alert="winter_weather_advisory", weather="advisory") == "advisory"
+    assert of(kind="class", alert="winter_storm_warning", weather="snow_warning", warning=True) == (
+        "warning"
+    )
+    assert of(kind="class", alert=None, weather="cold") == "cold"
+    assert of(kind="class", alert="extreme_cold_warning", weather=None) == "cold"
+    # Missouri's own record names the weather too, and a day that starts by the cold start is one
+    # with a stronger alert out beside it.
+    assert of(kind="state_record", alert=None, weather="cold") == "cold"
+    assert of(kind="cold_start", alert="winter_storm_warning", weather=None, warning=True) == "cold"
+    world, pair, found, inputs, cycle = _base()
+    made = trial_issue.c_file(_setup(), pair, found, world.directory, _zips(world), inputs, cycle)
+    body = json.loads(trial_issue.to_bytes(made))
+    body["districts"][0][-1] = "snow"
+    broken = json.dumps(body).encode()
+    with pytest.raises(trial_issue.TrialFileError, match="the class 'snow'"):
+        trial_issue.from_bytes(broken)
