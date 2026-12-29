@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1197 today: 1196 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1199 today: 1198 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -3735,9 +3735,12 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
 
 - *No number of it is typed by hand.* `tools/export-glow.mjs` takes them out of the site's code, into `State/GlowNumbers.swift` for the
   sums and `Map/Glow/numbers.msl` for the shaders. The sums are the site's, held to its answers at every zoom by the golden family
-  `map-glow` (`GlowTests`). The shaders are written again after the site's, and no script can say that two of them draw the same: the
-  tool holds the sha256 of the site's, so that a change there fails `tools/map-check.sh` until someone has looked. It also
-  holds the structs of the shaders to those of the core, field by field.
+  `map-glow` (`GlowTests`), and so is what the core hands each shader. The shaders are written again after the site's, and no script can
+  say that two of them draw the same: the tool holds the sha256 of the site's and of every line they take from elsewhere (`WATCHED`),
+  so that a change there fails `tools/map-check.sh` until someone has looked. It also holds the structs of the shaders to those of
+  the core, field by field. Tried on Dec 29, 2026 with 42 faults planted one at a time, 31 in the site's code and the tool's files and 11 in
+  the app's own sums: nine of the first and seven of the others got past, which the last lines of `WATCHED` and
+  `testTheShadersAreHandedTheSitesNumbers` were then written for, and now none does.
 - *When in a frame.* The engine draws the map in one pass, and inside a pass no other can be opened. But it asks such a layer
   twice: before that pass (`preDraw`), when its command buffer is there with nothing open on it, and inside (`draw`). So the light is
   gathered and spread in passes of the engine's own buffer at the first call and laid on the map at the second. One buffer, so the
@@ -3793,10 +3796,15 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   lit schools to the plain dots' layer; the packing is off it. The programs take 0.6 to 2.8 s the first time. At rest no frame was drawn.
   The app's memory was within 2 MB of the circles' for a storm and 13 to 27 MB under it for the chances; the light's pictures, some 20 MB by
   their size, are the graphics' own and may not be in that count.
+- *What it may cost a phone.* The simulator's graphics times above are too small to be the whole of it. The app's painter alone, run on the same
+  runner's own graphics (a Mac's, shared by virtual machines) at an iPhone 17 Pro's 1206 by 2622 with another camera in every frame, took
+  3.9 to 4.9 ms a frame, the middle one (95 of 100 under 5.2 to 7.3, one of 31), against 0.4 with no light (run 52412633733). At 60 frames
+  a second a frame has 16.7 ms, and at 120, which a moving map asks for, 8.3 for the light and the map together: a phone about as fast as
+  that has room for it at 60 and little at 120. Laying the light a frame already has, as at rest, gathers nothing.
 - *Turned* to the other look and back, put behind another app and back, in a smaller window and back (as a phone that folds), told to give its
   pictures back, set to the circles and back, and with its programs refused: each time the right picture, the last with the circles.
 - *Not proven*: no real iPhone has shown it. The simulator draws 60 frames a second at most and on a computer's graphics, so 120 a second under a
-  finger on a ProMotion iPhone, the warmth and the battery are open, and so is an old iPhone; so is the reading back inside the engine's own pass,
+  finger on a ProMotion iPhone (the first thing to feel for, by the times just above), the warmth and the battery are open, and so is an old iPhone; so is the reading back inside the engine's own pass,
   which only the painter alone has shown.
 
 **The circles, where there is no light.** They are the engine's own, two layers of each style (`lights-halo`, `lights-dot`),

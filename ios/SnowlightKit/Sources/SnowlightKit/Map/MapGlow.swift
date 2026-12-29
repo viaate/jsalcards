@@ -187,8 +187,10 @@ final class MapGlow {
         }.value
     }
 
-    /// No light from now on. The engine is drawing when the painter says it, so the style is changed after.
+    /// No light from now on, also where the programs are still being made. The engine is drawing when the painter says it, so
+    /// the style is changed after.
     private func giveUp() {
+        making?.cancel()
         painter?.works = nil
         stand = Stand.circles
         Task { @MainActor [weak self] in

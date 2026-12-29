@@ -65,6 +65,15 @@ const WATCHED = [
   [TONEMAP, null, null, '762b43d733574e4f2c241c82f94f1a607cd807e6f84899524ef5a0827b2de32c'],
   [LAYER, '  private beginFrame(gl: WebGL2RenderingContext, res: GpuResources): FrameState {', '  private copyUnder(gl: WebGL2RenderingContext, res: GpuResources): WebGLTexture | null {', '5f2d21a233701edae88205ca9208d02b16774801540d7fd84a6b0e53302e5613'],
   [LAYER, '  private drawComposite(', '  private drawDust(gl: WebGL2RenderingContext, args: CustomRenderMethodInput): boolean {', '71ff4ef6ad1504123cebf26477188f53254f6ebb841bd0b7d6a9e832d400cfe1'],
+  // The lines a shader or a draw call takes from elsewhere: the shaders' own sums in curves.ts, the light's strength before it is toned
+  // down, what a look's colors become, where the blend's blur runs, and what the light's pictures hold and how they are read.
+  [CURVES, 'export const BLEND_FLOOR_GLSL = /* glsl */ `', "/** {@link blendFloor}'s gain that shows a knee's light as `peak`, less 2% of the knee, and none at no lift. */", 'a0a6460728ad37a12787c97b0c58cc6634530c6d4556009fe14ec736b4ca4297'],
+  [CURVES, 'export const BLOOM_SOURCE_GLSL = /* glsl */ `', '// --- 8-bit fallback ------------------------------------------------------------', 'd248d800f933325897f7f9c29d9b1264251dd64822dfe1492b066b5a18532883'],
+  [LAYER, '/** Accumulated light multiplier ahead of the tone map. */', 'interface GpuResources {', 'c6e405d51a31d42b12b44df83bb1fe745b4fbd843281667f864b8028765e1423'],
+  [LAYER, 'function blurRegions(', 'export class GlowLayer implements CustomLayerInterface {', 'f46cae84dcff1b29fb0814875d9b8b9c3afa85bcb94dc43eba1798a0e50ada54'],
+  [LAYER, '  setLook(look: GlowLook): void {', '  /** Whether lit schools are drawn as flat glyphs at every zoom (no light). */', 'c27c334365ff936083c28171c42891f64a99d5e2ad1862679fc6d81cce933230'],
+  ['map/glow/region.ts', null, null, '3027afeb6b30a81f22700d79a74c2e4c733159a54e10e102308822d4a94e76ef'],
+  ['map/glow/gl.ts', 'function createColorTexture(', 'export function deleteLightTarget(gl: WebGL2RenderingContext, target: LightTarget): void {', '86ab214ef100be8923d4d07adc68c6c99946153e2dd287f84b04e1371cc70956'],
 ];
 
 /** The app's two looks and the site's themes they are (export-style.mjs, APPEARANCES). */

@@ -34,6 +34,83 @@ final class GlowTests: XCTestCase {
         differences.report("map-glow frames")
     }
 
+    /// The right sums are no light yet: each shader has to be handed them where it reads them, as the site's own draw calls do
+    /// (GlowLayer.ts `setKernelUniforms`, `drawBloom`, `drawBlur`, `drawComposite`, `setDenseUniforms`, `drawGlyphs`).
+    func testTheShadersAreHandedTheSitesNumbers() throws {
+        let differences = Differences()
+        func held(_ own: SIMD4<Float>, _ site: [Double], _ what: String) {
+            differences.compared()
+            for i in 0..<4 where abs(Double(own[i]) - site[i]) > 1e-6 * max(1e-3, abs(site[i])) {
+                differences.note("\(what), number \(i): the site says \(site[i]), the app \(own[i])")
+            }
+        }
+        for (kind, entries) in try cases() where kind == "frame" {
+            func answers(_ name: String) throws -> [Double] {
+                return try numbers(try XCTUnwrap(entries[6].at([name])))
+            }
+            let ratio: Double = try number(entries[3])
+            let zoom: Double = try number(entries[4])
+            let view = GlowView(size: SIMD2(try number(entries[1]), try number(entries[2])), ratio: ratio, zoom: zoom, matrix: flat, center: MapPlace(lat: 40, lon: -90))
+            // As above: the cases with no gray are the day's.
+            let isDay: Bool = entries[5] == .null
+            let look: GlowNumbers.Look = isDay ? GlowNumbers.light : GlowNumbers.dark
+            let frame = GlowFrame(view, look: GlowLook(isDay ? .pale : .dark, .lights))
+            let at: String = "zoom \(zoom), \(ratio) pixels a point"
+            let target: [Double] = try answers("target")
+            let style: [Double] = try answers("style")
+            let light: [Double] = try answers("light")
+            let bloom: [Double] = try answers("bloom")
+            let peaks: [Double] = try answers("peaks")
+
+            held(frame.light.core, [light[0], light[1], light[2], light[5]], "\(at): a light's core")
+            held(frame.light.halo, [light[3], light[4], style[5], 0], "\(at): a light's halo")
+
+            var wide: Double = target[1]
+            var high: Double = target[2]
+            for (i, weight) in bloom.enumerated() {
+                held(frame.halving(i + 1).step, [1 / wide, 1 / high, i == 0 ? 1 : 0, 1], "\(at): halving \(i + 1)")
+                wide = (wide / 2).rounded(.up)
+                high = (high / 2).rounded(.up)
+                // The last step has only its own light, and each one before it is weighed as the next is added to it.
+                held(frame.adding(i + 1).step, [1 / wide, 1 / high, 0, i + 1 == bloom.count ? weight : 1], "\(at): adding \(i + 1)")
+            }
+
+            if entries[6].at(["blur"]) != .null {
+                let blur: [Double] = try answers("blur")
+                let level = frame.size(Int(blur[0]))
+                held(frame.blurring(down: false).step, [1 / Double(level.width), 0, blur[1], blur[2]], "\(at): the blur along")
+                held(frame.blurring(down: false).floor, [1, 1, 1, 0], "\(at): the blur along lifts nothing")
+                held(frame.blurring(down: true).step, [0, 1 / Double(level.height), blur[1], blur[2]], "\(at): the blur down")
+                held(frame.blurring(down: true).floor, [blur[3], blur[4], blur[5], 0], "\(at): the blur down lifts one light alone")
+            }
+
+            let laying: GlowLaying = frame.laying
+            let spread = frame.size(bloom.isEmpty ? 0 : 1)
+            let whole: Double = bloom.count == 1 ? bloom[0] : bloom.isEmpty ? 0 : 1
+            let grain: Double = isDay ? 0 : frame.dense
+            let ink: Double = look.outlineWidth * ratio
+            held(laying.place, [target[3], target[4], (1 - target[3]) / 2, (1 - target[4]) / 2], "\(at): the map's share")
+            held(laying.bloom, [1 / Double(spread.width), 1 / Double(spread.height), whole, style[3]], "\(at): the light spread and sharp")
+            held(laying.dense, [grain, GlowNumbers.denseCap, max(peaks[1], 1e-6), max(peaks[0], 1e-6)], "\(at): the grain")
+            held(laying.gate, [GlowNumbers.denseGate.from, GlowNumbers.denseGate.to, GlowNumbers.denseField.from, GlowNumbers.denseField.to], "\(at): where there is any")
+            held(laying.reach, [peaks[2] / target[1], peaks[2] / target[2], ink, 1 - style[12]], "\(at): how far it looks")
+            held(laying.steps, GlowNumbers.steps + [0], "\(at): the day's steps")
+            held(laying.tones, GlowNumbers.tones + [0], "\(at): their tones")
+            let shown: [SIMD4<Float>] = [laying.color0, laying.color1, laying.color2, laying.color3]
+            let given: [SIMD4<Float>] = [laying.light0, laying.light1, laying.light2, laying.light3]
+            for (i, hex) in look.status.enumerated() {
+                let color: [Double] = [hex >> 16 & 255, hex >> 8 & 255, hex & 255].map { Double($0) / 255 }
+                held(shown[i], color + [1], "\(at): the color of status \(i)")
+                held(given[i], color.map { GlowColor.linear($0) } + [GlowNumbers.peak], "\(at): the light of status \(i)")
+            }
+
+            let mark: Double = style[13] * ratio
+            held(frame.marks.shape, [mark, style[12], max(1.5 * ratio, 0.36 * mark), ink], "\(at): the marks")
+        }
+        differences.report("map-glow shaders")
+    }
+
+
     func testWhereTheBlurRunsIsTheSites() throws {
         let differences = Differences()
         func size(_ value: GoldenValue) throws -> (width: Int, height: Int) {
