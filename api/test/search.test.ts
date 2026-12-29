@@ -143,6 +143,42 @@ describe('the finder', () => {
     assert.equal(pair.match, 'one');
   });
 
+  it('gives both of two schools of one name, though one is listed by its campus', async () => {
+    const asked = 'q=what+is+the+chance+of+school+closing+tomorrow+at+oak+glen+school';
+    const both = await told(asked);
+    assert.deepEqual([both.match, both.match_count], ['several', 2]);
+    assert.match(both.answer, /^2 fit "oak glen school" equally well\. /);
+    assert.match(both.answer, /Oak Glen School in Sunny Valley, CA has no closing/);
+    assert.match(both.answer, /The Oak Glen School - Quenby Campus in Quenby, MI has no closing/);
+    const { match, matches } = await told(`${asked}+quenby+mi`);
+    assert.deepEqual([match, matches[0].id], ['one', 'Z9999905']);
+  });
+
+  it('asks for the campus where the town tells nothing', async () => {
+    const { match_count: count, answer } = await told('q=is+bellmoor+academy+quenby+mi+closed');
+    assert.equal(count, 4);
+    assert.match(answer, /^4 fit .* Bellmoor Academy - South Campus in Quenby, MI; /);
+    assert.match(answer, /\. Ask again with its full name\.$/);
+  });
+
+  it('asks which school is meant where the question names none', async () => {
+    for (const said of ['q=is+school+closed+tomorrow%3F', 'q=chance+of+a+snow+day&state=mi']) {
+      const body = await told(said);
+      assert.deepEqual([body.match, body.matches], ['none', []], said);
+      assert.equal(
+        body.answer,
+        'Which school or district do you mean? Ask again with its name, city and state.',
+      );
+    }
+  });
+
+  it('says back the name alone, and not the question', async () => {
+    const { answer } = await told('q=is+nowhere+middle+closed+tomorrow%3F');
+    assert.match(answer, /^Snowlight found no school or district called "nowhere middle", so /);
+    const slip = await told('q=will+pine+holow+high+school+be+closed+tomorrow');
+    assert.match(slip.answer, /^No school or district is called just "pine holow high school"\. /);
+  });
+
   it('takes a district’s whole name for the district, not for its schools', async () => {
     const { match, matches } = await told('q=Two+Zones+County');
     assert.deepEqual([match, matches[0].id], ['one', '2199990']);

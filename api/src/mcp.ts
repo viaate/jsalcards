@@ -11,7 +11,7 @@
  * never writes to the database, and so no count is shared by all copies.
  */
 import { ask, stateGiven, type Asked } from './ask';
-import { SAID_MOST } from './finder';
+import { TEXT_MOST } from './finder';
 import { HttpError, clientIp, networkOf, readText } from './http';
 import { Unreadable } from './open/answer';
 import { plainName } from './search';
@@ -123,7 +123,7 @@ const TOOLS = [
             'The school or district as the person said it, with its city if known: "Lincoln High School Tacoma"',
           ),
           minLength: 2,
-          maxLength: SAID_MOST,
+          maxLength: TEXT_MOST,
         },
         state: text('US state, two letters or its name. Leave out if not known.'),
       },
@@ -279,7 +279,7 @@ async function callTool(params: Fields, now: number, wait: number | null): Promi
     );
   let answer: Asked;
   try {
-    ({ answer } = await ask(school.trim().slice(0, SAID_MOST + 1), state, now));
+    ({ answer } = await ask(school.trim().slice(0, TEXT_MOST + 1), state, now));
   } catch (error) {
     // A constant word, never what was asked.
     console.error('mcp', error instanceof Unreadable ? error.message : 'failed');

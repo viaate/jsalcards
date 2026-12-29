@@ -25,7 +25,29 @@ takes two letters or the full name, and may be left out.
 - Every word has to belong to the school: its name, its town, its district or its state.
 - A part of a town's name is another town: for "Lincoln Elementary, Chicago" the one in Chicago Heights is `close`.
 - A district's whole name with its kind in it ("Hoover City") is the district, not the schools with those words.
-- Up to 120 letters and 12 words. A longer text finds nothing: cut short, it could lose its town.
+- Up to 120 letters and 12 words, and 200 letters with the question around it. A longer text finds nothing: cut
+  short, it could lose its town.
+
+A whole question works too, in small letters and without marks, with the day anywhere: "what is the chance of
+school closing tomorrow at oak glen school", "oak glen school snow day odds", "is oak glen school closed tomorrow in
+quenby". The question comes off as whole phrases at the two ends (`api/src/question.ts`):
+
+- Names have such words too (Snow, Friday, Open, Will). Where the word next to the name could be its own, the text
+  with it is looked up first, and counts only if a school has the two words side by side.
+- Where nothing fits, small words come off the ends one by one ("yo", "any word on"). One word that is left of a
+  sentence is no name.
+- "School closings" after a name are a district's as well as a school's, so both are looked for.
+- A question that names no school ("is school closed tomorrow", "are any schools closed in Michigan") is `none`, and
+  the answer asks for the name, city and state.
+- Not every wording is known. One that is not finds nothing, and says so.
+
+A school can be listed by its campus or as a part ("The Oak Glen School - Quenby Campus", "... Upper School",
+"... (Annex)"). People leave that out, so it is read without it as well (`api/src/part.ts`):
+
+- "Oak Glen School" with no place said is `several` where another school has just that name.
+- With the town or the state said, it is the one that is there. The school with just the name comes before the
+  campuses of the same name in its own town.
+- Two campuses in one town are `several`, unless the text says which.
 
 `match` says how sure it is:
 
@@ -34,7 +56,7 @@ takes two letters or the full name, and may be left out.
 | `one`     | this is it                                                                                       |
 | `several` | `match_count` of them fit equally well. None is picked: ask which one. `matches` has the first 8 |
 | `close`   | none has just that name; `matches` has what comes nearest                                        |
-| `none`    | nothing                                                                                          |
+| `none`    | nothing, or the text names no school                                                             |
 
 ## The answer
 
@@ -106,8 +128,14 @@ These are from before the work below was bounded. A text is looked up by eight o
 eight words is not read again for a slip, and of the names that can only be close at most 600 are weighed. Measured
 in Node, not in workerd: twelve very common words went from 35 to 2 ms, a common name without a state from 4 to 3.
 
+Reading the question (measured in Node on Dec 29, 2026, the finder alone, all files in memory, 1,500 real names, before
+and after): a question 0.3 ms before and 0.1 after in the middle, 3.3 and 2.5 at the 99th, as it no longer looks for
+its words in 9 files but in 3. A name alone 0.1 ms and 0.1, 1.9 and 2.3. The worst texts we could write (200 letters,
+twelve of the most common words) went from 8 to 12 ms at most to 12 to 17. All the names one text is read as have 28 words together at most
+(`READINGS_MOST`), and 200 schools at most are read without their campus (`PARTS_MOST`).
+
 Cloudflare lets a request go over now and then; look at its own CPU numbers. If too many fail there (error 1102),
-lower `TRIES`, `MISTYPED_WORDS` and `CLOSE_MOST` in `api/src/finder.ts`.
+lower `READINGS_MOST`, `TRIES`, `MISTYPED_WORDS` and `CLOSE_MOST` in `api/src/finder.ts`.
 
 ## The tool server at /mcp
 
@@ -137,7 +165,9 @@ An AI service asks for all its users from a few networks. If its users are refus
 | `web/src/search/said.ts`                      | the rule: how far a text is from a name. The map's search uses it too, for a text it finds nothing for |
 | `web/src/search/filed.ts`, `find-format.ts`   | under which words a name is filed, and the files                                                       |
 | `web/tools/find-files.ts`                     | writes `data/schools/find/<version>/` with each build: 2,066 files, 9.4 MB, about 3 seconds            |
-| `api/src/finder.ts`                           | reads them and picks what fits                                                                         |
+| `api/src/question.ts`                         | takes the question off a name                                                                          |
+| `api/src/part.ts`                             | a name without its campus or part                                                                      |
+| `api/src/finder.ts`                           | reads the files and picks what fits                                                                    |
 | `api/src/ask.ts`                              | the answer                                                                                             |
 | `api/src/search.ts`, `mcp.ts`, `open/find.ts` | the three doors                                                                                        |
 

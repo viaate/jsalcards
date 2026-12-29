@@ -115,6 +115,12 @@ export const SCHOOLS: readonly School[] = [
       ['Z9999901', 'SAINT SOMEWHERE ACADEMY', 'Pine Hollow', 'MI'],
       ['Z9999902', 'Pine Hollow Montessori', 'Pine Hollow', 'MI'],
       ['Z9999903', 'Harbor Light Academy', 'Sunny Valley', 'CA'],
+      ['Z9999904', 'Oak Glen School', 'Sunny Valley', 'CA'],
+      ['Z9999905', 'The Oak Glen School - Quenby Campus', 'Quenby', 'MI'],
+      ['Z9999906', 'Bellmoor Academy - North Campus', 'Quenby', 'MI'],
+      ['Z9999907', 'Bellmoor Academy - South Campus', 'Quenby', 'MI'],
+      ['Z9999908', 'Bellmoor Academy - East Campus', 'Quenby', 'MI'],
+      ['Z9999909', 'Bellmoor Academy - West Campus', 'Quenby', 'MI'],
     ] as const
   ).map(([id, name, city, state]) => ({
     id,

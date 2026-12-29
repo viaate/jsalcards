@@ -11,7 +11,7 @@
  */
 import { schoolPath } from '../../web/src/pages/slug.ts';
 import { ask, stateGiven } from './ask';
-import { SAID_MOST, type Match } from './finder';
+import { SAID_MOST, TEXT_MOST, type Match } from './finder';
 import { Unreadable } from './open/answer';
 import { Reader } from './open/source';
 
@@ -142,8 +142,8 @@ const FRESH = { ...HEADERS, 'Cache-Control': 'public, max-age=60' };
 /** The route: 400 with how to call it for a name too short or a state that is none. */
 export async function search(url: URL, now: number): Promise<Response> {
   // One letter more than is read, so that the finder knows a text that is too long.
-  const asking = (url.searchParams.get('q') ?? '').trim().slice(0, SAID_MOST + 1);
-  // Half a character at the cut is none.
+  const asking = (url.searchParams.get('q') ?? '').trim().slice(0, TEXT_MOST + 1);
+  // What is said back of it. Half a character at the cut is none.
   const query = asking.slice(0, SAID_MOST).replace(/[\ud800-\udbff]$/u, '');
   const given = url.searchParams.get('state');
   const state = stateGiven(given);

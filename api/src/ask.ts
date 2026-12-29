@@ -395,14 +395,21 @@ async function orNull<T>(reading: Promise<T>): Promise<T | null> {
   }
 }
 
-function nothingFound(text: string, state: string | null): string {
+function nothingFound(text: string | null, state: string | null): string {
   const where = state === null ? '' : ` in ${NAME_OF.get(state) ?? state}`;
   if (state !== null && isOutside(state))
     return `Snowlight has no schools${where} yet, so it can't say.`;
+  if (text === null)
+    return 'Which school or district do you mean? Ask again with its name, city and state.';
   return `Snowlight found no school or district called "${text}"${where}, so it can't say if it is closed. Check the spelling, or give the full name with the city and state.`;
 }
 
-function whole(text: string, state: string | null, placed: Placed, matches: Answered[]): string {
+function whole(
+  text: string | null,
+  state: string | null,
+  placed: Placed,
+  matches: Answered[],
+): string {
   const { match, alike } = placed.finding;
   if (match === 'none') return nothingFound(text, state);
   const says = matches.map(({ answer }) => answer);
@@ -412,9 +419,11 @@ function whole(text: string, state: string | null, placed: Placed, matches: Answ
       ? `No school or district is called just "${text}". The closest is: ${says[0]!}`
       : `No school or district is called just "${text}". ${alike} are close: ${placesText(matches, alike)}. Which one do you mean?`;
   const head = `${alike} fit "${text}" equally well. `;
-  return alike <= SENTENCES
-    ? `${head}${says.join(' ')}`
-    : `${head}Which one do you mean? ${placesText(matches, alike)}. Ask again with the city and state.`;
+  if (alike <= SENTENCES) return `${head}${says.join(' ')}`;
+  // Campuses of one school in one town: its place tells none of them from the others.
+  const places = placed.finding.found.slice(0, alike).map(({ entry: e }) => `${e.town} ${e.state}`);
+  const say = new Set(places).size === 1 ? 'its full name' : 'the city and state';
+  return `${head}Which one do you mean? ${placesText(matches, alike)}. Ask again with ${say}.`;
 }
 
 const placesText = (matches: readonly Answered[], alike: number): string =>
@@ -447,8 +456,8 @@ export async function ask(
   const matches = chosen.map((entry) =>
     answered(entry, closings, files[parts.indexOf(partOf(entry.id))], now),
   );
-  // Said back as it was typed, but on one line and without what could close its quotes.
-  const said = text.replace(/["\s]+/gu, ' ').trim();
+  // The name is said back as it was typed, but on one line and without what could close its quotes.
+  const said = finding.name === null ? null : finding.name.replace(/["\s]+/gu, ' ').trim();
   return {
     placed,
     answer: {
