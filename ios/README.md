@@ -4017,7 +4017,9 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
 - *Where it stands*: over the tab bar, in the place of the row and the key, never higher than 12 points under the
   round buttons, and longer words scroll in it (`MapTapTests` holds it on a 375 x 667 phone, the
   iPhone 17 Pro and both screens of the Duo). The map moves up where the light would be under it. A
-  ring marks the light.
+  ring marks the light. The row it covers is taken out of the page while it is open, not hidden alone: it was not in what the app
+  hands VoiceOver, and no finger reached it, but on iOS 26 a UI test still found it there and took it
+  for tappable (run 52434268306; `MapMoveTests`).
 - *It closes* with its button, the two-finger scrub, a tap where no school is, or by leaving the page.
   VoiceOver goes to it as it opens and says its words once they are had, and once more where what is
   known of its day comes after its name; a card that is only renewed says nothing (`MapCard.aloud`).
