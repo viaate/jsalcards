@@ -3847,6 +3847,7 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   of 255 at most in a twentieth of a zoom level; with one school more by 8.0 while fewer than 20 are lit, and by 0.6 past 40. Of 2,000 and 23,379 chances the high ones where they are dim are what
   changed, by 23 and 19 of 255 at most. Closings (6 to 6,251, night and day) and chances by day (40 to 23,379) differ in no number from what they were, in eight views each from
   zoom 2.3 to 9. Half of the places posted over few chances changed by less than 2 or 3 of 255, and none by more than 16; without the hiding it was 11 and 20.
+  One school alone, posted right among high ones, is brighter by up to 21 than it was there and still blue.
 - *A day with few closings, measured* (12, 60, 291 and 1,000 made-up lights in up to four parts of the country, zoom 2.3 to 8.6, against the site's own build and the light as it was; run 52459432911 of
   `side/map-dots-try`, Dec 29, 2026). The painter on the runner's own graphics: for a storm of some 6,000, for 2,000 in one part of the country and for tomorrow's chances (their nights are others since, see above) not one number of
   the picture differs from the light as it was, by night and by day, in 13 views from zoom 2.3 to 8.6; for one school alone by night none by more than 2 of 255. 291 lights took these graphics
