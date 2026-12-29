@@ -23,8 +23,10 @@ import { pushWorker } from './tools/push-worker.ts';
 import { usMask } from './tools/us-mask.ts';
 import { schoolNames } from './tools/school-names.ts';
 import { carriesUnreleased, themes } from './tools/themes.ts';
+import { frontAnswer } from './tools/front-answer.ts';
 import { getRedirect, getRedirectSwitch } from './tools/get-redirect.ts';
 import { pageComments } from './tools/page-comments.ts';
+import { privateStates } from './tools/private-states.ts';
 import { waitlist, waitlistPost, waitlistSettings } from './tools/waitlist.ts';
 import { legalPages } from './tools/legal-pages.ts';
 import { flightsSwitch } from './tools/flights-switch.ts';
@@ -71,6 +73,8 @@ export default defineConfig(({ mode }) => {
   const waitlistOn = waitlistSettings(loadEnv(mode, import.meta.dirname, 'VITE_WAITLIST_'));
   /** The unreleased themes this build may show, by name (tools/themes.ts). */
   const themesPreview = loadEnv(mode, import.meta.dirname, 'VITE_THEMES_').VITE_THEMES_PREVIEW;
+  /** The front page's answer, from the school pages' build to the last plugin (tools/front-answer.ts). */
+  const front = { markup: '' };
   return {
     // A build that may show no unreleased theme carries none in its scripts (src/theme/themes.ts);
     // the tests carry every theme.
@@ -118,9 +122,12 @@ export default defineConfig(({ mode }) => {
       opener(waitlistOn === null),
       // Names the staged directory says to show another way: cut off by NCES, or only generic words.
       schoolNames(DATA_DIR, { ship: shipData }),
+      // The state of each private school, which its id does not say, for the front page's words.
+      privateStates(DATA_DIR, { ship: shipData }),
       // On the open site, a page for each school, district and state, with the sitemaps,
       // robots.txt and llms.txt; nothing while the site is locked (tools/school-pages.ts).
       schoolPages({
+        front,
         waitlistOff: waitlistOn === null,
         ship: shipData,
         root: import.meta.dirname,
@@ -158,8 +165,10 @@ export default defineConfig(({ mode }) => {
       // Service worker and manifest links; the page registers the worker after load (src/pwa).
       // The notifications' part of the worker, written beside it (tools/push-worker.ts).
       isVitest ? [] : [VitePWA(pwaOptions()), pwaHead(), pushWorker(import.meta.dirname)],
-      // Last: the built page without what is there for its readers alone (tools/page-comments.ts).
+      // The built page without what is there for its readers alone (tools/page-comments.ts).
       pageComments(),
+      // Last, after the worker is written: today's answer, in words, into the front page.
+      frontAnswer(front),
     ],
     // Component tests mount into jsdom, so they need Svelte's browser build.
     resolve: isVitest ? { conditions: ['browser', ...defaultClientConditions] } : {},

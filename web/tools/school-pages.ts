@@ -40,6 +40,7 @@ import { checkedLiveFallback, checkedLiveRoot } from '../src/pwa/config.ts';
 import type { DirectoryStamp } from '../src/types/generated/index.ts';
 import { listDataFiles, stampOf } from './data-files.ts';
 import { openApiOn } from './developers-page.ts';
+import type { FrontWords } from './front-answer.ts';
 import type { PagesJob, PagesReply } from './school-pages-writer.ts';
 
 /** What decides whether the site is open, and so whether the pages are built. */
@@ -150,9 +151,9 @@ export async function liveScript(
 
 /**
  * Writes the pages in a Node process of its own (tools/school-pages-writer.ts says why); the
- * counts it sends back, for the build's log.
+ * counts it sends back, for the build's log, and the front page's words.
  */
-function runWriter(job: PagesJob): Promise<object> {
+function runWriter(job: PagesJob): Promise<Exclude<PagesReply, { readonly error: string }>> {
   return new Promise((resolve, reject) => {
     const child = fork(
       path.join(job.root, 'tools', 'school-pages-writer.ts'),
@@ -179,7 +180,7 @@ function runWriter(job: PagesJob): Promise<object> {
       } else if ('error' in reply) {
         reject(new Error(`school pages: ${reply.error}`));
       } else {
-        resolve(reply.summary);
+        resolve(reply);
       }
     });
   });
@@ -202,6 +203,8 @@ export interface SchoolPagesOptions {
   readonly mostBytes?: number;
   /** Whether /about/ and the sitemap name the page for developers; default: when the API is on. */
   readonly developers?: boolean;
+  /** Takes the front page's answer, for tools/front-answer.ts to put in once the worker is made. */
+  readonly front?: FrontWords;
 }
 
 /** The Vite plugin, placed after dataFiles and schoolNames. */
@@ -254,7 +257,8 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
           writeFileSync(target, script.code);
           live = script.path;
         }
-        const summary = await runWriter(live === undefined ? job : { ...job, live });
+        const { summary, front } = await runWriter(live === undefined ? job : { ...job, live });
+        if (options.front !== undefined) options.front.markup = front;
         config.logger.info(`school pages: ${JSON.stringify(summary)}`);
       },
     },

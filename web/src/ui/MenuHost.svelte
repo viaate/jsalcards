@@ -120,7 +120,7 @@
   });
 
   // The key steps back from the statuses the map leaves off, and a dot on the button says the
-  // map shows less than everything (index.html).
+  // map shows less than everything (the styles below).
   $effect(() => {
     if (filter.status === null) delete stage.dataset.status;
     else stage.dataset.status = String(filter.status);
@@ -155,3 +155,36 @@
     onclose={close}
   />
 {/if}
+
+<style>
+  /* The menu has the map show less than everything (ui/MenuHost.svelte): a dot on its button says so. */
+  :global(.stage[data-filtered] .menu-button::before) {
+    position: absolute;
+    top: 20%;
+    right: 20%;
+    width: 6px;
+    height: 6px;
+    content: '';
+    background: var(--text-1);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--surface-2);
+  }
+
+  /*
+    The statuses the menu keeps off the map, while it shows one alone (ui/MenuHost.svelte):
+    their marks step back, and their counts with them.
+  */
+  :global(.stage[data-status='0'] .legend li:not(:nth-child(1)) .glyph),
+  :global(.stage[data-status='1'] .legend li:not(:nth-child(2)) .glyph),
+  :global(.stage[data-status='2'] .legend li:not(:nth-child(3)) .glyph),
+  :global(.stage[data-status='3'] .legend li:not(:nth-child(4)) .glyph) {
+    opacity: 0.4;
+  }
+
+  :global(.stage[data-status='0'] .legend li:not(:nth-child(1)) .count),
+  :global(.stage[data-status='1'] .legend li:not(:nth-child(2)) .count),
+  :global(.stage[data-status='2'] .legend li:not(:nth-child(3)) .count),
+  :global(.stage[data-status='3'] .legend li:not(:nth-child(4)) .count) {
+    color: var(--text-2);
+  }
+</style>

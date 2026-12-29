@@ -646,6 +646,8 @@ export function boot(options: BootOptions): Services {
           onUpdated: options.onUpdated,
           onReplay: (active, shown) => {
             replayOn = active;
+            // The map in words says today: it steps aside while the map shows a past day.
+            document.getElementById('words')?.toggleAttribute('hidden', active !== null);
             options.onReplay?.(shown);
             // An open district's panel opens again for the day shown, as a school's does.
             followDistrict();
@@ -729,6 +731,13 @@ export function boot(options: BootOptions): Services {
 
   // Once the map is on screen: installing the worker would otherwise run alongside its start.
   void startServiceWorker(Promise.all([options.map, later]));
+  // The map in words, and the rest of its heading, once the map is up (app/words.ts).
+  void Promise.all([options.map, later, formats])
+    .then(() => import('./words'))
+    .then(({ startWords }) => {
+      if (!aborted()) startWords({ data, signal });
+    })
+    .catch(() => undefined);
   // The screen check, where the address asks for it (?diag=1).
   startDiagnostics();
   // The privacy policy or the terms of use, where the address asks for one (?privacy, ?terms).

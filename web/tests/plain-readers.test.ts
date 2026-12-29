@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import indexHtml from '../index.html?raw';
 import { copy } from '../src/copy';
 import { findCopy, findFormat } from '../src/copy-pages';
+import { ANSWER_FRESH_MS } from '../src/data/answer';
 import { frontLinksCopy } from '../src/copy-front-links';
 import { waitlistCopy } from '../src/copy-waitlist';
 import { buildPages, EXAMPLE_ID } from '../src/pages/build';
@@ -113,9 +114,13 @@ describe('the words a plain reader gets', () => {
 });
 
 describe('the front page for a reader that runs no script (index.html .plain-words)', () => {
-  const words = read(front).querySelector('.plain-words');
-  const said = (words?.textContent ?? '').replace(/\s+/gu, ' ');
-  const links = [...(words?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href') ?? '');
+  /** The whole page, its scripts and its bar with it (`read` leaves them out). */
+  const whole = (html: string): Document => new DOMParser().parseFromString(html, 'text/html');
+  const page = whole(front);
+  const all = page.querySelector('#words');
+  const words = all?.querySelector('.plain-words');
+  const said = (all?.textContent ?? '').replace(/\s+/gu, ' ');
+  const links = [...(all?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href') ?? '');
 
   it('says what the site is and what a school’s page gives', () => {
     expect(said).toContain('free live map of school closings');
@@ -131,8 +136,8 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
     expect(said).toContain('/schools/ids/<first seven digits of the id>.txt');
     const example = schoolPath('CA', 'Hollywood Senior High', EXAMPLE_ID);
     expect(links).toEqual([
-      example,
       '/schools/',
+      example,
       namesPath('CA', nameKey('Hollywood Senior High')),
       idsPath(idKey(EXAMPLE_ID)),
       '/about/',
@@ -154,14 +159,48 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
     }
   });
 
-  it('is in no search engine’s snippet, goes with the static shell, and shows only without scripts', () => {
-    expect(words?.hasAttribute('data-nosnippet')).toBe(true);
-    expect(words?.closest('[data-static-shell]')).not.toBeNull();
-    const css = /<style>([\s\S]*?)<\/style>/u.exec(indexHtml)?.[1] ?? '';
-    expect(css).toMatch(/\n {6}\.plain-words \{\s*display: none;/u);
-    expect(css.slice(css.indexOf('@media (scripting: none)'))).toMatch(
-      /\.plain-words \{[^}]*display: block;/u,
+  it('is one part of the page for everyone, its last lines out of every snippet and gone where scripts run', () => {
+    expect(page.querySelectorAll('h1')).toHaveLength(1);
+    expect(page.querySelector('h1')?.textContent.replace(/\s+/gu, ' ').trim()).toBe(
+      'Snowlight: School closings and snow day chances',
     );
+    expect(all?.closest('[data-static-shell], #app')).toBeNull();
+    expect(all?.querySelector('h2')?.textContent).toBe('Is your school closed today or tomorrow?');
+    // The build's answer goes in the marker's place (tools/front-answer.ts), above all of that.
+    expect(front).toMatch(/<section id="words">\s*<h2>[^<]*<\/h2>\s*<!-- answer -->/u);
+    // Alone out of a snippet: the answer is what a search shows best.
+    expect(words?.hasAttribute('data-nosnippet')).toBe(true);
+    expect(all?.closest('[data-nosnippet]')).toBeNull();
+    expect(all?.lastElementChild).toBe(words);
+  });
+
+  /** Runs the script after the words at `now`, over a page with `answer` in it. */
+  function guarded(answer: string, now: string): Element | null {
+    const served = whole(front.replace('<!-- answer -->', answer));
+    const script = served.querySelector('#words + script')?.textContent ?? '';
+    runInNewContext(script, {
+      document: served,
+      Date: Object.assign((): string => '', { now: () => Date.parse(now), parse: Date.parse }),
+    });
+    return served.querySelector('#words');
+  }
+
+  it('is for a screen reader where scripts run, its answer gone once it is too old to be true', () => {
+    const answer = '<p data-at=2026-12-08T11:40Z>Closed today: <a href="/x/">X</a>.</p>';
+    const fresh = guarded(answer, '2026-12-08T13:10:00Z');
+    expect(fresh?.className).toBe('sr-only');
+    expect(fresh?.querySelector('.plain-words')).toBeNull();
+    expect(fresh?.querySelector('[data-at]')?.textContent).toBe('Closed today: X.');
+    // Later, or the next day from the service worker's copy: nothing of it is left but its place.
+    for (const now of ['2026-12-08T13:10:01Z', '2026-12-09T11:40:00Z']) {
+      const old = guarded(answer, now);
+      expect(old?.querySelector('[data-at]')?.textContent, now).toBe('');
+      expect(old?.textContent).toContain('To find a school');
+    }
+    // The site with no school pages has no answer, and the script nothing to do with one.
+    expect(guarded('', '2026-12-08T11:41:00Z')?.className).toBe('sr-only');
+    // The same limit as the counts' (src/data/answer.ts).
+    expect(ANSWER_FRESH_MS).toBe(54e5);
   });
 });
 

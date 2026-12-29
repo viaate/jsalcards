@@ -25,6 +25,7 @@ import { themesCopy } from './copy-themes';
 import { shareCopy } from './copy-share';
 import { getCopy } from './copy-get';
 import { postCopy } from './copy-post';
+import { answerCopy } from './copy-answer';
 import { aboutCopy } from './copy-about';
 import { frontLinksCopy } from './copy-front-links';
 import { laterCopy, laterFormat } from './copy-later';
@@ -4691,6 +4692,8 @@ ${aliases}
         copyLeaves(laterCopy).length +
         copyLeaves(postCopy).length +
         copyLeaves(frontLinksCopy).length +
+        // The front page's answer's (src/copy-answer.ts).
+        copyLeaves(answerCopy).length +
         // The page /about/'s (src/copy-about.ts).
         copyLeaves(aboutCopy).length +
         copyLeaves(legalCopy).length +

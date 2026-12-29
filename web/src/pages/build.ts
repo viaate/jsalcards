@@ -26,7 +26,7 @@
 import { shortDistrictName } from '../app/chance.ts';
 import type { DistrictNaming, Names } from '../app/chance.ts';
 import type { SchoolKind } from '../copy-pages.ts';
-import { parseClosings } from '../data/closings.ts';
+import { decodedDay, parseClosings } from '../data/closings.ts';
 import { parseShard, parseShardIndex, recordOf } from '../data/details.ts';
 import type { SchoolRecord } from '../data/details.ts';
 import { parseMeta, parsePoints } from '../data/directory.ts';
@@ -37,12 +37,16 @@ import { casedName, displayName } from '../text/names.ts';
 import { stateOfId } from '../text/school-names.ts';
 import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
+import { unitKey } from '../data/answer.ts';
+import type { AnswerPlaces } from '../data/answer.ts';
 import { aboutKey, aboutPage, DEVELOPERS_PATH } from './about.ts';
+import { builtAnswer, frontAnswer, NOW_FILE, unitChances } from './answer.ts';
+import type { UnitChance } from './answer.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
 import { PageChanges, shortKey } from './changes.ts';
 import type { ChangedPage, ChangesFile } from './changes.ts';
-import { chanceBlock, liveContext, reasonOf } from './lines.ts';
+import { chanceBlock, closingsAt, liveContext, reasonOf } from './lines.ts';
 import { schoolZoneOf, standingFor, statusBlock } from './lines.ts';
 import type { ChanceUnit, LiveInputs } from './lines.ts';
 import { middleOf, NEAR_LISTED_MOST, NEAR_ON_SCHOOL, nearFinder } from './near.ts';
@@ -127,6 +131,8 @@ export interface RawInputs {
    * the school pages are written again without "Near here"; their districts' pages keep it.
    */
   readonly over?: () => boolean;
+  /** Takes the front page's paragraph (answer.ts), which tools/front-answer.ts puts in it. */
+  readonly front?: (markup: string) => void;
 }
 
 /** The school whose page the front page links as its example (index.html .plain-words). */
@@ -624,6 +630,65 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     posts: unitPosts(context, [school.index], -1),
   });
 
+  // The country's answer, for the front page and /schools/, and each state's highest chance.
+  const places: AnswerPlaces = {
+    districtOf: (school) => records[school]?.district?.index ?? -1,
+    stateOfSchool: (school) => records[school]?.state ?? null,
+    stateOfDistrict: (district) => refs.get(district)?.state ?? null,
+  };
+  const chances = unitChances(context, places);
+  /** A district's or a school's name and page, and what the answer calls its place. */
+  const unitNamed = (
+    unit: UnitChance['unit'],
+  ): { name: string; path: string; place: string; schools: number } => {
+    const district = 'district' in unit ? refs.get(unit.district) : undefined;
+    const school = 'school' in unit ? schools[unit.school] : undefined;
+    const state = district?.state ?? school?.state ?? '';
+    const stateName = STATE_NAMES.get(state) ?? state;
+    const town = school?.city ?? null;
+    return {
+      name: district?.name ?? school?.name ?? '',
+      path: district?.path ?? school?.path ?? '',
+      place: town === null ? stateName : `${town}, ${stateName}`,
+      schools: district?.schools ?? 1,
+    };
+  };
+  const answer = builtAnswer(context, places, chances, (key) => {
+    const at = Number(key.slice(1));
+    const {
+      name,
+      place,
+      path,
+      schools: of,
+    } = unitNamed(key.startsWith('d') ? { district: at } : { school: at });
+    return [name, place, path, of];
+  });
+  // Of the districts and schools still to decide: not of one with something posted for the day, for
+  // at least half its schools.
+  const decided = new Map<string, number>();
+  for (const group of closingsAt(context) === null ? [] : (context.live.closings?.days ?? [])) {
+    for (const school of decodedDay(group).schools) {
+      const key = `${group.day} ${unitKey(school, places)}`;
+      decided.set(key, (decided.get(key) ?? 0) + 1);
+    }
+  }
+  const highest = new Map<string, UnitChance>();
+  for (const each of chances ?? []) {
+    const { unit, day } = each;
+    const key = 'district' in unit ? `d${String(unit.district)}` : `s${String(unit.school)}`;
+    if (2 * (decided.get(`${day} ${key}`) ?? 0) >= unitNamed(unit).schools) continue;
+    const known = highest.get(each.state);
+    if (known === undefined || each.noSchool > known.noSchool) highest.set(each.state, each);
+  }
+  const highestIn = (code: string, inState: readonly DistrictEntry[]): StateEntry['highest'] => {
+    const top = highest.get(code);
+    if (top === undefined) {
+      return inState.find(({ chance }) => chance?.waits === true)?.chance?.lines[0] ?? null;
+    }
+    const { name, path } = unitNamed(top.unit);
+    return { name, path, noSchool: top.noSchool, day: top.day };
+  };
+
   const byState = new Map<string, { schools: SchoolEntry[]; districts: DistrictEntry[] }>();
   const stateOf = (code: string): { schools: SchoolEntry[]; districts: DistrictEntry[] } => {
     let found = byState.get(code);
@@ -680,6 +745,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         schools: found.schools.length,
         posted,
         privatePosted,
+        highest: highestIn(code, inState),
         modified: changes.see(`state ${code}`, statePath(code), {
           status: postedKey(posted),
           chance: null,
@@ -745,7 +811,12 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     ...(developers ? [{ path: DEVELOPERS_PATH, modified: null }] : []),
   ];
   write(fileOf(ABOUT_PATH), aboutPage(counts, aboutModified, css, developers));
-  write(fileOf(INDEX_PATH), indexPage(states, schools.length, exampleOf(schools), css));
+  write(
+    fileOf(INDEX_PATH),
+    indexPage(states, schools.length, exampleOf(schools), css, answer.input),
+  );
+  write(NOW_FILE, `${JSON.stringify(answer.facts)}\n`);
+  raw.front?.(frontAnswer(answer, raw.builtAt));
   let privateLists = 0;
   for (const state of states) {
     write(fileOf(state.path), statePage(state, css));

@@ -204,6 +204,23 @@
       document.body.append(links);
     };
   }
+
+  /**
+   * The map in words (index.html's #words, kept current by app/words.ts): the very section a screen
+   * reader reads after the map, shown at the list's foot while it is open and put back before the links after it.
+   */
+  function mapWords(group: HTMLElement): (() => void) | undefined {
+    const words = document.getElementById('words');
+    // A build without school pages has no answer to show; nor has the map while it shows a past day.
+    if (!words?.querySelector('[data-at]') || words.hidden) return undefined;
+    group.append(words);
+    words.classList.remove('sr-only');
+    return () => {
+      words.classList.add('sr-only');
+      const links = document.getElementById('links');
+      document.body.insertBefore(words, links?.parentNode === document.body ? links : null);
+    };
+  }
 </script>
 
 <!--
@@ -226,6 +243,8 @@
     every visitor, logged in or not.
   - Under them the page's own links: the list of schools by state (/schools/),
     how Snowlight guesses, and what the site is (/about/).
+  - At its foot, the map in words (#words), its answer alone: whether schools are closed today or tomorrow, and
+    the chance of a snow day.
 
   Nothing here is made up, and nothing says it has nothing to show.
 -->
@@ -326,6 +345,8 @@
           </button>
         {/each}
       </div>
+
+      <div class="group words" {@attach mapWords}></div>
     {:else}
       <section class="group page" aria-labelledby="{id}-page">
         <button
@@ -527,6 +548,32 @@
     height: 1px;
     content: '';
     background: var(--border-1);
+  }
+
+  /* The map in words: a few sentences to read, in the text column's width. */
+  .words {
+    padding-inline: var(--pad);
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--text-2);
+  }
+
+  .words :global(h2) {
+    margin: 8px 0 0;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    color: var(--text-1);
+  }
+
+  .words :global(p) {
+    margin: 6px 0;
+  }
+
+  /* Its answer alone, with none while there is nothing to say: the links above lead to the schools. */
+  .words :global(p:not([data-at])),
+  .words:not(:has(:global([data-at]:not(:empty)))) {
+    display: none;
   }
 
   /* Each group's heading: small capitals over the icon column, set apart by their shape. */

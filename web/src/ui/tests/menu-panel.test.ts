@@ -468,14 +468,19 @@ describe('MenuPanel', () => {
     }
   });
 
-  it("shows the page's own links as its last rows, the very elements it was served with, and puts them back", async () => {
+  it("shows the page's own links and words at its foot, the very elements it was served with, and puts them back", async () => {
     const app = document.createElement('div');
     app.id = 'app';
     const links = document.createElement('nav');
     links.id = 'links';
     links.hidden = true;
     links.innerHTML = '<a href="/schools/">Schools by state</a> <a href="/?how">How</a>';
-    document.body.append(app, links);
+    // The map in words (index.html), before the links in the page.
+    const words = document.createElement('section');
+    words.id = 'words';
+    words.className = 'sr-only';
+    words.innerHTML = '<h2>Is it closed?</h2><p data-at="2026-12-08T11:40Z">Closed today: X.</p>';
+    document.body.append(app, words, links);
     history.replaceState(null, '', '/?ref=x');
     const stop = startLegal(app);
     try {
@@ -488,14 +493,18 @@ describe('MenuPanel', () => {
       });
       flushSync();
       const groups = target.querySelectorAll('aside.menu .group');
-      expect(groups[groups.length - 1]?.lastElementChild).toBe(links);
+      expect(groups[groups.length - 2]?.lastElementChild).toBe(links);
       expect(links.hidden).toBe(false);
+      expect(groups[groups.length - 1]?.lastElementChild).toBe(words);
+      expect(words.className).toBe('');
 
       // A page of the menu: the links are out of it, unseen in the page again; back, and they show.
       target.querySelector<HTMLButtonElement>('button[data-page="about"]')?.click();
       flushSync();
       expect(links.parentElement).toBe(document.body);
       expect(links.hidden).toBe(true);
+      expect(words.nextElementSibling).toBe(links);
+      expect(words.className).toBe('sr-only');
       target.querySelector<HTMLButtonElement>('.back')?.click();
       flushSync();
       expect(target.querySelector('#links')).toBe(links);

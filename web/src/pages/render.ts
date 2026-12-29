@@ -11,12 +11,16 @@
 
 import { copy } from '../copy.ts';
 import type { StatusKey } from '../copy.ts';
+import { answerFormat, LOW_CHANCE } from '../copy-answer.ts';
+import type { AnswerInput, Piece } from '../copy-answer.ts';
 import { format } from '../copy-format.ts';
 import { findCopy, findFormat, listFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
+import { stateFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
 import type { Block } from './lines.ts';
-import { answeredDays, byCounty, countSays, firstPosted, LIST_WHOLE } from './posted.ts';
+import { answeredDays, byCounty, countSays, districtsWith } from './posted.ts';
+import { firstPosted, LIST_WHOLE } from './posted.ts';
 import { postLine, rowSays, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, FirstPosted, PostedDays, Said, StatePosts, UnitPosts } from './posted.ts';
 import { ABOUT_PATH, INDEX_PATH, SITE } from './slug.ts';
@@ -111,6 +115,14 @@ export interface DistrictEntry extends DistrictRef {
   readonly extra: readonly string[];
 }
 
+/** A state's highest chance of no school: whose, and for which day. */
+export interface HighestChance {
+  readonly name: string;
+  readonly path: string;
+  readonly noSchool: number;
+  readonly day: string;
+}
+
 export interface StateEntry {
   readonly code: string;
   readonly name: string;
@@ -126,6 +138,11 @@ export interface StateEntry {
   readonly posted: StatePosts | null;
   /** The same for its private schools alone, for their own page. */
   readonly privatePosted: StatePosts | null;
+  /**
+   * The highest chance any of its districts and private schools has for a day still to come, or
+   * the words for when the next chance shows; null where neither can be said.
+   */
+  readonly highest: HighestChance | string | null;
   /** When its page and its private schools' last really changed (changes.ts), or null. */
   readonly modified: Date | null;
   readonly privateModified: Date | null;
@@ -138,6 +155,19 @@ export function escapeHtml(text: string): string {
     .replace(/</gu, '&lt;')
     .replace(/>/gu, '&gt;')
     .replace(/"/gu, '&quot;');
+}
+
+/**
+ * The front page's answer as markup (copy-answer.ts): its words, each state and school a link; or
+ * its words alone, on a page whose own rows lead to each of them, big enough for a finger.
+ */
+export function piecesMarkup(pieces: readonly Piece[], links = true): string {
+  return pieces
+    .map((piece) => {
+      if (typeof piece === 'string') return escapeHtml(piece);
+      return links ? link(piece.href, piece.text) : escapeHtml(piece.text);
+    })
+    .join('');
 }
 
 /** An instant as JSON-LD and the time element write it: "2026-11-30T17:55:50Z". */
@@ -934,10 +964,48 @@ function mapRow(posted: StatePosts | null): string {
   return posted === null ? rowList([row('/', pagesCopy.closedOnMap, null, '')], true) : '';
 }
 
+/**
+ * Under a state's first sentence: how many of its districts are closed or delayed on the first day
+ * that is not over, by when, and how they are counted; then what is so of the others; then its
+ * highest chance, or when the next one shows.
+ */
+function stateLines({ name, posted, highest }: StateEntry): string {
+  const first = posted?.days.find(({ over }) => !over);
+  const lines: string[] = [];
+  if (posted !== null && first !== undefined) {
+    const { closed, delayed } = districtsWith(first.entries);
+    if (closed + delayed > 0) {
+      const { at, timeZone } = posted;
+      lines.push(
+        `<p>${escapeHtml(stateFormat.districts({ closed, delayed, day: first.day, at, timeZone }))}</p>`,
+      );
+    }
+    lines.push(`<p>${escapeHtml(stateFormat.others(name))}</p>`);
+  }
+  // A state with a storm on its way and nothing posted yet: that is not the last word.
+  if (posted !== null && first === undefined && highest !== null && typeof highest !== 'string') {
+    if (highest.noSchool > LOW_CHANCE / 100) lines.push(`<p>${escapeHtml(stateFormat.more)}</p>`);
+  }
+  if (highest !== null) {
+    const said =
+      typeof highest === 'string'
+        ? highest
+        : stateFormat.highest(
+            name,
+            highest.noSchool,
+            highest.day,
+            // A low chance is much the same all over the state: no one district has it.
+            highest.noSchool > LOW_CHANCE / 100 ? listName(highest.name) : null,
+          );
+    lines.push(`<p>${escapeHtml(said)}</p>`);
+  }
+  return lines.join('');
+}
+
 export function statePage(state: StateEntry, css: string): string {
   const frame = {
     path: state.path,
-    title: pagesFormat.stateTitle(state.name),
+    title: stateFormat.title(state.name),
     description: pagesFormat.stateDescription(state.name),
     crumbs: [{ name: pagesCopy.schools, path: INDEX_PATH }],
     here: state.name,
@@ -949,8 +1017,9 @@ export function statePage(state: StateEntry, css: string): string {
     town: listTown,
   }));
   const body = [
-    `<h1>${escapeHtml(pagesFormat.closingsIn(state.name))}</h1>`,
+    `<h1>${escapeHtml(stateFormat.heading(state.name))}</h1>`,
     postedTop(state.posted, false),
+    stateLines(state),
     AREA_BUTTON,
     postedDays(state.posted, false),
     `<section class="all">${mapRow(state.posted)}`,
@@ -1055,10 +1124,11 @@ export function indexPage(
   schools: number,
   example: ExampleSchool | null,
   css: string,
+  answer: AnswerInput | null = null,
 ): string {
   const frame = {
     path: INDEX_PATH,
-    title: pagesFormat.indexTitle(),
+    title: stateFormat.indexTitle(),
     description: pagesFormat.indexDescription(schools),
     crumbs: [],
     here: pagesCopy.schools,
@@ -1087,9 +1157,12 @@ export function indexPage(
       : `<section class="all"><h2>${escapeHtml(heading)}</h2>${rowList(rows, true)}</section>`;
   const body = [
     `<h1>${escapeHtml(pagesCopy.nearYou)}</h1>`,
-    groups.length > 0 || last === undefined
-      ? `<p>${escapeHtml(pagesCopy.nearYouLine)}</p>`
-      : `<p class="answer">${escapeHtml(listFormat.dayClear(last, false))}</p>`,
+    // The front page's own answer, by its dates; the line under it gives its time.
+    answer !== null
+      ? `<p>${piecesMarkup(answerFormat.answer(answer, true), false)}</p>`
+      : groups.length > 0 || last === undefined
+        ? `<p>${escapeHtml(pagesCopy.nearYouLine)}</p>`
+        : `<p class="answer">${escapeHtml(listFormat.dayClear(last, false))}</p>`,
     read[0] === undefined ? '' : updatedLine({ at: read[0].at, timeZone: INDEX_ZONE }),
     AREA_BUTTON,
     ...groups.map(([day, rows]) => list(format.day(day), rows)),

@@ -7,6 +7,7 @@
  * this file as the site's copy.
  */
 import { copy } from './copy.ts';
+import { answerCopy } from './copy-answer.ts';
 import { aboutCopy } from './copy-about.ts';
 import { legalLinksCopy } from './copy-legal-links.ts';
 import { findCopy, pagesCopy } from './copy-pages.ts';
@@ -18,10 +19,14 @@ export const frontLinksCopy = Object.freeze({
   how: legalLinksCopy.how,
   /** To /about/, the page that says what the site is (copy-about.ts). */
   about: aboutCopy.heading,
+  /** The rest of the main heading, after the site's name, and the heading of the map in words. */
+  headline: answerCopy.headline,
+  answerHeading: answerCopy.heading,
   /**
-   * What the page says to a reader that runs no script (index.html's .plain-words): what the site is, and
-   * the three ways to find a school, each followed by a link. The same facts as /about/ and
-   * /llms.txt (pages/site-files.ts), and no digit in them (index.html says why).
+   * What the map in words (index.html's #words) says besides its answer: what the site is and how
+   * to find a school; and to a reader that runs no script (.plain-words), the other ways to find
+   * one. The same facts as /about/ and /llms.txt (pages/site-files.ts), and no digit in them:
+   * nothing in the page before the live files load may look like data (e2e/shell.spec.ts).
    */
   what: aboutCopy.description,
   page: 'Each school has its own page, with its latest status and its chance of no school, and the time each was updated. On weekends and breaks, it says when the next chance shows. Example:',

@@ -567,7 +567,8 @@ test('a day from the menu takes live’s place, says its date, and holds against
   await expect(page.locator(`aside.menu [data-page="replay"]`)).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Nothing on the page reads as live or today.
+  // Nothing on the page reads as live or today, the map in words (index.html) included.
+  await expect(page.locator('#words')).toBeHidden();
   expect(await page.locator('body').innerText()).not.toMatch(TODAY_WORDS);
 
   // Live goes on in the background: a newer live file, the worker's word of it, a return to
@@ -609,6 +610,7 @@ test('a day from the menu takes live’s place, says its date, and holds against
   expect(new URL(page.url()).searchParams.has('replay')).toBe(false);
   expect(await page.locator('.stage').getAttribute('data-status')).toBe('0');
   await expect(page.locator('.menu-button')).toBeFocused();
+  await expect(page.locator('#words')).not.toHaveAttribute('hidden');
 
   // Back returns to the replay, Forward to live, with no new entry.
   await page.goBack();

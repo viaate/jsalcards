@@ -6,10 +6,12 @@
  * front page. The privacy policy, the terms and How Snowlight guesses (?privacy, ?terms, ?how) are
  * pages of the front page's own, and each names itself.
  *
- * index.html serves every one of these addresses with the same HTML, so it names none, and this
- * module adds the one there is. Started with the app's services (app/boot.ts), beside app/legal.ts,
- * so the page's first script carries none of it. A page served with a canonical address of its own
- * (the waitlist) keeps it, and this adds nothing.
+ * index.html serves every one of these addresses with the same HTML. It names the front page
+ * (data-front), and takes that out again at once where the address has a query, since a school's
+ * link is not the front page; this module then keeps the one it finds, or adds the one there is.
+ * Started with the app's services (app/boot.ts), beside app/legal.ts, so the page's first script
+ * carries none of it. A page served with a canonical address of its own (the waitlist) keeps it,
+ * and this adds nothing.
  */
 import type { LegalPageName } from '../copy-legal';
 import { SITE } from '../pages/slug';
@@ -27,8 +29,9 @@ function write(): void {
 
 /** Adds the page's canonical address and keeps it. Returns the function that takes it out. */
 export function startPageLink(): () => void {
-  if (document.querySelector('link[rel="canonical"]') !== null) return () => undefined;
-  const added = document.createElement('link');
+  const served = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (served !== null && served.dataset.front === undefined) return () => undefined;
+  const added = served ?? document.createElement('link');
   added.rel = 'canonical';
   link = added;
   write();

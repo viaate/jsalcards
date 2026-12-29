@@ -5,7 +5,7 @@
  * calendar, so nothing here says that a school is off; it says which day the next chance is for.
  */
 
-import type { LocalDate } from '../types/generated';
+import type { LocalDate } from '../types/generated/index.ts';
 
 const DAY_MS = 86_400_000;
 

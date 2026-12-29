@@ -1,0 +1,294 @@
+// @vitest-environment node
+/**
+ * The front page's answer: its sentences for a quiet day, a break, a small day and a storm
+ * (copy-answer.ts), the days and the counts they are said from (data/answer.ts), and what the build
+ * hands on (pages/answer.ts). Every school and place here is made up.
+ */
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { answerFormat } from '../src/copy-answer';
+import type { AnswerChance, AnswerDay, AnswerInput, Piece } from '../src/copy-answer';
+import { answerDays, answerInput, parseFacts } from '../src/data/answer';
+import type { AnswerFacts, AnswerPlaces } from '../src/data/answer';
+import { STATES } from '../src/search/states';
+import type { ClosingsFile } from '../src/types/generated';
+
+// A plain Node module with a line for the shell at its top: imported as it is (src/copy.test.ts).
+const lint = path.resolve(import.meta.dirname, '../scripts/check-copy.mjs');
+const { problems } = (await import(/* @vite-ignore */ lint)) as {
+  problems: (text: string) => string[];
+};
+
+const NONE: AnswerChance = { none: true };
+const LOW: AnswerChance = { none: false, over: [] };
+const day = (date: string, states: AnswerDay['states'] = []): AnswerDay => ({
+  day: date,
+  states,
+  named: states.length === 0 ? [] : null,
+});
+const base = (over: Partial<AnswerInput>): AnswerInput => ({
+  at: new Date('2026-12-08T11:40:00Z'),
+  today: '2026-12-08',
+  days: [day('2026-12-08')],
+  chance: LOW,
+  ...over,
+});
+const wordsOf = (pieces: readonly Piece[]): string =>
+  pieces
+    .map((piece) => (typeof piece === 'string' ? piece : piece.text))
+    .join('')
+    .replace(/\u00a0/gu, ' ');
+/** The whole answer, or without the time it starts with. */
+const said = (input: AnswerInput, time = true): string =>
+  wordsOf(answerFormat.answer(input)).replace(time ? '' : /^.*? E[SD]T\. /u, '');
+const links = (input: AnswerInput): string[] =>
+  answerFormat.answer(input).flatMap((piece) => (typeof piece === 'string' ? [] : [piece.href]));
+
+const BREAK = {
+  at: new Date('2026-12-29T15:45:00Z'),
+  today: '2026-12-29',
+  chance: NONE,
+};
+
+describe('the answer in words', () => {
+  it('names the one school closed in a break, says the rest of everyone, and when chances are back', () => {
+    const input = base({
+      ...BREAK,
+      days: [
+        {
+          day: '2026-12-29',
+          states: [['KS', 1]],
+          named: [
+            {
+              status: 'closed',
+              name: 'Fern Hollow Academy',
+              place: 'Easton, Kansas',
+              href: '/schools/ks/fern-hollow-academy-a9900012/',
+            },
+          ],
+        },
+      ],
+    });
+    expect(said(input)).toBe(
+      'Tue, Dec 29, 2026, 10:45 AM EST. Closed today: Fern Hollow Academy, Easton, Kansas. Every other school and district, in every state on the map: no closing, delay or remote day posted for today. Snow day chance for every school: none during winter break. The next one comes Sun, Jan 3, 2027.',
+    );
+    expect(links(input)).toEqual(['/schools/ks/fern-hollow-academy-a9900012/']);
+  });
+
+  it('says a day with nothing posted in one breath, with the chance', () => {
+    expect(said(base({}))).toBe(
+      'Tue, Dec 8, 2026, 6:40 AM EST. Every school and district, in every state on the map: no closing, delay or remote day posted for today. Snow day chance for every school: 5% or less.',
+    );
+    expect(said(base({ ...BREAK, days: [day('2026-12-29'), day('2026-12-30')] }), false)).toBe(
+      'Every school and district, in every state on the map: no closing, delay or remote day posted for today or tomorrow (Wed, Dec 30). Snow day chance for every school: none during winter break. The next one comes Sun, Jan 3, 2027.',
+    );
+  });
+
+  it('on a weekend, says for which day the next chance is', () => {
+    expect(
+      said(base({ today: '2026-12-05', days: [day('2026-12-07')], chance: NONE }), false),
+    ).toBe(
+      'Every school and district, in every state on the map: no closing, delay or remote day posted for Mon, Dec 7. Snow day chance for every school: none on days off. The next one, for Mon, Dec 7, comes Sun, Dec 6, 2026.',
+    );
+  });
+
+  it('names the states of a storm and those with a chance over 5%, and speaks for the others alone', () => {
+    const input = base({
+      days: [
+        day('2026-12-08', [
+          ['PA', 41],
+          ['NY', 12],
+          ['OH', 3],
+        ]),
+      ],
+      chance: {
+        none: false,
+        over: [
+          ['PA', 90],
+          ['VT', 40],
+          ['ME', 9],
+        ],
+      },
+    });
+    expect(said(input)).toBe(
+      'Tue, Dec 8, 2026, 6:40 AM EST. Closings or delays are posted for today in 3 states: Pennsylvania (41), New York (12) and Ohio (3). More can come in these 3 and in Vermont and Maine: open the state’s page. Every school in every other state on the map: no closing, delay or remote day posted for today, snow day chance 5% or less.',
+    );
+    expect(links(input)).toEqual([
+      '/schools/pa/',
+      '/schools/ny/',
+      '/schools/oh/',
+      '/schools/vt/',
+      '/schools/me/',
+    ]);
+  });
+
+  it('names a single school’s state, never the school, on a day more can come', () => {
+    expect(said(base({ days: [day('2026-12-08', [['KS', 1]])] }), false)).toBe(
+      'Closings or delays are posted for today in 1 state: Kansas (1). More can come in this state: open the state’s page. Every school in every other state on the map: no closing, delay or remote day posted for today, snow day chance 5% or less.',
+    );
+  });
+
+  it('gives the chances of the evening before, with nothing posted yet', () => {
+    const input = base({
+      days: [day('2026-12-09')],
+      chance: {
+        none: false,
+        over: [
+          ['VT', 60],
+          ['ME', 12],
+        ],
+      },
+    });
+    expect(said(input, false)).toBe(
+      'No closings or delays are posted yet for tomorrow (Wed, Dec 9). The snow day chance is over 5% in 2 states: Vermont (up to 60%) and Maine (up to 12%): open the state’s page. Every school in every other state on the map: no closing, delay or remote day posted for tomorrow (Wed, Dec 9), snow day chance 5% or less.',
+    );
+  });
+
+  it('has dates alone, and no time, for a page that can be read on a later day', () => {
+    const input = base({ days: [day('2026-12-08'), day('2026-12-09', [['KS', 2]])] });
+    expect(wordsOf(answerFormat.answer(input, true))).toBe(
+      'Closings or delays are posted for Wed, Dec 9 in 1 state: Kansas (2). More can come in this state: open the state’s page. Every school in every other state on the map: no closing, delay or remote day posted for Tue, Dec 8 or Wed, Dec 9, snow day chance 5% or less.',
+    );
+  });
+
+  it('says nothing of the states it leaves out of a long list', () => {
+    const rows = STATES.slice(0, 21).map(([code], i): [string, number] => [code, 40 - i]);
+    const text = said(base({ days: [day('2026-12-08', rows)] }));
+    expect(text).toContain('in 21 states: Alabama (40)');
+    expect(text).toContain(' (29) and 9 more. More can come in these 21');
+    expect(text).toContain('For any other state, open its page.');
+    expect(text).not.toMatch(/nothing|no closing|every other/u);
+  });
+
+  it('says nothing of the others, and no chance, where the chances are not known', () => {
+    const quiet = said(base({ chance: null }), false);
+    expect(quiet).toBe(
+      'No closings or delays are posted yet for today. More can come. Open your state’s page.',
+    );
+    const storm = said(base({ chance: null, days: [day('2026-12-08', [['PA', 4]])] }), false);
+    expect(storm).not.toMatch(/every|chance/iu);
+  });
+
+  it('keeps the house style, and never says that a school is open', () => {
+    const names = new RegExp(STATES.map(([, name]) => name).join('|'), 'gu');
+    for (const input of [
+      base({}),
+      base({ chance: null }),
+      base({ ...BREAK, days: [day('2026-12-29')] }),
+      base({ days: [day('2026-12-08', [['PA', 4]]), day('2026-12-09', [['NY', 4]])] }),
+    ]) {
+      const text = said(input);
+      expect(problems(text.replace(names, 'Ohio').replace('EST', 'ET')), text).toEqual([]);
+      expect(text).not.toMatch(/\bare open\b|\bis open\b/u);
+    }
+  });
+});
+
+describe('the days it speaks of', () => {
+  const daysAt = (at: string, ...posted: string[]): readonly string[] | undefined =>
+    answerDays(new Date(at), new Set(posted))?.days;
+
+  it('is today until 6 PM in the east, and the next school day from 3 PM', () => {
+    expect(daysAt('2026-12-08T11:40:00Z')).toEqual(['2026-12-08']);
+    expect(daysAt('2026-12-08T19:59:00Z')).toEqual(['2026-12-08']);
+    expect(daysAt('2026-12-08T20:00:00Z')).toEqual(['2026-12-08', '2026-12-09']);
+    expect(daysAt('2026-12-08T22:59:00Z')).toEqual(['2026-12-08', '2026-12-09']);
+    expect(daysAt('2026-12-08T23:00:00Z')).toEqual(['2026-12-09']);
+    expect(daysAt('2026-12-09T05:30:00Z')).toEqual(['2026-12-09']);
+  });
+
+  it('is the next one too once something is posted for it, and Monday over a weekend', () => {
+    expect(daysAt('2026-12-08T11:40:00Z', '2026-12-09')).toEqual(['2026-12-08', '2026-12-09']);
+    expect(daysAt('2026-12-11T23:30:00Z')).toEqual(['2026-12-14']);
+    expect(daysAt('2026-12-12T15:00:00Z')).toEqual(['2026-12-14']);
+  });
+});
+
+/** Schools 0 to 3 are of district 0 (Kansas), 4 of district 1 (Missouri), 5 and 6 of none. */
+const PLACES: AnswerPlaces = {
+  districtOf: (school) => (school < 4 ? 0 : school === 4 ? 1 : -1),
+  stateOfDistrict: (district) => ['KS', 'MO'][district] ?? null,
+  stateOfSchool: (school) => (school === 5 ? 'MO' : null),
+};
+const STAMP = { generated_on: '2026-10-14', schools: 7, districts: 2 };
+function closings(at: string, rows: Readonly<Record<string, readonly number[]>>): ClosingsFile {
+  return {
+    schema_version: 1,
+    generated_at: at,
+    directory: STAMP,
+    days: Object.entries(rows).map(([date, schools]) => ({
+      day: date,
+      gaps: schools.map((school, i) => school - (schools[i - 1] ?? -1) - 1),
+      statuses: schools.map(() => 0),
+      reasons: schools.map(() => null),
+      announced: schools.map(() => null),
+    })),
+  } as unknown as ClosingsFile;
+}
+const FACTS: AnswerFacts = { v: 1, at: '2026-12-08T11:30:00Z', chance: LOW, names: {} };
+const NOW = new Date('2026-12-08T11:45:00Z');
+
+describe('the counts it is said from', () => {
+  it('counts a district once and a school outside one on its own, by state, the most first', () => {
+    const file = closings('2026-12-08T11:40:00Z', { '2026-12-08': [0, 1, 4, 5] });
+    expect(answerInput(file, FACTS, NOW, PLACES)?.days).toEqual([
+      {
+        day: '2026-12-08',
+        states: [
+          ['MO', 2],
+          ['KS', 1],
+        ],
+        named: null,
+      },
+    ]);
+  });
+
+  it('names a district only where at least half its schools have the one status', () => {
+    const names = { d0: ['Alder Valley', 'Kansas', '/districts/ks/x/', 4] } as const;
+    const namedOf = (schools: readonly number[]): unknown =>
+      answerInput(
+        closings('2026-12-08T11:40:00Z', { '2026-12-08': schools }),
+        { ...FACTS, names },
+        NOW,
+        PLACES,
+      )?.days[0]?.named;
+    expect(namedOf([0])).toBeNull();
+    expect(namedOf([0, 1])).toEqual([
+      { status: 'closed', name: 'Alder Valley', place: 'Kansas', href: '/districts/ks/x/' },
+    ]);
+  });
+
+  it('answers nothing from an old file, or where a school’s state is not known', () => {
+    const quiet = closings('2026-12-08T10:00:00Z', {});
+    expect(answerInput(quiet, FACTS, NOW, PLACES)).toBeNull();
+    expect(answerInput(quiet, FACTS, new Date('2026-12-08T11:29:00Z'), PLACES)).not.toBeNull();
+    const unknown = closings('2026-12-08T11:40:00Z', { '2026-12-08': [6] });
+    expect(answerInput(unknown, FACTS, NOW, PLACES)).toBeNull();
+  });
+
+  it('knows no chance from old facts, but in a long break, which needs none', () => {
+    const chanceAt = (at: string, facts: AnswerFacts): unknown =>
+      answerInput(closings(at, {}), facts, new Date(at), PLACES)?.chance;
+    expect(chanceAt('2026-12-08T11:40:00Z', FACTS)).toEqual(LOW);
+    expect(chanceAt('2026-12-08T13:40:00Z', FACTS)).toBeNull();
+    expect(chanceAt('2026-12-29T15:40:00Z', FACTS)).toEqual(NONE);
+    expect(chanceAt('2026-12-12T15:40:00Z', FACTS)).toBeNull();
+  });
+
+  it('reads the build’s facts, and nothing else', () => {
+    expect(parseFacts(JSON.parse(JSON.stringify(FACTS)))).toEqual(FACTS);
+    expect(parseFacts({ v: 1, at: null, chance: null, names: {} })).not.toBeNull();
+    for (const bad of [
+      null,
+      [],
+      {},
+      { ...FACTS, v: 2 },
+      { ...FACTS, at: 'x' },
+      { ...FACTS, chance: {} },
+    ]) {
+      expect(parseFacts(bad)).toBeNull();
+    }
+  });
+});

@@ -8,7 +8,7 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 
 | Address | What it is |
 |---|---|
-| `/schools/` | "School closings near you": the button "Show my area" to `/?near` (below), then every state, those with something posted first, and at its foot how to find a school (below) |
+| `/schools/` | "School closings and delays near you": the day across the country in a few sentences ("The front page's answer", below), the button "Show my area" to `/?near` (below), then every state, those with something posted first, and at its foot how to find a school (below) |
 | `/schools/<st>/` | a state: what is closed (below) and the same button, then, folded, its districts (and any public school outside one) |
 | `/schools/<st>/private/` | a state's private schools: what is closed among them, then, folded, all of them |
 | `/schools/<st>/<name>-<NCES id>/` | a school |
@@ -16,6 +16,7 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap); one whose `<key>` has a letter is there with it small too |
 | `/about/` | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below) |
+| `/pages/now.json` | what the front page's running map cannot read for itself ("The front page's answer", below; in no sitemap) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
 | `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/about/` and, once it is there, `/developers/`), the names search engines have read since Dec 1 |
 | `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
@@ -70,7 +71,7 @@ The first sentence of a school's and a district's page says whether it is closed
 ("Alder Valley is closed Tue, Dec 1."), for the day and the next one the lines under it give
 (`copy-pages.ts` `answer`); where the page points to the live map there is none. A state's page
 starts with one of its own (below).
-Titles say what people type: "School closings in Kansas today and tomorrow", and for a district its
+Titles say what people type: "School closings and delays in Kansas today and tomorrow", and for a district its
 town and state, "school closings today and tomorrow, snow day chance" ("closings" alone where its
 name has "School" in it). No title has a date, and only titles and descriptions say "today" or
 "tomorrow". A district's page also names the towns and counties its schools are in.
@@ -86,6 +87,15 @@ a second, smaller sentence is there for the next school day only where something
 Then comes a list for each day something is posted for, with every district and every school outside
 one that has a closing, delay, early dismissal or remote day, each linked to its page. A day with
 nothing has no list. A list has its day for a heading, but for the one day the sentence names alone.
+
+Under the time a state's page has up to three lines of its own (`stateLines`), each a sentence to
+quote: "12 districts closed and 4 delayed Tue, Dec 1, posted by 6:40 AM CST. A district counts when
+at least half of its schools have it." (`districtsWith`; a district with less than half, and a
+private school, are in the first sentence alone); "Nothing posted so far for the other schools and
+districts in Kansas. More can be posted at any time." where something is posted, or its second half
+alone where nothing is and a chance is over 5%; and "Highest snow day chance in Kansas: 64% Wed,
+Dec 2, in Alder Valley." of every chance for a school day not under way at the build (with no name at 5% or
+less), or when the next chance shows. The lines move no page's lastmod: what is posted does.
 
 Once the school day is over, at 3 PM on the state's own clock when the site is built, the sentence
 is about tomorrow, and the day that is over is one row under the other lists, with its counts in
@@ -115,8 +125,9 @@ not over, with that day under its name; the others are names alone. Without a fi
 row there leads to the live map.
 
 `/schools/` lists the states with something posted first, under the first such day of each that is
-not over there, with its counts ("60 closed", "12 delayed"); the others follow as names alone. Where
-no state has anything, a sentence at the top says so. Its `Updated` time is over the button, as on a
+not over there, with its counts ("60 closed", "12 delayed"); the others follow as names alone. It
+opens with the front page's answer, its days by date and its states without links (the rows under it
+have them). Its `Updated` time is over the button, as on a
 state's page, whenever the file was read. It ends with "How to find a school" (`findSchool`), three
 short paragraphs with one school's page, its name list and `/llms.txt` as links: a tool that keeps a
 page's sentences read nothing in the lists of links above them.
@@ -182,6 +193,44 @@ written), a build writes the school pages again without "Near here" and says so 
 (`::warning::school pages: …`), with "still over" where even that is not enough; their districts' pages
 keep it, no lastmod moves, and the deploy goes on. The next build under the limit has it again.
 
+## The front page's answer
+
+"Is your school closed today or tomorrow?" is a part of the front page's own HTML (`index.html`
+`#words`): the day in a few sentences with their time, then what the site is and how to find a
+school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer.ts`, for the build
+(`src/pages/answer.ts`) and the running map (`src/app/words.ts`) alike:
+
+- **It speaks of** today until 6 PM in the east, and of the next school day from 3 PM on or once
+  something is posted for it. A district counts once, a school outside one on its own.
+- **"No closing posted" is said only of states with none and with no chance over 5%.** The others are
+  named, at most 12 in a list, and sent to their pages: a copy read hours later must not tell anybody
+  that a school in a storm is not closed. Where a list is cut, or the chances are not known, nothing
+  is said of the other states.
+- **In a long break**, with no more than 3 districts or schools posted, it names each one, and says
+  that no chance is given and when the next one comes.
+- **It never says a school is open**, and it is not in a title or a description.
+
+It is there for everyone. Out of sight on the map, a screen reader reads it after the map; the
+menu shows it at its foot; the keyboard on one of its links brings it into sight. With no scripts it
+is below the still map, with `.plain-words`: the other ways to find a school, for tools, which a
+script takes out at once. The page's one main heading is the wordmark with "School closings and snow
+day chances" after it for a screen reader.
+
+- **The build** writes the sentences in the marker's place (`tools/front-answer.ts`) after the
+  service worker is made. Its list names `index.html` by its content, so with the words in it every
+  build would be a new worker and every open page would load itself again
+  (`tests/front-answer.test.ts`).
+- **The running map** rewrites them from the closings file it reads anyway, at each new file and
+  each minute. It does not read the predictions file for them: that is spared most visitors
+  (577 kB compressed). Each state's highest chance over 5% and the few names come from
+  `/pages/now.json`, which the build writes and the map asks for every 10 minutes. The state of a
+  school outside a district, which its id does not say, is in a script the build makes
+  (`tools/private-states.ts`, 3 kB compressed), loaded after the map.
+- **Nothing old stands.** A script in the page takes the sentences out before anything is drawn
+  where they are over 90 minutes old (`ANSWER_FRESH_MS`), as in the copy the service worker keeps for
+  a visitor who is offline; the running map does the same once its newest file is that old.
+- A build without school pages (the locked site, a preview) has the section without an answer.
+
 ## Finding a school without guessing its address
 
 SCHOOL-LOOKUP (Dec 1). An AI assistant that knew a school's NCES id (540147001082) read
@@ -213,10 +262,9 @@ while its page said it was closed for a power outage. So the open site now has:
 - **Words on the front page for a reader that runs no script** (`index.html` `.plain-words`, from
   `src/copy-front-links.ts`): what the site is, what a school's page gives, and the three ways to
   find one (the list of states, the name lists, the id files), each with a link to follow. Before
-  them such a reader got some 16 words there. They are in the static shell, which goes as the app
-  starts, and are shown only under `@media (scripting: none)`, below the still map: with scripts
-  nobody sees or hears them, and a search engine that runs the page keeps the page it had
-  (`data-nosnippet` keeps them out of its snippets). They hold no digit, as nothing on that page may
+  them such a reader got some 16 words there. What the site is and the list of states are for
+  everyone ("The front page's answer", above); the rest goes at once where scripts run, and
+  `data-nosnippet` keeps it out of a search engine's snippets. They hold no digit, as nothing on that page may
   look like data. Their room in the page's 16,000 B comes from its markup written shorter
   (`tools/page-comments.ts`, `tools/lean-lines.ts`, `shortRules` in `src/theme/page.ts`).
   `web/tests/plain-readers.test.ts` reads every kind of page as such a reader does and fails where
@@ -243,8 +291,10 @@ while its page said it was closed for a power outage. So the open site now has:
   136,000 school and district pages do not, for the bytes. It counts as no change of a page
   (`changes.ts`), so no lastmod moved for it.
 - **One address per place** (`src/app/page-link.ts`). The map's own addresses all serve the same
-  `index.html`, which names no canonical address. Once the app's services start, the page has
-  exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,
+  `index.html`, which names the front page as its canonical address; a script right under it takes
+  that out where the address has a query, so a school's link never says it is the front page. (A
+  reader that runs no script finds it at every address: a static host serves one file for them all.)
+  Once the app's services start, the page has exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,
   made by `slug.ts` as the build makes it), `/?privacy`, `/?terms` or `/?how` while that page is
   shown, and `https://snowlightmap.com/` for anything else (`?at=`, a ZIP code, a past day). Over
   the directory of Dec 27 the address the panels give is a page the build writes for all 118,211

@@ -1,0 +1,154 @@
+/*
+  The map's parts that nothing needs before there is a map (MapLibre's class names), restyled to
+  the tokens as the rest are in index.html: the pointer and the touches over it, and the
+  attribution control in its corner. The map's code puts this in the page as it makes the map
+  (map-parts.ts), as text it carries, so the page's first bytes have none of it and no stylesheet
+  arrives of its own as the map starts.
+*/
+
+.maplibregl-canvas-container.maplibregl-interactive {
+  cursor: grab;
+  user-select: none;
+}
+
+.maplibregl-canvas-container.maplibregl-interactive.maplibregl-track-pointer {
+  cursor: pointer;
+}
+
+.maplibregl-canvas-container.maplibregl-interactive:active {
+  cursor: grabbing;
+}
+
+.maplibregl-canvas-container.maplibregl-touch-zoom-rotate,
+.maplibregl-canvas-container.maplibregl-touch-zoom-rotate .maplibregl-canvas {
+  touch-action: pan-x pan-y;
+}
+
+.maplibregl-canvas-container.maplibregl-touch-drag-pan,
+.maplibregl-canvas-container.maplibregl-touch-drag-pan .maplibregl-canvas {
+  touch-action: pinch-zoom;
+}
+
+.maplibregl-canvas-container.maplibregl-touch-zoom-rotate.maplibregl-touch-drag-pan,
+.maplibregl-canvas-container.maplibregl-touch-zoom-rotate.maplibregl-touch-drag-pan
+  .maplibregl-canvas {
+  touch-action: none;
+}
+
+/* The one corner that holds a control (src/map/basemap/index.ts addControl). */
+.maplibregl-ctrl-bottom-right {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.maplibregl-ctrl {
+  clear: both;
+  pointer-events: auto;
+  transform: translate(0, 0);
+}
+
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl {
+  float: right;
+  margin: 0 calc(var(--inset-right) + var(--edge)) calc(var(--inset-bottom) + var(--edge)) 0;
+}
+
+/* Attribution: a small glass button that opens to one line of credits. */
+
+/*
+  Closed, a hairline ring on the map, as bare as the key across from it;
+  open, a solid chip under its line of credits (no backdrop blur over the
+  moving WebGL map, which makes some GPUs flicker).
+*/
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
+  position: relative;
+  min-width: 28px;
+  max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--edge));
+  min-height: 28px;
+  padding: 0;
+  color: var(--text-2);
+  /* Black on the black ground, and over the streets a soft shadow like the key's. */
+  background: rgb(var(--veil) / 0.72);
+  border: 1px solid var(--border-2);
+  border-radius: 14px;
+  box-shadow: 0 0 12px 4px rgb(var(--veil) / 0.6);
+  transition: border-color 120ms linear;
+}
+
+.maplibregl-ctrl.maplibregl-ctrl-attrib:hover,
+.maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact-show {
+  border-color: var(--text-3);
+}
+
+.maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact-show {
+  background: var(--surface-2);
+}
+
+.maplibregl-attrib-empty {
+  display: none;
+}
+
+.maplibregl-ctrl-attrib-button {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  display: block;
+  width: 28px;
+  height: 28px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23a3a3a3'%3E%3Ccircle cx='8' cy='4.75' r='1.05'/%3E%3Crect x='7.3' y='6.9' width='1.4' height='4.9' rx='.7'/%3E%3C/svg%3E")
+    center / 16px 16px no-repeat;
+}
+
+/* Its credits open over the legend's line at the foot of the screen: the legend steps aside meanwhile. */
+.stage:has(.maplibregl-compact-show) .legend {
+  visibility: hidden;
+}
+
+/* A fingertip's worth of target around the small button. */
+.maplibregl-ctrl-attrib-button::after {
+  position: absolute;
+  inset: -8px;
+  content: '';
+}
+
+.maplibregl-ctrl-attrib-button::-webkit-details-marker,
+.maplibregl-ctrl-attrib-button::marker {
+  display: none;
+  content: '';
+}
+
+.maplibregl-ctrl-attrib-button:focus-visible {
+  outline: 1px solid var(--text-2);
+  outline-offset: 2px;
+}
+
+.maplibregl-ctrl-attrib-inner {
+  display: none;
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
+  display: block;
+  padding: 5px 34px 5px 12px;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.maplibregl-ctrl-attrib a:hover,
+.maplibregl-ctrl-attrib a:focus-visible {
+  color: var(--text-1);
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maplibregl-ctrl.maplibregl-ctrl-attrib {
+    transition: none;
+  }
+}

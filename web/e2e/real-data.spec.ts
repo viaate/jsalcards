@@ -32,6 +32,7 @@ import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
 import { copy } from '../src/copy';
+import { answerCopy } from '../src/copy-answer';
 import { districtBucket, schoolBucket } from '../src/data/open-address';
 import type { DistrictsFile, SchoolsFile } from '../src/data/open-format';
 import { FLIGHT_LEAD } from '../src/map/basemap/flight';
@@ -650,7 +651,13 @@ test('the menu counts every school and district on the map, and nothing the pipe
   // What the map shows today and which schools, then a season or a track record, only once the
   // pipeline publishes one, and About.
   const published = (file: string): boolean => existsSync(path.join(SITE_DATA, file));
-  await expect(menu.locator('h2')).toHaveText([copy.menu.today, copy.menu.kinds]);
+  // The map in words is at its foot only in a build with school pages (index.html).
+  const worded = (await page.locator('#words [data-at]').count()) > 0;
+  await expect(menu.locator('h2')).toHaveText([
+    copy.menu.today,
+    copy.menu.kinds,
+    ...(worded ? [answerCopy.heading] : []),
+  ]);
   await expect(menu.locator('button.item .name')).toHaveText([
     ...(published('stats/season.json') ? [copy.nav.seasonStats] : []),
     ...(published('track-record.json') ? [copy.nav.trackRecord] : []),
