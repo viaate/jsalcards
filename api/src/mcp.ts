@@ -279,7 +279,7 @@ async function callTool(params: Fields, now: number, wait: number | null): Promi
     );
   let answer: Asked;
   try {
-    ({ answer } = await ask(school.slice(0, SAID_MOST), state, now));
+    ({ answer } = await ask(school.trim().slice(0, SAID_MOST + 1), state, now));
   } catch (error) {
     // A constant word, never what was asked.
     console.error('mcp', error instanceof Unreadable ? error.message : 'failed');

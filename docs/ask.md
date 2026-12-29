@@ -23,6 +23,9 @@ takes two letters or the full name, and may be left out.
 - "St." and "Saint", "Mt" and "Mount", "PS" and "P.S.", "the", dots, accents, "&" and "and" make no difference.
 - One letter wrong is forgiven, and only when nothing else fits.
 - Every word has to belong to the school: its name, its town, its district or its state.
+- A part of a town's name is another town: for "Lincoln Elementary, Chicago" the one in Chicago Heights is `close`.
+- A district's whole name with its kind in it ("Hoover City") is the district, not the schools with those words.
+- Up to 120 letters and 12 words. A longer text finds nothing: cut short, it could lose its town.
 
 `match` says how sure it is:
 

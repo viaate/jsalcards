@@ -141,7 +141,10 @@ const FRESH = { ...HEADERS, 'Cache-Control': 'public, max-age=60' };
 
 /** The route: 400 with how to call it for a name too short or a state that is none. */
 export async function search(url: URL, now: number): Promise<Response> {
-  const query = (url.searchParams.get('q') ?? '').slice(0, SAID_MOST);
+  // One letter more than is read, so that the finder knows a text that is too long.
+  const asking = (url.searchParams.get('q') ?? '').trim().slice(0, SAID_MOST + 1);
+  // Half a character at the cut is none.
+  const query = asking.slice(0, SAID_MOST).replace(/[\ud800-\udbff]$/u, '');
   const given = url.searchParams.get('state');
   const state = stateGiven(given);
   if (state === undefined || plainName(query).length < 2) {
@@ -156,7 +159,7 @@ export async function search(url: URL, now: number): Promise<Response> {
   }
   const reader = new Reader(now);
   const fetcher: Fetcher = (address) => reader.get(address);
-  const asked = await ask(query, state, now, reader).catch((error: unknown) => {
+  const asked = await ask(asking, state, now, reader).catch((error: unknown) => {
     console.error('search', error instanceof Unreadable ? error.message : 'failed');
     return null;
   });

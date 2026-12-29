@@ -80,6 +80,32 @@ describe('two schools', () => {
     expect(cost(said, name, PINE)).toBeNull();
   });
 
+  it('a name of common words alone is said by them, and is no other school of its town', () => {
+    const quenby = { city: 'Quenby' };
+    expect(cost('Catholic High School, Quenby, MI', 'Catholic High School', quenby)).toBe(0);
+    for (const kind of ['Catholic High', 'Community', 'Charter'])
+      expect(cost(`${kind} School, Quenby, MI`, 'Quenby High School', quenby)).toBeGreaterThan(4);
+    expect(cost('Wrenwood Catholic School', 'Wrenwood School', quenby)).toBe(1);
+  });
+
+  it('a town is not another whose name has more words', () => {
+    const lakes = { city: 'Quenby Lakes' };
+    expect(cost('Wrenwood High, Quenby, MI', 'Wrenwood High', lakes)).toBeGreaterThan(4);
+    expect(cost('Wrenwood High, Quenby Lakes, MI', 'Wrenwood High', lakes)).toBe(0);
+    const river = { city: 'Middle River' };
+    expect(cost('Wrenwood School Middle River', 'Wrenwood School', river)).toBeLessThan(5);
+  });
+
+  it('two letters said of a state are of that one', () => {
+    expect(cost('Wrenwood, Union, MS', 'Wrenwood', { isDistrict: true })).toBeNull();
+  });
+
+  it('a numbered school is no district', () => {
+    const district = { isDistrict: true };
+    expect(cost('PS 392 Wrenwood', 'Wrenwood Schools', district)).toBeGreaterThan(9);
+    expect(cost('Wrenwood School District 5', 'Wrenwood Schools', district)).toBeLessThan(5);
+  });
+
   it('a letter at the end tells one from the next', () => {
     expect(cost('Creekside A School', 'Creekside A')).toBe(0);
     expect(cost('Creekside A School', 'Creekside B')).not.toBe(0);
@@ -121,6 +147,10 @@ describe('a text', () => {
     expect(states('Wrenwood MS')).toEqual([]);
     expect(states('Wrenwood High MS')).toEqual(['MS']);
     expect(states('Quenby High, Washington, D.C.')).toEqual(['DC']);
+    // A town after the comma, and no state.
+    expect(states('Wrenwood High, La Quenby, WI')).toEqual(['WI']);
+    expect(states('Wrenwood High, Mt. Quenby, IL')).toEqual(['IL']);
+    expect(states('Wrenwood High, LA')).toEqual(['LA']);
     expect(stateNamed('new york')).toBe('NY');
     expect(stateNamed('Ontario')).toBeNull();
   });
@@ -154,6 +184,7 @@ describe('a text', () => {
       isWhole(readSaid(text), 'District of Quenby School', { ...of, ...place });
     expect(whole('District of Quenby School')).toBe(true);
     expect(whole('district of quenby school pine')).toBe(true);
+    expect(whole('district of quenby school pine michigan')).toBe(true);
     expect(whole('district of quenby')).toBe(false);
   });
 });
@@ -196,8 +227,8 @@ describe('the finder’s files', () => {
   );
   const under = (key: string, state: string | null = null, must: string[] = []) => {
     const out: string[] = [];
-    linesUnder(files.get(wordFile(bucketOf(key))) ?? '', key, state, must, (entry) => {
-      out.push(entry.id);
+    linesUnder(files.get(wordFile(bucketOf(key))) ?? '', key, state, must, (line, inState) => {
+      out.push(entryOf(line, inState).id);
     });
     return out.sort();
   };

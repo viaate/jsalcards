@@ -21,12 +21,15 @@ import {
 import {
   CLOSE,
   TYPO,
+  UNSAID_LEAST,
   costOf,
   isWhole,
   keyOf,
   mustHave,
   readSaid,
   reread,
+  saysDistrict,
+  unsaidIn,
   type Said,
 } from '../../web/src/search/said.ts';
 import { oneEdit } from '../../web/src/search/one-edit.ts';
@@ -115,7 +118,9 @@ export async function find(
   state: string | null,
   readFile: ReadFile,
 ): Promise<Finding> {
-  const name = bare(text.slice(0, SAID_MOST));
+  // Cut short it could lose its town, and name a school of another one.
+  if (text.length > SAID_MOST) return NOTHING;
+  const name = bare(text);
   let said = readSaid(name);
   if (said.core.length === 0 || said.core.length > WORDS_MOST) return NOTHING;
   // A file two words are in is asked for once.
@@ -173,7 +178,15 @@ export async function find(
   );
   const best = order[0]!.cost;
   const after = order.findIndex(({ cost }) => cost > best + ALIKE);
-  const alike = after < 0 ? order.length : after;
+  let alike = after < 0 ? order.length : after;
+  // "Los Angeles Unified" is that district, and none of the schools that have its words too.
+  if (saysDistrict(said)) {
+    const whole = order.filter(({ entry }) => isWhole(said, entry.name, entry));
+    if (whole.some(({ entry }) => entry.isDistrict)) {
+      order.sort((x, y) => Number(whole.includes(y)) - Number(whole.includes(x)));
+      alike = whole.length;
+    }
+  }
   return {
     match: best >= CLOSE ? 'close' : alike === 1 ? 'one' : 'several',
     found: order,

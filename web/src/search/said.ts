@@ -40,6 +40,10 @@ const COST = {
   placeFirst: 2,
   /** The school's own town in its name, not said. */
   ownTown: 5,
+  /** Only a part of its town was said: Chicago for Chicago Heights, which is another town. */
+  otherTown: 5,
+  /** "Salem Catholic School", for a school that is called just by its town and is none. */
+  otherSchool: 5,
   /** Another level of the same years: a middle school called a junior high. */
   nearLevel: 8,
   /** The text says a school and it is a district, or the other way round. */
@@ -64,6 +68,10 @@ const SOFT = new Set(
     'child children preschool sch k8 k12 k6 k5 k4'
   ).split(' '),
 );
+/** Those of them that say which school it is, where its name has nothing else but its town. */
+const KIND_SAID = new Set(
+  'catholic parochial parish charter magnet community child children preschool'.split(' '),
+);
 /** The same for a district's name, whose kind is said in many ways. */
 const DISTRICT_SOFT = new Set(
   (
@@ -73,7 +81,7 @@ const DISTRICT_SOFT = new Set(
   ).split(' '),
 );
 /** After "High", these make it a word of the name: "High Point", "High Desert". */
-const HIGH_NAMES = new Set(
+export const HIGH_NAMES = new Set(
   (
     'point desert plain plains bridge tech technology country meadow meadows mountain sierra rock ridge ' +
     'springs road street peak hill hills view island valley prairie lakes'
@@ -334,9 +342,14 @@ export function readSaid(text: string): Said {
     .replace(/\bwashington,?\s+d\.?\s?c\b\.?/iu, 'District of Columbia')
     .replace(/[\s,]+\d{5}(?:-\d{4})?\s*$/u, '');
   const tokens = tokenize(said);
-  /** Codes after a comma are states wherever they stand; one at the end is, after a word. */
+  /**
+   * Codes after a comma are states wherever they stand, but for the start of a town ("La Crosse",
+   * "Mt. Prospect", "De Pere"); one at the end is, after a word.
+   */
   const afterComma = new Set(
-    [...said.matchAll(/,\s*([a-z]{2})\b/giu)].map((m) => (m[1] ?? '').toLowerCase()),
+    [...said.matchAll(/,\s*(?!(?:la|mt|de)\b\.?\s*[a-z])([a-z]{2})\b/giu)].map((m) =>
+      (m[1] ?? '').toLowerCase(),
+    ),
   );
   const spans: { from: number; to: number; code: string }[] = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -417,6 +430,11 @@ function levelCost(said: string, of: Candidate): number | null {
   return near ? COST.nearLevel : null;
 }
 
+/** Whether a word of a town is anywhere in the text: in its name, its level ("Middle River"), too. */
+const saysPlace = (said: Said, key: string): boolean =>
+  said.core.some((word) => keyOf(word) === key) ||
+  said.words.some((word) => keyOf(sameAs(word)) === key);
+
 /** How far `said` is from `of`, or null where it is another one. */
 export function costOf(said: Said, of: Candidate): number | null {
   const level = levelCost(said.levels, of);
@@ -437,6 +455,7 @@ export function costOf(said: Said, of: Candidate): number | null {
   const used = new Set<number>();
   const { core } = said;
   let placed = false;
+  let inTown = false;
   let placeFirst = false;
   let farther = 0;
   let spelling = 0;
@@ -451,6 +470,8 @@ export function costOf(said: Said, of: Candidate): number | null {
         i = span.to - 1;
         continue;
       }
+      // Two letters are said of a state and of nothing else.
+      if (!own && span.to === span.from + 1 && (core[i] ?? '').length === 2) return null;
     }
     const word = core[i] ?? '';
     const key = keyOf(word);
@@ -471,7 +492,8 @@ export function costOf(said: Said, of: Candidate): number | null {
       continue;
     }
     if (of.city.includes(key) || of.district.includes(key)) {
-      if (!of.city.includes(key)) farther = COST.districtOnly;
+      if (of.city.includes(key)) inTown = true;
+      else farther = COST.districtOnly;
       placed = true;
       continue;
     }
@@ -486,15 +508,22 @@ export function costOf(said: Said, of: Candidate): number | null {
       continue;
     }
     if (of.isDistrict && isNumber(word) && !of.soft.some(isNumber)) {
-      missing += COST.designator;
+      // "PS 392 Penn Yan" is a school, and not the district of that town.
+      missing += said.district || said.schools ? COST.designator : COST.otherKind;
       continue;
     }
     // "Lincoln El Springfield": the search reads that "El" only at a name's end.
     if (word === 'el' && i > 0 && (of.levels.includes('E') || of.levels === '')) continue;
     return null;
   }
+  // A name of such words alone ("Catholic High School") is said by them.
+  for (const word of said.soft) {
+    const at = name.indexOf(keyOf(word));
+    if (at >= 0) used.add(at);
+  }
   // Its town and its district say where, not which: some word of its own name has to be said.
   if (used.size === 0) return null;
+  if (inTown && of.city.some((key) => !saysPlace(said, key))) cost += COST.otherTown;
   cost += spelling + missing + farther + (placeFirst ? COST.placeFirst : 0);
 
   const numbered = of.core.findIndex((word) => isNumber(word));
@@ -530,6 +559,7 @@ export function costOf(said: Said, of: Candidate): number | null {
   ).length;
   // "Independent Community School District" is no farther than "Community School District".
   cost += of.isDistrict ? Math.min(left, 1) * COST.soft : left * COST.soft;
+  const townOnly = !of.isDistrict && [...used].every((at) => of.city.includes(name[at] ?? ''));
   for (const word of said.soft) {
     const known = of.soft.includes(word) || of.core.includes(word);
     const key = keyOf(word);
@@ -537,6 +567,7 @@ export function costOf(said: Said, of: Candidate): number | null {
     // Creekside A is not Creekside B; an initial that is left out is no matter.
     cost +=
       word.length === 1 && of.soft.some((other) => other.length === 1) ? COST.extra : COST.soft;
+    if (townOnly && KIND_SAID.has(word)) cost += COST.otherSchool;
   }
   return cost < TOO_FAR ? cost : null;
 }
@@ -552,13 +583,25 @@ export function isWhole(said: Said, name: string, of: Candidate): boolean {
   if (!written.toLowerCase().startsWith((words[0] ?? '').slice(0, 1))) return false;
   const own = tokenize(written);
   if (own.length > words.length || own.some((word, n) => word !== words[n])) return false;
-  const rest = words.slice(own.length);
-  if (rest.length === 0 || STATE_BY_NAME.get(rest.join(' ')) === of.state) return true;
-  return placeKeys(rest.join(' ')).every(
-    (key) =>
-      of.city.includes(key) || of.district.includes(key) || STATE_BY_NAME.get(key) === of.state,
+  let rest = words.slice(own.length);
+  for (let n = STATE_WORDS_MOST; n > 0; n--)
+    if (n <= rest.length && STATE_BY_NAME.get(rest.slice(-n).join(' ')) === of.state) {
+      rest = rest.slice(0, -n);
+      break;
+    }
+  const keys = placeKeys(rest.join(' '));
+  return (
+    keys.every((key) => of.city.includes(key) || of.district.includes(key)) &&
+    // Chicago is not Chicago Heights.
+    (!keys.some((key) => of.city.includes(key)) || of.city.every((key) => saysPlace(said, key)))
   );
 }
+
+/** Whether a text says a district by a district's words ("Hoover City", "Los Angeles Unified"). */
+export const saysDistrict = (said: Said): boolean =>
+  said.levels === '' &&
+  !said.school &&
+  (said.schools || said.district || [...said.core, ...said.soft].some((w) => DISTRICT_SOFT.has(w)));
 
 /** The text with one of its words read as another, or two of them as one (the finder's last try). */
 export function reread(said: Said, at: number, word: string, two = false): Said {
@@ -570,6 +613,28 @@ export function reread(said: Said, at: number, word: string, two = false): Said 
     );
   return { ...said, core, states };
 }
+
+/**
+ * How many of a name's words (a line's first field) the text says nowhere: each costs `ownTown` at
+ * least, so that a name with more of them can wait until none with fewer fits. A numbered school's
+ * and one with two words said as one are left to costOf.
+ */
+export function unsaidIn(said: Said): (core: string, joined: string) => number {
+  const known = new Set(
+    [...said.words.map(sameAs), ...said.words, ...said.core, ...said.soft].map(keyOf),
+  );
+  return (core, joined) => {
+    if (joined !== '') return 0;
+    let unsaid = 0;
+    for (const word of core.split(' ')) {
+      if (DESIGNATORS.has(word)) return 0;
+      if (!known.has(keyOf(word))) unsaid++;
+    }
+    return unsaid;
+  };
+}
+/** The least that each of those costs. */
+export const UNSAID_LEAST = COST.ownTown;
 
 /** The keys that every school or district the text names must have: what is looked for in a line. */
 export function mustHave(said: Said): string[] {

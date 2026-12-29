@@ -143,6 +143,22 @@ describe('the finder', () => {
     assert.equal(pair.match, 'one');
   });
 
+  it('takes a district’s whole name for the district, not for its schools', async () => {
+    const { match, matches } = await told('q=Two+Zones+County');
+    assert.deepEqual([match, matches[0].id], ['one', '2199990']);
+  });
+
+  it('reads no part of a text that is too long: its town could be the part left out', async () => {
+    const long = `${'pine '.repeat(25)}hollow high school`;
+    assert.equal((await told(`q=${encodeURIComponent(long)}`)).match, 'none');
+    const cut = await told(`q=${encodeURIComponent(`${'x'.repeat(119)}\u{1f600}`)}`);
+    assert.equal(cut.query, 'x'.repeat(119));
+  });
+
+  it('has a word that every object has too', async () => {
+    assert.equal((await told('q=constructor+high+school')).match, 'none');
+  });
+
   it('says when nothing has just that name', async () => {
     const slip = await told('q=Pine+Holow+High+School&state=mi');
     assert.deepEqual([slip.match, slip.matches[0].id], ['close', HIGH]);
