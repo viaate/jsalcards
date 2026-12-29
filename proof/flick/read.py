@@ -22,7 +22,7 @@ for (way, said), many in sorted(collections.Counter(case[:2] for case in cases).
     print(f"   {many} x {way}: {said}")
 shown = collections.Counter()
 for way, said, began, ended, seen, over in cases:
-    kind = said if said == "Delete" else "lost"
+    kind = "Delete" if said.startswith("Delete (") else "lost"
     shown[(way, kind)] += 1
     if shown[(way, kind)] > (1 if kind == "Delete" else 3):
         continue

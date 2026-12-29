@@ -1,14 +1,13 @@
 import XCTest
 
-/// A try, on one branch only: XCTest's own quick swipe on a saved school's row, the first finger right after a start of the app, as the app's
-/// test makes it (SchoolsTapTests, testAFlickUncoversDelete): after a start with the dark map and after one with the light map, and with
-/// the phone's look or the page changed while the finger is down or once Delete is there. The app writes down what it hears (FlickTry.swift).
+/// A try, on one branch only: whether the app's ear (Tour/TourFinger.swift) says free of a flick in the middle of the page and kept of a
+/// finger that iOS takes for a gesture of its own. The app writes down what it hears and does as well (FlickTry.swift).
 final class FlickProof: XCTestCase {
     private let app = XCUIApplication()
     private let world = ProcessInfo.processInfo.environment
     private var mark: String { world["MARK"] ?? "" }
     private var heard: String { (world["OUT"] ?? "/tmp") + "/" + mark + "heard.txt" }
-    private var turns: Int { Int(world["TURNS"] ?? "4") ?? 4 }
+    private var turns: Int { Int(world["TURNS"] ?? "5") ?? 5 }
     private var count: [String: [String]] = [:]
 
     override func setUp() {
@@ -35,24 +34,10 @@ final class FlickProof: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label == %@", "Delete")).firstMatch
     }
 
-    /// The map as MapTextTests starts it, in that look.
-    @MainActor private func showMap(_ look: XCUIDevice.Appearance) {
-        XCUIDevice.shared.appearance = look
-        app.launchArguments = ["-tour.screen", "map", "-tour.name", "dark-map-national-quiet", "-tour.camera", "national"]
-        app.launchEnvironment = [:]
-        app.launch()
-        _ = app.windows.firstMatch.waitForExistence(timeout: 60)
-        for _ in 0..<30 where !app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Map of weather school closings")).firstMatch.exists {
-            Thread.sleep(forTimeInterval: 1)
-        }
-        app.terminate()
-    }
-
-    /// Settings as that test starts it, in the light look, until its row can be tapped.
-    @MainActor private func showSettings(isHeldEqual: Bool = false) {
+    @MainActor private func showSettings() {
         XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
         app.launchArguments = ["-tour.screen", "settings", "-tour.name", "ui-schools-flick", "-tour.schools", "lost", "-tour.finger", "told"]
-        app.launchEnvironment = ["FLICK_OUT": heard, "FLICK_EQUAL": isHeldEqual ? "1" : "0"]
+        app.launchEnvironment = ["FLICK_OUT": heard]
         app.launch()
         _ = app.windows.firstMatch.waitForExistence(timeout: 60)
         for _ in 0..<60 where !(row.exists && row.isHittable) {
@@ -60,14 +45,13 @@ final class FlickProof: XCTestCase {
         }
     }
 
-    /// One flick, and what came of it: at once, and three seconds on.
-    @MainActor private func flick(_ way: String, asks: String? = nil, before: (() -> Void)? = nil, after: (() -> Void)? = nil) {
-        let ask = heard + ".ask"
-        try? FileManager.default.removeItem(atPath: ask)
-        if let words = asks {
-            try? words.write(toFile: ask, atomically: true, encoding: .utf8)
-        }
-        before?()
+    @MainActor private var ear: String {
+        let point = app.descendants(matching: XCUIElement.ElementType.any)["tour-finger"].firstMatch
+        return (point.exists ? point.value as? String : nil) ?? "-"
+    }
+
+    /// One flick, and what came of it; the row is put back after it.
+    @MainActor private func flick(_ way: String) {
         let began: TimeInterval = now
         row.swipeLeft()
         let ended: TimeInterval = now
@@ -80,48 +64,51 @@ final class FlickProof: XCTestCase {
             Thread.sleep(forTimeInterval: 0.25)
         }
         let seen: TimeInterval = now
-        after?()
-        Thread.sleep(forTimeInterval: 3)
+        let value: String = ear
         let then: String = delete.exists ? "Delete" : "NOTHING"
-        try? FileManager.default.removeItem(atPath: ask)
-        let said: String = first == then ? first : first + ">" + then
+        let words = value.split(separator: " ")
+        let said: String = (first == then ? first : first + ">" + then) + " (iOS: " + (words.count > 2 ? String(words[2]) : "?") + ")"
         count[way, default: []].append(said)
         tell(String(format: "case\t%@\t%@\t%.3f\t%.3f\t%.3f\t%.3f", way, said, began, ended, seen, now))
+        tell("ear\t\(way)\t\(value)")
+        guard delete.exists else {
+            return
+        }
+        row.swipeRight()
+        for _ in 0..<12 where delete.exists {
+            Thread.sleep(forTimeInterval: 0.25)
+        }
     }
 
-    /// The app's own test, after a start with the dark map, which it follows in the job, and after one with the light map.
-    @MainActor func testAfterAMap() {
+    /// What the app's ear says iOS did with a finger: with a flick on a row in the middle of the page, and with fingers at the edges of the
+    /// screen, which are iOS's own there: up from the bottom, along it, and down from the top.
+    @MainActor func testTheGate() {
+        showSettings()
         for _ in 0..<turns {
-            for look in [XCUIDevice.Appearance.dark, XCUIDevice.Appearance.light] {
-                showMap(look)
-                showSettings()
-                flick(look == .dark ? "after the dark map" : "after the light map")
-                app.terminate()
+            flick("a flick on a row")
+        }
+        let edges: [(String, CGVector, CGVector)] = [
+            ("up from the bottom edge", CGVector(dx: 0.5, dy: 0.998), CGVector(dx: 0.5, dy: 0.7)),
+            ("along the bottom edge", CGVector(dx: 0.8, dy: 0.99), CGVector(dx: 0.2, dy: 0.99)),
+            ("down from the top edge", CGVector(dx: 0.2, dy: 0.001), CGVector(dx: 0.2, dy: 0.4)),
+        ]
+        for (way, from, to) in edges {
+            for _ in 0..<2 {
+                let start = app.coordinate(withNormalizedOffset: from)
+                start.press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: XCUIGestureVelocity.fast, thenHoldForDuration: 0)
+                Thread.sleep(forTimeInterval: 2)
+                let state: UInt = app.state.rawValue
+                XCUIDevice.shared.press(XCUIDevice.Button.home)
+                Thread.sleep(forTimeInterval: 2)
+                app.activate()
+                _ = row.waitForExistence(timeout: 20)
+                tell("ear\t\(way)\t\(ear)\tthe app's state after it: \(state)")
             }
         }
-        sum()
-    }
-
-    /// The look or the page changed under a finger, and over an open Delete.
-    @MainActor func testChanges() {
-        for isHeldEqual in [false, true] {
-            for words in ["page 40", "page 150", "page 700", "pages 100", "pages 16", "look 40", "look 150", "look 700"] {
-                for _ in 0..<turns {
-                    showSettings(isHeldEqual: isHeldEqual)
-                    flick((isHeldEqual ? "held equal, " : "as it is, ") + words, asks: words)
-                    app.terminate()
-                }
-            }
-        }
         for _ in 0..<turns {
-            showSettings()
-            flick("the phone goes dark just before", before: { XCUIDevice.shared.appearance = XCUIDevice.Appearance.dark })
-            app.terminate()
-            showSettings()
-            flick("the phone goes dark over an open Delete", after: { XCUIDevice.shared.appearance = XCUIDevice.Appearance.dark })
-            app.terminate()
+            flick("a flick on a row, after them")
         }
-        XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
+        app.terminate()
         sum()
     }
 }

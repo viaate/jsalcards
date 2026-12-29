@@ -57,9 +57,6 @@ enum FlickTry {
         }
     }
 
-    /// Whether the list is held to be the same while its rows are.
-    nonisolated static let equal: Bool = ProcessInfo.processInfo.environment["FLICK_EQUAL"] == "1"
-
     /// What the test asked for, so many thousandths after a finger went down: "look 100" the other look, "page 100" the page drawn anew
     /// though nothing in it changed, "pages 100" that over and over for two seconds.
     static func ask() {
@@ -216,12 +213,6 @@ struct FlickStage: ViewModifier {
             .onAppear {
                 FlickTry.start()
             }
-    }
-}
-
-extension SavedSchoolsList: Equatable {
-    nonisolated static func == (one: SavedSchoolsList, other: SavedSchoolsList) -> Bool {
-        FlickTry.equal && one.section == other.section
     }
 }
 
