@@ -103,7 +103,9 @@ class StopLine:
 def stop_lines(rows: Iterable["LiveRow"], line: Line) -> tuple[StopLine, ...]:
     """The stop rule of ``cold_start.stop``, by state: the known district-days on true first days
     and the share of them without school, and, where the rule is met, the number to set by hand:
-    the middle, on the log-odds, of the start those days had and what was seen."""
+    the middle, on the log-odds, of the start those days had and what was seen. Days said low only
+    for how their mornings felt may meet the rule at a start that is high enough: the line says so
+    and names no number."""
     rule = line.settings.stop
     told: dict[str, _Told] = {}
     for row in rows:
@@ -154,6 +156,13 @@ def _stop_line(state: str, told: _Told, line: Line) -> StopLine:
     start = sum(value for value, _closed in wrong) / len(wrong)
     edge = 0.5 / len(wrong)
     was = min(max(seen(wrong), edge), 1 - edge)
+    if wrong is told.low and was <= start:
+        return StopLine(
+            f"{text}. THE STOP RULE IS MET, but not by where they start ({start:.0%}): the "
+            "mornings were too warm for the start to count, or no forecast of them was read. No "
+            "number set by hand mends that",
+            met=True,
+        )
     number = sigmoid_of((logit(start) + logit(was)) / 2)
     return StopLine(
         f"{text}. THE STOP RULE IS MET: set cold_start.by_hand {{{state.lower()}: {number:.2f}}} "

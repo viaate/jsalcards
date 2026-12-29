@@ -3072,6 +3072,9 @@ over 70% without school where we said 30% or less.
   after a closing too, and its days say `rests: winter`. `{}` is none. Missouri is never set here.
 - *Two readings.* The 100 days are all the state's known first days. The line also says how many of them
   were said at 50% or more, so a rule met by a handful of them is seen as that.
+- *Low for the morning, not for the start.* Days said at 30% or less only because the morning was warm, or
+  its forecast was not read, can meet the rule where the start is already as high as what was seen. The line
+  then says that, and names no number.
 
 **The check of the levels of Dec 22** leaves these days out, by a ruling made before any day it counts:
 "Rows of cold warning days are left out of the check of the Dec 22 levels." Each row of the trial's file

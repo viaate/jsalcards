@@ -548,6 +548,18 @@ def test_the_stop_rule_counts_true_first_days_of_its_months_only() -> None:
     assert "its own record serves it" in missouri.text
 
 
+def test_the_stop_rule_names_no_number_where_the_mornings_were_warm_and_not_the_start_low() -> None:
+    # 100 days that started at 80% and were said at 22% for a warm morning, or a forecast that was
+    # not read: three in four had no school. The middle of 80% and 75% would lower the start.
+    (warm,) = lines_of(told("17", 100, 75, said=0.22))
+    assert warm.met
+    assert "by_hand" not in warm.text
+    assert "not by where they start (80%)" in warm.text
+    # Where more had no school than the start says, it is the start's too.
+    (both,) = lines_of(told("17", 100, 95, said=0.22))
+    assert "{il: 0.90}" in both.text
+
+
 def test_the_learn_step_says_it(capsys: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     line = line_of(ON, USUAL_DAYS)
     settings = an.with_cold_start(an.AnchorSettings.of(ON), line)
