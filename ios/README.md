@@ -3847,7 +3847,11 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   52459432911 of `side/map-dots-try`, Dec 29, 2026), the programs new to the graphics each time. They do not hold up the finger. One that came down
   while they were made was heard 5 to 37 ms late (17 of them, the middle one 23), and 8 to 45 (17) where none were made at all. The longest wait of
   the main thread as the map then begins to move was 155 to 295 ms (237) while they were made and 147 to 387 (223) without: that is the app's own, as
-  the map begins to move and the panel goes down, and what holds the thread there is not found yet. They are made off the main thread, in a task of
+  the map begins to move and the panel goes down. What holds the thread there is only half known. Apple's `sample`, run on six more starts (run
+  52466657915), found the main thread busy in two, and none of the six shows the drag itself: most of the busy time was the UI test asking the app
+  for all that is on its screen (29 and 40 of 100, which no phone in a hand has) and the map waiting for the simulator's next picture (57 and 13);
+  the light was in none of it. `testAFingerOnTheMapMovesTheMapAndTheButtonTakesItBack` failed once while four simulators ran; it held 4 times of 4
+  alone and 12 of 12 with six programs keeping every core busy, so why it failed is not known. The programs are made off the main thread, in a task of
   the priority of what a person waits for, and nothing on the main thread waits for them but the light itself. Two other ways were tried and not kept:
   a low priority made the light 2 to 4 s later, and making them only after the map's first picture 1 s later; no finger was heard sooner with either.
 - *What it may cost a phone.* The simulator's graphics times above are too small to be the whole of it. The app's painter alone, run on the same
