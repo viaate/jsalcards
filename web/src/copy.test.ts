@@ -23,6 +23,7 @@ const NBSP_CHAR = '\u00a0';
 import { diagCopy } from './copy-diag';
 import { themesCopy } from './copy-themes';
 import { shareCopy } from './copy-share';
+import { snowDayCopy } from './copy-snow-day';
 import { getCopy } from './copy-get';
 import { postCopy } from './copy-post';
 import { answerCopy } from './copy-answer';
@@ -4709,6 +4710,8 @@ ${aliases}
         copyLeaves(answerCopy).length +
         // The page /about/'s (src/copy-about.ts).
         copyLeaves(aboutCopy).length +
+        // The page /snow-day-chance/'s (src/copy-snow-day.ts).
+        copyLeaves(snowDayCopy).length +
         copyLeaves(legalCopy).length +
         copyLeaves(legalLinksCopy).length +
         copyLeaves(howCopy).length +

@@ -2653,6 +2653,7 @@
       <h2>%copy.links.answerHeading%</h2>
       <!-- answer -->
       <p>%copy.links.what%</p>
+      <p><a href="/snow-day-chance/">%copy.links.chancePage%</a></p>
       <p>%copy.links.find% <a href="/schools/">%copy.links.schools%</a></p>
       <div class="plain-words" data-nosnippet>
         <p>
@@ -2674,6 +2675,14 @@
         words.className = 'sr-only';
         words.lastElementChild.remove();
         if (answer && Date.now() - Date.parse(answer.dataset.at) > 54e5) answer.textContent = '';
+        // What was typed on /snow-day-chance/: as if typed here, and the map finds it.
+        var find = location.hash.split('#find=')[1];
+        if (find) {
+          history.replaceState(null, '', '/');
+          var field = document.querySelector('.search-input');
+          field.value = decodeURIComponent(find);
+          field.focus();
+        }
       })();
     </script>
     <!--

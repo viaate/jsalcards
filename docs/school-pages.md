@@ -16,9 +16,10 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap); one whose `<key>` has a letter is there with it small too |
 | `/about/` | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below) |
+| `/snow-day-chance/` | "Snow day chance for tomorrow, by school and ZIP code": the highest chances by state, a box to find a school, and how the chance is made (below) |
 | `/pages/now.json` | what the front page's running map cannot read for itself ("The front page's answer", below; in no sitemap) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
-| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/about/` and, once it is there, `/developers/`), the names search engines have read since Dec 1 |
+| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/snow-day-chance/`, `/about/` and, once it is there, `/developers/`), the names search engines have read since Dec 1 |
 | `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
 | `/llms.txt` | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request |
@@ -211,7 +212,7 @@ school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer
   that the eastern states have none for today, and "5% or less" would be false of them. Where one
   state on the map has no chance for a day, the chances count as not known.
 - **"Found none" is said only of states with none and with no chance over 5%.** The others are
-  named, at most 10 in a list, and sent to their pages: a copy read hours later must not tell anybody
+  named, at most 10 in a list (6 where the lists would have over 14 in all, for the page's 16,000 B), and sent to their pages: a copy read hours later must not tell anybody
   that a school in a storm is not closed. Where a list is cut, or the chances are not known, nothing
   is said of the other states.
 - **In a long break**, with no more than 3 districts or schools posted, it names each one (and how
@@ -274,7 +275,7 @@ while its page said it was closed for a power outage. So the open site now has:
   `src/copy-front-links.ts`): what the site is, what a school's page gives, and the three ways to
   find one (the list of states, the name lists, the id files), each with a link to follow. Before
   them such a reader got some 16 words there. What the site is and the list of states are for
-  everyone ("The front page's answer", above); the rest goes at once where scripts run, and
+  everyone ("The front page's answer", above), with the line to `/snow-day-chance/`; the rest goes at once where scripts run, and
   `data-nosnippet` keeps it out of a search engine's snippets. They hold no digit, as nothing on that page may
   look like data. Their room in the page's 16,000 B comes from its markup written shorter
   (`tools/page-comments.ts`, `tools/lean-lines.ts`, `shortRules` in `src/theme/page.ts`).
@@ -296,7 +297,31 @@ while its page said it was closed for a power outage. So the open site now has:
   bytes. It loads no script. While the API for other people's programs is on (docs/open-api.md) it
   ends with a row to `/developers/`, and `hubs-1.xml` lists that page: a build of its own writes it,
   so it has no lastmod.
-- **The picture of a link.** `/about/` and the lists (`/schools/`, a state's, its private schools')
+- **`/snow-day-chance/`** (`src/pages/snow-day.ts`, words in `src/copy-snow-day.ts`, its heading and
+  title in `HEADING` there alone) is for whoever asks how likely a snow day is tomorrow. One big
+  number comes first: the highest chance on the map, with its day and its place in the same sentence,
+  so nobody takes it for their own school's. Under it are the time, the box to find a school (the
+  page's one white button), and each state over 5% as a row whose bar is as long as its number: six at
+  once, the others unfold. How the chance is made and what it can't know, as `/?how` says it, unfold
+  too, with no script (`web/tests/snow-day.test.ts` holds the two together).
+  - *What it says of the whole map* goes by the front page's rules and code ("The front page's
+    answer", above): the days still ahead, 90 minutes, and the words for a break ("Most schools are on
+    winter break. Snow day chances are back Sun, Jan 3, 2027."), which take the number's place. With
+    every state at 5% or less, "5% or less" does. "In every other state on the map" is said only where
+    each has a chance for that very day; else the states with none are named.
+  - *At dawn* today and tomorrow both have a chance. Tomorrow's is the big one, as the heading says,
+    unless it is low everywhere and today's is not. From 7:30 AM in the east today's is not said.
+  - *Who has posted* is left out of the numbers, and the number is then "the highest left". A state with
+    something posted is named, never counted as low. Without the closings the page says it cannot know.
+  - It gives no number for how often the chance was right, as the site publishes none. Its dates are
+    never "today" or "tomorrow", and its time stands right under the number: with no script it cannot
+    take its words back should builds stop, so they must be true when read later.
+  - Its box opens the map with what was typed in the search field: the words go after the `#` of the
+    address (`/#find=`), which no browser sends, and a script in `index.html` takes them out again, so
+    a ZIP code stays on the device. With scripts off the box sends nothing and opens the front page's
+    words. The front page, `/schools/`, each state's page and `/about/` lead to it. It has no lastmod,
+    as what it says moves with every forecast.
+- **The picture of a link.** `/about/`, `/snow-day-chance/` and the lists (`/schools/`, a state's, its private schools')
   name the front page's picture (`og:image`, `PREVIEW_PICTURE` in `render.ts`; docs/live.md, "The
   picture of a link") under their own title, so a phone shows it when their link is texted. The
   136,000 school and district pages do not, for the bytes. It counts as no change of a page

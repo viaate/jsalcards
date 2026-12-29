@@ -75,31 +75,56 @@ export function unitChances(context: LiveContext, places: AnswerPlaces): UnitCha
   return out;
 }
 
-/**
- * The most each state's chances give for each of the file's `days` still ahead, in percent, for the
- * states over LOW_CHANCE, highest first; null where one of the map's `states` has no chance for one
- * of the days, since the answer speaks for every state it does not name.
- */
-export function chanceOf(
+/** What each state of the map has for the days a chance is still said for. */
+export interface StateChances {
+  /** The file's days still ahead (data/answer.ts daysAhead). */
+  readonly days: readonly LocalDate[];
+  /** Each state's highest chance for each of the days, in whole percent; null where it has none. */
+  readonly states: readonly (readonly [code: string, percents: readonly (number | null)[]])[];
+}
+
+/** The highest chance of each of the map's `states` for each of the file's `days` still ahead. */
+export function stateChances(
   chances: readonly UnitChance[],
   days: readonly LocalDate[],
   states: Iterable<string>,
   now: Date,
-): AnswerChance | null {
+): StateChances {
   const ahead = daysAhead(days, now);
-  if (ahead.length === 0) return noDayAhead(now);
   const most = new Map<string, number>();
   for (const { state, day, noSchool } of chances) {
     const key = `${state} ${day}`;
     most.set(key, Math.max(most.get(key) ?? 0, Math.round(noSchool * 100)));
   }
+  return {
+    days: ahead,
+    states: [...states].map((state) => [
+      state,
+      ahead.map((day) => most.get(`${state} ${day}`) ?? null),
+    ]),
+  };
+}
+
+/**
+ * The most each state's chances give for each day still ahead, in percent, for the states over
+ * LOW_CHANCE, highest first; null where one of the map's states has no chance for one of the days,
+ * since the answer speaks for every state it does not name.
+ */
+export function chanceOf(
+  chances: readonly UnitChance[],
+  fileDays: readonly LocalDate[],
+  mapStates: Iterable<string>,
+  now: Date,
+): AnswerChance | null {
+  const { days, states } = stateChances(chances, fileDays, mapStates, now);
+  if (days.length === 0) return noDayAhead(now);
   const rows: [string, number[]][] = [];
-  for (const state of states) {
-    const percents = ahead.flatMap((day) => most.get(`${state} ${day}`) ?? []);
-    if (percents.length < ahead.length) return null;
+  for (const [state, each] of states) {
+    const percents = each.filter((percent) => percent !== null);
+    if (percents.length < days.length) return null;
     rows.push([state, percents]);
   }
-  return { none: false, days: ahead, over: overLow(rows) };
+  return { none: false, days, over: overLow(rows) };
 }
 
 export interface BuiltAnswer {

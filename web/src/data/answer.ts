@@ -192,6 +192,12 @@ function namedUnit({ key, having }: Unit, names: AnswerFacts['names']): NamedUni
   return count < schools ? { ...unit, some: [count, schools] } : unit;
 }
 
+/** Whether a file made at `time` still stands at `now`. */
+function isFresh(time: number, now: Date): boolean {
+  const age = now.getTime() - time;
+  return age <= ANSWER_FRESH_MS && age >= -AHEAD_MS;
+}
+
 /**
  * The answer at `now`, or null where the closings file is too old to answer from, or lists a
  * school whose state is not known. `places` is asked only where the file lists a school for a day the answer speaks of.
@@ -203,11 +209,7 @@ export function answerInput(
   places: AnswerPlaces,
 ): AnswerInput | null {
   const at = new Date(closings.generated_at);
-  const fresh = (time: number): boolean => {
-    const age = now.getTime() - time;
-    return age <= ANSWER_FRESH_MS && age >= -AHEAD_MS;
-  };
-  if (!fresh(at.getTime())) return null;
+  if (!isFresh(at.getTime(), now)) return null;
   const filed = new Set(
     closings.days.filter((group) => group.gaps.length > 0).map(({ day }) => day),
   );
@@ -232,20 +234,21 @@ export function answerInput(
       named: named.every((unit) => unit !== null) ? named : null,
     });
   }
-  return { at, today, days, chance: chanceAt(facts, today, now, fresh) };
+  return { at, today, days, chance: chanceNow(facts, now) };
 }
 
 /**
- * The chances the build kept, while they stand, for the days still ahead; else, in the days off every chance is left out for
- * (the calendar the chances are made by), none, which needs no file; else not known.
+ * The chances the build kept, while they stand, for the days still ahead; else, in the days off
+ * every chance is left out for (the calendar the chances are made by), none, which needs no file;
+ * else not known. The one rule for the front page's answer and for /snow-day-chance/.
  */
-function chanceAt(
+export function chanceNow(
   { at, chance }: Pick<AnswerFacts, 'at' | 'chance'>,
-  today: LocalDate,
   now: Date,
-  fresh: (time: number) => boolean,
 ): AnswerChance | null {
-  if (at !== null && chance !== null && fresh(Date.parse(at))) {
+  const today = localDay(now, ZONE);
+  if (today === null) return null;
+  if (at !== null && chance !== null && isFresh(Date.parse(at), now)) {
     if (chance.none) return chance;
     const days = daysAhead(chance.days, now);
     if (days.length === 0) return noDayAhead(now);
