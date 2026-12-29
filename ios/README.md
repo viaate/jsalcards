@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1212 today: 1211 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1213 today: 1212 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -3788,15 +3788,16 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
      over a few states do not. By night each stays at the one faint brightness that a school alone is lifted to, and by day their light hovers
      about the first flat step, which cuts it into slivers and crumbs with a stair-stepped white edge. The site has both faults on a phone too. So
      each light is told how far it is one of few: wholly up to 400 on the whole map, not at all from 2,000, where nothing of this is left and the picture is
-     the site's. *By night* one of few shines up to six times stronger and is held less, so it has a heart and a soft edge in its own color: 201 of 255 at most
-     where a storm's hearts have 230 to 236. The more stand close together the less it is, down to nothing for a town, whose light has its heart by itself.
+     the site's. *By night* one of few shines up to six times stronger and is held less, so it has a heart and a soft edge in its own color: up to 201 of 255
+     where some hundred lie over a few states and 233 where they stand close, a storm's hearts 224 to 236. The more stand close together the less it is, down to nothing for 600 of a city, whose light has its heart by itself.
+     It was nothing from 250 on at first, long before that heart is there: a city's light sank by a third while 120 of its schools became 250.
      *By day* it is a small solid round dot, all of a group in one size and one strength with one white rim round them, and gives no flat light. As a storm grows
      the flat light comes first and then the dots fade into it. Two forms were drawn before one was taken: one quiet flat shape for a group, and dots.
      The shapes made some sixty schools a blot over half a state, as if all of it were closed, and what each had said a patch in it.
   2. **A group far from a storm** is one of few by itself: up to 60 lit within some 700 kilometers, not at all from 160. A storm's own thin ends are the storm's.
   3. **A town closed alone** is one place from far out however many schools it has, and by day one dot (up to 3 places lit round it, not at all from 15).
   4. **One school alone**: by night it is the site's. By day the site leaves next to nothing of it over the whole country, so there it is a dot of its whole color,
-     a third bigger than a group's. It stays solid as the map comes closer and shrinks to the size of the light's own point, which takes its place between zoom 8 and 8.6; until
+     half again as big as a group's far out and the same from zoom 4.5. It stays solid as the map comes closer and shrinks to the size of the light's own point, which takes its place between zoom 8 and 8.6; until
      Dec 29, 2026 it grew pale while it was still bigger, from zoom 5.5 on, and stood round that point as a ring with a speck in it. Two schools side by side light one side of each other, at
      one zoom and not at the next; their dots dropped to crumbs at zoom 6.6 and were back at 7.4. So a dot goes only where there is light all round it, and a group's stay, all alike.
   5. **The schools between the patches of a thin storm** by day have a mark as pale as the patches, or the storm's edge would be its loudest part, as it

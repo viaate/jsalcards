@@ -79,6 +79,23 @@ final class GlowFewTests: XCTestCase {
         XCTAssertEqual(Double(last.few[0].x), GlowFewness.calm(981), accuracy: 0.001)
     }
 
+    /// As more and more of a city closes, all its lights together never give much less than they did: the more there are, the less each
+    /// is helped, and the help must not end before their number has made up for it.
+    func testACityThatClosesMoreAndMoreNeverGetsDimmer() {
+        let zooms = [2.3, 3, 4, 5]
+        var most = zooms.map { _ in 0.0 }
+        for count in stride(from: 5, through: 1000, by: 10) {
+            // Within some 25 kilometers, in no order.
+            let sheet = lit((0..<count).map { MapPlace(lat: 41 + Double($0 * 37 % 101) / 101 * 0.4, lon: -88 + Double($0 * 53 % 97) / 97 * 0.5) })
+            let more = sheet.few.reduce(0.0) { $0 + Double($1.y) }
+            for (at, zoom) in zooms.enumerated() {
+                let light = Double(count) + Double(frame(zoom, .dark, calm: 1).few.share.x) * more
+                most[at] = max(most[at], light)
+                XCTAssertGreaterThan(light / most[at], 0.88, "\(count) at \(zoom)")
+            }
+        }
+    }
+
     /// A storm of thousands is the site's to its thin ends, however wide it lies; a group far from it is one of few by itself.
     func testAWideStormHasNoFewAndAGroupFarFromItHas() {
         // Three thousand from the plains to the coast, ever fewer to the west.
