@@ -25,8 +25,8 @@
 //     (x 10%, 47%, 69%). The chosen tab's point is the system's capsule, at least 12
 //     away from the page color in some channel; the other two are the bar's glass, within
 //     10 of it, and on the dark Settings, where the glass is lighter over what scrolls, within 4 of
-//     the shade measured there (glassOverScrollDark), as on Call it's dark panel. So a picture with no tab bar, or with the wrong tab
-//     chosen, fails;
+//     the shade measured there (glassOverScrollDark), as on Call it's dark panel, where it is not (glassOverPanelDark). So a picture
+//     with no tab bar, or with the wrong tab chosen, fails;
 //   - settings: a point on the Light tile (40%, 22%), white in either look, and one on the
 //     Dark tile (72%, 22%), the dark page color in either look; and a run down x 10% from
 //     37% to 41%, all the page color: no Outside screen row, which only the Duo has;
@@ -221,12 +221,12 @@ enum Wanted {
     static let probeTeal = Shade(red: 0x12, green: 0xa5, blue: 0x94)
     /// The tab bar's glass over the dark Settings page. That page is a scroll view since version 4 (its last row
     /// stands at its foot), and over one iOS draws its glass lighter than over a plain page: #17181b there, this
-    /// here, the same at nine points of the bar and the round button (iOS app run 51257986225), and over My
-    /// School's dark sheet, which scrolls too, #23252b. In light the glass is white over either.
+    /// here, the same at nine points of the bar and the round button (iOS app run 51257986225). In light the glass is white over either.
     static let glassOverScrollDark = Shade(red: 0x1f, green: 0x21, blue: 0x26)
-    /// The same glass over Call it's dark panel with the flakes' card and its fine print scrolled up to it: #24262c
-    /// with an amount chosen and with the flakes on, #25262d before (iOS app run 51761092669).
-    static let glassOverCallItDark = Shade(red: 0x24, green: 0x26, blue: 0x2c)
+    /// The same glass over a dark panel whose page ends at the bar's top edge, My School's and Call it's: the shade it has over a plain
+    /// ground, the same on every such picture (iOS app run 52443277354). While that page ran on under it, out of sight, the glass
+    /// took light from what lay there, #23252b to #26272e.
+    static let glassOverPanelDark = Shade(red: 0x1a, green: 0x1a, blue: 0x1e)
     /// The dark map's ground (M3 2.5): the exported dark style's `background`, the site's
     /// Midnight `bg`; its land is the same (`us-land` is hidden).
     static let mapGroundDark = Shade(red: 0x00, green: 0x00, blue: 0x00)
@@ -1002,8 +1002,8 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
             let what = "the chosen tab's capsule (" + tab.screen + "), at least 12 from the panel's sheet"
             points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .awayFrom(sheet, 12), what: what, judged: placesMeasuredHere && !largest))
         } else if dark {
-            let what = "the bar's glass over " + tab.screen + ", lighter over the panel that scrolls: " + Wanted.glassOverCallItDark.hex
-            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(Wanted.glassOverCallItDark, 4), what: what, judged: placesMeasuredHere && !largest))
+            let what = "the bar's glass over " + tab.screen + ", as over a plain ground: " + Wanted.glassOverPanelDark.hex
+            points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(Wanted.glassOverPanelDark, 4), what: what, judged: placesMeasuredHere && !largest))
         } else {
             let what = "the bar's glass over " + tab.screen + ", within 10 of the panel's sheet"
             points.append(NamedPoint(x: tab.x, y: tabBarY, expect: .near(sheet, 10), what: what, judged: placesMeasuredHere && !largest))
