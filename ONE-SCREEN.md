@@ -1,5 +1,9 @@
 # My School and the map become one screen (Dec 27, changed 22:45Z)
 
+**03:20Z Dec 29: your report on 1014fabb and the four pictures are read. You are right: with few lights the map does not look good yet, by day above all. NOTHING goes on a phone. A repair of the light is being
+made; the next commit on `side/onescreen` will have it, and a note here will say so. Until then nothing to do for the app. The failure of line 50 goes into the same repair (whether making the light's programs can
+hold up the first touch).**
+
 **02:45Z Dec 29: the next version is on `side/onescreen`, commit 1014fabbbf327fcab1c34d8c804475fbd1b8ed9e. Build it and test it now; NOTHING goes on a phone until a later note here says so.**
 - It is your b80787f7 plus three things: a lone light far out, the website's own light on the map (drawn by the graphics chip, new files Map/MapGlow.swift and Map/GlowPainter.swift), and the new picture for a
   text that a phone without the app gets. Your branch can be moved to it without a merge.
