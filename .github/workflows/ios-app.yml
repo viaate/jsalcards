@@ -208,10 +208,10 @@ jobs:
     # then four groups, the second and third on one simulator, built for testing unsigned once by
     # the first. The number of tests the groups ran together is held to
     # ios/tools/ui-test-count.txt. Also a standard runner, free for this public repository.
-    # The limit is the four groups' own, 92 minutes, and what comes before them, some 2, with room
+    # The limit is the four groups' own, 109 minutes, and what comes before them, some 2, with room
     # for a slow machine, so that a group that hangs is ended by its own limit and the log says which.
     runs-on: macos-26
-    timeout-minutes: 97
+    timeout-minutes: 115
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_OS_PREFIX: "iOS 26."
@@ -252,14 +252,16 @@ jobs:
         timeout-minutes: 24
         run: bash ios/tools/ui-test.sh my-school
       - name: The on-screen words of the map, read by a UI test
-        # It took 13:05 in run 51741921312, before the test of a tab with no school.
-        timeout-minutes: 18
+        # It took 13:05 in run 51741921312, before the test of a tab with no school. A limit of 18 cut it off on a slow machine
+        # when its last test was over (run 52564103008).
+        timeout-minutes: 25
         run: bash ios/tools/ui-test.sh map
       - name: Taps on the map and drags of the panels, by UI tests
         # After a map group that failed too: one run then tells of every fault.
-        # A limit of 15 cut it off with all 34 passed (run 52434268306); it took 18:14 and 23:41 on slower machines (run 52396393054).
+        # A limit of 15 cut it off with all 34 passed (run 52434268306); it took 18:14 and 23:41 on slower machines (run 52396393054),
+        # and 28:30 in run 52564103008.
         if: ${{ success() || failure() }}
-        timeout-minutes: 30
+        timeout-minutes: 40
         run: bash ios/tools/ui-test.sh taps
       - name: Seven screens on an iPad held each way, by UI tests
         # After a group that failed too, as the one before it. It took 13:45 in run 52396393054, and more than 15 in run 52385124518.
