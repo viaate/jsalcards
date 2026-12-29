@@ -8,10 +8,11 @@
  * one letter mistyped. It never picks among several that fit alike: they are all given, and
  * `match` says so. A school whose name has another word than was said is `close`, not found.
  */
-import { bare, lookedUpBy } from '../../web/src/search/filed.ts';
+import { bare } from '../../web/src/search/filed.ts';
 import {
   bucketOf,
-  filesFor,
+  entryOf,
+  keysFor,
   lettersFile,
   linesUnder,
   wordFile,
@@ -40,6 +41,14 @@ export type ReadFile = (name: string) => Promise<string | null>;
 /** The most of a text that is read: letters, and words. */
 export const SAID_MOST = 120;
 const WORDS_MOST = 12;
+/** A longer text is not read another way: each way goes through all its words' lines again. */
+const REREAD_MOST = 8;
+/**
+ * How many names with a word that was not said are weighed, which can only be close: a text of common
+ * words alone ("County Public Schools") has thousands. And how many once one that fits is found.
+ */
+const CLOSE_MOST = 600;
+const BEHIND_MOST = 200;
 /** How far apart two may be and still fit alike: a word that may be left out ("Catholic"). */
 const ALIKE = 1;
 /** Words that may be mistyped, and what each is tried as. A shorter word is too like others. */
@@ -78,21 +87,44 @@ async function weigh(
   more: number,
   into: Map<string, Match>,
 ): Promise<void> {
-  const files = new Map(
-    await Promise.all(filesFor(said).map(async (name) => [name, await read(name)] as const)),
-  );
   const must = mustHave(said);
-  for (const key of lookedUpBy(said)) {
+  const { keys, files: names } = keysFor(said, must);
+  const files = new Map(
+    await Promise.all(names.map(async (name) => [name, await read(name)] as const)),
+  );
+  const unsaid = unsaidIn(said);
+  /**
+   * The lines by how many words of the name were not said, each with its state before it: one is
+   * filed under two words, and one of a district that is in two states in both.
+   */
+  const lines: Set<string>[] = [];
+  for (const key of keys) {
     const text = files.get(wordFile(bucketOf(key))) ?? null;
     if (text === null) continue;
-    linesUnder(text, key, state, must, (entry) => {
-      const cost = isWhole(said, entry.name, entry) ? 0 : costOf(said, entry);
+    linesUnder(text, key, state, must, (line, inState) => {
+      const [core = '', joined = ''] = line.split('\t', 2);
+      const n = unsaid(core, joined);
       // Read another way, it has to be the whole name: a slip and half a name are a guess.
-      if (cost === null || (more > 0 && cost >= HALF)) return;
+      if (more > 0 && n * UNSAID_LEAST >= HALF) return;
+      (lines[n] ??= new Set<string>()).add(inState + line);
+    });
+  }
+  let best = Infinity;
+  let weighed = 0;
+  for (const [n, group] of lines.entries()) {
+    if (group === undefined) continue;
+    // None of these can fit as well as what is found: they only follow it.
+    const most = best + ALIKE < n * UNSAID_LEAST ? BEHIND_MOST : CLOSE_MOST;
+    for (const line of group) {
+      if (n > 0 && ++weighed > most) return;
+      const entry = entryOf(line.slice(2), line.slice(0, 2));
+      const cost = isWhole(said, entry.name, entry) ? 0 : costOf(said, entry);
+      if (cost === null || (more > 0 && cost >= HALF)) continue;
+      best = Math.min(best, cost);
       const known = into.get(entry.id);
       if (known === undefined || known.cost > cost + more)
         into.set(entry.id, { entry, cost: cost + more });
-    });
+    }
   }
 }
 
@@ -137,6 +169,7 @@ export async function find(
     said = readSaid(name.replace(ENDS_SD, ' School District'));
     await weigh(said, state, read, 0, found);
   }
+  if (found.size === 0 && said.core.length > REREAD_MOST) return NOTHING;
   if (found.size === 0) {
     const pairs = said.core.slice(1).map((word, n) => reread(said, n, said.core[n]! + word, true));
     await Promise.all(pairs.map((pair) => weigh(pair, state, read, 2, found)));

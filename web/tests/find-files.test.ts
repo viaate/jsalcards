@@ -13,6 +13,7 @@ import {
   FIND_HEAD,
   bucketOf,
   findFolder,
+  entryOf,
   linesUnder,
   stampOfFind,
   wordFile,
@@ -108,8 +109,12 @@ describe('the finder’s files', () => {
     });
     expect(stampOfFind(files.get(FIND_HEAD) ?? '')).toEqual(STAMP);
     const found: Entry[] = [];
-    linesUnder(files.get(wordFile(bucketOf('wrenwood'))) ?? '', 'wrenwood', null, [], (entry) =>
-      found.push(entry),
+    linesUnder(
+      files.get(wordFile(bucketOf('wrenwood'))) ?? '',
+      'wrenwood',
+      null,
+      [],
+      (line, state) => found.push(entryOf(line, state)),
     );
     expect(found.map(({ id, state }) => `${id} ${state}`).sort()).toEqual([
       '2699990 MI',

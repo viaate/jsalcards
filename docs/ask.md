@@ -99,11 +99,15 @@ taken off.
 | the first question of a fresh copy                   | 14 ms, 16 at most                 |                         |
 
 The answer times are without the way to our hosts and back, which was three or four trips. About 4 in 100 went over
-10 ms, most of them once and not again (the runtime tidying its memory). Always near it or over: a very common name
-without a state ("Park Elementary School"), a long name with a slip in it, and a fresh copy's first question.
+10 ms, most of them once and not again (the runtime tidying its memory). Always near it or over: a fresh copy's first
+question.
+
+These are from before the work below was bounded. A text is looked up by eight of its words at most, one of more than
+eight words is not read again for a slip, and of the names that can only be close at most 600 are weighed. Measured
+in Node, not in workerd: twelve very common words went from 35 to 2 ms, a common name without a state from 4 to 3.
 
 Cloudflare lets a request go over now and then; look at its own CPU numbers. If too many fail there (error 1102),
-lower `TRIES` and `MISTYPED_WORDS` in `api/src/finder.ts`.
+lower `TRIES`, `MISTYPED_WORDS` and `CLOSE_MOST` in `api/src/finder.ts`.
 
 ## The tool server at /mcp
 

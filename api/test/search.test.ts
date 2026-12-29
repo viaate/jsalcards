@@ -491,5 +491,8 @@ describe('the door', () => {
     // The most a question can ask for, with every word of it mistyped: a request may have 50.
     await told('q=pinne+holow+quiett+lakke+uppper+rivvers+valeyy+suny+mesaa+harbr&state=mi');
     assert.ok(world.host.look().length <= 40);
+    // Many words are not each looked for with a slip too.
+    await told('q=aa1+bb2+cc3+dd4+ee5+ff6+gg7+hh8+ii9+jj1+kk2+ll3&state=mi');
+    assert.ok(world.host.look().length <= 16);
   });
 });

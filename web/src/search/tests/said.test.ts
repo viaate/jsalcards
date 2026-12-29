@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { bare } from '../filed';
-import { linesUnder, packFind, stampOfFind, wordFile, wordsOf } from '../find-format';
+import { entryOf, linesUnder, packFind, stampOfFind, wordFile, wordsOf } from '../find-format';
 import type { Listed } from '../find-format';
 import { bucketOf, lettersFile } from '../find-format';
 import { oneEdit } from '../one-edit';
@@ -175,6 +175,10 @@ describe('a text', () => {
   it('keeps a name that looks like a question', () => {
     expect(bare('Today')).toBe('Today');
     expect(bare('Open School')).toBe('Open School');
+    expect(bare('IS 392 Quenby')).toBe('IS 392 Quenby');
+    expect(bare('Will Wrenwood High School')).toBe('Will Wrenwood High School');
+    expect(bare('Will Wrenwood High be closed tomorrow?')).toBe('Wrenwood High');
+    expect(bare('Leaders of Tomorrow')).toBe('Leaders of Tomorrow');
   });
 
   it('may be a name just as it is written, whatever its words say elsewhere', () => {
@@ -243,7 +247,8 @@ describe('the finder’s files', () => {
   });
 
   it('give back all that an answer says', () => {
-    linesUnder(files.get(wordFile(bucketOf('hollow'))) ?? '', 'hollow', 'MI', [], (entry) => {
+    linesUnder(files.get(wordFile(bucketOf('hollow'))) ?? '', 'hollow', 'MI', [], (line, state) => {
+      const entry = entryOf(line, state);
       // A name of common words alone is here too, by its town.
       if (entry.id !== 'Z9999901')
         expect(entry).toMatchObject({
@@ -251,8 +256,8 @@ describe('the finder’s files', () => {
           ...{ state: 'MI', grades: null, districtPosition: 0, first: 0, schools: 3 },
         });
     });
-    linesUnder(files.get(wordFile(bucketOf('wood'))) ?? '', 'wood', null, [], (entry) => {
-      expect(entry).toMatchObject({
+    linesUnder(files.get(wordFile(bucketOf('wood'))) ?? '', 'wood', null, [], (line, state) => {
+      expect(entryOf(line, state)).toMatchObject({
         ...{ id: '269999000002', isDistrict: false, position: 1, town: 'Two Rivers' },
         ...{ grades: '9–12', low: 9, high: 12, districtPosition: 0, first: 1, schools: 1 },
       });
