@@ -41,6 +41,7 @@ const RECORDS: SearchRecord[] = [
   record('school', 'SYNT99', 'Tarrowby Elementary', 'Tarrowby, TX', 30, -97, 20),
   record('school', 'SYNP1', 'Pellwick Christian Schools', 'Wrackby, MN', 45, -94, 30),
   record('school', 'SYNP2', 'Oxfell Christian', 'Pellwick, OH', 40, -82, 900),
+  record('school', 'SYNV1', 'Tolverne High', 'Wrackby, MN', 45, -94, 40),
   record('school', 'SYNH1', 'Harlowe School', 'Wrackby, MN', 45, -94, 900),
   record('school', 'SYNH2', 'Marlowe Elementary', 'Oxfell, OH', 40, -82, 20),
 ];
@@ -101,5 +102,25 @@ describe('the word school typed after a name', () => {
     ]) {
       expect(searchSchools(engine, q, 16), q).toEqual(engine.search(q, 16));
     }
+  });
+});
+
+describe('a text that finds nothing as it is typed', () => {
+  it.each([
+    ['the Harlowe School', 'SYNH1'],
+    ['Tolverne HS Wrackby', 'SYNV1'],
+    ['the oxfell christian academy', null],
+    ['Marlowe School District', null],
+    ['Quenby Public School District', 'SYND1'],
+    ['the Marlowe High School', null],
+    ['the harlowe school, oh', null],
+  ])('%j is asked again by the rule of the finder: %s', (q, id) => {
+    const r = searchSchools(engine, q, 5);
+    expect(r.query).toBe(q);
+    expect(r.schools[0]?.id ?? null).toBe(id);
+  });
+
+  it('may still be in the middle of a word', () => {
+    expect(ids('the harlow')).toContain('SYNH1');
   });
 });
