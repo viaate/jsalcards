@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    # On this branch only the app's own checks and its proof (water-proof.yml) are asked: nothing of the site is changed on it.
+    branches-ignore: [side/water]
     # A change to the archive request file only starts the archive-captures
     # workflow; it touches no code.
     paths-ignore:

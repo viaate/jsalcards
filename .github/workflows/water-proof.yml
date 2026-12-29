@@ -1,0 +1,57 @@
+# The white map's water on a Mac's own graphics, for one branch alone: its color where the map can be read back, what a frame costs
+# against the code before it, and the black map's light held against that code to the last bit (proof/water/run.sh); and the tour's
+# lights on a second phone (proof/water/phone.sh). The app's own checks run beside it, as they are (ios-app.yml, ios-core.yml).
+# No signing identity, no account and no secret is involved.
+name: Water proof
+on:
+  push:
+    branches: [side/water]
+permissions:
+  contents: read
+concurrency:
+  group: water-proof
+  cancel-in-progress: true
+env:
+  XCODEGEN_VERSION: "2.46.0"
+  XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+jobs:
+  graphics:
+    name: the water on a Mac's own graphics
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 3df3728fa0957ee3100f9cb299726129650949d1
+          path: was
+      - run: bash proof/water/run.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: water-graphics
+          path: out
+          retention-days: 14
+  phone:
+    name: the lights on a second phone
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      SIM_OS_PREFIX: "iOS 27."
+      SIM_DEVICE: "iPhone 18 Pro"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash proof/water/phone.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: water-phone
+          path: out
+          retention-days: 14
