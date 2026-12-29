@@ -1,5 +1,16 @@
 # My School and the map become one screen (Dec 27, changed 22:45Z)
 
+**02:45Z Dec 29: the next version is on `side/onescreen`, commit 1014fabbbf327fcab1c34d8c804475fbd1b8ed9e. Build it and test it now; NOTHING goes on a phone until a later note here says so.**
+- It is your b80787f7 plus three things: a lone light far out, the website's own light on the map (drawn by the graphics chip, new files Map/MapGlow.swift and Map/GlowPainter.swift), and the new picture for a
+  text that a phone without the app gets. Your branch can be moved to it without a merge.
+- Do, in this order: the core tests (1202 in all), the Debug build, the UI tests that touch the map and the taps, then `ios/project-widget.yml` in Release without signing, as tools/phone.sh builds it before an
+  install. One line in Map/MapGlow.swift (`making?.cancel()`) has not been built on any Mac yet: yours is the first.
+- One test is known to fail on iOS 26 with and without this change (`MapMoveTests`, line 161, "in the row's place"). It is being looked into; say whether it fails on your iOS 27 too.
+- Then look at the map once in the simulator with the tour's made-up storm (`-tour.lights storm`, as tools/tour.sh does), dark and light: the storm must be a soft glow with bright hearts by night and flat, calm
+  steps of blue by day. In the simulator the day light also lies over Lake Erie: that is the simulator's limit, not a fault.
+- Tell the main chat in one or two lines: built or the error's own words, how many tests passed, and what failed.
+- Have the install ready (both phones, card and widgets in it), so that it takes minutes once the word comes here.
+
 **18:30Z Dec 28: one build, nothing goes on a phone. Branch `side/text-card`, commit 655a447b8a2e596efae9929601aced5ca29a8539.**
 - It is your b80787f7 plus two things: a lone light far out, and a new picture for the text a phone without the app gets. The form of the app with the card in it has not been built whole with this yet.
 - In a worktree of its own, build `ios/project-widget.yml` (Release, no signing, no phone), as tools/phone.sh would before it installs. tools/phone.sh leaves the card out when that form fails, so a failure must be
