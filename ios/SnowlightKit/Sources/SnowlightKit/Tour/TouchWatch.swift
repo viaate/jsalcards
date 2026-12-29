@@ -2,8 +2,9 @@
 //
 //     -tour.touches <name>        what the main thread did from the map's making to some seconds after the first touch goes to
 //                                 Documents/touches/<name>.txt
-//     -tour.programs <how>        user: as the app has it, in a task of the priority of what a person waits for; low: on a queue of
-//                                 its own with a low one; later: the same once the map has drawn all it has; never: not at all
+//     -tour.programs <how>        app: as the app has it now, once the map has drawn all it has, on a queue of its own with a low
+//                                 priority; user: as it was, at once, in a task of the priority of what a person waits for; low: at
+//                                 once on that queue; never: not at all
 //     -tour.anew YES              the first touch on the map starts another compiling of the same programs, so that the two fall
 //                                 together for certain
 
@@ -15,7 +16,7 @@ import UIKit
 
 enum TouchWatch {
     static let name: String? = UserDefaults.standard.string(forKey: "tour.touches")
-    static let how: String = UserDefaults.standard.string(forKey: "tour.programs") ?? "user"
+    static let how: String = UserDefaults.standard.string(forKey: "tour.programs") ?? "app"
     static let anew: Bool = UserDefaults.standard.bool(forKey: "tour.anew")
     /// The light's programs are not found again by the graphics if a number in each of them is another one.
     static let isFresh: Bool = name != nil
@@ -75,12 +76,6 @@ enum TouchWatch {
         if !wasWhole {
             wasWhole = true
             mark("the map has drawn all it has")
-        }
-    }
-
-    static func waitForTheMap() async {
-        while !wasWhole {
-            try? await Task.sleep(for: Duration.milliseconds(5))
         }
     }
 

@@ -16,6 +16,9 @@ all_sights() {
       case "$kind" in t60|t291|storm) printf '%s-was-z%s:%s:%s+site/' "$kind" "$z" "$at" "$kind" ;; esac
     done
   done
+  # From dot to the light's own point, a group far from a storm, and a town alone.
+  for z in 6.5 7.5 8 8.6; do printf 't291-z%s:41.5,-82,%s:t291/lone-z%s:44.978,-93.265,%s:lone/' "$z" "$z" "$z" "$z"; done
+  for z in 2.3 3; do printf 'beside-z%s:41,-95.8,%s:t6351/town-z%s:42,-90,%s:town/' "$z" "$z" "$z" "$z"; done
   for kind in t12 t60 t291 t1000 storm; do printf 'app-%s:39.0,-96.0,2.3:%s+app/' "$kind" "$kind"; done
   printf 'app-t291-was:39.0,-96.0,2.3:t291+app+site/'
 }

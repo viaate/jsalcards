@@ -1428,6 +1428,7 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
             return
         }
         hasRested = true
+        glow.rested()
         Task { @MainActor [weak mapView] in
             try? await Task.sleep(for: .seconds(1))
             mapView?.triggerRepaint()

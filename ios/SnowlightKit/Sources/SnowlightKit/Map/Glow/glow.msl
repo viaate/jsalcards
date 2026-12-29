@@ -386,7 +386,8 @@ vertex Mark glow_mark_vertex(uint id [[vertex_id]], const device Packed *lights 
 // The app's own: by day, a mark for each school that the light leaves bare on every side, or shows as no more than a speck.
 // Strong where it stands alone and has to be found by itself; in company it is as pale as the light beside it, so that the edge
 // of a storm is no louder than its middle. One of few is a dot whatever lies beside it, in the group's one size and strength,
-// and solid, so that two that meet are no darker than one; the rims of all of them are drawn first, under the dots.
+// and solid, so that two that meet are no darker than one; the rims of all of them are drawn first, under the dots. And it stays
+// solid until the light's own point is big enough to be seen, or it would be a pale ring with a speck in it.
 vertex Mark glow_lone_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]], constant GlowPlace &place [[buffer(1)]],
                              constant GlowMarks &look [[buffer(2)]], constant GlowLaying &laying [[buffer(3)]],
                              const device Own *own [[buffer(4)]], constant GlowFew &few [[buffer(5)]],
@@ -399,20 +400,23 @@ vertex Mark glow_lone_vertex(uint id [[vertex_id]], const device Packed *lights 
     }
     float bare = 1.0 - smoothstep(LONE_FROM, 1.0, v / laying.steps.x);
     float shown = smoothstep(0.0, 0.1, bare);
-    float dot = few.share.y * smoothstep(few.turn.x, few.turn.y, own[id].few.x);
+    float still = smoothstep(few.turn.x, few.turn.y, own[id].few.x);
+    float dot = max(few.share.y, few.share.w * smoothstep(0.0, 0.25, bare)) * still;
     float laid = laid_flat(own[id], few);
     float dotted = smoothstep(0.0, 0.2, dot);
     // The rims go as the flat light comes, or they would cut it to pieces.
     bool under = few.dot.w > 0.5;
     float rim = 1.0 - smoothstep(0.0, 0.5, laid);
     float tone = mix(mix(1.0, laying.tones.x, lights[id].what.z), mix(own[id].few.w, 1.0, few.dot.y), dotted);
-    Mark out = marked(lights[id], under ? dotted * rim : max(bare, dotted), tone, place, look);
+    Mark out = marked(lights[id], under ? dotted * rim : max(bare, dotted * smoothstep(0.0, 0.8, still)), tone, place, look);
     if (dot > 0.0) {
-        // A dot shrinks into the flat light; a mark on bare ground stays.
+        // As a storm grows a dot fades into its flat light, a little smaller, and never is a speck in it; closer in it shrinks into
+        // the light's own point. A mark on bare ground stays.
         float size = mix(1.0, few.dot.x, own[id].few.z);
-        out.radius *= mix(size * dot, mix(1.0, size, dot), shown);
+        out.radius *= mix(size * few.share.y * mix(0.7, 1.0, still), mix(1.0, size, dot), shown) * mix(1.0, few.dot.z, still);
+        out.alpha = min(out.alpha * mix(1.0, 1.0 / max(look.shape.y, 0.001), dotted), 1.0);
         out.solid = dotted;
-        out.rim = under ? 2.0 : shown * (1.0 - dot);
+        out.rim = under ? 2.0 : shown * (1.0 - dot * few.share.z);
     }
     return out;
 }

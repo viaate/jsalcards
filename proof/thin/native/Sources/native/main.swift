@@ -156,7 +156,7 @@ let sights: [(at: String, lat: Double, lon: Double, zoom: Double)] = [
     (at: "z2.3", lat: 37.7, lon: -95.8, zoom: 2.3), (at: "z2.6", lat: 40.6, lon: -84, zoom: 2.6), (at: "z3", lat: 41, lon: -83, zoom: 3),
     (at: "z4", lat: 41.5, lon: -82, zoom: 4), (at: "z5", lat: 41.5, lon: -82, zoom: 5), (at: "z6", lat: 41.5, lon: -82, zoom: 6), (at: "z7", lat: 41.5, lon: -82, zoom: 7),
 ]
-for kind in ["t12", "t60", "t291", "t1000", "s1000", "s2000", "storm", "lone", "chances"] {
+for kind in ["t12", "t60", "t291", "t1000", "s1000", "s2000", "storm", "t6351", "town", "lone", "chances"] {
     let live = lights(kind)
     var drawn: [String: [UInt8]] = [:]
     for asTheSite in [false, true] {

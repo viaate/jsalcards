@@ -8,7 +8,7 @@ import XCTest
 final class GlowFewTests: XCTestCase {
     /// Thousands of lights, tomorrow's chances however few, and everything close in: the site's own, to the last bit.
     func testAStormAndTheChancesAndTheStreetsAreTheSitesOwn() throws {
-        let storm = field(80, 0.12)
+        let storm = field(80, 0.06)
         let sheet = lit(storm)
         XCTAssertEqual(sheet.few, [SIMD4<Float>](repeating: SIMD4(0, 0, 1, 1), count: 6400))
         XCTAssertEqual(sheet.calm, 0)
@@ -22,7 +22,7 @@ final class GlowFewTests: XCTestCase {
                 let site = frame(zoom, look, calm: 0)
                 XCTAssertTrue(site.lift.gain == 1 && site.lift.knee == 1)
                 let few = frame(zoom, look, calm: 1)
-                let isOver = zoom >= (look == .dark ? 5.5 : 7.5)
+                let isOver = zoom >= (look == .dark ? 5.5 : 9)
                 XCTAssertEqual(few.few.share == SIMD4<Float>(0, 0, 0, 0), isOver, "\(look) \(zoom)")
                 if isOver {
                     XCTAssertTrue(few.lift.gain == 1 && few.lift.knee == 1)
@@ -35,7 +35,8 @@ final class GlowFewTests: XCTestCase {
     /// One lone school is as strong as the site has it, by night and by day, whether it is the only one or a storm is far off.
     func testALoneSchoolIsAsStrongAsTheSiteHasIt() {
         XCTAssertEqual(lit([MapPlace(lat: 41, lon: -100)]).few, [SIMD4(1, 0, 0, 1)])
-        let far = lit(field(80, 0.12) + [MapPlace(lat: 34, lon: -118)])
+        let far = lit(field(80, 0.06) + [MapPlace(lat: 34, lon: -118)])
+        XCTAssertTrue(far.hasFew)
         XCTAssertEqual(far.few.last, SIMD4(1, 0, 0, 1))
         XCTAssertEqual(far.calm, 0, "the lift of the whole map stays a storm's")
         // The shader's `floored`, for a light as strong as the lone school's own peak.
@@ -46,9 +47,43 @@ final class GlowFewTests: XCTestCase {
         for zoom in stride(from: 2.0, through: 6, by: 0.25) {
             XCTAssertEqual(peak(frame(zoom, .dark, calm: 1)) / peak(frame(zoom, .dark, calm: 0)), 1, accuracy: 1e-5, "\(zoom)")
         }
-        // A town closed alone is found as one school is: its dots are as big and as strong, and its many are bright without help.
-        let town = lit(field(9, 0.01))
-        XCTAssertTrue(town.few.allSatisfy { $0.x == 1 && $0.z < 0.2 && $0.w > 0.95 })
+    }
+
+    /// A town closed alone is one place from far out: by day its dots are as big and as strong as a lone school's and lie on each
+    /// other, and by night its many are bright without help. Its neighbors closing too make it a part of what is lit on the
+    /// whole map step by step.
+    func testATownClosedAloneIsOnePlace() {
+        let small = lit(field(9, 0.01))
+        XCTAssertTrue(small.few.allSatisfy { $0.x == 1 && $0.z < 0.2 && $0.w > 0.95 })
+        let town = field(31, 0.005)
+        let alone = lit(town)
+        XCTAssertTrue(alone.few.allSatisfy { $0.x > 0.95 && $0.y == 0 && $0.z < 0.2 }, "more than nine hundred, and no flat light by day")
+        XCTAssertEqual(alone.calm, 0, "by night the town's own light")
+        var last = alone
+        for more in 1...20 {
+            let now = lit(town + (0..<more).map { MapPlace(lat: 38 + Double($0 % 5) * 0.6, lon: -94.5 + Double($0 / 5) * 0.6) })
+            XCTAssertLessThan(last.few[0].x - now.few[0].x, 0.13, "\(more)")
+            last = now
+        }
+        XCTAssertEqual(Double(last.few[0].x), GlowFewness.calm(981), accuracy: 0.001)
+    }
+
+    /// A storm of thousands is the site's to its thin ends, however wide it lies; a group far from it is one of few by itself.
+    func testAWideStormHasNoFewAndAGroupFarFromItHas() {
+        // Three thousand from the plains to the coast, ever fewer to the west.
+        let belt = (0..<3000).map { (at: Int) -> MapPlace in
+            let along = pow(Double(at) / 2999, 0.6)
+            return MapPlace(lat: 37 + along * 5 + Double(at % 13) * 0.12, lon: -100 + along * 28)
+        }
+        XCTAssertEqual(lit(belt).few, [SIMD4<Float>](repeating: SIMD4(0, 0, 1, 1), count: 3000))
+        let group = (0..<50).map { MapPlace(lat: 45 + Double($0 / 10) * 0.3, lon: -122 + Double($0 % 10) * 0.3) }
+        let both = lit(belt + group)
+        XCTAssertEqual(both.few.prefix(3000).filter { $0.x > 0 }.count, 0)
+        XCTAssertTrue(both.few.suffix(50).allSatisfy { $0.x == 1 && $0.y > 0.5 })
+        XCTAssertEqual(both.calm, 0)
+        // A storm's own rule: so many on the whole map, wherever they are.
+        XCTAssertEqual(GlowFewness.calm(400), 1)
+        XCTAssertEqual(GlowFewness.calm(2000), 0)
     }
 
     /// The day this was made for: each of the lights has a heart by night, and by day all of a group are one size and one strength.
@@ -64,7 +99,7 @@ final class GlowFewTests: XCTestCase {
         // By day each is a dot and nothing else.
         for zoom in [2.0, 2.3, 2.7, 3, 4, 5] {
             let day = frame(zoom, .pale, calm: 1).few
-            XCTAssertEqual(day.share, SIMD4(0, 1, 1, 0))
+            XCTAssertEqual(day.share, SIMD4(0, 1, 1, 1))
             XCTAssertLessThanOrEqual(day.turn.y, 1)
             XCTAssertLessThanOrEqual(day.turn.w, 1)
         }
@@ -104,7 +139,7 @@ final class GlowFewTests: XCTestCase {
         XCTAssertLessThan(most.y, 0.15, "the night's strength")
         XCTAssertLessThan(most.z, 0.15, "a dot's size")
         XCTAssertLessThan(most.w, 0.04, "its color")
-        XCTAssertLessThan(calmer, 0.003)
+        XCTAssertLessThan(calmer, 0.01)
     }
 
     /// Zooming in, the app's own goes over into the site's without a jump: a hundredth of a zoom changes nothing by more than a fiftieth.
@@ -115,7 +150,7 @@ final class GlowFewTests: XCTestCase {
                 for step in 1...600 {
                     let now = frame(2 + Double(step) / 100, look, calm: calm)
                     let whole = Double(max(frame(2, look, calm: calm).few.share.x, 1))
-                    for (one, other) in [(last.few.share.x, now.few.share.x), (last.few.share.y, now.few.share.y), (last.few.share.z, now.few.share.z), (last.few.dot.x, now.few.dot.x)] {
+                    for (one, other) in [(last.few.share.x, now.few.share.x), (last.few.share.y, now.few.share.y), (last.few.share.z, now.few.share.z), (last.few.share.w, now.few.share.w), (last.few.dot.x, now.few.dot.x), (last.few.dot.z, now.few.dot.z)] {
                         XCTAssertLessThan(abs(Double(one - other)) / whole, 0.02)
                     }
                     XCTAssertEqual(now.lift.knee, last.lift.knee, accuracy: 0.05)

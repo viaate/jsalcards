@@ -6,17 +6,25 @@ import Foundation
 // thousands of schools add up to a light with a bright heart, and by day to wide flat shapes. A few hundred, scattered over some
 // states, do not: by night each stays at the one faint brightness that a lone school is lifted to, and by day their light
 // hovers about the first flat step, which cuts it into slivers and crumbs. So each light is told how far it is one of few, by
-// all that is lit in its part of the country. By night one of few shines stronger, the more so the fewer are close by; by day
-// it is a small round dot, one size and one strength in its group, and gives no flat light.
+// how many are lit on the whole map; and while there is a storm, by how many are lit for a long way round it. By night one of few
+// shines stronger, the more so the fewer are close by; by day it is a small round dot, one size and one strength in its group, and
+// gives no flat light.
 //
 // Where thousands are lit nothing of this is left: `few` is nought there, not small, and the picture is the site's to the last
 // bit. Closer in, where one school's light is big enough to be seen, it gives way to the site's own again.
 
 /// What one light is told of the others, four numbers as the shaders have it (`Own` in Map/Glow/glow.msl).
 enum GlowFewness {
-    /// So many lit in a light's part of the country, and it is one of few; and so many, and it is one of a storm.
-    static let few = (all: 250.0, none: 900.0)
-    /// So many, and it is one of a group: a lone school's light is as strong as the site has it, and grows from there.
+    /// So many lit on the whole map, and each is one of few; and so many, and they are a storm, thin ends and all.
+    static let few = (all: 400.0, none: 2000.0)
+    /// While there is a storm, a group far from it is one of few by itself: so many lit within some 700 kilometers, and so many, and
+    /// it is the storm's own thin end.
+    static let apart = (all: 60.0, none: 160.0)
+    /// However many are lit in so few places for as far, they are a town closed alone and no storm: seen from far out it is one
+    /// place, and by day it is one dot. In so many places they are what `few` says.
+    static let town = (all: 3.0, none: 15.0)
+    /// So many in its part of the country, and a light is one of a group: a lone school's light is as strong as the site has it, and
+    /// grows from there.
     static let group = (from: 1.0, all: 12.0)
     /// So many close by, and each shines for more than itself; and so many, a whole town, and together they are bright enough.
     static let near = (all: 25.0, none: 250.0)
@@ -24,10 +32,6 @@ enum GlowFewness {
     static let full = (lit: 100.0, power: 0.75)
     /// So many places lit round it, and a dot is as small and as pale as a group's.
     static let places = (from: 1.0, all: 12.0)
-
-    /// However many are lit in so few places, they are a town and no storm; in so many they are what `few` says.
-    static let town = (all: 3.0, none: 9.0)
-
     /// How much of its color a dot has: a lone school's all of it, a group's less, and less still where it is one of many, whose
     /// dots lie side by side and are strong together.
     static let tones = (group: 0.8, crowd: 0.55)
@@ -36,50 +40,53 @@ enum GlowFewness {
     /// How far one of few (1) and not of a storm (0); how much of the night's strength it gets (0 to 1); how far one of a group
     /// (0 to 1), told by the places round it and not by the schools, so that a town closed alone is as strong as a school closed
     /// alone; how much of its color its dot has.
-    static func told(lit: Double, near: Double, places: Double) -> SIMD4<Float> {
-        let few = max(calm(lit), 1 - GlowCurves.smooth(GlowFewness.town.all, GlowFewness.town.none, places))
+    static func told(few: Double, lit: Double, near: Double, places: Double) -> SIMD4<Float> {
         guard few > 0 else {
             return GlowFewness.storms
         }
-        let alone = 1 - GlowCurves.smooth(GlowFewness.group.from, GlowFewness.group.all, lit)
-        let bare = bare(near)
+        let grown = GlowCurves.smooth(GlowFewness.group.from, GlowFewness.group.all, lit)
         let shared = min(1, pow(full.lit / max(lit, 1), full.power))
         let group = GlowCurves.smooth(GlowFewness.places.from, GlowFewness.places.all, places)
         let many = GlowCurves.smooth(log(crowd.from), log(crowd.all), log(max(lit, 1)))
         let tone = 1 + (tones.group + (tones.crowd - tones.group) * many - 1) * group
-        return SIMD4(Float(few), Float(few * (1 - alone) * bare * shared), Float(group), Float(tone))
+        return SIMD4(Float(few), Float(few * grown * bare(near) * shared), Float(group), Float(tone))
     }
 
     private static func bare(_ near: Double) -> Double {
         return 1 - GlowCurves.smooth(GlowFewness.near.all, GlowFewness.near.none, near)
     }
 
-    static func calm(_ lit: Double) -> Double {
-        return 1 - GlowCurves.smooth(GlowFewness.few.all, GlowFewness.few.none, lit)
+    /// How far a map with so many lit has no storm.
+    static func calm(_ lit: Int) -> Double {
+        return 1 - GlowCurves.smooth(GlowFewness.few.all, GlowFewness.few.none, Double(lit))
     }
 
     /// A light that is the site's own.
     static let storms = SIMD4<Float>(0, 0, 1, 1)
 
-    /// Of each light, in the order given; and how far there is no storm anywhere among them.
+    /// Of each light, in the order given; and how far there is neither a storm nor a whole town anywhere among them, whose light
+    /// has its heart by itself.
     static func of(_ places: [SIMD2<Double>]) -> (few: [SIMD4<Float>], calm: Double) {
-        let region = GlowCrowd(places, across: 256, reach: 0.0147)
+        let calm = calm(places.count)
+        let spots = GlowCrowd.spots(places, across: 1024)
+        let (wide, wideSpots) = (GlowCrowd(places, across: 128, reach: 0.025), GlowCrowd(spots, across: 128, reach: 0.025))
+        let (region, regionSpots) = (GlowCrowd(places, across: 256, reach: 0.0147), GlowCrowd(spots, across: 256, reach: 0.0147))
         let town = GlowCrowd(places, across: 2048, reach: 0.0026)
-        let spots = GlowCrowd(GlowCrowd.spots(places, across: 1024), across: 256, reach: 0.0147)
-        var most = 0.0
         var nearest = 0.0
         let few = places.map { place -> SIMD4<Float> in
-            let lit = region.round(place)
-            most = max(most, lit)
-            let round = spots.round(place)
-            guard lit < GlowFewness.few.none || round < GlowFewness.town.none else {
+            var few = calm
+            if few < 1 {
+                few = max(few, 1 - GlowCurves.smooth(apart.all, apart.none, wide.round(place)))
+                few = max(few, 1 - GlowCurves.smooth(GlowFewness.town.all, GlowFewness.town.none, wideSpots.round(place)))
+            }
+            guard few > 0 else {
                 return GlowFewness.storms
             }
             let near = town.round(place)
             nearest = max(nearest, near)
-            return told(lit: lit, near: near, places: round)
+            return told(few: few, lit: region.round(place), near: near, places: regionSpots.round(place))
         }
-        return (few: few, calm: calm(most) * bare(nearest))
+        return (few: few, calm: calm * bare(nearest))
     }
 }
 
@@ -138,13 +145,16 @@ extension GlowFrame {
     private static let fewByNight: GlowNumbers.Stops = [(3, 1), (5.5, 0)]
     private static let dotsByDay: GlowNumbers.Stops = [(6, 1), (7.5, 0)]
     private static let bareByDay: GlowNumbers.Stops = [(5, 1), (6.5, 0)]
+    /// So long a dot with no flat light round it stays solid, and shrinks to the size of the light's own point, which takes its place.
+    private static let solidByDay: GlowNumbers.Stops = [(8.2, 1), (9, 0)]
+    private static let pointSize: GlowNumbers.Stops = [(6.5, 1), (8, 0.58)]
     /// How many times stronger one of few shines by night: where there is no storm on the map, and beside one.
     private static let stronger = (calm: 6.0, beside: 12.0)
     /// The site lifts the light of one school to where it is seen, and holds the light of some more at that. Where there is no
     /// storm, it is held only at so many times as much, and so each of few has a heart and a soft edge and is no flat disc.
     private static let room = 6.0
     /// By day the flat light comes back under the dots first, and only then the dots shrink away: between these shares of few.
-    private static let flatLight = (none: 0.85, all: 0.35)
+    private static let flatLight = (none: 0.7, all: 0.3)
     private static let dots = (none: 0.0, all: 0.5)
     /// A group's dot against a lone school's mark.
     private static let dotSize: GlowNumbers.Stops = [(2, 0.66), (3, 0.72), (4.5, 1)]
@@ -165,9 +175,9 @@ extension GlowFrame {
         }
         let more = GlowFrame.stronger.beside + (GlowFrame.stronger.calm - GlowFrame.stronger.beside) * calm - 1
         return GlowFew(
-            share: SIMD4(Float(at(GlowFrame.fewByNight, false) * more), Float(at(GlowFrame.dotsByDay, true)), Float(at(GlowFrame.bareByDay, true)), 0),
+            share: SIMD4(Float(at(GlowFrame.fewByNight, false) * more), Float(at(GlowFrame.dotsByDay, true)), Float(at(GlowFrame.bareByDay, true)), Float(at(GlowFrame.solidByDay, true))),
             // Over the greens of tomorrow's chances what is posted is never pale.
-            dot: SIMD4(Float(GlowCurves.at(GlowFrame.dotSize, view.zoom)), look.isOver ? 1 : 0, 0, isRim ? 1 : 0),
+            dot: SIMD4(Float(GlowCurves.at(GlowFrame.dotSize, view.zoom)), look.isOver ? 1 : 0, Float(GlowCurves.at(GlowFrame.pointSize, view.zoom)), isRim ? 1 : 0),
             turn: SIMD4(Float(GlowFrame.dots.none), Float(GlowFrame.dots.all), Float(GlowFrame.flatLight.all), Float(GlowFrame.flatLight.none)),
             ground: SIMD4(SIMD3<Float>(look.ground.display), 1)
         )

@@ -82,6 +82,10 @@ final class MapGlow {
     /// What hears that the phone needs room.
     private var room: (any DispatchSourceMemoryPressure)?
     private var making: Task<Void, Never>?
+    /// What begins the making at the latest, until it has begun.
+    private var starting: Task<Void, Never>?
+    /// What shows the circles for as long as the programs are not made, once that takes longer than a person waits for a light.
+    private var waiting: Task<Void, Never>?
     private var packing: Task<Void, Never>?
     /// The style now loaded, and the light's layer in it.
     private weak var style: MLNStyle?
@@ -99,6 +103,11 @@ final class MapGlow {
             painter?.pulses = !isStill
         }
     }
+
+    /// The engine compiles programs too, on the main thread, for its first picture, and the graphics make one after the other: while
+    /// the light's were under way the map stood still under a finger. So the engine has its first picture before, but no longer
+    /// than this, or a map that waits for the network would have no light.
+    private static let head = Duration.seconds(1)
 
     /// Makes ready to draw: called once, as the map is made.
     func begin() {
@@ -124,8 +133,44 @@ final class MapGlow {
         }
         room.activate()
         self.room = room
-        make(for: GlowSurface.usual)
+        if let kept = MapGlow.kept {
+            make(for: kept.surface)
+        } else {
+            wait()
+            starting = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: MapGlow.head)
+                self?.rested()
+            }
+            #if DEBUG
+            if TouchWatch.how != "app" {
+                rested()
+            }
+            #endif
+        }
         show(live)
+    }
+
+    /// The map has drawn all it has: now the light's programs are made, if they are not yet.
+    func rested() {
+        guard starting != nil else {
+            return
+        }
+        starting?.cancel()
+        starting = nil
+        make(for: GlowSurface.usual)
+    }
+
+    /// Neither the light nor the circles for two seconds; then the circles, until the programs are made.
+    private func wait() {
+        stand = Stand.making(isLong: false)
+        waiting?.cancel()
+        waiting = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Duration.seconds(2))
+            if !Task.isCancelled, let self = self, case .making = self.stand {
+                self.stand = Stand.making(isLong: true)
+                self.choose()
+            }
+        }
     }
 
     /// Gives the light's pictures back, where the phone needs the room or the app is not seen; the next frame makes them anew.
@@ -171,23 +216,18 @@ final class MapGlow {
             return
         }
         painter.works = nil
-        stand = Stand.making(isLong: false)
+        if case .making = stand {
+        } else {
+            wait()
+        }
         making?.cancel()
         let device: any MTLDevice = painter.device
         making = Task { @MainActor [weak self] in
-            async let works: GlowWorks? = MapGlow.works(on: device, for: surface)
-            let waiting = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: Duration.seconds(2))
-                if !Task.isCancelled, let self = self, case .making = self.stand {
-                    self.stand = Stand.making(isLong: true)
-                    self.choose()
-                }
-            }
-            let made: GlowWorks? = await works
-            waiting.cancel()
+            let made: GlowWorks? = await MapGlow.works(on: device, for: surface)
             guard !Task.isCancelled, let self = self else {
                 return
             }
+            self.waiting?.cancel()
             MapGlow.kept = made ?? MapGlow.kept
             self.painter?.works = made
             self.stand = made == nil ? Stand.circles : Stand.light
@@ -196,63 +236,61 @@ final class MapGlow {
         choose()
     }
 
-    /// Nil where the phone's graphics refuse one of the programs.
+    /// Nil where the phone's graphics refuse one of the programs. They are made behind all a person waits for; a task's own priority
+    /// would not do, which is raised to the main thread's as soon as something there waits for the task.
     private static func works(on device: any MTLDevice, for surface: GlowSurface) async -> GlowWorks? {
         #if DEBUG
         if TouchWatch.how == "never" {
             return nil
         }
-        if TouchWatch.how == "low" || TouchWatch.how == "later" {
-            if TouchWatch.how == "later" {
-                await TouchWatch.waitForTheMap()
-            }
-            return await withCheckedContinuation { (done: CheckedContinuation<GlowWorks?, Never>) in
-                TouchWatch.low.async {
-                    guard let numbers = MapResources.styleText(at: MapNames.glowNumbers), let programs = MapResources.styleText(at: MapNames.glowPrograms) else {
-                        done.resume(returning: nil)
-                        return
-                    }
-                    TouchWatch.mark("the programs begin")
-                    let made = try? GlowWorks.made(device, for: surface, text: TouchWatch.isFresh ? TouchWatch.fresh(numbers + programs) : numbers + programs)
-                    TouchWatch.mark("the programs are made")
-                    done.resume(returning: made)
-                }
-            }
+        if TouchWatch.how == "user" {
+            return await Task.detached(priority: TaskPriority.userInitiated) {
+                works(device, surface)
+            }.value
         }
         #endif
-        return await Task.detached(priority: TaskPriority.userInitiated) {
-            guard let numbers = MapResources.styleText(at: MapNames.glowNumbers), let programs = MapResources.styleText(at: MapNames.glowPrograms) else {
-                return nil
+        return await withCheckedContinuation { (made: CheckedContinuation<GlowWorks?, Never>) in
+            DispatchQueue.global(qos: .utility).async {
+                made.resume(returning: works(device, surface))
             }
-            var text = numbers + programs
+        }
+    }
+
+    private static func works(_ device: any MTLDevice, _ surface: GlowSurface) -> GlowWorks? {
+        guard let numbers = MapResources.styleText(at: MapNames.glowNumbers), let programs = MapResources.styleText(at: MapNames.glowPrograms) else {
+            return nil
+        }
+        var text = numbers + programs
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "tour.refuse") {
+            text += "this is no program"
+        }
+        if TouchWatch.isFresh {
+            text = TouchWatch.fresh(text)
+        }
+        TouchWatch.mark("the programs begin")
+        let start = ProcessInfo.processInfo.systemUptime
+        defer {
+            TouchWatch.mark("the programs are made")
+            Tour.note(String(format: "the light's programs took %.0f ms", (ProcessInfo.processInfo.systemUptime - start) * 1000))
+        }
+        #endif
+        do {
+            return try GlowWorks.made(device, for: surface, text: text)
+        } catch {
             #if DEBUG
-            if UserDefaults.standard.bool(forKey: "tour.refuse") {
-                text += "this is no program"
-            }
-            if TouchWatch.isFresh {
-                text = TouchWatch.fresh(text)
-            }
-            TouchWatch.mark("the programs begin")
-            let start = ProcessInfo.processInfo.systemUptime
-            defer {
-                TouchWatch.mark("the programs are made")
-                Tour.note(String(format: "the light's programs took %.0f ms", (ProcessInfo.processInfo.systemUptime - start) * 1000))
-            }
+            Tour.noteNoLight(error)
             #endif
-            do {
-                return try GlowWorks.made(device, for: surface, text: text)
-            } catch {
-                #if DEBUG
-                Tour.noteNoLight(error)
-                #endif
-                return nil
-            }
-        }.value
+            return nil
+        }
     }
 
     /// No light from now on, also where the programs are still being made. The engine is drawing when the painter says it, so
     /// the style is changed after.
     private func giveUp() {
+        starting?.cancel()
+        starting = nil
+        waiting?.cancel()
         making?.cancel()
         painter?.works = nil
         stand = Stand.circles
