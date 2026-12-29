@@ -628,6 +628,7 @@ def test_lifted_class_levels_never_serve_an_implausible_district(
 
 
 ROOM = an.OnTop(forecast=ROUNDED)
+STORMS = ("advisory", "warning")
 
 
 @pytest.mark.parametrize(
@@ -681,6 +682,49 @@ def test_a_class_level_the_national_clauses_refuse_is_shrunk_toward_its_prior() 
     assert prior <= found.levels["advisory"] < 0.518
     assert "shrunk toward the prior: advisory" in found.line()
     assert found.summary()["shrunk"] == dict(found.shrunk)
+
+
+@pytest.mark.parametrize(
+    ("advisory", "warning", "anew"),
+    [(0.35, 0.62, 1000), (0.38, 0.62, 1000), (0.25, 0.81, 1000), (0.60, 0.80, 0)],
+)
+def test_where_cold_days_start_moves_no_other_day_at_a_national_limit(
+    advisory: float, warning: float, anew: int
+) -> None:
+    known, units = exposure.load(), committed_units()[1]
+    line = line_of(PredictConfig.load(), known.f_ref["cold"])
+    cold = an.fit(an.with_cold_start(SETTINGS, line), known, an.NO_LABELS, {})
+    on = lifted(cold, advisory=advisory, warning=warning)
+    before = on.without_line().rates(units, on_top=ROOM)
+    now = on.rates(units, on_top=ROOM, settled=before)
+    # The levels are at a national limit: a class is shrunk, or districts step down.
+    was, found = before.plausible, now.plausible
+    assert was.shrunk or was.pull.rounds
+    assert found.passes
+    assert (found.shrunk, found.pull.rounds) == (was.shrunk, was.pull.rounds)
+    assert [found.levels[k] for k in STORMS] == [was.levels[k] for k in STORMS]
+    # Only the districts the limit of 6 a winter holds have other advisory and warning days.
+    days = np.array([known.districts[u.leaid or ""] for u in units])
+    moved = np.flatnonzero((now.p[:, :2] != before.p[:, :2]).any(axis=1))
+    assert 0 < moved.size < 500
+    assert (now.p * days).sum(axis=1)[moved].min() > 5.75
+    assert (now.p - before.p)[:, :2].max() <= 0.01 + 1e-9
+    # Settled anew with the cold starts, the coarse steps to the limit mostly move thousands.
+    alone = on.rates(units, on_top=ROOM)
+    assert int((alone.p[:, :2] != before.p[:, :2]).any(axis=1).sum()) > anew
+
+
+def test_the_settled_rates_change_nothing_where_no_national_limit_is_reached() -> None:
+    known, units = exposure.load(), committed_units()[1]
+    line = line_of(PredictConfig.load(), known.f_ref["cold"])
+    cold = an.fit(an.with_cold_start(SETTINGS, line), known, an.NO_LABELS, {})
+    before = cold.without_line().rates(units, on_top=ROOM)
+    alone = cold.rates(units, on_top=ROOM)
+    now = cold.rates(units, on_top=ROOM, settled=before)
+    assert not before.plausible.shrunk
+    assert before.plausible.pull.rounds == 0
+    assert now.p.tobytes() == alone.p.tobytes()
+    assert now.plausible.summary() == alone.plausible.summary()
 
 
 def test_with_no_label_the_committed_exposure_holds_some_districts_and_does_not_warn() -> None:

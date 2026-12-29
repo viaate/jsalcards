@@ -13,6 +13,7 @@ import pytest
 from pydantic import ValidationError
 
 from predict import world
+from predict.test_anchor import lifted
 from predict.test_forecast_adjust import NATION, SETTINGS, forecast
 from snowlight.predict import anchor as an
 from snowlight.predict import trial
@@ -409,6 +410,27 @@ def test_a_cold_start_never_takes_the_forecast_from_a_district_s_snow_days() -> 
     kinds = [k for k in range(on.p.shape[1]) if k != cold]
     assert np.array_equal(on.p[np.ix_(others, kinds)], off.p[np.ix_(others, kinds)])
     assert np.array_equal(on.usual_snow[others], off.usual_snow[others], equal_nan=True)
+
+
+def test_a_cold_start_moves_no_other_district_s_snow_days_at_a_national_limit() -> None:
+    def taught(config: PredictConfig) -> ServeModel:
+        """Live storms have taught an advisory day 40%, more than the national limits allow."""
+        settings = an.with_cold_start(an.AnchorSettings.of(config), line_of(config, USUAL_DAYS))
+        anchor = an.fit(settings, exposure(AT_THE_LIMIT, **ALL), an.NO_LABELS, {})
+        anchor = lifted(anchor, advisory=0.40, warning=0.57)
+        return build_model(
+            world.directory(), world.model(), config, lambda _x, _y: None, anchor=anchor
+        )
+
+    on, off = taught(ON), taught(SHUT_OFF)
+    kinds = [SITUATION_POSITION[k] for k in ("advisory", "snow_warning")]
+    others = [i for i in range(5) if i != UTAH]
+    # The level the limit leaves is the one it left before. Settled with the cold starts, the one
+    # district held lower would have left room for 37%.
+    assert [percents(m.p[KANSAS, kinds]) for m in (on, off)] == [[31, 57]] * 2
+    assert np.array_equal(on.p[np.ix_(others, kinds)], off.p[np.ix_(others, kinds)])
+    # That district gives a little to its own cold days, as at every level.
+    assert [percents(m.p[UTAH, kinds]) for m in (on, off)] == [[25, 33], [27, 36]]
 
 
 def test_a_day_that_does_not_feel_cold_keeps_the_very_chance_it_had() -> None:

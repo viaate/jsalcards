@@ -1445,6 +1445,8 @@ class Pull:
     counted: Mapping[str, float] = field(default_factory=dict)
     """The national figures the clauses were judged on (:meth:`OnTop.counted`), where something
     is served on top of the levels (empty: nothing is)."""
+    stepped: Floats | None = None
+    """Each unit's ``s`` where the national steps left it (1 where it took none)."""
 
     def with_stages(self, district: Floats | None, national: Floats | None) -> "Pull":
         """The same with these chances at its two stages."""
@@ -1629,6 +1631,7 @@ class Anchor:
         pull: npt.NDArray[np.bool_] | None = None,
         grid: Grid | None = PUBLISHED,
         on_top: OnTop = NOTHING,
+        settled: UnitRates | None = None,
     ) -> UnitRates:
         """Every unit's chance per class as published on ``grid`` (``None``: raw), plausible
         (G6) as published before it serves: every clause is judged on the published chances, the
@@ -1641,7 +1644,13 @@ class Anchor:
         plausible: the classes the failing clauses name (advisory; with the advisory and
         warning clause, warning too) are shrunk toward their priors (``alpha = prior +
         w (posterior - prior)``, ``w`` from 1 down in the pull's steps) until they pass; the
-        priors pass by construction. Addendum A item 4's fallback is the same move."""
+        priors pass by construction. Addendum A item 4's fallback is the same move.
+
+        ``settled``: the same units' rates without the cold line (:meth:`without_line`). The
+        national clauses are about advisories and warnings, so they are settled there: the same
+        classes shrunk, the same steps taken. Then where cold days start moves no other day but
+        those of the units ``district_max`` holds. Should a clause fail all the same, everything is
+        settled again from the start."""
         count = len(units)
         offsets = np.zeros((count, len(CLASSES)))
         deltas = np.zeros((count, len(CLASSES)))
@@ -1692,9 +1701,25 @@ class Anchor:
         p, level = at({})
         raw = p.copy()
         before = implied_summary(p if grid is None else grid.round(p), days, mask)
-        result = plausibility_pull(p, base(p, level), days, known, mask, rules, grid, on_top)
         shrunk: dict[str, float] = {}
-        shrunk_clauses = result.failing
+        shrunk_clauses: tuple[str, ...] = ()
+        result = None
+        if settled is not None and settled.plausible.pull.stepped is not None:
+            theirs = settled.plausible
+            shrunk = dict(theirs.shrunk)
+            p, level = at(shrunk)
+            raw = p.copy()
+            shrunk_clauses = settled.shrunk_clauses
+            result = plausibility_pull(
+                p, base(p, level), days, known, mask, rules, grid, on_top, theirs
+            )
+            if result.failing:
+                result, shrunk = None, {}
+                p, level = at({})
+                raw = p.copy()
+        if result is None:
+            result = plausibility_pull(p, base(p, level), days, known, mask, rules, grid, on_top)
+            shrunk_clauses = result.failing
         if result.failing:
             named = (
                 ("advisory", "warning")
@@ -1978,6 +2003,27 @@ def _national_step(  # noqa: PLR0913, PLR0917 - the chances, days, whom, rules, 
     return still
 
 
+def _take_steps(
+    p: Floats,
+    days: Floats,
+    units: npt.NDArray[np.bool_],
+    pulled: tuple[Floats, Floats, Floats],
+    stepped: Floats,
+) -> None:
+    """The national steps of another pull, in place: each of ``units`` goes on to the ``s`` it was
+    left at there (``stepped``) where that is under its own and adds no closures, of advisory, of
+    advisory and warning, or of all (what :func:`_national_step` asks of a step). ``pulled``: as
+    there."""
+    base, own, scale = pulled
+    moved = sigmoid(base + stepped[:, None] * own)
+    now, new = implied_closures(p, days), implied_closures(moved, days)
+    take = units & (stepped < scale)
+    for had, has in zip(now, new, strict=True):
+        take &= has <= had + _EPS
+    p[take] = moved[take]
+    scale[take] = stepped[take]
+
+
 def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, whom, rules
     p: Floats,
     level: Floats,
@@ -1987,6 +2033,7 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
     rules: Plausibility,
     grid: Grid | None = None,
     on_top: OnTop = NOTHING,
+    settled: Plausible | None = None,
 ) -> Pull:
     """Pull, in place, the chances ``p`` (units, classes) until G6 holds as published on
     ``grid`` (``None``: on the raw chances); ``p`` ends as published.
@@ -2012,7 +2059,10 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
        the national clauses of steps 3 are judged on the published chances throughout, with
        what serving puts ``on_top`` of them (:class:`OnTop`), so they still hold as served.
 
-    ``level`` is one row for every unit, or a row for each.
+    ``level`` is one row for every unit, or a row for each. ``settled``: what was done without the
+    cold line, whose national steps are taken first, each unit's as far as it went there
+    (:attr:`Pull.stepped`; none that would add closures), before the clauses are asked
+    (:meth:`Anchor.rates`, ``settled``).
 
     A national clause the class levels themselves fail is left to the caller
     (:meth:`Anchor.rates` shrinks the class toward its prior)."""
@@ -2049,6 +2099,12 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
         return on_top.counted(published(chances))
 
     district_stage = p.copy()
+    ours = scale.copy()
+    earlier = 0
+    begun: tuple[str, ...] = ()
+    if settled is not None and settled.pull.stepped is not None:
+        _take_steps(p, days, mask & ~capped, (base, own, scale), settled.pull.stepped)
+        earlier, begun = settled.pull.rounds, settled.pull.first
     first = failing(counted(p), days, mask, rules)
     rounds = 0
     fails = bool(first)
@@ -2065,14 +2121,15 @@ def plausibility_pull(  # noqa: PLR0913, PLR0917 - the chances, levels, days, wh
     return Pull(
         pulled=int((scale < 1).sum()),
         capped=int(capped.sum()),
-        rounds=rounds,
+        rounds=earlier + rounds,
         failing=failing(served, days, mask, rules),
         over=int((guard & (total > limit)).sum()),
         district_stage=district_stage,
         national_stage=national_stage,
         capped_mask=capped.copy(),
-        first=first if rounds else (),
+        first=begun or (first if rounds else ()),
         counted={} if on_top.nothing else implied_summary(served, days, mask),
+        stepped=np.where(scale < ours, scale, 1.0),
     )
 
 

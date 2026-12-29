@@ -2265,17 +2265,24 @@ def _classed_rates(  # noqa: PLR0913, PLR0917 - the anchor, the places and their
     pull = np.zeros(places.size, dtype=np.bool_)
     pull[rows] = True
 
-    def rates_of(anchor: Anchor) -> UnitRates:
-        found = anchor.rates(units, pull=pull, grid=grid, on_top=on_top[0])
-        for less in on_top[1:]:
-            if not found.plausible.pull.failing:
-                break
-            found = anchor.rates(units, pull=pull, grid=grid, on_top=less)
-        return found
+    def rates_of(
+        anchor: Anchor, rooms: Sequence[OnTop], before: UnitRates | None = None
+    ) -> tuple[UnitRates, Sequence[OnTop]]:
+        """The rates with the first of ``rooms`` they can hold with, and the rooms from it on."""
+        found = anchor.rates(units, pull=pull, grid=grid, on_top=rooms[0], settled=before)
+        while found.plausible.pull.failing and len(rooms) > 1:
+            rooms = rooms[1:]
+            found = anchor.rates(units, pull=pull, grid=grid, on_top=rooms[0], settled=before)
+        return found, rooms
 
-    served = rates_of(anchor)
-    if served.lined is not None:
-        served = replace(served, before=rates_of(anchor.without_line()))
+    if anchor.settings.cold is None:
+        served, _ = rates_of(anchor, on_top)
+    else:
+        # First without the cold line, so the national limits are settled as if every cold day were
+        # at its class level: where cold days start then moves no other day but by the limit a
+        # winter.
+        before, rooms = rates_of(anchor.without_line(), on_top)
+        served = replace(rates_of(anchor, rooms, before)[0], before=before)
     for k, situation in enumerate(SITUATIONS):
         klass = anchor.class_of(situation.key)
         if klass is None:

@@ -964,6 +964,17 @@ log's `anchor plausibility` line says `held with room for the forecast and the s
 the three figures the clauses were asked on, where a class was lowered or a district took a national
 step.
 
+**Where cold days start stays out of it** (Dec 29, 2026). The national clauses are about advisories
+and warnings, and the way to a limit goes in coarse steps. So they are settled first as if every cold
+day were at its class level (`Anchor.without_line`), and the rates with the cold starts take that
+result over: the same classes lowered, the same districts stepped down (`Anchor.rates`, `settled`).
+Only then the limit of 6 closings a winter reads the cold starts. Without this, the few districts
+that limit holds lower left room for the others, and the steps to a national limit came out
+elsewhere: with an advisory day taught 38% and a warning day 62%, nearly all of the 18,227 districts
+got other advisory and warning days, by up to 11 points (16 at the worst level tried). Now 170 do,
+each held at 6 a winter, by 1 to 4 points. At today's levels no national step is taken and this
+changes no byte.
+
 **What it does** (dry run of the live head's directory, no live label, the committed climate):
 
 | | advisory | warning |
@@ -2994,7 +3005,8 @@ limit of 6 closings a winter is not in the table: with it Montana's mean is 60% 
   with school since, leaves it one (`cold_days.py`).
 - *A run needs proof.* School counts as held on a cold day only by the proof the site already asks for:
   the district shows no closing taken back, and either enough of its schools show a late start, or a list
-  that was read whole shows next to none of it (`display`). A day most districts have off proves nothing. What is not known adds nothing: the start stays where it is.
+  that was read whole shows next to none of it (`display`). A day most districts have off proves nothing.
+  What is not known adds nothing: the start stays where it is.
 - *After a day with no school* the start is a floor: never under the day's first-day start, nor under
   the floor of 32% or the high's number.
 - *Two alerts.* Where a stronger alert (a storm, ice or blizzard warning) or a winter advisory is out for
@@ -3020,7 +3032,8 @@ limit of 6 closings a winter is not in the table: with it Montana's mean is 60% 
   same chance, and where such a day starts moves neither ahead. Its fits still learn from these days, with
   the A they read before (`earlier_levels.cold`, still 10%).
 - *Not moved:* Missouri, on any kind of day; every day with no alert; the limits on days with no alert;
-  the level of an advisory or a warning; the outlook's shadow, but for its cold days.
+  the level of an advisory or a warning, at a national limit too ("Where cold days start stays out of
+  it", above); the outlook's shadow, but for its cold days.
 
 **What the file says.** Such a day's base is a kind of its own, `cold_start`: `points`; `rests`, what the
 number stands on (`three_states`, `between`, `often`, `own` for North Dakota itself, `winter` for a number
