@@ -73,7 +73,7 @@ interface StoryBase {
   readonly timeZone: string;
   /** Snow or ice is the reason (for a chance: nothing else is). */
   readonly snow: boolean;
-  /** "snowlightmap.com/?district=1803630". */
+  /** "snowlightmap.com/districts/in/fort-wayne-community-schools-1803630/". */
   readonly link: string;
   /** The town's hashtag, or null. */
   readonly tag: string | null;

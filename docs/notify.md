@@ -55,7 +55,7 @@ delay. Starts at 10:00 AM", "Open today (Tue, Jan 12)", "Tomorrow (Wed, Jan
 (Wed, Jan 13): 82% chance of no school. It went up." (the number first, as a
 closed notification can cut its line short). A notification delivered late
 names the date instead of "today". A tap opens the map on the school
-(`?school=ID`).
+(`?school=ID`, which becomes the address of the school's page).
 
 A status's text is in sentences: its status line and day as the panel says
 them, then each of its times. Its plain details (docs/live.md, plain details)

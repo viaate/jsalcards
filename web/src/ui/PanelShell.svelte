@@ -3,7 +3,9 @@
   import type { Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
 
+  import { servedPage } from '../app/page-link';
   import { copy } from '../copy';
+  import { pagesCopy } from '../copy-pages';
   import { attachSheet } from './sheet';
   import type { Detent, Sheet } from './sheet';
   import { PHONE_QUERY } from './sheet-geometry';
@@ -17,6 +19,11 @@
     loading?: boolean;
     /** What it shows: a new one opens the sheet afresh, at its opening height. */
     shows: string;
+    /**
+     * The address of its own page, where it has one: on the page itself, which the map opened over
+     * (pages/takeover.ts), what the page says is at the panel's foot, to unfold and read.
+     */
+    page?: string | undefined;
     onclose: () => void;
     /** On a phone, the sheet came to rest at another height: the map's labels make room for it. */
     onsettle?: () => void;
@@ -33,6 +40,7 @@
     busy = false,
     loading = false,
     shows,
+    page,
     onclose,
     onsettle = () => undefined,
     element = $bindable(),
@@ -132,6 +140,12 @@
     sheet?.reset();
   });
 
+  const served = $derived(servedPage(page));
+  /** Puts the page's own text in its place here: the elements it was served with. */
+  const holdText: Attachment<HTMLElement> = (node) => {
+    if (served !== null) node.append(served.text);
+  };
+
   /** Closes the panel: a sheet glides away first. */
   function close(): void {
     if (sheet === null) onclose();
@@ -175,6 +189,12 @@
       </button>
     </header>
     {@render children()}
+    {#if served !== null}
+      <details class="page-text" ontoggle={served.refresh}>
+        <summary>{pagesCopy.textVersion}</summary>
+        <div {@attach holdText}></div>
+      </details>
+    {/if}
   </div>
 </aside>
 
@@ -272,6 +292,42 @@
   .head {
     position: relative;
     padding-right: 40px;
+  }
+
+  /* The page the map opened over, as it was served, folded at the foot of its panel. */
+  .page-text {
+    /* Last, on a phone too, where a school's panel sets its parts in an order of its own. */
+    order: 9;
+    margin-top: var(--section);
+    padding-top: 8px;
+    font: var(--type-small);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+    border-top: 1px solid var(--border-1);
+  }
+
+  .page-text summary {
+    padding: 12px 0;
+    cursor: pointer;
+  }
+
+  .page-text summary:focus-visible {
+    outline: 1px solid var(--text-2);
+    outline-offset: 2px;
+  }
+
+  .page-text :global(:is(h1, h2)) {
+    margin: 16px 0 4px;
+    font: var(--type-strong);
+    color: var(--text-1);
+  }
+
+  .page-text :global(:is(p, ul, ol, dd)) {
+    margin: 4px 0;
+  }
+
+  .page-text :global(a) {
+    color: inherit;
   }
 
   .close {

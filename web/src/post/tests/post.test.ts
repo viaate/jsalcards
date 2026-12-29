@@ -160,7 +160,9 @@ describe('the place', () => {
     const hit = { kind: 'city', id: '1', state: 'IN', ...spot } as const;
     const shown = { name: 'Elmford', sub: 'Indiana' };
     const town = foundFor(directoryOf(row(0, 4, -85)), hit, shown, true);
-    expect(town?.place.link).toBe('snowlightmap.com/?district=1801000');
+    expect(town?.place.link).toBe(
+      'snowlightmap.com/districts/in/elmford-community-schools-1801000/',
+    );
     const city = directoryOf([...row(0, 30, -85), ...row(1, 12, -85.1)]);
     expect(foundFor(city, hit, shown, true)?.place.link).toBe('snowlightmap.com/?at=41,-85,11');
   });

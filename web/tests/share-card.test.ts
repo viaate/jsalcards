@@ -173,10 +173,15 @@ describe('the pages beside the map', () => {
     }
   });
 
-  it('a school’s and a district’s page have none: there are 136,000 of them, near the site’s size limit', () => {
+  it('a school’s and a district’s page name the picture alone: there are 136,000 of them, near the site’s size limit', () => {
     const others = pages.filter(([name]) => !lists.includes(name));
     // Five schools and two districts.
     expect(others).toHaveLength(7);
-    for (const [name, html] of others) expect(html, name).not.toMatch(/og:|twitter:|share-card/u);
+    for (const [name, html] of others) {
+      expect(html, name).toContain(
+        `<meta property="og:image" content="https://snowlightmap.com${PREVIEW_PICTURE}">`,
+      );
+      expect(html.match(/og:|twitter:/gu), name).toEqual(['og:']);
+    }
   });
 });

@@ -591,7 +591,7 @@
     });
   }
 
-  /** The link to the open school, for the panel's Share (`?school=ID`); null while there is none. */
+  /** The link to the open school, for the panel's Share (its own page's address); null while there is none. */
   function schoolLink(): string | null {
     return urls?.read === true && schoolView !== null ? urls.shareUrl() : null;
   }

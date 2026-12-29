@@ -120,9 +120,8 @@ export function foundFor(
         ? (directory.district[school] ?? -1)
         : -1;
   if (district >= 0) {
-    const id = directory.meta.districts.ids[district] ?? '';
     const name = nameOf(directory, district);
-    const link = districtLink(id);
+    const link = districtLink(directory, district);
     const schools = districtSchools(directory, district);
     if (schools.length === 0) return null;
     return {
@@ -141,7 +140,7 @@ export function foundFor(
       ...spot,
       name,
       state,
-      link: area.area || own === undefined ? at : districtLink(own),
+      link: area.area || own === undefined ? at : districtLink(directory, area.districts[0] ?? -1),
       tag: townTag(name, state, hit.kind === 'city' && known),
     },
     area,

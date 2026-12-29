@@ -8,7 +8,7 @@
  *   node scripts/crawler-view.mjs [dist] [--no-webgl] [--person]
  *
  * --no-webgl opens the map as a crawler with no graphics does; --person opens every address as a
- * browser that names no crawler, so the pages send it on. Exits 1 where an address has no title,
+ * browser that names no crawler, which finds the very same. Exits 1 where an address has no title,
  * or not exactly one canonical address.
  */
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
@@ -113,7 +113,7 @@ await Promise.all(
     const page = await context.newPage();
     await page.goto(`${site}${at}`);
     // A panel's page is named once its record is read; a page with none is read as it settles.
-    const wants = /\?(?:school|district)=/u.test(at) || (person && at.length > 20);
+    const wants = /\?(?:school|district)=/u.test(at);
     if (wants) {
       await page
         .waitForFunction(

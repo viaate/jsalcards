@@ -140,7 +140,11 @@ export function otherParams(mode: ModeEntry, modes: readonly ModeEntry[] = MODES
   return [...others];
 }
 
-/** The address for `mode` from `href`: `mode` set, or taken off for the first mode. */
+/**
+ * The address for `mode` from `href`: `mode` set, or taken off for the first mode. A school's or
+ * a district's page (state/page-path.ts) is the first mode's alone: another one is at the front
+ * page's address.
+ */
 export function modeHref(
   href: string,
   mode: ModeEntry,
@@ -150,7 +154,10 @@ export function modeHref(
   const url = new URL(href);
   for (const name of drop) url.searchParams.delete(name);
   if (mode.key === firstMode(modes).key) url.searchParams.delete(MODE_PARAM);
-  else url.searchParams.set(MODE_PARAM, mode.key);
+  else {
+    url.pathname = url.pathname.replace(/^\/(?:school|district)s\/.*/u, '/');
+    url.searchParams.set(MODE_PARAM, mode.key);
+  }
   return url.href;
 }
 

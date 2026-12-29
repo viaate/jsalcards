@@ -43,6 +43,7 @@ export interface PagesInputs {
   readonly builtAt: Date;
   readonly css: string;
   readonly live?: string;
+  readonly map?: string;
   readonly developers?: boolean;
   readonly seen?: unknown;
   readonly keep?: (seen: object, changed: readonly Changed[]) => void;
@@ -72,6 +73,8 @@ export interface PagesJob {
   readonly builtAt: string;
   /** The live refresh's address, in a build that names a live root (the build writes it). */
   readonly live?: string;
+  /** The script that brings the live map onto the pages (tools/page-takeover.ts; the build writes it). */
+  readonly map?: string;
   /** Whether the page for developers is built after this, so /about/ and the sitemap name it; default no. */
   readonly developers?: boolean;
   /** The build's folder, which the pages are written into. */
@@ -240,6 +243,7 @@ async function writePages(job: PagesJob): Promise<{ summary: object; front: stri
   const inputs: PagesInputs = {
     ...read,
     ...(job.live === undefined ? {} : { live: job.live }),
+    ...(job.map === undefined ? {} : { map: job.map }),
     developers: job.developers === true,
     seen: liveJson(job.seenDir, SEEN_FILE),
     keep: (seen, changed) => {
