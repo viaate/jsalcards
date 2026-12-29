@@ -408,7 +408,7 @@ A push whose changed files are all under `ios/` starts iOS core and iOS app and 
 else: `CI` ignores `ios/**`, and `Preview` ignores `ios/**` and the iOS workflow files.
 
 On the `xcode-27` job only, the tour also runs on the **iPhone Duo** (`tools/duo.sh`,
-in a job of its own, with 1600 s; the iPhone 18 Pro's tour has 1900 s of
+in a job of its own, with 1600 s; the iPhone 18 Pro's tour has 2400 s of
 the tour's clock, and a picture it has no time for is said and skipped: the iPhone tour
 that counts is the macos-26 job's): the five screens closed,
 light and dark (10 pictures, `duo-closed-<look>-<screen>`, from the outer screen,
@@ -451,7 +451,7 @@ to 20 more, so the tour has 1100 s of the job's 30 minutes since; run 5125798622
 run 51586208724 its 28 in 843. The Why page and the first screen add 4 to 10 s each there: about 865 s, some
 235 s left. Call it's one and the closed day's come after it, and may start until 1000: runs 51273603149, 51586208724 and 51608261965 had
 the 28 of their time by 831, 828 and 609 s, and run 51722281669 its last, the closed day's, the 32nd, at 917. In run 51789551537 the phone took 379 s to start, and the tour
-stopped at 25: it has 1600 s of the job's 40 minutes since, and the iPhone's tour beside it 1900 s in place of 1450.) Their launches (`closed()`'s
+stopped at 25: it has 1600 s of the job's 40 minutes since, and the iPhone's tour beside it 1900 s in place of 1450, and 2400 since the friends' pictures are in its list.) Their launches (`closed()`'s
 `loading`, `cant-reach` and `live`), their pixel lines and their words files
 (`tools/tour-words/duo/dark-myschool-{loading,cant-reach,live}.txt`,
 `light-myschool-live.txt`) are kept for step 2's split of the Duo's pictures; until then no
