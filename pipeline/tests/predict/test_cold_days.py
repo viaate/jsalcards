@@ -568,10 +568,11 @@ def test_the_learn_step_says_it(capsys: Any, monkeypatch: pytest.MonkeyPatch) ->
         an.fit(settings, exposure(None, **ALL), an.NO_LABELS, {}), labels=an.LiveLabels(rows=rows)
     )
     monkeypatch.setattr(cold_days, "read_days", lambda *_a, **_k: {})
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")  # as the step's own run says it: a loud line
     run = replace(run_of(MemoryHost(), source_of()), config=ON, anchor=anchor)  # type: ignore[arg-type]
     cli._cold_learn(run)
     out = "".join(capsys.readouterr())
-    assert "warning: predict learn: cold start: IL: 100 known" in out
+    assert "::warning::predict learn: cold start: IL: 100 known" in out
     assert "THE STOP RULE IS MET" in out
     assert "predict learn: cold start: OH: 50 known district-days on first cold days, 90%" in out
     cli._cold_learn(replace(run, anchor=replace(anchor, labels=an.NO_LABELS)))
