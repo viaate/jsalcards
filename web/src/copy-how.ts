@@ -205,7 +205,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
     ]),
     section('Keeping days off normal', [
       'Before the test step, no district’s alert-day chances add up to more than 6 days off a winter. If they would, we lower them. Where the test step would take a district over 6, it is left out there.',
-      'We also check that the alert-day chances of the whole country are not too high. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day. The test step has the same check, one state at a time. If a state’s chances come out too high, we leave the step out there until a later check passes.',
+      'We also check that the alert-day chances of the whole country are not too high. If the National Weather Service forecast pushes them too high, we leave it out where it adds the most. The test step has the same check, one state at a time. If a state’s chances come out too high, we leave the step out there until a later check passes.',
     ]),
     section('A test step: this winter’s alert days', [
       'We are testing one more step on alert days. It learns from how often districts in each state closed on this winter’s alert days. It is used only in a state where it has learned from 3 or more of them. In the rest of the country, the chance has no test step.',

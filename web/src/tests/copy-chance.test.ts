@@ -1709,7 +1709,7 @@ describe('the page How Snowlight guesses', () => {
     for (const sentence of [
       'Most of those lists were kept on storm mornings, so they made days off look too common. We fixed that. The start for a cold warning day still comes from them.',
       'When a lot of snow is coming, each extra inch adds less and less. The same forecast never lifts a winter advisory day above a storm warning day.',
-      'We also check that the alert-day chances of the whole country are not too high. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day.',
+      'We also check that the alert-day chances of the whole country are not too high. If the National Weather Service forecast pushes them too high, we leave it out where it adds the most.',
       'If not, we say it had a bit fewer or more days with no school than the districts near it.',
       'We do not count the day of the week or wind. We count how high a school is only when an alert is for high places.',
     ]) {
