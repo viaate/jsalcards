@@ -299,7 +299,7 @@ final class MapTapTests: XCTestCase {
         comes("a tap on the ground behind My School lets the panel down") { raise.exists && raise.isHittable }
         let row = button(startingWith: "Synthetic Middle School B", in: app)
         comes("to the school's row") { row.exists && row.isHittable }
-        // Once the panel stands: tapped on its way, XCTest went on taking the card below for covered, which a finger reaches.
+        // Once the panel stands.
         Thread.sleep(forTimeInterval: 1)
         row.tap()
         comes("and a tap on that brings the page back") { lower.exists && lower.isHittable }

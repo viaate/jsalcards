@@ -47,7 +47,7 @@ struct NearbyCard: View {
                 .padding(.top, CGFloat(ClosedBands.nearbyGap))
                 .accessibilityHidden(true)
             }
-            .modifier(PanelCard())
+            .modifier(PanelCard(joins: nil))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
