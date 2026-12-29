@@ -48,6 +48,12 @@ takes two letters or the full name, and may be left out.
 | `some_schools`                                   | a district with some schools closed or delayed, not most  |
 | `no_report`                                      | the lists could not be read, or are over 90 minutes old   |
 
+Where not every school of a district has the same posted, the sentence and `text` say how many: "10 of 12 schools
+closed". They never say "is closed" of the whole district then, though `code` is `closed`.
+
+On a day with so many closings that their file is over 196,608 bytes (about 8,000 schools on each of two days),
+`code` is `no_report` for everybody, as in the API (docs/open-api.md, How big a storm can be).
+
 **`chance`**: `available`, `percent` (1 to 99, of no school that day), `for_date`, `updated_at`, `text`. Without a
 chance `percent` is null, `reason` says why and `next_available_date` when the next one shows, for `next_for_date`:
 `winter_break`, `summer_break`, `weekend`, `not_a_school_day`, `closing_posted`, `not_made_yet`, `not_read`.

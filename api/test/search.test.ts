@@ -327,9 +327,22 @@ describe('the answer', () => {
     assert.equal(most.status.code, 'closed');
     // Ten of twelve are closed that day: a chance for it would speak against that.
     assert.equal(most.chance.reason, 'closing_posted');
+    // Two of its schools are not closed: the sentence never says that all of it is.
+    assert.match(most.answer, /\(MI\) has 10 of 12 schools closed on Tue, Jan 12 \(as of/);
+    assert.equal(most.status.text, '10 of 12 schools closed for Tue, Jan 12');
     const some = (await told(district, { '2027-01-12': all.slice(0, 3) }, off)).matches[0];
     assert.equal(some.status.code, 'some_schools');
     assert.deepEqual([some.chance.percent, some.chance.for_date], [43, '2027-01-12']);
+    assert.match(some.answer, /has 3 of 12 schools closed on Tue/);
+    const late = all.slice(3, 5).map((row) => ({ ...row, status: 1 as const, shift: 120 }));
+    const both = (await told(district, { '2027-01-12': [...all.slice(0, 3), ...late] }, off))
+      .matches[0];
+    assert.match(
+      both.answer,
+      /has 3 of 12 schools closed and 2 of 12 with a delayed start on Tue, Jan 12 \(/,
+    );
+    const whole = (await told(district, { '2027-01-12': all }, off)).matches[0];
+    assert.match(whole.answer, /\(MI\) is closed on Tue/);
   });
 });
 

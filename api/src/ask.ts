@@ -17,7 +17,7 @@ import { stateNamed } from '../../web/src/search/said.ts';
 import { STATES } from '../../web/src/search/states.ts';
 import type { ClosingsFile, PredictionsFile } from '../../web/src/types/generated';
 import { addDays, localDate, localMinute, zonedIso } from './days';
-import { SITE, Unreadable, readAtOf, reportOn } from './open/answer';
+import { SITE, Unreadable, readAtOf, reportOn, type Counts } from './open/answer';
 import { TOO_OLD, outlookAt, percent } from './open/chance';
 import { OpenError } from './open/errors';
 import { plainGrades } from './open/find';
@@ -143,6 +143,14 @@ const SAYS: Readonly<Record<StatusCode, string>> = {
   no_report: 'could not be checked for closings for',
 };
 
+/** What some of a district's schools do: "10 of 12 schools closed". */
+const DOES: Readonly<Record<keyof Counts, string>> = {
+  closed: 'closed',
+  delayed: 'with a delayed start',
+  remote: 'with a remote day',
+  early_dismissal: 'with an early dismissal',
+};
+
 const NAME_OF = new Map(STATES);
 
 // --- One school or district ------------------------------------------------------------------
@@ -154,30 +162,51 @@ function shownDay(now: number, zone: string): string {
   return localMinute(now, zone) >= turn ? addDays(today, 1) : today;
 }
 
-/** "Delayed start by 120 minutes for Tue, Dec 29". */
-function postedText(code: StatusCode, day: string, minutes: number | null): string {
-  const by = code === 'delayed' && minutes !== null ? ` by ${minutes} minutes` : '';
-  return `${STATUS_TEXT[code]}${by} for ${dayText(day)}`;
+/**
+ * "10 of 12 schools closed", where not every school of a district has the same posted, or null.
+ * Said of the whole district it would be false for the others.
+ */
+function someText(counts: Counts, schools: number): string | null {
+  const kinds = (Object.keys(DOES) as (keyof Counts)[]).filter((kind) => counts[kind] > 0);
+  if (kinds.length === 0 || counts[kinds[0]!] === schools) return null;
+  return kinds
+    .map((kind, n) => `${counts[kind]} of ${schools}${n === 0 ? ' schools' : ''} ${DOES[kind]}`)
+    .join(' and ');
 }
 
-function statusOf(entry: Entry, file: ClosingsFile | null, now: number, zone: string): Status {
+/** "Delayed start by 120 minutes for Tue, Dec 29". */
+function postedText(code: StatusCode, some: string | null, day: string, minutes: number | null) {
+  const by = code === 'delayed' && minutes !== null ? ` by ${minutes} minutes` : '';
+  return `${some ?? STATUS_TEXT[code]}${by} for ${dayText(day)}`;
+}
+
+/** The status, and what the sentence says of the place: "is closed on". */
+function statusOf(
+  entry: Entry,
+  file: ClosingsFile | null,
+  now: number,
+  zone: string,
+): { status: Status; says: string } {
   const shown = shownDay(now, zone);
   const nothing = { posted_at: null, reason: null, delay_minutes: null, time: null };
   if (file === null)
     return {
-      code: 'no_report',
-      for_date: shown,
-      updated_at: null,
-      ...nothing,
-      other_days: [],
-      text: `${STATUS_TEXT.no_report} right now`,
+      status: {
+        code: 'no_report',
+        for_date: shown,
+        updated_at: null,
+        ...nothing,
+        other_days: [],
+        text: `${STATUS_TEXT.no_report} right now`,
+      },
+      says: SAYS.no_report,
     };
   const today = localDate(now, zone);
   const days = [...new Set([today, shown, ...file.days.map(({ day }) => day)])]
     .filter((day) => day >= today)
     .sort();
   const reports = days.map((day) => {
-    const { word, reason, posted_at, minutes, time } = reportOn(
+    const { word, counts, reason, posted_at, minutes, time } = reportOn(
       file,
       day,
       entry.first,
@@ -185,12 +214,13 @@ function statusOf(entry: Entry, file: ClosingsFile | null, now: number, zone: st
     );
     const code: StatusCode = word === 'no_report' ? 'none_posted' : word;
     const at = posted_at === null ? null : zonedIso(Date.parse(posted_at), zone);
-    return { day, code, reason, posted_at: at, delay_minutes: minutes, time };
+    const some = someText(counts, entry.schools);
+    return { day, code, some, reason, posted_at: at, delay_minutes: minutes, time };
   });
   const main = reports.find(({ day }) => day === shown)!;
-  const { day, code, ...facts } = main;
+  const { day, code, some, ...facts } = main;
   const readAt = readAtOf(file);
-  return {
+  const status: Status = {
     code,
     for_date: day,
     updated_at: zonedIso(readAt, zone),
@@ -200,10 +230,11 @@ function statusOf(entry: Entry, file: ClosingsFile | null, now: number, zone: st
       .map((other) => ({
         code: other.code,
         for_date: other.day,
-        text: postedText(other.code, other.day, other.delay_minutes),
+        text: postedText(other.code, other.some, other.day, other.delay_minutes),
       })),
-    text: postedText(code, day, facts.delay_minutes),
+    text: postedText(code, some, day, facts.delay_minutes),
   };
+  return { status, says: some === null ? SAYS[code] : `has ${some} on` };
 }
 
 /** A chance in whole percent. The forecast keeps them from 1 to 99 (map-day.ts parsePredictions). */
@@ -291,7 +322,13 @@ function calledOf({ name, city, state }: Pick<Answered, 'name' | 'city' | 'state
   return city === null ? `${name} (${state})` : `${name} in ${city}, ${state}`;
 }
 
-function sentenceOf(called: string, status: Status, chance: Chance, now: number, zone: string) {
+function sentenceOf(
+  called: string,
+  { status, says }: ReturnType<typeof statusOf>,
+  chance: Chance,
+  now: number,
+  zone: string,
+): string {
   const { code, for_date: day, updated_at: updated, other_days: others } = status;
   const by =
     code === 'delayed' && status.delay_minutes !== null
@@ -300,7 +337,7 @@ function sentenceOf(called: string, status: Status, chance: Chance, now: number,
   // The day the closings are as of; without them, now.
   const at = updated === null ? now : Date.parse(updated);
   const also = others.map(({ text }) => ` Also posted: ${text}.`).join('');
-  return `${called} ${SAYS[code]} ${dayText(day)}${by} (as of ${momentText(at, zone)}, local time).${also} ${chance.text}.`;
+  return `${called} ${says} ${dayText(day)}${by} (as of ${momentText(at, zone)}, local time).${also} ${chance.text}.`;
 }
 
 function answered(
@@ -313,7 +350,7 @@ function answered(
   // Its own clock is in the forecast; without that, its state's.
   const own = closings === null || !file ? null : outlookZone(entry, closings, file, now);
   const zone = own ?? zoneOf(entry.state);
-  const status = statusOf(entry, closings, now, zone);
+  const posted = statusOf(entry, closings, now, zone);
   const chance = chanceOf(entry, closings, file, now, zone);
   const place = { name: entry.name, city: entry.town, state: entry.state };
   const path = (entry.isDistrict ? districtPath : schoolPath)(entry.state, entry.name, entry.id);
@@ -323,9 +360,9 @@ function answered(
     grades: plainGrades(entry.grades),
     id: entry.id,
     url: SITE + path,
-    status,
+    status: posted.status,
     chance,
-    answer: sentenceOf(calledOf(place), status, chance, now, zone),
+    answer: sentenceOf(calledOf(place), posted, chance, now, zone),
   };
 }
 
