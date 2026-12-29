@@ -232,10 +232,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1212 today: 1211 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1225 today: 1224 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 68 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -408,7 +408,7 @@ A push whose changed files are all under `ios/` starts iOS core and iOS app and 
 else: `CI` ignores `ios/**`, and `Preview` ignores `ios/**` and the iOS workflow files.
 
 On the `xcode-27` job only, the tour also runs on the **iPhone Duo** (`tools/duo.sh`,
-in a job of its own, with 1600 s; the iPhone 18 Pro's tour has 1900 s of
+in a job of its own, with 1600 s; the iPhone 18 Pro's tour has 2400 s of
 the tour's clock, and a picture it has no time for is said and skipped: the iPhone tour
 that counts is the macos-26 job's): the five screens closed,
 light and dark (10 pictures, `duo-closed-<look>-<screen>`, from the outer screen,
@@ -451,7 +451,7 @@ to 20 more, so the tour has 1100 s of the job's 30 minutes since; run 5125798622
 run 51586208724 its 28 in 843. The Why page and the first screen add 4 to 10 s each there: about 865 s, some
 235 s left. Call it's one and the closed day's come after it, and may start until 1000: runs 51273603149, 51586208724 and 51608261965 had
 the 28 of their time by 831, 828 and 609 s, and run 51722281669 its last, the closed day's, the 32nd, at 917. In run 51789551537 the phone took 379 s to start, and the tour
-stopped at 25: it has 1600 s of the job's 40 minutes since, and the iPhone's tour beside it 1900 s in place of 1450.) Their launches (`closed()`'s
+stopped at 25: it has 1600 s of the job's 40 minutes since, and the iPhone's tour beside it 1900 s in place of 1450, and 2400 since the friends' pictures are in its list.) Their launches (`closed()`'s
 `loading`, `cant-reach` and `live`), their pixel lines and their words files
 (`tools/tour-words/duo/dark-myschool-{loading,cant-reach,live}.txt`,
 `light-myschool-live.txt`) are kept for step 2's split of the Duo's pictures; until then no
@@ -1220,9 +1220,9 @@ the callout (the name, then what its chip means, "62% chance of no school Tuesda
 one element: "62% chance of no school Tuesday" for the number, its sign and the line under them, and, under
 D1b, the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. What is drawn
 short is read whole, "6 to 9 inches" for "6 to 9 in" and "4 hours 46 minutes" for "4h 46m"
-(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (64: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's twelve, the twelve on Pick,
-Search, the saved schools and the next day's Why, the eight on the map, the seven that move the map behind My School and Call it, the four that drag the panels, the two of "How cooked are you" and the two on an iPad). Under
+(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (68: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's thirteen, four of them about friends, the fourteen on Pick,
+Search, the saved schools, their pages and the next day's Why, the eight on the map, the eight that move the map behind My School and Call it, the four that drag the panels, the two of "How cooked are you" and the two on an iPad). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line, what happens next, the button "Try again" and the grabber; under the update line, the closed screen's elements and the
 line as one more.
@@ -3798,20 +3798,22 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   shows them instead: the one switch, in one place. While the programs are being made neither is drawn; after two seconds of that
   the circles are, until the light is there.
 - *The app's own: all that differs from the site's light, and why.* Everything else is the site's, to the number.
-  1. **Few schools, seen from far out** (`GlowFewness` in `State/GlowFew.swift`; to zoom 5.5 by night, to 8 by day). The site's light is made for a storm. On a phone
+  1. **Few schools, seen from far out** (`GlowFewness` in `State/GlowFew.swift`; to zoom 6.5 by night, to 8 by day). The site's light is made for a storm. On a phone
      that shows the whole country a point is twelve kilometers, and there thousands of schools add up to a field with a heart; some hundred
      over a few states do not. By night each stays at the one faint brightness that a school alone is lifted to, and by day their light hovers
      about the first flat step, which cuts it into slivers and crumbs with a stair-stepped white edge. The site has both faults on a phone too. So
      each light is told how far it is one of few: wholly up to 400 on the whole map, not at all from 2,000, where nothing of this is left and the picture is
-     the site's. *By night* one of few shines up to six times stronger and is held less, so it has a heart and a soft edge in its own color: 201 of 255 at most
-     where a storm's hearts have 230 to 236. The more stand close together the less it is, down to nothing for a town, whose light has its heart by itself.
+     the site's. *By night* one of few shines up to six times stronger and is held less, so it has a heart and a soft edge in its own color: up to 201 of 255
+     where some hundred lie over a few states and 233 where they stand close, a storm's hearts 224 to 236. The more stand close together the less it is, down to nothing for 600 of a city, whose light has its heart by itself.
+     It was nothing from 250 on at first, long before that heart is there: a city's light sank by a third while 120 of its schools became 250. And it ended at zoom 5.5, where
+     a state with forty schools closed was duller than from far out.
      *By day* it is a small solid round dot, all of a group in one size and one strength with one white rim round them, and gives no flat light. As a storm grows
      the flat light comes first and then the dots fade into it. Two forms were drawn before one was taken: one quiet flat shape for a group, and dots.
      The shapes made some sixty schools a blot over half a state, as if all of it were closed, and what each had said a patch in it.
   2. **A group far from a storm** is one of few by itself: up to 60 lit within some 700 kilometers, not at all from 160. A storm's own thin ends are the storm's.
   3. **A town closed alone** is one place from far out however many schools it has, and by day one dot (up to 3 places lit round it, not at all from 15).
   4. **One school alone**: by night it is the site's. By day the site leaves next to nothing of it over the whole country, so there it is a dot of its whole color,
-     a third bigger than a group's. It stays solid as the map comes closer and shrinks to the size of the light's own point, which takes its place between zoom 8 and 8.6; until
+     half again as big as a group's far out and the same from zoom 4.5. It stays solid as the map comes closer and shrinks to the size of the light's own point, which takes its place between zoom 8 and 8.6; until
      Dec 29, 2026 it grew pale while it was still bigger, from zoom 5.5 on, and stood round that point as a ring with a speck in it. Two schools side by side light one side of each other, at
      one zoom and not at the next; their dots dropped to crumbs at zoom 6.6 and were back at 7.4. So a dot goes only where there is light all round it, and a group's stay, all alike.
   5. **The schools between the patches of a thin storm** by day have a mark as pale as the patches, or the storm's edge would be its loudest part, as it
@@ -3847,6 +3849,10 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   Tomorrow's chances were given their dots after that run, so theirs is measured by the same shaders on Linux: 2,000 and 23,379 of them by night and by
   day, and 40 to 1,000 by night, differ in no number from what they were, in ten views each from zoom 2.3 to 11. Where 1,500 grow to 1,800 and the
   dots give way to flat light, twenty more schools change what was there by 9.0 of 255 at most, and twenty more closings by 11.6.
+  And two numbers of the night came after that run (600 of a city for 250, zoom 6.5 for 5.5), measured the same way on Linux, whose pictures are within 0.6 of 255 of
+  the Mac's where there is light. The strength they change is nought for every light of the storm, of the 2,000 and of the chances, so those pictures stay. One city closing, from the first school to 969, never
+  gives less than 93 of 100 of the most light it gave before (it was 61); a line along a coast loses a fifth between 1,000 lights and 1,800, slowly, on the way to the
+  site's own light. In steps of 0.04 of a zoom from 2.3 to 7 the lights of 1 to 1,000 change by 11 of 255 at most, over all of them. No Mac has built or drawn these two.
 - *The simulator cannot read the picture back*, which the light does by day to keep off the lakes and the sea, so there it lies over them. Every
   iPhone with iOS 26 can. The storm's numbers by day above come from the app's own painter run on the runner's own graphics, over the
   simulator's pictures of the empty map (`proof/dots/native` on that branch): there it keeps off them as on the site.

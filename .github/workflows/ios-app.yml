@@ -287,10 +287,11 @@ jobs:
     # tests and the map's pictures run on the settled image only (the ui and map jobs), and
     # the iPhone Duo's tour and the core tests in the duo job (DUO=0 here).
     # The limit only ends a job that hangs, as the app job's: run 51215714686 took 28:07, 3 of them
-    # the core tests, and 19 the pictures, which this image's simulator draws slowly.
+    # the core tests, and 19 the pictures, which this image's simulator draws slowly. With the friends' pictures
+    # in the list a slow machine left out its last 10 at the 1900 s the tour had (run 52476355972, 116 taken).
     runs-on: xcode-27
     continue-on-error: true
-    timeout-minutes: 50
+    timeout-minutes: 60
     env:
       SIM_OS_PREFIX: "iOS 27."
       SIM_DEVICE: "iPhone 18 Pro"
@@ -321,7 +322,7 @@ jobs:
         run: bash ios/tools/build.sh
       - name: Picture tour, without the iPhone Duo's leg
         run: |
-          DUO=0 TOUR_SECONDS=1900 bash ios/tools/tour.sh
+          DUO=0 TOUR_SECONDS=2400 bash ios/tools/tour.sh
       - name: Colors at named points in the pictures
         if: always()
         run: |
@@ -400,7 +401,8 @@ jobs:
   proof:
     name: the joined screens, ${{ matrix.what }}
     # Every tab and the friends' and alerts' screens on a small iPhone, in the open iPhone Duo's room and on the closed Duo (proof/all); and
-    # alerts turned on by hand in the form of the app that has them, against a server on this Mac (proof/alerts).
+    # alerts turned on by hand in the form of the app that has them, against a server on this Mac (proof/alerts); and the two forms of the
+    # app that no other job builds by themselves (proof/forms).
     strategy:
       fail-fast: false
       matrix:
@@ -416,6 +418,10 @@ jobs:
             on: macos-26
             xcode: /Applications/Xcode_26.6.app/Contents/Developer
             run: bash proof/alerts/run.sh turn
+          - what: forms
+            on: macos-26
+            xcode: /Applications/Xcode_26.6.app/Contents/Developer
+            run: bash proof/forms/run.sh
     runs-on: ${{ matrix.on }}
     timeout-minutes: 120
     steps:

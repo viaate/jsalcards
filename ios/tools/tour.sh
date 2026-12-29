@@ -65,8 +65,9 @@ fi
 # the Duo's that fails (a screen that never comes up, its words, its tab bar on the right)
 # fails the tour.
 # With DUO=0 (the xcode-27 job from M3's cut (3)) this leg is skipped: the duo job runs
-# tools/duo.sh alone with 1600 s, and the iPhone's tour here stops at the job's TOUR_SECONDS, 1900.
+# tools/duo.sh alone with 1600 s, and the iPhone's tour here stops at the job's TOUR_SECONDS, 2400.
 # Both had less (1100 and 1450) until run 51789551537, whose slow Macs took 25 of 32 pictures and all but 11.
+# The iPhone's had 1900 until the friends' pictures were in its list: run 52476355972 took all but its last 10.
 DUO_FAILED=0
 DEADLINE=""
 if [ "$SIM_OS_PREFIX" = "iOS 27." ] && [ -z "$TOUR_SET" ]; then

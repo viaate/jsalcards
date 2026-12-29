@@ -26,10 +26,11 @@ enum GlowFewness {
     /// So many in its part of the country, and a light is one of a group: a lone school's light is as strong as the site has it, and
     /// grows from there.
     static let group = (from: 1.0, all: 12.0)
-    /// So many close by, and each shines for more than itself; and so many, a whole town, and together they are bright enough.
-    static let near = (all: 25.0, none: 250.0)
-    /// So many in its part of the country have their full strength between them; and more of them share it, by this power of how many.
-    static let full = (lit: 100.0, power: 0.75)
+    /// So many close by, and each shines for more than itself; and so many, a whole city, and together they are bright enough. With
+    /// 250 for the second a city's light sank by a third while 120 of its schools became 250.
+    static let near = (all: 25.0, none: 600.0)
+    /// So many in its part of the country have their full strength; more of them share it, so that no group grows brighter than a storm.
+    static let full = 100.0
     /// So many places lit round it, and a dot is as small and as pale as a group's.
     static let places = (from: 1.0, all: 12.0)
     /// How much of its color a dot has: a lone school's all of it, a group's less, and less still where it is one of many, whose
@@ -45,7 +46,7 @@ enum GlowFewness {
             return GlowFewness.storms
         }
         let grown = GlowCurves.smooth(GlowFewness.group.from, GlowFewness.group.all, lit)
-        let shared = min(1, pow(full.lit / max(lit, 1), full.power))
+        let shared = min(1, full / max(lit, 1))
         let group = GlowCurves.smooth(GlowFewness.places.from, GlowFewness.places.all, places)
         let many = GlowCurves.smooth(log(crowd.from), log(crowd.all), log(max(lit, 1)))
         let tone = 1 + (tones.group + (tones.crowd - tones.group) * many - 1) * group
@@ -141,8 +142,9 @@ struct GlowCrowd {
 }
 
 extension GlowFrame {
-    /// How far the lights of few are drawn the app's way at a zoom: by night their light, by day their dots.
-    private static let fewByNight: GlowNumbers.Stops = [(3, 1), (5.5, 0)]
+    /// How far the lights of few are drawn the app's way at a zoom: by night their light, by day their dots. By night it goes slowly: a
+    /// state with forty schools closed was duller at zoom 5 than from far out.
+    private static let fewByNight: GlowNumbers.Stops = [(3, 1), (6.5, 0)]
     private static let dotsByDay: GlowNumbers.Stops = [(6, 1), (7.5, 0)]
     private static let bareByDay: GlowNumbers.Stops = [(5, 1), (6.5, 0)]
     /// So long a dot stays solid, and shrinks to the size of the light's own point, which then takes its place.

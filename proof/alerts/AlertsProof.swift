@@ -160,9 +160,39 @@ final class AlertsProof: XCTestCase {
     private func pick(_ year: String) {
         let wheels = app.pickerWheels
         guard wheels.firstMatch.exists else { return }
-        wheels.element(boundBy: 0).adjust(toPickerWheelValue: "March")
-        wheels.element(boundBy: 1).adjust(toPickerWheelValue: year)
+        let month = wheels.element(boundBy: 0)
+        let years = wheels.element(boundBy: 1)
+        // The wheels come with a sheet that slides up over the map: they are turned once they stand still.
+        var last = CGRect.zero
+        for _ in 0..<20 {
+            let now = month.frame
+            if now == last && !now.isEmpty { break }
+            last = now
+            sleep(1)
+        }
+        say("the wheels stand at \(last), say \(String(describing: month.value)) and \(String(describing: years.value)), can be touched: \(month.isHittable)")
+        let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        roll(month, to: "March") { said in months.firstIndex(of: said) }
+        roll(years, to: year) { said in Int(said).map { -$0 } }
+        say("after a finger they say \(String(describing: month.value)) and \(String(describing: years.value))")
         sleep(1)
+    }
+
+    /// A wheel turned as a finger turns it, three rows at most at a time, until it says what is wanted. (XCTest's own way asks for all of a
+    /// wheel's rows first, and twice on My School got none: run 52476355972.)
+    private func roll(_ wheel: XCUIElement, to wanted: String, _ place: (String) -> Int?) {
+        for _ in 0..<40 {
+            guard let said = wheel.value as? String, let now = place(said), let goal = place(wanted) else {
+                XCTFail("a wheel says \(String(describing: wheel.value))")
+                return
+            }
+            guard now != goal else { return }
+            let rows = max(-3, min(3, goal - now))
+            let from = wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -32 * Double(rows))), withVelocity: .slow, thenHoldForDuration: 0.3)
+            usleep(500_000)
+        }
+        XCTFail("a wheel did not come to \(wanted): \(String(describing: wheel.value))")
     }
 
     func testTheAge() {
