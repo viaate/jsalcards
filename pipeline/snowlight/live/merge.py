@@ -118,6 +118,7 @@ from zoneinfo import ZoneInfo
 
 from snowlight.live.details import agreed
 from snowlight.live.guards import Rules, Withheld, breaker_limit
+from snowlight.live.ledger import FLAP
 from snowlight.live.provenance import MORNING_KEPT, SourceType, provenance_line
 from snowlight.live.resolve import DayClaim, LiveDirectory, Resolved, RowResult
 from snowlight.output import JSONValue
@@ -462,7 +463,7 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
             if item.posted_hi == latest
             or (item.posted_hi > since and not _said_before(item, newest, listings))
         ]
-        top = [item for item in top if not _replaced(item, top)]
+        top = [item for item in top if not _replaced(item, top, group, listings)]
         verdicts = {item.verdict for item in top}
         if "claim" in verdicts and len(verdicts) > 1:
             withheld[Withheld.CONFLICT.value] += 1
@@ -591,20 +592,38 @@ def _said_before(board: Item, newest: Sequence[Item], listings: Listings) -> boo
     return True
 
 
-def _replaced(old: Item, top: Sequence[Item]) -> bool:
+def _replaced(old: Item, top: Sequence[Item], group: Sequence[Item], listings: Listings) -> bool:
     """Whether ``old`` is an open statement or a dissent its own line has replaced: the list
     says it no more, and one of the ``top`` statuses is a later word of the same line. One first
-    seen before the list last said ``old``, or at that read, is none (an old copy of the list that
-    comes back keeps its first sighting), and nor is one whose posting time is not known, or whose
-    own stamp is older than ``old``."""
+    seen before the line last said it was open, or at that read, is none (an old copy of the list
+    that comes back keeps its first sighting), and nor is one whose posting time is not known, or
+    whose own stamp is older than ``old``."""
     if old.verdict != "dissent" or not old.result.superseded:
         return False
     return any(
         item.verdict == "claim"
         and item.result.row.ident == old.result.row.ident
-        and item.posted_hi > old.result.row.last_seen
+        and all(
+            item.posted_hi > said.result.row.last_seen
+            for said in group
+            if said.verdict in {"open", "dissent"} and said.result.row.ident == old.result.row.ident
+        )
         and _put_up_since(item, old)
+        and not _said_lately(item, old, listings[item.result.row.ident])
         for item in top
+    )
+
+
+def _said_lately(item: Item, old: Item, listing: Sequence[RowResult]) -> bool:
+    """Whether the line gave ``item``'s status in other words before it last said ``old``, less
+    than FLAP before ``item``: ``item`` may be an old copy's, as the same words back would be."""
+    claim, first = item.claim, item.result.row.hi
+    return claim is not None and any(
+        other.row.key != item.result.row.key
+        and other.row.hi <= old.result.row.last_seen
+        and first - other.row.last_seen < FLAP
+        and _says(other, claim)
+        for other in listing
     )
 
 
@@ -613,7 +632,7 @@ def _put_up_since(item: Item, old: Item) -> bool:
     if it has one, is not before ``old``'s, and when that did not date it a read before it
     lacked it."""
     row, before = item.result.row, old.result.row
-    if row.row_stamp is not None and row.row_stamp < (before.row_stamp or before.lo or before.hi):
+    if row.row_stamp is not None and row.row_stamp < (before.row_stamp or before.hi):
         return False
     return row.lo is not None or (
         row.row_stamp is not None and item.result.derived.announced_at == row.row_stamp
